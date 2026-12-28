@@ -115,10 +115,10 @@ def test_vendor_generation() -> None:
     root = resolve({"manager": "gomod", "packageFile": "go.mod"})
     assert "postUpdateOptions" not in root
     (command,) = root["postUpgradeTasks"]["commands"]
-    ci = Path(".github/workflows/ci.yml").read_text()
-    assert "go mod vendor" not in ci
-    commands = {line.strip() for line in ci.splitlines()}
-    assert command.removesuffix(" bazelisk") in commands
+    assert "go mod vendor" not in Path(".github/workflows/ci.yml").read_text()
+    # CI runs the script through //ci/run:vendor_test, which gives it its own Bazel.
+    script = command.removesuffix(" bazelisk")
+    assert f"{script} " in Path("ci/run/vendor.sh").read_text()
 
 
 def test_negative_fixtures() -> None:

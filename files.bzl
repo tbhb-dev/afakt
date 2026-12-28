@@ -41,13 +41,8 @@ def _lint_selection(ctx):
 
     # Anything but a list that internal/lintpackages wrote checks everything.
     packages = value.removeprefix("only:").split(",") if value.startswith("only:") else ["*"]
-
-    # CI shares a whole lint among four jobs, which each name their part here.
-    part = ctx.getenv("AFAKT_GOLANGCI_PART", "")
-    if part not in ["", "0", "1", "2", "3"]:
-        fail("AFAKT_GOLANGCI_PART is {}: set 0, 1, 2 or 3, or leave it empty".format(repr(part)))
     ctx.file("BUILD.bazel", "")
-    ctx.file("packages.bzl", "LINT_PACKAGES = {}\nLINT_PART = {}\n".format(repr(packages), repr(part)))
+    ctx.file("packages.bzl", "LINT_PACKAGES = {}\n".format(repr(packages)))
 
 lint_selection = repository_rule(implementation = _lint_selection)
 
@@ -75,3 +70,26 @@ stage_rules = rule(
     implementation = _stage,
     attrs = {"srcs": attr.label_keyed_string_dict(allow_files = True)},
 )
+
+def _vendor_manifest(ctx):
+    vendor = ctx.workspace_root.get_child("vendor")
+    ctx.watch_tree(vendor)
+
+    # Git tracks a link and the executable bit too, so the manifest holds them.
+    script = "\n".join([
+        "cd \"$1\" || exit 1",
+        "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum || exit 1",
+        "find . -type f -perm -u+x | LC_ALL=C sort | sed 's/^/exec /'",
+        "find . -type l | LC_ALL=C sort | while IFS= read -r f; do",
+        "  printf 'link %s -> %s\\n' \"$f\" \"$(readlink \"$f\")\"",
+        "done",
+    ])
+    listing = ctx.execute(["sh", "-c", script, "sh", str(vendor)])
+    if listing.return_code:
+        fail("Hashing vendor/ failed: " + listing.stderr)
+    ctx.file("manifest.txt", listing.stdout)
+    ctx.file("BUILD.bazel", "exports_files([\"manifest.txt\"])\n")
+
+# One hash for each file of vendor/, and its links and executable files, so that a test can name the whole folder as one input.
+# It doesn't see a Go module that changes without a change under vendor/. go.sum pins those.
+vendor_manifest = repository_rule(implementation = _vendor_manifest, local = True)

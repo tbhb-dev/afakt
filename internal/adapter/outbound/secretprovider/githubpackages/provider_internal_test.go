@@ -5,7 +5,6 @@ package githubpackages
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -15,53 +14,36 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const validUser = `{"login":"tbhb-agent"}`
 
 var errUnexpectedRequest = errors.New("unexpected request")
 
-type tokenPerson struct {
-	secrets.Person
-
-	value    port.SecretValue
-	question port.SecretQuestion
-}
-
-func (p *tokenPerson) Ask(_ context.Context, q port.SecretQuestion) (port.SecretValue, error) {
-	p.question = q
-
-	return p.value, nil
-}
-
-func TestCreate(t *testing.T) {
+func TestClean(t *testing.T) {
 	t.Parallel()
 
 	provider := New(nil, nil)
 
 	for _, input := range []struct {
 		given, want string
-		code        port.SecretCode
+		code        secret.Code
 	}{
 		{" \n" + fakeToken() + "\t ", fakeToken(), ""},
 		{"ghp_" + strings.Repeat("b", 251), "ghp_" + strings.Repeat("b", 251), ""},
-		{"ghp_" + strings.Repeat("b", 35), "", port.SecretValueInvalid},
-		{"ghp_" + strings.Repeat("b", 252), "", port.SecretValueInvalid},
-		{"ghp_" + strings.Repeat("b", 35) + "-", "", port.SecretValueInvalid},
-		{"github_pat_" + strings.Repeat("A", 80), "", port.SecretValueInvalid},
+		{"ghp_" + strings.Repeat("b", 35), "", secret.ValueInvalid},
+		{"ghp_" + strings.Repeat("b", 252), "", secret.ValueInvalid},
+		{"ghp_" + strings.Repeat("b", 35) + "-", "", secret.ValueInvalid},
+		{"github_pat_" + strings.Repeat("A", 80), "", secret.ValueInvalid},
 	} {
-		var person tokenPerson
-
-		person.value = port.NewSecretValue([]byte(input.given))
-
-		result, err := provider.Create(t.Context(), "", &person, port.SecretOptions{Browser: false})
+		result, err := provider.Clean(port.NewSecretValue([]byte(input.given)))
 		assertCode(t, err, input.code)
 
-		if string(result.Value.Reveal()) != input.want || !person.question.Hidden ||
-			person.question.File || strings.Contains(fmt.Sprint(err), input.given) {
-			t.Fatal("creation did not read a hidden token or produced the wrong value")
+		if string(result.Value.Reveal()) != input.want ||
+			strings.Contains(fmt.Sprint(err), input.given) {
+			t.Fatal("the wrong value, or an error with the token")
 		}
 	}
 }
@@ -72,11 +54,11 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func assertCode(t *testing.T, err error, code port.SecretCode) {
+func assertCode(t *testing.T, err error, code secret.Code) {
 	t.Helper()
 
-	got, ok := errors.AsType[*port.SecretError](err)
-	if code == "" && err != nil || code != "" && (!ok || got.Code != code || got.Granted) {
+	got, ok := errors.AsType[*secret.Error](err)
+	if code == "" && err != nil || code != "" && (!ok || got.Code != code) {
 		t.Errorf("expected code %q, got an unexpected error", code)
 	}
 }
@@ -97,21 +79,21 @@ func TestCheck(t *testing.T) {
 		name, body, date string
 		scopes           []string
 		status           int
-		code             port.SecretCode
+		code             secret.Code
 	}{
 		{"UTC", validUser, date, scopes, 200, ""},
 		{"offset", validUser, "2027-12-25 17:00:00 -0700", scopes, 200, ""},
-		{"second scope", validUser, date, []string{"read:packages, repo"}, 200, port.SecretValueRefused},
-		{"missing scope", validUser, date, nil, 200, port.SecretValueRefused},
-		{"other user", `{"login":"somebody-else"}`, date, scopes, 200, port.SecretValueRefused},
-		{"missing date", validUser, "", scopes, 200, port.SecretValueRefused},
-		{"too far", validUser, expires.Add(24 * time.Hour).Format(utcDate), scopes, 200, port.SecretValueRefused},
-		{"unknown zone", validUser, strings.ReplaceAll(date, "UTC", "GMT"), scopes, 200, port.SecretCheckFailed},
-		{"large answer", validUser + strings.Repeat(" ", 256<<10), date, scopes, 200, port.SecretCheckFailed},
-		{"bad JSON", token, date, scopes, 200, port.SecretCheckFailed},
-		{"refused", token, date, scopes, 401, port.SecretValueRefused},
-		{"unavailable", token, date, scopes, 500, port.SecretCheckFailed},
-		{"redirect", token, date, scopes, 302, port.SecretCheckFailed},
+		{"second scope", validUser, date, []string{"read:packages, repo"}, 200, secret.ValueRefused},
+		{"missing scope", validUser, date, nil, 200, secret.ValueRefused},
+		{"other user", `{"login":"somebody-else"}`, date, scopes, 200, secret.ValueRefused},
+		{"missing date", validUser, "", scopes, 200, secret.ValueRefused},
+		{"too far", validUser, expires.Add(24 * time.Hour).Format(utcDate), scopes, 200, secret.ValueRefused},
+		{"unknown zone", validUser, strings.ReplaceAll(date, "UTC", "GMT"), scopes, 200, secret.CheckFailed},
+		{"large answer", validUser + strings.Repeat(" ", 256<<10), date, scopes, 200, secret.CheckFailed},
+		{"bad JSON", token, date, scopes, 200, secret.CheckFailed},
+		{"refused", token, date, scopes, 401, secret.ValueRefused},
+		{"unavailable", token, date, scopes, 500, secret.CheckFailed},
+		{"redirect", token, date, scopes, 302, secret.CheckFailed},
 	} {
 		requests := 0
 		client := new(http.Client)

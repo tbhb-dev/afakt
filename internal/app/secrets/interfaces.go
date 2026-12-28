@@ -63,15 +63,14 @@ type ValueStore interface {
 	Status(ctx context.Context) (secret.StoreCapabilities, error)
 }
 
-// Provider creates and checks secrets of one type. It stores nothing.
+// Provider cleans and checks secrets of one type. It stores nothing.
 // Call it only through this package, which limits and guards each call.
 // A provider starts its goroutines with safego.Go.
 type Provider interface {
-	// Create gets a new value from the person, or from the vendor with the
-	// person's help. home is an empty folder for the vendor's tool.
-	Create(
-		ctx context.Context, home string, person Person, options port.SecretOptions,
-	) (port.SecretResult, error)
+	// Clean takes the space around a value that a person supplied, and refuses one that
+	// can't be of this type. It also says when the value ends, if the type tells. For
+	// Codex, it returns the file byte for byte, and only Check refuses it.
+	Clean(value port.SecretValue) (port.SecretResult, error)
 	// Check validates a value and returns metadata about its account or expiry.
 	Check(ctx context.Context, home string, value port.SecretValue) (port.SecretAccount, error)
 }
@@ -94,8 +93,15 @@ type Refresher interface {
 	Refresh(ctx context.Context, home string, value port.SecretValue) (port.SecretResult, error)
 }
 
-// Person is whoever runs the command that creates a secret.
-type Person interface {
-	Show(ctx context.Context, line string) error
-	Ask(ctx context.Context, question port.SecretQuestion) (port.SecretValue, error)
+// Cache is the folder with the images that every workload on this computer shares.
+type Cache interface {
+	// Use keeps its cleanup away from dir until the caller calls release.
+	Use(ctx context.Context, dir string) (release func(), err error)
+}
+
+// Images downloads afakt's private image.
+type Images interface {
+	// Fetch puts the image that reference names, a tag or a digest, into the folder cache, after
+	// it has checked who signed it. It returns the signed digest that the reference stands for.
+	Fetch(ctx context.Context, token port.SecretValue, cache, reference string) (string, error)
 }

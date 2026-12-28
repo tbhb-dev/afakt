@@ -17,6 +17,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -48,7 +49,7 @@ type profileRoutes struct {
 func startProfileRoutes(t *testing.T, hold app.Hold) *profileRoutes {
 	t.Helper()
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -66,7 +67,7 @@ func startProfileRoutes(t *testing.T, hold app.Hold) *profileRoutes {
 	locked := secrets.New(store, routes.values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	routes.ids = createSecrets(t, locked, "first", "second")
 
-	service, err := startSecrets(t.Context(), log, store, hold, routes.values)
+	service, err := secrets.Start(t.Context(), log, store, hold.Lock, hold.Sole, routes.values)
 	requireOK(t, err)
 
 	socket := filepath.Join(socketFolder(t), "s")

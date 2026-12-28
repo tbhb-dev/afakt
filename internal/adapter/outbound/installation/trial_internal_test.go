@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,10 @@ const played = "INSTALLATION_TEST_PLAYED"
 func TestMain(m *testing.M) {
 	role, copied := os.LookupEnv(played)
 	_, trial := os.LookupEnv(onTrial)
+	// The fuzzer's workers are copies too, but they have to run the fuzz test.
+	worker := slices.Contains(os.Args, "-test.fuzzworker")
 
-	if copied || trial {
+	if (copied || trial) && !worker {
 		play(role)
 	}
 

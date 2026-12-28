@@ -9,33 +9,28 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
 const (
-	createLimit = 15 * time.Minute
-	checkLimit  = 2 * time.Minute
+	checkLimit = 2 * time.Minute
 	// A provider can report a saved replacement after this deadline.
 	refreshLimit = 45 * time.Second
 )
 
-// Create asks the provider for a new value. A limit of zero means 15 minutes.
-// Every error is a *port.SecretError.
-func Create(
-	ctx context.Context, provider Provider, limit time.Duration,
-	home string, person Person, options port.SecretOptions,
+// Clean has the provider clean a value that a person supplied. Every error is a
+// *secret.Error.
+func Clean(
+	ctx context.Context, provider Provider, value port.SecretValue,
 ) (port.SecretResult, error) {
-	if limit == 0 {
-		limit = createLimit
-	}
-
-	return guarded(ctx, limit, func(ctx context.Context) (port.SecretResult, error) {
-		return provider.Create(ctx, home, person, options)
+	return guarded(ctx, 0, func(context.Context) (port.SecretResult, error) {
+		return provider.Clean(value)
 	})
 }
 
 // Check gives the provider at most 2 minutes to validate the value. Every error
-// is a *port.SecretError.
+// is a *secret.Error.
 func Check(
 	ctx context.Context, provider Provider, home string, value port.SecretValue,
 ) (port.SecretAccount, error) {
@@ -61,14 +56,14 @@ func Refresh(
 }
 
 // Prepare asks the provider for the path of the program for a person's sign-in, for at
-// most 2 minutes. Every error is a *port.SecretError.
+// most 2 minutes. Every error is a *secret.Error.
 func Prepare(ctx context.Context, preparer Preparer, home string) (string, error) {
 	return guarded(ctx, checkLimit, func(ctx context.Context) (string, error) {
 		return preparer.Prepare(ctx, home)
 	})
 }
 
-// guarded drops the text of any error that isn't a *port.SecretError, because it
+// guarded drops the text of any error that isn't a *secret.Error, because it
 // can quote a value or a vendor.
 //
 //nolint:ireturn // The result has the type that the caller chose.
@@ -89,15 +84,15 @@ func guarded[T any](
 
 	var none T
 
-	known, isKnown := errors.AsType[*port.SecretError](err)
-	failure := &port.SecretError{Code: port.SecretInternal, Detail: "", Granted: false}
+	known, isKnown := errors.AsType[*secret.Error](err)
+	failure := &secret.Error{Code: secret.Internal, Detail: ""}
 
 	switch {
 	case errors.Is(err, safego.ErrPanic):
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		failure.Code = port.SecretTimeout
+		failure.Code = secret.Timeout
 	case ctx.Err() != nil:
-		failure.Code = port.SecretCancelled
+		failure.Code = secret.Cancelled
 	case isKnown:
 		return none, known
 	}

@@ -20,9 +20,10 @@ import (
 	"go.temporal.io/sdk/client"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -96,7 +97,7 @@ func taggedCaller(
 func TestSecretRoutes(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Keeps the socket path short.
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -197,7 +198,7 @@ func serveOtherUser(t *testing.T, log *slog.Logger, service *secrets.Service) st
 }
 
 // serveSecrets runs the server's listeners until the test ends, and returns the
-// TCP address.
+// TCP address. The socket can be empty.
 func serveSecrets(
 	t *testing.T, log *slog.Logger, addresses <-chan string,
 	socket string, service *secrets.Service, profiles *llmprofiles.Service,
@@ -208,11 +209,11 @@ func serveSecrets(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() {
-		done <- serve(ctx, log, cfg, httpapi.Checks{}, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests), serverfiles.New(nil), nil,
-			temporalserver.AgentStarter{Client: nil})
-	}()
+	api := newAPI(cfg, serverfiles.New(nil))
+	api.Webhook = webhook.Handler(ctx, log, nil)
+	api.Secrets, api.Profiles = service, profiles
+
+	go func() { done <- api.Serve(ctx, log) }()
 
 	t.Cleanup(func() {
 		stop()
@@ -221,7 +222,7 @@ func serveSecrets(
 
 	var tcp string
 
-	for range 2 {
+	for range 1 + min(len(socket), 1) {
 		select {
 		case address := <-addresses:
 			if address != socket {
@@ -252,7 +253,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	requireOK(t, stop())
 
-	// The listener has stopped, but the built-in Temporal service still holds its history.
+	// The server has stopped, but Temporal still holds its history.
 
 	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
 	fields := accepted.FindStringSubmatch(logs.String())

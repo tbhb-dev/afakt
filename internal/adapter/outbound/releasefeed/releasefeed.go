@@ -26,7 +26,7 @@ import (
 	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/domain/release"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // The three ways in which reading the list fails. Any other error is local, such
@@ -81,7 +81,7 @@ func (f Feed) Newest(ctx context.Context) (release.Release, error) {
 
 	client.Transport = f.Transport
 
-	err := host.New().MakePrivate(f.Folder)
+	err := files.MakePrivate(f.Folder)
 	if err != nil {
 		return none, errors.Join(err)
 	}

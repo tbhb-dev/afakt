@@ -17,8 +17,7 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
 x-afakt-paths:
   - internal/support/cow/
-  - internal/driver/linux/files/
-  - internal/driver/windows/files/
+  - internal/driver/files/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml

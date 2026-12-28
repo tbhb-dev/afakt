@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01maqzxvrmeqxrd7rf4124t02n
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: the server runs on macOS or Linux
   when: the operator or a program is about to replace the server with another version, and tells it so

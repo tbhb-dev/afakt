@@ -31,12 +31,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/workflow"
@@ -173,6 +173,7 @@ func TestAgentWorker(t *testing.T) {
 
 	for i, item := range runs {
 		want, err := wants[i], item.Get(ctx, nil)
+		// The use case gives a read two seconds, which a busy machine can exceed.
 		got, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
 
 		if err != nil || readErr != nil || got.LaunchID != want.LaunchID ||
@@ -182,7 +183,7 @@ func TestAgentWorker(t *testing.T) {
 			got.Outcome != agentrun.Succeeded ||
 			got.ExitCode == nil ||
 			*got.ExitCode != 0 {
-			t.Fatalf("agent result: %+v, %v", got, err)
+			t.Fatalf("agent result: %+v, workflow %v, read %v", got, err, readErr)
 		}
 	}
 
@@ -320,10 +321,28 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	}
 }
 
+// runAgentWithin returns the agent's workflow with short limits. Which limit ends an
+// attempt must depend on what the harness does and not on a slow machine. The harness
+// that beats has no heartbeat limit, so a beat that arrives late can't end it, and only
+// StartToClose can. The silent one has no beat to be late, and its heartbeat limit is a
+// second before StartToClose, as the server counts both from the same start.
+func runAgentWithin(heartbeat time.Duration) func(
+	sdkworkflow.Context, workload.AgentLaunch,
+) (workload.AgentResult, error) {
+	var limits sdkworkflow.ActivityOptions
+
+	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.HeartbeatTimeout = heartbeat
+
+	return func(ctx sdkworkflow.Context, launch workload.AgentLaunch) (workload.AgentResult, error) {
+		return workflow.RunAgent(ctx, launch, limits)
+	}
+}
+
 func TestAgentTimeouts(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
 	srv := temporalserver.Start("agent-boottest")
@@ -331,13 +350,7 @@ func TestAgentTimeouts(t *testing.T) {
 
 	conn := srv.GetDefaultClient()
 
-	var limits sdkworkflow.ActivityOptions
-
-	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
-	limits.HeartbeatTimeout = time.Second
-	short := func(ctx sdkworkflow.Context, launch workload.AgentLaunch) (workload.AgentResult, error) {
-		return workflow.RunAgent(ctx, launch, limits)
-	}
+	short := runAgentWithin(time.Second)
 
 	missing := runAgent(ctx, conn, launchFor("missing"), short, time.Second)
 	err := missing.Get(ctx, nil)
@@ -347,13 +360,16 @@ func TestAgentTimeouts(t *testing.T) {
 	}
 
 	for _, scenario := range []struct {
-		name string
-		beat time.Duration
-		want enums.TimeoutType
+		name      string
+		beat      time.Duration
+		heartbeat time.Duration
+		want      enums.TimeoutType
 	}{
-		{"stalled", 100 * time.Millisecond, enums.TIMEOUT_TYPE_START_TO_CLOSE},
-		{"silent", 5 * time.Second, enums.TIMEOUT_TYPE_HEARTBEAT},
+		{"stalled", 100 * time.Millisecond, 0, enums.TIMEOUT_TYPE_START_TO_CLOSE},
+		{"silent", 5 * time.Second, time.Second, enums.TIMEOUT_TYPE_HEARTBEAT},
 	} {
+		entry := runAgentWithin(scenario.heartbeat)
+
 		var calls atomic.Int32
 
 		var harness activities.AgentHarness
@@ -369,10 +385,10 @@ func TestAgentTimeouts(t *testing.T) {
 			return late
 		}
 
-		pollAgent(t, conn, short, &harness, nil, t.Fail, noSlotWait)
+		pollAgent(t, conn, entry, &harness, nil, t.Fail, noSlotWait)
 		t.Cleanup(func() { close(release) })
 
-		run := runAgent(ctx, conn, launchFor(scenario.name), short, 10*time.Second)
+		run := runAgent(ctx, conn, launchFor(scenario.name), entry, 10*time.Second)
 		err := run.Get(ctx, nil)
 
 		timeout, ok := errors.AsType[*temporal.TimeoutError](err)
@@ -380,7 +396,7 @@ func TestAgentTimeouts(t *testing.T) {
 			t.Fatalf("want %v, got %v with %d attempts", scenario.want, err, calls.Load())
 		}
 
-		expectEndings(ctx, t, conn, short, scenario.name, scenario.want, run, missing)
+		expectEndings(ctx, t, conn, entry, scenario.name, scenario.want, run, missing)
 	}
 }
 
@@ -412,6 +428,13 @@ func expectEndings(
 	expectResult(ctx, t, conn, stopped, agentrun.Lost, "execution-failed-workload-may-still-run")
 }
 
+// launches reads results as the server does.
+func launches(conn client.Client) launch.Service {
+	starter := temporalserver.AgentStarter{Client: conn}
+
+	return launch.Service{ProjectID: "", Profiles: nil, Launches: starter}
+}
+
 // expectResult reads a workflow that ended without a result.
 func expectResult(
 	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
@@ -421,9 +444,7 @@ func expectResult(
 
 	_ = run.Get(ctx, nil) // It failed. Only the read matters.
 
-	results := temporalserver.AgentStarter{Client: conn}
-
-	got, err := results.Result(ctx, strings.TrimPrefix(run.GetID(), "agent-launch/"))
+	got, err := launches(conn).Result(ctx, strings.TrimPrefix(run.GetID(), "agent-launch/"))
 	if err != nil || got.Outcome != outcome || got.Reason != reason || got.ExitCode != nil {
 		t.Fatalf("want %s %s, got %+v, %v", outcome, reason, got, err)
 	}
@@ -436,7 +457,7 @@ func lockSlotFile(t *testing.T, path string) func() error {
 
 	check(t, atomicfile.Create(path))
 
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	lock, err := files.TryLock(path, files.Exclusive)
 	if err != nil || lock == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}
@@ -518,11 +539,10 @@ func lockWaiter(
 	lockPath string, waiting chan<- struct{}, expire <-chan struct{},
 ) func(context.Context) error {
 	contended := sync.OnceFunc(func() { close(waiting) })
-	fs := host.New()
 
 	return func(ctx context.Context) error {
 		return files.Poll(ctx, func() error {
-			lock, err := fs.TryLock(lockPath, files.Exclusive)
+			lock, err := files.TryLock(lockPath, files.Exclusive)
 			switch {
 			case err == nil:
 				return errors.Join(lock.Unlock())

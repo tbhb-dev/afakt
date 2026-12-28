@@ -27,6 +27,18 @@ const (
 	ErrLaunchNotFound Error = "no such agent launch"
 	// ErrLaunchUnavailable means that a read of a launch got no answer.
 	ErrLaunchUnavailable Error = "the agent launch can't be read now"
+	// ErrLaunchNotTaken means that a launch ended before a worker could have got it.
+	ErrLaunchNotTaken Error = "no worker took the launch"
+	// ErrLaunchOverran means that a launch reached its time limit.
+	ErrLaunchOverran Error = "the launch took too long"
+	// ErrLaunchSilent means that the worker of a launch stopped reporting.
+	ErrLaunchSilent Error = "the launch's worker went silent"
+	// ErrLaunchFailed means that a launch ended without a result for another reason.
+	ErrLaunchFailed Error = "the launch failed"
+	// ErrLaunchUnreadable means that a launch ended with something other than a result.
+	ErrLaunchUnreadable Error = "the launch's result isn't one"
+	// ErrWorkerPlatform means that this system can't run a named worker yet.
+	ErrWorkerPlatform Error = "named workers need macOS for now"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.
@@ -38,6 +50,16 @@ var (
 
 // ValidWorkerName reports whether name matches the worker name syntax.
 func ValidWorkerName(name string) bool { return workerName.MatchString(name) }
+
+// CheckWorkerPlatform returns [ErrWorkerPlatform] unless a named worker can run on
+// platform, which has its name from a release, such as darwin_arm64.
+func CheckWorkerPlatform(platform string) error {
+	if strings.HasPrefix(platform, "darwin_") {
+		return nil
+	}
+
+	return ErrWorkerPlatform
+}
 
 // AgentLaunch asks a worker to run a coding agent once, in an empty workload.
 //

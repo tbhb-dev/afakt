@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01man9fhtbfzw96ws7cphqqezb
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: another command is already downloading the image that a new workload needs
   system: create command

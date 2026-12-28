@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/process"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
@@ -92,7 +91,8 @@ func TestBundleDuringRepositoryChange(t *testing.T) { //nolint:paralleltest // U
 	for name, action := range map[string]string{ //nolint:paralleltest // The subtests set PATH.
 		"checkout": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" checkout -q HEAD~2`,
 		"commit": `printf 'new contents' >"$COPY_TEST_REPO/file"
-  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c user.name=Tester -c user.email=test@example.invalid commit -qam change`,
+  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c maintenance.auto=false -c user.name=Tester \
+    -c user.email=test@example.invalid commit -qam change`,
 		"repack": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" repack -ad`,
 	} {
 		for _, moment := range []string{beforeHEAD, afterHEAD, beforePack} {
@@ -276,7 +276,7 @@ func (c readyChild) waitGone(t *testing.T) {
 	t.Helper()
 
 	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		after, err := host.Identity(context.Background(), c.pid)
+		after, err := process.Identity(context.Background(), c.pid)
 		if errors.Is(err, process.ErrGone) || err == nil && after != c.identity {
 			return
 		}
@@ -307,7 +307,7 @@ func readReadyChild(ctx context.Context, ready string) readyChild {
 		}
 	}
 
-	identity, err := host.Identity(ctx, pid)
+	identity, err := process.Identity(ctx, pid)
 	if err != nil {
 		return readyChild{
 			pid:      pid,

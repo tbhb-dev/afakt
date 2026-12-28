@@ -50,19 +50,24 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       - name: Build vm-base, the workspace disk and the workload image
         run: |
-          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+          # Try again after any proxy error, as .bazelrc does.
+          GOPROXY='https://proxy.golang.org|https://proxy.golang.org/,direct' \
+            go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
           ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           # The kernel embeds that key's certificate, so only the rest is in the
           # cache, from ci.yml's build before the merge. Upload nothing.
-          ci/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
+          bazel build //images/vm-base:arm64 \
             --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           # All supervisor tests but one boot the image that people boot.
           pin=$(grep -- '-arm64@' internal/adapter/outbound/vmimage/images.txt)
           layer=$(crane manifest "$pin" | jq -er '.layers | select(length == 1) | .[0].digest')
           crane blob "${pin%@*}@$layer" >"$RUNNER_TEMP/vz-inputs/pinned.tar"
+          # copies_repository boots the default image with Git offline.
+          crane pull --platform linux/arm64 --format=oci \
+            ghcr.io/tbhb-dev/afakt-base-alpine:latest "$RUNNER_TEMP/vz-inputs/oci-git"
           cp .bazel-bin/images/vm-base/arm64.tar "$RUNNER_TEMP/vz-inputs/"
           openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")
           PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign \

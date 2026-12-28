@@ -19,12 +19,12 @@ go_test(
     deps = [
         "//internal/adapter/inbound/temporalworker",
         "//internal/adapter/outbound/temporalserver",
+        "//internal/app/launch",
         "//internal/app/workload",
         "//internal/domain/agentrun",
         "//internal/domain/typeid",
         "//internal/domain/workload",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
         "//internal/support/idbytes",
         "//internal/workflow",

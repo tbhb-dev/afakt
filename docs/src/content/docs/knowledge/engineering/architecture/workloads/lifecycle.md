@@ -505,7 +505,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 
 ## Tests that have to pass
 
-- `run --local --rm` boots a virtual machine and runs one command, without a server, a worker, or a database. It returns the command's exit code.
+- `run --local --rm` boots a virtual machine and runs one command, and returns the command's exit code. It works alone, except that a start from afakt's private image needs the server.
 - `list`, `logs`, `exec`, `stop`, `start`, and `delete` work on a local workload with one container and on one with two.
 - When the command of a workload ends, afakt destroys its virtual machine within the time of a save, and `logs`, `diff`, and `wait` still work.
 - After an end and a `start`, the ID, the files, and Docker's images are the same. The boot ID isn't.
@@ -520,9 +520,9 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 [Local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
 - **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `start`, `stop`, and `logs` wait for the new guest connection.
-- **`create` also starts the container.** A command after `--` becomes its main process, and when that ends, the workload is `exited`. The virtual machine runs on, until a `delete`.
+- **`create` also starts the container.** Without a command, `catatonit -P` keeps it open. When the main process of `create` or `run` exits with a status, the supervisor records it and asks the guest to save its disks before it stops the virtual machine. The workload is `exited` and keeps its files and status unless `run --rm` deletes it. New `exec` and `shell` calls refuse it from the exit record.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
-- **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.
+- **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
 - **A local workload is** `running`, `exited`, `lost`, or `unknown`. The `workloads` table already allows the states of this page, except `quarantined`, but no code writes to it.
 - **The `workspaces` table has older names for some states:** `parking`, `parked`, and `released`. It refuses `suspending`, `suspended`, and `deleted`.

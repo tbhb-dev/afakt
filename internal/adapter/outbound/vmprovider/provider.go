@@ -27,8 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -61,6 +60,12 @@ type Provider struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
 
+	// PullImage has the server download afakt's private image into Cache, and
+	// returns the digest whose signature it checked. Without it, only a named worker
+	// starts that image, from its cache.
+	//exhaustruct:optional
+	PullImage func(ctx context.Context, reference string) (digest string, err error)
+
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
 	//exhaustruct:optional
@@ -91,6 +96,7 @@ type guest struct {
 	failedLog string
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder of an unmanaged guest.
+	remove    bool        // An attached run asked to delete the folder on exit.
 	left      error       // Why files stayed. Set before done closes.
 }
 
@@ -119,6 +125,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
+	handle.remove = p.removes()
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
@@ -144,6 +151,9 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	return handle, nil
 }
+
+// removes reports whether an attached run asked to delete the folder on exit.
+func (p Provider) removes() bool { return p.client != nil && p.client.Remove }
 
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 	workloadID := spec.Labels["afakt.workload"]
@@ -196,7 +206,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
 	}
 
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		err = handle.adoptKey(dir, plan)
 		if err == nil {
@@ -243,7 +253,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 func (handle *guest) removeFiles(dir string) {
 	if handle.owner.Generation != 0 {
 		_ = os.Remove(filepath.Join(dir, "control")) // A killed supervisor leaves it too.
-	} else if !handle.keep.Load() || handle.kills.Load() > 0 {
+	} else if !handle.keepsFiles() {
 		handle.left = removeLocal(dir, handle.logPath, handle.socket)
 
 		return
@@ -252,10 +262,25 @@ func (handle *guest) removeFiles(dir string) {
 	removeBoot(dir)
 }
 
+func (handle *guest) keepsFiles() bool {
+	if handle.kills.Load() > 0 || handle.remove {
+		return false
+	}
+
+	if handle.keep.Load() {
+		return true
+	}
+
+	_, exited, err := readExit(handle.dir)
+
+	return exited || err != nil // A status that can't be read is one, too.
+}
+
 // monitor waits for the adopted supervisor to drop its owner lock.
 func (handle *guest) monitor(dir string) {
-	lock, err := host.New().
-		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
+	path := filepath.Join(dir, ownerLock)
+
+	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
 	if err == nil {
 		handle.removeFiles(dir)
 
@@ -267,8 +292,12 @@ func (handle *guest) monitor(dir string) {
 
 // reap waits for the spawned supervisor and removes its boot assets. log is nil
 // for a managed one.
-func (handle *guest) reap(cmd *exec.Cmd, dir string, lock files.Lock, log *os.File) {
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.File) {
 	_ = cmd.Wait()
+
+	if cmd.ProcessState.ExitCode() == unrecorded { // The main process may have left work.
+		handle.keep.Store(true)
+	}
 
 	// The open file outlasts a supervisor that deletes its own log.
 	if log != nil {
@@ -357,7 +386,7 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	return nil
 }
 
-func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, plan boot) error {
+func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
 	err := discardBoot(dir)
@@ -397,7 +426,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 		cmd.Stdout, cmd.Stderr = output, output
 	}
 
-	processhost.Detach(cmd)
+	process.Detach(cmd)
 
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
@@ -418,7 +447,7 @@ func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
-	images.fetcher.Telemetry = p.Telemetry
+	images.fetcher.Telemetry, images.pull = p.Telemetry, p.PullImage
 
 	return images
 }

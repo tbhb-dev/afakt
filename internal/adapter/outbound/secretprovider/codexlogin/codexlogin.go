@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -62,7 +61,7 @@ func (p *Provider) Refresh(
 
 	_, account, expiry, err := secret.ParseCodexLogin(raw)
 	if err != nil {
-		return port.SecretResult{}, fail(port.SecretValueInvalid, "saved Codex sign-in unreadable")
+		return port.SecretResult{}, fail(secret.ValueInvalid, "saved Codex sign-in unreadable")
 	}
 
 	tool, err := p.codex.Find(ctx, home)
@@ -72,7 +71,7 @@ func (p *Provider) Refresh(
 
 	if !writePrivate(filepath.Join(home, configDir), "auth.json", raw) ||
 		!writePrivate(filepath.Join(home, configDir), "config.toml", []byte(codexConfig)) {
-		return port.SecretResult{}, fail(port.SecretToolFailed, "could not write Codex's sign-in")
+		return port.SecretResult{}, fail(secret.ToolFailed, "could not write Codex's sign-in")
 	}
 
 	run := ctx
@@ -115,24 +114,24 @@ func writePrivate(dir, name string, value []byte) bool {
 func renewed(home string, old signIn) (port.SecretResult, error) {
 	root, err := os.OpenRoot(home)
 	if err != nil {
-		return port.SecretResult{}, fail(port.SecretToolFailed, errNotRenew)
+		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 	defer func() { _ = root.Close() }()
 
 	dir, err := root.OpenRoot(configDir)
 	if err != nil {
-		return port.SecretResult{}, fail(port.SecretToolFailed, errNotRenew)
+		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 	defer func() { _ = dir.Close() }()
 
 	handle, err := dir.Open(".")
 	if err != nil {
-		return port.SecretResult{}, fail(port.SecretToolFailed, errNotRenew)
+		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 
 	entries, err := handle.ReadDir(-1)
 	if errors.Join(err, handle.Close()) != nil {
-		return port.SecretResult{}, fail(port.SecretToolFailed, errNotRenew)
+		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 
 	best, bestExp := []byte(nil), time.Time{}
@@ -147,7 +146,7 @@ func renewed(home string, old signIn) (port.SecretResult, error) {
 	}
 
 	if best == nil {
-		return port.SecretResult{}, fail(port.SecretToolFailed, errNotRenew)
+		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 	defer clear(best)
 
@@ -196,23 +195,13 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 	return nil, time.Time{}
 }
 
-func fail(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+func fail(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }
 
-// Create asks for the whole file and preserves its bytes.
-func (*Provider) Create(
-	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
+// Clean keeps every byte of the file. Check says whether afakt can use it.
+func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
-
-	value, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "Supply the contents of Codex's auth.json.",
-		Hidden: true, File: true, Choices: nil,
-	})
-	if err != nil {
-		return result, &port.SecretError{Code: port.SecretInternal, Detail: "", Granted: false}
-	}
 
 	result.Value = value
 
@@ -243,5 +232,5 @@ func (*Provider) Check(
 		return account, nil
 	}
 
-	return account, &port.SecretError{Code: port.SecretValueInvalid, Detail: detail, Granted: false}
+	return account, &secret.Error{Code: secret.ValueInvalid, Detail: detail}
 }

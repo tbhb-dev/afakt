@@ -6,7 +6,7 @@ sidebar:
 description: "afakt sends telemetry only to an address that the user sets, in a fixed set of fields."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01map30h9ye54a93r7j3cnhb8j
 x-afakt-label: C19
 x-afakt-tested: partial
@@ -47,7 +47,7 @@ x-afakt-requirements:
 
 ## How it works
 
-`afakt` starts telemetry only if `OTEL_EXPORTER_OTLP_ENDPOINT` has an `http` or `https` URL. There's no default address, and a broken one turns telemetry off. Local `create` and `run` on a Mac are the only commands that send records.
+`afakt` starts telemetry only if `OTEL_EXPORTER_OTLP_ENDPOINT` has an `http` or `https` URL. There's no default address, and a broken one turns telemetry off. Local `create` and `run` are the only commands that send records.
 
 A record has a fixed set of fields. The user's input fills one of them, with the host name of the registry. [The boundary](../boundaries/command-to-telemetry-collector.md) lists them all.
 

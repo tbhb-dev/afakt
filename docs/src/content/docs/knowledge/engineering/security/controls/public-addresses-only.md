@@ -3,10 +3,10 @@ type: Security Control
 title: "Public addresses only (C14)"
 sidebar:
   order: 14
-description: "The supervisor checks each address before it connects a guest, and refuses the Mac and private networks, except for a private address that the user allowed."
+description: "The supervisor checks each address before it connects a guest, and refuses the computer and private networks, except for a private address that the user allowed."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01maq9kra7eavtcp8r6gg0cpb1
 x-afakt-label: C14
 x-afakt-tested: automated
@@ -45,7 +45,7 @@ x-afakt-requirements:
       - test: internal/adapter/outbound/egress/policy_test.go#TestInnerAddresses
         shows: stand-in
   - id: own-networks
-    text: The supervisor refuses each network that the Mac has an interface in, also after a change. If it can't list them, it refuses every address.
+    text: The supervisor refuses each network that the computer has an interface in, also after a change. If it can't list them, it refuses every address.
     evidence:
       - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworks
         shows: stand-in
@@ -56,7 +56,7 @@ x-afakt-requirements:
       - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksFail
         shows: stand-in
   - id: only-the-exception
-    text: An exception opens one private IPv4 address and port, and never an address of the Mac.
+    text: An exception opens one private IPv4 address and port, and never an address of the computer.
     evidence:
       - test: internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse
         shows: stand-in
@@ -97,11 +97,11 @@ When a guest requests a connection, the supervisor looks up the name itself. It 
 - private, loopback, link-local, and shared addresses
 - the metadata services of cloud providers
 - the ranges that the Internet Assigned Numbers Authority (IANA) keeps for special purposes
-- each network that the Mac has an interface in, even with public addresses
+- each network that the computer has an interface in, even with public addresses
 
 One refused address in the answer refuses the whole name. As a socket connects, the same check runs once more on the address that it uses.
 
-The user can make one kind of exception. With `--allow-private ADDRESS:PORT`, a new workload can also connect to that private IPv4 address and port. That doesn't work for the Mac's own addresses. No setting turns off anything else, and a guest can't add an exception.
+The user can make one kind of exception. With `--allow-private ADDRESS:PORT`, a new workload can also connect to that private IPv4 address and port. That doesn't work for the computer's own addresses. No setting turns off anything else, and a guest can't add an exception.
 
 These checks also apply to a guest that somebody took over, because the supervisor doesn't rely on the resolver inside the guest.
 
@@ -112,8 +112,8 @@ These checks also apply to a guest that somebody took over, because the supervis
 | Each local workload gets these checks, also one that has an LLM profile. | `TestLocalEgress`, `TestBootConnect` |
 | The supervisor refuses private, loopback, link-local, shared, and special-purpose addresses. | `TestRanges`, `TestDialRefused` |
 | An IPv4 address that's mapped into IPv6 or has the standard NAT64 prefix gets the same answer as on its own. | `TestInnerAddresses` |
-| The supervisor refuses each network that the Mac has an interface in, also after a change. If it can't list them, it refuses every address. | `TestOwnNetworks`, `TestNilOwnListsInterfaces`, `TestOwnNetworksChange`, `TestOwnNetworksFail` |
-| An exception opens one private IPv4 address and port, and never an address of the Mac. | `TestAllowedOpensNothingElse`, `TestParsePrivateTarget` |
+| The supervisor refuses each network that the computer has an interface in, also after a change. If it can't list them, it refuses every address. | `TestOwnNetworks`, `TestNilOwnListsInterfaces`, `TestOwnNetworksChange`, `TestOwnNetworksFail` |
+| An exception opens one private IPv4 address and port, and never an address of the computer. | `TestAllowedOpensNothingElse`, `TestParsePrivateTarget` |
 | An exception for one workload doesn't open anything for another one. | `TestTwoWorkloadsAllowed` |
 | One refused address in the answer for a name refuses the name. | `TestDialRefused` |
 | The check runs again on the address that the socket connects to. | `TestControl` |
@@ -121,10 +121,10 @@ These checks also apply to a guest that somebody took over, because the supervis
 
 ## Limits
 
-- The supervisor looks up a name before it can check the address. A guest can make the Mac send a query for any name to its DNS server, which is often the router. For a name that ends in `.local`, macOS asks the whole local network.
-- The router's own public address isn't refused. Neither are public IPv6 addresses in a part of the user's site where the Mac has no interface.
+- The supervisor looks up a name before it can check the address. A guest can make the computer send a query for any name to its DNS server, which is often the router. For a name that ends in `.local`, macOS asks the whole local network.
+- The router's own public address isn't refused. Neither are public IPv6 addresses in a part of the user's site where the computer has no interface.
 - NAT64 lets IPv6 networks connect to IPv4 addresses. If the user's network has a NAT64 prefix of its own, a guest can use it to name a private IPv4 address, and the supervisor doesn't recognize that.
-- A connection takes the Mac's routes. If the Mac uses a virtual private network, a guest can connect through it to servers that only accept that network's users.
+- A connection takes the computer's routes. If the computer uses a virtual private network, a guest can connect through it to servers that only accept that network's users.
 - Every port of a public address is open to the guest.
 - Behind an exception, every program in the workload can use that service. If the service passes connections on, such as a proxy, the guest gets to whatever it can connect to.
 

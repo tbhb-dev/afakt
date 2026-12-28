@@ -12,8 +12,7 @@ import "os"
 func Orphan() {}
 
 // Clean drops an error (errcheck). The binaries are built in two
-// configurations (cmd/b is pure), so this package is linted twice; the
-// finding must be reported once.
+// configurations (cmd/b is pure), and the finding must be reported once.
 func Clean() {
 	os.Remove("x")
 }

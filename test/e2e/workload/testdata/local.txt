@@ -40,6 +40,23 @@ exec ls -A a/local
 exec ls -A .local/state/afakt/run
 ! stdout .
 
+# Without --rm, the end of the command also ends the virtual machine. All of the
+# output, the exit status and the disks stay until a delete.
+exec sh ended
+cmp stdout ends
+exec ls -A a/local
+! stdout .
+
+# A new workload gets a copy of a repository, and a pipe feeds a command there.
+exec git init -q --template= repo
+cp hello repo/hello
+exec git -C repo add hello
+exec git -C repo -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
+exec sh copy
+cmp stdout copied
+exec ls -A a/local
+! stdout .
+
 -- hello --
 hi
 -- runs --
@@ -49,7 +66,49 @@ workload=$(timeout -k 5s 2m ./afakt workload create --local --image alpine:3.23)
 status=0
 timeout -k 5s 1m lose-terminal ./afakt workload shell --local "$workload" || status=$?
 timeout -k 5s 1m ./afakt workload exec --local "$workload" -- \
-    sh -c 'kill -0 "$(cat shell)" && echo the shell runs' || status=$?
+    sh -c 'id=$(cat shell) && kill -0 "${id:?}" && echo the shell runs' || status=$?
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
+exit "$status"
+-- ends --
+run: 3000000 bytes, status 7
+exited 7, scratch work, exec refused
+create: status 0
+exited 7, scratch work, exec refused
+-- ended --
+# The supervisor holds this lock for as long as the virtual machine runs.
+check() {
+    view=$(timeout -k 5s 1m ./afakt workload view --local --json "$1") || return
+    folder=$(printf '%s' "$view" | sed -n 's/.*"folder": *"\([^"]*\)".*/\1/p')
+    flock --shared --timeout 30 "${folder:?}/owner" true || { echo "the supervisor runs on"; return 1; }
+    view=$(timeout -k 5s 1m ./afakt workload view --local --json "$1") || return
+    state=$(printf '%s' "$view" | sed -n 's/.*"state": *"\([^"]*\)".*/\1/p')
+    code=$(printf '%s' "$view" | sed -n 's/.*"exit_code": *\([0-9]*\).*/\1/p')
+    disks=$(cd "$folder" && ls -d scratch work | xargs)
+    timeout -k 5s 1m ./afakt workload exec --local "$1" -- true 2>refusal && return 1
+    grep -q 'its main process has ended with status 7' refusal || { cat refusal >&2; return 1; }
+    echo "$state $code, $disks, exec refused"
+}
+result=0
+status=0
+timeout -k 5s 2m ./afakt workload run --local --image alpine:3.23 -- \
+    sh -c 'head -c 3000000 /dev/zero; exit 7' >output 2>id || status=$?
+echo "run: $(wc -c <output) bytes, status $status"
+workload=$(head -n 1 id)
+check "$workload" || result=1
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || result=1
+status=0
+workload=$(timeout -k 5s 2m ./afakt workload create --local --image alpine:3.23 -- sh -c 'exit 7') || status=$?
+echo "create: status $status"
+check "$workload" || result=1
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || result=1
+exit "$result"
+-- copied --
+hi
+piped
+-- copy --
+workload=$(timeout -k 5s 2m ./afakt workload create --local --repo repo) || exit
+status=0
+echo piped | timeout -k 5s 1m ./afakt workload exec -i --local "$workload" -- cat hello - || status=$?
 timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
 exit "$status"
 -- empty.json --
