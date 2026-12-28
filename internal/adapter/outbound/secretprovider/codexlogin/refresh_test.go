@@ -117,6 +117,27 @@ func TestRefreshEnds(t *testing.T) {
 	}
 }
 
+// Codex doesn't run for either: its arguments would be in the home.
+func TestRefreshRefuses(t *testing.T) {
+	t.Parallel()
+
+	for saved, want := range map[string]secret.Code{
+		marker:                               secret.ValueInvalid,
+		authJSON("old", oldAcct, oldUnix, 0): secret.ToolFailed, // The home has a sign-in already.
+	} {
+		home := t.TempDir()
+		mustWrite(t, home, ".codex/auth.json", marker)
+
+		_, err := fakeProvider(t).Refresh(t.Context(), home, port.NewSecretValue([]byte(saved)))
+
+		failed, ok := errors.AsType[*secret.Error](err)
+		if !ok || failed.Code != want || strings.Contains(err.Error(), marker) ||
+			read(home, "args") != "" || read(home, ".codex/auth.json") != marker {
+			t.Errorf("want %s, got %v", want, err)
+		}
+	}
+}
+
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
