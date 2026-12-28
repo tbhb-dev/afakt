@@ -94,7 +94,7 @@ func (s *starter) Bundle(
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
+func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
 func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 

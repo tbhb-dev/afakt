@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -87,7 +86,7 @@ func (local *localWorkloads) Shell(
 	context.Context,
 	string,
 	string,
-	*os.File,
+	io.Reader,
 	io.Writer,
 	io.Writer,
 ) (int, error) {
