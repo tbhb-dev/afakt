@@ -25,7 +25,3 @@ x-afakt-verification:
     method: test
     level: part
     shows: A loop writes an item without a system. The service refuses it, and says what's missing.
-  other-files:
-    method: test
-    level: part
-    shows: The pull of an item changes files of another system, which already has an open item from a loop. The merge waits until that item is over.

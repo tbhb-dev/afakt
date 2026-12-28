@@ -85,7 +85,7 @@ Every improvement takes launches and attention away from other work, even one wi
 
 Nobody reads a long list, and with two changes to one system, nobody can tell which one made the difference. The numbers are first guesses, and the operator sets them for each project.
 
-**An item from a loop has to name its systems.** If its pull changes files of another one that already has an open item, the merge waits until that item is over.
+**An item from a loop has to name its systems.** If its pull also changes files of another system, and a loop has an older open item about that one, the merge waits for the older item (proposed). The older one never waits for the later one, so the two can't block each other.
 
 A loop that can't write an item keeps a list of what it has found, and estimates the benefit and the cost of each. When there's room again, the best one comes next. During an incident, it starts nothing new for that product.
 
