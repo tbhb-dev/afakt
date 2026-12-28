@@ -51,6 +51,49 @@ func TestAssemble(t *testing.T) {
 	}
 }
 
+// A wrong argument ends a command before it reads its output flags.
+func TestUsageErrors(t *testing.T) {
+	t.Setenv("AFAKT_OUTPUT", "plain")
+
+	const locl = "unknown flag: --locl"
+
+	// Without a command, the error is text. With one, it's JSON with that command's help.
+	for _, test := range []struct{ args, command, message string }{
+		{"--locl --json", "af", locl},
+		{"version --locl --json", "af version", locl},
+		{"kb --locl --json", "af kb", locl},
+		{"kb assemble --locl --json", "af kb assemble", locl},
+		{"kb assemble --json", "af kb assemble", "give --file or --id and use nonempty values"},
+		{"kb check --locl --json", "af kb check", locl},
+		{"kb check --json --locl", "af kb check", locl},
+		{"kb generate-id --locl --json", "af kb generate-id", locl},
+		{"kb query --locl --format json", "af kb query", locl},
+		{"pr --locl --json", "af pr", locl},
+		{"pr check --locl --json", "af pr check", locl},
+		{"pr coverage --locl --json", "af pr coverage", locl},
+		{"pr size --locl --json", "af pr size", locl},
+		{"pr size --json", "af pr size", "accepts 2 arg(s), received 0"},
+		{"kb check --locl", "", locl},
+		{"kb check --locl -- --json", "", locl},
+		{"kb check --json --locl --plain", "", locl},
+		{"kb check --format hook --locl --json", "", locl},
+	} {
+		want := "error: usage: " + test.message + "\n"
+		if test.command != "" {
+			want = `{"code":"usage","exit_code":1,"hint":"` + test.command + ` --help","message":"` +
+				test.message + `","schema_version":"v1"}` + "\n"
+		}
+
+		var stdout, stderr strings.Builder
+
+		code := af.Main(t.Context(), strings.Fields(test.args), &stdout, &stderr, "test")
+		if code != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, want %q",
+				test.args, code, &stdout, &stderr, want)
+		}
+	}
+}
+
 // measure is a command that runs Git.
 func measure() []string { return []string{"pr", "size", "HEAD", "HEAD"} }
 
