@@ -182,9 +182,11 @@ bazelisk run --run_under='install -m 0755' //cmd/af -- ~/.local/bin/af
 
 Repeat this for each new rule, and when the answer says that `af` can't compile the schemas. An older `af` can say `no mistakes` where CI finds one.
 
-In this repository, `.claude/settings.json` and `.agents/hooks.json` call the command after each edit and shell command. An edit goes through even if `af` is missing, fails, or takes longer than 15 seconds. No file does this for Codex, because Codex replaces the result of an edit if its hook ends with status `2`, as a crashed `af` does.
+In this repository, `.claude/settings.json`, `.agents/hooks.json`, and `.codex/hooks.json` call the command after each edit and shell command. An edit goes through even if `af` is missing, fails, or takes longer than 15 seconds.
 
-Codex skips a hook until you trust it. In a linked worktree, Codex can read the hook from the main checkout.
+In Codex, status `2` from a hook replaces the result of the edit. A crashed `af` ends with it. The command in `.codex/hooks.json` ends with `|| exit 1`, which turns any failure into status `1`. Don't make this hook asynchronous. Codex can then give the agent the answer after its reply, or not at all.
+
+Codex skips the hook until you trust the project and the hook. Review it with `/hooks`. Do that on each host, and again after the hook changes. In a linked worktree, Codex can read the hook from the main checkout.
 
 ## Exit status
 
