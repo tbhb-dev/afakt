@@ -49,13 +49,13 @@ func TestHookSettings(t *testing.T) {
 			file: ".claude/settings.json", key: "hooks", answer: "additionalContext",
 			call: `{"hook_event_name":"PostToolUse","tool_name":"Write","duration_ms":12,` +
 				`"tool_input":{"file_path":"docs/src/content/docs/page.md"}}`,
-			reader: "Read", writers: []string{"Edit", "Write", "Bash"},
+			reader: "Read", writers: []string{"Edit", "Write", "Bash"}, wrapper: "",
 		},
 		{
 			file: ".agents/hooks.json", key: "kb-check", answer: "overwriteResult",
 			call: `{"hookEventName":"PostToolUse","result":"written","error":"",` +
 				`"toolCall":{"name":"write_file","args":{"Path":"docs/src/content/docs/page.md"}}}`,
-			reader: "read_file", writers: []string{"write_file", "edit_file", "run_command"},
+			reader: "read_file", writers: []string{"write_file", "edit_file", "run_command"}, wrapper: "",
 		},
 		{
 			file: ".codex/hooks.json", key: "hooks", answer: "additionalContext",
@@ -91,6 +91,8 @@ func TestHookSettings(t *testing.T) {
 }
 
 func TestCodexHookAfterCrash(t *testing.T) {
+	t.Parallel()
+
 	if runtime.GOOS == "windows" {
 		t.Skip("The stand-in for af needs a Unix shell.")
 	}
