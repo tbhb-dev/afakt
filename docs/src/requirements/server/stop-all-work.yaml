@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a person with the right to do so stops all work at once
   system: server
-  shall: end each launch and workload within 15 seconds, and hold back new launches, merges, attempts, and publications until the operator ends the stop
+  shall: end each launch and workload within 15 seconds on every computer that it can reach, and hold back new launches, merges, attempts, and publications until the operator ends the stop
 x-afakt-reason: Someone who sees agents do the wrong thing can't look for each part of it first.
 x-afakt-relations:
   derived-from:
@@ -33,3 +33,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The forge is down, so one pull stays in its queue. The answer to the operator names that pull.
+  computer-away:
+    method: test
+    level: part
+    shows: One of two computers isn't reachable. The launches on the other one end. The LLM gateway refuses the model requests of both, and the answer to the operator has the launches that may still run.

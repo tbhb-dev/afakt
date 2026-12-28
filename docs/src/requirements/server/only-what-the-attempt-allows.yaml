@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maz17f52f9qv12zdv6ph1m37
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a request from an agent is for an operation that neither its attempt, nor the actions of its alarm, nor containment covers
+  if: a request from an agent would alter a target, and neither its attempt or alarm nor containment allows that
   system: server
   shall: refuse it, and record the request
 x-afakt-reason: Agents misread logs, and somebody can hide an instruction in one.

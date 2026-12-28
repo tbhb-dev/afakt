@@ -6,7 +6,7 @@ x-afakt-id: 01maz17f23ezza1d0ecsz560bt
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - a fix for one of its causes is missing where the cases of a problem were, or the time to watch isn't over
+    - a place with a case lacks the fix for a cause that has to go, or the time to watch isn't over
   system: work service
   shall: refuse to call the problem solved
 x-afakt-reason: A merged fix doesn't help anybody before it's in use, and may not be the right one.

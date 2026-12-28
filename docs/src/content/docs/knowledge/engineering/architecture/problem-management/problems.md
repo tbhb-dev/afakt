@@ -36,7 +36,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Cases
 
-A **case** is one failure that belongs to the problem. Most are [incidents](../incident-management/incidents.md). It can also be a failed [launch](../work-management/launches.md), [check](../work-management/reviews.md#checks), or [merge](../work-management/pulls.md#merges), because these cost time too, or a failure that counts against the error budget of a service.
+A **case** is one failure that belongs to the problem. Most are [incidents](../incident-management/incidents.md). It can also be a failed [launch](../work-management/launches.md), [check](../work-management/reviews.md#checks), or [merge](../work-management/pulls.md#merges), because these cost time too.
 
 **A program can see that two failures look the same,** for example because the same test failed. Only an investigation can show that the cause is the same. If it isn't, the case moves.
 
@@ -54,7 +54,6 @@ A program first looks for a problem with the same failure, in any state. If ther
 | Any other incident | When its time to watch is over, unless somebody other than the responder has approved a `defect` for the cause |
 | A failed launch, check, or merge | The second time within 90 days that it looks the same for another subject |
 | A failure that a finished work item should have ended | At once |
-| A service has used up its error budget | At once, with the failures behind it as its cases |
 | Somebody suspects a cause, before anything has failed | At once, with what could happen |
 
 **A condition isn't a cause.** “The disk was full” only says what happened, and the next question is what filled it. Agents often stop there after a repair, so somebody else has to agree.
