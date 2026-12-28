@@ -19,7 +19,7 @@ A workload has its own disks. They start empty, and deleting the workload delete
 
 ## Where commands can write
 
-| Folder | Room | Use it for |
+| Folder | Default room | Use it for |
 | --- | --- | --- |
 | `/workspace` | 32 GiB of its own | Your work |
 | `/home/agent`, `/tmp` and `/var/tmp` | 64 GiB, shared with the guest's own system and all command output | Small files |
@@ -38,7 +38,7 @@ Package managers keep their caches in the home folder, so move large ones to `/w
 | Base | The guest's own Linux system | Read-only |
 | Image | The files of the container image | Read-only |
 | Scratch | Changes to that system and to the image, the home folder, `/tmp`, `/var/tmp`, and command output | Read and write |
-| Work | `/workspace` | Read and write |
+| Workspace | `/workspace` | Read and write |
 
 **A full `/workspace` is easy to fix.** The command that filled it gets an error, and the next one can delete files to make room.
 
@@ -50,9 +50,9 @@ When a workload starts, `afakt` checks that the scratch disk is empty before it 
 
 ## Disk space
 
-The scratch disk can hold 64 GiB and the work disk 32 GiB, but your computer stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
+By default, the workspace disk has 32 GiB and the scratch disk has 64 GiB. Use [`create`](../../reference/commands/afakt/afakt-workload-create.1.md#options) or [`run`](../../reference/commands/afakt/afakt-workload-run.1.md#options) with `--disk workspace=64GiB` or `--disk scratch=32GiB` to set a size at launch. Sizes round up to a power of two, from 2 GiB to 1 TiB per disk. [`view`](../../reference/commands/afakt/afakt-workload-view.1.md) shows the sizes. Your computer stores only the parts that have data. A new workload takes about 150 MB, most of it for images. With [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options), `/workspace` holds the bundle during the copy, then the unpacked Git objects and checked-out files. The disk stays at that size even after deleting files, until you delete the workload. Because running workloads need room to grow, `create` and `run` refuse to start another one when the disk has [less than 10 GiB free](../../reference/commands/afakt/afakt-workload-create.1.md#exit-status).
 
-Scratch and work begin as copies of empty disks in the shared assets folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This works on the Apple File System. On Linux, afakt shares blocks where the file system supports it, or copies only the parts that have data.
+Scratch and workspace begin as copies of empty disks in the shared assets folder. macOS makes such a copy without duplicating any data. It's quick, and takes no room. This works on the Apple File System. On Linux, afakt shares blocks where the file system supports it, or copies only the parts that have data.
 
 ## After you delete a workload
 

@@ -125,7 +125,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
 | `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
-| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code alone. |
+| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code or Codex, headless. |
 | `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
@@ -161,6 +161,8 @@ Take the first line that fits:
 6. It decides something and also calls the outside: a use case.
 
 If the code only connects such parts, it's composition.
+
+Code for agents, such as launches, harnesses, and sessions, gets packages of its own, such as `internal/domain/agent` and `internal/app/agent`. Workload packages never import them (proposed). [Agent architecture](agents/index.md#the-boundary) has the line between the two.
 
 ### Code for one operating system
 

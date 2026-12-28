@@ -21,7 +21,8 @@ import (
 )
 
 const (
-	maxRequest     = 64 << 10 // For a new secret, this has the value in base64.
+	maxRequest     = 64 << 10   // For a new secret, this has the value in base64.
+	maxLaunch      = 1600 << 10 // For a launch, whose prompt can have 6 bytes for one.
 	maxSecretValue = 32 << 10
 	dryRunQuery    = "dry_run=true"
 	// A vendor's check takes up to 2 minutes, and the answer needs time after it.
@@ -97,8 +98,10 @@ func RegisterNewSecret(
 
 // readBody reads the body of a request that takes no query, or only this one. Any other
 // could be a mistyped dry run, which must not create something.
-func readBody(writer http.ResponseWriter, request *http.Request, query string) ([]byte, error) {
-	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxRequest))
+func readBody(
+	writer http.ResponseWriter, request *http.Request, query string, limit int64,
+) ([]byte, error) {
+	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, limit))
 	if _, large := errors.AsType[*http.MaxBytesError](err); large {
 		return nil, errRequestTooLarge
 	}
@@ -117,7 +120,7 @@ func readNewSecret(
 ) (secrets.NewSecret, error) {
 	var asked secrets.NewSecret
 
-	raw, err := readBody(writer, request, dryRunQuery)
+	raw, err := readBody(writer, request, dryRunQuery, maxRequest)
 	if err != nil {
 		return asked, err
 	}

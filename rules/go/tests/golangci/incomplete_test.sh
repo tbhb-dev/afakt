@@ -47,7 +47,7 @@ fail() {
 lint() {
   rm -f findings
   "$BASH" "$script" "$1" "$report" driver driver_config go/bin/go "$2" "" \
-    mirror_files findings . roots 1 >log 2>&1
+    mirror_files findings . roots 1 linux/amd64/1 >log 2>&1
 }
 
 # incomplete WORDS LINTER CONFIG expects a failure that says WORDS.

@@ -369,9 +369,10 @@ func TestFailureDuringSave(t *testing.T) {
 
 	<-values.started
 
-	go func() {
-		done <- runServer(ctx, log, cfg, nil, creator, gateway, files, newAPI(cfg, files))
-	}()
+	api, err := newAPI(cfg, files)
+	requireOK(t, err)
+
+	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()

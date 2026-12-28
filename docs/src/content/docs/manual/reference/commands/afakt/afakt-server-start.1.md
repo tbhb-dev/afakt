@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-28"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -94,24 +94,26 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 64 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 1600 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
 
 `harness`
-: `claude`.
+: `claude` for Claude Code, or `codex` for Codex.
 
 `llm_profile`
-: A ready profile, `claude-code:NAME`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
+: A ready profile of the harness's provider: `claude-code:NAME` for `claude`, or `codex:NAME` for `codex`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
 
 `image_digest`
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
 
 `prompt`
-: At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
+: At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user.
+
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
@@ -130,13 +132,13 @@ While the launch waits or runs, the response has status 202, the `launch_id`, an
 : The worker that ran it, and its workload. Either is empty if nobody knows it.
 
 `outcome`
-: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its output fit the limits, and the worker removed its workload.
+: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its output fit the limits, and the worker removed its workload. A `codex` run also has to complete its last turn, because Codex can end with status 0 without that.
 
 `exit_code`
 : The agent's exit status, or `null` if nobody knows it.
 
 `stdout`, `stderr`
-: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. Each is empty if nobody knows it.
+: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. Each is empty if nobody knows it. For `codex`, `stdout` has only the last answer of the last turn, without Codex's events and without an added line break. `stderr` has Codex's own standard error. After a failed turn, it starts with Codex's message about the failure, such as a reached usage limit, and both together keep within 16 KiB.
 
 `reason`
 : Why the launch didn't succeed. It's empty after `succeeded`.
@@ -144,10 +146,10 @@ While the launch waits or runs, the response has status 202, the `launch_id`, an
 The worker gives these reasons:
 
 `harness-failed`
-: The agent ended with another exit status than 0.
+: The agent ended with another exit status than 0. For `codex`, also: it ended with status 0, but its last turn failed or didn't complete.
 
 `output-too-large`
-: The agent wrote more than the limit, and the rest is gone.
+: The agent wrote more than the limit, and the rest is gone. For `codex`, only an answer over 256 KiB counts, and more than 16 KiB of standard error is no failure.
 
 `workload-not-started`, `invalid-launch`, `wrong-worker`
 : The agent didn't run. The worker's log says why a workload didn't start.
