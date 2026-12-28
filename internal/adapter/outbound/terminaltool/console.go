@@ -22,11 +22,29 @@ import (
 // keyWait is how long a read waits for a key.
 const keyWait = 100 * time.Millisecond
 
-// Terminal reaches the terminals on this computer by their file descriptors.
+// Terminal reaches the terminals on this computer.
 type Terminal struct{}
 
+var errNotTerminal = errors.New("the standard input isn't a terminal")
+
+// descriptor is the file descriptor of stdin. Its caller finds out whether that's a
+// terminal.
+func descriptor(stdin io.Reader) (int, error) {
+	file, ok := stdin.(*os.File)
+	if !ok {
+		return 0, errNotTerminal
+	}
+
+	return int(file.Fd()), nil
+}
+
 // Size returns the size of the terminal's window.
-func (Terminal) Size(_ context.Context, terminalFD int) (workload.TerminalSize, error) {
+func (Terminal) Size(_ context.Context, stdin io.Reader) (workload.TerminalSize, error) {
+	terminalFD, err := descriptor(stdin)
+	if err != nil {
+		return workload.TerminalSize{}, err
+	}
+
 	width, height, err := term.GetSize(terminalFD)
 
 	//nolint:gosec // GetSize returns the kernel's unsigned 16-bit dimensions.
@@ -36,7 +54,12 @@ func (Terminal) Size(_ context.Context, terminalFD int) (workload.TerminalSize, 
 // Raw puts the terminal in raw mode, and watches the size of its window.
 //
 //nolint:ireturn // A session needs only what every console can do.
-func (Terminal) Raw(_ context.Context, terminalFD int) (app.Console, error) {
+func (Terminal) Raw(_ context.Context, stdin io.Reader) (app.Console, error) {
+	terminalFD, err := descriptor(stdin)
+	if err != nil {
+		return nil, err
+	}
+
 	state, err := term.MakeRaw(terminalFD)
 	if err != nil {
 		return nil, errors.Join(err)
