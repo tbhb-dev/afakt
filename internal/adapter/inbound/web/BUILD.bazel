@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@platforms//host:constraints.bzl", "HOST_CONSTRAINTS")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
 load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
@@ -21,6 +22,10 @@ genrule(
     tools = [":app"],
 )
 
+# The design tokens don't build on a Windows computer yet. This asks about the computer and
+# not the target, so a release still puts the app into the Windows server.
+_APP = [] if "@platforms//os:windows" in HOST_CONSTRAINTS else ["page.tar"]
+
 go_library(
     name = "web",
     srcs = [
@@ -28,10 +33,7 @@ go_library(
         "files.go",
         "web.go",
     ],
-    embedsrcs = [
-        "page.html",
-        "page.tar",
-    ],
+    embedsrcs = ["page.html"] + _APP,  # keep
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/web",
     visibility = ["//:__subpackages__"],
 )

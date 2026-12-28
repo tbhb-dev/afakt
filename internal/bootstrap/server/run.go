@@ -165,10 +165,7 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
 
-	api.Checks.Enable("postgresql", cfg.PostgresURL != "", store.Connected)
-	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
-		return files.Present(ctx, serverfiles.Database)
-	})
+	enableChecks(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -185,6 +182,17 @@ func runLocked(
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api)
 
 	return errors.Join(err, unwatch())
+}
+
+// enableChecks adds the checks of the database that the server uses.
+func enableChecks(
+	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
+	files *serverfiles.Files, path string,
+) {
+	api.Checks.Enable("postgresql", postgres, store.Connected)
+	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
+		return files.Present(ctx, serverfiles.Database)
+	})
 }
 
 // newAPI returns the API with its settings and without the services behind it.

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -212,6 +213,10 @@ func refusesRoutes(t *testing.T, patterns []string) {
 // The page comes from the web app. It loads its files from here, and a browser may keep them.
 func TestApp(t *testing.T) {
 	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("a Windows computer can't build the web app yet")
+	}
 
 	listener := listen(t)
 	send := func(method, path string) *httptest.ResponseRecorder {
