@@ -13,5 +13,6 @@ x-afakt-consequence: Launches for that worker wait until their deadline or fail 
 x-afakt-relations:
   detects:
     - "../content/docs/knowledge/engineering/faults/remote-worker-unavailable.md"
+    - "../content/docs/knowledge/engineering/faults/worker-port-taken.md"
     - "../content/docs/knowledge/engineering/faults/worker-image-missing.md"
     - "../content/docs/knowledge/engineering/faults/virtualization-unavailable.md"

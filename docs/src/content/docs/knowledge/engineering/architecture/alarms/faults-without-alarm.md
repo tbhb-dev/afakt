@@ -91,4 +91,6 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 - [The guest can't save its disks at the end](../../faults/last-save-fails.md): by the time of an alarm, nobody can save the work anymore. Whoever uses the files has to hear about it, and today only the supervisor's log says it.
 - [The collector doesn't take telemetry](../../faults/telemetry-lost.md): afakt doesn't notice. Only the collector can tell that something is missing.
+- [With a configuration file that never ends](../../faults/config-file-never-ends.md), a command waits before it does anything. So no part of afakt runs that could report it. If a server doesn't start because of it, [the alarm for the server](definitions.md) comes.
+- [A command can't write to standard error](../../faults/standard-error-unwritable.md): the command ends without a message, and the other parts of afakt don't hear of it. Whoever started it can see its exit status.
 - [Someone leaves a workload running](../../faults/workload-left-running.md): afakt can't know whether somebody still needs the workload. The summary can list the old ones.
