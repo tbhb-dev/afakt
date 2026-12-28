@@ -42,6 +42,8 @@ A destination for standard output or standard error of `run` or `exec` stops acc
 
 The caller waits for its output write and can't report the command's result. Severity is 2 because someone must unblock the destination. Once 16 MiB of its output are unread, the command in the workload has to wait too.
 
+After the main process exits, a stalled reader of `run` keeps the virtual machine running until the reader accepts the remaining output or `run` ends.
+
 ## Cause
 
 A slow pipe reader or a stalled output file. Probability is 2, a guess. Reproduced for `exec` at `00763aa28` with a real workload and a pipe that nobody read. A reader that only paused for 12 seconds still got the whole output and the right status. At `2d340b6f4`, a reader that paused for 5 seconds got all 30 MiB of an `exec`.

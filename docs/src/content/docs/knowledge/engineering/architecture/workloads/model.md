@@ -449,7 +449,7 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 - **Every workload has 4 virtual CPUs** and 6 GiB of memory.
 - **A workload connects to public addresses,** and to its model if it has an LLM profile. `--repo` copies a commit into `/workspace`, which starts empty otherwise. Home disks and add-ons come later.
 - **`afakt-guest-init` takes the place of s6 and the guest agent.** A small boot script runs before it, and uses s6 for a moment to load kernel modules. After mounting the disks, the script hands over to `afakt-guest-init`, which is then the first process.
-- **The virtual machine runs on when the command has ended.** `exec` refuses to work then, and only `delete` ends the machine. A container without a command runs a program from its image that waits, and not `catatonit`.
+- **The virtual machine stops when the command ends.** The supervisor saves its exit status and asks the guest to save its disks. `exec` and `shell` refuse the ended workload. Without a command, `catatonit -P` holds the container open.
 - **The guest connection and network access are in `afakt-guest-init`.** Later, s6 becomes the first process and `afakt-guest-agent` runs under it. Add-ons follow, because they need s6.
 - **Suspending a workspace and running an agent** come later too.
 

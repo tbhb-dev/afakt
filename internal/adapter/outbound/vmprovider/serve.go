@@ -351,7 +351,7 @@ func (plan boot) runGuest(
 	}
 	defer guest.Close()
 
-	return finish(machine, guest, exit, ctx.Err)
+	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and
