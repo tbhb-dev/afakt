@@ -4,8 +4,8 @@
 ---
 # Deploys Storybook from main to https://afakt-latest-storybook.tbhb.workers.dev
 # (tbhb-dev/afakt#872). It runs on each push to main, because code outside
-# design/ can change the site too. With the remote cache, a site that didn't
-# change takes little work.
+# design/ can change the site too. It builds without the remote cache, because
+# loading the many small results took longer than building them.
 # previews-build.yml and previews-deploy.yml do the same for pull requests.
 name: Storybook latest
 
@@ -27,7 +27,6 @@ jobs:
     if: github.repository == 'tbhb-dev/afakt'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    environment: cache
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -35,12 +34,6 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       - name: Build Storybook
         env:
           HEAD_SHA: ${{ github.sha }}
