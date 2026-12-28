@@ -1,7 +1,7 @@
 ---
 type: Alarm
-title: The alarm system doesn't work
-description: An alarm didn't arrive, a program that sends alarms is silent, or a check knows nothing anymore.
+title: An alarm didn't arrive
+description: The service for texts and calls refused an alarm, or nobody answered the monthly test alarm.
 tags:
   - security
   - health

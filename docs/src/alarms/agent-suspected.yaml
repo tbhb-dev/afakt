@@ -8,6 +8,8 @@ tags:
 x-afakt-id: 01mayj7w7vfhesecdnxf3tht87
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: now
+x-afakt-alarm-needs-person: >-
+  Another agent may run with the same model or account, so a person has to look at its answer.
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: another agent has answered the alarm, and the operator has closed it
 x-afakt-consequence: The suspect works on its own case, and can hide what it did.

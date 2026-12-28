@@ -40,7 +40,6 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [A workload's guest stops answering](../../faults/guest-stops-answering.md)
 - [Something damages an image's disk in the cache](../../faults/image-disk-damaged.md)
 - [The image download is too slow](../../faults/image-download-slow.md)
-- [The private image has no valid signature](../../faults/image-not-signed.md)
 - [The image registry doesn't answer](../../faults/image-registry-unreachable.md)
 - [GitHub refuses the token for the private image](../../faults/image-token-refused.md)
 - [The Mac restarts while workloads are running](../../faults/mac-restarts.md)
