@@ -153,7 +153,8 @@ func TestStartRefused(t *testing.T) {
 
 		if !has || check(t.Context()) || !strings.Contains(logs.String(), "no model requests") ||
 			listener.closed.Load() != test.closed {
-			t.Errorf("%s: check present %t, closed %t, log %q", name, has, listener.closed.Load(), logs)
+			t.Errorf("%s: check present %t, closed %t, log %q",
+				name, has, listener.closed.Load(), logs)
 		}
 	}
 }
@@ -165,8 +166,8 @@ func TestStartServeFails(t *testing.T) {
 
 	fake := newFakes(t, new(listening))
 	logs := new(lockedLog)
-	stop := supervisorlink.Start(
-		t.Context(), slog.New(slog.NewTextHandler(logs, nil)), fake.Options, gateway(echo))
+	log := slog.New(slog.NewTextHandler(logs, nil))
+	stop := supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))
 
 	for !strings.Contains(logs.String(), "model requests from local workloads ended") {
 		select {
@@ -189,6 +190,7 @@ func TestStartCounts(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	answer := gateway(func(_ context.Context, writer http.ResponseWriter, _ io.Reader, _ string) {
 		close(entered)
+
 		_ = http.NewResponseController(writer).Flush()
 
 		<-release
