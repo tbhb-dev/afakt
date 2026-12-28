@@ -3,7 +3,6 @@
 # Copyright Tony Burns
 
 # Checks the copy and the comparison of vendor.sh on small folders.
-# shellcheck disable=SC2312 # The masked commands only print what the cases compare.
 set -euo pipefail
 source ci/run/vendor-lib.sh
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/lib.XXXXXX")
@@ -18,24 +17,32 @@ touch "$src/.git/a" "$src/bazel-out/a" "$src/.worktrees/w/a" "$src/.bazel-testlo
 dest=$scratch/dest
 mkdir "$dest"
 copy_repo "$src" "$dest"
-got=$(cd "$dest" && find . -type f -o -type l | LC_ALL=C sort)
-want=$(printf '%s\n' ./vendor/example.org/m/.bazel-x/b.go ./vendor/example.org/m/bazel-extra.go \
-  ./vendor/example.org/m/bazel-sub/a.go)
-[[ $got == "$want" ]] || { printf 'copied:\n%s\nwant:\n%s\n' "$got" "$want" >&2 && exit 1; }
+(cd "$dest" && find . \( -type f -o -type l \) >"$scratch/copied.unsorted")
+LC_ALL=C sort "$scratch/copied.unsorted" >"$scratch/copied"
+printf '%s\n' ./vendor/example.org/m/.bazel-x/b.go ./vendor/example.org/m/bazel-extra.go \
+  ./vendor/example.org/m/bazel-sub/a.go >"$scratch/want"
+diff "$scratch/want" "$scratch/copied"
 
-# describe sees a link and the executable bit, and a copy keeps them.
+# same A B WANT: whether describe gives the same lines for the two folders.
+same() {
+  local first second got=no
+  first=$(describe "$1")
+  second=$(describe "$2")
+  [[ $first != "$second" ]] || got=yes
+  [[ $got == "$3" ]] || { echo "$4" >&2 && exit 1; }
+}
 mkdir "$scratch/a" "$scratch/b"
 touch "$scratch/a/f" "$scratch/b/f"
-[[ $(describe "$scratch/a") == "$(describe "$scratch/b")" ]]
+same "$scratch/a" "$scratch/b" yes "equal folders differ"
 chmod +x "$scratch/b/f"
-[[ $(describe "$scratch/a") != "$(describe "$scratch/b")" ]] || { echo "an executable bit passed" >&2 && exit 1; }
+same "$scratch/a" "$scratch/b" no "an executable bit passed"
 chmod -x "$scratch/b/f"
 ln -s f "$scratch/b/link"
-[[ $(describe "$scratch/a") != "$(describe "$scratch/b")" ]] || { echo "a link passed" >&2 && exit 1; }
+same "$scratch/a" "$scratch/b" no "a link passed"
 rm "$scratch/b/link"
 ln -s f "$scratch/a/link"
 ln -s g "$scratch/b/link"
-[[ $(describe "$scratch/a") != "$(describe "$scratch/b")" ]] || { echo "another link target passed" >&2 && exit 1; }
+same "$scratch/a" "$scratch/b" no "another link target passed"
 chmod +x "$scratch/a/f"
 copy_repo "$scratch/a" "$scratch/dest"
-[[ $(describe "$scratch/a") == "$(describe "$scratch/dest")" ]] || { echo "the copy lost a link or a mode" >&2 && exit 1; }
+same "$scratch/a" "$scratch/dest" yes "the copy lost a link or a mode"
