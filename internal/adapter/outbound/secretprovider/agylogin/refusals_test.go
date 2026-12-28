@@ -14,8 +14,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-// signIn is a made-up file of agy's sign-in.
-const signIn = `{"token":{"access_token":"marker-a","token_type":"Bearer",` +
+// wholeFile is a made-up file of agy's sign-in.
+const wholeFile = `{"token":{"access_token":"marker-a","token_type":"Bearer",` +
 	`"refresh_token":"marker-r","expiry":"2026-12-25T16:34:31.99Z","expires_in":3599},` +
 	`"auth_method":"consumer","unified":true}`
 
@@ -40,8 +40,8 @@ func TestCleanRefuses(t *testing.T) {
 	provider := agylogin.New(agylogin.Agy(""))
 
 	for name, file := range map[string]string{
-		"cut":         signIn[:len(signIn)-30],
-		"not unified": strings.Replace(signIn, `,"unified":true`, "", 1),
+		"cut":         wholeFile[:len(wholeFile)-30],
+		"not unified": strings.Replace(wholeFile, `,"unified":true`, "", 1),
 		"empty":       "",
 	} {
 		_, err := provider.Clean(port.NewSecretValue([]byte(file)))
@@ -57,8 +57,8 @@ func TestCleanRefuses(t *testing.T) {
 		}
 	}
 
-	cleaned, err := provider.Clean(port.NewSecretValue([]byte("\n" + signIn + "\n")))
-	if err != nil || string(cleaned.Value.Reveal()) != signIn {
+	cleaned, err := provider.Clean(port.NewSecretValue([]byte("\n" + wholeFile + "\n")))
+	if err != nil || string(cleaned.Value.Reveal()) != wholeFile {
 		t.Errorf("a whole file: %v", err)
 	}
 }
@@ -69,7 +69,7 @@ func TestCheckFails(t *testing.T) {
 	t.Parallel()
 
 	_, err := agylogin.New(agylogin.Agy("")).Check(
-		context.Background(), "", port.NewSecretValue([]byte(signIn)))
+		context.Background(), "", port.NewSecretValue([]byte(wholeFile)))
 
 	if text := detail(t, err, secret.CheckFailed); text != "afakt can't check an agy sign-in yet" {
 		t.Errorf("the check says %q", text)
