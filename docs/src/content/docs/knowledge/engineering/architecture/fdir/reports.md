@@ -94,7 +94,7 @@ Only afakt's own long-running processes report. Each reports on itself and on wh
 | Workload supervisors | A message on their own connection to the server |
 | [Workflows](workflows.md) and their activities | On the worker, two wrappers, and then the worker's path |
 | [Detectors](detectors.md) | Their runner, and then the path of the process that they run in |
-| `afakt` with `--local`, and its supervisors | None. They write a line to the workload's log |
+| `afakt` with `--local`, and its supervisors | None. They write a line to the workload's log. Before the workload has a record, `afakt` only shows the fault. |
 
 **The rest only show a fault, or have something watching them:**
 
