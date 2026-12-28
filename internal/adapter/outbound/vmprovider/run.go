@@ -107,16 +107,5 @@ func (a *Attached) Signal(sig workload.Signal) error {
 	return a.task.Signal(sig)
 }
 
-// Remove stops the workload and deletes its folder. After a normal exit, the
-// supervisor shuts the guest down and removes the files itself for --rm.
-func (a *Attached) Remove(ctx context.Context) error {
-	select {
-	case <-a.done:
-		if a.err == nil && a.g.remove && a.g.exited(resultLimit) {
-			return a.g.filesLeft(a.g.left)
-		}
-	default:
-	}
-
-	return a.g.Kill(ctx)
-}
+// Remove stops the workload and deletes its folder.
+func (a *Attached) Remove(ctx context.Context) error { return a.g.Kill(ctx) }
