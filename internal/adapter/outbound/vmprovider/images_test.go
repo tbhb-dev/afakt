@@ -961,6 +961,7 @@ func TestPrivateImageRefused(t *testing.T) {
 	for _, tc := range [][2]string{
 		{":latest", "server-unreachable"},
 		{"@" + index, "image-not-signed"},
+		{"@" + index, "image-token-refused"}, // Refused, although the cache has the image.
 		{"@" + manifest, "server-unreachable"},
 	} {
 		ref, code := workload.PrivateImage+tc[0], tc[1]
