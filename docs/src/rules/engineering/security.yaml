@@ -111,10 +111,10 @@ x-afakt-rules:
     verification:
       - method: test
         program: //internal/app/llmgateway:llmgateway_test
-        shows: Between a recorded request of Claude Code and what the provider gets, only the token and the lines for HTTP's own connection differ.
+        shows: Between a recorded request of Claude Code and what the gateway passes on, only the token and the lines for HTTP's own connection differ.
       - method: test
         program: //internal/bootstrap/server:server_test
-        shows: An answer keeps every header and value, and the bytes of its body, from the provider to the harness, and nothing along the way adds any.
+        shows: An answer keeps every header and value, and the bytes of its body, from the provider to the harness, and nothing between them adds any.
       - method: inspection
         shows: No variable, setting, or argument that afakt gives a harness changes its traffic, and the gateway refuses only what it can't read or carry.
 x-afakt-exceptions:
