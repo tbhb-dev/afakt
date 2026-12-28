@@ -42,7 +42,6 @@ ci.yml:
   Report coverage: Writes the job summary and checks nothing.
   Shut down Bazel: Stops writes to the cache before the job saves it, and checks nothing.
   Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
-  Choose the file checks: Chooses what the next steps check.
   Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers, so go vet stays.
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
