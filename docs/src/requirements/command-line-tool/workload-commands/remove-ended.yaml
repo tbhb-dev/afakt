@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01maka347hemea7pqxk6vy8x6c
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person asks to remove the workloads that have ended by themselves, and no others
   system: workload commands

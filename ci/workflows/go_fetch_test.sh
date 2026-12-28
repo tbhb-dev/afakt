@@ -22,8 +22,8 @@ if workflow.count("--action_env=GOPROXY=") != 1:
 # A warm repository cache can hide a missing tool fetch on CI.
 steps = [
     "GO_ACTION_ENV: --action_env=GOPROXY=off",
-    'bazel fetch --config=ci "$GO_ACTION_ENV" //...',
     "bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}",
+    'bazel fetch --config=ci "$GO_ACTION_ENV" //...',
     'bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short',
 ]
 if workflow.count(steps[-1]) != 2:
