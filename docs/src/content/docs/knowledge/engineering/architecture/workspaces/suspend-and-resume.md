@@ -130,16 +130,27 @@ This whole format is a proposal. Before people keep files in suspended workspace
 | Chunk | 4 MiB of the disk. The worker stores each chunk, holes included, so nobody can turn a part into zeros by leaving it out |
 | Compression | [`zstd`](https://datatracker.ietf.org/doc/html/rfc8878), each chunk by itself |
 | Encryption | AES-256 in [Galois/Counter Mode](https://csrc.nist.gov/pubs/sp/800/38/d/final) (GCM), each chunk by itself |
-| Nonce | The first 12 bytes of `HMAC-SHA256(k, ...)` over the workspace ID, the role of the disk, the number of the chunk, and the compressed chunk. The nonce uses a key `k` that comes from the data key and doesn't serve any other purpose |
+| Keys | The [HMAC-based key derivation function](https://www.rfc-editor.org/rfc/rfc5869) makes the key for AES-GCM and the key `k` for the nonces from the data key. Neither serves any other purpose |
+| Nonce | The first 12 bytes of `HMAC-SHA256(k, ...)` over the associated data and the compressed chunk |
 | Associated data | Workspace ID, role, and number of the chunk |
 | Blob | 16 chunks, so 64 MiB of the disk |
-| Manifest (one per disk per generation) | The digest of each chunk, the number of chunks, and the size of the disk. Encrypted in the same way, with the workspace ID, the generation, and the role as associated data |
+| Manifest (one per disk per generation) | The digest of each chunk, the number of chunks, and the size of the disk. Encrypted in the same way, with the workspace ID, the generation, and the role as associated data. Its nonce covers the generation too |
 | Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `workspace-disks/WORKSPACE_ID` with the tag `gN` for generation N |
 | Record in the database | The generation and the digest of each manifest |
 
 - **The same content gives the same encrypted chunk.** When afakt suspends a workspace again, it stores and sends only what changed. In a test, one working session changed 81 to 145 of 2,560 chunks. With blobs of 64 MiB, that's 162 to 286 MB instead of 1.5 GB.
-- **A nonce never repeats for other content.** The nonce depends on the compressed chunk, so two different chunks at the same place get different nonces. Only the same chunk at the same place gets the same nonce, and then the encrypted chunk is the same too. This follows the [constraint on GCM](../../../../../../constraints/aes-gcm-unique-nonce.yaml).
-- **Whoever can read the registry sees which parts of a disk changed between two generations.** They can't see the contents.
+- **A nonce repeats only for the same message.** It covers the plaintext and the whole associated data. Encryptions with the same nonce then have the same input, and give the same result. The [constraint on GCM](../../../../../../constraints/aes-gcm-unique-nonce.yaml) is about a repeated nonce for other input. Without the generation, the nonce of a manifest would repeat in a later generation with equal content. The associated data would differ, and that's enough to forge a manifest.
+- **A collision of two nonces is unlikely enough.** For two different inputs, 96 bits of HMAC collide with a chance of about n² in 2⁹⁷ after n encryptions under one key. For up to 2³² encryptions, that stays below the 2⁻³² that the National Institute of Standards and Technology (NIST) allows.
+
+**What the holder of the stored copies learns.** A registry, a worker's cache, or anybody with a copy of them sees equal chunks only at the same place, in the same disk of the same workspace. From that, they can learn:
+
+- which chunks changed between two generations, so which parts of the disk the work touched and how much,
+- the size of each compressed chunk, so how full each part of the disk is, and where it's empty,
+- when a chunk returns to an earlier content, such as after a revert,
+- the size of the disk, from the number of chunks, and the times of the suspends.
+
+They can't learn the content, or compare chunks of two workspaces or of two places. Both keys come from the data key, so nobody without it can test a guess about the content either. With random nonces, the copies would also hide which parts changed, but each suspend would send the whole disk.
+
 - **Small independent chunks are also faster.** Packing was 3 to 10 times as fast as with one stream, because all CPUs can work on it.
 - **Workspace images aren't encrypted.** They only have what a build made from the repository, and are as private as the registry.
 

@@ -2,7 +2,7 @@
 type: Index
 title: Workspace architecture
 description: How a workspace differs from a workload and from a disk, and its life from creation to deletion.
-status: draft
+status: wip
 updated: "2026-12-28"
 tags: [afakt, workspaces, architecture]
 sidebar: {label: Overview, order: 0}
@@ -81,6 +81,7 @@ They have to know each other at these points (proposed):
 - **A resume creates a new workload,** with a new ID. Each workload is a new virtual machine, so nothing that was in memory comes back.
 - **`afakt workspace delete` deletes it,** and so does a [termination](../workloads/lifecycle.md#termination) that discards the workspace. A delete refuses with `workload-busy` while a launch runs, and with `workspace-busy` while the workspace is `suspending` or `resuming`. It deletes the data key too. Without the key, nobody can read a stored copy.
 - **It's `lost` when its files no longer exist.** An `attached` workspace goes to `lost` with its workload (proposed), because a stored copy would be behind the agent's conversation. A suspended one goes there when no worker and no registry has its disks anymore. afakt never falls back to an older copy by itself. An operator can restore one as a new workspace (proposed).
+- **Another agent can take over a workspace** only when the caller gives the workspace's ID. Its launch needs a new workload on that workspace, and runs what the first agent left there. The records of the launches show each agent that had it, and the workspace's own record doesn't refer to a launch or an agent.
 - **A save that isn't confirmed stops a suspend.** The next `start` repairs the disks. If the lease or a `delete` ends the workload first, the workspace is `lost`.
 
 Only a server has workspaces. With `--local`, the files belong to the workload, and `delete` removes them. The commands are `afakt workspace delete`, and `list` and `view` (proposed).
@@ -95,8 +96,8 @@ Only a server has workspaces. With `--local`, the files belong to the workload, 
 | Workspace images, their build, and filling a workspace from one | Planned |
 | The patch and the `/output` archive at the end of a workload | Planned |
 | Suspend and resume, with encrypted copies | Planned |
-| A fill from an older image, with a fetch from the forge | Open, [question 1](#open-questions) |
-| Another agent that takes over a workspace | Open, [question 4](#open-questions) |
+| A fill from an older image, with a fetch from the forge | [Open](#open-question) |
+| Another agent that takes over a workspace | Planned |
 
 ## On main
 
@@ -107,13 +108,12 @@ This comes from reading the code:
 - **The spec has a field `Workspace`** with the digest of an artifact. With it, the workspace disk is a writable copy of that file from the folder of templates (`workTemplate` in `internal/adapter/outbound/vmprovider/images.go`). Only tests set the field. This design puts a read-only image under an overlay instead.
 - **`delete` removes the disk with the workload.** The databases have a `workspaces` table, and `workloads` has a column `workspace_id`, but no code reads or writes either (`internal/adapter/outbound/store/*/migrations/0004_create_workspaces.up.sql`). The table has older names for some states, `parking`, `parked`, and `released`, and refuses `suspending`, `suspended`, and `deleted`.
 
-## Open questions
+## Open question
 
-1. **May a fill start from an older image, and fetch the rest from the forge?** An image of the exact commit is often missing, because a build takes minutes. The fetch then needs afakt's token, through the [forge's read route](trust.md#reading-from-the-forge), which would be its second use besides the builder. Recommendation: yes, from the newest image of the default branch only, and the fill runs the setup script again. Only without any image does afakt build one first. The other choice is a build for each new commit, which makes the first launch on a commit wait for the whole setup, and still needs the route for the refs that a launch fetches beside its commit.
-2. **Does the encrypted form of a chunk stay the same when its content does?** Recommendation: yes, as in [the stored format](suspend-and-resume.md#the-stored-format). Random nonces would hide which parts changed. Then each suspend sends the whole disk, about 1.5 GB for a typical workspace. The format has to be final before people keep files in suspended workspaces.
-3. **Does a worker refuse to start with unencrypted swap?** A copy of a data key on that disk would remain after the delete of the workspace, and open every stored copy. Recommendation: yes, with a setting to accept it. A warning would come too late, because the key could already be on the disk.
-4. **May another agent take over a workspace?** A launch only claims a workload of its own agent, so another agent needs a new workload on the same workspace. That workload then runs what the first agent left there, such as harness settings. Recommendation: yes, but only when the caller gives the ID of the workspace. The records of the launches show each agent that had it, so the workspace's own record doesn't refer to a launch or an agent. The design for agents decides who may give the ID.
-5. **Is the data key one for each workspace?** Earlier notes on the artifact cache speak of a data key for each session, from before workspaces had a name of their own. Its session disks are the two disks of today's workspace. Recommendation: one key for each workspace, as [the key](suspend-and-resume.md#the-key) proposes. Then a delete of the workspace makes every copy unreadable. A key for each agent session would need a new key whenever another session uses the workspace.
+**May a fill start from an older image, and fetch the rest from the forge?** An image of the exact commit is often missing, because a build takes minutes. The fetch then needs afakt's token, through the [forge's read route](trust.md#reading-from-the-forge), which would be its second use besides the builder's clone. Recommendation: yes, from the newest image of the default branch only, and the fill runs the setup script again. Only without any image does afakt build one first.
+
+- **With a yes,** a new commit starts after a fetch and the setup script, and the forge's token also serves a fill, only while afakt's own fetch runs.
+- **With a no,** each new commit waits for a whole build, and the refs that a launch fetches beside its commit have to be in the image, which makes images for each launch and not for each commit.
 
 ## Draft records
 

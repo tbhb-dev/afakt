@@ -3,7 +3,7 @@ type: Architecture
 title: Workspace trust
 description: What a hostile guest can do with a workspace, and why the host never reads the file system on a disk that a guest wrote.
 x-afakt-id: 01mayhcxmwet7b7919fj7vw96f
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-5
   at: "2026-12-28T14:38:15Z"
@@ -70,7 +70,7 @@ The rule leads to these choices:
 A workspace image is a disk that a builder guest made, with the output of the repository's setup script. The guests of later workloads mount it.
 
 - **For its own commit only.** An image from a branch other than the default branch serves only workspaces whose start commit is that image's commit. Such a workspace would run the same setup script anyway.
-- **Across commits, only from the default branch** (proposed). Its code passed review, and the setup script of an unreviewed branch can leave anything in the image. Whether an older image may serve at all is [question 1](index.md#open-questions).
+- **Across commits, only from the default branch** (proposed). Its code passed review, and the setup script of an unreviewed branch can leave anything in the image. Whether an older image may serve at all is [the open question](index.md#open-question).
 - **By recorded digest, never by tag.** A fill takes only a digest that the server recorded at the end of a build, and the worker checks it while it gets the image. A worker can't sign an image. The record takes the place of a signature (proposed).
 - **Changes to tracked files stop the build.** A setup script that hid such a change from the check would put it in each later patch, where review sees it.
 
@@ -82,7 +82,7 @@ A fill can fetch from the forge with afakt's token, through the route that [Netw
 
 - **A registry can't read a stored copy.** It sees which chunks changed between two generations, and their sizes.
 - **A registry can't swap, reorder, cut, or roll back a copy.** The [checks on a resume](suspend-and-resume.md#checks-on-a-resume) find each of them.
-- **Deleting a workspace makes every copy unreadable,** because the server deletes the data key. That only holds if no copy of the key got onto a disk. To reduce that risk, a worker that handles keys refuses core dumps and unencrypted swap ([question 3](index.md#open-questions)).
+- **Deleting a workspace makes every copy unreadable,** because the server deletes the data key. That only holds if no copy of the key got onto a disk. To reduce that risk, a worker that handles keys refuses core dumps and unencrypted swap.
 - **A worker's host can read the disks while a workload runs.** The host is on the trusted side. The disks there have only the encryption of the host's own disk.
 
 ## What depends on the guest behaving

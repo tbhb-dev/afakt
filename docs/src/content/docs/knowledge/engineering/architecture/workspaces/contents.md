@@ -3,7 +3,7 @@ type: Architecture
 title: Workspace contents
 description: Where a workspace's files come from, how afakt builds and publishes workspace images, how a workload fills a workspace, and how changes come back out.
 x-afakt-id: 01mayhcxkbervrq7d3m83tg8s1
-x-afakt-architecture-status: draft
+x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-5
   at: "2026-12-28T14:38:15Z"
@@ -43,6 +43,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 | | | `seed.json` | Root | The image that the home folder started from |
 
 - **The workspace is an overlay when there's a workspace image:** the image below, and the workspace disk on top. Without an image, `upper/` is the workspace itself. The disk only makes sense on the image that it started with, so a resume always uses that one.
+- **`/output` is on the workspace disk,** so a suspend and a lost workload don't lose what a launch left there. What goes in, and when it's emptied, belongs to the design for agents.
 - **The files on these disks are the guest's.** afakt reads them only through the guest agent, and a hostile guest can write anything there. [Trust](trust.md) has what follows from that.
 
 ## Sources
@@ -92,7 +93,7 @@ A new workspace for a repository takes the first that fits (proposed):
 
 1. An image of the start commit.
 2. A build of the start commit that's under way.
-3. The newest image of the default branch, if [question 1](index.md#open-questions) allows it. The fill then fetches the start commit.
+3. The newest image of the default branch, if [the open question](index.md#open-question) allows it. The fill then fetches the start commit.
 4. A build on demand.
 
 - **An image from another branch serves only its own commit.** [Trust](trust.md#which-images-a-workspace-may-start-from) says why.
