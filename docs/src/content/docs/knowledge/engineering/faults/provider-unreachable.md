@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: request
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 9
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmupstream/client_test.go#TestBlocked"
@@ -42,13 +42,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 The LLM gateway sends each model request to the provider. The provider can be down, or the server can lose its network. An answer can also begin and then stop. afakt itself refuses a provider whose address isn't public or whose certificate isn't accepted.
 
 ## Effect
 
-Agents wait, and then stop. When the provider is back, a person has to start them again. In a workload that you created, you keep the files and the conversation. When the agent of an agent launch ends, afakt removes the whole workload, with both. Severity is 3, because someone has to repeat the run and its model requests. A request that the agent sends again can cost money again, because the provider may have worked on the first one.
+Agents wait, and then stop. When the provider is back, a person has to start them again. In a workload that you created, you keep the files and the conversation. When an agent that started with `run --rm` or an agent launch ends, afakt removes the whole workload, with both. Severity is 4, because people can lose the files of an agent that hadn't finished. A request that the agent sends again can cost money again, because the provider may have worked on the first one.
 
 ## Cause
 

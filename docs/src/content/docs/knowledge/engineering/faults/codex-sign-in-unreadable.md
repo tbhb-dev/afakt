@@ -62,7 +62,7 @@ It refuses the request, and the state of the profile stays the same.
 
 ### What to do
 
-[Import a fresh Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Then [point the profile to the new secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description).
+[Import a fresh Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Leave out the last command there. You already have the profile that it would create, so it fails with `profile-exists`. Then [point the profile to the new secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description).
 
 ### Not built yet
 

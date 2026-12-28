@@ -8,11 +8,11 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 9
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
@@ -46,13 +46,18 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 A secret can expire, or somebody can revoke it at the provider. The provider can then answer a model request with HTTP 401. Once a saved Codex access token has expired, afakt refuses the request itself, with HTTP 403.
 
 ## Effect
 
-The agent ends its turn, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. After a 401, Claude Code ends it at once, and Codex after up to five more tries. Files and conversations stay. Severity is 3, because a person has to sign in to the provider again and replace the secret.
+The agent ends its turn, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. After a 401, Claude Code ends it at once, and Codex after up to five more tries. What's left when the agent's program ends depends on how it started:
+
+- **With `exec` or `shell`,** its files and its conversation stay in the workload.
+- **With `run --rm` or an agent launch,** afakt removes the workload, and both are gone.
+
+Severity is 4, because people can lose that work. A person also has to sign in to the provider again and replace the secret.
 
 ## Cause
 
@@ -94,7 +99,7 @@ Make a new token with `claude setup-token`, or prepare a new Codex or `agy` sign
 2. View the LLM profile and keep the `ETag`. Use `GET /api/v1/llm-profiles/claude-code:primary` for Claude Code, `GET /api/v1/llm-profiles/codex:primary` for Codex, or `GET /api/v1/llm-profiles/agy:primary` for `agy`, substituting your profile name for `primary`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
-The profile loses the old reason at once. From the next model request on, agents use the new token, and neither the server nor the workload has to restart. Tell each agent that ended its turn to continue, or start it again. The old secret stays in the store.
+The profile loses the old reason at once. From the next model request on, agents use the new token, and neither the server nor the workload has to restart. If the agent's program is still open, tell the agent to continue. Otherwise, start it again. After `run --rm` or an agent launch, it starts from the beginning. The old secret stays in the store.
 
 ### Not built yet
 

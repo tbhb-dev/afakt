@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: request
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 9
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
@@ -28,7 +28,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 Each account has a limit for a period of time, such as 5 hours or a week. Once agents have used it up, each request gets status 429 from the provider.
 
@@ -39,7 +39,7 @@ Every agent with that account stops, and nothing starts it again when the limit 
 - **With `exec` or `shell`,** its files and its conversation stay in the workload.
 - **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone.
 
-Severity is 3, because someone has to repeat those runs and their model requests.
+Severity is 4, because people can lose the files of an agent that hadn't finished.
 
 ## Cause
 

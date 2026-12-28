@@ -8,11 +8,11 @@ generated:
   by: codex/gpt-6.2-sol
   at: "2026-12-25T23:09:30Z"
 x-afakt-fault-step: request
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 9
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyExpiry"
@@ -34,13 +34,15 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 A workload needs a valid access token from its saved sign-in.
 
 ## Effect
 
-An expired `agy` access token blocks model requests when renewal fails. Other workloads that use the same secret can see the same refusal. Severity is 3, because a person may have to sign in again and replace the secret.
+An expired `agy` access token blocks model requests when renewal fails, also in other workloads that use the same secret. The agent's program can then end. In a workload that you kept, its files stay. After `run --rm` or an agent launch, afakt removes the workload with its files.
+
+Severity is 4, because people can lose that work. A person may also have to sign in again and replace the secret.
 
 ## Cause
 
