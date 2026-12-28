@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin
-
-package folders
+package folders_test
 
 import (
 	"errors"
@@ -16,12 +14,12 @@ import (
 	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/folders/folderstest"
 )
 
 const (
 	macUserDir  = "Library/Application Support/dev.afakt"
 	relativeDir = "relative"
+	socketLimit = 103
 )
 
 func environment(home string) folders.Lookup {
@@ -34,8 +32,7 @@ func TestResolve(t *testing.T) {
 	const home, moved = "/home", "/moved"
 
 	run := "/" + macUserDir + "/run"
-	// The longest path for a socket has 103 bytes.
-	fits := "/" + strings.Repeat("h", 102-len(run+"/server.sock"))
+	fits := "/" + strings.Repeat("h", socketLimit-1-len(run+"/server.sock"))
 
 	// Only the environment moves the database, and nothing moves the socket.
 	for _, test := range []struct{ home, file, override, store, socket string }{
@@ -54,7 +51,7 @@ func TestResolve(t *testing.T) {
 
 		assets := folders.Assets{File: test.file, Env: test.override}
 
-		got, err := Resolver{}.Resolve(environment(test.home), assets, false)
+		got, err := folders.Resolver{}.Resolve(environment(test.home), assets, false)
 		if err != nil || got.Store != test.store || got.Link != link || got.Socket != socket {
 			t.Errorf("%+v: got %+v, %v", test, got, err)
 		}
@@ -80,7 +77,7 @@ func TestLocal(t *testing.T) {
 		{"own", "", own, own + "/local", "", support},
 	} {
 		assets := folders.Assets{File: test.file, Env: test.override}
-		got, err := Resolver{}.Local(t.Context(), environment(home), assets)
+		got, err := folders.Resolver{}.Local(t.Context(), environment(home), assets)
 		paths := [...]string{got.Assets, got.State, got.Logs, got.Link, got.Cache}
 		want := [...]string{
 			test.assets, test.state, test.logs, test.link + "/run/link.sock",
@@ -104,14 +101,14 @@ func TestLocalNeedsAbsoluteHome(t *testing.T) {
 	for _, home := range []string{"", relativeDir} {
 		assets := folders.Assets{File: "", Env: "/own"}
 
-		_, err := Resolver{}.Local(t.Context(), environment(home), assets)
+		_, err := folders.Resolver{}.Local(t.Context(), environment(home), assets)
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("home %q: %v", home, err)
 		}
 	}
 }
 
-//go:embed testdata/matrix.txt
+//go:embed testdata/matrix_darwin.txt
 var matrix string
 
 func TestFolderMatrix(t *testing.T) {
@@ -123,7 +120,7 @@ func TestFolderMatrix(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	folderstest.Matrix(t, Resolver{}, matrix, "/", map[string]string{
+	checkMatrix(t, matrix, "/", map[string]string{
 		filepath.Clean(strings.TrimSpace(string(temp))): "$TEMP",
 	})
 }

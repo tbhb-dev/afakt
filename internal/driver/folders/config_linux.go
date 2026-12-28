@@ -7,16 +7,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-// AllowRelativeAssets refuses a relative folder for the assets.
-func (Resolver) AllowRelativeAssets() bool { return false }
+const allowRelativeAssets = false
 
-// HostConfigFiles lists the files of XDG_CONFIG_DIRS, and then the user's. It
+// hostConfigFiles lists the files of XDG_CONFIG_DIRS, and then the user's. It
 // ignores relative folders.
-func (Resolver) HostConfigFiles(lookup folders.Lookup) ([]string, error) {
+func hostConfigFiles(lookup Lookup) ([]string, error) {
 	system, _ := lookup("XDG_CONFIG_DIRS")
 	dirs := systemDirs(system)
 

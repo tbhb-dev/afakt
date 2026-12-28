@@ -10,21 +10,22 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-// Local resolves the folders for local workloads. It's an error if one of them
+// Linux keeps 108 bytes for a socket's path, with the zero byte at its end.
+const socketLimit = 107
+
+// local resolves the folders for local workloads. It's an error if one of them
 // has no absolute base.
-func (r Resolver) Local(
-	_ context.Context, lookup folders.Lookup, assets folders.Assets,
-) (folders.Folders, error) {
-	paths, err := folders.Local(r, lookup, assets)
+func local(
+	_ context.Context, lookup Lookup, assets Assets,
+) (Folders, error) {
+	paths, err := workloads(lookup, assets)
 	if err != nil {
 		return paths, fmt.Errorf("resolve local folders: %w", err)
 	}
 
-	state, _ := r.Resolve(lookup, folders.Assets{File: "", Env: ""}, true)
+	state, _ := resolve(lookup, Assets{File: "", Env: ""}, true)
 
 	switch {
 	case filepath.IsAbs(assets.Env):
@@ -45,21 +46,21 @@ func (r Resolver) Local(
 	return paths, err
 }
 
-// Resolve follows the XDG variables, and the ones that systemd gives a service.
+// resolve follows the XDG variables, and the ones that systemd gives a service.
 // Linux has no secret store yet, so the server has no default socket.
-func (Resolver) Resolve(
-	lookup folders.Lookup, assets folders.Assets, _ bool,
-) (folders.Folders, error) {
-	paths := found(folders.Own(assets))
+func resolve(
+	lookup Lookup, assets Assets, _ bool,
+) (Folders, error) {
+	paths := found(Own(assets))
 	paths.platform(lookup)
 
-	return folders.Folders(paths), nil
+	return Folders(paths), nil
 }
 
 // found has a method that fills in the folders of this system.
-type found folders.Folders
+type found Folders
 
-func (f *found) platform(lookup folders.Lookup) {
+func (f *found) platform(lookup Lookup) {
 	if f.Assets == "" {
 		f.Assets = xdg(lookup, "XDG_DATA_HOME", ".local/share", "workloads")
 	}
@@ -95,7 +96,7 @@ func (f *found) platform(lookup folders.Lookup) {
 	}
 }
 
-func xdg(lookup folders.Lookup, name, fallback, child string) string {
+func xdg(lookup Lookup, name, fallback, child string) string {
 	home, _ := lookup("HOME")
 
 	base, _ := lookup(name)

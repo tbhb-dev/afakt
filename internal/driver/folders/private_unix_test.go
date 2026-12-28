@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build linux
+//go:build unix
 
-package folders
+package folders_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 func TestPrepareDirectory(t *testing.T) {
 	t.Parallel()
-
-	var driver Resolver
 
 	root := t.TempDir()
 	open, link := filepath.Join(root, "open"), filepath.Join(root, "link")
@@ -41,12 +42,12 @@ func TestPrepareDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = driver.PrepareDirectory(link)
+	err = folders.PrepareDirectory(link)
 	if err == nil || mode() != 0o755 {
 		t.Errorf("symbolic link: %v, mode %v", err, mode())
 	}
 
-	err = driver.PrepareDirectory(open)
+	err = folders.PrepareDirectory(open)
 	if err != nil || mode() != 0o700 {
 		t.Errorf("repair: %v, mode %v", err, mode())
 	}
@@ -56,8 +57,8 @@ func TestPrepareDirectory(t *testing.T) {
 		return
 	}
 
-	err = driver.PrepareDirectory("/proc")
-	if err == nil || !strings.Contains(err.Error(), `"/proc" must belong to the current user`) {
+	err = folders.PrepareDirectory("/")
+	if err == nil || !strings.Contains(err.Error(), `"/" must belong to the current user`) {
 		t.Errorf("another user's directory: %v", err)
 	}
 }
@@ -65,21 +66,23 @@ func TestPrepareDirectory(t *testing.T) {
 func TestSocketLimit(t *testing.T) {
 	t.Parallel()
 
-	var driver Resolver
-
 	// The limit counts bytes, and this letter has two.
-	longest := strings.Repeat("s", 105) + "é"
-	fits, over := driver.CheckSocket(longest), driver.CheckSocket(longest+"s")
+	longest := strings.Repeat("s", socketLimit-2) + "é"
+	fits, over := folders.CheckSocket(longest), folders.CheckSocket(longest+"s")
 
 	if fits != nil || over == nil || !errors.Is(over, os.ErrInvalid) {
-		t.Errorf("107 bytes: %v, 108 bytes: %v", fits, over)
+		t.Errorf("the longest path: %v, one byte more: %v", fits, over)
 
 		return
 	}
 
-	for _, want := range []string{longest + "s", "108 bytes", "107-byte limit"} {
+	for _, want := range []string{
+		longest + "s",
+		fmt.Sprintf("%d bytes", socketLimit+1),
+		fmt.Sprintf("%d-byte limit", socketLimit),
+	} {
 		if !strings.Contains(over.Error(), want) {
-			t.Errorf("108 bytes error %q missing %q", over, want)
+			t.Errorf("error %q lacks %q", over, want)
 		}
 	}
 }

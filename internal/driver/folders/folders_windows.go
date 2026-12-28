@@ -10,33 +10,34 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/windows"
-
-	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 // The errortype analyzer needs this declaration to recognize syscall.Errno.
 var _ error = syscall.Errno(0)
 
-// Local resolves the folders for local workloads.
-func (r Resolver) Local(
-	_ context.Context, lookup folders.Lookup, assets folders.Assets,
-) (folders.Folders, error) {
-	return folders.Local(r, lookup, assets) //nolint:wrapcheck // It says what failed.
+// Windows keeps 108 bytes for a socket's path, with the zero byte at its end.
+const socketLimit = 107
+
+// local resolves the folders for local workloads.
+func local(
+	_ context.Context, lookup Lookup, assets Assets,
+) (Folders, error) {
+	return workloads(lookup, assets)
 }
 
-// Resolve asks Windows for its folders if includeLocal is set. Windows has no
+// resolve asks Windows for its folders if includeLocal is set. Windows has no
 // secret store yet, so the server has no default socket.
-func (Resolver) Resolve(
-	_ folders.Lookup, assets folders.Assets, includeLocal bool,
-) (folders.Folders, error) {
-	paths := found(folders.Own(assets))
+func resolve(
+	_ Lookup, assets Assets, includeLocal bool,
+) (Folders, error) {
+	paths := found(Own(assets))
 	err := paths.platform(assets.Env, includeLocal)
 
-	return folders.Folders(paths), err
+	return Folders(paths), err
 }
 
 // found has methods that fill in the folders of this system.
-type found folders.Folders
+type found Folders
 
 func (f *found) platform(override string, includeLocal bool) error {
 	if override == "" {
