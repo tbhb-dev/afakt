@@ -75,9 +75,15 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 	}
 }
 
+// SecretService shows the records of secrets that aren't deleted.
+type SecretService interface {
+	List(ctx context.Context) ([]secret.Secret, error)
+	View(ctx context.Context, secretID string) (secret.Secret, error)
+}
+
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
 // came through a Unix socket of ServeListener and runs as the user uid.
-func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
+func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService, uid int) {
 	handle := secretRoutes(mux, log, uid)
 
 	handle("GET /api/v1/secrets", func(_ http.ResponseWriter, r *http.Request) (int, any, error) {

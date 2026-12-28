@@ -259,9 +259,6 @@ func deploymentOf(t *testing.T, store sqlite.Store) string {
 	return deployment
 }
 
-// soleHold is what a server holds whose folder no test looks at.
-func soleHold(lock app.Lock) app.Hold { return app.Hold{Lock: lock, Path: "", Sole: true} }
-
 // losableLock is a server's lock until the test sets lost.
 type losableLock struct{ lost atomic.Bool }
 

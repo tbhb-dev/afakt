@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/launch"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
@@ -48,7 +47,7 @@ type Server struct {
 	Socket  string // The path of the Unix socket, which most routes need.
 	Runtime string // The folder for afakt's own sockets.
 
-	Secrets  *secrets.Service
+	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
 	Launches launch.Service

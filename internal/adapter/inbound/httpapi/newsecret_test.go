@@ -241,7 +241,7 @@ func TestNewSecretAnswers(t *testing.T) {
 		shown.WriteString(body)
 
 		if status != test.status || !holds(body, test.want, said[test.want]) ||
-			header.Get("Cache-Control") != "no-store" ||
+			header.Get("Cache-Control") != noStore ||
 			(status == 201) != (header.Get("Location") == "/api/v1/secrets/secret_1") ||
 			(status < 300 || test.err != nil) != (created == 1) {
 			t.Errorf("%+v: got %d %v %s", test, status, header, body)
