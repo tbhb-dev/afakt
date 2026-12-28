@@ -87,6 +87,8 @@ jobs:
         # Nothing here needs Swift. When rules_swift finds the image's compiler, it
         # tries out its features first, and Bazel waits for that. GitHub starts a new
         # machine for each job, so taking the compiler away affects no other job.
+        # With `shell: bash`, a failed printf fails the step too.
+        shell: bash
         run: |
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
@@ -116,13 +118,13 @@ jobs:
         id: affected
         uses: ./.github/actions/affected-targets
         with:
-          bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
+          bazel-opts: ${{ env.GO_ACTION_ENV }}
           build: 'true'
       - name: Wait for the caches
         wait: caches
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
-        run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
+        run: bazel fetch "$GO_ACTION_ENV" //...
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets
@@ -135,7 +137,7 @@ jobs:
           # shellcheck disable=SC2086
           printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS $SMOKE_TARGETS >>"$TARGETS"
           status=0
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
+          timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
           ((status == 4)) || exit "$status"
       - name: Run all tests
@@ -143,16 +145,19 @@ jobs:
         # Bazel builds the targets that aren't tests too. It looks up 32 results at once,
         # and still limits local work by CPU and memory. No Go module may load anymore.
         run: >-
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
+          timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short
           --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
+        # The settings file turns on `ci`, so the script doesn't have to.
+        env:
+          BAZEL_CONFIG: ""
         run: bash ci/select/choose-jobs.sh hostile boot agents
       - name: Test building the Alpine layer on tmpfs
         if: steps.choose.outputs.agents == 'true'
         run: >-
-          timeout -k 30s 10m bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results
+          timeout -k 30s 10m bazel test "$GO_ACTION_ENV" --nocache_test_results
           --test_output=all //images/base-alpine:tmpfs_amd64_test
       # The hostile program and the guest's boot need what the launcher needs on
       # a real host. Their tests fail when anything is missing, so they never
@@ -174,7 +179,7 @@ jobs:
           # The inner bash expands $(id -u).
           # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
-          test=(bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all
+          test=(bazel test "$GO_ACTION_ENV" --nocache_test_results --test_output=all
             --test_arg=-test.v)
           if [[ $HOSTILE == true ]]; then
             "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test
@@ -183,7 +188,7 @@ jobs:
           if [[ $BOOT == true ]]; then
             boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
             workload=//test/e2e/workload:workload_test
-            bazel build --config=ci "$GO_ACTION_ENV" "$boot" "$workload"
+            bazel build "$GO_ACTION_ENV" "$boot" "$workload"
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
           fi
 
@@ -192,7 +197,7 @@ jobs:
         if: github.event_name != 'push'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          bazel test "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //ci/run:coverage_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
