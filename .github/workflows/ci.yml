@@ -69,11 +69,16 @@ jobs:
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       # Main stores results for one setting, so every build and test of this job
       # uses it, on each event. Nothing that gets released builds here.
-      - name: Turn on Go coverage
+      - name: Prepare the runner for Bazel
         # The repository's .bazelrc imports the file, so no later step names coverage.
         # target-determinator runs `bazel mod` without the options it gets. A different
         # --lockfile_mode there makes Bazel analyze the whole repository again.
-        run: printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
+        # Nothing here needs Swift. When rules_swift finds the image's compiler, it
+        # tries out its features first, and Bazel waits for that. GitHub starts a new
+        # machine for each job, so taking the compiler away affects no other job.
+        run: |
+          printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
+          sudo rm -f /usr/local/bin/swiftc
       # Restoring the disk cache takes minutes, and choosing the targets doesn't need
       # it, so the two overlap. The cache runs in the background and not the
       # selection: if it fails, the step that waits for it fails the job, and the
