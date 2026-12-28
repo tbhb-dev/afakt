@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	_ "modernc.org/sqlite" // Register the database/sql driver.
@@ -27,6 +28,28 @@ func Open(ctx context.Context, path string) (Store, error) {
 	}
 
 	return store, nil
+}
+
+// Open opens the database in the folder, or one in memory if the server keeps nothing. It
+// returns the path of the database file, or "" for the one in memory. It needs the folder
+// that [Folder.Acquire] made, and doesn't check it again.
+func (f Folder) Open(ctx context.Context) (Store, string, error) {
+	path := ":memory:"
+
+	if f.State != "" {
+		path = filepath.Join(f.State, databaseFile)
+	}
+
+	store, err := Open(ctx, path)
+	if err != nil {
+		return store, "", fmt.Errorf("open store %s: %w", path, err)
+	}
+
+	if f.State == "" {
+		path = ""
+	}
+
+	return store, path, nil
 }
 
 // address adds the settings of each connection to a path, which can have some of

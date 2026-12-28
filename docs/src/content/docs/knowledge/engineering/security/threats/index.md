@@ -7,7 +7,7 @@ sidebar:
 description: "The threats to local workloads, with their ratings and the controls that mitigate them."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 ---
 
 # Threats
@@ -31,11 +31,12 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R11](packages-token-misuse.md) | GitHub packages token misused | Medium | `Unlikely` | Low | [C16](../controls/packages-token-stays-with-github.md) |
 | [R12](repository-code-on-the-host.md) | Code from a repository run on the computer | Critical | `Unlikely` | High | [C17](../controls/no-programs-from-a-repository.md) |
 | [R13](telemetry-read-by-others.md) | Telemetry read by others | Low | `Unlikely` | Low | [C19](../controls/telemetry-off-by-default.md) |
+| [R14](agent-runs-through-temporal.md) | Agent runs started, read, or faked through Temporal | Medium | `Possible` | Medium | None |
 
 ## Not registered
 
 - **Root inside the guest.** No guarantee rests on anything inside the guest. Root there matters as a step toward [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
-- **Other processes of the user's account.** They can read a workload's key and stop its supervisor. The server also takes their model requests. A workload doesn't add to what they can do, because they already have the user's rights.
+- **Other processes of the user's account.** They can read a workload's key and stop its supervisor. The server also takes their model requests. It starts agents for them too, and returns the results. A workload doesn't add to what they can do, because they already have the user's rights.
 
 ---
 

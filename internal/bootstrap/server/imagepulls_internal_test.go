@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -23,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
@@ -70,11 +72,13 @@ func serveImagePulls(
 	return answers.String()
 }
 
-// imageTokenService has this packages token in the default project.
-func imageTokenService(t *testing.T, log *slog.Logger, token string) *secrets.Service {
+// imageTokenService has this packages token in the default project, and its value in values.
+func imageTokenService(
+	t *testing.T, log *slog.Logger, values *secretstoretest.Fake, token string,
+) *secrets.Service {
 	t.Helper()
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -84,7 +88,7 @@ func imageTokenService(t *testing.T, log *slog.Logger, token string) *secrets.Se
 	record.Type, record.State = secret.GitHubPackagesToken, secret.Ready
 	record.Expiry, record.ExpiresAt = secret.ExpiryExact, time.Now().Add(24*time.Hour)
 
-	service := secrets.New(store, secretstoretest.NewFake(0), store, &fakeLock{nil}, log,
+	service := secrets.New(store, values, store, &fakeLock{nil}, log,
 		deploymentOf(t, store))
 	_, err = service.Create(t.Context(), "tester", record, []byte(token))
 	requireOK(t, err)
@@ -117,11 +121,11 @@ func TestImagePull(t *testing.T) {
 		cache     = t.TempDir()
 		addresses = make(chan string, 2)
 		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
-		service   = imageTokenService(t, log, token)
+		service   = imageTokenService(t, log, secretstoretest.NewFake(0), token)
 	)
 
-	fetcher.Transport, fetcher.Reporter = site, faults.LogReporter{Log: log}
-	pull := privateImage(fetcher).Route(service, defaultProject, cache)
+	fetcher.Transport = site
+	pull := privateImage(log, fetcher).Route(service, defaultProject, cache)
 
 	answers := serveImagePulls(t, log, addresses, pull, "latest", "v9")
 	got := regexp.MustCompile(`(?m)^\d+|image-[a-z-]+`).FindAllString(answers, -1)
@@ -154,6 +158,38 @@ func TestImagePull(t *testing.T) {
 	}
 }
 
+// The error of a store can quote a value. Neither the answer nor the log repeats it.
+func TestImagePullStoreFails(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	token := "ghp_" + strings.Repeat("Z", 36)
+	encoded := base64.StdEncoding.EncodeToString([]byte(token))
+
+	var (
+		logs      bytes.Buffer
+		fetcher   vmimage.Fetcher
+		addresses = make(chan string, 2)
+		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+		values    = secretstoretest.NewFake(0)
+		service   = imageTokenService(t, log, values, token)
+	)
+
+	values.Fail(fmt.Errorf("%s %s from the vendor: %w", token, encoded, errors.ErrUnsupported))
+
+	pull := privateImage(log, fetcher).Route(service, defaultProject, t.TempDir())
+	answers := serveImagePulls(t, log, addresses, pull, "latest")
+
+	if !strings.HasPrefix(answers, "500 ") {
+		t.Errorf("got %s", answers)
+	}
+
+	for _, needle := range []string{token, encoded, "vendor"} {
+		if strings.Contains(answers+logs.String(), needle) {
+			t.Errorf("%q is in %s %s", needle, answers, &logs)
+		}
+	}
+}
+
 // A file is where Sigstore's trusted root belongs, so nothing can check the signature. Nobody
 // may call it a bad one then.
 func TestImagePullWithoutTrustedRoot(t *testing.T) {
@@ -169,7 +205,9 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	fetcher.Transport = site
 	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
 
-	_, err := privateImage(fetcher).Images.Fetch(t.Context(), token, cache, "latest")
+	pull := privateImage(slog.New(slog.DiscardHandler), fetcher)
+
+	_, err := pull.Images.Fetch(t.Context(), token, cache, "latest")
 	if err == nil || err.Error() != "image-pull-failed: Sigstore's trusted root can't be loaded" {
 		t.Errorf("without a trusted root: %v", err)
 	}

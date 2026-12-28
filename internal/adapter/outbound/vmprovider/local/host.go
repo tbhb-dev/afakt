@@ -38,6 +38,9 @@ type Host struct {
 	Free func(folder string) (uint64, error)
 	// Telemetry records the calls of image fetches. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
+	// PullImage has the server download afakt's private image, for a command. A named worker
+	// has none, and takes the image from its cache.
+	PullImage func(ctx context.Context, reference string) (digest string, err error) //exhaustruct:optional
 }
 
 // Open returns what boots a new workload, and the path of the server's socket for
@@ -51,6 +54,7 @@ func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
 	}
 
 	provider.Progress, provider.Telemetry = h.Progress(), h.Telemetry
+	provider.PullImage = h.PullImage
 
 	return &boot{provider: provider, free: h.Free}, provider.Link, nil
 }
