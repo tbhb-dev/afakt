@@ -129,7 +129,6 @@ change internal/guest/hostconn/session.go kernel amd64_image arm_image
 change images/kernel/common.config kernel amd64_image arm_image
 change images/kernel/amd64.config kernel amd64_image
 change images/kernel/vz-arm64.config arm_image
-change ci/release/with-btf-tools.sh binary kernel amd64_image arm_image
 # The host's code boots the kernel, but it isn't in the image.
 change internal/driver/linux/cloudhypervisor/vm.go kernel
 change internal/driver/linux/cloudhypervisor/vm_test.go kernel
@@ -195,7 +194,7 @@ git rm -q internal/byname/disk_darwin_arm64_test.go
 git commit -qm delete
 chosen mac
 # The Mac's drivers and what every system's drivers share, but not Linux's own.
-change internal/driver/macos/files/files_darwin.go mac
+change internal/driver/macos/programs/programs_darwin.go mac
 change internal/driver/files/files.go mac
 change internal/support/atomicfile/atomicfile.go mac
 change internal/driver/service/service.go mac
@@ -209,8 +208,8 @@ change internal/bootstrap/watchdog/watchdog.go mac
 change internal/cmd/afakt-watchdog/afakt-watchdog/writer.go mac
 change test/e2e/afakt-watchdog/testdata/check.txt mac
 change internal/app/watchdog/watchdog.go
-change internal/driver/linux/files/files_linux.go
-change internal/driver/windows/files/files_windows.go
+change internal/driver/linux/programs/programs_linux.go
+change internal/driver/windows/programs/programs_windows.go
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change ci/release/macos-sign.sh binary mac

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3ztfygvjd0p0x8c65b8
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   system: supervisor
   shall: give each workload a virtual machine and writable disks that no other workload uses

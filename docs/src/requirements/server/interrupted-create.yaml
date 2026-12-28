@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - health
 x-afakt-id: 01make6jvdenxs43zpt7nzwsh2
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: the server starts after it ended during the creation or the deletion of a workload
   system: server
