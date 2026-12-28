@@ -35,7 +35,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 )
 
 const (
@@ -153,7 +153,7 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	// Logs don't contain paths.
 	reason := func(err error) string { return strings.ReplaceAll(err.Error(), folder, "FOLDER") }
 
-	quits, stop := signals.New().Quit() // First, because the watchdog may already ask.
+	quits, stop := signals.Driver{}.Quit() // First, because the watchdog may already ask.
 	ended := make(chan struct{})
 
 	var file *os.File
@@ -268,7 +268,7 @@ func serve(
 	defer cancel()
 
 	// Until stop, more such signals do nothing.
-	hangup, stop, heard := signals.New().Hangup(ctx)
+	hangup, stop, heard := signals.Driver{}.Hangup(ctx)
 	defer stop()
 
 	// Started with nohup, the server outlives its terminal.

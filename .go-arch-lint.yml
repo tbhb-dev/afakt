@@ -204,10 +204,6 @@ components:
   driver_macos_sockets: {in: internal/driver/macos/sockets}
   driver_windows_sockets: {in: internal/driver/windows/sockets}
   driver_signals: {in: internal/driver/signals}
-  driver_signals_host: {in: internal/driver/signals/host}
-  driver_linux_signals: {in: internal/driver/linux/signals}
-  driver_macos_signals: {in: internal/driver/macos/signals}
-  driver_windows_signals: {in: internal/driver/windows/signals}
   driver_diskspace: {in: internal/driver/diskspace}
   driver_terminal_host: {in: internal/driver/terminal/host}
   driver_linux_terminal: {in: internal/driver/linux/terminal}
@@ -564,12 +560,7 @@ deps:
   driver_linux_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_macos_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_windows_sockets: {mayDependOn: [driver_windows_sockets]}
-  driver_signals_host:
-    mayDependOn: [driver_signals, driver_signals_host, driver_linux_signals, driver_macos_signals,
-                  driver_windows_signals]
-  driver_linux_signals: {mayDependOn: [driver_signals]}
-  driver_macos_signals: {mayDependOn: [driver_signals]}
-  driver_windows_signals: {mayDependOn: [driver_signals, driver_windows_signals]}
+  driver_signals: {mayDependOn: [driver_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
   driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
@@ -793,7 +784,7 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages, out_serverapi,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults,
-                  out_serverfiles, driver_signals_host, driver_sockets, driver_sockets_host]
+                  out_serverfiles, driver_signals, driver_sockets, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
@@ -809,7 +800,7 @@ deps:
                   out_watchdogrecord]
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_programs_host,
-                  driver_signals_host,
+                  driver_signals,
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
