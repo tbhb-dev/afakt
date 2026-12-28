@@ -1,0 +1,15 @@
+---
+type: Alarm
+title: A computer has too little free memory
+description: The workloads and other programs on a computer need more memory than it has.
+tags:
+  - storage
+x-afakt-id: 01mayj7vyhe70sgrh90ykacwx2
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the computer has enough free memory for the workloads that run on it
+x-afakt-consequence: Everything on that computer slows down, and the system can end programs to free memory.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/mac-memory-short.md"

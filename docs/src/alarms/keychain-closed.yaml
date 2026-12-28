@@ -1,0 +1,17 @@
+---
+type: Alarm
+title: The server can't open its keychain
+description: The server's Mac has locked its keychain, or macOS waits for somebody to allow the access.
+tags:
+  - secrets
+x-afakt-id: 01mayj7vxvfysv7ych1gpsg5b9
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-needs-person: macOS accepts the password and the permission only from a person at the Mac.
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the server can read a secret from the keychain again
+x-afakt-consequence: Agents that need a secret stop once the server has to read it, and nobody can save a new one.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/keychain-locked.md"
+    - "../content/docs/knowledge/engineering/faults/keychain-asks-again.md"

@@ -76,7 +76,7 @@ x-afakt-relations:
 
 ## Which faults get an alarm
 
-Most don't. A fault gets one under three conditions:
+Most don't, and [each of those has a reason](faults-without-alarm.md). A fault gets one under three conditions:
 
 - **Nobody would notice in time.** Whoever ran a command sees its error, and doesn't need an alarm too.
 - **It doesn't end by itself.** A usage limit starts over at a known time, and a provider comes back without anyone's help.

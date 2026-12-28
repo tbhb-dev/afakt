@@ -1,0 +1,16 @@
+---
+type: Alarm
+title: A workload's record is wrong
+description: The server's record of a workload says something else than what runs on the worker.
+tags:
+  - workers
+x-afakt-id: 01mayj7vzyek8snyn3gtd7kar6
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the record and the worker agree about the workload
+x-afakt-consequence: A virtual machine can go on with nothing in charge of it, and its disks stay on the computer.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/restart-during-create.md"
+    - "../content/docs/knowledge/engineering/faults/worker-workload-ends.md"

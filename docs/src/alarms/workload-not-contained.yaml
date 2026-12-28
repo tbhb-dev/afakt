@@ -1,0 +1,14 @@
+---
+type: Alarm
+title: A workload isn't contained
+description: afakt tried to stop or isolate a workload, and it didn't work.
+tags:
+  - security
+  - workloads
+x-afakt-id: 01mayj7w5cegmr199zfk3pdxhh
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: now
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the workload's virtual machine is gone, or has no network and no access to a model
+x-afakt-consequence: A program that may be hostile goes on with its access to the network and the model.
+x-afakt-alarm-without-fault: The fault pages don't have the cases yet in which containment fails.

@@ -1,0 +1,19 @@
+---
+type: Alarm
+title: A model account needs a new sign-in
+description: A model provider doesn't accept the token or sign-in of an account anymore.
+tags:
+  - agents
+  - secrets
+x-afakt-id: 01mayj7vw5fe6skra6wzsdq9sw
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-needs-person: Only the owner of the account can sign in to the provider.
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the provider accepts a request with the new sign-in
+x-afakt-consequence: Every agent with that account stops, and new ones can't start. An agent that stops can lose its
+  files.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/provider-refuses-secret.md"
+    - "../content/docs/knowledge/engineering/faults/codex-sign-in-unreadable.md"

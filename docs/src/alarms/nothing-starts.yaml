@@ -1,0 +1,13 @@
+---
+type: Alarm
+title: Agent launches wait although there's room
+description: Work waits in a queue for a long time, although some of it could start right now.
+tags:
+  - health
+x-afakt-id: 01mayj7w0gea6ak3rxa2xjndat
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: a launch from that queue starts, or the queue has none that could start
+x-afakt-consequence: All launches in that queue wait, and no error says so.
+x-afakt-alarm-without-fault: The cause isn't known yet, because every part of afakt only waits for another one.

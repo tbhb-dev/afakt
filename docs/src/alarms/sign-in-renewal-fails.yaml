@@ -1,0 +1,18 @@
+---
+type: Alarm
+title: The server can't renew a sign-in
+description: The server has tried to renew the sign-in of an account, and it failed.
+tags:
+  - agents
+  - secrets
+x-afakt-id: 01mayj7vx0ftgttw9kvff840ms
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the server has renewed the sign-in
+x-afakt-consequence: The sign-in works until its access token expires. After that, the agents with that account stop.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/sign-in-not-renewed.md"
+    - "../content/docs/knowledge/engineering/faults/vendor-tool-hangs.md"
+    - "../content/docs/knowledge/engineering/faults/vendor-tool-unusable.md"

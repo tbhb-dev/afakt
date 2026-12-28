@@ -141,6 +141,15 @@ const pageType = (file: string) =>
   /\.mdx?$/.test(file) && existsSync(file) ? typeIn(readFileSync(file, "utf8")) : undefined
 assert.deepEqual(problems(records, pageType), [])
 
+// Each fault has an alarm, or a place on the page that says why not.
+const faultLinks = (source: string) => [...source.matchAll(/\/faults\/([a-z0-9-]+)\.md/g)].map(match => match[1]!)
+const withAlarm = new Set([...records.values()].filter(record => record.type === "Alarm" && record["x-afakt-alarm-status"] !== "retired")
+  .flatMap(record => faultLinks((record["x-afakt-relations"]?.detects ?? []).join("\n"))))
+const withoutAlarm = faultLinks(readFileSync("docs/src/content/docs/knowledge/engineering/architecture/alarms/faults-without-alarm.md", "utf8"))
+const faults = globSync("docs/src/content/docs/knowledge/engineering/faults/*.md")
+  .filter(file => !/^x-afakt-fault-status: retired$/m.test(readFileSync(file, "utf8"))).map(file => basename(file, ".md"))
+assert.deepEqual(faults.filter(name => withAlarm.has(name) === withoutAlarm.includes(name)), [], "faults that have neither an alarm nor a reason for none, or both")
+
 // The parser of the site, with the features that astro.config.mjs turns on.
 const mdx = await satteri({ features: { definitionList: true } }).createMdxRenderer({ syntaxHighlight: false }, {})
 async function pageProblems(file: string, source: string) {
