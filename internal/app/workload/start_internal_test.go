@@ -19,7 +19,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -70,7 +69,7 @@ func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Launch(_ context.Context, start Start) (port.Guest, error) {
+func (s *starter) Launch(_ context.Context, start Start) (Guest, error) {
 	s.start = start
 
 	return nil, s.pass("launch")
