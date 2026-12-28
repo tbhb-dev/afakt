@@ -13,7 +13,8 @@
         "harness": {"description": "The harness to run, Claude Code.", "type": "string", "maxLength": 6},
         "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "image_digest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
-        "prompt": {"description": "The prompt for the harness.", "type": "string", "maxLength": 4096}
+        "prompt": {"description": "The prompt for the harness.", "type": "string", "maxLength": 4096},
+        "time_limit_seconds": {"description": "The longest that the run may take. Without it, 1800.", "type": "integer", "minimum": 60, "maximum": 7200}
       }
     },
     "AgentLaunchAccepted": {

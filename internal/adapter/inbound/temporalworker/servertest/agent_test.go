@@ -73,6 +73,8 @@ func launchFor(target string) agent.Launch {
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt:      "reply with ready",
+
+		TimeLimitSeconds: agent.DefaultTimeLimit,
 	}
 }
 
@@ -210,8 +212,8 @@ func assertAgentHistory(
 
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
-				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
+				activity.GetStartToCloseTimeout().AsDuration() != 31*time.Minute ||
+				activity.GetScheduleToStartTimeout().AsDuration() > time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}
@@ -330,7 +332,7 @@ func runAgentWithin(heartbeat time.Duration) func(
 ) (agent.Result, error) {
 	var limits sdkworkflow.ActivityOptions
 
-	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.StartToCloseTimeout, limits.ScheduleToStartTimeout = 2*time.Second, 4*time.Second
 	limits.HeartbeatTimeout = heartbeat
 
 	return func(ctx sdkworkflow.Context, launch agent.Launch) (agent.Result, error) {

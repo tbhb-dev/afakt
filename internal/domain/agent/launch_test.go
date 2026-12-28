@@ -19,7 +19,7 @@ func TestLaunchValidate(t *testing.T) {
 	valid := agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
 		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt: strings.Repeat("a", 4<<10),
+		Prompt: strings.Repeat("a", 4<<10), TimeLimitSeconds: agent.MinTimeLimit,
 	}
 
 	// Ordinary prompts such as Markdown lists may start with a hyphen.
@@ -36,6 +36,17 @@ func TestLaunchValidate(t *testing.T) {
 	err := valid.Validate()
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	for _, seconds := range []int{-1, 0, 59, 60, 7200, 7201} {
+		limited := valid
+		limited.TimeLimitSeconds = seconds
+
+		got := limited.Validate()
+		if want := seconds >= 60 && seconds <= 7200; (got == nil) != want ||
+			!want && !strings.HasSuffix(fmt.Sprint(got), ": time_limit_seconds") {
+			t.Errorf("limit %d: %v", seconds, got)
+		}
 	}
 
 	changed := valid

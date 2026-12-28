@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
@@ -32,13 +31,10 @@ var (
 
 // Start waits for acknowledgement of one workflow ID, even if the SDK retries the RPC.
 func (s AgentStarter) Start(ctx context.Context, launch agent.Launch) error {
-	// A minute over the hour that AgentLauncher gives a launch to wait and run.
-	const launchExecutionLimit = time.Hour + time.Minute
-
 	var opts client.StartWorkflowOptions
 
 	opts.ID, opts.TaskQueue = agentWorkflowID(launch.LaunchID), "agents/"+launch.Worker
-	opts.WorkflowExecutionTimeout = launchExecutionLimit
+	opts.WorkflowExecutionTimeout = launch.Limits(0).Workflow
 	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
 	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
 

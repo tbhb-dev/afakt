@@ -99,8 +99,13 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (agent.Launch, error) 
 		return agent.Launch{}, errInvalidRequest
 	}
 
+	limit := 0 // Submit puts in the default.
+	if asked.TimeLimitSeconds != nil {
+		limit = *asked.TimeLimitSeconds
+	}
+
 	return agent.Launch{
 		LaunchID: "", Worker: asked.Worker, Harness: asked.Harness, LLMProfile: asked.LlmProfile,
-		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt,
+		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt, TimeLimitSeconds: limit,
 	}, nil
 }
