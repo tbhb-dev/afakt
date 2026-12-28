@@ -94,12 +94,12 @@ func (s slowStore) Put(
 
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err() //nolint:wrapcheck // A fake.
+		return nil, ctx.Err()
 	case <-s.end:
 	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
 	}
 
-	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+	return s.Fake.Put(ctx, key, value)
 }
 
 // endSave expects the server to still run after enough, ends the save, and returns what the
@@ -224,7 +224,7 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 		content, err := os.ReadFile(path) // #nosec G304 G122 -- The test's own folder.
 		texts = append(texts, string(content))
 
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}))
 
 	for _, value := range []string{routeValue, base64.StdEncoding.EncodeToString([]byte(routeValue))} {

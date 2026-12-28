@@ -370,6 +370,12 @@ _others: [
 	{name: "two events in a requirement", want: [
 		#"error page.bad-value 0-1 x-afakt-ears: x-afakt-ears has to fit list.MaxItems(1), not { if: "it fails" shall: "keep it" system: "afakt" when: "it ends" }. []"#,
 	], page: {Path: "docs/src/requirements/a.yaml", Data: {type: "Requirement", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-requirement-status": "draft", "x-afakt-ears": {system: "afakt", shall: "keep it", when: "it ends", if: "it fails"}, "x-afakt-reason": "It matters.", "x-afakt-relations": "derived-from": ["../needs/a.yaml"]}}},
+	{name: "approved requirement with a check of the design only", want: [
+		#"error page.bad-value 0-1 x-afakt-verification: x-afakt-verification isn't allowed here: an approved requirement needs at least one check of the product. []"#,
+	], page: {Path: "docs/src/requirements/a.yaml", Data: {type: "Requirement", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-requirement-status": "approved", "x-afakt-ears": {system: "afakt", shall: "keep it"}, "x-afakt-reason": "It matters.", "x-afakt-relations": "derived-from": ["../needs/a.yaml"], "x-afakt-verification": model: {method: "model-checking", shows: "Nothing gets lost."}}}},
+	{name: "check of the design with a level", want: [
+		#"error page.bad-value 0-1 x-afakt-verification.model.level: x-afakt-verification.model.level isn't allowed here: a check of the design has no level. []"#,
+	], page: {Path: "docs/src/requirements/a.yaml", Data: {type: "Requirement", "x-afakt-id": "01kd3wqvh8e7j9m2n4p6r8t0va", "x-afakt-requirement-status": "draft", "x-afakt-ears": {system: "afakt", shall: "keep it"}, "x-afakt-reason": "It matters.", "x-afakt-relations": "derived-from": ["../needs/a.yaml"], "x-afakt-verification": model: {method: "proof", level: "part", shows: "Nothing gets lost."}}}},
 	{name: "record without an ID, status and title", want: [
 		#"error page.incomplete 0-1 title: The key title is missing. It has to be =~"\\S" & !~"[\\r\\n]" & strings.MaxRunes(40). []"#,
 		#"error page.missing-key 0-1 x-afakt-id: The key x-afakt-id is missing. It has to be =~"^[0-7][0-9a-hjkmnp-tv-z]{9}[ef][0-9a-hjkmnp-tv-z]{2}[89abrstv][0-9a-hjkmnp-tv-z]{12}$". []"#,

@@ -30,7 +30,7 @@ func (c *countedConn) Write(data []byte) (int, error) {
 	n, err := c.Conn.Write(data)
 	c.written += int64(n)
 
-	return n, err //nolint:wrapcheck // A connection's errors pass unchanged.
+	return n, err
 }
 
 type connection struct {
@@ -151,7 +151,7 @@ func (b *body) Read(data []byte) (int, error) {
 	n, err := b.Reader.Read(data)
 	b.whole = err == io.EOF
 
-	return n, err //nolint:wrapcheck // A reader's errors pass unchanged.
+	return n, err
 }
 
 func (b *body) Close() error {

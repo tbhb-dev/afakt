@@ -17,7 +17,8 @@ export default {
   tags: Object.fromEntries(['draft', 'experimental', 'preview', 'stable', 'deprecated', 'example', 'test-case'].map(tag => [tag, {}])),
   stories: [
     '../docs/**/*.mdx',
-    '../{packages,docs}/**/*.stories.tsx',
+    // //design:stories_test runs the stories of this package.
+    '../packages/ui/**/*.stories.tsx',
   ],
   addons: [
     {
