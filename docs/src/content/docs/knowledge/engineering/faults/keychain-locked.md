@@ -3,7 +3,7 @@ type: Fault
 title: The Mac locks its keychain
 description: The server can't read or keep secrets until someone opens the keychain on the Mac.
 x-afakt-id: 01mam1k3znf8hsqckt6g7n8p0e
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:33:00Z"
@@ -25,6 +25,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-cause: [sign-in-not-renewed.md]
 x-afakt-code:
   - file: internal/adapter/outbound/secretstore/keychain_darwin.go
     names: [unlocked]
@@ -32,6 +33,10 @@ x-afakt-code:
     names: [Start]
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
+  - file: internal/app/llmgateway/agy.go
+    names: [renewAgy]
+  - file: internal/app/secrets/service.go
+    names: [reconcileVersions]
   - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [notReady]
 ---
@@ -46,7 +51,7 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 ## Effect
 
-Nobody can create a secret, and the server can't load one that isn't in its memory. [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload. Severity is 2 for that reason.
+Nobody can create a secret, and the server can't load one that isn't in its memory. It also [can't renew an `agy` sign-in](sign-in-not-renewed.md). [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload. Severity is 2 for that reason.
 
 ## Cause
 
@@ -58,7 +63,7 @@ None.
 
 ## Detection
 
-If nothing else prevents the server from creating secrets, a request for a new one fails with `secret-store-locked`. The message says that `the keychain is locked`, and that the server didn't create the secret. `afakt llm profile create` fails with the same code. If it has already created the profile, it says that the profile `exists now, but it isn't ready`, and how to go on. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. A start from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image) fails too. The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `no secret store on this system` at each start, because afakt has no store for secrets there yet. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`.
+If nothing else prevents the server from creating secrets, a request for a new one fails with `secret-store-locked`. The message says that `the keychain is locked`, and that the server didn't create the secret. `afakt llm profile create` fails with the same code. If it has already created the profile, it says that the profile `exists now, but it isn't ready`, and how to go on. `create` and `run` with `--llm-profile` fail with `profile-not-ready`, which ends with `secret-store-locked`. A start from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image) fails too. The server's log has `secret recovery incomplete`, with `secret store locked`, if that happened before the start. On Linux and Windows, the same line says `no secret store on this system` at each start, because afakt has no store for secrets there yet. In a running workload, the agent's program shows `secret-store-locked`, with `the secret store is locked`. If an `agy` access token has expired and the server can't renew it, the code is `sign-in-not-renewed`, with `afakt couldn't renew its sign-in`. The server's log then has `list secret versions: secret store locked`.
 
 ## Handling
 
@@ -66,11 +71,13 @@ If nothing else prevents the server from creating secrets, a request for a new o
 
 The server starts anyway, and skips the cleanup of half-created secrets until its next start. A locked keychain fails at once, without a window.
 
-After such a failure, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. This affects agents after a restart of the server, because until then the server keeps a secret in memory. The secret also leaves the memory when someone deletes the last LLM profile that uses it.
+If the server can't load a secret, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. This affects agents after a restart of the server, because until then the server keeps a secret in memory. The secret also leaves the memory when someone deletes the last LLM profile that uses it.
+
+An `agy` agent can stop without a restart. Its access token lasts about an hour, and the server needs the open keychain to renew it. The old token works until it expires. Then the gateway refuses requests with status 403, and tells the agent's program not to try again. After a failed renewal, the server waits a minute. Then the next request starts another one.
 
 ### What to do
 
-Log in at the Mac, or run `security unlock-keychain` as the server's user. The server can keep running. If the agent has given up by then, start it again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
+Log in at the Mac, or run `security unlock-keychain` as the server's user. The server can keep running. Wait a minute before you use the profile again, because until then `create` and `run` can repeat the old error. If the agent has given up by then, start it again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
 
 ### Not built yet
 

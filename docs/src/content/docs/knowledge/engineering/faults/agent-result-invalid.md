@@ -3,7 +3,7 @@ type: Fault
 title: An agent launch ends without a valid result
 description: The workflow of an agent launch fails, or ends with a result that the server can't read or trust.
 x-afakt-id: 01mawx618cfpkb5zhabs9z863s
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-27T23:25:44Z"

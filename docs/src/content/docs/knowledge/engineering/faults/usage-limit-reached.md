@@ -3,16 +3,16 @@ type: Fault
 title: An account reaches its usage limit
 description: The model provider refuses requests until the limit of the account starts over.
 x-afakt-id: 01mam1k3z6e979c4h73t5zeh7m
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T03:50:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 3
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
@@ -28,13 +28,18 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
 
 Each account has a limit for a period of time, such as 5 hours or a week. Once agents have used it up, each request gets status 429 from the provider.
 
 ## Effect
 
-Every agent with that account stops, and nothing starts it again when the limit starts over. Its files and its conversation stay. Severity is 2, because work stops until a person acts, without a loss.
+Every agent with that account stops, and nothing starts it again when the limit starts over. What's left depends on how it started:
+
+- **With `exec` or `shell`,** its files and its conversation stay in the workload.
+- **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone.
+
+Severity is 3, because someone has to repeat those runs and their model requests.
 
 ## Cause
 
@@ -46,9 +51,9 @@ None. afakt doesn't count what's left of a limit.
 
 ## Detection
 
-The server's log has a line `model request` with the status 429 and the outcome `upstream-error`. Claude Code reacted to two kinds of answers:
+The server's log has a line `model request` with `"status":429,"reason":"","outcome":"upstream-error"`. For an agent launch, the program's message is in `stdout` or `stderr` of [the result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). Claude Code reacted to two kinds of answers:
 
-- **With the time when the limit starts over,** Claude Code ended its turn at once, with `You've hit your 5-hour limit` and that time.
+- **With the time when the limit starts over,** Claude Code ended its turn at once, with `You've hit your`, the name of the limit, such as `5-hour limit`, and that time.
 - **Without it,** as when the provider only slows an account down, the program tried 10 more times in three minutes. Then it ended with `Server is temporarily limiting requests (not your usage limit)`.
 
 ## Handling
@@ -59,10 +64,16 @@ The LLM gateway passes the provider's answer on, with the fields that say when t
 
 ### What to do
 
-Wait until the limit starts over. Then start each agent again. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish. Run fewer agents at once after that.
+If you can't explain the usage, or don't want to pay for more, stop all model use. That ends the server, and one with the built-in Temporal then loses its agent launches and [their results](agent-result-lost.md). [The guide](../../../manual/guides/workloads/stop-model-use.md) has the steps.
 
-If you can't explain the usage, or don't want to pay for more, [stop all model use](../../../manual/guides/workloads/stop-model-use.md).
+In any other case, wait until the limit starts over. Is the agent's program still open? Leave it open, and go on there afterward. Closing it deletes the workload and its files if you used `run --rm`. Otherwise, the next step depends on how the agent started:
+
+- **With `exec` or `shell`:** start it again in the same workload. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
+- **As the main process of a workload that you kept:** `exec` and `shell` no longer work there. Don't delete the workload before you [copy its files](main-process-ends-first.md#what-to-do).
+- **With `run --rm` or an agent launch:** repeat the run, or send the request again. The agent starts from the beginning.
+
+Run fewer agents at once after that.
 
 ### Not built yet
 
-The plan is that the gateway remembers when the limit starts over. Until then, a new agent with that account wouldn't start.
+The plan is that the gateway remembers when the limit starts over. Until then, a new agent with that account wouldn't start. After that, the server would continue the agents that the limit stopped.

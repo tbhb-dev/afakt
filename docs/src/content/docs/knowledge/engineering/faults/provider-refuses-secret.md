@@ -3,7 +3,7 @@ type: Fault
 title: The model provider refuses a secret
 description: An agent's model requests fail, because the provider no longer accepts the secret of the LLM profile.
 x-afakt-id: 01mam1k3yzf5z9ykvv422wbv18
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T02:47:00Z"
@@ -16,6 +16,8 @@ x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/gateway_test.go#TestGatewayAnswers"
+    shows: stand-in
+  - test: "internal/app/llmgateway/gateway_test.go#TestGatewayRefuses"
     shows: stand-in
   - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodex"
     shows: stand-in
@@ -30,6 +32,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/app/llmgateway/stream.go
     names: [judge, record]
+  - file: internal/app/llmgateway/gateway.go
+    names: [unresolved]
   - file: internal/app/llmprofiles/view.go
     names: [NoteAnswer, withRefusal]
   - file: internal/adapter/outbound/store/records/llmprofile.go
@@ -44,43 +48,41 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
 
-A secret can expire, or somebody can revoke it at the provider. The provider can then answer a model request with HTTP 401.
+A secret can expire, or somebody can revoke it at the provider. The provider can then answer a model request with HTTP 401. Once a saved Codex access token has expired, afakt refuses the request itself, with HTTP 403.
 
 ## Effect
 
-The agent ends its turn at once, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. Files and conversations stay. Severity is 3, because a person has to sign in to the provider again and replace the secret.
+The agent ends its turn, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. After a 401, Claude Code ends it at once, and Codex after up to five more tries. Files and conversations stay. Severity is 3, because a person has to sign in to the provider again and replace the secret.
 
 ## Cause
 
 A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn.
 
-A Codex access token lasts about ten days. afakt records its expiry at import and uses that time when it reads the profile. afakt doesn't renew the token. The SQLite server test exercises an expired profile with a synthetic sign-in. The gateway test covers a token that ChatGPT refuses before it expires.
+A Codex access token lasts about ten days. afakt records its expiry at import, checks it at each model request, and doesn't renew the token. `TestCodexSignIn` shows the state of a profile with an expired sign-in, and `TestGatewayRefuses` shows the 403 for a secret in that state. `TestGatewayCodex` covers a token that ChatGPT refuses before it expires.
 
 For an expired `agy` access token, see [The server can't renew an agy sign-in](sign-in-not-renewed.md).
 
 ## Prevention
 
-None. afakt estimates when a token expires, but doesn't warn anyone.
+None. afakt records or estimates when a token expires, but doesn't warn anyone.
 
 ## Detection
 
-The agent's program shows the provider's own error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. Codex 0.180.0, set up with placeholders and without an account ID, shows `Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.` in place of the provider's text. Seen with a stand-in for ChatGPT. In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
+**When the provider answers 401,** the agent's program shows an error. Claude Code 2.1.346 shows `Failed to authenticate. API Error: 401`, with the provider's text. Codex 0.180.0, set up with placeholders and without an account ID, shows `Your access token could not be refreshed because you have since logged out or signed in to another account. Please sign in again.` in place of the provider's text. Seen with a stand-in for ChatGPT.
 
-When a saved Codex access token expires, the profile shows `needs-rotation` with reason `secret-needs-rotation`.
+In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
+
+**When a saved Codex access token has expired,** the agent gets HTTP 403 with `secret-needs-rotation`, the profile's name, and `its secret is broken`. The log line `model request` has the status 403 and the reason `secret-needs-rotation`. The profile shows the state `needs-rotation` with the same reason. If it shows another state, [afakt can't read the sign-in](codex-sign-in-unreadable.md).
 
 An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
-
-The server rejects an upload without `tokens.id_token` with HTTP 422 and `value-invalid`, saying `tokens.id_token must be a nonempty string`.
-
-The server rejects an upload with a disallowed `tokens.oauth_provenance` with HTTP 422 and `value-invalid`, saying `tokens.oauth_provenance must be absent, null, or an object with the OpenAI issuer and client ID`.
 
 ## Handling
 
 ### What afakt does
 
-After a saved Codex access token expires, the server refuses to load the profile's credential.
+After a saved Codex access token expires, the LLM gateway refuses each model request, and none reaches ChatGPT.
 
-The LLM gateway passes the provider's 401 on unchanged. Whether to try again is up to the agent's program, and Claude Code 2.1.346 sent the request twice. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
+The gateway passes a provider's 401 on unchanged. Whether to try again is up to the agent's program, and Claude Code 2.1.346 sent the request twice. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
 
 ### What to do
 
@@ -88,12 +90,14 @@ If somebody else may have the token, first [stop all model use and revoke it](..
 
 Make a new token with `claude setup-token`, or prepare a new Codex or `agy` sign-in. Use the server's API to replace the profile's secret.
 
-1. Create a second secret with the new token through `POST /api/v1/secrets`, [import the new Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server), or [send the new `agy` sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server).
+1. Create a second secret with the new token through `POST /api/v1/secrets`, [import the new Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server), or [send the new `agy` sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server). Use a name that no secret has yet, and leave out the last command of the linked steps, which creates a profile.
 2. View the LLM profile and keep the `ETag`. Use `GET /api/v1/llm-profiles/claude-code:primary` for Claude Code, `GET /api/v1/llm-profiles/codex:primary` for Codex, or `GET /api/v1/llm-profiles/agy:primary` for `agy`, substituting your profile name for `primary`.
 3. Point the profile to the second secret with `PATCH` on the same address. [The server's manual page](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) has the body.
 
-The profile loses the reason `secret-refused` at once. From the next model request on, agents use the new token, and nothing has to restart. The old secret stays in the store.
+The profile loses the old reason at once. From the next model request on, agents use the new token, and neither the server nor the workload has to restart. Tell each agent that ended its turn to continue, or start it again. The old secret stays in the store.
 
 ### Not built yet
 
-The plan is that the server checks the secret after such an answer. If the provider refuses it again, the secret gets the state `needs-rotation`, and an alarm tells a person. `afakt secret rotate` then replaces the value.
+The plan is that the server renews a Codex sign-in before it ends, as it does for `agy`. A person would also get a warning before a token expires.
+
+The server would also check the secret after a 401. If the provider refuses it again, the secret gets the state `needs-rotation`, and an alarm tells a person. `afakt secret rotate` then replaces the value.
