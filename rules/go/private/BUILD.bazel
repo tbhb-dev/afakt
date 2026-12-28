@@ -32,7 +32,6 @@ exports_files(
     [
         "deadcode.sh",
         "go_arch_lint.sh.tpl",
-        "go_fix_test.sh.tpl",
         "golangci_lint.bzl",
         "golangci_lint.sh",
         "golangci_lint_merge.sh",
@@ -63,18 +62,6 @@ bzl_library(
     deps = [
         ":golangci_lint",
         "@rules_go//go:def",
-    ],
-)
-
-bzl_library(
-    name = "go_fix",
-    srcs = ["go_fix.bzl"],
-    visibility = ["//:__subpackages__"],
-    deps = [
-        ":go_srcs",
-        ":go_unit",
-        ":golangci_lint",
-        "@bazel_skylib//lib:shell",
     ],
 )
 

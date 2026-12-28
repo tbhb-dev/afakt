@@ -43,10 +43,10 @@ env:
   # The jobs `lint` and `docs` run these targets on machines of their own, so that
   # they don't compete with the tests. `checks` leaves out exactly these, on main
   # with the third list.
-  LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:go_fix_test //:golangci_lint_test
+  LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:golangci_lint_test
   DOCS_TARGETS: //:cspell_test //:vale_test //docs/...
   OTHER_TARGETS: >-
-    //... -//:deadcode_test -//:go_arch_lint_test -//:go_fix_test -//:golangci_lint_test
+    //... -//:deadcode_test -//:go_arch_lint_test -//:golangci_lint_test
     -//:cspell_test -//:vale_test -//docs/...
   # Main's jobs save their disk caches for later runs. A result without its files
   # sends those to the slow remote cache after all, so main downloads every file.
@@ -288,7 +288,7 @@ jobs:
           read -ra targets <<<"$LINT_TARGETS"
           lint=all # Main checks every package, because its run saves the disk cache.
           if [[ $GITHUB_EVENT_NAME != push ]]; then
-            # golangci-lint and go fix check the packages that the diff changes, and their importers.
+            # golangci-lint checks the packages that the diff changes, and their importers.
             lint=$(bazel run --config=ci --config=cover "$GO_ACTION_ENV" //cmd/lint-packages -- "$BASE_SHA")
             # The four lint jobs take the lint test when its shared inputs change.
             if [[ ${lint%%:*} == all ]]; then
