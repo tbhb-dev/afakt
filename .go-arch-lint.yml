@@ -194,10 +194,6 @@ components:
   driver_service: {in: internal/driver/service}
   driver_service_host: {in: internal/driver/service/host}
   driver_process: {in: internal/driver/process}
-  driver_process_host: {in: internal/driver/process/host}
-  driver_linux_process: {in: internal/driver/linux/process}
-  driver_macos_process: {in: internal/driver/macos/process}
-  driver_windows_process: {in: internal/driver/windows/process}
   driver_sockets: {in: internal/driver/sockets}
   driver_sockets_host: {in: internal/driver/sockets/host}
   driver_linux_sockets: {in: internal/driver/linux/sockets}
@@ -398,11 +394,11 @@ deps:
   af_version: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   cmdutiltest: {canUse: [cobra]}
   af_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}
-  afakt_e2e: {mayDependOn: [driver_process_host, s_testkit], canUse: [pty, term, testscript]}
+  afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   bundle_e2e:
-    mayDependOn: [domain_release, driver_process_host, driver_programs, driver_programs_host, drv_files,
+    mayDependOn: [domain_release, driver_process, driver_programs, driver_programs_host, drv_files,
                   drv_files_host, out_installation, s_program, s_testkit]
   workload_e2e: {mayDependOn: [s_testkit], canUse: [pty, testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
@@ -504,7 +500,7 @@ deps:
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_gitbundle:
-    mayDependOn: [app_workload, domain_port, domain_workload, driver_process, driver_process_host,
+    mayDependOn: [app_workload, domain_port, domain_workload, driver_process,
                   out_gitbundle, s_capture]
     canUse: [rapid]
   out_gitsnapshot: {mayDependOn: [domain_kb, app_kb]}
@@ -529,11 +525,11 @@ deps:
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
     mayDependOn: [out_terminaltool, app_workload, domain_port, domain_workload,
-                  driver_process_host, driver_terminal_host]
+                  driver_process, driver_terminal_host]
     canUse: [term, pty, rapid]
   out_vendortool:
     mayDependOn: [app_secrets, domain_secret, drv_files_host, drv_folders_host, out_vendortool,
-                  driver_process, driver_process_host, s_capture]
+                  driver_process, s_capture]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host, s_atomicfile], canUse: [rapid]}  # Only a test can use these.
@@ -552,12 +548,7 @@ deps:
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_service: {mayDependOn: [driver_service]}
   driver_service_host: {mayDependOn: [driver_service, driver_linux_service, driver_macos_service]}
-  driver_process: {mayDependOn: [driver_process, driver_process_host]}  # Only a test can use the host.
-  driver_process_host:
-    mayDependOn: [driver_process, driver_linux_process, driver_macos_process, driver_windows_process]
-  driver_linux_process: {mayDependOn: [driver_linux_process, driver_process]}
-  driver_macos_process: {mayDependOn: [driver_macos_process, driver_process], canUse: [xsys]}
-  driver_windows_process: {mayDependOn: [driver_process, driver_windows_process], canUse: [xsys]}
+  driver_process: {mayDependOn: [driver_process], canUse: [xsys]}
   driver_sockets: {mayDependOn: [driver_sockets]}
   driver_sockets_host:
     mayDependOn: [driver_sockets, driver_sockets_host, driver_linux_sockets, driver_macos_sockets,
@@ -597,9 +588,9 @@ deps:
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
-                  drv_files_host, driver_process_host, s_program, s_atomicfile, s_capture]
+                  drv_files_host, driver_process, s_program, s_atomicfile, s_capture]
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
-  out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process_host, out_vmprovidertest]}
+  out_vmprovidertest: {mayDependOn: [domain_port, domain_workload, driver_process, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
   out_llmupstream:
     # Its tests send requests through the forwarder, and use rapid.
@@ -610,7 +601,7 @@ deps:
   out_llmlink:
     mayDependOn: [out_llmlink, domain_llm, driver_sockets, driver_sockets_host, drv_files, drv_files_host, s_faults]
     canUse: [rapid]  # Only tests can use rapid.
-  out_serverprocess: {mayDependOn: [driver_process_host, out_serverprocess]}
+  out_serverprocess: {mayDependOn: [driver_process, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump], canUse: [rapid]}
   out_watchdogrecord:
@@ -623,7 +614,7 @@ deps:
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
                   supervisor, s_faults, s_faultstest, domain_port, domain_workload, drv_files, drv_files_host,
-                  drv_hypervisor, s_guestconn, api_guest, driver_process_host, s_atomicfile]
+                  drv_hypervisor, s_guestconn, api_guest, driver_process, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
   out_vmprovider_local:
     mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_port, domain_workload, drv_files,
