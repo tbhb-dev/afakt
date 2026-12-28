@@ -657,8 +657,10 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
 
 # The files that hold only settings of a linter, by name and by path. A file that
 # changes beside code for good reasons isn't one: pyproject.toml, .go-arch-lint.yml,
-# the lists of excused files, and .vale/alerts.txt. Reviewers see those, and the
-# audit of each day reads their history.
+# the lists of excused files, .vale/alerts.txt, and the word lists (Vale's
+# accept.txt and reject.txt, and .cspell-words.txt). A word list changes along with
+# the text that uses the new word. An entry can hide a finding for that word, so
+# reviewers look at new entries, and the audit of each day reads their history.
 SETTING_NAMES = (
     r"\.golangci[\w.-]*\.ya?ml",
     r"nogo_config\.json",

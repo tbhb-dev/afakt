@@ -444,6 +444,11 @@ FREE_FILES = [
     "test/lint/unused.txt",
     "ci/workflows/outside-bazel.yml",
     ".vale/alerts.txt",
+    # Word lists change along with the text that uses a new word.
+    ".cspell-words.txt",
+    ".vale/config/vocabularies/project/accept.txt",
+    ".vale/config/vocabularies/project/reject.txt",
+    "rules/testdata/.vale/config/vocabularies/project/accept.txt",
 ]
 
 
