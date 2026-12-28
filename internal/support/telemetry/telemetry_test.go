@@ -63,7 +63,7 @@ func (c *collector) Accept() (net.Conn, error) {
 		c.connections.Add(1)
 	}
 
-	return conn, err //nolint:wrapcheck // The server compares it.
+	return conn, err
 }
 
 func (c *collector) Export(

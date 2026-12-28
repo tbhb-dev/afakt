@@ -11,6 +11,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/app/agent"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
@@ -54,14 +55,14 @@ func connect(
 	lookup func(string) (string, bool), platform string, cfg config.Config, log *slog.Logger,
 ) temporalworker.Options {
 	workloads, here := localworkload.New(lookup, nil, nil)
-	agent := app.Agent{Run: workloads.RunMain, Log: log}
+	runner := agent.Runner{Run: workloads.RunMain, Log: log}
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,
 		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
 		Slot: app.WorkerSlot{Slot: here, Platform: platform},
 		Log:  log, Harness: &activities.AgentHarness{
-			Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: log, Beat: 0,
+			Worker: cfg.WorkerName, Run: runner.Launch, View: workloads.View, Log: log, Beat: 0,
 		},
 	}
 }

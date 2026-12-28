@@ -5,6 +5,7 @@
 package kb
 
 import (
+	"encoding/json"
 	"path"
 	"slices"
 	"strings"
@@ -206,6 +207,60 @@ func (p *Page) Relations() map[string][]string {
 	}
 
 	return targets
+}
+
+// Values lists what the page's fields have under key, which has a dot before each
+// nested name. In a list, the rest of the key applies to each element. At the end of
+// the key, a string is itself, and a number or a boolean is written as in JSON. A
+// mapping and null have no text.
+func (p *Page) Values(key string) []string {
+	return valuesAt(p.Data, strings.Split(key, "."))
+}
+
+func valuesAt(value any, names []string) []string {
+	if list, ok := value.([]any); ok {
+		found := make([]string, 0, len(list))
+		for _, element := range list {
+			found = append(found, valuesAt(element, names)...)
+		}
+
+		return found
+	}
+
+	if len(names) > 0 {
+		return valuesAt(below(value, names[0]), names[1:])
+	}
+
+	return scalar(value)
+}
+
+// below reads the value of name in a mapping, and nil in anything else.
+func below(value any, name string) any {
+	switch fields := value.(type) {
+	case map[string]any:
+		return fields[name]
+	case map[any]any: // YAML gives this for a mapping with a key that isn't a string.
+		return fields[name]
+	default:
+		return nil
+	}
+}
+
+// scalar writes a string, a number or a boolean as the one text of a list.
+func scalar(value any) []string {
+	switch value := value.(type) {
+	case string:
+		return []string{value}
+	case bool, int, int64, uint64, float64:
+		data, err := json.Marshal(value)
+		if err != nil {
+			return []string{""} // JSON can't hold .nan or .inf, so no filter matches them.
+		}
+
+		return []string{string(data)}
+	default:
+		return nil
+	}
 }
 
 // Status reads the declared review status.

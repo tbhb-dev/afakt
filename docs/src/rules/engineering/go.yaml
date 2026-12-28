@@ -20,14 +20,14 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: Each `fmt.Errorf` keeps its cause with `%w` (`err113`, `errorlint`), each new error is a package-level variable (`err113`), and an error that comes from a call to another package, also one of afakt's own, has a wrapper, which may be empty, or a comment with the reason (`wrapcheck`).
+        shows: No function has an `errors.New`, an `fmt.Errorf` without `%w` (`err113`), or a bare `return strconv.Atoi(text)` (`wrapcheck`).
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: In `rules/go`, the same linters find nothing either, apart from the older files in the exceptions.
       - method: inspection
         shows: Each text that the change adds to an error is new information, an error whose text goes into another message, such as that of a `CodeError`, also stays its cause, and an outside error whose text could contain a secret or unchecked words stays out of it.
       - method: inspection
-        shows: A new wrapper around an error from afakt's own packages adds a fact that the error lacks, or falls under the exception.
+        shows: A new wrapper around an error from afakt's own packages adds a fact that the error lacks.
   go-003:
     level: must
     rule: Don't use ambient process globals (`os.Args`, `os.Stdin`, `os.Stdout`, `os.Stderr`, `os.Getenv`, `os.LookupEnv`) or direct `fmt.Print*` calls in domain packages and command leaves. Use injected readers, writers, and `log/slog` instead.
@@ -169,7 +169,6 @@ x-afakt-rules:
       - method: inspection
         shows: Each file that a new `linguist-generated` line in `.gitattributes` matches is the output of a tool, and each file of that kind in the change has the mark.
 x-afakt-exceptions:
-  - "`go-002`: `wrapcheck` still requires a wrapper where there's no context to add. An empty one, such as `errors.Join(err)`, is fine there. This exception ends with the [new setting of `wrapcheck`](../../content/docs/knowledge/rfcs/0002-errors/evidence.md#the-setting-of-wrapcheck)."
   - "`go-002`, `go-004`, `go-006`, `go-009`, `go-011`, and [`bazel-007`](bazel.yaml#bazel-007): eight older files in `rules/go` may keep their present form. They're `main.go` and `main_test.go` in `private/driver`, `private/gomutants`, and `tools`, and `checksums.go` and `checksums_test.go` in `tools/sdkchecksums`. In `.golangci.yml`, an entry for each pair lists the linters that skip it. The formatters leave out the pair in `private/gomutants`, which also stays over the limits of `go-009`, at about 544 and 1,213 code lines. Splitting the two takes about three pull requests, and tbhb-dev/afakt#1797 splits both files. A reviewer doesn't check what the linters skip. Whoever next changes how one of these files behaves deletes its entry or shortens it. A new file never gets an entry."
 x-afakt-relations:
   explained-by:
