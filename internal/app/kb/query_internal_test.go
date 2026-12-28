@@ -34,6 +34,8 @@ func TestFirstInvalidFilter(t *testing.T) {
 		asked   int
 	}{
 		{[]string{noForm, outside}, form, 0},
+		// A filter without a path needs no lookup.
+		{[]string{"type:Fruit", noForm}, form, 0},
 		{[]string{outside, noForm}, "folder: outside", 1},
 		{[]string{"code:cmd", noForm, outside}, form, 1},
 		{[]string{noPlace, outside}, "folder: no folder has the path typo", 1},

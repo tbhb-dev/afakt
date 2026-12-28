@@ -36,7 +36,7 @@ x-afakt-code:
     names: [Kill, filesLeft]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [watch, removeLocal]
-  - file: internal/app/workload/agent.go
+  - file: internal/app/agent/run.go
     names: [conclude]
 ---
 
