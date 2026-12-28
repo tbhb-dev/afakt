@@ -366,18 +366,17 @@ func TestPullRoute(t *testing.T) {
 	}
 	all := append(slices.Clone(failed), "1 clean CACHE")
 
-	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for name, test := range map[string]struct {
 		ends                             bool
 		useErr, fetchErr, cleanErr, want error
 		steps                            []string
 	}{
-		"works":         {steps: all},
-		"ends late":     {ends: true, steps: all},
-		"cleanup fails": {cleanErr: errDown, steps: all},
-		"fails":         {fetchErr: refused, want: refused, steps: failed},
-		"ends":          {ends: true, fetchErr: refused, want: context.Canceled, steps: failed},
-		"no cache":      {useErr: refused, want: refused, steps: failed[:1]},
+		"works":         {false, nil, nil, nil, nil, all},
+		"ends late":     {true, nil, nil, nil, nil, all},
+		"cleanup fails": {false, nil, nil, errDown, nil, all},
+		"fails":         {false, nil, refused, nil, refused, failed},
+		"ends":          {true, nil, refused, nil, context.Canceled, failed},
+		"no cache":      {false, refused, nil, nil, refused, failed[:1]},
 	} {
 		fix, _ := newImageFixture(imageToken("a", 1))
 		ctx, cancel := context.WithCancel(t.Context())
