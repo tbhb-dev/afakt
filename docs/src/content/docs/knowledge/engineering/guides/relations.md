@@ -31,6 +31,8 @@ Choose the direction from the source type in the table. A procedure refers to it
 
 On a trust boundary, `goes-from` names the side that opens the connection, and `goes-to` names the side that the connection goes to. The data can move in either direction. For example, a command goes from the user's account to the registry, although the images come back.
 
+An asset or a trust boundary always has `protected-by`. Write `protected-by: []` if nothing protects it.
+
 If a requirement has parts, afakt meets it by meeting every part.
 
 Use `derived-from` to identify why a document exists. Use `sources` for material the author consulted, `x-afakt-code` and `x-afakt-tests` for code and evidence, `x-afakt-paths` for the files and folders that a page is about, and ordinary Markdown links for references in prose.
