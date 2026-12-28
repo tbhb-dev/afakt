@@ -78,7 +78,7 @@ def _vendor_manifest(ctx):
     # Git tracks a link and the executable bit too, so the manifest holds them.
     script = "\n".join([
         "cd \"$1\" || exit 1",
-        "find . -type f | LC_ALL=C sort | xargs sha256sum",
+        "find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum || exit 1",
         "find . -type f -perm -u+x | LC_ALL=C sort | sed 's/^/exec /'",
         "find . -type l | LC_ALL=C sort | while IFS= read -r f; do",
         "  printf 'link %s -> %s\\n' \"$f\" \"$(readlink \"$f\")\"",

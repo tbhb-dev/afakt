@@ -17,6 +17,7 @@ copy_repo() {
 
 # describe DIR: what git tracks besides the contents of a file, its links and its
 # executable bit. `diff -r` sees neither. The lines come out sorted.
+# Send its output to a file: inside $(...), Bash goes on after a failure.
 describe() {
   local dir=$1 names lines entry target
   names=$(mktemp "${TEST_TMPDIR:?}/names.XXXXXX")

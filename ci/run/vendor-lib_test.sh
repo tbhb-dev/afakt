@@ -25,10 +25,10 @@ diff "$scratch/want" "$scratch/copied"
 
 # same A B WANT: whether describe gives the same lines for the two folders.
 same() {
-  local first second got=no
-  first=$(describe "$1")
-  second=$(describe "$2")
-  [[ $first != "$second" ]] || got=yes
+  local got=no
+  describe "$1" >"$scratch/first"
+  describe "$2" >"$scratch/second"
+  ! cmp -s "$scratch/first" "$scratch/second" || got=yes
   [[ $got == "$3" ]] || { echo "$4" >&2 && exit 1; }
 }
 mkdir "$scratch/a" "$scratch/b"
