@@ -263,15 +263,7 @@ func TestAgentWait(t *testing.T) {
 
 	harness.Worker, harness.View = agentAlpha, absentWorkload
 	harness.Run = func(work context.Context, _ agent.Launch) agent.Result {
-		taken <- activity.GetInfo(work)
-
-		<-finish
-
-		var done agent.Result
-
-		done.Outcome = agent.Succeeded
-
-		return done
+		return hold(work, taken, finish)
 	}
 
 	pollAgent(t, conn, entry, &harness, nil, t.Fail, noSlotWait)
@@ -306,4 +298,17 @@ func TestAgentWait(t *testing.T) {
 	if scheduled := timesOf(ctx, t, conn, late).activity; scheduled != nil {
 		t.Errorf("scheduled without time to be taken: %v", scheduled)
 	}
+}
+
+// hold is an agent that says when it starts, and succeeds once finish closes.
+func hold(work context.Context, taken chan<- activity.Info, finish <-chan struct{}) agent.Result {
+	taken <- activity.GetInfo(work)
+
+	<-finish
+
+	var done agent.Result
+
+	done.Outcome = agent.Succeeded
+
+	return done
 }
