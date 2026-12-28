@@ -188,7 +188,11 @@ func TestForDatabase(t *testing.T) {
 			}
 
 			files, err := serverfiles.ForDatabase(nil, database, lockPath)
-			requireOK(t, err)
+			if err != nil || files == nil {
+				t.Fatalf("files %v, %v", files, err)
+
+				return
+			}
 
 			before := files.Present(t.Context())
 			requireOK(t, os.Remove(filepath.Join(folder, lost)))
@@ -211,7 +215,12 @@ func TestForNoDatabase(t *testing.T) {
 	requireOK(t, os.WriteFile("server.db", nil, 0o600))
 
 	files, err := serverfiles.ForDatabase(nil, "", "")
-	requireOK(t, err)
+	if err != nil || files == nil {
+		t.Fatalf("files %v, %v", files, err)
+
+		return
+	}
+
 	requireOK(t, os.Remove("server.db"))
 
 	if !files.Present(t.Context(), serverfiles.Database) {
