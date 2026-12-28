@@ -36,7 +36,7 @@ Subsystems seldom call `Report` themselves. A Go package, `faults`, does it for 
 | `Fault` | One fault of the [catalog](responses.md#the-fault-catalog). The build makes them, and code can't make up another one. |
 | `Wrap` | Adds a fault and its subject to an error. An error that already has a fault keeps that one, because it's closer to the cause. |
 | `Call` | Tries something once, with a deadline, and reports a fault. Later, it also gets a [breaker and a bulkhead](resilience.md) (proposed). |
-| `Retry` | Does the same more than once, and reports each state. It doesn't repeat a try whose error has no fault. The caller gives the limits, until the catalog has them (proposed). |
+| `Retry` | Does the same more than once, and reports each state. The caller lists the faults that another try can fix. `Retry` returns any other error at once, and reports its fault as `unresolved`. The caller also gives the limits, until the catalog has them (proposed). |
 | `NewHTTPClient` | Makes the HTTP client for requests inside `Call` or `Retry`. It ends a request when no data arrives for a time that the caller gives, and refuses one outside them. |
 | `LogReporter` | A `Reporter` that writes each report as one line to a log. `unresolved` is an error, `handling` a warning, and `ended` is for information. |
 | `Telemetry` | Records [a span and a duration](../observability/instrumentation.md#calls-that-leave-the-process) for each `Call` and `Retry` that has it in its options |

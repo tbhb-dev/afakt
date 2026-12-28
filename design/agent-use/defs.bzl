@@ -39,6 +39,9 @@ def agent_use(name, page):
             docs + "/accessibility/index.md",
         ],
         data = [":pages", "instructions.md", "models.json", task_copy],
+        # It needs the docs site, which takes minutes to build. No test uses it,
+        # so `//...` leaves it out.
+        tags = ["manual"],
     )
     for answer in native.glob([answers + "/*/answer.tsx"], allow_empty = True):
         run = answer.split("/")[-2]

@@ -131,6 +131,7 @@ func (f Fetcher) open(reference string) (*pull, error) {
 func (p *pull) limits(operation string, limit time.Duration, fault faults.Fault) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: p.repo.Reference.Registry, Limit: limit, Tries: fetchTries,
+		Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
 		Fault: fault, Reporter: p.Reporter, Telemetry: p.Telemetry,
 	}
 }

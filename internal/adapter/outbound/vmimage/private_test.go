@@ -187,6 +187,7 @@ func TestPrivateFailure(t *testing.T) {
 		"other port":    {realm: "https://ghcr.io:8443/token", want: pull + registryhttp.ErrOrigin.Error()},
 		"bad signature": {signature: errRefused, want: unsigned},
 		"many":          {signature: vmimage.ErrTooManySignatures, want: unsigned},
+		"lost":          {signature: vmimage.ErrSignatureGone, want: unsigned},
 		"no root": {
 			signature: fmt.Errorf("%w: %w", errRoot, full),
 			want:      pull + "Sigstore's trusted root can't be loaded",

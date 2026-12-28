@@ -29,12 +29,12 @@ for connect(ctx) != nil {
 }
 ```
 
-**Good:** the call has limits, and `Retry` reports each state. `connect` names the fault in its error, and `Fault` is for the limit.
+**Good:** the call has limits, and `Retry` reports each state. `connect` names the fault in its error. `Again` lists the faults that another try can fix, and `Fault` is for the limit.
 
 ```go
 return faults.Retry(ctx, faults.Options{
 	Operation: "nats.connect", Subject: subject, Limit: time.Minute, Tries: 3,
-	Fault: faults.NATSDown, Reporter: reporter,
+	Again: []faults.Fault{faults.NATSDown}, Fault: faults.NATSDown, Reporter: reporter,
 }, connect)
 ```
 
@@ -134,7 +134,7 @@ if guest.Ping(ctx) != nil {
 ```go
 err := faults.Retry(ctx, faults.Options{
 	Operation: "guest.ping", Subject: subject, Limit: time.Minute, Tries: 3,
-	Fault: faults.GuestStopsAnswering, Reporter: reporter,
+	Again: []faults.Fault{faults.GuestStopsAnswering}, Fault: faults.GuestStopsAnswering, Reporter: reporter,
 }, guest.Ping)
 if err != nil {
 	return err // Names the fault.
