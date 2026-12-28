@@ -10,7 +10,6 @@ go_library(
     name = "agent",
     srcs = [
         "launch.go",
-        "repository.go",
         "run.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/agent",

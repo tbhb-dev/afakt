@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -34,9 +34,6 @@ type Repositories interface {
 // launch has one.
 func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		// Before anything else, because Git can take longer than the server's own limit.
-		_ = http.NewResponseController(writer).SetWriteDeadline(time.Time{})
-
 		// ServeMux would also send HEAD to a route for GET, and each call uses up the bundle.
 		if request.Method != http.MethodGet {
 			writer.Header().Set("Allow", http.MethodGet)
@@ -44,6 +41,9 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 
 			return
 		}
+
+		// Git can take longer than the server's own limit.
+		_ = http.NewResponseController(writer).SetWriteDeadline(time.Time{})
 
 		ctx, launchID := request.Context(), request.PathValue("launch")
 
@@ -54,6 +54,7 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 			return
 		}
 
+		// ast-grep-ignore: fault-handling-002 -- The worker gets status 500, and its launch fails.
 		if err != nil {
 			// The error can name the person's folder, so the log gets only its kind.
 			log.WarnContext(ctx, "couldn't bundle the repository of a launch",
@@ -74,6 +75,7 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 
 		// The worker knows the size, so it can't take a part for the whole.
 		err = send(ctx, writer, bundle)
+		// ast-grep-ignore: fault-handling-002 -- The worker gets less than the size, and its launch fails.
 		if err != nil {
 			log.WarnContext(ctx, "the bundle of a launch broke off",
 				"launch", launchID, "error", err)

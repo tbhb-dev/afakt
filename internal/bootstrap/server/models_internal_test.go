@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,10 +36,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
@@ -769,18 +770,18 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 }
 
 // reached is a server's link that notes what a workload reaches on it.
-type reached struct{ models, repositories int }
+type reached struct{ models, repositories atomic.Int32 }
 
 func (r *reached) Serve(
 	_ context.Context, writer http.ResponseWriter, message io.Reader, _, _ string,
 ) {
-	r.models++
+	r.models.Add(1)
 	_, _ = io.Copy(io.Discard, message)
 	_, _ = io.WriteString(writer, "model")
 }
 
 func (r *reached) Bundle(context.Context, string) (workload.BundleInfo, io.ReadCloser, error) {
-	r.repositories++
+	r.repositories.Add(1)
 
 	return workload.BundleInfo{}, nil, agent.ErrNoRepository
 }
@@ -814,14 +815,14 @@ func TestWorkloadReachesNoRepository(t *testing.T) {
 		"POST " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
 			"X-Http-Method-Override: GET\r\nContent-Length: 0\r\n\r\n",
 	} {
-		before := seen.models
+		before := seen.models.Load()
 		response := send(message)
 		answer, _ := io.ReadAll(response.Body)
 		_ = response.Body.Close()
 
 		t.Logf("%d %q for %q", response.StatusCode, answer, message)
 
-		if seen.models == before && response.StatusCode < http.StatusBadRequest {
+		if seen.models.Load() == before && response.StatusCode < http.StatusBadRequest {
 			t.Errorf("status %d without a model for %q", response.StatusCode, message)
 		}
 	}
@@ -829,11 +830,11 @@ func TestWorkloadReachesNoRepository(t *testing.T) {
 	stop()
 	requireOK(t, <-done)
 
-	if seen.repositories != 0 || seen.models == 0 {
+	if seen.repositories.Load() != 0 || seen.models.Load() == 0 {
 		t.Errorf(
 			"the workload reached %d repositories and %d models",
-			seen.repositories,
-			seen.models,
+			seen.repositories.Load(),
+			seen.models.Load(),
 		)
 	}
 }

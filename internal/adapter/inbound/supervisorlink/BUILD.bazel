@@ -15,7 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/app/agent",
+        "//internal/domain/agent",
         "//internal/domain/network",
         "//internal/domain/workload",
     ],
@@ -31,7 +31,7 @@ go_test(
     embed = [":supervisorlink"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/app/agent",
+        "//internal/domain/agent",
         "//internal/domain/workload",
     ],
 )
