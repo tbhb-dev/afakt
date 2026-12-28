@@ -18,7 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/launch"
 	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 )
 
@@ -66,7 +66,7 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	defer cancel()
 
 	// Until stop, more such signals do nothing.
-	hangup, stop, heard := signals.New().Hangup(ctx)
+	hangup, stop, heard := signals.Driver{}.Hangup(ctx)
 	defer stop()
 
 	// Started with nohup, the server outlives its terminal.

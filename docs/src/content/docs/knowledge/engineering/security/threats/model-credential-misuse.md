@@ -6,7 +6,7 @@ sidebar:
 description: "Someone uses up what the user pays the model provider for, or gets the credential itself."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01manwjckvfd59fcanr9hkajkd
 x-afakt-label: R9
 x-afakt-threat-severity: medium
@@ -43,6 +43,6 @@ Hostile code or another account on the computer can also try to get the credenti
 
 afakt doesn't limit the number of requests or what they cost. Only the provider's own limits do. Each request also adds a line to the server's log, which has no limit on its size if you save it to a file. The likelihood is high for that reason, because an agent in a loop is enough.
 
-Workers with a name open another way. Any account on its computer, or on a computer that its connection to Temporal leads through, can start an agent with the user's LLM profile. The agent runs in a virtual machine and doesn't see the credential.
+Workers with a name open another way. Any account on its computer, or on a computer that its connection to Temporal leads through, can start an agent with the user's LLM profile. The agent runs in a virtual machine and doesn't see the credential ([R14](agent-runs-through-temporal.md)). Any program of the user's own account can start agents through the server, and no person has to agree.
 
 The server has the credential in its memory and runs without a sandbox. Whoever takes over the server gets the credential too ([R1](host-process-takeover.md)). One way there is a bug in the code that reads the registry's answers, when the server downloads the private image ([TB9](../boundaries/server-to-registry.md)).

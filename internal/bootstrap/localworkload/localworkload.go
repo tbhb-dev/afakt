@@ -17,7 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -37,7 +37,7 @@ func New(
 	return app.Service{
 		Host:        host,
 		ModelSocket: llmlink.Probe{Validate: config.CheckModelSocket},
-		Signals:     signals.New(),
+		Signals:     signals.Driver{},
 		Terminal:    terminaltool.Terminal{},
 		Repository:  gitbundle.Repository{},
 		Unavailable: programs.Driver{}.CheckWorkloads(),
