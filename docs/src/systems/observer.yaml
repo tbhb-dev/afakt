@@ -1,0 +1,9 @@
+---
+type: System
+title: observer
+description: A program on another computer than the server. Raises an alarm when the server is silent, and signs checkpoints of the audit log.
+x-afakt-id: 01mayhfwgdervvsv49ftc8wn4q
+x-afakt-system-status: draft
+x-afakt-relations:
+  part-of:
+    - afakt.yaml

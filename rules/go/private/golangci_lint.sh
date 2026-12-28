@@ -9,14 +9,14 @@
 # caches nothing and the next build lints again.
 #
 # Usage: golangci_lint.sh GOLANGCI_LINT REPORT DRIVER DRIVER_CONFIG GO CONFIG
-#        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT ROOTS THREADS
+#        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT ROOTS THREADS OTHER_BUILD
 #
 # GO_MOD is empty when there is none. MIRROR_FILES lists the files to copy
 # into the mirror: the packages' sources, the config, go.mod and the
 # config's data. ROOTS lists the packages to lint. For some, it has a line with
 # the package and a file, for each of its files: there, only findings in files
-# count that the build with the other cgo setting leaves out, and a package
-# without such a file isn't linted.
+# count that OTHER_BUILD leaves out, and a package without such a file isn't
+# linted. OTHER_BUILD is GOOS/GOARCH/CGO, such as linux/amd64/1.
 
 set -euo pipefail
 
@@ -32,6 +32,7 @@ report_out=$9
 repo_root=${10}
 roots=${11}
 threads=${12}
+IFS=/ read -r other_goos other_goarch other_cgo <<<"${13}"
 
 root=$(pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/golangci-lint.XXXXXX")
@@ -92,30 +93,43 @@ cat "$root/$driver_config" >"$tmp/driver_config" # A copy would stay read-only.
 awk -F'\t' 'NF == 1 { print "root=" $1 }' "$roots" >>"$tmp/driver_config"
 awk -F'\t' 'NF == 2 { print $2 }' "$roots" | LC_ALL=C sort -u >"$tmp/files"
 if [[ -s $tmp/files ]]; then
-  # The build with the other cgo setting has its own report, on every file
-  # that it compiles. Here, only the files count that it leaves out and this
-  # build compiles. Go itself says which those are. It takes a while for many
-  # folders, and only a file that names cgo or C can be one of them.
-  while IFS= read -r file; do
-    ! grep -qE 'cgo|[^[:alnum:]_]C[^[:alnum:]_]' "$ws/$repo_root/$file" || printf '%s\n' "$file"
-  done <"$tmp/files" | sed -n 's|[^/]*$||p' | sort -u >"$tmp/dirs"
   setting() { sed -n "s/^$1=//p" "$tmp/driver_config"; }
   cgo=$(setting cgo_enabled)
   goos=$(setting goos)
   goarch=$(setting goarch)
   tags=$(setting tag)
+  # The other build has its own report, on every file that it compiles. Here,
+  # only the files count that it leaves out and this build compiles. Go itself
+  # says which those are. It takes a while for many folders, so it's asked only
+  # about those with a file that can be one of them: one that names cgo or C,
+  # and for another system or architecture also one with a build line, or with
+  # an underscore in its name apart from _test.
+  pattern='cgo|[^[:alnum:]_]C[^[:alnum:]_]'
+  by_name=0
+  if [[ $other_goos/$other_goarch != "$goos/$goarch" ]]; then
+    pattern+='|^//go:build '
+    by_name=1
+  fi
+  while IFS= read -r file; do
+    name=${file##*/}
+    name=${name%.go}
+    if { ((by_name)) && [[ ${name%_test} == *_* ]]; } || grep -qE "$pattern" "$ws/$repo_root/$file"; then
+      printf '%s\n' "$file"
+    fi
+  done <"$tmp/files" | sed -n 's|[^/]*$||p' | sort -u >"$tmp/dirs"
+  # Usage: left_out GOOS GOARCH CGO
   left_out() {
     while IFS= read -r dir; do
       (
         cd "$ws/$repo_root/$dir"
-        GO111MODULE=off GOFLAGS='' CGO_ENABLED=$1 GOOS=$goos GOARCH=$goarch \
+        GO111MODULE=off GOFLAGS='' CGO_ENABLED=$3 GOOS=$1 GOARCH=$2 \
           "$root/$go" list -e -find -tags "${tags//$'\n'/,}" \
           -f "{{range .IgnoredGoFiles}}{{printf \"%s%s\\n\" \"$dir\" .}}{{end}}" .
       )
     done <"$tmp/dirs" | LC_ALL=C sort
   }
-  left_out "$cgo" >"$tmp/here"
-  left_out $((1 - cgo)) >"$tmp/there"
+  left_out "$goos" "$goarch" "$cgo" >"$tmp/here"
+  left_out "$other_goos" "$other_goarch" "$other_cgo" >"$tmp/there"
   LC_ALL=C comm -13 "$tmp/here" "$tmp/there" | LC_ALL=C comm -12 - "$tmp/files" >"$tmp/only"
   LC_ALL=C comm -23 "$tmp/files" "$tmp/only" >"$tmp/others"
   awk -F'\t' -v only="$tmp/only" '

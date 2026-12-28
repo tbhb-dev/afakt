@@ -15,6 +15,10 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 22}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/workload/refused-destination.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -130,7 +134,7 @@ The guest's kernel and the guest agent collect it. Whoever has root in the guest
 
 A lie can only switch off a rule that refuses something. The attacker then has what every program in the workload has. [Network policies](network-policies.md) has the rules for this, with examples.
 
-**`verified` means that the guest checked it.** A guest under an attacker's control can set it too.
+**`verified` means that the guest checked it.** A guest under an attacker's control can set it too. [Claims of a workload](../audit/claims.md) says what the host can check by itself (proposed).
 
 **For the server, the programs in a workload are still one party.** Process identity helps against a program that does something unexpected, but not against an attacker with root.
 

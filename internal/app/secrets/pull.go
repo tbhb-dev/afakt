@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Pull downloads afakt's private image with a project's packages token.
@@ -34,7 +34,7 @@ func (p Pull) Route(
 			return "", err
 		}
 
-		digest, err := p.image(ctx, port.NewSecretValue(grant.Value()), cache, reference)
+		digest, err := p.image(ctx, secret.NewBytes(grant.Value()), cache, reference)
 		if err != nil && ctx.Err() != nil {
 			err = ctx.Err()
 		}
@@ -44,7 +44,7 @@ func (p Pull) Route(
 }
 
 func (p Pull) image(
-	ctx context.Context, token port.SecretValue, cache, reference string,
+	ctx context.Context, token secret.Bytes, cache, reference string,
 ) (string, error) {
 	release, err := p.Cache.Use(ctx, cache)
 	if err != nil {

@@ -84,7 +84,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	ctx context.Context, _ string,
+	ctx context.Context, _, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
@@ -94,7 +94,7 @@ func (s *starter) Bundle(
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
+func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
 func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 
@@ -211,7 +211,7 @@ func TestNothingStarted(t *testing.T) {
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
 		check("run", "", err)
 
-		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
+		_, code, err := host.service().RunMain(t.Context(), opts, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -229,7 +229,7 @@ func startOf(workloadID string) Start {
 	var want Start
 
 	want.Profile, want.Spec.ImageRef = tryProfile, "resolved alpine"
-	want.Spec.Command = []string{startCommand}
+	want.Spec.Command, want.Spec.Resources.Disks = []string{startCommand}, startOptions().Disks
 	want.Spec.Labels = map[string]string{workloadLabel: workloadID}
 
 	return want
@@ -239,6 +239,7 @@ func startOptions() workload.LocalOptions {
 	var opts workload.LocalOptions
 
 	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, workerName
+	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	return opts
 }
@@ -297,16 +298,16 @@ func TestRunStart(t *testing.T) {
 	}
 }
 
-// Only a worker's run always removes its workload, and has the worker's name.
+// Only a worker's run always has an input, removes its workload, and has the worker's name.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
 
 	host := newStarter("run")
 
 	workloadID, _, err := host.service().
-		RunMain(t.Context(), startOptions(), []string{startCommand}, io.Discard, io.Discard)
+		RunMain(t.Context(), startOptions(), []string{startCommand}, nil, io.Discard, io.Discard)
 	want := startOf(workloadID)
-	want.Remove, want.Worker = true, workerName
+	want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
 
 	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
 		!reflect.DeepEqual(host.start, want) {
@@ -325,7 +326,7 @@ func TestRunMainEnd(t *testing.T) {
 	close(attached.killed)
 
 	_, code, err := host.service().
-		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
+		RunMain(t.Context(), startOptions(), nil, nil, io.Discard, io.Discard)
 	if code != workload.KilledStatus || !errors.Is(err, errRepoLocked) ||
 		errors.Is(err, workload.ErrNotStarted) {
 		t.Errorf("the worker's run: %d, %v", code, err)

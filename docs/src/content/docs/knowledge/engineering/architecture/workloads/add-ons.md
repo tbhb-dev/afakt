@@ -15,6 +15,11 @@ generated:
       at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 6}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/server/no-worker-fits.yaml
+    - ../../../../../../constraints/docker-socket-is-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
