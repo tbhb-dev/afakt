@@ -73,9 +73,10 @@ jobs:
         # target-determinator runs `bazel mod` without the options it gets. A different
         # --lockfile_mode there makes Bazel analyze the whole repository again.
         # The selection prints a summary of every profile, and Bazel keeps only five.
-        run: >-
+        run: |
           printf 'common %s\n' --config=cover --config=ci --profiles_to_retain=100 |
-          sudo tee /etc/afakt-ci.bazelrc
+            sudo tee /etc/afakt-ci.bazelrc
+          sudo rm -f /usr/local/bin/swiftc
       # Restoring the disk cache takes minutes, and choosing the targets doesn't need
       # it, so the two overlap. The cache runs in the background and not the
       # selection: if it fails, the step that waits for it fails the job, and the
