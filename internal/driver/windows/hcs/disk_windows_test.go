@@ -34,7 +34,7 @@ func withFooter(t *testing.T, size int) (string, []byte, error) {
 		t.Fatal(err)
 	}
 
-	return path, data, added //nolint:wrapcheck // The tests read it.
+	return path, data, added
 }
 
 // checkFooter reads the fields of a fixed disk's footer.

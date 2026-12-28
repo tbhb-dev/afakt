@@ -47,7 +47,7 @@ func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMod
 	}
 
 	cmd.AddCommand(
-		kb.NewCmdKB(deps, mode, deps.Load, deps.Changed, set, deps.Query, deps.Assemble),
+		kb.NewCmdKB(deps, mode, set),
 		pr.NewCmdPR(deps, mode),
 		version.NewCmdVersion(deps, mode, version.Run),
 	)

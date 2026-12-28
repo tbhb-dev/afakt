@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload creates, runs, enters, and deletes workloads.
 package workload
 
 import (
@@ -39,7 +40,7 @@ type DiskSpace interface {
 // Signals catches the signals that ask a command to end.
 type Signals interface {
 	// Interrupts gets each Ctrl-C and SIGTERM until its caller calls what it returns.
-	Interrupts() (<-chan os.Signal, func())
+	Interrupts() (<-chan workload.Signal, func())
 	// Hangup returns ctx, also canceled by a closed terminal. The last result is false
 	// if that can't cancel it.
 	Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool)

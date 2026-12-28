@@ -23,6 +23,8 @@ import textwrap
 import types  # noqa: TC003 - a script, so nothing gains from a lazy import
 import urllib.parse
 
+import pytest
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PREVIEWS = ROOT / "ci" / "previews"
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("previews-*.yml"))
@@ -162,14 +164,22 @@ def test_latest_deploys_unless_the_site_is_as_new() -> None:
         assert not deployed(site, head=1, served=2), site
 
 
+def build_sites() -> str:
+    """Return the sites and targets that the build job names."""
+    return re.search(r"^      SITES: (.*)$", workflow("build"), re.MULTILINE)[1]
+
+
 def affected(main_file: str, branch_file: str, event: str = "pull_request") -> str:
-    """Run the affected step for a branch after main has moved on."""
+    """Name the sites that the affected step picks, after main has moved on."""
     with tempfile.TemporaryDirectory(dir=os.environ["TEST_TMPDIR"]) as tmp:
         repo, temp = pathlib.Path(tmp, "repo"), pathlib.Path(tmp, "temp")
         repo.mkdir()
         temp.mkdir()
         bazel = temp / "bazel"
-        bazel.write_text("#!/bin/sh\necho //docs:page.md\n")
+        bazel.write_text(
+            '#!/bin/sh\ncase "$*" in *//docs:dist*) echo //docs:page.md ;;'
+            " *//design:storybook_dist*) echo //design:a.tsx ;; *) exit 1 ;; esac\n"
+        )
         bazel.chmod(0o755)
         env = os.environ | {
             "GIT_CONFIG_GLOBAL": os.devnull,
@@ -182,7 +192,7 @@ def affected(main_file: str, branch_file: str, event: str = "pull_request") -> s
             "RUNNER_TEMP": str(temp),
             "GITHUB_OUTPUT": str(temp / "output"),
             "EVENT": event,
-            "TARGET": "//docs:dist",
+            "SITES": build_sites(),
         }
 
         def git(*args: str) -> None:
@@ -206,22 +216,66 @@ def affected(main_file: str, branch_file: str, event: str = "pull_request") -> s
             # The merge commit that actions/checkout takes for this event.
             git("switch", "--detach", "main")
             git("merge", "--no-ff", "work")
-        step = "Decide whether the change reaches ${{ matrix.site }}"
-        script = step_script(workflow("build"), step)
+        script = step_script(workflow("build"), "Decide which sites the change reaches")
         command = ["bash", "-euo", "pipefail", "-c", script]
         subprocess.run(command, cwd=repo, env=env, check=True)
-        return (temp / "output").read_text().strip()
+        output = temp / "output"
+        picked = output.read_text() if output.exists() else ""
+        return " ".join(re.findall(r"(\w+)=//", picked))
 
 
 def test_a_push_builds_only_a_branch_that_conflicts_with_main() -> None:
-    assert affected("docs/page.md", "docs/page.md", "push") == "affected=true"
-    assert affected("other", "docs/page.md", "push") == "affected=false"
+    assert affected("docs/page.md", "docs/page.md", "push") == "docs"
+    assert affected("other", "docs/page.md", "push") == ""
 
 
 def test_a_pull_request_builds_the_sites_it_changes() -> None:
-    assert affected("other", "docs/page.md") == "affected=true"
-    assert affected("docs/page.md", "other") == "affected=false"
-    assert affected("pnpm-lock.yaml", "other") == "affected=false"
+    assert affected("other", "docs/page.md") == "docs"
+    assert affected("other", "design/a.tsx") == "storybook"
+    assert affected("other", "pnpm-lock.yaml") == "storybook docs"
+    assert affected("docs/page.md", "other") == ""
+    assert affected("pnpm-lock.yaml", "other") == ""
+
+
+@pytest.mark.parametrize("picked", [["docs"], ["storybook"], ["storybook", "docs"]])
+def test_the_build_stages_the_picked_sites(
+    tmp_path: pathlib.Path, picked: list[str]
+) -> None:
+    programs = tmp_path / "bin"
+    programs.mkdir()
+    for name, script in {
+        "bazel": """echo "$*" >>calls
+            case "$1 $*" in
+            info*) pwd ;;
+            cquery*//docs:dist) echo out/docs ;;
+            cquery*) echo out/storybook ;;
+            esac""",
+        "node": 'echo "node $*" >>calls',
+    }.items():
+        (programs / name).write_text(f"#!/usr/bin/env bash\n{script}\n")
+        (programs / name).chmod(0o755)
+    for site in ("docs", "storybook"):
+        (tmp_path / "out" / site).mkdir(parents=True)
+        (tmp_path / "out" / site / "index.html").write_text(site)
+    (tmp_path / "temp").mkdir()
+    targets = dict(entry.split("=") for entry in build_sites().split())
+    env = os.environ | {
+        "PATH": f"{programs}:{os.environ['PATH']}",
+        "RUNNER_TEMP": str(tmp_path / "temp"),
+        "PICKED": " ".join(f"{site}={targets[site]}" for site in picked),
+        "HEAD_SHA": "abc",
+    }
+    script = step_script(workflow("build"), "Build the sites")
+    command = ["bash", "-euo", "pipefail", "-c", script]
+    subprocess.run(command, cwd=tmp_path, env=env, check=True)
+    staged = {path.parent.name for path in (tmp_path / "temp").glob("*/_sha")}
+    assert staged == set(picked)
+    for site in picked:
+        assert (tmp_path / "temp" / site / "index.html").read_text() == site
+    calls = (tmp_path / "calls").read_text().splitlines()
+    assert ("node docs/page-dates.mjs" in calls) == ("docs" in picked)
+    [build] = [call for call in calls if call.startswith("build ")]
+    assert re.findall(r"//\S+", build) == [targets[site] for site in picked]
 
 
 def load_script(name: str = "resolve") -> types.ModuleType:

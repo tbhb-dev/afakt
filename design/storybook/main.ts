@@ -17,7 +17,8 @@ export default {
   tags: Object.fromEntries(['draft', 'experimental', 'preview', 'stable', 'deprecated', 'example', 'test-case'].map(tag => [tag, {}])),
   stories: [
     '../docs/**/*.mdx',
-    '../{packages,docs}/**/*.stories.tsx',
+    // //design:stories_test runs the stories of this package.
+    '../packages/ui/**/*.stories.tsx',
   ],
   addons: [
     {
@@ -28,7 +29,13 @@ export default {
   ],
   viteFinal(config) {
     config.resolve ??= {}
-    config.resolve.alias = { ...config.resolve.alias, ...Object.fromEntries(["ui","fixtures","tokens"].map(name => ["@afakt/"+name, new URL("../packages/"+name+"/index.ts", import.meta.url).pathname])) }
+    // Each name is its package's folder, so a component's own path, such as @afakt/ui/Button, resolves.
+    // styles.css comes first, because package.json publishes styles.ts under that name.
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      "@afakt/ui/styles.css": new URL("../packages/ui/styles.ts", import.meta.url).pathname,
+      ...Object.fromEntries(["ui","fixtures","tokens"].map(name => ["@afakt/"+name, new URL("../packages/"+name, import.meta.url).pathname])),
+    }
     // Linked files (token JSON and diagrams) open as files, never as data: URLs, which browsers refuse to navigate to.
     config.build = { ...(config.build ?? {}), assetsInlineLimit: 0 }
     return config
