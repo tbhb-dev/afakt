@@ -455,11 +455,6 @@ jobs:
           grep -E 'ActionKey:|Environment:.*(DEVELOPER_DIR=|XCODE_VERSION_OVERRIDE=)' "$RUNNER_TEMP/actions"
           pin=$(sed -n 's/^build:macos --action_env=//p' .bazelrc)
           grep -F "${pin:?}" "$RUNNER_TEMP/actions"
-      - name: Build the workload supervisor with a second Bazel server
-        if: runner.os == 'macOS' && github.event_name != 'pull_request'
-        run: >-
-          bazel --output_base="$RUNNER_TEMP/second" build --config=ci --disk_cache=
-          --remote_upload_local_results=false //cmd/afakt-workload:signed
       - name: Build the pure Go supervisor
         if: runner.os != 'macOS'
         run: bazel build --config=ci //cmd/afakt-workload

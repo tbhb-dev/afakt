@@ -11,10 +11,7 @@ go_library(
     srcs = ["cow.go"],
     importpath = "go.tbhb.dev/afakt/internal/support/cow",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/driver/files",
-        "//internal/driver/files/host",
-    ],
+    deps = ["//internal/driver/files"],
 )
 
 go_test(
@@ -25,7 +22,7 @@ go_test(
     embed = [":cow"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/driver/files/host",
+        "//internal/driver/files",
         "//vendor/pgregory.net/rapid",
     ],
 )

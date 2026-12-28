@@ -35,7 +35,6 @@ go_test(
         "//internal/domain/agentrun",
         "//internal/domain/workload",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/driver/programs/host",
     ],
 )
