@@ -342,17 +342,18 @@ func TestStartOptions(t *testing.T) {
 		return
 	}
 
-	opts := recorder.opts
+	var want client.StartWorkflowOptions
 
-	queue := opts.ID == "agent-launch/agent_launch_01h" && opts.TaskQueue == "agents/beta" &&
-		recorder.name == "AgentLauncher" && reflect.DeepEqual(recorder.passed, []any{launch})
-	once := opts.RetryPolicy == nil &&
-		opts.WorkflowIDReusePolicy == enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE &&
-		opts.WorkflowExecutionErrorWhenAlreadyStarted
-	ends := opts.WorkflowExecutionTimeout == time.Hour+time.Minute
+	want.ID, want.TaskQueue = "agent-launch/agent_launch_01h", "agents/beta"
+	want.WorkflowExecutionTimeout = time.Hour + time.Minute
+	want.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
+	want.WorkflowExecutionErrorWhenAlreadyStarted = true
 
-	if !queue || !once || !ends {
-		t.Errorf("start options %+v, workflow %v, arguments %v",
-			opts, recorder.name, recorder.passed)
+	if !reflect.DeepEqual(*recorder.opts, want) {
+		t.Errorf("start options %+v, want %+v", *recorder.opts, want)
+	}
+
+	if recorder.name != "AgentLauncher" || !reflect.DeepEqual(recorder.passed, []any{launch}) {
+		t.Errorf("workflow %v with %v", recorder.name, recorder.passed)
 	}
 }
