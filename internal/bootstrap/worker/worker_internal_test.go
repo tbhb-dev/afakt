@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package worker_test
+package worker
 
 import (
 	"bufio"
@@ -20,13 +20,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
-	"go.tbhb.dev/afakt/internal/bootstrap/worker"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
 const source, name = "test", "alpha"
@@ -47,7 +46,7 @@ func start(
 	}()
 
 	go func() {
-		err := worker.Run(lookup)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+		err := Run(lookup)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 		ended <- errors.Join(err, writer.Close())
 	}()
 
@@ -244,6 +243,17 @@ func newLaunch(launchID string) workload.AgentLaunch {
 	}
 }
 
+func submit(
+	ctx context.Context, t *testing.T, starter temporalserver.AgentStarter, launchID string,
+) {
+	t.Helper()
+
+	err := starter.Start(ctx, newLaunch(launchID))
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // refused waits for the result of a launch. No server has made the socket for the models
 // here, so the worker refuses each launch before it makes a file.
 func refused(
@@ -290,18 +300,11 @@ func TestRunSecondSlot(t *testing.T) {
 	// The slot was free until now, so only the wait after the first launch meets the lock.
 	release := holdSlot(t, filepath.Join(assets, "local", ".worker-alpha"))
 
-	err = starter.Start(ctx, newLaunch(first))
-	if err != nil {
-		t.Fatal(err)
-	}
-
+	submit(ctx, t, starter, first)
 	refused(ctx, t, starter, first)
 	await(t, lines, ` msg="worker slot check"`+own+"workload=held")
 
-	err = starter.Start(ctx, newLaunch(second))
-	if err != nil {
-		t.Fatal(err)
-	}
+	submit(ctx, t, starter, second)
 
 	soon, stop := context.WithTimeout(ctx, 2*time.Second)
 	defer stop()
@@ -329,17 +332,20 @@ func TestRunSecondSlot(t *testing.T) {
 func TestRemoval(t *testing.T) {
 	t.Parallel()
 
-	assets := t.TempDir()
-
-	workloads, _ := localworkload.New(settings(assets), nil)
-	if workloads.Unavailable != nil {
-		t.Skip(workloads.Unavailable)
+	unsupported := programs.Driver{}.CheckWorkloads()
+	if unsupported != nil {
+		t.Skip(unsupported)
 	}
 
-	var provider vmprovider.Provider
+	assets := t.TempDir()
 
-	provider.State = filepath.Join(assets, "local")
-	harness := worker.Harness(workloads, name, slog.New(slog.DiscardHandler))
+	var (
+		cfg      config.Config
+		provider vmprovider.Provider
+	)
+
+	cfg.WorkerName, provider.State = name, filepath.Join(assets, "local")
+	harness := connect(settings(assets), cfg, slog.New(slog.DiscardHandler)).Harness
 
 	for workloadID, record := range map[string]string{
 		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",
