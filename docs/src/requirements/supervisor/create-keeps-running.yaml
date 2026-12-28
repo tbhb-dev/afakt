@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3ywf18r6y447sn5r69x
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: "`create` ends"
   system: supervisor

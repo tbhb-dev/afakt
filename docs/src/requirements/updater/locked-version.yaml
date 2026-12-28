@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01maqrvtjge86rhf5e2g8g7n85
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   while:
     - a lock on a version is in place

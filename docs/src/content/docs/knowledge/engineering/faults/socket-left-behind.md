@@ -24,8 +24,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/server/listeners.go
-    names: [prepareSocketFolder, serveAll]
+  - file: internal/adapter/inbound/httpapi/server.go
+    names: [prepareFolder, serveAll]
   - file: internal/driver/sockets/listen.go
     names: [clearPath, remove]
 ---

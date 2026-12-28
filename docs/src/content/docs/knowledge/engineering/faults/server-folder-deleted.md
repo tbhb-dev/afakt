@@ -28,9 +28,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/serverfiles/serverfiles.go
     names: [look, Present, Watch, ForDatabase]
   - file: internal/bootstrap/server/run.go
-    names: [addFileChecks]
-  - file: internal/bootstrap/server/listeners.go
-    names: [listen, serveAll]
+    names: [runLocked]
+  - file: internal/adapter/inbound/httpapi/server.go
+    names: [Serve, listen, serveAll]
   - file: internal/adapter/outbound/store/sqlite/lock.go
     names: [Acquire, lockServer]
 ---

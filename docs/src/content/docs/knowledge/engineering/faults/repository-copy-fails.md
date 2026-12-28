@@ -121,5 +121,3 @@ For an unpacking failure, choose an image with `sh` and `git` or address the cau
 ### Not built yet
 
 Nobody has decided on a time limit for Git. Only the caller's own limit ends a Git that hangs.
-
-The boot test on a Mac waits for a later change.

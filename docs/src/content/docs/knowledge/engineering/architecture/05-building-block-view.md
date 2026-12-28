@@ -20,31 +20,31 @@ sidebar: {order: 5}
 
 ## Containers (level 1)
 
-Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores inside afakt.
+Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores inside afakt. The diagrams on this page show the planned design. In the tables, (proposed) marks a part that nobody has built yet.
 
 ![Containers](diagrams/structurizr-containers.svg)
 
 Today, a named `afakt-worker` takes agent launches from Temporal and runs them on its Mac, one at a time. An unnamed worker only answers health checks. The server takes launch requests on its Unix socket, but no `afakt` command sends one yet, and the server returns a launch's result on the same socket. You can start `afakt-worker` with either worker command or run it directly.
 
-The local watchdog detects server hangs, and the remote observer notices when the server’s computer is down.
+The local watchdog detects server hangs, and the remote observer (proposed) notices when the server’s computer is down.
 
 ![Programs that watch the server](diagrams/structurizr-watching.svg)
 
 | Container | Responsibility |
 | --- | --- |
-| Command-line tool | `afakt` calls the API over a local socket or through the ingress gateway. `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
-| Web UI | The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
-| Server | `afakt-server` serves the API and web UI and accepts worker links and supervisor connections. It runs the LLM and Model Context Protocol (MCP) gateways, session owners, secrets service, fault manager, and proposed telemetry collector. It never starts a worker. |
-| Worker | `afakt-worker` runs launcher activities on each host of managed workloads. It prepares disks and starts and adopts supervisors. A worker on the server's computer runs as its own service and enrolls like any other worker. |
-| Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart. Its confined child parses the guest data. See [Workload supervision](workloads/supervision.md). |
-| Workload proxy | `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
-| Workload guest | An untrusted Linux microVM with one or more containers while the workload runs. An `exited` workload keeps its disks on the host and has no VM. |
-| Watchdog | On the server's computer, `afakt-watchdog` can end a hung server once an hour. The service manager starts it again. If the server stays down or hangs again within the hour, the watchdog alarms the operator and attempts to start one Claude agent outside a workload. The agent runs under a dedicated user account with fixed commands, and shares the watchdog's restart limit. If the server runs but isn't ready, such as without its database, the fault manager directs recovery, and the watchdog only raises an alarm. Later, the watchdog could also start the agent at the server's request (proposed). The design proposes a watchdog for every computer with a worker. See [The watchdog](fdir/watchdog.md). |
-| Observer | On a separate computer, `afakt-observer` alarms the operator if the watchdog's signal stops. It has no access to the server's computer. In the proposed signal exchange, it replies to each signal so the watchdog can also detect its absence. See [The observer](fdir/observer.md). |
+| Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
+| Web UI | (Proposed) The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
+| Server | `afakt-server` serves the API and accepts supervisor connections. It runs the LLM gateway and the secrets service, and never starts a worker. The design also gives it worker links, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
+| Worker | `afakt-worker` runs launcher activities on each host of managed workloads. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
+| Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart, but a crash of a named worker ends its current agent run. It also parses the guest's data until the workload proxy exists. See [Workload supervision](workloads/supervision.md). |
+| Workload proxy | (Proposed) `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
+| Workload guest | An untrusted Linux microVM that has one container while the workload runs, or more by design (proposed). An `exited` workload keeps its disks on the host and has no VM. |
+| Watchdog | On the server's computer, `afakt-watchdog` can end a hung server once an hour. The service manager starts it again. Today, a person starts each check, and the restart works on a Mac. Nobody has built the rest of this row yet. If the server stays down or hangs again within the hour, the watchdog alarms the operator and attempts to start one Claude agent outside a workload. The agent runs under a dedicated user account with fixed commands, and shares the watchdog's restart limit. If the server runs but isn't ready, such as without its database, the fault manager directs recovery, and the watchdog only raises an alarm. Later, the watchdog could also start the agent at the server's request (proposed). The design proposes a watchdog for every computer with a worker. See [The watchdog](fdir/watchdog.md). |
+| Observer | (Proposed) On a separate computer, `afakt-observer` alarms the operator if the watchdog's signal stops. It has no access to the server's computer. It replies to each signal so the watchdog can also detect its absence. See [The observer](fdir/observer.md). |
 | Updater | `afaktup` installs and updates releases on supported hosts, including worker hosts. Server deployment is separate. See [afaktup](https://github.com/tbhb-dev/afakt/issues/571). |
-| Inference server | Runs local models on GPU or CPU machines behind the server's model APIs. The design is open. |
+| Inference server | (Proposed) Runs local models on GPU or CPU machines behind the server's model APIs. The design is open. |
 | Temporal | Workflow histories and task queues. |
-| NATS JetStream | The event stream, session transcripts, the link registry, and an object store for launch content. |
+| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server only starts an embedded NATS, or connects to one outside, and checks the connection. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
 | Secret store | The system keychain or, on Linux servers, encrypted files (proposed). See [Secret stores](secrets/stores.md). |
 
@@ -72,18 +72,18 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| API server | REST under `/api/v1`, attach and exec streams, and the event watch. Admits every operation with Cedar and writes its audit entry. |
-| Session owner | The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
-| LLM gateway | Binds each request to its launch and records it. An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger. |
-| MCP gateway | Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |
-| Connection endpoint | Accepts each worker link and supervisor connection. Verifies the certificate and launch token for each stream from a managed launch. It binds the stream to the running launch. |
-| Certificate authority | Issues and renews SPIFFE X.509 SVIDs. |
+| API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar and write an audit entry (proposed). |
+| Session owner | (Proposed) The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
+| LLM gateway | Binds each request to its workload and logs it. The design binds it to a launch and stores a record (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
+| MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |
+| Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). |
+| Certificate authority | (Proposed) Issues and renews SPIFFE X.509 SVIDs. |
 | Secrets service | Creates, refreshes, and lends secrets. See [Secrets](secrets/index.md). |
-| Fault manager | Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
+| Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
 | Forge proxy | Adds a read-only token to fetch the workload's repository (proposed). See [Network credentials](workloads/network-credentials.md). |
 | Committer | Checks a launch's patch against a trusted copy of the repository and signs the commit (proposed). |
-| Server workflows | The agent dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. |
+| Server workflows | (Proposed) The agent dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. Today the server starts one workflow, `AgentLauncher`, on a worker's queue. |
 
 ## Worker components (level 2)
 
@@ -91,8 +91,8 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| Launcher activities | Prepare the workspace, provision the workload, run the harness, collect the result and clean up, on the worker's own task queue. |
-| Artifact cache | Holds verified OCI artifacts by digest, including VM images, container images, workspace images, and suspended disks. |
+| Launcher activities | Prepare the workspace, provision the workload, run the harness, collect the result and clean up, on the worker's own task queue. Today one activity, `RunHarness`, does this with an empty workspace. |
+| Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds workspace images and suspended disks (proposed). |
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
 
@@ -102,11 +102,11 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| Workload control | Uses the control socket to manage the VM and proxy. It holds the lease and quarantine flag and writes the logs. |
-| [Egress mediator](../../terms/egress-mediator.md) | Resolves names and checks them against the built-in deny list before applying Cedar policy. The supervisor dials an address it checked. |
+| Workload control | Uses the control socket to manage the VM and proxy. It writes the logs, and holds the lease and quarantine flag (proposed). |
+| [Egress mediator](../../terms/egress-mediator.md) | Resolves names and checks them against the built-in deny list before applying Cedar policy (proposed). The supervisor dials an address it checked. |
 | macOS driver | Runs the VM with the Virtualization framework (`vz`). |
 | Linux driver | Runs the VM with `cloud-hypervisor` without root. |
-| Windows driver | Runs the VM with Host Compute Service (`hcs`) through a privileged VM service. |
+| Windows driver | (Proposed) Runs the VM with Host Compute Service (`hcs`) through a privileged VM service. Today, a driver for `hcs` exists that no program uses. |
 
 ## Workload proxy components (level 2)
 
@@ -115,8 +115,8 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Component | Responsibility |
 | --- | --- |
 | Guest endpoint | Ends the guest's Transport Layer Security (TLS) 1.3 session, and accepts only the client certificate of that workload's guest. Serves HTTP/2 for egress, control, and tunnels. Guards the host against a hostile guest with stream budgets, frame limits, and deadlines. |
-| Reconcile loop | Compares the workload specification with its containers and decides start order, restarts, probes, and completion. |
-| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the supervisor connection. |
+| Reconcile loop | (Proposed) Compares the workload specification with its containers and decides start order, restarts, probes, and completion. |
+| Proxy endpoints | The [model endpoint](../../terms/model-endpoint.md) receives connections to `llm.afakt.internal`. Separate endpoints (proposed) receive tool calls to `mcp.afakt.internal` and API calls to `api.afakt.internal`. They end the harness’s TLS. The model endpoint preserves the placeholder for the gateway to check, and the others remove guest credentials. The proxy passes requests to the server over the supervisor connection. |
 
 ## Workload guest components (level 2)
 
@@ -124,12 +124,12 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| s6 | Runs as PID 1 and supervises containerd, `afakt-guest-agent`, and add-on services such as Docker. It loads the eBPF hooks at startup. It also reaps processes and shuts down the guest. |
-| `afakt-guest-agent` | Dials the guest connection and drives containerd. It mounts disks attached after boot. It captures traffic and answers DNS. |
+| s6 | (Proposed) Runs as PID 1 and supervises containerd, `afakt-guest-agent`, and add-on services such as Docker. It loads the eBPF hooks at startup. It also reaps processes and shuts down the guest. Today, s6 only prepares the kernel. Then `afakt-guest-init` runs as PID 1 and starts containerd. |
+| `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
-| `afakt-launch` | Applies Landlock and becomes the command (proposed). A container without a command runs `catatonit`. |
-| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter. |
-| `af` | Calls the REST API through `api.afakt.internal` without holding a credential. The server authenticates the launch and authorizes each request. |
+| `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
+| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code alone. |
+| `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
 
@@ -187,7 +187,7 @@ First it builds the parts and connects them. Then it starts them, waits, and sto
 
 A composition root is one file and at most one test. Its test only shows that the program starts, answers, refuses a wrong start, and stops. With an interface or a method, the root would have behavior of its own. To replace a part, a test passes in another value, such as an address, a folder, or its own version of the use case's interface.
 
-`main` isn't there yet. `test/layers/exceptions.yaml` lists what still has to move, and the list only gets shorter. For example, `afakt`, `afakt-watchdog`, `release-list`, and `release-root` still pick an adapter or a driver in their entry packages, and so does `internal/cmdutil/service`.
+`main` isn't there yet. `test/layers/exceptions.yaml` lists each file that still has to move, with the reason, and the list only gets shorter.
 
 ### What CI checks
 

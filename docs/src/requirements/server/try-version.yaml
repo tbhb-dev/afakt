@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01maqzxvreeqv9w0y5dx8xgzex
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: the server runs on macOS or Linux, with its built-in database on a disk
   when: the operator tries a version of afakt
@@ -21,7 +21,7 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same. After the update, the newer version has the same records.
+    shows: A server with a stored record runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same. After the update, the newer version has the same records.
   does-not-work:
     method: test
     level: part
@@ -35,4 +35,4 @@ x-afakt-verification:
     platforms:
       - macOS
       - Linux
-    shows: After a try that worked with an existing database, a copy of the database from before the try is there, and the old version starts with it.
+    shows: After a try that worked with an existing database, a copy of the database from before the try is there, and the old version starts with it and has the same records.

@@ -147,6 +147,20 @@ def test_binary_with_a_python_shebang_is_untouched(tmp_path: Path) -> None:
     assert binary.read_bytes() == data
 
 
+def test_a_skipped_entry_does_not_end_the_scan(
+    tmp_path: Path, mocker: MockerFixture
+) -> None:
+    # A folder lists its entries in any order, so the test sets the order.
+    names = ("folder", "binary", "script")
+    folder, binary, script = entries = [tmp_path / name for name in names]
+    folder.mkdir()
+    binary.write_bytes(b"\x00")
+    script.write_bytes(b"#!" + os.fsencode(tmp_path) + b"/python\n")
+    mocker.patch.object(type(tmp_path), "iterdir", return_value=entries)
+    assert list(normalize_env.normalize_scripts(tmp_path)) == ["../../../bin/script"]
+    assert script.read_bytes() == b"#!/usr/bin/env python\n"
+
+
 def test_checks_files_under_linked_directories(tmp_path: Path) -> None:
     install = tmp_path / "install"
     install.mkdir()

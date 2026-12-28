@@ -24,79 +24,13 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
-
-// Capture the actual ephemeral ports without reserving and releasing a port.
-type listenerLog struct {
-	slog.Handler
-
-	addresses chan string
-}
-
-func requireOK(t *testing.T, err error) {
-	t.Helper()
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-// socketFolder returns a private folder whose path is short enough for a socket.
-func socketFolder(t *testing.T) string {
-	t.Helper()
-
-	//nolint:usetesting // Bazel's own folder is too long for a socket.
-	folder, err := os.MkdirTemp("/tmp", "afakt")
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, os.RemoveAll(folder)) })
-
-	return folder
-}
-
-func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
-	// First, because a test that has the addresses can read the log.
-	err := l.Handler.Handle(ctx, record)
-
-	if record.Message == "listening" {
-		record.Attrs(func(attr slog.Attr) bool {
-			if attr.Key == "address" {
-				l.addresses <- attr.Value.String()
-			}
-
-			return true
-		})
-	}
-
-	return err //nolint:wrapcheck // A test's handler.
-}
-
-func (l listenerLog) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return listenerLog{l.Handler.WithAttrs(attrs), l.addresses}
-}
-
-func listenerConfig(host, socket string) config.Config {
-	var unset config.Config
-
-	return config.Config{
-		Addresses:            unset.Addresses,
-		Folders:              unset.Folders,
-		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
-		Version: "test",
-
-		Port: 0, Source: "test", WorkerName: "",
-		Server: config.Server{
-			API: host, Socket: socket,
-			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
-		},
-	}
-}
 
 func wantStatus(t *testing.T, socket string, pid, requests int) {
 	t.Helper()
@@ -143,6 +77,14 @@ func TestAPIListenerIPv6(t *testing.T) {
 	checkListeners(t, listenerConfig("::1", ""), 1)
 }
 
+// testAPI is the API as the root builds it, with nothing behind its routes.
+func testAPI(ctx context.Context, log *slog.Logger, cfg config.Config) *httpapi.Server {
+	api := newAPI(cfg, serverfiles.New(nil))
+	api.Webhook = webhook.Handler(ctx, log, nil)
+
+	return api
+}
+
 func checkListeners(t *testing.T, cfg config.Config, count int) {
 	t.Helper()
 
@@ -157,11 +99,7 @@ func checkListeners(t *testing.T, cfg config.Config, count int) {
 	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
 
 	done := make(chan error, 1)
-	go func() {
-		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), nil,
-			temporalserver.AgentStarter{Client: nil})
-	}()
+	go func() { done <- testAPI(ctx, log, cfg).Serve(ctx, log) }()
 
 	defer func() {
 		cancel()
@@ -237,27 +175,6 @@ func probeListener(ctx context.Context, t *testing.T, network, address string) {
 	}
 }
 
-func TestRunRefusesWildcard(t *testing.T) {
-	t.Parallel()
-
-	addresses := make(chan string, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
-
-	err := Run("")(ctx, log, listenerConfig("0.0.0.0", ""))
-	if !errors.Is(err, config.ErrBind) {
-		t.Errorf("Run: %v, want ErrBind", err)
-	}
-
-	select {
-	case address := <-addresses:
-		t.Errorf("refused listener started on %s", address)
-	default:
-	}
-}
-
 func TestReadiness(t *testing.T) {
 	t.Parallel()
 
@@ -315,8 +232,9 @@ func TestSocketFolder(t *testing.T) {
 
 	requireOK(t, os.WriteFile(path, nil, 0o600))
 
-	err = serveAll(t.Context(), nil, []endpoint{{unixNetwork, path, nil}}, nil,
-		serverfiles.New(nil))
+	log := slog.New(slog.DiscardHandler)
+
+	err = testAPI(t.Context(), log, cfg).Serve(t.Context(), log)
 	if !errors.Is(err, sockets.ErrNotSocket) || !strings.Contains(err.Error(), path) {
 		t.Errorf("a file in the socket's place: %v", err)
 	}
@@ -332,9 +250,7 @@ func TestServerStatus(t *testing.T) {
 	if socket := os.Getenv(statusSocket); socket != "" {
 		log := slog.New(slog.NewTextHandler(os.Stdout, nil))
 		cfg := listenerConfig("127.0.0.1", socket)
-		requireOK(t, serve(t.Context(), log, cfg, httpapi.Checks{}, nil, nil,
-			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), nil,
-			temporalserver.AgentStarter{Client: nil}))
+		requireOK(t, testAPI(t.Context(), log, cfg).Serve(t.Context(), log))
 
 		return
 	}
