@@ -39,7 +39,7 @@ func TestEarlyRefusals(t *testing.T) {
 	provider.Sockets = strings.Repeat("x", maxSocketPath)
 
 	_, logErr := handle.openSupervisorLog()
-	_, listenErr := plan.listen(nil)
+	_, listenErr := plan.listen(nil, nil)
 	deep := provider.CheckControlPath()
 
 	if logErr == nil || listenErr == nil || !errors.Is(deep, os.ErrInvalid) {

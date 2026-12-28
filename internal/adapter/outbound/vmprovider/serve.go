@@ -29,6 +29,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/support/cow"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -160,7 +161,10 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 
 	room := newReception()
 
-	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
+	// The supervisor's log is where its reports go.
+	reporter := faults.LogReporter{Log: slog.Default()}
+
+	closeSocket, err := plan.listen(reporter, func(conn net.Conn, opcode byte) {
 		// Only commands wait for boot. A stop is served at any step.
 		if opcode == control.CommandOp {
 			room.serve(stopping.stopped, conn)

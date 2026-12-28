@@ -67,10 +67,13 @@ func (g countedGateway) Serve(
 // enabled, it registers the check of its socket in checks. The function that it
 // returns ends that too, and waits for the open requests. Without a gateway, a
 // path, or leave to use Unix sockets, it does nothing. If the socket doesn't
-// open or can't be identified, it only logs a warning and the check stays false.
+// open or can't be identified, it logs a warning, reports model-socket-missing to
+// reporter, and the check stays false. Nothing tries again, so the fault lasts as long
+// as this server.
 func startModels(
-	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
-	requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	ctx context.Context, log *slog.Logger, reporter faults.Reporter, cfg config.Config,
+	gateway *llmgateway.Gateway, requests *httpapi.Requests, files *serverfiles.Files,
+	checks httpapi.Checks,
 ) func() {
 	if gateway == nil || !cfg.ModelsEnabled() {
 		return func() {}
@@ -88,9 +91,13 @@ func startModels(
 		}
 	}
 
-	// ast-grep-ignore: fault-handling-002 -- /readyz reports it. See the fault model-socket-missing.
 	if err != nil {
 		log.WarnContext(ctx, "no model requests from local workloads", "error", err)
+		reporter.Report(ctx, faults.Report{
+			Fault: faults.ModelSocketMissing, Subject: filepath.Base(cfg.Folders.Link),
+			State: faults.Unresolved, Since: time.Now(), Tries: 0, LastError: err.Error(),
+			Source: serverfiles.ModelSocket,
+		})
 
 		return func() {}
 	}

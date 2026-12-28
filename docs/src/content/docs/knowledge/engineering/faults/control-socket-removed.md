@@ -17,11 +17,13 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/provider_local_test.go#TestRestoreControlSocket"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/provider_local_test.go#TestControlSocketReports"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/socket.go
-    names: [bind, listen]
+    names: [bind, listen, check, restore]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [Booting]
 ---
@@ -48,7 +50,7 @@ None.
 
 ## Detection
 
-`exec` and `shell` say that the workload is `still booting: wait for it to start, then run the command again`, although it started long ago. If the supervisor can't make the socket again, its log has `restore control socket`.
+`exec` and `shell` say that the workload is `still booting: wait for it to start, then run the command again`, although it started long ago. The supervisor's log has a line with `fault=control-socket-removed` and `state=handling` once it finds the socket gone, and one with `state=ended` once it has made the socket again. Failed tries in between add no lines.
 
 ## Handling
 
@@ -58,7 +60,7 @@ The supervisor looks for its socket once a second, and makes it and its folder a
 
 ### What to do
 
-Wait a second and try again. If the error stays, run `afakt workload view --local ID` to find the supervisor's log, and look for the line with `restore control socket`. It has the reason and the path. Each folder that afakt makes for the socket must belong to you and have mode `0700`. Once that's right, the supervisor makes the socket by itself.
+Wait a second and try again. If the error stays, run `afakt workload view --local ID` to find the supervisor's log, and look for the last line with `fault=control-socket-removed`. If it has `state=handling`, the socket isn't back. Its `last_error` then has the reason and the path if the first try to make the socket failed. Each folder that afakt makes for the socket must belong to you and have mode `0700`. Once that's right, the supervisor makes the socket by itself.
 
 ### Not built yet
 

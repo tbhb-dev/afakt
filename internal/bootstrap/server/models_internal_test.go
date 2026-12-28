@@ -302,8 +302,8 @@ func serveModels(
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
-	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
-		serverfiles.New(log), httpapi.Checks{}))
+	t.Cleanup(startModels(t.Context(), log, faults.LogReporter{Log: log}, cfg, gateway,
+		requests, serverfiles.New(log), httpapi.Checks{}))
 
 	return cfg.Folders.Link
 }
@@ -473,7 +473,8 @@ func expectFreshAnswer(t *testing.T, next chan<- struct{}, fresh func(string) *h
 	finish(t, next, restarted.Body)
 }
 
-// The API works without the model listener.
+// The API works without the model listener. A socket that doesn't open leaves one
+// report, however often the server looks at it.
 func TestNoModels(t *testing.T) {
 	t.Parallel()
 
@@ -497,8 +498,8 @@ func TestNoModels(t *testing.T) {
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
 		gateway, checks := newGateway(log, nil, provider(), nil), httpapi.Checks{}
-		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
-			serverfiles.New(log), checks)
+		stop := startModels(t.Context(), log, faults.LogReporter{Log: log}, cfg, gateway,
+			new(httpapi.Requests), serverfiles.New(log), checks)
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
@@ -516,12 +517,30 @@ func TestNoModels(t *testing.T) {
 				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))
 		}
 
+		checkOneReport(t, name, logs.String(), test.link, test.warning != "")
+
 		addresses := make(chan string, 2)
 		tcp := serveAPI(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
 			test.api)
 
 		wantHealthy(t, name, tcp)
 		stop()
+	}
+}
+
+// checkOneReport expects the one report of a socket that didn't open, or no report.
+func checkOneReport(t *testing.T, name, logged, link string, failed bool) {
+	t.Helper()
+
+	want, reports := 0, strings.Count(logged, "msg=fault ")
+	if failed {
+		want = 1
+	}
+
+	line := "msg=fault fault=model-socket-missing subject=" + filepath.Base(link) +
+		" state=unresolved"
+	if reports != want || strings.Count(logged, line) != want {
+		t.Errorf("%s: got %d reports, want %d with %q: %s", name, reports, want, line, logged)
 	}
 }
 

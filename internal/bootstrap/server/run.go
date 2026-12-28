@@ -219,6 +219,8 @@ func runServer(
 
 	defer bus.Stop()
 
+	// Before log gets a source of its own, because each report names one.
+	reporter := faults.LogReporter{Log: log}
 	log = log.With("service", "server", "source", cfg.Source)
 	log = log.With("temporal", srv.Address(), "namespace", srv.Namespace())
 
@@ -228,7 +230,8 @@ func runServer(
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
 
-	stopModels := startModels(ctx, log, cfg, gateway, api.Requests, files, api.Checks)
+	stopModels := startModels(ctx, log, reporter, cfg, gateway, api.Requests, files,
+		api.Checks)
 	err = api.Serve(ctx, log)
 
 	// First, because ctx goes on when Serve fails by itself, and a save can take long.
