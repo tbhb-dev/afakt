@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/workload/space_internal_test.go#TestCheckSpace"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/local/boot_internal_test.go#TestStorageRefuses"
+  - test: "internal/app/workload/start_internal_test.go#TestNothingStarted"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
@@ -35,8 +35,8 @@ x-afakt-code:
     names: [checkSpace]
   - file: internal/adapter/outbound/vmimage/private.go
     names: [failure]
-  - file: internal/adapter/outbound/vmprovider/local/boot.go
-    names: [storage]
+  - file: internal/adapter/outbound/hostresources/hostresources.go
+    names: [Free]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, scratchSize, workspaceSize]
   - file: internal/adapter/outbound/vmprovider/serve.go

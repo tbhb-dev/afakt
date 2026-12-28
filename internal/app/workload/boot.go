@@ -25,7 +25,7 @@ type Boot interface {
 
 // Disk is the one that holds the workloads.
 type Disk struct {
-	Free     uint64 // In bytes.
+	Folder   string // It has the files of each workload.
 	Template string // The file that each new workspace is a copy of.
 }
 
