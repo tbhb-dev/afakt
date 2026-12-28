@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,6 +45,7 @@ func TestAF(t *testing.T) {
 	}
 
 	params.Cmds["age"] = age
+	params.Cmds["capture"] = capture
 
 	testscript.Run(t, params)
 }
@@ -57,4 +59,13 @@ func age(script *testscript.TestScript, _ bool, args []string) {
 			// #nosec G122 -- The test owns this folder.
 			return errors.Join(err, os.Chtimes(name, past, past))
 		}))
+}
+
+// capture sets a variable to the standard output of the last program.
+func capture(script *testscript.TestScript, negated bool, args []string) {
+	if negated || len(args) != 1 {
+		script.Fatalf("usage: capture NAME")
+	}
+
+	script.Setenv(args[0], strings.TrimSpace(script.ReadFile("stdout")))
 }
