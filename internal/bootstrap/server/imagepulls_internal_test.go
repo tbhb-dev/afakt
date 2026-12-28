@@ -44,7 +44,9 @@ func serveImagePulls(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	api := newAPI(cfg, serverfiles.New(nil))
+	api, err := newAPI(cfg, serverfiles.New(nil))
+	requireOK(t, err)
+
 	api.Webhook = webhook.Handler(ctx, log, nil)
 	api.Pull = pull
 
