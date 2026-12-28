@@ -207,7 +207,7 @@ jobs:
   # These two jobs don't choose targets: what the diff leaves alone comes from
   # the cache, and that's faster than the choice.
   lint:
-    name: Lint Go
+    name: Lint Go and check files
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 90
@@ -227,8 +227,44 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # The same settings as Build and test, so that both share the cache.
+      # The file checks are short, and most of their time was a machine's setup. Every step
+      # has the settings of Build and test, so that both share the cache and Bazel
+      # analyzes the packages once.
+      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
+      - name: Check switched-off linters and lone settings
+        if: github.event_name != 'push'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:lint_baselines_test
+      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
+      - name: Check that the list of steps outside Bazel doesn't grow
+        if: github.event_name != 'push'
+        timeout-minutes: 5
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:outside_growth_test
+      # Commit messages are part of every diff.
+      - name: Check hooks and commit messages
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //ci/run:hooks_test //docs:vale_alerts_check
+      # In this job, it doesn't delay the long tests. The log is redacted.
+      - name: Scan the new commits for secrets
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_output=all
+          --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
+      - name: Check the pull request's size
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          //ci/run:pr_size_test
+      # A finding in the files doesn't hide one in the code.
       - name: Lint Go code
+        if: ${{ !cancelled() }}
         run: |
           read -ra targets <<<"$LINT_TARGETS"
           lint=all # Main checks every package, because its run saves the disk cache.
@@ -306,61 +342,6 @@ jobs:
         uses: ./.github/actions/save-disk-cache
         with:
           passed: ${{ job.status == 'success' }}
-
-  # These read files, not Bazel targets.
-  files:
-    name: Check files
-    runs-on: ubuntu-26.04
-    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
-    timeout-minutes: 30
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        env: *checkout-limit
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Bazel
-        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
-      - name: Check switched-off linters and lone settings
-        if: github.event_name != 'push'
-        timeout-minutes: 10
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=BASE_SHA //ci/run:lint_baselines_test
-      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
-      - name: Check that the list of steps outside Bazel doesn't grow
-        if: github.event_name != 'push'
-        timeout-minutes: 5
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=BASE_SHA //ci/run:outside_growth_test
-      # Commit messages are part of every diff.
-      - name: Check hooks and commit messages
-        timeout-minutes: 20
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //ci/run:hooks_test //docs:vale_alerts_check
-      # In this job, it doesn't delay the long tests. The log is redacted.
-      - name: Scan the new commits for secrets
-        timeout-minutes: 20
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
-          --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
-      - name: Check the pull request's size
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
-        timeout-minutes: 10
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          //ci/run:pr_size_test
 
   # No other job builds the code for Linux on Arm, and Windows builds only what the
   # binary job names. Bazel compiles both here, runs nogo, and links nothing. For Arm,
@@ -799,7 +780,6 @@ jobs:
       - lint
       - docs
       - smoke
-      - files
       - vet
       - binary
       - kernel-boot
