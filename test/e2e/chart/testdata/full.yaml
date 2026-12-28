@@ -25,7 +25,7 @@ metadata:
     app.kubernetes.io/instance: "afakt-server"
     app.kubernetes.io/managed-by: Helm
 data:
-  config.toml: "[server]\nweb_port = 8443\nweb_origin = \"https://afakt.example.com\"\n"
+  config.toml: "# The web UI's port, for \"later\".\n[server]\nweb_port = 8443\n"
 
 ---
 # Source: afakt-server/templates/service.yaml
@@ -75,7 +75,7 @@ spec:
         app.kubernetes.io/name: afakt-server
         app.kubernetes.io/instance: "afakt-server"
       annotations:
-        checksum/config: c247083ff09cc7afd97cd32edc407c647c2fc238c4880e7697f0f2cbbfbac7de
+        checksum/config: d838ba04e7d17833fa6d95862f9836d618cf65cc4f22a660673bf04fb72c3705
         example.com/restart-on: database
     spec:
       serviceAccountName: "afakt-server"

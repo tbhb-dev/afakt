@@ -19,9 +19,9 @@ webhooks:
   github:
     secret: {name: github, key: webhook}
 config: |
+  # The web UI's port, for "later".
   [server]
   web_port = 8443
-  web_origin = "https://afakt.example.com"
 resources:
   requests: {cpu: 250m, memory: 512Mi}
   limits: {memory: 2Gi}
