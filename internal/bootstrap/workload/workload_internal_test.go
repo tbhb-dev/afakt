@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package workload
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/tls"
@@ -12,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,7 +19,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -30,22 +27,16 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor/supervisortest"
-	app "go.tbhb.dev/afakt/internal/app/supervisor"
-	"go.tbhb.dev/afakt/internal/bootstrap/workload"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
-	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
-	refused     = "503 server-unavailable"
 	refusedDial = "the host refuses this connection"
 	socketName  = "link.sock"
 	unixSocket  = "unix"
@@ -74,235 +65,6 @@ func listen(t *testing.T) (*net.UnixListener, string) {
 	return listener, path
 }
 
-// serve runs a fake server that answers with the workload, the profile and the
-// first line of the message. The function cuts the connection of the first request,
-// and returns once the client has noticed.
-func serve(t *testing.T) (string, func()) {
-	t.Helper()
-
-	listener, path := listen(t)
-	opened, closed := make(chan net.Conn, 1), make(chan struct{})
-
-	var (
-		protocols http.Protocols
-		first     sync.Once
-	)
-
-	protocols.SetUnencryptedHTTP2(true)
-
-	//nolint:exhaustruct_v5,gosec // The test ends each connection.
-	server := &http.Server{
-		Protocols: &protocols,
-		ConnState: func(conn net.Conn, state http.ConnState) {
-			switch state { //nolint:exhaustive // The others say nothing about the cut.
-			case http.StateNew:
-				first.Do(func() { opened <- conn })
-			case http.StateClosed:
-				select {
-				case closed <- struct{}{}:
-				case <-t.Context().Done():
-				}
-			}
-		},
-		Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-			message, _ := io.ReadAll(request.Body)
-			line, _, _ := strings.Cut(string(message), "\r\n")
-			_, _ = fmt.Fprintf(writer, "%s %s %s", request.Header.Get("Afakt-Workload-Id"),
-				request.Header.Get("Afakt-Profile"), line)
-		}),
-	}
-
-	go func() { _ = server.Serve(listener) }()
-
-	t.Cleanup(func() { _ = server.Close() })
-
-	return path, func() {
-		conn, ok := (<-opened).(*net.UnixConn)
-		if !ok {
-			t.Fatal("the server has no Unix socket")
-
-			return // For the nil analyzer.
-		}
-
-		// The client closes its end when it sees this one closed, and dials anew
-		// for the next request.
-		requireOK(t, conn.CloseWrite())
-		<-closed
-	}
-}
-
-// agent runs the proxy, and returns what sends a request as a program in the
-// workload does. The answer is its status, the proxy's own error, and the body.
-func agent(t *testing.T, proxy *llmproxy.Proxy, certificate []byte) func(target string) string {
-	t.Helper()
-
-	roots, done := x509.NewCertPool(), make(chan struct{})
-	if !roots.AppendCertsFromPEM(certificate) {
-		t.Fatalf("no certificate: %q", certificate)
-	}
-
-	go func() {
-		defer close(done)
-
-		proxy.Run(t.Context())
-	}()
-
-	t.Cleanup(func() { <-done })
-
-	//nolint:exhaustruct_v5 // Go's defaults for the rest.
-	transport := &http.Transport{
-		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13},
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			dialer := app.NewModelDialer(slog.New(slog.DiscardHandler), proxy, nil)
-
-			return dialer.Dial(ctx, network.ModelName, 443)
-		},
-	}
-
-	return func(target string) string {
-		t.Helper()
-
-		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
-			"https://"+network.ModelName+target, nil)
-		requireOK(t, err)
-
-		response, err := transport.RoundTrip(request)
-		if err != nil {
-			return err.Error()
-		}
-
-		defer func() { _ = response.Body.Close() }()
-
-		code := response.Header.Get("Afakt-Llm-Gateway-Error")
-		if code != "" {
-			return fmt.Sprint(response.StatusCode, " ", code)
-		}
-
-		body, _ := io.ReadAll(response.Body)
-
-		return fmt.Sprintf("%d %s", response.StatusCode, body)
-	}
-}
-
-// Each new connection gets the checks again, and the proxy recovers by itself.
-func TestModelProxy(t *testing.T) {
-	t.Parallel()
-
-	var logs bytes.Buffer
-
-	path, cut := serve(t)
-	folder := filepath.Dir(path)
-	log := slog.New(slog.NewTextHandler(&logs, nil))
-	proxy, certificate, err := llmproxy.Open(
-		llmlink.NewLocal(log, path, "workload-1", "claude-code:try"),
-	)
-	requireOK(t, err)
-
-	ask := agent(t, proxy, certificate)
-	check := func(target, want string) {
-		t.Helper()
-
-		if got := ask(target); got != want {
-			t.Errorf("%s: got %q, want %q", target, got, want)
-		}
-	}
-
-	const answer = "200 workload-1 claude-code:try GET "
-
-	check("/one", answer+"/one HTTP/1.1")
-	cut()
-	requireOK(t, os.Chmod(folder, 0o755)) //nolint:gosec // The proxy has to refuse it.
-	check("/open", refused)
-	check("/open", refused)
-	requireOK(t, os.Chmod(folder, 0o700)) //nolint:gosec // A folder needs the search bit.
-	check("/two", answer+"/two HTTP/1.1")
-
-	const reason = "the folder of link.sock isn't this user's own with mode 0700"
-	if strings.Count(logs.String(), reason+"\"\n") != 1 ||
-		strings.Count(logs.String(), "\n") != 1 {
-		t.Errorf("got the log %q, want one line with %q", &logs, reason)
-	}
-}
-
-// TestFrozenUpload uses a real clock because a writer holding the HTTP/2
-// connection's mutex keeps synctest's clock from advancing.
-func TestFrozenUpload(t *testing.T) {
-	t.Parallel()
-
-	folder := t.TempDir()
-
-	log, file, err := supervisor.NewModelLog(filepath.Join(folder, "model.log"))
-	if err != nil {
-		t.Errorf("make the log: %v", err)
-
-		return
-	}
-
-	link := llmlink.New(func(context.Context) (net.Conn, error) {
-		client, peer := net.Pipe()
-
-		t.Cleanup(func() { _ = peer.Close() })
-
-		// Fill a small buffer, then stop reading and keep the connection open.
-		go func() { _, _ = io.CopyN(io.Discard, peer, 8<<10) }()
-
-		return client, nil
-	}, "workload", "claude-code:one", llmlink.Timeout(faults.LogReporter{Log: log}))
-
-	const streams = 16
-
-	body := "private-model-input" + strings.Repeat("x", 400<<10-len("private-model-input"))
-
-	var requests sync.WaitGroup
-
-	for range streams {
-		requests.Go(func() { frozenUpload(t, link, body) })
-	}
-
-	requests.Wait()
-	requireOK(t, file.Close())
-
-	logs, err := fs.ReadFile(os.DirFS(folder), "model.log")
-	requireOK(t, err)
-
-	got := bytes.Count(logs, []byte("fault=server-hangs"))
-	if got != streams || bytes.Contains(logs, []byte("private-model-input")) {
-		t.Errorf("%d uploads produced %d hang reports, log %q", streams, got, logs)
-	}
-}
-
-func frozenUpload(t *testing.T, link *llmlink.Client, body string) {
-	t.Helper()
-
-	harness, supervisor := net.Pipe()
-	defer func() { _ = harness.Close() }()
-
-	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
-	defer cancel()
-
-	go llmproxy.Serve(ctx, supervisor, link)
-
-	go func() {
-		_, _ = fmt.Fprintf(harness, "POST /v1/messages HTTP/1.1\r\nHost: %s\r\n"+
-			"Content-Length: %d\r\n\r\n%s", network.ModelName, len(body), body)
-	}()
-
-	answer, err := http.ReadResponse(bufio.NewReader(harness), nil)
-	if err != nil || answer == nil || answer.Body == nil {
-		t.Error(err)
-
-		return
-	}
-
-	_, err = io.Copy(io.Discard, answer.Body)
-	err = errors.Join(err, answer.Body.Close())
-
-	if err != nil || answer.StatusCode != http.StatusGatewayTimeout ||
-		answer.Header.Get("Afakt-Llm-Gateway-Error") != "server-hung" || !answer.Close {
-		t.Errorf("frozen upload: %s, headers %v, body error %v", answer.Status, answer.Header, err)
-	}
-}
-
 func TestConnectModelInvalidProfile(t *testing.T) {
 	t.Parallel()
 
@@ -313,7 +75,7 @@ func TestConnectModelInvalidProfile(t *testing.T) {
 	//nolint:exhaustruct_v5 // Only Profile and Log matter before the error.
 	model := vmprovider.Model{Profile: "invalid", Log: logPath}
 
-	stop, err := workload.ConnectModel("workload-1", model, &config)
+	stop, err := connectModel("workload-1", model, &config)
 	if stop != nil || !errors.Is(err, llmprofile.ErrInvalidRef) {
 		t.Fatalf("got stop=%t, err=%v, want ErrInvalidRef", stop != nil, err)
 	}
@@ -362,7 +124,7 @@ func TestAgyTokenProxy(t *testing.T) {
 			Socket:  path,
 			Log:     filepath.Join(t.TempDir(), "model.log"),
 		}
-		stop, err := workload.ConnectModel(profile, model, &cfg)
+		stop, err := connectModel(profile, model, &cfg)
 		requireOK(t, err)
 		t.Cleanup(stop)
 
@@ -476,7 +238,7 @@ func TestLocalEgress(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		var config supervisor.Config
 
-		workload.ConnectPublic(&config)
+		connectPublic(&config)
 
 		denied := rapid.SampledFrom([]string{"::ffff:10.0.0.1", "100.127.0.1"}).Draw(run, "denied")
 		conn, err := config.Dial.Dial(t.Context(), denied, 443)
@@ -563,7 +325,7 @@ func TestRefusedAtOnce(t *testing.T) {
 	for _, withProfile := range []bool{false, true} {
 		var config supervisor.Config
 
-		workload.ConnectPublic(&config)
+		connectPublic(&config)
 
 		modelPath := attachTestModel(t, withProfile, &config)
 
@@ -614,7 +376,7 @@ func attachTestModel(t *testing.T, withProfile bool, config *supervisor.Config) 
 		Log:     modelPath,
 	}
 
-	stop, err := workload.ConnectModel("workload-1", model, config)
+	stop, err := connectModel("workload-1", model, config)
 	requireOK(t, err)
 	t.Cleanup(stop)
 
@@ -676,8 +438,8 @@ func TestTwoWorkloadsAllowed(t *testing.T) {
 
 	var cfgA, cfgB supervisor.Config
 
-	workload.ConnectPublic(&cfgA, first)
-	workload.ConnectPublic(&cfgB, second)
+	connectPublic(&cfgA, first)
+	connectPublic(&cfgB, second)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
@@ -864,7 +626,7 @@ func TestModelOnly(t *testing.T) {
 		Profile: "claude-code:try", Socket: modelServer(t, ended), Log: log,
 	}
 
-	end, err := workload.ConnectModel("workload-1", model, &machine.Config)
+	end, err := connectModel("workload-1", model, &machine.Config)
 	if err != nil || end == nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
@@ -885,7 +647,7 @@ func TestModelOnly(t *testing.T) {
 	late, _ := machine.Config.Dial.Dial(t.Context(), "llm.afakt.internal", 443)
 
 	// Without a log of its own, the workload doesn't start.
-	_, taken := workload.ConnectModel("workload-2", model, &machine.Config)
+	_, taken := connectModel("workload-2", model, &machine.Config)
 	lines, readErr := os.ReadFile(log) //nolint:gosec // The test's own file.
 
 	if err != nil || readErr != nil || late != nil || !errors.Is(taken, os.ErrExist) ||

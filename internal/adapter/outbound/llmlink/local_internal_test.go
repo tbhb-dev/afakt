@@ -21,6 +21,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/llm"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 var errUnknown = errors.New("the system can't say")
@@ -190,6 +191,69 @@ func mode(path string) string {
 	}
 
 	return info.Mode().String()
+}
+
+// Each dial checks the folder again. A folder that others can open after the first request stops
+// the next one, and the request after it goes through once the folder is private again.
+func TestFolderOpensLater(t *testing.T) {
+	t.Parallel()
+
+	folder := probeFolder(t)
+	path := filepath.Join(folder, "link.sock")
+	listener := probeListener(t, path)
+
+	go func() {
+		for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
+			_, _ = io.Copy(io.Discard, conn)
+			_ = conn.Close()
+		}
+	}()
+
+	socket := newServerSocket(slog.New(slog.DiscardHandler), path)
+
+	for _, step := range []struct {
+		mode os.FileMode
+		want error
+	}{{0o700, nil}, {0o755, errFolder}, {0o700, nil}} {
+		err := os.Chmod(folder, step.mode)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		err = dialOnce(t.Context(), socket, false)
+		if !errors.Is(err, step.want) {
+			t.Errorf("folder mode %v: got %v, want %v", step.mode, err, step.want)
+		}
+	}
+}
+
+// The client logs through the logger that it got, and its timeout report names a hanging server.
+func TestLocalLogs(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+	path := filepath.Join(probeFolder(t), "link.sock")
+	client := NewLocal(log, path, "workload-1", "claude-code:try")
+
+	request := strings.NewReader("GET / HTTP/1.1\r\n\r\n")
+	_, body, _ := client.Send(t.Context(), "llm.afakt.internal", request)
+
+	if body != nil {
+		_ = body.Close()
+	}
+
+	if !strings.Contains(logs.String(), errNoSocket.Error()) {
+		t.Errorf("the warning didn't go to the logger: %q", &logs)
+	}
+
+	logs.Reset()
+	Timeout(faults.LogReporter{Log: log})(t.Context())
+
+	if !strings.Contains(logs.String(), "fault=server-hangs") {
+		t.Errorf("a timeout was reported as %q", &logs)
+	}
 }
 
 // A dial that the guest cancels says nothing about the server. The log then still

@@ -30,7 +30,7 @@ func Status(err error) int { return vmprovider.Status(err) }
 
 // Run supervises one workload.
 func Run() error {
-	connect := vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel}
+	connect := vmprovider.Connect{Local: connectPublic, Model: connectModel}
 
 	//nolint:wrapcheck // Launch says what failed.
 	return supervisor.Launch(func(launcher string) error {
@@ -40,17 +40,17 @@ func Run() error {
 	})
 }
 
-// ConnectPublic installs the default public egress dialer for a local workload.
-func ConnectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
+// connectPublic installs the default public egress dialer for a local workload.
+func connectPublic(config *supervisor.Config, allowed ...netip.AddrPort) {
 	var defaults egress.Config
 
 	defaults.Policy = egress.NewPolicy(nil, allowed...)
 	config.Dial = app.NewPublicDialer(slog.Default(), egress.New(defaults))
 }
 
-// ConnectModel starts the workload's model proxy, and gives the container the
+// connectModel starts the workload's model proxy, and gives the container the
 // proxy's name, its certificate and the variables. The returned function stops it.
-func ConnectModel(
+func connectModel(
 	workloadID string, model vmprovider.Model, config *supervisor.Config,
 ) (func(), error) {
 	provider, tokenHosts, err := app.Model(model.Profile)
