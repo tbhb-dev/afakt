@@ -789,6 +789,10 @@ jobs:
         env: *checkout-limit
         with:
           persist-credentials: false
+          # 1 MB in place of 52, so a slow connection still gets it in time. Cone mode
+          # would add the files in each folder above.
+          sparse-checkout: /.github/actions/ci-conclusion/
+          sparse-checkout-cone-mode: false
       - name: Require successful checks
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:

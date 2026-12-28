@@ -22,7 +22,7 @@ cmp stdout empty.json
 exec ls -A d/afakt/local
 ! stdout .
 
-# A shell goes on after its terminal has closed.
+# A shell knows the type and the size of its terminal, and goes on after that has closed.
 exec sh lost
 cmp stdout runs
 
@@ -60,13 +60,14 @@ exec ls -A a/local
 -- hello --
 hi
 -- runs --
+xterm-256color 31 97
 the shell runs
 -- lost --
 workload=$(timeout -k 5s 2m ./afakt workload create --local --image alpine:3.23) || exit
 status=0
 timeout -k 5s 1m lose-terminal ./afakt workload shell --local "$workload" || status=$?
 timeout -k 5s 1m ./afakt workload exec --local "$workload" -- \
-    sh -c 'id=$(cat shell) && kill -0 "${id:?}" && echo the shell runs' || status=$?
+    sh -c 'cat seen; id=$(cat shell) && kill -0 "${id:?}" && echo the shell runs' || status=$?
 timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
 exit "$status"
 -- ends --

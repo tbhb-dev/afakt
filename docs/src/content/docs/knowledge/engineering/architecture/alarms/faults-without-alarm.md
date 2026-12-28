@@ -1,0 +1,101 @@
+---
+type: Architecture
+title: Faults without an alarm
+description: Why most faults of afakt don't raise an alarm, with the reason for each one.
+x-afakt-id: 01mayj8tdnf4at220v9hhgan0t
+x-afakt-architecture-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T14:53:29Z"
+tags: [afakt, faults, alarms]
+sidebar: {label: Faults without an alarm, order: 3}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Faults without an alarm
+
+Each [fault](/knowledge/engineering/faults/) has an alarm in `docs/src/alarms/`, or stands on this page with the reason why it has none. [Alarm definitions](definitions.md#which-faults-get-an-alarm) has the rule behind it. `//docs:records_test` fails if a fault is in neither place, or in both.
+
+## Whoever started the work sees the error
+
+These faults end a command, a launch, or a request, and the answer says what went wrong. The person or agent who asked can act on it. An alarm would say it twice.
+
+- [Temporal doesn't acknowledge an agent launch](../../faults/agent-launch-unacknowledged.md)
+- [A new version of the agent's program sends other requests](../../faults/agent-program-newer.md)
+- [An agent run's result is incomplete](../../faults/agent-result-incomplete.md)
+- [An agent launch ends without a valid result](../../faults/agent-result-invalid.md)
+- [Temporal loses an agent launch's result](../../faults/agent-result-lost.md)
+- [A running command loses its connection](../../faults/client-disconnects.md)
+- [A command's input stops halfway](../../faults/command-input-cut.md)
+- [A workload's container service stops](../../faults/container-service-stops.md)
+- [Something ends a create partway](../../faults/create-interrupted.md)
+- [A workload can't reach a server on the network](../../faults/destination-unreachable.md)
+- [Another create is downloading the same image](../../faults/download-held-by-another.md)
+- [afakt can't delete a workload's files](../../faults/files-undeletable.md)
+- [GitHub can't check a new token](../../faults/github-token-check-unavailable.md)
+- [A workload fails to start](../../faults/guest-boot-fails.md)
+- [The connection to a guest breaks](../../faults/guest-connection-breaks.md)
+- [A workload's guest stops answering](../../faults/guest-stops-answering.md)
+- [Something damages an image's disk in the cache](../../faults/image-disk-damaged.md)
+- [The image download is too slow](../../faults/image-download-slow.md)
+- [The image registry doesn't answer](../../faults/image-registry-unreachable.md)
+- [GitHub refuses the token for the private image](../../faults/image-token-refused.md)
+- [The Mac restarts while workloads are running](../../faults/mac-restarts.md)
+- [A main process's output stream breaks](../../faults/main-output-stream-breaks.md)
+- [A main process ends while people use the workload](../../faults/main-process-ends-first.md)
+- [A program of the release is missing](../../faults/release-incomplete.md)
+- [afakt can't copy a repository](../../faults/repository-copy-fails.md)
+- [afakt doesn't get an absolute home folder](../../faults/no-absolute-home.md)
+- [The run command loses its connection](../../faults/run-client-disconnects.md)
+- [The reader of a command's output stalls](../../faults/run-output-blocked.md)
+- [A change to the schedule is cut short](../../faults/schedule-change-cut-short.md)
+- [The check of a new secret panics](../../faults/secret-check-panics.md)
+- [Something ends the creation of a secret partway](../../faults/secret-create-interrupted.md)
+- [A pasted secret has the wrong form](../../faults/secret-value-malformed.md)
+- [The database and the keychain don't match](../../faults/secrets-database-mismatch.md)
+- [A command refuses the server's socket](../../faults/server-not-trusted.md)
+- [The server uses another cache](../../faults/server-uses-another-cache.md)
+- [A workload's supervisor crashes](../../faults/supervisor-crash.md)
+- [A workload's supervisor stops answering](../../faults/supervisor-hangs.md)
+- [A workload's system disk fills up](../../faults/system-disk-full.md)
+- [A killed program leaves the terminal changed](../../faults/terminal-left-changed.md)
+- [afaktup update needs an existing installation](../../faults/update-without-installation.md)
+- [A program's version goes away while it runs](../../faults/version-removed-while-running.md)
+- [A workload ends while a command is using it](../../faults/workload-ends-during-command.md)
+- [A workload's folders are unavailable](../../faults/workload-folder-unwritable.md)
+- [A workload runs out of memory](../../faults/workload-memory-full.md)
+- [A running workload is older than afakt](../../faults/workload-older-than-afakt.md)
+- [afakt can't read a workload's boot record](../../faults/workload-record-damaged.md)
+- [A workload's workspace fills up](../../faults/workspace-full.md)
+- [A process holds the lock of a workload without a supervisor](../../faults/workload-lock-held.md)
+- [Something damages the blank workspace disk](../../faults/workspace-template-damaged.md)
+
+An agent launch sometimes only says that its workload didn't start, and the reason is in the worker's log. Whoever reads the result still knows that something is wrong. If each launch on a worker fails, [the alarm for that worker](definitions.md) comes.
+
+## It ends without help
+
+afakt corrects these faults itself, or they're over after a while. Nobody has to do anything, so an alarm would only be noise.
+
+- [Something damages the saved image](../../faults/cached-image-damaged.md)
+- [Something removes a workload's control socket](../../faults/control-socket-removed.md)
+- [A guest's clock is wrong](../../faults/guest-clock-wrong.md)
+- [The Mac sleeps while workloads are running](../../faults/mac-sleeps.md)
+- [The model provider is down or doesn't answer](../../faults/provider-unreachable.md)
+- [afaktup can't read the record of its last update](../../faults/update-record-damaged.md)
+- [An account reaches its usage limit](../../faults/usage-limit-reached.md)
+- [The user isn't signed in at the Mac's screen](../../faults/user-not-signed-in.md)
+
+## Another alarm covers it
+
+[The server is away during a model request](../../faults/server-away-during-request.md) follows from a server that's down, and that has an alarm of its own.
+
+## An alarm can't help
+
+- [The guest can't save its disks at the end](../../faults/last-save-fails.md): by the time of an alarm, nobody can save the work anymore. Whoever uses the files has to hear about it, and today only the supervisor's log says it.
+- [The collector doesn't take telemetry](../../faults/telemetry-lost.md): afakt doesn't notice. Only the collector can tell that something is missing.
+- [With a configuration file that never ends](../../faults/config-file-never-ends.md), a command waits before it does anything, and whoever started it notices that. A server that doesn't start because of it has [an alarm](definitions.md).
+- [A command can't write to standard error](../../faults/standard-error-unwritable.md): the command ends without a message, and the other parts of afakt don't hear of it. Whoever started it can see its exit status.
+- [The server can't delete a vendor tool's folder](../../faults/vendor-tool-home-left.md): only the server's user can open what's left there. The summary can list it.
+- [Someone leaves a workload running](../../faults/workload-left-running.md): afakt can't know whether somebody still needs the workload. The summary can list the old ones.

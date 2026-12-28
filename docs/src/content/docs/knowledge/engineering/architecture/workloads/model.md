@@ -15,6 +15,13 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/workload-size.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../security/controls/fixed-machine-size.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
