@@ -64,16 +64,23 @@ func (b Bus) Stop() {
 
 // Connect uses the embedded broker when no external URL is supplied.
 func Connect(address, credsFile string) (Bus, error) {
+	return connect(address, credsFile)
+}
+
+// connect is Connect with more options, which a test uses to shorten the waits.
+func connect(address, credsFile string, more ...nats.Option) (Bus, error) {
 	if address == "" {
 		return Start()
 	}
 
-	var opts []nats.Option
+	// By default, the client gives up for good after about two minutes, or when NATS
+	// refuses the credentials twice. The server has to use NATS again once it can.
+	opts := []nats.Option{nats.MaxReconnects(-1), nats.IgnoreAuthErrorAbort()}
 	if credsFile != "" {
 		opts = append(opts, nats.UserCredentials(credsFile))
 	}
 
-	conn, err := nats.Connect(address, opts...)
+	conn, err := nats.Connect(address, append(opts, more...)...)
 	if err != nil {
 		return Bus{}, errConnect
 	}

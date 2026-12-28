@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
+import json
 import os
 import signal
 import subprocess
@@ -7,9 +8,13 @@ import sys
 import time
 from contextlib import suppress
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 import update
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 OLD = "v0.1.0-dev.9_1234567"
 NEW = "v0.1.0-dev.11_abcdef1"
@@ -515,3 +520,133 @@ def test_manual_change_still_refused(server: Path, image: str, record: str) -> N
     assert containers.read_text() == status
     assert docker_log.read_text().splitlines() == ["compose ps", "inspect -f"]
     assert not update.ROLLBACK.exists()
+
+
+def set_checks(
+    monkeypatch: pytest.MonkeyPatch,
+    answer: Callable[[], str | None],
+    logs: str = "",
+) -> list[tuple[str, ...]]:
+    """Fail the health check with this output, show this log, and record programs."""
+    run = update.run
+    calls = []
+
+    def command(*args: str, **kwargs: int) -> str:
+        calls.append(args)
+        if "logs" in args:
+            return logs
+        if "exec" in args and (output := answer()) is not None:
+            raise subprocess.CalledProcessError(1, args, output=output)
+        return run(*args, **kwargs)
+
+    monkeypatch.setattr(update, "run", command)
+    return calls
+
+
+def checks(*failed: str) -> str:
+    return json.dumps({"socket": True, "nats": True} | dict.fromkeys(failed, False))
+
+
+@pytest.mark.parametrize("status", [*BROKEN[:3], None])
+@pytest.mark.parametrize("failed", [("nats",), ("nats", "postgresql", "temporal")])
+def test_outage_leaves_server(
+    starts: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    status: str | None,
+    failed: tuple[str, ...],
+) -> None:
+    # None is Docker still saying healthy, which lags behind the server.
+    if status:
+        set_server(monkeypatch, status)
+    down = [True]
+    calls = set_checks(monkeypatch, lambda: checks(*failed) if down else None)
+    update.update()
+    assert starts == []
+    assert not update.FAILED.exists()
+    assert not update.PENDING.exists()
+    assert not any("pull" in call for call in calls)
+    assert f"can't reach {', '.join(failed)}" in caplog.text
+    down.clear()
+    update.update()
+    assert starts == [NEW]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        checks("database"),
+        checks("nats", "database"),
+        checks("nats", "socket"),
+        checks("model_socket"),
+        checks(),
+        "",
+        "[false]",
+    ],
+)
+def test_other_reason_is_repaired(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch, output: str
+) -> None:
+    set_server(monkeypatch, f"{OLD} unhealthy")
+    set_checks(monkeypatch, lambda: output)
+    update.update()
+    assert starts == [NEW]
+
+
+@pytest.mark.parametrize("error", [OSError(), subprocess.TimeoutExpired("docker", 45)])
+def test_no_answer_is_repaired(
+    starts: list[str], monkeypatch: pytest.MonkeyPatch, error: Exception
+) -> None:
+    set_server(monkeypatch, f"{OLD} unhealthy")
+
+    def answer() -> None:
+        raise error
+
+    set_checks(monkeypatch, answer)
+    update.update()
+    assert starts == [NEW]
+
+
+def test_outage_during_pull(starts: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = set_checks(
+        monkeypatch,
+        lambda: checks("nats") if any("pull" in call for call in calls) else None,
+    )
+    update.update()
+    assert starts == []
+    assert not update.FAILED.exists()
+    assert not update.PENDING.exists()
+
+
+# The new version answers, or it gave up at its start and only a log says why. Each case
+# is that answer, whether the old version starts again, the log, and whether the new
+# release is then recorded as failed.
+@pytest.mark.parametrize(
+    "case",
+    [
+        (checks("nats"), True, "", False),
+        (checks("nats"), False, "", False),
+        ("", False, "cannot connect to NATS, check URL", False),
+        ("", False, "server: cannot open PostgreSQL database", False),
+        ("", False, "dial Temporal: failed reaching server", False),
+        ("", False, "the database is newer than this afakt", True),
+        ("", True, "cannot connect to NATS, check URL", True),
+        (checks("nats", "database"), True, "", True),
+    ],
+)
+def test_outage_after_start(
+    starts: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[str, bool, str, bool],
+) -> None:
+    answer, old_starts, log, recorded = case
+    set_server(monkeypatch, f"{OLD} healthy", NEW, *([] if old_starts else [OLD]))
+    monkeypatch.setattr(update, "check_rollback", lambda *_args: None)
+    set_checks(monkeypatch, lambda: answer if starts == [NEW] else None, log)
+    error = subprocess.CalledProcessError if old_starts else RuntimeError
+    with pytest.raises(error):
+        update.update()
+    assert starts == [NEW, OLD]
+    assert update.FAILED.exists() == recorded
+    assert not update.PENDING.exists()
+    assert OLD in update.ENV.read_text()

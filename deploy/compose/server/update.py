@@ -3,6 +3,7 @@
 """Reconcile an existing Compose deployment."""
 
 # ruff: noqa: INP001
+import json
 import logging
 import os
 import re
@@ -12,6 +13,8 @@ from tempfile import TemporaryDirectory
 
 LOG = logging.getLogger(__name__)
 UPDATE_ERRORS = (OSError, subprocess.SubprocessError)
+# A health check that printed something other than its checks with their results.
+ANSWER_ERRORS = (AttributeError, TypeError, ValueError)
 REMOTE = "https://github.com/tbhb-dev/afakt.git"
 IMAGE = "ghcr.io/tbhb-dev/afakt-server:"
 TAG = re.compile(r"v(\d+)\.(\d+)\.0-dev\.(\d+)\+[a-f0-9]{7,40}", re.ASCII)
@@ -21,15 +24,68 @@ SIGNERS = Path("allowed_signers")
 FAILED = Path("failed-tag")
 PENDING = Path("pending-update")
 ROLLBACK = Path("rollback-image")
+# Readiness checks of outside services, which no release repairs, each with what the
+# server prints when it gives up at its start. The other checks are about its own files.
+OUTSIDE = {
+    "nats": "cannot connect to NATS",
+    "postgresql": "cannot open PostgreSQL database",
+    "temporal": "dial Temporal:",
+}
 REGISTRY_TAG = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}")
 VERSION_LINE = re.compile(r"^AFAKT_VERSION=(.*)$", re.MULTILINE)
 
 
-def run(*args: str, timeout: int = 45) -> str:
+def run(*args: str, timeout: int = 45, stderr: int | None = None) -> str:
     # Fixed programs on the system service's PATH, no shell.
     return subprocess.run(  # noqa: S603
-        args, check=True, text=True, stdout=subprocess.PIPE, timeout=timeout
+        args,
+        check=True,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=stderr,
+        timeout=timeout,
     ).stdout.strip()
+
+
+def outage() -> str:
+    """Name the outside services, if only they keep the server from being ready."""
+    try:
+        run(
+            *("docker", "compose", "exec", "-T", "server"),
+            *("/afakt", "server", "healthcheck"),
+        )
+    except subprocess.CalledProcessError as error:
+        # A failing health check prints each readiness check with its result.
+        try:
+            checks = json.loads(error.output)
+            failed = sorted(name for name, passed in checks.items() if not passed)
+        except ANSWER_ERRORS:
+            return ""
+        return ", ".join(failed) if set(failed) <= OUTSIDE.keys() else ""
+    except UPDATE_ERRORS:
+        pass
+    return ""
+
+
+def start_outage() -> str:
+    """Name the outside services that the server's last starts couldn't reach."""
+    try:
+        log = run(
+            *("docker", "compose", "logs", "--no-log-prefix", "--tail", "20"),
+            "server",
+            stderr=subprocess.STDOUT,
+        )
+    except UPDATE_ERRORS:
+        return ""
+    return ", ".join(name for name, message in OUTSIDE.items() if message in log)
+
+
+def unreachable(container: str) -> bool:
+    """Say whether to leave the server alone because of an outage, and log why."""
+    down = outage() if container else ""
+    if down:
+        LOG.warning("Leaving the server as it is, because it can't reach %s", down)
+    return bool(down)
 
 
 def desired() -> tuple[str, str]:
@@ -170,6 +226,27 @@ def check_rollback(container: str, previous: str) -> None:
         raise RuntimeError(msg)
 
 
+def restore(previous: str, tag: str, marker: Path) -> None:
+    """Start previous again, and record tag as failed unless an outage failed it."""
+    # Ask the new version before the old one replaces it.
+    down = outage()
+    try:
+        start(previous)
+    except UPDATE_ERRORS as error:
+        # The old version worked a moment ago, so its reason counts too.
+        down = down or outage() or start_outage()
+        msg = f"Server is down: {tag} failed, and so did restoring {previous}"
+        raise RuntimeError(msg) from error
+    finally:
+        if down:
+            LOG.warning(
+                "Not recording %s as failed, because of no connection to %s", tag, down
+            )
+        else:
+            marker.replace(FAILED)
+        PENDING.unlink(missing_ok=True)
+
+
 def update() -> None:
     config = ENV.read_text()
     [previous] = VERSION_LINE.findall(config)
@@ -181,6 +258,9 @@ def update() -> None:
     if state is None:
         return
     container, healthy = state
+    # Ask the server itself, because Docker's health status lags behind it.
+    if unreachable(container):
+        return
     tag, source = desired()
     target = tag.replace("+", "_")
     skip = blocked(tag, source) or target == previous
@@ -199,6 +279,9 @@ def update() -> None:
     LOG.info("Updating server to %s", tag)
     os.environ["AFAKT_VERSION"] = target
     run("docker", "compose", "pull", "server", timeout=150)
+    # A pull can take long enough for an outage to start.
+    if unreachable(container):
+        return
     with TemporaryDirectory(dir=".") as directory:
         root = Path(directory)
         staged = stage_env(root, config, target)
@@ -212,14 +295,7 @@ def update() -> None:
             staged.replace(ENV)
         except UPDATE_ERRORS:
             LOG.exception("Update failed, restoring %s", previous)
-            try:
-                start(previous)
-            except UPDATE_ERRORS as error:
-                msg = f"Server is down: {tag} failed, and so did restoring {previous}"
-                raise RuntimeError(msg) from error
-            finally:
-                marker.replace(FAILED)
-                PENDING.unlink(missing_ok=True)
+            restore(previous, tag, marker)
             raise
         rotate_images(previous, target, root)
         PENDING.unlink(missing_ok=True)

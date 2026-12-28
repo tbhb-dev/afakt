@@ -292,6 +292,8 @@ func TestCodedErrors(t *testing.T) {
 func TestHealthcheck(t *testing.T) {
 	t.Parallel()
 
+	const body = `{"nats":false,"socket":true}`
+
 	for status, want := range map[int]int{http.StatusOK: 0, http.StatusServiceUnavailable: 1} {
 		t.Run(http.StatusText(status), func(t *testing.T) {
 			t.Parallel()
@@ -302,6 +304,7 @@ func TestHealthcheck(t *testing.T) {
 				}
 
 				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
 			})
 
 			srv := httptest.NewServer(handler)
@@ -318,8 +321,11 @@ func TestHealthcheck(t *testing.T) {
 
 			args := []string{server, "healthcheck"}
 
+			// The updater of the Docker deployment reads why the server isn't ready.
+			printed := map[int]string{0: "", 1: body}[want]
+
 			got := root.Execute(t.Context(), deps, args)
-			if got != want || out.Len() != 0 {
+			if got != want || out.String() != printed {
 				t.Fatalf("exit %d, want %d, output %q", got, want, out.String())
 			}
 		})
