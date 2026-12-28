@@ -21,10 +21,22 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
-    - ../../../../../../constraints/linux-shared-copies.yaml
-    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
     - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/space-for-the-computer.yaml
+    - ../../../../../../requirements/supervisor/no-computer-files.yaml
     - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../requirements/supervisor/shutdown-writes.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../../../../../requirements/worker/resume-with-files.yaml
+    - ../../../../../../requirements/workload/full-disk.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../security/controls/fixed-machine-size.md
+    - ../../security/controls/separate-disks.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

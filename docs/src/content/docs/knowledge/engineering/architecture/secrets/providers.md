@@ -20,13 +20,12 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
-    - ../../../../../../requirements/server/unchecked-sign-in.yaml
-    - ../../../../../../requirements/server/refused-new-sign-in.yaml
-    - ../../../../../../requirements/server/cannot-save-sign-in.yaml
-    - ../../../../../../requirements/server/renew-sign-in.yaml
     - ../../../../../../requirements/command-line-tool/hidden-sign-in.yaml
-    - ../../../../../../requirements/command-line-tool/interrupted-sign-in.yaml
-    - ../../../../../../requirements/command-line-tool/nobody-to-sign-in.yaml
+    - ../../../../../../requirements/server/cannot-save-sign-in.yaml
+    - ../../../../../../requirements/server/refused-new-sign-in.yaml
+    - ../../../../../../requirements/server/renew-sign-in.yaml
+    - ../../../../../../requirements/server/unchecked-sign-in.yaml
+    - ../../security/controls/packages-token-stays-with-github.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

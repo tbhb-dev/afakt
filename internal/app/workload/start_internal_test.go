@@ -84,7 +84,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	ctx context.Context, _ string,
+	ctx context.Context, _, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
@@ -94,7 +94,7 @@ func (s *starter) Bundle(
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
+func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
 func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 

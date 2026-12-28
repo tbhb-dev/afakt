@@ -279,6 +279,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
 
+`AFAKT_SERVER_API_ADDRESS`
+: The IP address for the API, like the [`api_address`](afakt.toml.5.md#the-server-table) key. It has to be on the list of addresses that the server may listen on. An empty variable has no effect.
+
+`AFAKT_SERVER_UNAUTHENTICATED_BINDS`
+: The same list as the [`unauthenticated_binds`](afakt.toml.5.md#the-server-table) key. Separate its entries with commas, and leave out spaces. The variable replaces the whole list and doesn't add to it, so include `unix` if you want a socket. An empty variable has no effect. The server checks both variables as it checks the files. For example, it refuses `0.0.0.0` and a public address, even if the list names it. If a container gets its address only at its start, set both variables to that address.
+
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
 : The Temporal service, like `--temporal-address` and `--temporal-namespace`.
 

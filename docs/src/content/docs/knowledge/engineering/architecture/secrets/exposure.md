@@ -14,6 +14,11 @@ generated:
       at: "2026-12-25T02:31:22Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Exposure, order: 9}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/command-line-tool/hidden-sign-in.yaml
+    - ../../../../../../requirements/server/secrets-stay-inside.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
