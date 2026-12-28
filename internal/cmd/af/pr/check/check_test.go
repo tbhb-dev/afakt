@@ -218,7 +218,6 @@ func (s scenario) verify(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest,exhaustruct_v5 // Chdir sets the folder, and a case names what it changes.
 func TestNamesTests(t *testing.T) {
 	t.Chdir(t.TempDir())
 
@@ -227,30 +226,36 @@ func TestNamesTests(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for name, test := range map[string]scenario{
-		"tests that didn't pass": {
-			diff: goFile, args: []string{hookFlag}, fail: "-- //p:p_test",
-			events: summary("//p:slow_test", "TIMEOUT") + otherEvents +
+	// Without subtests, because t.Chdir rules out t.Parallel.
+	for _, test := range []struct {
+		fail, events, want string
+		without            []string
+	}{
+		{ // Tests that didn't pass.
+			"-- //p:p_test",
+			summary("//p:slow_test", "TIMEOUT") + otherEvents +
 				summary("//p:bad_test", "FAILED") + summary("//p:good_test", "PASSED") +
 				summary("//p:flaky_test", "FLAKY"),
-			want: []string{
-				"FAIL tests\n//p:slow_test ran out of time\n//p:bad_test failed\n" +
-					"The computer may be busy, so you can run the same command again.\nerror: fake failure\n",
-			},
-			without: []string{"good_test", "flaky_test", "broken_test"},
+			"FAIL tests\n//p:slow_test ran out of time\n//p:bad_test failed\n" +
+				"The computer may be busy, so you can run the same command again.\nerror: fake failure\n",
+			[]string{"good_test", "flaky_test", "broken_test"},
 		},
-		"a build error": {
-			diff: goFile, args: []string{hookFlag}, fail: "-- //p:p_test", events: otherEvents,
-			want:    []string{"FAIL tests\nerror: fake failure\n"},
-			without: []string{"broken_test", "busy"},
+		{ // A build error.
+			"-- //p:p_test", otherEvents, "FAIL tests\nerror: fake failure\n",
+			[]string{"broken_test", "busy"},
 		},
-		"a lint test failed": {
-			args: []string{hookFlag}, fail: "format_test", events: summary("//:format_test", "FAILED"),
-			want:    []string{"FAIL linters and formatting\n//:format_test failed\nerror: "},
-			without: []string{"busy"},
+		{ // A lint test failed.
+			"format_test", summary("//:format_test", "FAILED"),
+			"FAIL linters and formatting\n//:format_test failed\nerror: ",
+			[]string{"busy"},
 		},
 	} {
-		t.Run(name, test.verify)
+		var named scenario
+
+		named.diff, named.args = goFile, []string{hookFlag}
+		named.fail, named.events = test.fail, test.events
+		named.want, named.without = []string{test.want}, test.without
+		named.verify(t)
 	}
 }
 
