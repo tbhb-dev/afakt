@@ -38,6 +38,17 @@ type play func(conn net.Conn, reader *bufio.Reader)
 func provider(t *testing.T, script play) *llmupstream.Client {
 	t.Helper()
 
+	client, _ := countedProvider(t, script)
+
+	return client
+}
+
+// countedProvider is provider, and also returns how many connections the client has opened.
+func countedProvider(t *testing.T, script play) (*llmupstream.Client, *atomic.Int32) {
+	t.Helper()
+
+	dials := new(atomic.Int32)
+
 	template := &x509.Certificate{ //nolint:exhaustruct_v5 // The rest is unused.
 		DNSNames: []string{
 			"api.anthropic.com", "chatgpt.com",
@@ -65,10 +76,12 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 		Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 	}
 
-	return llmupstream.New(
+	client := llmupstream.New(
 		llmupstream.Options{
 			Roots: roots,
 			Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+				dials.Add(1)
+
 				near, far := net.Pipe()
 
 				go func() {
@@ -84,6 +97,8 @@ func provider(t *testing.T, script play) *llmupstream.Client {
 			},
 		},
 	)
+
+	return client, dials
 }
 
 // answer reads one request and writes the reply to it.
