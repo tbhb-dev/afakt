@@ -128,13 +128,15 @@ mac_driver() {
     grep -vE '^internal/driver/(linux|windows)/' >/dev/null
 }
 
-# The change reaches what signs or packages a Mac program: the files that sign,
-# their rules and the programs' BUILD files. A failed query can't rule that out.
+# The change reaches what signs or packages a Mac program, or the test of that: the
+# files that sign, their rules and the programs' BUILD files. A failed query can't rule
+# that out.
 mac_signing() {
-  local signed='//cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh'
-  paths "kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
+  local signed='//cmd/afakt-workload:signed + //test/e2e/bundle:bundle_test'
+  local signer=//cmd/afakt-workload:sign.sh # A file, so it has no sources to ask for.
+  paths "$signer + kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
     buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server +
-    //cmd/afakt-worker:afakt-worker + $signed)" || return 0
+    //cmd/afakt-worker:afakt-worker + $signer + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 

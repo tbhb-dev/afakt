@@ -20,6 +20,9 @@ bazel() {
   *'labels(srcs,'*)
     echo //images/vm-base:vz.plist
     grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
+    # A file has no sources, so the query has to name the signer itself.
+    [[ $* != *'//cmd/afakt-workload:sign.sh + kind('* ]] || echo //cmd/afakt-workload:sign.sh
+    [[ $* != *//test/e2e/bundle:bundle_test* ]] || echo //test/e2e/bundle:bundle_test.go
     ;;
   *gitbundle_test*)
     printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
@@ -215,6 +218,8 @@ change internal/driver/windows/programs/programs_windows.go
 change cmd/afakt/BUILD.bazel binary mac
 change cmd/afakt-server/BUILD.bazel binary mac
 change cmd/afakt-worker/BUILD.bazel binary mac
+change cmd/afakt-workload/sign.sh binary mac
+change test/e2e/bundle/bundle_test.go mac
 # Under rules/, docs, docs and design rules, the agent use test and lint test data don't count.
 change rules/README.md
 change rules/docs/README.md
