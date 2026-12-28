@@ -713,53 +713,88 @@ def _fixture(path: str) -> bool:
 
 
 GOLANGCI = re.compile(r"(?:^|/)\.golangci[\w.-]*\.ya?ml$")
+RULES_INDENT = 4
 RULE_START = re.compile(r"^ {4}rules:[ \t]*$")  # linters.exclusions.rules in golangci
-RULE_ITEM = re.compile(r"^ {6}- ")
 
 
-def _exclusion_rules(text: str) -> tuple[str, list[str]]:
-    """Split a golangci file into what is outside its exclusion rules, and each rule.
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
 
-    A rule is its `- ` line, its lines below, and the comments right above it.
+
+def _exclusion_rules(
+    lines: list[str],
+) -> tuple[list[str], list[list[str]], list[str]] | None:
+    """Split a golangci file into the lines before the rules, each rule, and the rest.
+
+    A rule is its `- ` line, its lines below, and the comments right above it. Any
+    line of the block before the first rule belongs to the lines before it.
     """
-    lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if RULE_START.match(line)), None)
     if start is None:
-        return text, []
+        return None
     end = start + 1
     while end < len(lines) and (
-        not lines[end].strip() or lines[end].startswith("      ")
+        not lines[end].strip() or _indent(lines[end]) > RULES_INDENT
     ):
         end += 1
-    rules: list[str] = []
-    pending: list[str] = []
-    for line in lines[start + 1 : end]:
-        if re.match(r" {6}#", line):
-            pending.append(line.rstrip())
-        elif RULE_ITEM.match(line):
-            rules.append("\n".join([*pending, line.rstrip()]))
-            pending = []
-        elif line.strip() and rules:
-            rules[-1] += "\n" + line.rstrip()
-    return "\n".join([*lines[: start + 1], *pending, *lines[end:]]), rules
+    block = lines[start + 1 : end]
+    items = [i for i, line in enumerate(block) if line.lstrip().startswith("- ")]
+    if not items:
+        return lines[: start + 1], [], lines[end:]
+    indent = _indent(block[items[0]])
+    items = [i for i in items if _indent(block[i]) == indent]
+    starts = []
+    for item in items:
+        first = item
+        while first > 0 and block[first - 1].lstrip().startswith("#"):
+            first -= 1
+        starts.append(first)
+    head = lines[: start + 1] + block[: starts[0]]
+    rules = [block[a:b] for a, b in zip(starts, [*starts[1:], len(block)], strict=True)]
+    return head, rules, lines[end:]
 
 
 def _shrinks(old: bytes, new: bytes) -> bool:
-    """Say whether a golangci file only lost exclusion rules, and nothing else."""
-    (old_rest, old_rules), (new_rest, new_rules) = (
-        _exclusion_rules(old.decode()),
-        _exclusion_rules(new.decode()),
-    )
-    return old_rest == new_rest and not Counter(new_rules) - Counter(old_rules)
+    """Say whether the new golangci text is the old one with whole rules deleted."""
+    old_lines, new_lines = old.decode().splitlines(), new.decode().splitlines()
+    split = _exclusion_rules(old_lines)
+    if split is None:
+        return False
+    head, rules, tail = split
+    if new_lines[: len(head)] != head:
+        return False
+    rest = new_lines[len(head) :]
+    if len(rest) < len(tail) or rest[len(rest) - len(tail) :] != tail:
+        return False
+    middle = rest[: len(rest) - len(tail)]
+    pos = 0
+    for rule in rules:
+        if middle[pos : pos + len(rule)] == rule:
+            pos += len(rule)
+    return pos == len(middle)
 
 
-def _ignores(blob: bytes) -> int:
-    """Count the ignores of Ruff and import-linter in a pyproject.toml."""
+def _ignores(blob: bytes | None) -> dict[str, set[str]]:
+    """List the ignores of Ruff and import-linter in a pyproject.toml, by owner."""
+    if blob is None:
+        return {}
     tool = tomllib.loads(blob.decode()).get("tool", {})
+    found: dict[str, set[str]] = {}
     per_file = tool.get("ruff", {}).get("lint", {}).get("per-file-ignores", {})
-    contracts = tool.get("importlinter", {}).get("contracts", [])
-    return sum(len(rules) for rules in per_file.values()) + sum(
-        len(contract.get("ignore_imports", [])) for contract in contracts
+    for name, codes in per_file.items():
+        found[f"ruff {name}"] = {str(code) for code in codes}
+    for index, contract in enumerate(tool.get("importlinter", {}).get("contracts", [])):
+        owner = f"contract {contract.get('id') or contract.get('name') or index}"
+        found[owner] = {str(entry) for entry in contract.get("ignore_imports", [])}
+    return found
+
+
+def _grew(old: bytes | None, new: bytes) -> bool:
+    """Say whether a pyproject.toml has an ignore that the old one didn't have."""
+    before = _ignores(old)
+    return any(
+        not entries <= before.get(owner, set())
+        for owner, entries in _ignores(new).items()
     )
 
 
@@ -775,22 +810,31 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
         or (SETTINGS.search(path) and not _fixture(path))
     ]
     # A list of exceptions may get shorter beside code, but not longer.
-    lists = [
-        p
-        for p in paths
-        if not _fixture(p) and (GOLANGCI.search(p) or p.endswith("pyproject.toml"))
-    ]
-    before, after = _batch_read(root, base, lists), _batch_read(root, head, lists)
-    for path in lists:
-        old, new = before.get(path), after.get(path)
-        if old is None or new is None:
-            continue
-        if path.endswith("pyproject.toml"):
-            if _ignores(new) > _ignores(old):
-                settings.append(path)
-        elif path in settings and _shrinks(old, new):
-            settings.remove(path)
+    pyprojects = [p for p in paths if p.endswith("pyproject.toml") and not _fixture(p)]
+    before, after = (
+        _batch_read(root, base, pyprojects),
+        _batch_read(root, head, pyprojects),
+    )
+    settings.extend(
+        path
+        for path in pyprojects
+        if path in after and _grew(before.get(path), after[path])
+    )
     if not settings or len(settings) == len(paths):
+        return []
+    golangci = [p for p in settings if GOLANGCI.search(p) and not _fixture(p)]
+    before, after = _batch_read(root, base, golangci), _batch_read(root, head, golangci)
+    settings = [
+        p
+        for p in settings
+        if not (
+            p in golangci
+            and p in before
+            and p in after
+            and _shrinks(before[p], after[p])
+        )
+    ]
+    if not settings:
         return []
     return [
         f"settings go alone: {', '.join(settings)}",

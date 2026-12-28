@@ -467,7 +467,7 @@ def test_every_pattern_has_a_sample() -> None:
     "setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES, *ACTIVE_SAMPLES]
 )
 def test_settings_go_alone(repo: Path, setting: str) -> None:
-    """Any change of a setting, however small, refuses code beside it."""
+    """A change of a setting refuses code beside it."""
     write(repo, setting, "x = 1\n")
     write(repo, "main.go", "package main\n")
     base = commit(repo)
@@ -542,6 +542,8 @@ NEW_RULE = "      - path: '^d/'\n        linters: [errcheck]\n"
             True,
         ),
         (GOLANGCI.replace('version: "2"', 'version: "2"\n# new'), True),
+        # A rule with a line that moved, even one that is only indented.
+        (GOLANGCI.replace(SECOND, SECOND + "  # x\n"), True),
         # The comment of a deleted rule stays behind and joins the next rule.
         (GOLANGCI.replace(FIRST, "      # Reason: a\n"), True),
     ],
@@ -576,6 +578,14 @@ PYPROJECT_IGNORES = (
             True,
         ),
         (PYPROJECT_IGNORES.replace('["a -> b"]', '["a -> b", "c -> d"]'), True),
+        # Swapping one entry for another, or one list shrinking while another grows.
+        (PYPROJECT_IGNORES.replace('"S101"', '"T201"'), True),
+        (
+            PYPROJECT_IGNORES.replace('["S101"]', "[]").replace(
+                '["a -> b"]', '["a -> b", "c -> d"]'
+            ),
+            True,
+        ),
         (PYPROJECT_IGNORES.replace('["S101"]', "[]"), False),
         (PYPROJECT_IGNORES.replace('["a -> b"]', "[]"), False),
         (PYPROJECT_IGNORES + '[project]\nname = "x"\n', False),
@@ -591,3 +601,30 @@ def test_ignores_of_a_pyproject_may_shrink_beside_code(
     errors = check(repo, base, commit(repo))
     assert bool(errors) == refused
     assert not errors or errors[0] == "settings go alone: pyproject.toml"
+
+
+def test_rules_at_other_indents_may_not_change_beside_code(repo: Path) -> None:
+    before = GOLANGCI.replace("\n      ", "\n        ")
+    write(repo, ".golangci.yml", before)
+    base = commit(repo)
+    write(repo, ".golangci.yml", before + NEW_RULE.replace("      ", "        "))
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo))[0] == "settings go alone: .golangci.yml"
+
+
+def test_a_shrunk_golangci_file_and_another_setting_pass_alone(repo: Path) -> None:
+    write(repo, ".golangci.yml", GOLANGCI)
+    write(repo, ".vale.ini", "a: 1\n")
+    base = commit(repo)
+    write(repo, ".golangci.yml", GOLANGCI.replace(SECOND, ""))
+    write(repo, ".vale.ini", "a: 2\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_a_new_pyproject_with_ignores_goes_alone(repo: Path) -> None:
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, "pyproject.toml", PYPROJECT_IGNORES)
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == "settings go alone: pyproject.toml"
