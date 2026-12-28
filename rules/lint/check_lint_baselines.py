@@ -739,7 +739,8 @@ def _block_end(lines: list[str], start: int) -> int:
     """Return the line after the block of the `rules:` key at `start`.
 
     YAML lets a list's dashes sit at the indent of their key, and a comment between
-    two such rules belongs to the block when a dash follows it.
+    two such rules belongs to the block when a dash follows it. The blank lines after
+    the last rule stay outside, so a rule can go and leave the separator.
     """
     indent = _indent(lines[start])
     end = start + 1
@@ -754,8 +755,6 @@ def _block_end(lines: list[str], start: int) -> int:
         elif line:
             pending = end + 1
         end += 1
-    while pending < len(lines) and not lines[pending].strip():
-        pending += 1
     return pending
 
 
