@@ -309,6 +309,19 @@ format_test(
     ]],
 )
 
+# What third_party/vendor.sh, Go and Gazelle read, besides vendor/.
+filegroup(
+    name = "vendor_inputs",
+    srcs = [
+        ".bazelignore",
+        "BUILD.bazel",
+        "REPO.bazel",
+        "third_party/vendor.sh",
+        ":go_files",
+    ],
+    visibility = ["//ci/run:__pkg__"],
+)
+
 # For the tests in ci, .afakt, .vale and test, which read these.
 exports_files(
     [
