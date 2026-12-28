@@ -199,7 +199,7 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 		return "", errors.Join(err)
 	}
 
-	err = checkSpace(disk.Free)
+	err = s.checkDisk(disk.Folder)
 	if err != nil {
 		return "", err
 	}

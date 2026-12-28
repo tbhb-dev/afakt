@@ -60,8 +60,10 @@ func (s *starter) Open(context.Context) (Boot, string, error) {
 func (s *starter) Check(_ context.Context, path string) error { return s.pass("check " + path) }
 
 func (s *starter) Prepare(context.Context) (Disk, error) {
-	return Disk{Free: s.free, Template: "/assets/workspace.ext4"}, s.pass("prepare")
+	return Disk{Folder: "/state", Template: "/assets/workspace.ext4"}, s.pass("prepare")
 }
+
+func (s *starter) Free(folder string) (uint64, error) { return s.free, s.pass("free " + folder) }
 
 func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 	return "resolved " + image, s.pass("resolve")
@@ -108,7 +110,8 @@ func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFu
 
 func (s *starter) service() Service {
 	return Service{
-		Host: s, ModelSocket: s, Signals: s, Terminal: s, Repository: s, Unavailable: nil,
+		Host: s, ModelSocket: s, DiskSpace: s, Signals: s, Terminal: s, Repository: s,
+		Unavailable: nil,
 	}
 }
 
@@ -130,7 +133,7 @@ func TestCreateSteps(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		var opts workload.LocalOptions
 
-		steps := []string{"open", "prepare", "resolve", "launch"}
+		steps := []string{"open", "prepare", "free /state", "resolve", "launch"}
 
 		if rapid.Bool().Draw(run, "profile") {
 			opts.LLMProfile = tryProfile
@@ -161,6 +164,11 @@ func TestCreateSteps(t *testing.T) {
 			(workloadID == "") != failed {
 			run.Errorf("failing at %q gives %q, %v", host.fails, workloadID, err)
 		}
+
+		// Without a number, nobody knows whether the disk has space.
+		if fault, named := faults.Of(err); named {
+			run.Errorf("failing at %q names the fault %q", host.fails, fault)
+		}
 	})
 }
 
@@ -172,7 +180,7 @@ func TestNothingStarted(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		host, command, want := newStarter(""), []string{"\xff"}, []string(nil)
 		if full {
-			host.free, command, want = 0, nil, []string{"open", "prepare"}
+			host.free, command, want = 0, nil, []string{"open", "prepare", "free /state"}
 		}
 
 		var (

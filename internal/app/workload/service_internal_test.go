@@ -94,8 +94,8 @@ func (c serviceCall) check(t *testing.T) {
 
 	host := &computer{Terminal: nil, steps: nil}
 	service := Service{
-		Host: host, ModelSocket: nil, Signals: host, Terminal: host, Repository: nil,
-		Unavailable: nil,
+		Host: host, ModelSocket: nil, DiskSpace: nil, Signals: host, Terminal: host,
+		Repository: nil, Unavailable: nil,
 	}
 
 	err := c.run(service)
