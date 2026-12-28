@@ -66,7 +66,7 @@ func startProfileRoutes(t *testing.T, hold app.Hold) *profileRoutes {
 	locked := secrets.New(store, routes.values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	routes.ids = createSecrets(t, locked, "first", "second")
 
-	service, err := startSecrets(t.Context(), log, store, hold, routes.values)
+	service, err := secrets.Start(t.Context(), log, store, hold.Lock, hold.Sole, routes.values)
 	requireOK(t, err)
 
 	socket := filepath.Join(socketFolder(t), "s")

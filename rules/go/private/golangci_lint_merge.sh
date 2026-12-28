@@ -7,12 +7,13 @@
 # Usage: golangci_lint_merge.sh MANIFEST
 #
 # MANIFEST lists report files (<name>.txt), one per line; each has a
-# <name>.covers next to it: `variant=lib` or
-# `variant=test`, then the source files the report covers. golangci-lint
+# <name>.covers next to it: `variant=lib`, `variant=test` or `variant=cgo`,
+# then the source files the report covers. golangci-lint
 # lints a package that has tests only as its test variant, so findings in a
 # file that a test variant covers are taken from test variants only; a
 # library report's findings there are dropped (a function used only by
-# tests is not unused).
+# tests is not unused). A cgo report holds only what the test variant can't
+# see, so all of it counts.
 
 set -euo pipefail
 
@@ -37,7 +38,7 @@ done <"$manifest"
 
 while IFS= read -r report; do
   kind=$(variant "$report")
-  if [[ $kind == variant=test ]]; then
+  if [[ $kind != variant=lib ]]; then
     cat "$report"
   else
     # A finding is `path:line:col: text`; keep it unless a test variant

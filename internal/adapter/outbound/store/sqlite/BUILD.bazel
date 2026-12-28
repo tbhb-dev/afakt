@@ -38,9 +38,11 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/store/records",
+        "//internal/app/ownership",
         "//internal/domain/ownership",
         "//internal/driver/files",
         "//internal/driver/files/host",
+        "//internal/driver/folders/host",
         "//internal/support/atomicfile",
         "//vendor/modernc.org/sqlite",
     ],
@@ -50,6 +52,7 @@ go_test(
     name = "sqlite_test",
     srcs = [
         "export_test.go",
+        "secrets_test.go",
         "store_internal_test.go",
         "store_test.go",
     ],
@@ -61,9 +64,11 @@ go_test(
     embed = [":sqlite"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",
         "//internal/app/ownership",
+        "//internal/app/secrets",
         "//internal/domain/ownership",
         "//internal/domain/secret",
         "//internal/support/idbytes",

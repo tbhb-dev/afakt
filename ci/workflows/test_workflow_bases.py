@@ -70,9 +70,6 @@ KNOWN_BUILDERS = {
         "./.github/actions/remote-cache",
         "bazel",
         "bazel-contrib/setup-bazel",
-        # Both helpers run bazel build --nobuild to fetch before builds.
-        "fetch-retry.ps1",
-        "fetch-retry.sh",
         "hang-watchdog.ps1",
         "keep-crash.sh",  # Builds nothing. It only saves logs of the runner.
     },
@@ -169,7 +166,7 @@ def bash(script: str, env: dict[str, str], cwd: Path | None = None) -> tuple[int
 
 def test_four_jobs_share_the_lint() -> None:
     jobs = ci()["jobs"]
-    assert [name for name in jobs if name.startswith("lint")] == LINT_JOBS
+    assert [name for name in jobs if name.startswith("lint-")] == LINT_JOBS
     job = jobs["lint-0"]
     assert all(jobs[name] == job for name in LINT_JOBS)
     assert "name" not in job  # Each check then has its job's ID.
@@ -186,11 +183,46 @@ def test_four_jobs_share_the_lint() -> None:
     assert lint["run"].endswith(" //:golangci_lint_test")
     assert "continue-on-error" not in lint
     assert set(LINT_JOBS) <= set(jobs["conclusion"]["needs"])
-    assert {"choose", "checks"} <= set(jobs["conclusion"]["needs"])
+    assert {"choose", "lint"} <= set(jobs["conclusion"]["needs"])
     split = "${{ steps.choose.outputs.split_lint }}"
     assert jobs["choose"]["outputs"]["split_lint"] == split
-    delegated = "${{ steps.test.outputs.split_lint }}"
-    assert jobs["checks"]["outputs"] == {"delegated": delegated}
+    delegated = "${{ steps.lint.outputs.split_lint }}"
+    assert jobs["lint"]["outputs"] == {"delegated": delegated}
+
+
+def conclude(event: str, change: dict[str, Any]) -> int:
+    """Run the final check of a run whose other jobs passed or stayed out."""
+    jobs = ci()["jobs"]
+    off = [] if event == "push" else ["vet"]
+    results = {
+        name: {"result": "skipped" if name in off else "success"}
+        for name in jobs["conclusion"]["needs"]
+    }
+    first = "github.event_name != 'push' && 'vet' || ''"
+    assert first in step("conclusion", "Require successful checks")["with"]["skippable"]
+    path = Path(".github/actions/ci-conclusion/action.yml")
+    run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
+    env = {"NEEDS": json.dumps(results | change), "SKIPPABLE": " ".join(off)}
+    return bash(run, env)[0]
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
+def test_the_other_jobs_all_count(event: str) -> None:
+    jobs = ci()["jobs"]
+    assert set(jobs) - set(jobs["conclusion"]["needs"]) == {
+        "cancel-dropped",
+        "conclusion",
+    }
+    assert conclude(event, {}) == 0
+    assert conclude(event, {"checks": {"result": "skipped"}}) == 1
+
+
+@pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
+@pytest.mark.parametrize("name", ["lint", "docs"])
+@pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "abandoned"])
+def test_a_job_beside_the_tests_must_pass(event: str, name: str, result: str) -> None:
+    assert "if" not in ci()["jobs"][name]
+    assert conclude(event, {name: {"result": result}}) == 1
 
 
 def needs(split: str = "true") -> dict[str, Any]:
@@ -242,7 +274,7 @@ def test_delegation_without_the_choice_fails_the_gate(split: str) -> None:
 def test_only_an_explicit_choice_skips_the_parts() -> None:
     assert step("conclusion", "Require all Go lint parts")["if"] == (
         "needs.choose.outputs.split_lint != 'false' || "
-        "needs.checks.outputs.delegated == 'true'"
+        "needs.lint.outputs.delegated == 'true'"
     )
     skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
     names = " ".join(LINT_JOBS)
@@ -255,52 +287,163 @@ def test_only_an_explicit_choice_skips_the_parts() -> None:
     assert bash(run, env | {"SKIPPABLE": ""})[0] == 1
 
 
-def build_and_test(
-    tmp_path: Path, selection: list[str], lint: str, changed: str, status: int = 0
+def run_bazel(
+    tmp_path: Path,
+    where: tuple[str, str],
+    selection: list[str] | None,
+    change: tuple[str, str] = ("only:a", "go.mod"),
+    status: int = 0,
 ) -> tuple[int, list[str], str]:
-    """Run the step that tests the affected targets, with a stand-in for Bazel.
+    """Run a job's step that builds and tests, with a stand-in for Bazel.
 
-    Return its status, the patterns that Bazel got and the step's outputs.
+    Without a selection, it's a push to main. The change is the packages to lint
+    and the file that changed. Return the step's status, the patterns that Bazel
+    got and the step's outputs.
     """
+    lint, changed = change
     (tmp_path / "ci/select").mkdir(parents=True)
     shutil.copy("ci/select/choose-jobs.sh", tmp_path / "ci/select")
     (tmp_path / "bazel").write_text(
         f"#!/usr/bin/env bash\n[[ $1 != run ]] || {{ echo {lint}; exit; }}\n"
         "for arg; do [[ $arg != --target_pattern_file=* ]] || "
-        f'cp "${{arg#*=}}" got; done\nexit {status}\n'
+        f'cp "${{arg#*=}}" got; done\n'
+        "[[ -f got ]] || printf '%s\\n' \"$@\" | sed '1,/^--$/d' >got\n"
+        "printf '%s\\n' \"$@\" >all\n"
+        f"exit {status}\n"
     )
     (tmp_path / "bazel").chmod(0o755)
-    (tmp_path / "targets").write_text("".join(f"{label}\n" for label in selection))
+    targets = "".join(f"{label}\n" for label in selection or [])
+    (tmp_path / "targets").write_text(targets)
     git = "git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false"
     setup = (
         f"git init -q && {git} commit -q --allow-empty -m base && "
         f"echo >{changed} && git add {changed} && {git} commit -qm change"
     )
     assert bash(setup, {}, tmp_path)[0] == 0
+    workflow_env = ci()["env"]
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "BASE_SHA": "HEAD^",
-        "GITHUB_EVENT_NAME": "pull_request",
+        "GITHUB_EVENT_NAME": "push" if selection is None else "pull_request",
         "GITHUB_OUTPUT": str(tmp_path / "output"),
         "GO_ACTION_ENV": "--action_env=GOPROXY=off",
+        "OUTPUTS": "--remote_download_outputs=all",
+        "LINT_TARGETS": workflow_env["LINT_TARGETS"],
+        "DOCS_TARGETS": workflow_env["DOCS_TARGETS"],
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": str(tmp_path / "targets"),
     }
-    run = step("checks", "Build and test affected targets")["run"]
+    run = re.sub(
+        r"\$\{\{ env\.(\w+) \}\}",
+        lambda name: workflow_env[name[1]],
+        step(*where)["run"],
+    )
     code = bash(run, env, tmp_path)[0]
     output = tmp_path / "output"
     said = output.read_text() if output.exists() else ""
     return code, (tmp_path / "got").read_text().splitlines(), said
 
 
+TESTS = ("checks", "Build and test affected targets")
+LINT = ("lint", "Lint Go code")
+DOCS = ("docs", "Build and test the docs")
+
+
 @pytest.mark.parametrize(
-    "selection",
-    [["//:golangci_lint_test", "//a:a_test"], ["//:golangci_lint_test"], [], ["//..."]],
+    "selection", [["//:golangci_lint_test", "//a:a_test"], [], ["//..."]]
 )
-def test_the_lint_jobs_take_the_lint_test(tmp_path: Path, selection: list[str]) -> None:
-    got = build_and_test(tmp_path, selection, "all", ".golangci.yml")
-    left = [*selection, "-//:golangci_lint_test"]
-    assert got == (0, left, "split_lint=true\n")
+def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) -> None:
+    lint = run_bazel(tmp_path / "lint", LINT, selection)
+    docs = run_bazel(tmp_path / "docs", DOCS, selection)
+    assert "//:golangci_lint_test" in lint[1]
+    assert "//docs/..." in docs[1]
+    others = [f"-{target}" for target in lint[1] + docs[1]]
+    got = run_bazel(tmp_path / "tests", TESTS, selection)
+    assert got == (0, [*selection, *others], "")
+
+
+@pytest.mark.parametrize(
+    "name", ["Build with Go module downloads disabled", "Run all tests"]
+)
+def test_main_splits_every_target_in_the_same_way(tmp_path: Path, name: str) -> None:
+    lint = run_bazel(tmp_path / "lint", LINT, None, ("all", ".golangci.yml"))
+    docs = run_bazel(tmp_path / "docs", DOCS, None)
+    # The four lint jobs stay out on main, so `lint` keeps the lint test.
+    assert "//:golangci_lint_test" in lint[1]
+    assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
+        (tmp_path / "lint/all").read_text().splitlines()
+    )
+    others = [f"-{target}" for target in lint[1] + docs[1]]
+    got = run_bazel(tmp_path / "tests", ("checks", name), None)
+    assert got == (0, ["//...", *others], "")
+
+
+DISK_JOBS = [("ci.yml", "checks"), ("ci.yml", "lint"), ("ci.yml", "docs")]
+DISK_JOBS += [("mac-cache.yml", "build"), ("mac-cache.yml", "windows")]
+
+
+def test_only_main_saves_a_disk_cache_for_the_jobs_that_restore_it() -> None:
+    saves = {}
+    for path in Path(".github/workflows").glob("*.y*ml"):
+        for name, job in yaml.safe_load(path.read_text())["jobs"].items():
+            for used in job.get("steps", []):
+                if used.get("uses") == "./.github/actions/save-disk-cache":
+                    saves[path.name, name] = used
+                    assert used == job["steps"][-1]
+                    assert used["with"] == {"passed": "${{ job.status == 'success' }}"}
+    assert set(saves) == set(DISK_JOBS)
+    for (workflow, _), save in saves.items():
+        push = " && github.event_name == 'push'" if workflow == "ci.yml" else ""
+        assert save["if"] == f"${{{{ !cancelled(){push} }}}}"
+    keys = [
+        used["with"]["key"]
+        for action in ("remote-cache", "save-disk-cache")
+        for used in action_steps(action)
+        if used.get("uses", "").startswith("actions/cache/")
+    ]
+    assert len(keys) == 2
+    assert keys[0] == keys[1]
+
+
+def action_steps(name: str) -> list[dict[str, Any]]:
+    path = Path(".github/actions", name, "action.yml")
+    return yaml.safe_load(path.read_text())["runs"]["steps"]
+
+
+@pytest.mark.parametrize(
+    ("passed", "used", "saved"),
+    [("true", 1, True), ("false", 3, True), ("false", 1, False)],
+)
+def test_a_run_that_failed_early_saves_no_disk_cache(
+    tmp_path: Path, passed: str, used: int, *, saved: bool
+) -> None:
+    disk = tmp_path / ".cache/bazel-disk"
+    disk.mkdir(parents=True)
+    start = tmp_path / "bazel-disk-start"
+    start.touch()
+    for part in range(4):
+        file = disk / str(part)
+        file.write_bytes(os.urandom(2 << 20))
+        time = start.stat().st_mtime + (60 if part < used else -60)
+        os.utime(file, (time, time))
+    (tmp_path / "bazel").write_text("#!/bin/sh\n")
+    (tmp_path / "bazel").chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_OUTPUT": str(tmp_path / "output"),
+        "PASSED": passed,
+    }
+    assert bash(action_steps("save-disk-cache")[0]["run"], env) == (0, "")
+    assert len(list(disk.iterdir())) == used
+    assert (tmp_path / "output").exists() == saved
+
+
+def test_the_lint_jobs_take_the_lint_test(tmp_path: Path) -> None:
+    code, got, said = run_bazel(tmp_path, LINT, [], ("all", ".golangci.yml"))
+    assert (code, said) == (0, "split_lint=true\n")
+    assert got[-1] == "-//:golangci_lint_test"
 
 
 @pytest.mark.parametrize(
@@ -310,16 +453,16 @@ def test_the_lint_jobs_take_the_lint_test(tmp_path: Path, selection: list[str]) 
 def test_other_changes_keep_the_lint_test(
     tmp_path: Path, lint: str, changed: str, output: str
 ) -> None:
-    selection = ["//:golangci_lint_test", "//a:a_test"]
-    got = build_and_test(tmp_path, selection, lint, changed)
-    assert got == (0, selection, output)
+    code, got, said = run_bazel(tmp_path, LINT, [], (lint, changed))
+    assert (code, said) == (0, output)
+    assert "-//:golangci_lint_test" not in got
 
 
 @pytest.mark.parametrize(("status", "code"), [(4, 0), (3, 3)])
 def test_only_a_selection_without_tests_passes(
     tmp_path: Path, status: int, code: int
 ) -> None:
-    got = build_and_test(tmp_path, [], "all", ".golangci.yml", status)
+    got = run_bazel(tmp_path, TESTS, [], status=status)
     assert got[0] == code
 
 
@@ -352,7 +495,7 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("job", ["checks", "files", "choose"])
+@pytest.mark.parametrize("job", ["checks", "lint", "files", "choose"])
 def test_ci_base(job: str) -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
@@ -393,6 +536,39 @@ def test_affected_targets_base() -> None:
         step["env"]["HEAD_SHA"]
         == "${{ github.event.merge_group.head_sha || github.sha }}"
     )
+
+
+@pytest.mark.parametrize(
+    ("event", "pull_request", "uploads"),
+    [("pull_request", "7", False), ("merge_group", "", True), ("push", "", True)],
+)
+def test_only_main_and_the_merge_queue_upload_to_the_remote_cache(
+    tmp_path: Path, event: str, pull_request: str, *, uploads: bool
+) -> None:
+    action = yaml.safe_load(Path(".github/actions/remote-cache/action.yml").read_text())
+    (step,) = (
+        s for s in action["runs"]["steps"] if s["name"] == "Use the remote cache"
+    )
+    for tool in ("curl", "tailscale"):  # The cache answers, over a direct connection.
+        (tmp_path / tool).write_text("#!/bin/sh\necho pong from cache\n")
+        (tmp_path / tool).chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_REPOSITORY": "example/repo",
+        "CACHE_URL": "http://cache.example:1",
+        "JOINED": "success",
+        "TOKEN": "made-up",
+        "PULL_REQUEST_HEADER": pull_request,
+        "EVENT": event,
+        "REF": "refs/heads/main",
+    }
+    subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], env=env, check=True)
+    options = (tmp_path / ".bazelrc").read_text()
+    assert "common --remote_cache=http://cache.example:1\n" in options
+    assert ("--remote_upload_local_results" in options) == uploads
+    assert ("Bazel-Cache-Pull-Request=example/repo/7\n" in options) != uploads
 
 
 def test_preview_base() -> None:
@@ -469,7 +645,14 @@ def check_agent_image(name: str, text: str) -> None:
     if name == "ci.yml":
         workflow = yaml.safe_load(text)
         assert workflow["permissions"] == {"contents": "read"}
-        assert set(workflow["env"]) == {"GO_ACTION_ENV", "BASE_SHA"}
+        assert set(workflow["env"]) == {
+            "BASE_SHA",
+            "DOCS_TARGETS",
+            "GO_ACTION_ENV",
+            "LINT_TARGETS",
+            "OTHER_TARGETS",
+            "OUTPUTS",
+        }
         assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"
         assert "defaults" not in workflow
         job = workflow["jobs"]["agent-image"]
