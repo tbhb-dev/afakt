@@ -30,7 +30,6 @@ x-afakt-code:
     names: [Foreign, Link]
   - file: internal/app/update/install.go
     names: [Install]
-  - file: deploy/worker/worker_update.py
 ---
 
 # Something else has the name of an afakt command
@@ -47,13 +46,10 @@ x-afakt-code:
 
 ## Cause
 
-- The Python script for workers installs a program at the same path on Linux, `~/.local/bin/afakt`. Each Linux computer with that script has this problem.
 - Someone built or downloaded `afakt` and put it there.
 - [The home folder has another path now](version-removed-while-running.md#cause), so the old links of `afaktup` count as foreign too.
 
-If the script for workers runs after `afaktup`, it replaces the link with its own file.
-
-Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the script and stand-ins for its tools. Probability is 3, because every move from the script to `afaktup` leads here. On top of `597232575`, with a published release, an update left such a file in place and exited with status 0.
+Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code. Probability is 3, because computers from before `afaktup` can still have an `afakt` that someone put there, and `afaktup install` stops on each of them. On top of `597232575`, with a published release, an update left such a file in place and exited with status 0.
 
 ## Prevention
 
@@ -71,8 +67,8 @@ None.
 
 ### What to do
 
-Look at the files from the error message, move them away or delete them, and run `afaktup install` again. On a computer with the script for workers, turn off `afakt-worker-update.timer` first, or the script puts its file back.
+Look at the files from the error message, move them away or delete them, and run `afaktup install` again.
 
 ### Not built yet
 
-The plan is that `afaktup` runs the worker as well, and that the script goes away.
+Nothing.

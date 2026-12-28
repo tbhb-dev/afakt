@@ -20,7 +20,7 @@ go_library(
     deps = [
         "//internal/domain/port",
         "//internal/domain/workload",
-        "//internal/driver/process/host",
+        "//internal/driver/process",
     ],
 )
 
