@@ -17,6 +17,14 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
+// The programs that each release has beside mainProgram, and a script that works.
+const (
+	server   = "afakt-server"
+	worker   = "afakt-worker"
+	workload = "afakt-workload"
+	answer   = "echo v1"
+)
+
 // A script stands for a program, so that no test starts a copy of itself.
 type script struct {
 	body string
@@ -60,13 +68,13 @@ func try(t *testing.T, scripts map[string]script) string {
 func TestTryPrograms(t *testing.T) {
 	t.Parallel()
 
-	const afakt, server, workload, thirdParty = "afakt", "afakt-server", "afakt-workload", "cloud-hypervisor"
+	const afakt, thirdParty = "afakt", "cloud-hypervisor"
 
 	if (host.Driver{}).Executable(afakt) != afakt {
 		t.Skip("a shell script is no program here")
 	}
 
-	works, older, missing := script{"echo v1", programMode},
+	works, older, missing := script{answer, programMode},
 		script{"echo v2", programMode}, script{"", 0}
 
 	for name, test := range map[string]struct {
@@ -109,7 +117,7 @@ func TestTryPrograms(t *testing.T) {
 	} {
 		// Starting afaktup or the README, or the folder beside them, fails each case.
 		scripts := map[string]script{
-			afakt: works, server: works, "afakt-worker": works, workload: works,
+			afakt: works, server: works, worker: works, workload: works,
 			updater: {"exit 1", programMode}, "README": {"exit 1", fileMode},
 		}
 		maps.Copy(scripts, test.change)
@@ -130,8 +138,8 @@ func TestTryProgramsWithOneFault(t *testing.T) {
 
 	const vendor = "cloud-hypervisor"
 
-	own := []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload"}
-	works := script{"echo v1", programMode}
+	own := []string{mainProgram, server, worker, workload}
+	works := script{answer, programMode}
 	release := map[string]script{vendor: works, "afakt-example": works}
 
 	for _, name := range own {
@@ -177,10 +185,10 @@ func TestTryProgramsFailsWhenOutputStaysOpen(t *testing.T) {
 
 	// The process ends by itself, after the trial has stopped waiting for it.
 	got := try(t, map[string]script{
-		mainProgram:      {"sleep 3 & echo v1", programMode},
-		"afakt-server":   {"echo v1", programMode},
-		"afakt-worker":   {"echo v1", programMode},
-		"afakt-workload": {"echo v1", programMode},
+		mainProgram: {"sleep 3 & " + answer, programMode},
+		server:      {answer, programMode},
+		worker:      {answer, programMode},
+		workload:    {answer, programMode},
 	})
 
 	want := "afakt of v1: try FOLDER/afakt: exec: WaitDelay expired before I/O complete"
