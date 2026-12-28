@@ -11,7 +11,6 @@
     internal/bootstrap/server/codex_internal_test.go: [is one file too many]
     internal/bootstrap/server/doc.go: [is one file too many]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
-    internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
       has the method countedGateway.Serve, is one file too many, uses net.Listener,
