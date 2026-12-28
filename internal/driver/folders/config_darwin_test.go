@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin
-
-package folders
+package folders_test
 
 import (
 	"errors"
 	"os"
 	"slices"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 func TestHostConfigFiles(t *testing.T) {
@@ -17,7 +17,7 @@ func TestHostConfigFiles(t *testing.T) {
 
 	const file = "/Library/Application Support/dev.afakt/config.toml"
 
-	var driver Resolver
+	var driver folders.Resolver
 
 	if !driver.AllowRelativeAssets() {
 		t.Error("refuses a relative folder for the assets")

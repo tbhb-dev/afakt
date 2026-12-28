@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build linux
-
-package folders
+package folders_test
 
 import (
 	"slices"
@@ -12,6 +10,8 @@ import (
 	"testing"
 
 	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 // Later files win, so the order decides which setting counts. A relative folder
@@ -19,7 +19,7 @@ import (
 func TestHostConfigFiles(t *testing.T) {
 	t.Parallel()
 
-	if (Resolver{}).AllowRelativeAssets() {
+	if (folders.Resolver{}).AllowRelativeAssets() {
 		t.Error("allows a relative folder for the assets")
 	}
 
@@ -57,7 +57,7 @@ func TestHostConfigFiles(t *testing.T) {
 			homeEnv: home, "XDG_CONFIG_HOME": user, "XDG_CONFIG_DIRS": strings.Join(dirs, ":"),
 		}
 
-		got, err := Resolver{}.HostConfigFiles(func(name string) (string, bool) {
+		got, err := folders.Resolver{}.HostConfigFiles(func(name string) (string, bool) {
 			value, ok := env[name]
 
 			return value, ok

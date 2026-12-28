@@ -8,16 +8,13 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/windows"
-
-	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-// AllowRelativeAssets accepts a relative folder for the assets.
-func (Resolver) AllowRelativeAssets() bool { return true }
+const allowRelativeAssets = true
 
-// HostConfigFiles lists the file for all users, and then the user's. It asks
+// hostConfigFiles lists the file for all users, and then the user's. It asks
 // Windows for both folders, and ignores the environment.
-func (Resolver) HostConfigFiles(folders.Lookup) ([]string, error) {
+func hostConfigFiles(Lookup) ([]string, error) {
 	return configFiles(windows.KnownFolderPath)
 }
 

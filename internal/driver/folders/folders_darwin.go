@@ -10,18 +10,19 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-
-	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-// Local resolves the folders for local workloads. Their sockets are in the
+// macOS keeps 104 bytes for a socket's path, with the zero byte at its end.
+const socketLimit = 103
+
+// local resolves the folders for local workloads. Their sockets are in the
 // user's temporary directory, where a path is short enough for one.
-func (r Resolver) Local(
-	ctx context.Context, lookup folders.Lookup, assets folders.Assets,
-) (folders.Folders, error) {
-	paths, err := folders.Local(r, lookup, assets)
+func local(
+	ctx context.Context, lookup Lookup, assets Assets,
+) (Folders, error) {
+	paths, err := workloads(lookup, assets)
 	if err != nil {
-		return paths, err //nolint:wrapcheck // It says what failed.
+		return paths, err
 	}
 
 	home, _ := lookup("HOME")
@@ -43,21 +44,21 @@ func (r Resolver) Local(
 	return paths, nil
 }
 
-// Resolve finds the folders below the user's Library. Without an absolute HOME,
+// resolve finds the folders below the user's Library. Without an absolute HOME,
 // it returns only the ones that don't need it.
-func (Resolver) Resolve(
-	lookup folders.Lookup, assets folders.Assets, _ bool,
-) (folders.Folders, error) {
-	paths := found(folders.Own(assets))
+func resolve(
+	lookup Lookup, assets Assets, _ bool,
+) (Folders, error) {
+	paths := found(Own(assets))
 	paths.platform(lookup, assets.Env)
 
-	return folders.Folders(paths), nil
+	return Folders(paths), nil
 }
 
 // found has a method that fills in the folders of this system.
-type found folders.Folders
+type found Folders
 
-func (f *found) platform(lookup folders.Lookup, override string) {
+func (f *found) platform(lookup Lookup, override string) {
 	home, _ := lookup("HOME")
 	library := filepath.Join(home, "Library")
 	support := filepath.Join(library, "Application Support", "dev.afakt")
@@ -79,7 +80,7 @@ func (f *found) platform(lookup folders.Lookup, override string) {
 
 		// A path that's too long leaves the server without a default socket.
 		socket := filepath.Join(f.Runtime, "server.sock")
-		if (Resolver{}).CheckSocket(socket) == nil {
+		if CheckSocket(socket) == nil {
 			f.Socket = socket
 		}
 	}

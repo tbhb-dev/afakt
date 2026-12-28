@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build unix
+
 package folders
 
 import (
 	"fmt"
 	"os"
+	"syscall"
 )
 
-// Secure sets the mode of a directory to 0700, when owned says that it belongs
-// to the current user. Linux and macOS share it. The flags have to refuse a
-// symbolic link and anything but a directory, and only those systems have them.
-func Secure(path string, flags int, owned func(os.FileInfo) bool) error {
+// secure sets the mode of a directory to 0700. It refuses a symbolic link and
+// another user's directory.
+func secure(path string) error {
 	// #nosec G304 -- Open only the configured directory and reject final symlinks.
-	dir, err := os.OpenFile(path, os.O_RDONLY|flags, 0)
+	dir, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return fmt.Errorf("open directory: %w", err)
 	}
@@ -24,12 +26,13 @@ func Secure(path string, flags int, owned func(os.FileInfo) bool) error {
 		return fmt.Errorf("inspect directory: %w", err)
 	}
 
-	if !owned(info) {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || int(stat.Uid) != os.Geteuid() {
 		return fmt.Errorf("%q must belong to the current user: %w", path, os.ErrPermission)
 	}
 
-	if info.Mode().Perm() != PrivateMode {
-		err = dir.Chmod(PrivateMode)
+	if info.Mode().Perm() != privateMode {
+		err = dir.Chmod(privateMode)
 		if err != nil {
 			return fmt.Errorf("secure directory: %w", err)
 		}

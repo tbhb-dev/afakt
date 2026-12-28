@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build linux
-
-package folders
+package folders_test
 
 import (
 	"errors"
@@ -17,7 +15,6 @@ import (
 	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/folders/folderstest"
 )
 
 const (
@@ -28,6 +25,7 @@ const (
 	runtimeEnv  = "XDG_RUNTIME_DIR"
 	relativeDir = "relative"
 	ownDir      = "/own"
+	socketLimit = 107
 )
 
 func environment(env map[string]string) folders.Lookup {
@@ -58,7 +56,7 @@ func TestResolve(t *testing.T) {
 
 		assets := folders.Assets{File: file, Env: override}
 
-		got, err := Resolver{}.Resolve(environment(env), assets, false)
+		got, err := folders.Resolver{}.Resolve(environment(env), assets, false)
 		if err != nil || got != want {
 			t.Errorf("%s: got %+v, %v, want %+v", name, got, err, want)
 		}
@@ -114,7 +112,7 @@ func TestLocal(t *testing.T) {
 			"": file, relativeDir: filepath.Join(workdir, relativeDir), ownDir: ownDir,
 		}[override]
 
-		got, err := Resolver{}.Local(t.Context(), environment(env), assets)
+		got, err := folders.Resolver{}.Local(t.Context(), environment(env), assets)
 		if errors.Is(err, os.ErrInvalid) && !filepath.IsAbs(env[homeEnv]) {
 			return
 		}
@@ -127,7 +125,7 @@ func TestLocal(t *testing.T) {
 
 		checkLocalState(trial, got, own)
 
-		server, _ := Resolver{}.Resolve(environment(env), assets, false)
+		server, _ := folders.Resolver{}.Resolve(environment(env), assets, false)
 		checkLocalLink(trial, got.Link, server, override)
 
 		placed := []string{got.Assets, got.State, got.Logs}
@@ -170,11 +168,11 @@ func checkLocalLink(trial *rapid.T, link string, server folders.Folders, overrid
 	}
 }
 
-//go:embed testdata/matrix.txt
+//go:embed testdata/matrix_linux.txt
 var matrix string
 
 func TestFolderMatrix(t *testing.T) {
 	t.Chdir(t.TempDir())
 
-	folderstest.Matrix(t, Resolver{}, matrix, "/", nil)
+	checkMatrix(t, matrix, "/", nil)
 }
