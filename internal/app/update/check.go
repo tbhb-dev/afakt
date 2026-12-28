@@ -173,3 +173,5 @@ func moves(version, current, updater string) bool {
 func newer(version, installed string) bool {
 	return installed == "" || semver.Compare(version, installed) > 0
 }
+
+// This line is a trial of the lint times in CI, and never merges.
