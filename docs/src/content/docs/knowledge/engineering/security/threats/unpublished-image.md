@@ -6,7 +6,7 @@ sidebar:
 description: "A workload boots an image that someone else put in afakt's registry."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsnef5v1196za3y5h7b
 x-afakt-label: R4
 x-afakt-threat-severity: medium
@@ -33,7 +33,7 @@ The VM image is harder to replace. An installed `afakt` ignores its tag, so thei
 
 ## Controls
 
-`afakt` has the VM image's digest built in, and resolves the container image's `latest` tag to one. It checks each part of a download against these digests, and the cached copy again before each boot ([C10](../controls/image-digests.md)).
+`afakt` has the VM image's digest built in, and resolves the container image's `latest` tag to one. It checks each part of a download against these digests, and the cached copy of the VM image again before each boot ([C10](../controls/image-digests.md)).
 
 The private image needs a signature too. Before the server downloads any part of that image, it checks that the signature is there and that the image's publishing workflow made it ([C15](../controls/private-image-signature.md)).
 

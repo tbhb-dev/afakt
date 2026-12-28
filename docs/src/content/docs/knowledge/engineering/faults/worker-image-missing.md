@@ -24,7 +24,7 @@ x-afakt-code:
     names: [fetchContainer, fetchCached]
   - file: internal/adapter/outbound/vmimage/fetch.go
     names: [ErrNotCached, notCached]
-  - file: internal/app/workload/agent.go
+  - file: internal/app/agent/run.go
     names: [Launch, conclude]
 ---
 
