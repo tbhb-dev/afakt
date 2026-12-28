@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mam9vhv9e5p8aavwh1mv3bte
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a slot becomes free that fits more than one waiting launch
   system: server

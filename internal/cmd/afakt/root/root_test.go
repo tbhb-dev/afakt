@@ -20,7 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
-	"go.tbhb.dev/afakt/internal/driver/service/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -106,10 +105,6 @@ func TestStartWorker(t *testing.T) {
 
 		if rapid.Bool().Draw(run, "invalid flag") {
 			args = append(args, "--unknown")
-			wantCalls, wantStatus = 0, 1
-		}
-
-		if host.NamedWorkerRefusal() != nil && want["name"] != "" {
 			wantCalls, wantStatus = 0, 1
 		}
 

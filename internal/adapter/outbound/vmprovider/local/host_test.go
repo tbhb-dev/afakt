@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -215,9 +216,11 @@ func heldFolder(t *testing.T, mode files.Mode) (local.Host, string, func()) {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}
 
-	t.Cleanup(func() { _ = lock.Unlock() })
+	// A test's supervisor can end while the test does.
+	end := sync.OnceFunc(func() { _ = lock.Unlock() })
+	t.Cleanup(end)
 
-	return here, dir, func() { _ = lock.Unlock() }
+	return here, dir, end
 }
 
 // heldSocket is heldFolder with the control socket of a supervisor.
@@ -238,8 +241,8 @@ func heldSocket(t *testing.T) (local.Host, string, net.Listener, func()) {
 	return here, dir, listener, end
 }
 
-// ignore takes each request without an answer, as a supervisor does whose guest
-// is silent. It passes on the operation, and accepts a kill.
+// ignore takes each request without an answer, as a supervisor does that hangs. It
+// passes on the operation, and accepts a kill.
 func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) {
 	t.Helper()
 
@@ -293,6 +296,74 @@ func TestSilentWorkload(t *testing.T) {
 	if err != nil || string(operations) != "RR" || len(found) != 1 ||
 		found[0].State != workload.LocalRunning {
 		t.Fatalf("operations %q left %+v: %v", operations, found, err)
+	}
+}
+
+// Once the main process has ended, no command asks the supervisor anymore, whose
+// virtual machine then stops. The end is also the reason if it comes during the wait.
+func TestEndedWorkload(t *testing.T) {
+	t.Parallel()
+
+	here, dir, listener, end := heldSocket(t)
+	asked, enter := make(chan byte, 8), func() string {
+		_, err := here.Enter(t.Context(), "held", 100*time.Millisecond)
+		if !errors.Is(err, workload.ErrStopped) {
+			t.Errorf("enter: %v", err)
+		}
+
+		return fmt.Sprint(err)
+	}
+
+	recorded := make(chan error, 1)
+
+	go func() {
+		conn, err := listener.Accept()
+		if err != nil {
+			recorded <- err
+
+			return
+		}
+
+		defer func() { _ = conn.Close() }()
+
+		recorded <- os.WriteFile(filepath.Join(dir, "exited"), []byte("7"), 0o600)
+
+		ignore(t, listener, asked, end)
+	}()
+
+	const want = `workload "held": its main process has ended with status 7`
+
+	during, after := enter(), enter()
+
+	err := <-recorded
+	if err != nil || !strings.HasPrefix(during, want) || during != after || len(asked) != 0 {
+		t.Errorf("during %q, after %q, %d questions after the end: %v",
+			during, after, len(asked), err)
+	}
+}
+
+// A supervisor ends with its main process, which can be at any moment of a delete.
+// The folder goes all the same.
+func TestDeleteEndingWorkload(t *testing.T) {
+	t.Parallel()
+
+	for round := range 60 {
+		here, dir, listener, end := heldSocket(t)
+
+		go func() {
+			// Each round ends it a little later, up to about the time of a delete.
+			time.Sleep(time.Duration(round) * 10 * time.Microsecond)
+			end()
+
+			_ = listener.Close()
+		}()
+
+		err := here.Delete(t.Context(), "held")
+		_, statErr := os.Stat(dir)
+
+		if err != nil || !errors.Is(statErr, os.ErrNotExist) {
+			t.Errorf("round %d: %v, %v", round, err, statErr)
+		}
 	}
 }
 
