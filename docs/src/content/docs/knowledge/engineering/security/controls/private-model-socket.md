@@ -22,6 +22,8 @@ x-afakt-code:
     names: [Serve]
   - file: internal/adapter/inbound/supervisorlink/start.go
     names: [Start]
+  - file: internal/bootstrap/server/run.go
+    names: [modelOptions]
 x-afakt-requirements:
   - id: supervisor-checks
     text: The supervisor sends nothing to a socket or server of another user, or through a folder that others can open.
@@ -34,6 +36,8 @@ x-afakt-requirements:
     text: The server closes a connection that isn't from its own user.
     evidence:
       - test: internal/adapter/inbound/supervisorlink/serve_test.go#TestOwn
+        shows: stand-in
+      - test: internal/adapter/inbound/supervisorlink/start_test.go#TestStartOwn
         shows: stand-in
 ---
 

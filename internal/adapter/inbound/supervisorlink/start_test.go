@@ -11,7 +11,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -180,6 +182,71 @@ func TestStartServeFails(t *testing.T) {
 	stop()
 }
 
+// listenUnix opens a real socket, for the tests that send a request.
+func listenUnix(ctx context.Context, path string) (net.Listener, error) {
+	var lc net.ListenConfig
+
+	return lc.Listen(ctx, "unix", path)
+}
+
+// Only the connections that Own accepts get an answer, and the gateway never sees the
+// others.
+func TestStartOwn(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	for name, own := range map[string]bool{"own": true, "another user": false} {
+		var calls atomic.Int32
+
+		answer := gateway(func(
+			_ context.Context, writer http.ResponseWriter, _ io.Reader, _ string,
+		) {
+			calls.Add(1)
+			_, _ = io.WriteString(writer, "answered")
+		})
+
+		fake := newFakes(t, nil)
+		fake.Listen = listenUnix
+		fake.Own = func(net.Conn) bool { return own }
+
+		log, _ := quiet()
+		stop := supervisorlink.Start(t.Context(), log, fake.Options, answer)
+		client := fixture{client: clientTo(fake.Path), stop: nil, done: nil}
+
+		_, got, err := client.fetch(t, route, "hi", nil)
+
+		stop()
+
+		if (err == nil) != own || (got == "answered") != own || (calls.Load() == 1) != own {
+			t.Errorf("%s: answer %q, error %v, gateway called %d times", name, got, err, calls.Load())
+		}
+	}
+}
+
+// The folder of the socket is private afterward, whatever it was before.
+func TestStartFolderMode(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("this system has no such modes")
+	}
+
+	fake := newFakes(t, new(listening))
+	folder := filepath.Dir(fake.Path)
+
+	err := os.Chmod(folder, 0o755) // #nosec G302 -- Exercise the repair.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	log, _ := quiet()
+	supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
+
+	info, err := os.Stat(folder)
+	if err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("the socket's folder: %v, %v, want 0700", info, err)
+	}
+}
+
 // Each model request counts until its answer ends, and the check is true once the socket
 // is open and tracked.
 func TestStartCounts(t *testing.T) {
@@ -197,11 +264,7 @@ func TestStartCounts(t *testing.T) {
 	})
 
 	fake := newFakes(t, nil)
-	fake.Listen = func(ctx context.Context, path string) (net.Listener, error) {
-		var lc net.ListenConfig
-
-		return lc.Listen(ctx, "unix", path)
-	}
+	fake.Listen = listenUnix
 	fake.Count = func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			running.Add(1)
