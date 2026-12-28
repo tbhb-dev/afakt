@@ -115,12 +115,15 @@ x-afakt-rules:
         shows: Each job's package has code for all three systems, with and without cgo, and none of its files uses `runtime.GOOS`.
       - method: test
         program: //test/systems:systems_test
-        shows: In a job's package, each file whose name ends in `_unix` has the line `//go:build unix`, and no other file has it.
+        shows: In a job's package, each file whose name ends in `_unix` has the line `//go:build unix` without another condition, and no other file has it.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Only the hypervisor has a `host` package that picks a driver, apart from the small jobs on the list of exceptions.
 x-afakt-retired-rules:
   - go-layout-001
 x-afakt-exceptions:
   - "`go-layout-011` doesn't apply to the rules module in `rules/go`, or to code that never runs on a host system, such as the guest's code in `internal/guest`. The test lists the folders of such code in `exempt`."
-  - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer. New code doesn't go on that list. A file leaves it with the change that moves its code into the driver layer. The list only shrinks."
+  - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer, and the `host` packages of small jobs there, which were there before a job was one package. New code doesn't go on that list. An entry leaves it with the change that moves its code. The list only shrinks."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

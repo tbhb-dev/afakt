@@ -73,6 +73,7 @@ func (f *found) windowsFolders(
 	if f.Assets == "" {
 		f.Assets = root
 	}
+
 	f.State = filepath.Join(root, "state")
 	f.Cache = filepath.Join(root, "cache")
 	f.Logs = filepath.Join(root, "logs")
