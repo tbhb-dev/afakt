@@ -92,3 +92,16 @@ type Refresher interface {
 	// an error if the tool didn't replace the value.
 	Refresh(ctx context.Context, home string, value port.SecretValue) (port.SecretResult, error)
 }
+
+// Cache is the folder with the images that every workload on this computer shares.
+type Cache interface {
+	// Use keeps its cleanup away from dir until the caller calls release.
+	Use(ctx context.Context, dir string) (release func(), err error)
+}
+
+// Images downloads afakt's private image.
+type Images interface {
+	// Fetch puts the image that reference names, a tag or a digest, into the folder cache, after
+	// it has checked who signed it. It returns the signed digest that the reference stands for.
+	Fetch(ctx context.Context, token port.SecretValue, cache, reference string) (string, error)
+}

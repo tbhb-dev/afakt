@@ -101,7 +101,7 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
-# The Go packages whose lint and go fix findings the tests check.
+# The Go packages whose lint findings the tests check.
 lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
 
 lint_selection(name = "lint_selection")

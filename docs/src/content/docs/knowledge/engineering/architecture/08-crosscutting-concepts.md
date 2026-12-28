@@ -26,7 +26,7 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 - **Use cases:** a use case in `internal/app/<area>` declares the interfaces that it calls. The values and errors in them come from `internal/domain/<area>`, which has only entities, values, errors, and pure rules.
 - **Adapters:** an adapter may declare a narrow interface beside itself if it's the only caller, and if no decision of a use case sits between it and the supplier. A callback of a protocol that only one adapter uses stays in that adapter.
-- **Drivers:** a driver's contract in `internal/driver/<concern>` describes a resource of the operating system.
+- **Drivers:** a driver's contract in `internal/driver/<concern>` describes a resource of the operating system. A small job there has functions and no interface.
 - **Contract suites:** every adapter of an interface passes the same suite. The suite may declare the operations that it tests.
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.

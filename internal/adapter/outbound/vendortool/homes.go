@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -109,8 +109,8 @@ func sweepProcess(ctx context.Context, path string) {
 		return
 	}
 
-	current, err := host.Identity(ctx, pid)
+	current, err := process.Identity(ctx, pid)
 	if err == nil && current == recorded {
-		_ = host.KillGroup(ctx, pid)
+		_ = process.KillGroup(ctx, pid)
 	}
 }

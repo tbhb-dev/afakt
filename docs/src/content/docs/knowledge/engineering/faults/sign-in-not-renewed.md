@@ -2,8 +2,6 @@
 type: Fault
 title: The server can't renew an agy sign-in
 description: The server can't get a usable access token from the stored agy sign-in.
-sidebar:
-  label: agy sign-in renewal
 x-afakt-id: 01maqqew9feyq88xcshtyrvhy4
 x-afakt-fault-status: draft
 generated:

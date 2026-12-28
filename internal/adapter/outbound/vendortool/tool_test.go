@@ -6,17 +6,19 @@ package vendortool_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -47,16 +49,22 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// script writes a program. Linux can't start one that another process has open for writing, and
+// a child that a parallel test starts would have it open for a moment.
 func script(t *testing.T, path, body string) {
 	t.Helper()
+
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
 	//nolint:gosec // This file is the test executable.
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body), fixtureMode))
 }
 
-func requireCode(t *testing.T, err error, code port.SecretCode) {
+func requireCode(t *testing.T, err error, code secret.Code) {
 	t.Helper()
 
-	failure, ok := errors.AsType[*port.SecretError](err)
+	failure, ok := errors.AsType[*secret.Error](err)
 	if !ok || failure.Code != code || strings.Contains(err.Error(), privateMarker) {
 		t.Fatalf("want redacted %s, got %v", code, err)
 	}
@@ -68,13 +76,13 @@ func TestFind(t *testing.T) {
 	spec, home := vendor(t), t.TempDir()
 
 	_, err := spec.Find(t.Context(), home)
-	if !host.Groups() {
-		requireCode(t, err, port.SecretToolUntested)
+	if !process.Groups() {
+		requireCode(t, err, secret.ToolUntested)
 
 		return
 	}
 
-	requireCode(t, err, port.SecretToolMissing)
+	requireCode(t, err, secret.ToolMissing)
 
 	path := filepath.Join(spec.Folders[0], spec.Name)
 	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
@@ -86,18 +94,18 @@ func TestFind(t *testing.T) {
 	} {
 		script(t, path, body)
 		_, err = spec.Find(t.Context(), home)
-		requireCode(t, err, port.SecretToolUntested)
+		requireCode(t, err, secret.ToolUntested)
 	}
 
 	script(t, path, `touch "$HOME/ran"; echo '1.2.3 (fixture)'`)
 
 	const requirement = `anchor apple generic and identifier "fixture.invalid"`
 
-	_, unsupported := host.Signed(t.Context(), path, requirement)
+	_, unsupported := process.Signed(t.Context(), path, requirement)
 	if unsupported == nil {
 		spec.Requirement = requirement
 		_, err = spec.Find(t.Context(), home)
-		requireCode(t, err, port.SecretToolUntested)
+		requireCode(t, err, secret.ToolUntested)
 
 		spec.Requirement = ""
 	}
@@ -105,7 +113,7 @@ func TestFind(t *testing.T) {
 	//nolint:gosec // Exercise rejection of writable executables.
 	must(t, os.Chmod(path, 0o722))
 	_, err = spec.Find(t.Context(), home)
-	requireCode(t, err, port.SecretToolUntested)
+	requireCode(t, err, secret.ToolUntested)
 
 	_, err = os.Stat(filepath.Join(home, "ran"))
 	if !errors.Is(err, os.ErrNotExist) {
@@ -123,10 +131,48 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// The version can come late, from a child of the tool, and then it still counts. Without one, the
+// error doesn't blame the version. The silent child holds the output open until afakt ends it.
+func TestFindWaits(t *testing.T) {
+	t.Parallel()
+
+	if !process.Groups() {
+		t.Skip("process groups unavailable")
+	}
+
+	const silent = "tool-failed: fixture didn't say its version"
+
+	for body, want := range map[string]string{
+		"(sleep 1; echo '1.2.3 (fixture)') &": "",
+		"sleep 60 &":                          "tool-failed: the tool didn't answer in time",
+		"exit 0":                              silent,
+		"exit 1":                              silent,
+		"echo '" + privateMarker + "' >&2; exit 1": silent,
+	} {
+		t.Run(body, func(t *testing.T) {
+			t.Parallel()
+
+			spec := vendor(t)
+			script(t, filepath.Join(spec.Folders[0], spec.Name), body)
+
+			got := ""
+
+			_, err := spec.Find(t.Context(), t.TempDir())
+			if err != nil {
+				got = err.Error()
+			}
+
+			if got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("process groups unavailable")
 	}
 
@@ -153,38 +199,56 @@ func TestOutput(t *testing.T) {
 	}
 
 	_, _, err = tool.Output(t.Context(), home, nil, "overflow")
-	requireCode(t, err, port.SecretToolFailed)
+	requireCode(t, err, secret.ToolFailed)
 	must(t, os.RemoveAll(filepath.Join(home, processFile)))
 	must(t, os.Mkdir(filepath.Join(home, processFile), fixtureMode))
 	_, _, err = tool.Output(t.Context(), home, nil, "wait")
-	requireCode(t, err, port.SecretToolFailed)
+	requireCode(t, err, secret.ToolFailed)
 }
 
+// The tool of a child has ended by itself, and the other one waits. The end of the call doesn't
+// wait for the output that the child holds open.
 func TestOutputEndsChildren(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"child", "wait"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, test := range []struct {
+		mode    string
+		cancels bool
+	}{{"child", false}, {"child", true}, {"wait", true}} {
+		t.Run(fmt.Sprint(test), func(t *testing.T) {
 			t.Parallel()
 			tool, home := fixture(t)
 
-			ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 
 			done := make(chan error, 1)
 
 			go func() {
-				_, _, err := tool.Output(ctx, home, nil, mode)
+				out, _, err := tool.Output(ctx, home, nil, test.mode)
+				if err == nil && string(out) != "ok\n" {
+					err = errors.New("the output is " + string(out)) //nolint:err113 // Only here.
+				}
+
 				done <- err
 			}()
 
 			pid := childPID(ctx, t, home)
 
-			if mode == "wait" {
-				cancel()
-				requireCode(t, <-done, port.SecretCancelled)
-			} else {
+			if !test.cancels {
 				must(t, <-done)
+				waitGone(t, pid)
+
+				return
+			}
+
+			began := time.Now()
+
+			cancel()
+			requireCode(t, <-done, secret.Cancelled)
+
+			if took := time.Since(began); took > waitLimit {
+				t.Errorf("the end took %s", took)
 			}
 
 			waitGone(t, pid)

@@ -58,11 +58,13 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	calls, stop := record(ctx, version, os.LookupEnv)
 	defer stop()
 
+	workloads, _ := localworkload.New(os.LookupEnv, calls)
+
 	return root.Execute(ctx, factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version:     version,
 		StartServer: launch(service.Server), StartWorker: launch(service.Worker),
-		LocalWorkloads: localworkload.Workloads{Telemetry: calls}, Server: newServer(version),
+		LocalWorkloads: workloads, Server: newServer(version),
 		Prompter: ask,
 	}, args)
 }

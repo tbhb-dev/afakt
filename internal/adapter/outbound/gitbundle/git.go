@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/capture"
 )
 
@@ -138,7 +138,7 @@ func (g git) runTo(
 	)
 	command.Env = append(command.Env, g.env...)
 	command.WaitDelay = pipeDelay
-	host.Group(command)
+	process.Group(command)
 
 	var stderr bytes.Buffer
 

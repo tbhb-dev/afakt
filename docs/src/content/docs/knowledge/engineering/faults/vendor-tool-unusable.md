@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vendortool/tool_test.go#TestFind"
     shows: stand-in
+  - test: "internal/adapter/outbound/vendortool/tool_test.go#TestFindWaits"
+    shows: stand-in
   - test: "internal/adapter/outbound/secretprovider/claudecode/check_test.go#TestPrepare"
     shows: stand-in
   - test: "internal/adapter/outbound/secretprovider/agylogin/refresh_test.go#TestRefreshRefuses"
@@ -38,7 +40,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-Before afakt keeps a Claude Code token, it runs the program `claude` on the server's computer to check it. To renew an `agy` sign-in, it runs `agy` there, though the server doesn't ask for a renewal yet. It accepts only versions that somebody tested.
+Before afakt keeps a Claude Code token, it runs the program `claude` on the server's computer to check it. To renew an `agy` sign-in, it runs `agy` there. It accepts only versions that somebody tested.
 
 ## Effect
 
@@ -56,7 +58,9 @@ None.
 
 ## Detection
 
-The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`, and for `agy` the same two errors name `agy` with `>= v1.6.4 and < v2.0.0` instead. The second one also appears for a program with a wrong signature, or one that other users can change. The version may be right in that case, and the error doesn't say so. On Windows, this error always comes, because afakt can't end the tool together with its child processes there.
+The error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`, and for `agy` the same two errors name `agy` with `>= v1.6.4 and < v2.0.0` instead. The second one also appears for a program with a wrong signature, one that other users can change, or one whose answer afakt doesn't recognize. In that case the version may be right, and the error doesn't say so. On Windows, this error always comes. There, afakt can't end the tool together with its child processes.
+
+A tool that prints nothing on its standard output, or ends with an exit status other than 0, gives `tool-failed` instead, with `claude didn't say its version`. If one of its child processes holds the output open and nothing arrives within 10 seconds, the text is `the tool didn't answer in time`.
 
 ## Handling
 
@@ -66,7 +70,7 @@ It looks for `claude` or `agy` in `~/.local/bin`, `/opt/homebrew/bin`, `/usr/loc
 
 ### What to do
 
-Install a version that the error allows, in the first of these folders that has a program of that name. If the version is right already, check who can write to the file, and install the program again.
+Install a version that the error allows, in the first of these folders that has a program of that name. If the version is right already, check who can write to the file, and install the program again. After `tool-failed`, try again when the computer is less busy.
 
 ### Not built yet
 

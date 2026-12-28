@@ -126,7 +126,7 @@ func TestStartWithoutDeploymentID(t *testing.T) {
 	service, err := secrets.Start(
 		t.Context(), log, named{fix.database, errDown}, fix.lock, true, fix.values,
 	)
-	if service == nil {
+	if err != nil || service == nil {
 		t.Fatal(err)
 
 		return // For the nil analyzer.
@@ -163,7 +163,10 @@ func TestNoLockMeansUnavailable(t *testing.T) {
 		return // For the nil analyzer.
 	}
 
-	fix.values.Fail(errDown) // A grant that reached the store would fail with this error.
+	// A grant that reached the database or the store before it asked for the lock would
+	// fail with this error.
+	fix.values.Fail(errDown)
+	fix.database.readErr, fix.database.listErr = errDown, errDown
 
 	_, forModels := service.GrantModelRequests(t.Context(), kept.ID, "launch")
 	_, forProfile := service.GrantForProfile(t.Context(), kept.ID)
