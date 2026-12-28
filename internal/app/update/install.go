@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // ErrForeign reports something in the places of the commands.
@@ -17,102 +19,147 @@ var ErrForeign = errors.New("files in the way: move them, then run \"afaktup ins
 // afakt runs afterwards.
 func (u Updater) Install(ctx context.Context) (string, error) {
 	// First, so that nothing is downloaded in vain.
-	foreign := u.Folders.Foreign()
+	foreign := u.Installation.Foreign(ctx)
 	if len(foreign) > 0 {
 		return "", fmt.Errorf("%w: %s", ErrForeign, strings.Join(foreign, ", "))
 	}
 
-	unlock, err := u.Folders.Lock(ctx)
+	lock, err := u.Installation.Lock(ctx, u.Notices)
 	if err != nil {
 		return "", fmt.Errorf("install: %w", err)
 	}
-	defer unlock()
+	defer lock.Unlock(context.WithoutCancel(ctx))
 
-	newest, err := u.Releases.Newest(ctx)
+	newest, err := u.newest(ctx)
 	if err != nil {
 		return "", fmt.Errorf("install: %w", err)
 	}
 
-	current, err := u.apply(ctx, newest, true)
+	current, err := u.apply(ctx, newest, true, u.link)
 
 	// The next update then tries at once. This claims none: only one that ran says so.
-	if err == nil && u.State.Load().Error != "" {
-		err = u.State.Save(Record{}) //nolint:exhaustruct_v5 // An empty one.
+	if err == nil && u.State.Load(ctx).Error != "" {
+		err = u.State.Save(ctx, release.Record{}) //nolint:exhaustruct_v5 // An empty one.
 	}
 
 	if err != nil {
-		return "", fmt.Errorf("install %s: %w", newest.Version(), err)
+		return "", fmt.Errorf("install %s: %w", newest.Version, err)
 	}
 
 	return current, nil
 }
 
-// apply brings the installation to release. Each part looks at what's there, so it
-// finishes what a stopped run left. It returns the version whose afakt runs
+// apply brings the installation to a release. Each part looks at what's there, so
+// it finishes what a stopped run left. It returns the version whose afakt runs
 // afterwards, which can be newer than the list. The caller holds the lock.
 //
 // With repair, it downloads a version that's there anew. Without, it downloads only
-// one that isn't.
-//
-//nolint:wrapcheck // The caller names the release.
-func (u Updater) apply(ctx context.Context, release Release, repair bool) (string, error) {
-	current, updater, err := u.linked()
+// one that isn't. link runs for each program after its trial.
+func (u Updater) apply(
+	ctx context.Context, listed release.Release, repair bool,
+	link func(context.Context, release.Program) error,
+) (string, error) {
+	current, updater, err := u.linked(ctx)
 	if err != nil {
 		return "", err
 	}
 
-	wanted, err := u.wanted(release, current, updater, repair)
+	wanted, err := u.wanted(ctx, listed.Version, current, updater, repair)
 	if err != nil {
 		return "", err
 	}
 
-	u.Folders.Clean(release.Version())
+	// What has to stay is no failure, so this only tells a person about that.
+	err = u.Installation.Clean(ctx, listed.Version)
+	if err != nil {
+		u.Notices.Warning(ctx, err.Error())
+	}
 
 	if wanted {
-		err = release.Verify(ctx)
-		if err == nil {
-			err = release.Install(ctx)
+		err = u.add(ctx, listed)
+		if err != nil {
+			return "", err
 		}
 	}
 
-	if err != nil {
-		return "", err
-	}
-
-	// Each command becomes available after its own trial.
-	version, currentErr := move(
-		ctx, release, current, u.Programs.UseCurrent, u.Programs.LinkCurrent,
-	)
-	_, updaterErr := move(ctx, release, updater, u.Programs.UseUpdater, u.Programs.LinkUpdater)
+	// Each program moves, and gets its command, after its own trial.
+	version, currentErr := u.move(ctx, release.Current, current, listed.Version, link)
+	_, updaterErr := u.move(ctx, release.Updater, updater, listed.Version, link)
 
 	return version, errors.Join(currentErr, updaterErr)
 }
 
-// wanted reports whether to download release. A repair leaves out a release that no
+// wanted reports whether to download version. A repair leaves out a release that no
 // link would lead to, such as one from a list that's older than the installation.
-func (u Updater) wanted(release Release, current, updater string, repair bool) (bool, error) {
+func (u Updater) wanted(
+	ctx context.Context, version, current, updater string, repair bool,
+) (bool, error) {
 	if !repair {
-		installed, err := u.Folders.Has(release.Version())
+		installed, err := u.Installation.Has(ctx, version)
 
 		return !installed, errors.Join(err)
 	}
 
-	return current == release.Version() || moves(release, current, updater), nil
+	return current == version || moves(version, current, updater), nil
 }
 
-// move brings a program up to date and links its command.
-func move(
-	ctx context.Context, release Release, version string,
-	use func(context.Context, string) error, link func() error,
+// add verifies the signature of a release, and only then downloads its bundle and
+// adds it as a version, or repairs that version.
+func (u Updater) add(ctx context.Context, listed release.Release) error {
+	err := u.verify(ctx, listed)
+	if err != nil {
+		return err
+	}
+
+	u.Notices.Downloading(ctx, listed.Version, listed.Platforms[u.Platform].Size)
+
+	stage, err := u.Installation.Stage(ctx)
+	if err != nil {
+		return errors.Join(err)
+	}
+	// Also after a failure, so that a full disk gets its space back.
+	defer stage.Clear(context.WithoutCancel(ctx))
+
+	err = u.Bundles.Archive(ctx, listed, u.Platform, stage.Path())
+	if err != nil {
+		return fmt.Errorf("download: %w", err)
+	}
+
+	return errors.Join(stage.Add(ctx, listed.Version))
+}
+
+// move brings a program from its version up to the listed one, and then runs link.
+func (u Updater) move(
+	ctx context.Context, program release.Program, version, listed string,
+	link func(context.Context, release.Program) error,
 ) (string, error) {
-	if newer(release, version) {
-		err := use(ctx, release.Version())
+	if newer(listed, version) {
+		err := u.Installation.Try(ctx, program, listed)
+		if err == nil {
+			err = u.Installation.Use(ctx, program, listed)
+		}
+
 		if err != nil {
 			return "", errors.Join(err)
 		}
 
-		version = release.Version()
+		version = listed
 	}
 
-	return version, errors.Join(link())
+	return version, link(ctx, program)
+}
+
+// link adds the command of a program, and warns if typing afakt starts another one.
+func (u Updater) link(ctx context.Context, program release.Program) error {
+	err := u.Installation.Link(ctx, program)
+	if err != nil || program != release.Current {
+		return errors.Join(err)
+	}
+
+	hidden := u.Installation.Hidden(ctx, u.Path)
+	if hidden != "" {
+		u.Notices.Warning(ctx, hidden)
+	}
+
+	return nil
 }

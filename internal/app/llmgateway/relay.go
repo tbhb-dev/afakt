@@ -10,7 +10,7 @@ import (
 	"maps"
 	"net/http"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const readSize = 32 << 10
@@ -20,7 +20,7 @@ const readSize = 32 << 10
 //
 // If the answer breaks off, relay cuts it by panicking with
 // [http.ErrAbortHandler], so that a part of it can't pass for the whole.
-func relay(writer http.ResponseWriter, response port.ModelResponse) {
+func relay(writer http.ResponseWriter, response llm.ModelResponse, body io.Reader) {
 	out := http.NewResponseController(writer)
 
 	writer.Header()["Date"] = nil // Or Go adds one when the provider sent none.
@@ -31,7 +31,7 @@ func relay(writer http.ResponseWriter, response port.ModelResponse) {
 	buf := make([]byte, readSize)
 
 	for {
-		n, err := response.Body.Read(buf)
+		n, err := body.Read(buf)
 		if n > 0 {
 			_, writeErr := writer.Write(buf[:n])
 			abortOn(writeErr)

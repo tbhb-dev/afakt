@@ -15,6 +15,23 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
+x-afakt-paths:
+  - internal/adapter/outbound/egress/
+  - internal/app/supervisor/
+  - internal/bootstrap/workload/workload.go
+  - internal/domain/network/
+  - internal/guest/capture/
+  - internal/guest/dns/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/supervisor/allowed-destination.yaml
+    - ../../../../../../requirements/supervisor/refused-connection.yaml
+    - ../../../../../../requirements/workload/refused-destination.yaml
+    - ../../../../../../constraints/docker-local-dns.yaml
+    - ../../../../../../constraints/linux-redirect-incoming-only.yaml
+    - ../../security/controls/public-addresses-only.md
+    - ../../security/threats/data-sent-out-by-a-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -369,7 +386,7 @@ A program in the container sees this:
 
 - **`ConnectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
 - **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
-- **`modelDialer` decides for a workload with an LLM profile.** It sends only this name on port 443, in this one spelling, to the model proxy, and every other target to the public dialer. A failed connection to the model never goes there. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
+- **`ModelDialer` in `internal/app/supervisor` decides for a workload with an LLM profile.** It sends only this name on port 443, in this one spelling, to the model proxy, and every other target to the public dialer. A failed connection to the model never goes there. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
 - **An idle connection has no time limit.** A write that can't go on resets the connection after 2 minutes, or 5 for the model.
 - **The log `ID.model.log` has a line for each connection, to the model or not, and each refusal of another kind,** with the name, the port, and the reason. In any 10 minutes, it writes at most 100 lines for the LLM gateway and 100 for all other names. `unlogged` in a line counts the ones of its kind that are missing before it.
 - **Refusals by an address rule or an internal name go to the supervisor's log,** with or without an LLM profile, and aren't repeated in `ID.model.log`. The first refusal of each target under a rule writes a warning line (`WARN refused a connection of the guest name=... port=... protocol=tcp rule="..." reason="..."`, prefixed with the timestamp) before returning the refusal to the guest. Each rule records at most 1,000 different targets. On target 1,001, it writes one line saying that the rule's list is full, and then nothing more for that rule. `afakt workload view --local ID` prints the log's full path in `Log` (and `log` in JSON). `delete` and `run --rm` remove this file.

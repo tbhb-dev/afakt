@@ -50,12 +50,13 @@ type tree struct {
 
 // Write applies the layers in order and writes the disk to out. The same layers give the same
 // bytes.
-// File contents wait in an unnamed file in tempDir.
+// File contents wait in a temporary file in tempDir.
 func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	// A fixed build time, because the clock would change the bytes.
 	var image tree
 
-	image.w = erofs.Create(out, erofs.WithTempDir(tempDir), erofs.WithBuildTime(0, 0))
+	output := &diskOutput{WriteSeeker: out, failed: false}
+	image.w = erofs.Create(output, erofs.WithTempDir(tempDir), erofs.WithBuildTime(0, 0))
 	left := int64(maxBytes)
 
 	for number, layer := range layers {
@@ -67,6 +68,9 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 
 			size, err = read(layer, left, apply)
 			if err != nil {
+				output.failed = true
+				_ = image.w.Close() // Closes the spool even when writing the disk fails.
+
 				return fmt.Errorf("layer %d: %w", number, err)
 			}
 		}
@@ -80,6 +84,23 @@ func Write(out io.WriteSeeker, tempDir string, layers ...Layer) error {
 	}
 
 	return nil
+}
+
+// diskOutput lets Close release the spool without writing a disk from failed layers.
+type diskOutput struct {
+	io.WriteSeeker
+
+	failed bool
+}
+
+func (out *diskOutput) Write(data []byte) (int, error) {
+	if out.failed {
+		return 0, io.ErrClosedPipe
+	}
+
+	n, err := out.WriteSeeker.Write(data)
+
+	return n, errors.Join(err)
 }
 
 // read passes each entry of a layer to apply, and returns the layer's size, which limit bounds.

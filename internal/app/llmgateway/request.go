@@ -11,7 +11,7 @@ import (
 	"net/http/httputil"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/support/httphead"
 )
 
@@ -38,8 +38,8 @@ const (
 // refusal.
 func Rebuild(
 	source io.Reader, credential func() (Credential, error), reserve func(int64) error,
-) (port.ModelRequest, error) {
-	var none port.ModelRequest
+) (llm.ModelRequest, error) {
+	var none llm.ModelRequest
 
 	reader := bufio.NewReader(source)
 
@@ -63,21 +63,21 @@ func Rebuild(
 		return none, err
 	}
 
-	return port.ModelRequest{
+	return llm.ModelRequest{
 		Method: head.Method, Target: head.Target, Header: header, Body: body,
 	}, nil
 }
 
 // endToEnd leaves out the fields that are about one connection. A server that obeyed
 // Connection could drop a line that it names, such as the body's length.
-func endToEnd(fields []httphead.Field) []port.HeaderField {
-	header := make([]port.HeaderField, 0, len(fields))
+func endToEnd(fields []httphead.Field) []llm.HeaderField {
+	header := make([]llm.HeaderField, 0, len(fields))
 
 	for _, field := range fields {
 		switch strings.ToLower(field.Name) {
 		case "connection", "upgrade":
 		default:
-			header = append(header, port.HeaderField{Name: field.Name, Value: field.Value})
+			header = append(header, llm.HeaderField{Name: field.Name, Value: field.Value})
 		}
 	}
 

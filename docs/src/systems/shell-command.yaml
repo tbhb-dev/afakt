@@ -3,7 +3,7 @@ type: System
 title: shell command
 description: Opens a shell in a workload.
 x-afakt-id: 01mafy08pnenesgrhv3dvpdwt9
-x-afakt-system-status: draft
+x-afakt-system-status: approved
 x-afakt-relations:
   part-of:
     - workload-commands.yaml

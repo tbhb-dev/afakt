@@ -10,10 +10,57 @@ go_library(
     name = "files",
     srcs = [
         "files.go",
-        "portable.go",
+        "locks.go",
+        "locks_unix.go",
+        "locks_windows.go",
+        "private_unix.go",
+        "private_windows.go",
+        "sparse_darwin.go",
+        "sparse_linux.go",
+        "sparse_unix.go",
+        "sparse_windows.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/files",
     visibility = ["//:__subpackages__"],
+    deps = select({
+        "@rules_go//go/platform:aix": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:android": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:darwin": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:dragonfly": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:freebsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:illumos": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:netbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:openbsd": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:solaris": [
+            "//vendor/golang.org/x/sys/unix",
+        ],
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )
 
 go_test(
@@ -21,13 +68,21 @@ go_test(
     srcs = [
         "files_test.go",
         "locks_test.go",
+        "private_unix_test.go",
+        "private_windows_test.go",
+        "sparse_windows_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
     visibility = ["//:__pkg__"],
     deps = [
         ":files",
-        "//internal/driver/files/host",
+        "//internal/support/atomicfile",
         "//vendor/pgregory.net/rapid",
-    ],
+    ] + select({
+        "@rules_go//go/platform:windows": [
+            "//vendor/golang.org/x/sys/windows",
+        ],
+        "//conditions:default": [],
+    }),
 )

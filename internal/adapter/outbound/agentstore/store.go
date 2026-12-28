@@ -19,7 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -50,18 +50,16 @@ func (s *Store) SaveLaunch(launch agentrun.Launch) error {
 		return fmt.Errorf("marshal launch %s: %w", launch.ID, err)
 	}
 
-	driver := host.New()
-
 	err = errors.Join(
-		driver.MakePrivate(s.folder),
-		driver.MakePrivate(dir),
-		files.Create(filepath.Join(dir, lockName)),
+		files.MakePrivate(s.folder),
+		files.MakePrivate(dir),
+		atomicfile.Create(filepath.Join(dir, lockName)),
 	)
 	if err != nil {
 		return fmt.Errorf("prepare run folder %s: %w", launch.ID, err)
 	}
 
-	return wrapErr("write "+launchName, files.Replace(filepath.Join(dir, launchName), data))
+	return wrapErr("write "+launchName, atomicfile.Replace(filepath.Join(dir, launchName), data))
 }
 
 // Launch returns the saved launch record for runID, or [agentrun.ErrNotFound].
@@ -126,7 +124,7 @@ func (s *Store) SaveResult(result agentrun.Result) error {
 		return fmt.Errorf("marshal result %s: %w", result.ID, err)
 	}
 
-	return wrapErr("write "+resultName, files.Replace(filepath.Join(dir, resultName), data))
+	return wrapErr("write "+resultName, atomicfile.Replace(filepath.Join(dir, resultName), data))
 }
 
 // Result returns the saved result record for id, or [agentrun.ErrNotFound].
@@ -225,7 +223,7 @@ func (s *Store) Lock(ctx context.Context, id string) (func() error, error) {
 		return nil, err
 	}
 
-	held, err := host.New().WaitLock(ctx, filepath.Join(dir, lockName), files.Exclusive)
+	held, err := files.WaitLock(ctx, filepath.Join(dir, lockName), files.Exclusive)
 	if err != nil {
 		return nil, wrapErr("lock agent run", err)
 	}
@@ -242,7 +240,7 @@ func (s *Store) SaveFile(id, name string, data []byte) error {
 
 	switch name {
 	case "change.patch", "draft.md", "checks.log":
-		return wrapErr("write "+name, files.Replace(filepath.Join(dir, name), data))
+		return wrapErr("write "+name, atomicfile.Replace(filepath.Join(dir, name), data))
 	default:
 		return fmt.Errorf("save %q: %w", name, errInvalidFile)
 	}

@@ -15,6 +15,16 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
+x-afakt-paths:
+  - internal/support/cow/
+  - internal/driver/files/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -234,7 +244,7 @@ When a program calls `fsync`, the guest tells the disk to flush. The hypervisor 
 | Hypervisor | Setting |
 | --- | --- |
 | Cloud Hypervisor | Passes flushes on by default. 100 calls of `fsync` in a guest led to 200 on the host |
-| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full` (proposed). The mode `fsync` is faster, but leaves data in the cache of the drive |
+| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full`. The mode `fsync` is faster, but leaves data in the cache of the drive |
 | Hyper-V | Not checked |
 
 **For a clean save, each writer has to end.** Also, the guest has to unmount the file systems. The answer to a `shutdown` means that both happened. [VM init](vm-init.md) has the order.
@@ -329,7 +339,7 @@ Before the system disk and larger sizes come out:
 A local workload has four disks: base, scratch, work, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
-- **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
+- **The work disk has 32 GiB and the scratch disk 64 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
 - **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 

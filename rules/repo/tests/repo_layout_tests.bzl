@@ -56,6 +56,9 @@ def _test_unknown_script_kind(name):
 def _test_subdirs_without_scripts(name):
     _failure_test(name, "allowed_subdirs names tools, which is not a scripts directory", allowed_subdirs = {"tools": ["interim"]}, top_level_dirs = ["tools"])
 
+def _test_closed_dir_not_top_level(name):
+    _failure_test(name, "closed_dirs names bin, which is not in top_level_dirs", closed_dirs = {"bin": ["a"]}, top_level_dirs = ["tools"])
+
 def repo_layout_test_suite(name):
     test_suite(
         name = name,
@@ -65,5 +68,6 @@ def repo_layout_test_suite(name):
             _test_script_dir_not_top_level,
             _test_unknown_script_kind,
             _test_subdirs_without_scripts,
+            _test_closed_dir_not_top_level,
         ],
     )

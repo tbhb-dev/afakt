@@ -3,7 +3,7 @@ type: Fault
 title: The run command loses its connection
 description: The caller goes away, and the supervisor stops the main process of the new workload.
 x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:45:00Z"
@@ -15,23 +15,25 @@ x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 16
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnect"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestDisconnect"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestAbandonedRun"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestAbandonedRun"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestClientLeavesStart"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestWait"
+  - test: "internal/app/workload/wait_test.go#TestWait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestRunRestoresTerminal"
+  - test: "internal/adapter/outbound/terminaltool/attend_test.go#TestRunRestoresTerminal"
     shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/main_darwin.go
+  - file: internal/adapter/outbound/vmprovider/main.go
     names: [attach, abandon, insist, sender]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve]
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [Run, wait]
+  - file: internal/app/workload/start.go
+    names: [Run]
+  - file: internal/app/workload/wait.go
+    names: [wait]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [create-interrupted.md, workload-left-running.md]
@@ -67,11 +69,11 @@ The calling process is gone, so it can't give the command's exit status. If copy
 
 Closing the terminal of `run -t` ends it with `SIGHUP`, as a rule. Should its read of the terminal fail first, it returns `stopped waiting, so the workload stops its command: read the terminal` with the reason. It doesn't send a signal then.
 
-If the caller goes before the main process starts, the supervisor discards the workload. Later, the command gets `SIGTERM` (or `SIGHUP` if it has a terminal), then `SIGKILL` after 10 seconds if it hasn't ended. What if the process is still starting? Then it gets its signal once it runs. After 40 seconds with a running command, or with a start that hangs, the supervisor turns the virtual machine off. Before that, the guest should save its disks.
+The supervisor discards the workload if the caller goes before the main process starts. If the caller goes after that, the command gets `SIGTERM` (or `SIGHUP` if it has a terminal), then `SIGKILL` after 10 seconds if it hasn't ended. What if the process is still starting? Then it gets its signal once it runs. After 40 seconds with a running command, or with a start that hangs, the supervisor turns the virtual machine off. Before that, the guest should save its disks.
 
 A workload without `--rm` then loses everything that runs in it. If the guest couldn't save, it also loses what wasn't on its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
 
-With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run`.
+If the main process reports an exit status, the supervisor records it and shuts down the virtual machine. With `--rm`, it also removes the workload's files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run` or agent launch on this computer.
 
 ### What to do
 

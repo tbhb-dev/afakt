@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # ruff: noqa: INP001
-"""Reject growing lint allowances between the merge base and the PR head."""
+"""Reject growing lint allowances, and settings that change beside other files."""
 
 import argparse
 import json
@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import tokenize
+import tomllib
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
@@ -655,6 +656,258 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
+# The files that hold only settings of a linter, by name and by path. A file that
+# changes beside code for good reasons isn't one: pyproject.toml, .go-arch-lint.yml,
+# the lists of excused files, .vale/alerts.txt, and the word lists (Vale's
+# accept.txt and reject.txt, and .cspell-words.txt). A word list changes along with
+# the text that uses the new word. An entry can hide a finding for that word, so
+# reviewers look at new entries, and the audit of each day reads their history.
+SETTING_NAMES = (
+    r"\.golangci[\w.-]*\.ya?ml",
+    r"nogo_config\.json",
+    r"[._]?vale\.ini",
+    r"\.editorconfig",
+    r"\.?ruff\.toml",
+    r"\.?rumdl\.toml",
+    r"\.ryl\.toml",
+    r"\.?tombi\.toml",
+    r"\.cspell\.jsonc",
+    r"cspell\.config\.[cm]?js",
+    r"\.gitleaks\.toml",
+    r"\.editorconfig-checker\.json",
+    r"zizmor\.yml",
+    r"actionlint\.yaml",
+    r"\.?biome\.jsonc?",
+    r"tsconfig[\w.-]*\.json",
+    r"sgconfig\.ya?ml",
+    r"\.dependency-cruiser\.[cm]?js",
+    r"REUSE\.toml",
+    r"\.?pre-commit-config\.yaml",
+    r"\.markdown-links\.toml",
+    r"agent-instruction-budgets\.toml",
+)
+SETTING_PATHS = (
+    r"(?:^|/)\.vale/.+\.ya?ml$",
+    r"^rules/lint/gitleaks/[^/]+\.toml$",
+    r"^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$",
+    r"^rules/typescript/tsconfig/[^/]+\.json$",
+    r"^api/lint\.json$",
+)
+SETTINGS = re.compile(
+    "|".join([f"(?:^|/)(?:{name})$" for name in SETTING_NAMES] + list(SETTING_PATHS))
+)
+# Copies of settings that lint checks read from a folder of test data. Bazel stages
+# them from rules/testdata, which the fixture rule would skip.
+ACTIVE_COPIES = re.compile(
+    r"^rules/testdata/(?:\.cspell\.jsonc|\.vale\.ini|\.vale/.+\.ya?ml)$"
+)
+# The parts of this check, which the test target reads.
+CHECK_FILES = re.compile(
+    r"^rules/(?:lint/)?check_lint_baselines\.py$|^rules/lint/private/(?:git_read|instruction_budgets)\.py$"
+    r"|^rules/lint/tests/test_check_lint_baselines\.py$|^ci/run/lint_baselines\.sh$"
+)
+
+
+def _fixture(path: str) -> bool:
+    return is_excluded(path) or bool(re.search(r"(?:^|/)(?:tests|e2e)/", path))
+
+
+GOLANGCI = re.compile(r"(?:^|/)\.golangci[\w.-]*\.ya?ml$")
+RULE_START = re.compile(r"^\s+rules:[ \t]*$")
+
+
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _parents(lines: list[str], index: int) -> list[str]:
+    """List the keys that hold the line at `index`, nearest first."""
+    parents: list[str] = []
+    indent = _indent(lines[index])
+    for line in reversed(lines[:index]):
+        if (
+            line.strip()
+            and not line.lstrip().startswith("#")
+            and _indent(line) < indent
+        ):
+            parents.append(line.strip())
+            indent = _indent(line)
+    return parents
+
+
+def _exclusion_rules(
+    lines: list[str],
+) -> tuple[list[str], list[list[str]], list[str]] | None:
+    """Split a golangci file into the lines before the rules, each rule, and the rest.
+
+    A rule is its `- ` line, its lines below, and the comments right above it. Any
+    line of the block before the first rule belongs to the lines before it.
+    """
+    # Only linters.exclusions.rules: other lists of rules turn linters on.
+    start = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if RULE_START.match(line)
+            and _parents(lines, i) == ["exclusions:", "linters:"]
+        ),
+        None,
+    )
+    if start is None:
+        return None
+    end = start + 1
+    while end < len(lines) and (
+        not lines[end].strip() or _indent(lines[end]) > _indent(lines[start])
+    ):
+        end += 1
+    block = lines[start + 1 : end]
+    items = [i for i, line in enumerate(block) if line.lstrip().startswith("- ")]
+    if not items:
+        return lines[: start + 1], [], lines[end:]
+    indent = _indent(block[items[0]])
+    items = [i for i in items if _indent(block[i]) == indent]
+    starts = []
+    for item in items:
+        first = item
+        while first > 0 and block[first - 1].lstrip().startswith("#"):
+            first -= 1
+        starts.append(first)
+    head = lines[: start + 1] + block[: starts[0]]
+    rules = [block[a:b] for a, b in zip(starts, [*starts[1:], len(block)], strict=True)]
+    return head, rules, lines[end:]
+
+
+def _shrinks(old: bytes, new: bytes) -> bool:
+    """Say whether the new golangci text is the old one with whole rules deleted."""
+    old_lines, new_lines = old.decode().splitlines(), new.decode().splitlines()
+    split = _exclusion_rules(old_lines)
+    if split is None:
+        return False
+    head, rules, tail = split
+    if new_lines[: len(head)] != head:
+        return False
+    rest = new_lines[len(head) :]
+    if len(rest) < len(tail) or rest[len(rest) - len(tail) :] != tail:
+        return False
+    middle = rest[: len(rest) - len(tail)]
+    pos = 0
+    for rule in rules:
+        if middle[pos : pos + len(rule)] == rule:
+            pos += len(rule)
+    return pos == len(middle)
+
+
+# Tables of `[tool]` that no linter reads. Every other table may switch a rule off.
+FREE_TOOLS = frozenset(
+    {"uv", "pytest", "mutmut", "coverage", "hatch", "setuptools", "pdm", "poetry"}
+)
+TIGHT_KEY = re.compile(r"ignore|exclude")  # a list under it only switches rules off
+
+
+def _table_loosens(
+    old: object, table: dict[str, object], *, tight: bool, fresh: bool
+) -> bool:
+    before = cast("dict[str, object]", old) if isinstance(old, dict) else {}
+    if not (tight or fresh) and any(name not in table for name in before):
+        return True
+    return any(
+        _loosens(before.get(name), value, name, tight=tight, fresh=fresh)
+        for name, value in table.items()
+    )
+
+
+def _list_loosens(
+    old: object, items: list[object], key: str, *, tight: bool, fresh: bool
+) -> bool:
+    before = cast("list[object]", old) if isinstance(old, list) else []
+    if tight and not any(type(item) in {dict, list} for item in items):
+        kept = {json.dumps(item, sort_keys=True) for item in before}
+        return any(json.dumps(item, sort_keys=True) not in kept for item in items)
+    if not (tight or fresh) and len(items) != len(before):
+        return True
+    padded = [*before, *[None] * len(items)]
+    return any(
+        _loosens(was, item, key, tight=tight, fresh=fresh)
+        for was, item in zip(padded, items, strict=False)
+    )
+
+
+def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) -> bool:
+    """Say whether `new` switches off more than `old` under one key.
+
+    A value under a key about ignores or excludes may lose entries and gain none,
+    at any depth. Anything else must stay as it was, so a changed limit, a lost
+    rule or a lost contract counts, and lists compare by position. In a new file
+    (`fresh`) only the ignores count.
+    """
+    tight = tight or bool(TIGHT_KEY.search(key))
+    if isinstance(new, dict):
+        table = cast("dict[str, object]", new)
+        return _table_loosens(old, table, tight=tight, fresh=fresh)
+    if isinstance(new, list):
+        items = cast("list[object]", new)
+        return _list_loosens(old, items, key, tight=tight, fresh=fresh)
+    return not fresh and old != new
+
+
+def _grew(old: bytes | None, new: bytes) -> bool:
+    """Say whether a pyproject.toml switches off more than the old one did."""
+    before = tomllib.loads(old.decode()).get("tool", {}) if old else {}
+    after = tomllib.loads(new.decode()).get("tool", {})
+    if any(name not in after and name not in FREE_TOOLS for name in before):
+        return True
+    return any(
+        _loosens(before.get(name), table, name, tight=False, fresh=old is None)
+        for name, table in after.items()
+        if name not in FREE_TOOLS
+    )
+
+
+def check_settings(root: Path, base: str, head: str) -> list[str]:
+    """Refuse a change of linter settings that comes with any other file."""
+    diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
+    paths = [os.fsdecode(raw) for raw in diff.split(b"\0") if raw]
+    settings = [
+        path
+        for path in paths
+        if CHECK_FILES.search(path)
+        or ACTIVE_COPIES.search(path)
+        or (SETTINGS.search(path) and not _fixture(path))
+    ]
+    # A list of exceptions may get shorter beside code, but not longer.
+    pyprojects = [p for p in paths if p.endswith("pyproject.toml") and not _fixture(p)]
+    before, after = (
+        _batch_read(root, base, pyprojects),
+        _batch_read(root, head, pyprojects),
+    )
+    settings.extend(
+        path
+        for path in pyprojects
+        if path in after and _grew(before.get(path), after[path])
+    )
+    if not settings or len(settings) == len(paths):
+        return []
+    golangci = [p for p in settings if GOLANGCI.search(p) and not _fixture(p)]
+    before, after = _batch_read(root, base, golangci), _batch_read(root, head, golangci)
+    settings = [
+        p
+        for p in settings
+        if not (
+            p in golangci
+            and p in before
+            and p in after
+            and _shrinks(before[p], after[p])
+        )
+    ]
+    if not settings:
+        return []
+    return [
+        f"settings go alone: {', '.join(settings)}",
+        "put them in a pull request of their own. To move code that a setting names,",
+        "first add the new path to the setting there, then move the code.",
+    ]
+
+
 def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
     return (
@@ -662,6 +915,7 @@ def check(root: Path, base: str, head: str) -> list[str]:
         + check_instruction_budgets(root, base, head)
         + check_go_lengths(root, base, head)
         + check_suppressions(root, base, head)
+        + check_settings(root, base, head)
     )
 
 

@@ -17,12 +17,28 @@ import (
 // Local resolves the folders for local workloads. It's an error if one of them
 // has no absolute base.
 func (r Resolver) Local(
-	_ context.Context, lookup folders.Lookup, assets string,
+	_ context.Context, lookup folders.Lookup, assets folders.Assets,
 ) (folders.Folders, error) {
 	paths, err := folders.Local(r, lookup, assets)
+	if err != nil {
+		return paths, fmt.Errorf("resolve local folders: %w", err)
+	}
+
+	state, _ := r.Resolve(lookup, folders.Assets{File: "", Env: ""}, true)
+
+	switch {
+	case filepath.IsAbs(assets.Env):
+		paths.Link = filepath.Join(assets.Env, "run", "link.sock")
+	case assets.Env == "" && filepath.IsAbs(state.State):
+		paths.Link = filepath.Join(state.State, "link.sock")
+	}
+
+	if assets.Env == "" && assets.File == "" && paths.Assets != "" {
+		paths.State = filepath.Join(filepath.Dir(paths.Assets), "local")
+	}
 
 	needed := []string{paths.Assets, paths.State, paths.Cache, paths.Runtime}
-	if err == nil && slices.Contains(needed, "") {
+	if slices.Contains(needed, "") {
 		err = fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
 	}
 
@@ -31,8 +47,10 @@ func (r Resolver) Local(
 
 // Resolve follows the XDG variables, and the ones that systemd gives a service.
 // Linux has no secret store yet, so the server has no default socket.
-func (Resolver) Resolve(lookup folders.Lookup, assets string, _ bool) (folders.Folders, error) {
-	paths := found(folders.Own(lookup, assets))
+func (Resolver) Resolve(
+	lookup folders.Lookup, assets folders.Assets, _ bool,
+) (folders.Folders, error) {
+	paths := found(folders.Own(assets))
 	paths.platform(lookup)
 
 	return folders.Folders(paths), nil

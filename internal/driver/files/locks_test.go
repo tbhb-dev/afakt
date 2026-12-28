@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -18,20 +17,10 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const child = "AFAKT_TEST_CHILD"
-
-// write leaves a closed file at path, because Windows can't move an open one.
-func write(t *testing.T, path string) {
-	t.Helper()
-
-	err := os.WriteFile(path, nil, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-}
 
 // With the variable set, the test binary only waits for its input to close, so
 // that a test can hand it a lock.
@@ -73,7 +62,7 @@ func TestLock(t *testing.T) {
 	waited := make(chan error, 1)
 
 	go func() {
-		lock, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
+		lock, err := files.WaitLock(t.Context(), path, files.Exclusive)
 		if err == nil {
 			err = lock.Unlock()
 		}
@@ -98,17 +87,16 @@ func TestLock(t *testing.T) {
 func create(t *testing.T, path string) {
 	t.Helper()
 
-	err := files.Create(path)
+	err := atomicfile.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-//nolint:ireturn // As the driver.
-func expect(t *testing.T, path string, mode files.Mode, want error) files.Lock {
+func expect(t *testing.T, path string, mode files.Mode, want error) *files.Lock {
 	t.Helper()
 
-	lock, err := host.New().TryLock(path, mode)
+	lock, err := files.TryLock(path, mode)
 	if !errors.Is(err, want) {
 		t.Fatalf("lock with mode %d: %v; want %v", mode, err, want)
 	}
@@ -118,7 +106,7 @@ func expect(t *testing.T, path string, mode files.Mode, want error) files.Lock {
 
 // unlock tolerates nil locks, because the nil analyzer doesn't know that
 // [testing.T.Fatal] stops a test.
-func unlock(locks ...files.Lock) error {
+func unlock(locks ...*files.Lock) error {
 	var err error
 
 	for _, lock := range locks {
@@ -163,7 +151,7 @@ func TestLocksExclude(t *testing.T) {
 	create(t, path)
 
 	rapid.Check(t, func(run *rapid.T) {
-		var held []files.Lock
+		var held []*files.Lock
 
 		sole := false // An exclusive lock is held.
 
@@ -173,7 +161,7 @@ func TestLocksExclude(t *testing.T) {
 			mode := rapid.SampledFrom([]files.Mode{files.Shared, files.Exclusive}).Draw(run, "mode")
 			free := len(held) == 0 || mode == files.Shared && !sole
 
-			lock, err := host.New().TryLock(path, mode)
+			lock, err := files.TryLock(path, mode)
 
 			switch {
 			case free && err == nil:
@@ -200,12 +188,12 @@ func TestWaitLock(t *testing.T) {
 	create(t, path)
 
 	synctest.Test(t, func(t *testing.T) {
-		wait := func() (files.Lock, time.Duration, error) {
+		wait := func() (*files.Lock, time.Duration, error) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 
 			start := time.Now()
-			lock, err := host.New().WaitLock(ctx, path, files.Exclusive)
+			lock, err := files.WaitLock(ctx, path, files.Exclusive)
 
 			return lock, time.Since(start), err
 		}
@@ -228,18 +216,6 @@ func TestWaitLock(t *testing.T) {
 
 		_ = unlock(lock)
 	})
-}
-
-func TestCreateReportsAFailure(t *testing.T) {
-	t.Parallel()
-
-	parent := filepath.Join(t.TempDir(), "file")
-	write(t, parent)
-
-	err := files.Create(filepath.Join(parent, "owner"))
-	if err == nil {
-		t.Error("made a lock inside a file")
-	}
 }
 
 // The child keeps the lock after the parent has closed its copy.
@@ -296,7 +272,7 @@ func TestLockSharedWithChild(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	after, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
+	after, err := files.WaitLock(t.Context(), path, files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,90 +280,5 @@ func TestLockSharedWithChild(t *testing.T) {
 	err = unlock(after)
 	if err != nil {
 		t.Error(err)
-	}
-}
-
-func TestPlaceKeepsAnExistingFile(t *testing.T) {
-	t.Parallel()
-
-	dir := t.TempDir()
-	from, dest := filepath.Join(dir, "from"), filepath.Join(dir, "to")
-	write(t, from)
-
-	err := files.Place(from, dest)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = os.Stat(from)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("the old name is still there: %v", err)
-	}
-
-	write(t, from)
-
-	err = files.Place(from, dest)
-	if !errors.Is(err, os.ErrExist) {
-		t.Errorf("place over a file: %v; want %v", err, os.ErrExist)
-	}
-}
-
-func TestLimit(t *testing.T) {
-	t.Parallel()
-
-	var kept strings.Builder
-
-	writer := files.Limit(&kept, 5)
-
-	for _, text := range []string{"abc", "def", "ghi"} {
-		n, err := io.WriteString(writer, text)
-		if n != len(text) || err != nil {
-			t.Errorf("wrote %d of %q: %v", n, text, err)
-		}
-	}
-
-	if kept.String() != "abcde" {
-		t.Errorf("kept %q", kept.String())
-	}
-}
-
-func TestReplace(t *testing.T) {
-	t.Parallel()
-
-	folder := t.TempDir()
-	path := filepath.Join(folder, "file")
-
-	for _, want := range []string{"old", "new"} {
-		before, _ := os.Stat(path)      // At first, there's none.
-		_ = os.SameFile(before, before) // On Windows, only this reads the file's ID.
-
-		err := files.Replace(path, []byte(want))
-		after, _ := os.Stat(path)
-		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
-
-		// Whoever reads the old file must not see a part of the new data in it.
-		written := os.SameFile(before, after)
-		if errors.Join(err, readErr) != nil || string(got) != want || written {
-			t.Fatalf("Replace: %q, into the old file: %t, %v, %v", got, written, err, readErr)
-		}
-	}
-
-	taken := filepath.Join(folder, "taken")
-
-	err := os.Mkdir(taken, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// A file can't take the place of a folder, and there's no such folder as "no".
-	for _, path := range []string{taken, filepath.Join(folder, "no", "file")} {
-		if files.Replace(path, nil) == nil {
-			t.Errorf("Replace wrote %s", path)
-		}
-	}
-
-	left, err := filepath.Glob(filepath.Join(folder, ".new-*"))
-	if err != nil || len(left) > 0 {
-		t.Errorf("Replace left %v: %v", left, err)
 	}
 }

@@ -7,7 +7,7 @@ sidebar:
 description: "Who attacks a local workload, what each starts with and what it wants."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 ---
 
 # Threat actors
@@ -19,7 +19,7 @@ This part follows MAESTRO's threat actor analysis (playbook 06, phase 3).
 | [TA1](hostile-guest-code.md) | Hostile code in a guest | High |
 | [TA2](image-publisher.md) | Image publisher | Medium |
 | [TA3](runaway-program.md) | Runaway program | Medium |
-| [TA4](another-mac-account.md) | Another account on the Mac | Low |
+| [TA4](another-account.md) | Another account on the computer | Low |
 | [TA5](repository-author.md) | Author of a repository | Medium |
 
 An attacker on the internet can't connect to a local workload, because it doesn't listen on a network. A program in the workload has to connect to the attacker's server or download their code. That makes the attacker [TA1](hostile-guest-code.md). The other ways in are [TA2](image-publisher.md) and [TA5](repository-author.md).

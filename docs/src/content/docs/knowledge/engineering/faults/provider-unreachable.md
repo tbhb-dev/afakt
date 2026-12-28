@@ -3,16 +3,16 @@ type: Fault
 title: The model provider is down or doesn't answer
 description: An agent's model requests fail or wait, because the provider is away, silent, overloaded, or refused by afakt.
 x-afakt-id: 01mam1k3z2ev5v8jcb4kak4tbb
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T02:47:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmupstream/client_test.go#TestBlocked"
@@ -21,9 +21,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/stream_test.go#TestForwardCuts"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestHostileProvider"
+  - test: "internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestSilentProvider"
+  - test: "internal/adapter/outbound/llmupstream/provider_test.go#TestSilentProvider"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -32,21 +32,23 @@ x-afakt-code:
     names: [Send, pieceTimeout]
   - file: internal/app/llmgateway/stream.go
     names: [forward, answerTimeout, unreachable, record]
-  - file: internal/bootstrap/server/models.go
-    names: [dialPublic, providerTimeout]
+  - file: internal/adapter/outbound/llmupstream/options.go
+    names: [Strict]
+  - file: internal/app/llmgateway/timeout.go
+    names: [Timeout]
 ---
 
 # The model provider is down or doesn't answer
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 The LLM gateway sends each model request to the provider. The provider can be down, or the server can lose its network. An answer can also begin and then stop. afakt itself refuses a provider whose address isn't public or whose certificate isn't accepted.
 
 ## Effect
 
-Agents wait, and then stop. When the provider is back, a person has to start them again. Severity is 2, because their work stops without a loss. A request that the agent sends again can cost money again, because the provider may have worked on the first one.
+Agents wait, and then stop. When the provider is back, a person has to start them again. In a workload that you created, you keep the files and the conversation. When an agent that started with `run --rm` or an agent launch ends, afakt removes the whole workload, with both. Severity is 4, because people can lose the files of an agent that hadn't finished. A request that the agent sends again can cost money again, because the provider may have worked on the first one.
 
 ## Cause
 
@@ -58,7 +60,9 @@ None.
 
 ## Detection
 
-At the deadline, the server logs an unresolved `provider-unreachable` fault for a silent provider. Look for status 504, reason `upstream-timeout`, and outcome `refused` in the `model request` line. A test with a simulated clock stalls the handshake, request write, or response head.
+If the gateway can't connect to the provider, or can't read the start of its answer, the agent's program gets status 502 and `upstream-unreachable: the model provider gave no answer`. `error` in the server's `model request` line can have the network's reason.
+
+If the provider doesn't answer by the deadline, the program gets status 504 and `upstream-timeout: the model provider didn't start its answer in time`. The server also logs an unresolved `provider-unreachable` fault, with `no response head within the time limit`.
 
 The 4-minute-and-45-second limit includes the upload. A slow upload can leave the provider only seconds to answer, so this fault alone doesn't prove the provider is down.
 
@@ -99,19 +103,21 @@ The log never has the refused address, or anything that the provider sent.
 
 ### What afakt does
 
-From the request's arrival at the gateway, the provider has 4 minutes and 45 seconds to send a complete response head. When time runs out during forwarding, the gateway cancels the exchange and sends a 504 with the code `upstream-timeout`. Preparation that uses the whole budget gives a 408 `request-timeout` without contacting the provider.
+From the request's arrival at the gateway, the provider has 4 minutes and 45 seconds to send a complete response head. An `agy` sign-in can need renewing first. That extends the limit by up to about a minute. When time runs out during forwarding, the gateway cancels the exchange and sends a 504 with the code `upstream-timeout`. Preparation that uses the whole budget gives a 408 `request-timeout` without contacting the provider.
 
 Earlier connection failures, refused addresses or certificates, and unusable response heads give a 502. Provider errors and redirects go straight to the agent. afakt never follows a redirect or replays a request. Five minutes without progress after the response head cuts the answer.
 
+In an agent launch, the agent's run ends after 5 minutes at the latest. Its result then has the outcome `timed-out` and the reason `time-limit`. If the agent gave up first with an exit status other than 0, it has `failed` and `harness-failed`.
+
 ### What to do
 
-Look at the provider's status page, and check the network of the computer with the server. Then wait, or start the agent again later.
+Look at the provider's status page, and check the network of the computer with the server. Then wait, or start the agent again later. For an agent launch, send the request again. It starts from the beginning, because its workload is gone.
 
 If afakt refused the provider, waiting doesn't help:
 
-- **For an address,** look up the provider's name on that computer: `api.anthropic.com` for a `claude-code` profile, and `chatgpt.com` for a `codex` one. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
-- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt the provider's name there.
+- **For an address,** look up the provider's name on that computer: `api.anthropic.com` for a `claude-code` profile, `chatgpt.com` for a `codex` one, and `daily-cloudcode-pa.googleapis.com` and `www.googleapis.com` for an `agy` one. If an answer isn't a public address, or is in the computer's own network, allow the name in the filter, or change the settings of the name server.
+- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt the same names there.
 
 ### Not built yet
 
-The server logs the first timeout within five minutes. A person watching the agent may still wait through the harness's retries before seeing an error.
+The plan is an alert for a provider that's away. It shows the error rate and the last success, and clears when requests succeed again. The server would also continue the session of a stopped agent when the provider answers again.

@@ -3,7 +3,7 @@ type: Fault
 title: The release servers don't answer
 description: afaktup can't reach the list of releases, the registry, or the signature service.
 x-afakt-id: 01mamxr85hetz8xxa6t2hahh9s
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -34,6 +34,10 @@ x-afakt-code:
     names: [Signature, Archive, save]
   - file: internal/adapter/outbound/releasebundle/trust.go
     names: [trustedRoot]
+  - file: internal/adapter/outbound/registryhttp/registry.go
+    names: [Classify]
+  - file: internal/cmd/afaktup/afaktup/afaktup.go
+    names: [Main]
 ---
 
 # The release servers don't answer
@@ -46,9 +50,9 @@ An update reads the signed list from a web server and the files from a container
 
 ## Effect
 
-New versions don't arrive until the service answers again. The installed version keeps working. Severity is 1.
+New versions don't arrive, and a new computer can't install afakt, until the service answers again. An installed version keeps working. Severity is 1.
 
-On a first install, a connection drop during the `afaktup` trial leaves `afakt` available if its trial passed.
+The new `afakt` is in place once its own trial passes, also on a first install. If the connection drops after that, during the trial of the new `afaktup`, only `afaktup` doesn't move to the new version.
 
 ## Cause
 
@@ -63,22 +67,35 @@ The computer is offline, a proxy or firewall blocks a service, or the service is
 | Service | Gives up after | Error |
 | --- | --- | --- |
 | List of releases | 30 seconds for each file | `could not download the release list`, with the reason |
-| Registry | 30 seconds without a byte, or six hours for one download | `no data arrived within the time limit`, or a short reason |
+| Registry | 30 seconds without a byte | One of the messages below |
 | Signatures | One minute, if the saved copy isn't valid anymore | `get Sigstore's trusted root` |
 
-A registry that sends a byte now and then reaches only the limit of six hours. The signature and the archive are separate downloads, so each has that limit. Until then, the update holds its lock, and other runs of `afaktup` wait.
+An error from the registry says what `afaktup` was downloading, and then the reason:
+
+- **No connection:** `download the signature: the host name lookup failed`, `download the signature: connection refused`, or `download the signature: the connection failed`
+- **No data for 30 seconds:** `download the signature: no data arrived within the time limit`
+- **A certificate that isn't trusted:** `download the signature: the TLS certificate isn't trusted`
+- **An error status:** `download the signature: the registry answered`, with the status
+- **A connection that's reset or breaks before the large file:** `download the signature: unexpected EOF`
+- **A connection that breaks during the large file:** `download: unexpected EOF`, `download: the connection failed`, or `download: no data arrived within the time limit`
+
+If a service fails during the trial of the new `afaktup`, the error has `try afaktup check of` with the version and the reason. The trial has one minute. If it takes longer, the reason is context deadline exceeded.
+
+Each command of `afaktup` also ends after ten minutes, even if a slow download still moves. The error then starts with `afaktup stopped after ten minutes`. Until then, an install or update holds its lock, and another one waits.
 
 ## Handling
 
 ### What afakt does
 
-`afaktup` deletes the part that it downloaded, and leaves the installed version alone. It doesn't try again by itself. The next run starts the download from the beginning.
+`afaktup` deletes the part that it downloaded. A failed download doesn't change the installed version. `afaktup` doesn't try again by itself. The next run starts the download from the beginning.
 
-A list that `afaktup update` can't read doesn't start a wait. A download that fails starts a wait for that release.
+If the registry or the signature service fails, `afaktup update` refuses to try that release again for 10 minutes, and after more failures for up to an hour. A list of releases that it can't read doesn't start such a wait.
 
 ### What to do
 
-Check the connection and try again later. You can cancel a download that doesn't end with Ctrl-C, and afterward the installed version still works.
+Check the connection. Then run the command again, or `afaktup install` if `afaktup update` still refuses to try, because `install` doesn't wait. If the certificate isn't trusted, look for a proxy or a filter that replaces it.
+
+A download that needs more than ten minutes fails again on the same connection, so use a faster one. You can cancel it with Ctrl-C. The installed version still works afterward.
 
 ### Not built yet
 

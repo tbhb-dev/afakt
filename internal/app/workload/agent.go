@@ -37,15 +37,12 @@ type Agent struct {
 	Log *slog.Logger
 }
 
-// Launch validates the request and runs its agent once. The caller's context
-// controls the working time.
+// Launch runs the agent of a launch once. The caller has validated the launch, and
+// its context controls the working time.
 func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload.AgentResult {
 	result := workload.AgentResult{
-		LaunchID: launch.LaunchID, Worker: launch.Worker, Outcome: agentrun.Failed,
-		Reason: "invalid-launch", WorkloadID: "", ExitCode: nil, Stdout: "", Stderr: "",
-	}
-	if launch.Validate() != nil {
-		return result
+		LaunchID: launch.LaunchID, Worker: launch.Worker, Outcome: "",
+		Reason: "", WorkloadID: "", ExitCode: nil, Stdout: "", Stderr: "",
 	}
 
 	// Keep one extra byte from each stream to detect overflow.
@@ -55,6 +52,7 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
+			Worker:     launch.Worker,
 		},
 		// End option parsing so words such as doctor are prompts.
 		[]string{"claude", "-p", "--", launch.Prompt}, &stdout, &stderr)

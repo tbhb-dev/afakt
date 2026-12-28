@@ -17,10 +17,13 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -43,10 +46,10 @@ type profileRoutes struct {
 	unix    func(target, tag, sent string) (int, string, string)
 }
 
-func startProfileRoutes(t *testing.T, lock port.ServerLock) *profileRoutes {
+func startProfileRoutes(t *testing.T, hold app.Hold) *profileRoutes {
 	t.Helper()
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -64,7 +67,7 @@ func startProfileRoutes(t *testing.T, lock port.ServerLock) *profileRoutes {
 	locked := secrets.New(store, routes.values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	routes.ids = createSecrets(t, locked, "first", "second")
 
-	service, err := startSecrets(t.Context(), log, store, lock, routes.values)
+	service, err := secrets.Start(t.Context(), log, store, hold.Lock, hold.Sole, routes.values)
 	requireOK(t, err)
 
 	socket := filepath.Join(socketFolder(t), "s")
@@ -123,10 +126,10 @@ func newProfile(name, secretID string) string {
 func TestLLMProfileRoutes(t *testing.T) {
 	t.Parallel()
 
-	routes := startProfileRoutes(t, &fakeLock{nil})
+	routes := startProfileRoutes(t, soleHold(&fakeLock{nil}))
 	routes.expect(t, firstRoute, "", http.StatusOK, isReady)
 
-	routes.values.Fail(port.ErrSecretStoreLocked)
+	routes.values.Fail(secret.ErrSecretStoreLocked)
 	routes.expect(t, firstRoute, "", http.StatusOK, isReady)
 	routes.expect(t, secondRoute, "", http.StatusOK, noStore+`locked"`)
 
@@ -154,7 +157,7 @@ func TestLLMProfileChange(t *testing.T) {
 		stale  = "revision-mismatch"
 	)
 
-	routes := startProfileRoutes(t, &fakeLock{nil})
+	routes := startProfileRoutes(t, soleHold(&fakeLock{nil}))
 	first, second := routes.ids["first"], routes.ids["second"]
 	old := routes.expectTagged(t, firstRoute, "", "", http.StatusOK, isReady)
 
@@ -248,13 +251,14 @@ func (m *profileModel) change(run *rapid.T) {
 func TestLLMProfileTags(t *testing.T) {
 	t.Parallel()
 
-	routes, runs := startProfileRoutes(t, &fakeLock{nil}), 0
+	routes := startProfileRoutes(t, soleHold(&fakeLock{nil}))
+	runs := 0
 
 	rapid.Check(t, func(run *rapid.T) {
 		runs++ // Each run has its own names, because they share the server.
 		names := []string{fmt.Sprintf("a%d", runs), fmt.Sprintf("b%d", runs)}
 		model := profileModel{routes, names, map[string]heldProfile{}, []string{
-			`"` + llmprofile.NewID(time.Now()) + `:1"`,
+			`"` + llmprofile.NewID(time.Now(), idbytes.New()) + `:1"`,
 		}}
 
 		for range rapid.IntRange(1, 12).Draw(run, "steps") {
@@ -276,7 +280,7 @@ func TestLLMProfileTags(t *testing.T) {
 func TestLLMProfileRoutesWithoutLock(t *testing.T) {
 	t.Parallel()
 
-	routes := startProfileRoutes(t, noLock{memoryLock{}})
+	routes := startProfileRoutes(t, app.Hold{Lock: app.Unavailable{}, Path: "", Sole: false})
 	routes.expect(t, firstRoute, "", http.StatusOK, noStore+`unavailable"`)
 	routes.expect(t, listRoute, "", http.StatusOK, notLoaded, notLoaded)
 }
@@ -290,8 +294,8 @@ func TestGatewaySharesProfiles(t *testing.T) {
 	state, values := stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
 
-	next, dial, roots := standIn(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, dial, roots)
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
 	_, before := send(listRoute, "")
 
 	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))

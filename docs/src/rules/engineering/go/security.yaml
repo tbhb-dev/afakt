@@ -103,7 +103,7 @@ x-afakt-rules:
     reason: "Hand-built cryptography and unsafe memory access pose high risks, and imports don't show everything: a hand-made protocol built on SHA-256 still gets through, and reviewers have to catch it."
     verification:
       - method: test
-        program: //:crypto_imports_test
+        program: //test/lint:crypto_imports_test
         shows: On every platform, no Go file of either module outside tests and fixtures imports a package on the list, unless `.golangci.yml` has an exception with a reason for its folder.
       - method: inspection
         shows: No code outside tests builds its own encryption, signature, or protocol from a package that isn't on the list, such as `crypto/sha256`.

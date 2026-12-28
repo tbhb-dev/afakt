@@ -33,18 +33,19 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/hcs"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/driver/windows/hcs"
+	"go.tbhb.dev/afakt/internal/support/cow"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -190,6 +191,24 @@ func machine(t *testing.T) (workload.Machine, supervisor.Config) {
 	return machineWith(t, "", false)
 }
 
+// cloneInputs copies the kernel and the base disk into dir. With workspace, it also
+// copies the empty one from inputs.
+func cloneInputs(t *testing.T, inputs, dir string, workspace bool) {
+	t.Helper()
+
+	files := map[string]string{"kernel": "kernel", "base": "base.vhd"}
+	if workspace {
+		files["workspace.ext4"] = "work.vhd"
+	}
+
+	for source, name := range files {
+		err := cow.Clone(t.Context(), filepath.Join(inputs, source), filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // machineWith builds a VM spec. When work is set, it attaches that disk first,
 // makes a sparse scratch disk with afakt.scratch.blank=1, and appends
 // supervisor.FirstBoot when firstBoot is true.
@@ -202,18 +221,7 @@ func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, s
 	}
 
 	dir := t.TempDir()
-	files := map[string]string{"kernel": "kernel", "base": "base.vhd"}
-
-	if work == "" {
-		files["workspace.ext4"] = "work.vhd"
-	}
-
-	for source, name := range files {
-		err := cow.Clone(t.Context(), filepath.Join(inputs, source), filepath.Join(dir, name))
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
+	cloneInputs(t, inputs, dir, work == "")
 
 	image, disk := imageDisk(t, inputs, dir)
 	scratch, initrd := filepath.Join(dir, "scratch.vhd"), filepath.Join(dir, "initrd")
@@ -232,22 +240,7 @@ func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, s
 
 	t.Cleanup(func() { discard(t, initrd, image.Disk) })
 
-	var disks []workload.Disk
-	if work == "" {
-		disks = []workload.Disk{
-			{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
-			{Name: "scratch", Path: scratch, ReadOnly: false},
-			{Name: "work", Path: filepath.Join(dir, "work.vhd"), ReadOnly: false},
-			{Name: "image", Path: disk, ReadOnly: true},
-		}
-	} else {
-		disks = []workload.Disk{
-			{Name: "work", Path: work, ReadOnly: false},
-			{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
-			{Name: "scratch", Path: scratch, ReadOnly: false},
-			{Name: "image", Path: disk, ReadOnly: true},
-		}
-	}
+	disks := machineDisks(dir, work, scratch, disk)
 
 	commandLine := addFooters(t, disks)
 	if work != "" {
@@ -275,11 +268,30 @@ func machineWith(t *testing.T, work string, firstBoot bool) (workload.Machine, s
 	}, config
 }
 
+// machineDisks lists a VM's disks in the order that Windows attaches them. A
+// workspace of the caller comes first, and the one in dir after the scratch disk.
+func machineDisks(dir, work, scratch, image string) []workload.Disk {
+	disks := []workload.Disk{
+		{Name: "base", Path: filepath.Join(dir, "base.vhd"), ReadOnly: true},
+		{Name: "scratch", Path: scratch, ReadOnly: false},
+	}
+
+	workspace := workload.Disk{Name: "work", Path: work, ReadOnly: false}
+	if work == "" {
+		workspace.Path = filepath.Join(dir, "work.vhd")
+		disks = append(disks, workspace)
+	} else {
+		disks = slices.Insert(disks, 0, workspace)
+	}
+
+	return append(disks, workload.Disk{Name: "image", Path: image, ReadOnly: true})
+}
+
 // start boots spec. After the test it destroys the VM, and logs the console of a
 // failed test.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
+//nolint:ireturn // The test passes on the VM that HCS started.
+func start(t *testing.T, spec workload.Machine) (hypervisor.VM, func() string) {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "console")
@@ -321,10 +333,10 @@ func start(t *testing.T, spec workload.Machine) (port.VM, func() string) {
 // boot starts spec, signs its guest in, and checks that the console shows
 // the kernel's first line.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
+//nolint:ireturn // It returns the VM of start with its guest.
 func boot(
 	t *testing.T, spec workload.Machine, config supervisor.Config,
-) (port.VM, *supervisor.Guest) {
+) (hypervisor.VM, *supervisor.Guest) {
 	t.Helper()
 
 	began := time.Now()
@@ -386,7 +398,7 @@ func run(t *testing.T, guest *supervisor.Guest, script, input string) string {
 	return fmt.Sprintf("%q %q %d", out.String(), errs.String(), code)
 }
 
-func destroy(t *testing.T, running port.VM) {
+func destroy(t *testing.T, running hypervisor.VM) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), bootLimit)
@@ -399,7 +411,7 @@ func destroy(t *testing.T, running port.VM) {
 }
 
 // ends checks how the VM ended and that its guest port closed.
-func ends(t *testing.T, running port.VM, want workload.VMExit) {
+func ends(t *testing.T, running hypervisor.VM, want workload.VMExit) {
 	t.Helper()
 
 	select {

@@ -5,7 +5,7 @@ package llmgateway_test
 
 import (
 	"context"
-	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,8 +15,8 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -24,7 +24,7 @@ const (
 	account  = "acct-made-up-for-this-test"
 	access   = "e30.eyJleHAiOjI1MzQwMjMwMDc5OX0.made-up"
 	authFile = `{"auth_mode":"chatgpt","tokens":{"access_token":"` + access +
-		`","account_id":"` + account + `","refresh_token":"made-up-refresh"}}`
+		`","account_id":"` + account + `","refresh_token":"made-up-refresh","id_token":"made-up-id"}}`
 )
 
 // Whatever account lines a guest sends, none goes on beside the token. A request without
@@ -64,28 +64,28 @@ func TestRebuildAccount(t *testing.T) {
 
 // wantHeader is what goes on for a request with these lines, and whether it needs the
 // credential.
-func wantHeader(lines []string, accountID string) ([]port.HeaderField, bool) {
+func wantHeader(lines []string, accountID string) ([]llm.HeaderField, bool) {
 	swapped := slices.ContainsFunc(lines, func(line string) bool {
-		return strings.HasSuffix(line, ": Bearer placeholder")
+		return strings.HasSuffix(line, ": "+placeholder)
 	})
 	added := swapped && accountID != ""
-	want := []port.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
+	want := []llm.HeaderField{{Name: "Host", Value: "llm.afakt.internal"}}
 
 	for _, line := range lines {
 		name, value, _ := strings.Cut(line, ": ")
 
 		switch {
-		case value == "Bearer placeholder":
+		case value == placeholder:
 			value = "Bearer " + token
 		case swapped && accountID != "" && strings.EqualFold(name, "ChatGPT-Account-ID"):
 			value, added = accountID, false
 		}
 
-		want = append(want, port.HeaderField{Name: name, Value: value})
+		want = append(want, llm.HeaderField{Name: name, Value: value})
 	}
 
 	if added {
-		want = append(want, port.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
+		want = append(want, llm.HeaderField{Name: "ChatGPT-Account-ID", Value: accountID})
 	}
 
 	return want, swapped
@@ -98,11 +98,13 @@ func codexBacking(t *testing.T, authFile string) *backing {
 	back := newBacking(t)
 	back.kind = secret.CodexLogin
 
-	key := port.SecretKey("d1", secretID, 1)
+	key := secret.Key("d1", secretID, 1)
 
-	err := errors.Join(back.Delete(t.Context(), key), back.Put(t.Context(), key, []byte(authFile)))
-	if err != nil {
-		t.Fatal(err)
+	gone := back.Delete(t.Context(), key)
+
+	_, err := back.Put(t.Context(), key, []byte(authFile))
+	if gone != nil || err != nil {
+		t.Fatal(gone, err)
 	}
 
 	return back
@@ -115,13 +117,13 @@ func TestGatewayCodex(t *testing.T) {
 
 	back, sent := codexBacking(t, authFile), ""
 	upstream := scoped(func(
-		ctx context.Context, scope port.ModelScope, request port.ModelRequest,
-	) (port.ModelResponse, error) {
+		ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error) {
 		sent = scope.Host + " " + request.Header[1].Value + " " + request.Header[2].Value
-		got, err := full(ctx, request)
+		got, body, err := full(ctx, request)
 		got.Status = http.StatusUnauthorized
 
-		return got, err
+		return got, body, err
 	})
 	_, _, line := back.ask(t, upstream, codexName, post(credential, ""), "401|||")
 

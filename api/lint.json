@@ -24,14 +24,14 @@
       "then": {"$ref": "#/$defs/ref"},
       "else": {
         "required": ["type"],
-        "properties": {"type": {"enum": ["string", "integer", "boolean", "array", "object"]}},
+        "properties": {"type": {"enum": ["string", "integer", "boolean", "array", "object", ["integer", "null"]]}},
         "allOf": [
           {
             "if": {"required": ["type"], "properties": {"type": {"const": "string"}}},
             "then": {"$ref": "#/$defs/string"}
           },
           {
-            "if": {"required": ["type"], "properties": {"type": {"const": "integer"}}},
+            "if": {"required": ["type"], "properties": {"type": {"enum": ["integer", ["integer", "null"]]}}},
             "then": {"$ref": "#/$defs/integer"}
           },
           {

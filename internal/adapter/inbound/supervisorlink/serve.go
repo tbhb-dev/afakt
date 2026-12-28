@@ -14,6 +14,8 @@ import (
 	"net/http"
 	"regexp"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 const (
@@ -24,8 +26,6 @@ const (
 	requestTimeout = 10 * time.Second
 	idleTimeout    = 5 * time.Minute
 	stopTimeout    = 2 * time.Second
-
-	modelHost = "llm.afakt.internal"
 )
 
 var workloadID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -121,7 +121,7 @@ func handler(gateway Gateway) http.HandlerFunc {
 
 		for name, valid := range map[string]func(string) bool{
 			"Content-Type":      func(value string) bool { return value == "message/http" },
-			"X-Forwarded-Host":  func(value string) bool { return value == modelHost },
+			"X-Forwarded-Host":  func(value string) bool { return value == network.ModelName },
 			"Afakt-Workload-Id": workloadID.MatchString,
 			"Afakt-Profile":     func(string) bool { return true }, // The gateway checks it.
 		} {

@@ -8,15 +8,26 @@ package(default_visibility = ["//:__pkg__"])
 
 repo_files()
 
+_PROGRAM_ENV = {
+    "BUNDLE_LICENSE": "$(rootpath //:LICENSE)",
+    "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
+    "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
+    "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
+    "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
+    "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
+    "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
+}
+
 go_test(
     name = "bundle_test",
     srcs = [
+        "activation_test.go",
         "bundle_test.go",
         "programs_test.go",
         "server_test.go",
     ],
     data = [
-        "//:bundle",
+        "//:LICENSE",
         "//cmd/afakt",  # keep: the test runs the programs
         "//cmd/afakt-server",  # keep
         "//cmd/afakt-worker",  # keep
@@ -24,20 +35,33 @@ go_test(
         "//cmd/afakt-workload:sign.sh",
         "//cmd/afaktup",  # keep
         "//images/vm-base:vz.plist",
-    ],
-    env = {
-        "BUNDLE_PACKER": "$(rootpath //:bundle)",
-        "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
-        "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
-        "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
-        "PROGRAM_AFAKT_SERVER": "$(rootpath //cmd/afakt-server)",
-        "PROGRAM_AFAKT_WORKER": "$(rootpath //cmd/afakt-worker)",
-        "PROGRAM_AFAKT_WORKLOAD": "$(rootpath //cmd/afakt-workload)",
-    },
+    ] + select({
+        "@platforms//os:linux": ["//ci/release:release_cloud_hypervisor"],
+        "//conditions:default": [],
+    }) + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["//ci/release:bundle"],
+    }),
+    env = _PROGRAM_ENV | select({
+        "@platforms//os:linux": {
+            "RELEASE_CLOUD_HYPERVISOR": "$(rootpaths //ci/release:release_cloud_hypervisor)",
+        },
+        "//conditions:default": {},
+    }) | select({
+        # The packer is a Python program. Bazel can't build a launcher for it on
+        # Windows without a C++ toolchain. There nogo checks this test, and nothing
+        # runs it.
+        "@platforms//os:windows": {},
+        "//conditions:default": {"BUNDLE_PACKER": "$(rootpath //ci/release:bundle)"},
+    }),
     rundir = ".",
     deps = [
+        "//internal/adapter/outbound/installation",
+        "//internal/domain/release",
         "//internal/driver/files",
-        "//internal/driver/files/host",
+        "//internal/driver/process",
+        "//internal/driver/programs",
+        "//internal/driver/programs/host",
         "//internal/support/program",
         "//internal/support/testkit",
     ],

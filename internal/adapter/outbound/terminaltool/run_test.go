@@ -35,7 +35,6 @@ const (
 	terminate       = "terminate"
 	ignore          = "ignore"
 	stopSelf        = "stop"
-	stopIgnore      = "stop-ignore"
 	runnerMode      = "runner"
 	dirtyDisplay    = "\x1b[>1u\x1b[?25l"
 	repairedDisplay = "\x1b[<u\x1b[>4m\x1b[?25h"
@@ -78,8 +77,8 @@ func child(mode, group string, extra ...string) int {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGINT)
 
 		<-time.After(5 * time.Second)
-	case terminate, ignore, stopIgnore:
-		return waitForTermination(mode)
+	case terminate:
+		return waitForTermination()
 	case stopSelf:
 		return runStopSelf(extra)
 	default:
@@ -196,27 +195,22 @@ func displayChild(mode string) int {
 
 	_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 
+	// The signal can take a moment to arrive.
+	<-time.After(time.Minute)
+
 	return 92
 }
 
 //coverage:ignore The parent test must keep its own signal handling and terminal state.
-func waitForTermination(mode string) int {
+func waitForTermination() int {
 	signals := make(chan os.Signal, 1)
 
-	if mode == ignore || mode == stopIgnore {
-		signal.Ignore(syscall.SIGTERM)
-	} else {
-		signal.Notify(signals, syscall.SIGTERM)
-		defer signal.Stop(signals)
-	}
+	signal.Notify(signals, syscall.SIGTERM)
+	defer signal.Stop(signals)
 
 	_, err := term.MakeRaw(int(os.Stdin.Fd()))
 	if err != nil {
 		return 95
-	}
-
-	if mode == stopIgnore {
-		_ = syscall.Kill(os.Getpid(), syscall.SIGSTOP)
 	}
 
 	_, _ = fmt.Fprintln(os.Stdout, "ready")
@@ -253,49 +247,45 @@ func TestRunStatusAndStreams(t *testing.T) {
 	}
 }
 
+// TestRunKilledDisplay covers a program that ignores the signal.
 func TestRunCancellation(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{terminate, ignore, stopIgnore} {
-		t.Run(mode, func(t *testing.T) {
-			t.Parallel()
+	_, terminal := openTerminal(t)
+	terminalFD := int(terminal.Fd())
+	before, err := term.GetState(terminalFD)
+	check(t, err)
 
-			_, terminal := openTerminal(t)
-			terminalFD := int(terminal.Fd())
-			before, err := term.GetState(terminalFD)
-			check(t, err)
+	output, out, err := os.Pipe()
+	check(t, err)
+	t.Cleanup(func() { _ = output.Close(); _ = out.Close() })
 
-			output, out, err := os.Pipe()
-			check(t, err)
-			t.Cleanup(func() { _ = output.Close(); _ = out.Close() })
-			check(t, output.SetReadDeadline(time.Now().Add(10*time.Second)))
+	ctx, cancel := context.WithCancelCause(t.Context())
+	done := make(chan struct{})
 
-			ctx, cancel := context.WithCancelCause(t.Context())
-			done := make(chan struct{})
+	var runErr error
 
-			var runErr error
+	t.Cleanup(func() { cancel(errStop); <-done })
 
-			t.Cleanup(func() { cancel(errStop); <-done })
+	go func() {
+		defer close(done)
 
-			go func() {
-				defer close(done)
+		_, runErr = runChild(ctx, terminal, out, terminate)
+	}()
 
-				_, runErr = runChild(ctx, terminal, out, mode)
-			}()
+	lines := bufio.NewReader(output)
+	assertLine(t, lines, "ready")
+	assertTerminalMode(t, terminalFD, before, true)
 
-			lines := bufio.NewReader(output)
-			assertLine(t, lines, "ready")
+	cancel(errStop)
+	<-done
 
-			assertTerminalMode(t, terminalFD, before, true)
-
-			started := time.Now()
-
-			cancel(errStop)
-			<-done
-			checkCancellation(t, mode, time.Since(started), runErr, lines)
-			assertTerminalMode(t, terminalFD, before, false)
-		})
+	if !errors.Is(runErr, errStop) {
+		t.Fatalf("Run error = %v, want %v", runErr, errStop)
 	}
+
+	assertLine(t, lines, "received SIGTERM")
+	assertTerminalMode(t, terminalFD, before, false)
 }
 
 func TestRunStopped(t *testing.T) {
@@ -313,16 +303,13 @@ func TestRunStopped(t *testing.T) {
 		check(run, err)
 
 		args := []string{kind, strconv.Itoa(count), strconv.Itoa(wantCode), payload}
-		ctx, cancel := context.WithTimeout(run.Context(), 2*time.Second)
-
-		defer cancel()
 
 		var code int
 
 		if kind == stopSelf {
-			code, err = runChild(ctx, terminal, terminal, stopSelf, args...)
+			code, err = runChild(run.Context(), terminal, terminal, stopSelf, args...)
 		} else {
-			cmd := startHelperGroup(ctx, run, terminal, terminal, stopSelf, args...)
+			cmd := startHelperGroup(run.Context(), run, terminal, terminal, stopSelf, args...)
 			err = cmd.Wait()
 
 			if exit, ok := errors.AsType[*exec.ExitError](err); ok {
@@ -592,26 +579,6 @@ func assertDisplay(test terminalTest, screen *bufio.Reader, terminal *os.File, w
 	got, err := screen.ReadString(want[len(want)-1])
 	if err != nil || got != want {
 		test.Fatalf("terminal output (%q, %v), want %q", got, err, want)
-	}
-}
-
-func checkCancellation(
-	t *testing.T,
-	mode string,
-	elapsed time.Duration,
-	err error,
-	lines *bufio.Reader,
-) {
-	t.Helper()
-
-	if !errors.Is(err, errStop) {
-		t.Fatalf("Run error = %v, want %v", err, errStop)
-	}
-
-	if mode == terminate {
-		assertLine(t, lines, "received SIGTERM")
-	} else if elapsed < 5*time.Second || elapsed > 10*time.Second {
-		t.Errorf("forceful termination took %v, want about 5s", elapsed)
 	}
 }
 

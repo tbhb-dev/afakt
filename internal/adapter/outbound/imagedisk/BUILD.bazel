@@ -20,7 +20,7 @@ go_library(
     deps = [
         "//api/guest/v1",
         "//internal/driver/files",
-        "//internal/driver/files/host",
+        "//internal/support/atomicfile",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
         "//vendor/github.com/erofs/go-erofs",

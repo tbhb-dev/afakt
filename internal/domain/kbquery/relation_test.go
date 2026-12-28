@@ -4,14 +4,20 @@
 package kbquery_test
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
 	"pgregory.net/rapid"
+
+	_ "embed"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kbquery"
@@ -30,6 +36,8 @@ const (
 	unused    = "eaten-by" // Only the schemas have this relation.
 )
 
+const relationsKey = "x-afakt-relations"
+
 var errOutside = errors.New("path outside the repository")
 
 //nolint:exhaustruct_v5 // The query reads only these fields.
@@ -37,7 +45,7 @@ func garden() *kb.Corpus {
 	relations := func(name, id string, grows ...any) *kb.Page {
 		return &kb.Page{Path: name, Data: map[string]any{
 			// A relation can have the name of a fixed filter.
-			idKey: id, "x-afakt-relations": map[string]any{"grows-on": grows, "tag": grows},
+			idKey: id, relationsKey: map[string]any{"grows-on": grows, "tag": grows},
 		}}
 	}
 
@@ -65,30 +73,24 @@ func garden() *kb.Corpus {
 	return corpus
 }
 
-// inOrchard resolves arguments as if someone had typed them in orchard.
-func inOrchard(argument string) (string, error) {
+// inOrchard places arguments as if someone had typed them in orchard.
+func inOrchard(argument string) kbquery.Place {
 	name := path.Join("orchard", argument)
 	if strings.HasPrefix(name, "..") {
-		return "", fmt.Errorf("%w: %q", errOutside, argument)
+		return kbquery.Place{
+			Path: "", Folder: false, Err: fmt.Errorf("%w: %q", errOutside, argument),
+		}
 	}
 
-	return name, nil
+	return kbquery.Place{Path: name, Folder: name != "orchard/typo", Err: nil}
 }
 
-// search has the relations of the schemas only with files, like the command.
 func search(
 	corpus *kb.Corpus, filters []string, relations ...string,
 ) (kbquery.Answer, error) {
-	if corpus == nil {
-		relations = nil
-	}
-
-	answer, err := kbquery.Run(kbquery.Input{
-		Corpus: corpus, Filters: filters, Relations: relations, Path: inOrchard, Texts: nil,
-		HasFolder: func(name string) bool { return name != "orchard/typo" },
-	})
-
-	return answer, errors.Join(err)
+	return query(
+		kbquery.Input{Corpus: corpus, Relations: relations, Texts: nil}, filters, inOrchard,
+	)
 }
 
 func TestPlaces(t *testing.T) {
@@ -135,34 +137,25 @@ func TestPlaceErrors(t *testing.T) {
 
 	for _, row := range []struct {
 		filter, want string
-		early        bool // The error doesn't need the files.
 	}{
-		{"Policy", `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`, true},
-		{"folder:../../x", `folder: path outside the repository: "../../x"`, true},
-		{"folder:typo", "folder: no folder has the path orchard/typo", true},
-		{"grows-on:../../x", `grows-on: path outside the repository: "../../x"`, false},
-		{"grows-on:x", "grows-on" + noTarget + `"x" or the path orchard/x`, false},
-		{"grows-on:hidden", "grows-on" + noTarget + `"hidden" or the path orchard/hidden`, false},
-		{"grows-on:../broken.md", "grows-on" + noTarget + `"../broken.md" or the path broken.md`, false},
-		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`, false},
-		{"without:" + unusedKey, `no file has the key "x-unused"`, false},
+		{"Policy", `"Policy" isn't a filter. Write NAME:VALUE, such as tag:docs`},
+		{"folder:../../x", `folder: path outside the repository: "../../x"`},
+		{"folder:typo", "folder: no folder has the path orchard/typo"},
+		{"code:../../x", `code: path outside the repository: "../../x"`},
+		{"grows-on:../../x", `grows-on: path outside the repository: "../../x"`},
+		{"grows-on:x", "grows-on" + noTarget + `"x" or the path orchard/x`},
+		{"grows-on:hidden", "grows-on" + noTarget + `"hidden" or the path orchard/hidden`},
+		{"grows-on:../broken.md", "grows-on" + noTarget + `"../broken.md" or the path broken.md`},
+		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`},
+		{"without:" + unusedKey, `no file has the key "x-unused"`},
 		{"hidden-by:x", `unknown filter "hidden-by". ` +
-			`Filters: eaten-by, folder, grows-on, id, status, tag, type, without`, false},
+			`Filters: code, eaten-by, folder, grows-on, id, status, tag, type, without`},
 	} {
-		for _, corpus := range []*kb.Corpus{nil, garden()} {
-			_, err := search(corpus, []string{row.filter}, unused)
-			if corpus == nil && !row.early {
-				if err != nil {
-					t.Errorf("%s without files: got %v", row.filter, err)
-				}
+		_, err := search(garden(), []string{row.filter}, unused)
 
-				continue
-			}
-
-			usage, ok := errors.AsType[*kbquery.UsageError](err)
-			if !ok || usage.Error() != row.want {
-				t.Errorf("%s: got %v, want %s", row.filter, err, row.want)
-			}
+		usage, ok := errors.AsType[*kbquery.UsageError](err)
+		if !ok || usage.Error() != row.want {
+			t.Errorf("%s: got %v, want %s", row.filter, err, row.want)
 		}
 	}
 }
@@ -188,14 +181,100 @@ func TestFolderParts(t *testing.T) {
 		want := len(file) > len(folder) && slices.Equal(file[:len(folder)], folder)
 
 		//nolint:exhaustruct_v5 // The query reads only the path.
-		answer, err := kbquery.Run(kbquery.Input{
-			Corpus:    &kb.Corpus{Pages: []*kb.Page{{Path: path.Join(file...)}}},
-			Filters:   []string{"folder:" + path.Join(folder...)},
-			Path:      func(argument string) (string, error) { return argument, nil },
-			HasFolder: func(string) bool { return true },
-		})
+		answer, err := query(kbquery.Input{
+			Corpus: &kb.Corpus{Pages: []*kb.Page{{Path: path.Join(file...)}}},
+		}, []string{"folder:" + path.Join(folder...)}, asIs)
 		if err != nil || (len(answer.Results) == 1) != want {
 			run.Errorf("got %+v, %v", answer, err)
+		}
+	})
+}
+
+//go:embed testdata/context.json
+var contextFixture []byte
+
+func TestAssemble(t *testing.T) {
+	t.Parallel()
+
+	var fixture struct {
+		Pages  map[string]map[string]any `json:"pages"`
+		Files  []string                  `json:"files"`
+		Starts []string                  `json:"starts"`
+		Want   json.RawMessage           `json:"want"`
+	}
+
+	err := json.Unmarshal(contextFixture, &fixture)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	corpus := &kb.Corpus{Files: fixture.Files, Pages: nil, SitePages: nil}
+	for _, path := range slices.Sorted(maps.Keys(fixture.Pages)) {
+		page := new(kb.Page)
+		page.Path, page.Data, page.Kind.StatusKey = path, fixture.Pages[path], "status"
+		page.Unreadable, _ = page.Data["unreadable"].(string)
+		corpus.Pages = append(corpus.Pages, page)
+	}
+
+	answer := kbquery.Assemble(corpus, nil, fixture.Starts)
+
+	got, err := json.MarshalIndent(answer, "  ", "  ")
+	if err != nil || !bytes.Equal(got, fixture.Want) {
+		t.Errorf("got %s, want %s, error %v", got, fixture.Want, err)
+	}
+}
+
+// The answer names the code that a page is about, and not only the folder above it.
+func TestAssembleBelowFolder(t *testing.T) {
+	t.Parallel()
+
+	const stone = "deep/low/stone.go"
+
+	page := file(tree, "Guide", "", "", "")
+	page.Data["x-afakt-paths"] = []any{stone}
+	corpus := &kb.Corpus{Pages: []*kb.Page{page}, SitePages: nil, Files: nil}
+
+	for _, start := range []string{".", "deep", "deep/", "deep/low", stone} {
+		answer := kbquery.Assemble(corpus, nil, []string{start})
+		if len(answer.Index) != 1 || answer.Index[0].Step.From != stone {
+			t.Errorf("%s: got %+v", start, answer)
+		}
+	}
+}
+
+func TestAssembleAnyGraph(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		count := rapid.IntRange(3, 12).Draw(run, "pages")
+		edges := rapid.SliceOfN(rapid.IntRange(1, count-1), count, count).Draw(run, "extra links")
+		corpus := new(kb.Corpus)
+
+		// A described retired record enters a replacement cycle with extra links.
+		for index, target := range edges {
+			page := file(strconv.Itoa(index), "Requirement", "", "", "")
+			page.Data[relationsKey] = map[string]any{
+				"superseded-by": []any{strconv.Itoa(index%(count-1) + 1), strconv.Itoa(target)},
+			}
+			corpus.Pages = append(corpus.Pages, page)
+		}
+
+		corpus.Pages[0].Data[relationsKey] = map[string]any{"describes": []any{"1"}}
+		withStatus(corpus.Pages[1], "status", "retired")
+		got := kbquery.Assemble(corpus, nil, []string{"0"})
+
+		seen := make(map[string]bool, count)
+
+		for _, item := range slices.Concat(got.Binding, got.Index) {
+			if seen[item.Path] || (item.Path == "1") != (item.Number == "") {
+				run.Fatalf("%s has wrong binding status or appears twice", item.Path)
+			}
+
+			seen[item.Path] = true
+		}
+
+		if len(seen) != count {
+			run.Fatalf("assembled %d records, want %d", len(seen), count)
 		}
 	})
 }

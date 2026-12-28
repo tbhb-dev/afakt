@@ -24,19 +24,18 @@ fi
 
 # Not in /tmp, which a Bazel sandbox hides from the build.
 work=$(mktemp -d "${RUNNER_TEMP:-/var/tmp}/vm-base.XXXXXXXX")
-export RUNNER_TEMP=${RUNNER_TEMP:-$work}
 certificate=images/kernel/production.pem
 cp "$certificate" "$work/production.pem"
 trap 'cp "$work/production.pem" "$certificate" ||
   { echo "copy $work/production.pem to $certificate by hand" >&2; exit 1; }
 rm -rf "$work"' EXIT
 
-.github/release/sign-test-vm-base.sh key "$work/key"
-.github/release/with-btf-tools.sh amd64 build --action_env=DOCKER_HOST //images/vm-base:amd64
+ci/release/sign-test-vm-base.sh key "$work/key"
+bazelisk build --action_env=DOCKER_HOST //images/vm-base:amd64
 archive=$work/amd64.tar
 cp .bazel-bin/images/vm-base/amd64.tar "$archive"
-openssl=$(.github/release/openssl4.sh "$work/openssl")
-PATH=$openssl:$PATH .github/release/sign-test-vm-base.sh sign "$work/key" "$archive"
+openssl=$(ci/release/openssl4.sh "$work/openssl")
+PATH=$openssl:$PATH ci/release/sign-test-vm-base.sh sign "$work/key" "$archive"
 
 bazelisk test --nocache_test_results --test_output=all --test_arg=-test.v \
   --test_env=AFAKT_VM_BASE="$archive" \

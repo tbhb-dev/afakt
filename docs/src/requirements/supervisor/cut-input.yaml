@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01man9fhs5fq9t3ay81gfeqkqv
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: '`exec` ends without an interrupt or a `SIGTERM`, or loses its connection, before it has sent the end of the input'
   system: supervisor

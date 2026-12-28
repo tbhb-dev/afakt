@@ -18,10 +18,10 @@ type LocalState string
 
 // States of a local workload.
 const (
-	LocalRunning LocalState = "running"          // A process holds the workload, even while it boots.
-	LocalExited  LocalState = LocalState(Exited) // Its main process has ended.
-	LocalLost    LocalState = "lost"             // The supervisor ended first. The disks remain.
-	LocalUnknown LocalState = "unknown"          // The records don't say.
+	LocalRunning LocalState = "running" // A process holds the workload, even while it boots.
+	LocalExited  LocalState = "exited"  // Its main process has ended.
+	LocalLost    LocalState = "lost"    // The supervisor ended first. The disks remain.
+	LocalUnknown LocalState = "unknown" // The records don't say.
 )
 
 // LocalOptions are the settings of a new workload on this machine.
@@ -33,6 +33,18 @@ type LocalOptions struct {
 	Repository string // Path to a repository to copy into /workspace. Empty means none.
 	//exhaustruct:optional
 	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
+
+	//exhaustruct:optional
+	Worker string // The worker requesting an agent workload.
+}
+
+// BundleInfo describes a bundle with the files of one commit of a repository.
+type BundleInfo struct {
+	Size       int64
+	Source     string   // The commit in the person's repository.
+	Commit     string   // The commit in the bundle, which has no parent.
+	Format     string   // sha1 or sha256
+	Submodules []string // Their paths. The bundle doesn't have their files.
 }
 
 // LocalRun describes a workload launched for a foreground run.

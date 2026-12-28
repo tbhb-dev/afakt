@@ -15,6 +15,10 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/update",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/release",
+        "//vendor/golang.org/x/mod/semver",
+    ],
 )
 
 go_test(
@@ -28,6 +32,7 @@ go_test(
     args = ["-rapid.nofailfile"],
     deps = [
         ":update",
+        "//internal/domain/release",
         "//vendor/pgregory.net/rapid",
     ],
 )

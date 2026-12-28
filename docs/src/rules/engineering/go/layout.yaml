@@ -4,7 +4,7 @@ title: Go layout
 description: Module and package layout of every Go program, including the thin entry point of a command.
 x-afakt-id: 01makvv557fwgsm6t95rtrfs80
 x-afakt-rules-status: approved
-x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. New module paths apply to new modules, and existing modules keep their published paths.
+x-afakt-scope: This standard applies to every afakt Go module and to each new or changed Go program. The [Go boundaries standard](boundaries.yaml) sets the layers and import edges inside a module and the [Go standard](../go.yaml) sets size caps, so this file links to them. To find the layer for new code, read [the building block view](../../../content/docs/knowledge/engineering/architecture/05-building-block-view.md#a-place-for-new-code). New module paths apply to new modules, and existing modules keep their published paths.
 x-afakt-rules:
   go-layout-002:
     level: must
@@ -36,7 +36,7 @@ x-afakt-rules:
         shows: "`main.go` has the comment `// Command <name>` and a `main` that makes a context which a signal ends, calls `Main` in `internal/cmd/<name>/<name>` with the arguments, streams, and environment, and exits with the result."
   go-layout-006:
     level: must
-    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the test of the driver layer in `test/systems`, code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
+    rule: Put every package of a module under `internal/`, with one directory per package and the layer folders from the [Go boundaries standard](boundaries.yaml). The exceptions are programs in `cmd/`, API and message types in `api/`, binary integration tests in `test/e2e`, the tests of the layers in `test/systems` and `test/layers`, code in `images/` that tests an image, and a package in `third_party/` that only keeps tools in `vendor/`.
     reason: "`internal/` stops other modules from importing a package that has no stable API."
     verification:
       - method: test
@@ -95,26 +95,35 @@ x-afakt-rules:
         shows: In each `go.mod` outside the fixtures, a `replace` line only pins the version of an outside module, and a comment gives the reason.
   go-layout-011:
     level: must
-    rule: Put Go code that's only for some operating systems in `internal/driver/{linux,macos,windows}`, and have every other package call `internal/driver/<concern>` or its `host` package, which picks the driver at build time.
+    rule: Put Go code that's only for some operating systems below `internal/driver`. A small job that every system does in its own way is one package, `internal/driver/<job>`, with a file for each system, and a file `<name>_unix.go` with the line `//go:build unix` for what Linux and macOS share. What only one system has goes in `internal/driver/{linux,macos,windows}`, and a `host` package picks such a driver at build time.
     reason: Otherwise a shared package differs from system to system, and a change that builds and passes on the author's system can break on another.
     verification:
       - method: test
         program: //test/systems:systems_test
-        shows: Outside the driver trees and the `host` packages, each Go file builds on all three systems with and without cgo, and its name has no suffix such as `_linux` or `_unix`.
+        shows: Outside `internal/driver`, each Go file builds on all three systems with and without cgo, and its name has no suffix such as `_linux` or `_unix`.
       - method: test
         program: //test/systems:systems_test
-        shows: No Go file outside the driver trees uses cgo, `runtime.GOOS`, `golang.org/x/sys`, or a `syscall` name that one of the systems lacks.
+        shows: No Go file outside `internal/driver` uses cgo, `runtime.GOOS`, `golang.org/x/sys`, or a `syscall` name that one of the systems lacks.
       - method: test
         program: //test/systems:systems_test
-        shows: Each package that imports a driver tree is a `host` package or a driver itself.
+        shows: Each package that imports a driver from one of the three folders is a `host` package or such a driver itself.
       - method: test
         program: //test/systems:systems_test
-        shows: Each file in a driver tree builds on that tree's system alone, and each `host` package builds on all three.
+        shows: Each file in one of the three folders builds on that folder's system alone, and each `host` package has a file for all three.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Each job's package has code for all three systems, with and without cgo, and none of its files uses `runtime.GOOS`.
+      - method: test
+        program: //test/systems:systems_test
+        shows: In a job's package, each file whose name ends in `_unix` has the line `//go:build unix` without another condition, and no other file has it.
+      - method: test
+        program: //test/systems:systems_test
+        shows: Only the hypervisor has a `host` package that picks a driver, apart from the small jobs on the list of exceptions.
 x-afakt-retired-rules:
   - go-layout-001
 x-afakt-exceptions:
   - "`go-layout-011` doesn't apply to the rules module in `rules/go`, or to code that never runs on a host system, such as the guest's code in `internal/guest`. The test lists the folders of such code in `exempt`."
-  - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer. New code doesn't go on that list. A file leaves it with the change that moves its code into the driver layer. The list only shrinks."
+  - "`go-layout-011` allows the files in `test/systems/exceptions.yaml`, which were there before the driver layer, and the `host` packages of small jobs there, which were there before a job was one package. New code doesn't go on that list. An entry leaves it with the change that moves its code. The list only shrinks."
 x-afakt-relations:
   see-also:
     - ../standards.yaml

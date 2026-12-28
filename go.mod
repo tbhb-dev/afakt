@@ -11,6 +11,7 @@ require (
 	github.com/Code-Hex/vz/v4 v4.0.0
 	github.com/Microsoft/go-winio v0.6.4
 	github.com/boyter/scc/v4 v4.1.0
+	github.com/charmbracelet/x/windows v0.2.2
 	github.com/containerd/containerd/v2 v2.3.9
 	github.com/containerd/errdefs v1.0.0
 	github.com/creack/pty v1.1.24

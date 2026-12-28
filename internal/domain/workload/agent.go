@@ -19,6 +19,26 @@ const (
 	ErrInvalidLaunch Error = "invalid agent launch"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
+	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
+	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
+	ErrLaunchPending Error = "the launch is still running"
+	// ErrLaunchNotFound means that nothing knows such a launch.
+	ErrLaunchNotFound Error = "no such agent launch"
+	// ErrLaunchUnavailable means that a read of a launch got no answer.
+	ErrLaunchUnavailable Error = "the agent launch can't be read now"
+	// ErrLaunchNotTaken means that a launch ended before a worker could have got it.
+	ErrLaunchNotTaken Error = "no worker took the launch"
+	// ErrLaunchOverran means that a launch reached its time limit.
+	ErrLaunchOverran Error = "the launch took too long"
+	// ErrLaunchSilent means that the worker of a launch stopped reporting.
+	ErrLaunchSilent Error = "the launch's worker went silent"
+	// ErrLaunchFailed means that a launch ended without a result for another reason.
+	ErrLaunchFailed Error = "the launch failed"
+	// ErrLaunchUnreadable means that a launch ended with something other than a result.
+	ErrLaunchUnreadable Error = "the launch's result isn't one"
+	// ErrWorkerPlatform means that this system can't run a named worker yet.
+	ErrWorkerPlatform Error = "named workers need macOS for now"
 )
 
 const maxAgentPrompt = 4 << 10 // Bytes.
@@ -30,6 +50,16 @@ var (
 
 // ValidWorkerName reports whether name matches the worker name syntax.
 func ValidWorkerName(name string) bool { return workerName.MatchString(name) }
+
+// CheckWorkerPlatform returns [ErrWorkerPlatform] unless a named worker can run on
+// platform, which has its name from a release, such as darwin_arm64.
+func CheckWorkerPlatform(platform string) error {
+	if strings.HasPrefix(platform, "darwin_") {
+		return nil
+	}
+
+	return ErrWorkerPlatform
+}
 
 // AgentLaunch asks a worker to run a coding agent once, in an empty workload.
 //
@@ -72,11 +102,10 @@ func (l AgentLaunch) Validate() error {
 		{l.Harness == "claude", "harness"},
 		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
-		// A leading hyphen would make the harness read the prompt as an option.
+		// claude -p -- ends option parsing, so prompts may start with a hyphen.
 		{
 			len(l.Prompt) <= maxAgentPrompt && utf8.ValidString(l.Prompt) &&
-				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0) &&
-				!strings.HasPrefix(l.Prompt, "-"),
+				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
 	} {

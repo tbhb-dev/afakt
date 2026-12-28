@@ -8,16 +8,27 @@ repo_files()
 
 go_library(
     name = "gitsnapshot",
-    srcs = ["snapshot.go"],
+    srcs = [
+        "snapshot.go",
+        "sources.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot",
     visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/app/kb",
+        "//internal/domain/kb",
+    ],
 )
 
 go_test(
     name = "gitsnapshot_test",
-    srcs = ["snapshot_internal_test.go"],
+    srcs = [
+        "snapshot_internal_test.go",
+        "sources_internal_test.go",
+    ],
     data = glob(["testdata/**"]),
     embed = [":gitsnapshot"],
     pure = "on",
     visibility = ["//:__pkg__"],
+    deps = ["//internal/domain/kb"],
 )

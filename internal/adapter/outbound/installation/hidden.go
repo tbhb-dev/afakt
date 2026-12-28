@@ -4,15 +4,16 @@
 package installation
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 )
 
 // Hidden says why typing afakt doesn't start the installed one, or returns nothing
-// if it does. Path is the value of PATH. Call it after [Installation.LinkCurrent],
+// if it does. Path is the value of PATH. Call it after [Installation.Link],
 // which makes the folder that it looks for.
-func (i Installation) Hidden(path string) string {
+func (i Installation) Hidden(_ context.Context, path string) string {
 	const afakt = "afakt"
 
 	var (

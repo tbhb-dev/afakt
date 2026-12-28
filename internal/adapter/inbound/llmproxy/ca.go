@@ -18,19 +18,12 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
-// Name is the one host name that the model proxy answers for.
-const Name = "llm.afakt.internal"
-
-const agyOAuthHost = "oauth2.googleapis.com"
-
-// AgyTokenHost is Google's token host intercepted locally for agy workloads.
-const AgyTokenHost = agyOAuthHost
-
 // Placeholder is what an agent's program gets in place of a sign-in's token.
-const Placeholder = port.ModelPlaceholder
+const Placeholder = llm.ModelPlaceholder
 
 var (
 	errInvalidName      = errors.New("invalid DNS name for workload CA")
@@ -45,15 +38,15 @@ const (
 )
 
 // CA is the certificate authority of one workload. Its key stays in memory, and
-// a name constraint stops clients from trusting it for any name outside Name.
+// a name constraint limits the names that clients trust it for.
 type CA struct {
 	cert *x509.Certificate
 	key  *ecdsa.PrivateKey
 }
 
-// NewCA makes a CA with a new key permitted to sign Name and extraNames.
+// NewCA makes a CA with a new key permitted to sign [network.ModelName] and extraNames.
 func NewCA(extraNames ...string) (*CA, error) {
-	permitted, seen := []string{Name}, map[string]bool{Name: true}
+	permitted, seen := []string{network.ModelName}, map[string]bool{network.ModelName: true}
 
 	for _, name := range extraNames {
 		if !validDNSName(name) {
@@ -96,9 +89,6 @@ func NewCA(extraNames ...string) (*CA, error) {
 func (ca *CA) CertificatePEM() []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Headers: nil, Bytes: ca.cert.Raw})
 }
-
-// ServerCertificate makes a certificate and key with which to answer for Name.
-func (ca *CA) ServerCertificate() (tls.Certificate, error) { return ca.issue(Name) }
 
 // ServerCertificateFor makes a certificate and key for a permitted name.
 func (ca *CA) ServerCertificateFor(name string) (tls.Certificate, error) {

@@ -41,7 +41,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no jobs until the server starts again. Once supervisors start the proxy for model requests, [those requests fail](server-away-during-request.md) too. None does that yet. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. It stores the records of secrets from [`POST /api/v1/secrets`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), and what [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) makes. A secret needs a Mac and a database on disk for now, and a profile needs a secret, so a crash doesn't lose either. It can [interrupt the creation of a secret](secret-create-interrupted.md). Severity is 2.
+No API and no jobs until the server starts again. [Model requests](server-away-during-request.md) from workloads with an LLM profile fail too, which only a Mac has today. The built-in Temporal keeps its jobs in memory and loses them. On a Mac, the built-in database is on disk. On Linux and Windows it's in memory too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. It stores the records of secrets from [`POST /api/v1/secrets`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), and what [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) makes. A secret needs a Mac and a database on disk for now, and a profile needs a secret, so a crash doesn't lose either. It can [interrupt the creation of a secret](secret-create-interrupted.md). Severity is 2.
 
 ## Cause
 
@@ -55,7 +55,7 @@ A bug while answering an HTTP request ends only that request. A crash anywhere e
 
 The server prints a Go crash report, which starts with `panic:` or `fatal error:`. If the system or a closed terminal ended it, there's no report. A request to `/readyz` fails.
 
-`afakt llm profile create` fails with `server-unreachable: No afakt server answers on this computer`. If the crash comes while it waits for an answer, the error is `server-stopped`, with one of these messages:
+`afakt llm profile create` fails with `server-unreachable: No afakt server answers on this computer`, and so does a start from [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image), with the image's name in front. A [named worker](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) reads only its Mac's cache and doesn't call the server. If the crash comes while it waits for an answer, the error is `server-stopped`, with one of these messages:
 
 - `The afakt server stopped before it answered`
 - `the server may have saved the token as`, with the name of the secret

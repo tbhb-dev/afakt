@@ -414,7 +414,7 @@ func TestCanceledChild(t *testing.T) {
 	stopped := <-<-stops
 	held := left(subject, daemon)
 
-	_ = StopContainers(root, 0) // The list still has the child.
+	_ = StopContainers(root, 0, Held{Holder: 0, Commands: nil}) // The list still has the child.
 
 	<-done // The command's output has ended, and so has the child.
 
