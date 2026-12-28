@@ -7,13 +7,11 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -44,7 +42,7 @@ func (c *computer) Open(context.Context) (Boot, string, error) {
 //nolint:ireturn // As the interface says.
 func (c *computer) Enter(
 	_ context.Context, workloadID string, _ time.Duration,
-) (port.Guest, error) {
+) (Guest, error) {
 	return nil, c.step("enter", workloadID)
 }
 
@@ -66,7 +64,7 @@ func (c *computer) Delete(_ context.Context, workloadID string) error {
 	return c.step("delete", workloadID)
 }
 
-func (c *computer) Interrupts() (<-chan os.Signal, func()) {
+func (c *computer) Interrupts() (<-chan workload.Signal, func()) {
 	c.steps = append(c.steps, catching)
 
 	return nil, func() { c.steps = append(c.steps, ignoring) }
@@ -94,8 +92,8 @@ func (c serviceCall) check(t *testing.T) {
 
 	host := &computer{Terminal: nil, steps: nil}
 	service := Service{
-		Host: host, ModelSocket: nil, Signals: host, Terminal: host, Repository: nil,
-		Unavailable: nil,
+		Host: host, ModelSocket: nil, DiskSpace: nil, Signals: host, Terminal: host,
+		Repository: nil, Unavailable: nil,
 	}
 
 	err := c.run(service)
@@ -196,20 +194,20 @@ type pressed struct {
 	Host
 	Signals
 
-	guest port.Guest
+	guest Guest
 }
 
 //nolint:ireturn // As the interface says.
-func (p pressed) Enter(context.Context, string, time.Duration) (port.Guest, error) {
+func (p pressed) Enter(context.Context, string, time.Duration) (Guest, error) {
 	return p.guest, nil
 }
 
 // Interrupts gives a signal after a second, and another one a second later.
-func (pressed) Interrupts() (<-chan os.Signal, func()) {
-	signals := make(chan os.Signal, 2)
+func (pressed) Interrupts() (<-chan workload.Signal, func()) {
+	signals := make(chan workload.Signal, 2)
 
 	for press := range cap(signals) {
-		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- os.Interrupt })
+		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- workload.Interrupt })
 	}
 
 	return signals, func() {}

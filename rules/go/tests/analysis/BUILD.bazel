@@ -22,6 +22,11 @@ bzl_library(
     ],
 )
 
+bzl_library(
+    name = "other_repo",
+    srcs = ["other_repo.bzl"],
+)
+
 test_suite(
     name = "package_tests",
     visibility = ["//visibility:public"],

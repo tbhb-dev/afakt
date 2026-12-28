@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bg5e0g9gz1gqg4f7wr5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an attempt to merge a pull fails
+  system: work service
+  shall: record its head, its time, and the cause that the forge gives, and keep them after later attempts
+x-afakt-reason: Whoever repairs the pull needs the cause, and so does whoever looks for a cause that comes back.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  second-attempt:
+    method: test
+    level: part
+    shows: A test fails in the merge queue, and the second attempt succeeds. The pull shows both attempts. The first one has its head, its time, and the name of the test.

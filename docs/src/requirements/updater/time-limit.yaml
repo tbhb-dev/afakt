@@ -3,12 +3,12 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01mar3f03mebrv3x6mtt2drqqm
-x-afakt-requirement-status: approved
+x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: an installation or an update takes longer than 10 minutes
+  if: an installation or an update takes longer than 10 minutes before or after its download, or longer than 6 hours in it
   system: updater
   shall: end it with the reason, and leave each command that was there on a version that works
-x-afakt-reason: A slow download would otherwise hold up every later update, and nobody watches it at night.
+x-afakt-reason: Something that hangs would otherwise hold up every later update, and nobody watches it at night. A slow connection can need more than 10 minutes for a download. An ended one starts again from the beginning.
 x-afakt-relations:
   derived-from:
     - "../../needs/keeps-running.yaml"
@@ -17,8 +17,12 @@ x-afakt-verification:
   slow-download:
     method: test
     level: part
-    shows: A server sends one byte each second, so that a release would take months. `afaktup update` ends after 10 minutes with an error about the download, and `afakt version` prints the old version.
+    shows: A server sends one byte each second, so that a release would take months. `afaktup update` ends after 6 hours. Its error is about the download. `afakt version` prints the old version.
+  long-download:
+    method: test
+    level: part
+    shows: A release arrives in pieces over 15 minutes. `afaktup install` finishes. `afakt version` prints the new version.
   between-two-commands:
     method: test
     level: part
-    shows: The 10 minutes of an installation end after `afakt` has changed to the new version and before `afaktup` has. Both commands still start, and the next installation finishes the change.
+    shows: The 10 minutes after the download end after `afakt` has changed to the new version and before `afaktup` has. Both commands still start, and the next installation finishes the change.
