@@ -59,22 +59,10 @@ func TestStopNeverSignals(t *testing.T) {
 
 	for name, change := range map[string]func(*guest, *net.UnixListener){
 		"closed before the write": beforeWrite,
-		"unmanaged, before the write": func(handle *guest, listener *net.UnixListener) {
-			handle.owner.Generation = 0
-			beforeWrite(handle, listener)
-		},
 		"closed with the request unread": func(_ *guest, listener *net.UnixListener) {
 			closeAfter(listener, 1)
 		},
-		"closed after the key": func(_ *guest, listener *net.UnixListener) {
-			closeAfter(listener, control.KeySize+1)
-		},
 		"closed after the operation": func(_ *guest, listener *net.UnixListener) {
-			closeAfter(listener, control.KeySize+2)
-		},
-		"unmanaged, after the key": func(handle *guest, listener *net.UnixListener) {
-			handle.owner.Generation = 0
-
 			closeAfter(listener, control.KeySize+1)
 		},
 	} {

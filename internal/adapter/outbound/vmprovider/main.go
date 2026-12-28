@@ -322,7 +322,7 @@ func recordProcess(dir string, pid int) error {
 
 // connect sets up the workload's network routes before the guest starts.
 func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {
-	if !plan.Managed && plan.Spec.Egress == "" {
+	if plan.Spec.Egress == "" {
 		connect.Local(config, plan.Spec.AllowPrivate...)
 	}
 
@@ -351,18 +351,13 @@ func (plan boot) stageImages() (boot, error) {
 		err = errors.Join(json.Unmarshal(data, &plan.Image))
 	}
 
-	if err != nil || !plan.Managed {
-		return plan, err
-	}
-
-	// From here on machine setup may create the only copy of a managed disk.
-	return plan, errors.Join(os.WriteFile("managed", nil, privateFile))
+	return plan, err
 }
 
 // formatsWork reports whether the first boot formats disk, a local workload's
 // own copy of the workspace disk.
 func (plan boot) formatsWork(disk string) (bool, error) {
-	if plan.Managed || plan.Spec.Workspace != nil {
+	if plan.Spec.Workspace != nil {
 		return false, nil
 	}
 
