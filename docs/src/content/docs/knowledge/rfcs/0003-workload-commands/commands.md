@@ -152,6 +152,18 @@ The [shell manual](../../../manual/reference/commands/afakt/afakt-workload-shell
 - **`console`** reports the end of the input through a channel with room for one, and its restore runs once. The restore cancels the reading and waits for the reader before it restores the mode. Then it waits up to 500 ms for a resize that's still going. In `run -it` the stream is open until the `Service` closes it, and that limit is what ends the wait for a blocked resize. `TestRunRestoresTerminal/second_signal` depends on it.
 - **`waitAsync`** starts after the console is ready. It recovers a panic in `Wait`, and `get` panics again in the caller, whose deferred restore still runs.
 
+## Effect of the time limits
+
+Both limits end only afakt's own wait. The status is 2, as after every interrupt.
+
+| Limit | What the person sees | What can go on in the workload |
+| --- | --- | --- |
+| `startGrace`: 2 s after Ctrl-C, the start of an `exec` or a `shell` still hasn't ended | `stopped waiting: the command may have run in the workload`, the same message as after any signal during a start | The command, because afakt doesn't know whether it started. Once afakt has ended, the supervisor cancels the request. The guest then skips the start or kills the command. A guest that hangs does that only when it answers again |
+| `exitWait`: 0.25 s after the leave keys or a `SIGTERM`, `shell` still has no exit status | After at most 0.5 s more, `killed the command in the workload`, or `the command may still be running in the workload` if the workload doesn't answer | After `killed`, only programs in the background. Without an answer, the shell too |
+| `exitWait`: 0.25 s after the terminal has closed, `shell` still has no exit status | Nothing, because the terminal is gone. With standard error in a file, that gets `the command may still be running in the workload` | The shell and all that runs in it, on purpose |
+
+The `KILL` goes to the process group of the shell. The program in the foreground ends with the shell, because it loses its terminal. A program that somebody started with `&` has a group of its own and goes on. A trial with `bash` and `sh` on Linux, outside a workload, showed this six times out of six. It's the same on main today.
+
 ## `run`
 
 `wait` keeps its own goroutine for the start and the wait, and its own loop. Its start can wait for a guest that never answers, and the loop still has to pass a signal on to the process during that wait. The rest of it stays the same.
