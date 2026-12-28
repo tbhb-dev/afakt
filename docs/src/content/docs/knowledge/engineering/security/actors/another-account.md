@@ -1,20 +1,20 @@
 ---
 type: Threat Actor
-title: "Another account on the Mac (TA4)"
+title: "Another account on the computer (TA4)"
 sidebar:
   order: 4
-description: "A person or program with a different account on the same Mac."
+description: "A person or program with a different account on the same computer."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsvecsvsj2wm52xxz2b
 x-afakt-label: TA4
 x-afakt-threat-actor-priority: low
 ---
 
-# Another account on the Mac (TA4)
+# Another account on the computer (TA4)
 
-A person or program with a different account on the same Mac.
+A person or program with a different account on the same computer.
 
 | Priority |
 | --- |
@@ -22,7 +22,7 @@ A person or program with a different account on the same Mac.
 
 ## Starts with
 
-A shell on the same Mac, without the user's rights.
+A shell on the same computer, without the user's rights.
 
 ## Wants
 

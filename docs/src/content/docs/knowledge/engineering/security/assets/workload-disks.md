@@ -6,7 +6,7 @@ sidebar:
 description: "The workspace disk and scratch disk of a workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsxen9rhpkqghszdwjk
 x-afakt-label: AF3
 x-afakt-asset-class: internal
@@ -27,7 +27,7 @@ The workspace disk and scratch disk of a workload. A copied repository on them i
 
 ## Location
 
-The workload's folder under `~/Library/Application Support/dev.afakt/state/` by default. afakt doesn't encrypt them.
+The workload's folder, by default under `~/Library/Application Support/dev.afakt/state/` on a Mac and `~/.local/share/afakt/local/` on Linux. afakt doesn't encrypt them.
 
 ## When it's destroyed
 
