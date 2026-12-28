@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/ocsf/ocsf-schema/blob/2d209039d9c476ab76e83fb58b6f99374d40a994/dictionary.json
+    title: Dictionary of OCSF 1.10.0, with the values of status_id
+x-afakt-id: 01mayhfwhqfph833er7kz1h6fq
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: OCSF 1.10.0
+  fact: doesn't provide a status for an action before it happens
+x-afakt-consequence: A record that afakt writes before an action needs the status 99 with a text of its own. If a tool looks only at the activity, it takes this for something that has happened.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new version of the Open Cybersecurity Schema Framework (OCSF)
