@@ -25,3 +25,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The operator says yes, and no a week later. The goal opens again, and needs another yes.
+  old-yes:
+    method: test
+    level: part
+    shows: afakt has asked for the sign-off, and then a criterion of the goal changes. afakt withdraws the question, and a yes that still arrives doesn't finish the goal.
