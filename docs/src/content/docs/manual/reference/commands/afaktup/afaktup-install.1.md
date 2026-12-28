@@ -34,7 +34,7 @@ afaktup install
 
 Installs all programs of the newest release for the current user, and adds the commands `afakt` and `afaktup` to `~/.local/bin`. [`afaktup update`](afaktup-update.1.md) doesn't change these commands. `install` prints the version of the installed `afakt` on standard output, and everything else on standard error. If that folder isn't on your `PATH`, or another `afakt` comes first there, a warning says so.
 
-`install` needs a network connection.
+`install` needs a network connection. It has ten minutes before it downloads the release, and ten more after that. A slow download doesn't count toward them, and goes on while data keeps coming, for up to six hours. [afaktup(1)](afaktup.1.md#time-limits) has the details.
 
 It verifies the release's signature before it downloads the release. Then it starts each new program except `afaktup` once, and `afakt` changes to the new version only if they all work. Otherwise the version that you had stays. Before `afaktup` changes to the new version, it runs `check --json` in an empty home folder with a copy of the state. That check has to find and verify a release. If one of the two fails its trial, the other can still change. If another `afaktup` is changing the installation, `install` waits for it.
 
@@ -61,7 +61,7 @@ The same happens after your home folder moved, because the old links lead to the
 : You have the newest release, or a version that's newer than the list.
 
 `1`
-: The installation failed, for example because a file is in the way. The error is on standard error. An argument is an error too.
+: The installation failed, for example because a file is in the way or a time limit passed. The error is on standard error. An argument is an error too.
 
 `2`
 : An interrupt stopped the installation. Run `install` again to finish it. If you had an older version, that one or the new one works meanwhile.
