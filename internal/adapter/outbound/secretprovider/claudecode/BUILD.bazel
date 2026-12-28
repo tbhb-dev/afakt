@@ -18,7 +18,9 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/vendortool",
+        "//internal/app/secrets",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )
 
@@ -40,6 +42,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/support/safego",
         "//vendor/pgregory.net/rapid",
     ],
@@ -60,5 +63,6 @@ go_test(
     deps = [
         ":claudecode",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )

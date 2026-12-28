@@ -9,12 +9,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 )
@@ -119,33 +124,61 @@ func TestDamaged(t *testing.T) {
 	}
 }
 
-func TestReadOnlyEntry(t *testing.T) {
+func TestDamagedReadOnlyPartial(t *testing.T) {
 	t.Parallel()
 
 	var calls atomic.Int32
 
 	cache := vmimage.Cache{Dir: t.TempDir()}
+	partial := write(t, cache, "partial", strings.ToUpper(content))
+
+	err := os.Chmod(partial, 0o400)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = place(t.Context(), t, cache, serve(content, &calls))
+	if err != nil || calls.Load() != 1 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
+func TestReplaceEntryWithOpenReader(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	const damaged = "damaged"
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	entry := write(t, cache, "blobs", damaged)
+
+	err := os.Chmod(entry, 0o400)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reader, err := os.Open(filepath.Clean(entry))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	source := serve(content, &calls)
-	entry := filepath.Join(cache.Dir, "blobs", strings.TrimPrefix(blob().Digest, "sha256:"))
+	first := place(t.Context(), t, cache, source)
 
-	err := place(t.Context(), t, cache, source)
-	if err != nil {
-		t.Fatal(err)
+	data, err := io.ReadAll(reader)
+	err = errors.Join(err, reader.Close())
+
+	if err != nil || string(data) != damaged {
+		t.Fatalf("reader holds %q: %v", data, err)
 	}
 
-	err = os.Chmod(entry, 0o600)
-	if err != nil {
-		t.Fatal(err)
+	if first != nil {
+		t.Logf("replacement waited for the reader to close: %v", first)
 	}
 
-	write(t, cache, "blobs", "damaged")
-
-	err = os.Chmod(entry, 0o400)
-	if err == nil {
-		err = place(t.Context(), t, cache, source)
-	}
-
-	if err != nil || calls.Load() != 2 {
+	err = place(t.Context(), t, cache, source)
+	if err != nil || calls.Load() != 1 {
 		t.Fatalf("%d fetches: %v", calls.Load(), err)
 	}
 
@@ -525,4 +558,75 @@ func TestInvalidDigest(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted")
 	}
+}
+
+// A cache-only fetch sends no request. It succeeds only by a digest, without a check
+// of signatures, and with each part that the digest leads to whole. A disk that fails
+// and an ended context keep their own errors.
+func TestImageCacheOnly(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		fix := newImageFixture(t)
+		index := fix.registry.Tagged(imageRepo, "latest").Digest
+		err := fix.image(t.Context(), t)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		const byTag = ":latest"
+
+		byIndex := "@" + index.String()
+		asked := rapid.SampledFrom([]string{byIndex, "@" + fix.manifest.Digest.String(), byTag}).
+			Draw(draw, "asked")
+		fix.reference = fix.registry.Host() + "/" + imageRepo + asked
+		fix.fetcher.CacheOnly = true
+		fix.registry.Close() // A request would fail, with another error than these.
+
+		// Root can read a file of any mode. Windows has no effective UID
+		// (Geteuid returns -1), and chmod doesn't remove read access there.
+		denied := map[bool]error{false: fs.ErrPermission}[os.Geteuid() <= 0]
+		harms := map[string]struct {
+			do   func(string) error
+			want error
+		}{
+			"none": {func(string) error { return nil }, nil},
+			"gone": {os.Remove, vmimage.ErrNotCached},
+			"emptied": {func(p string) error {
+				return errors.Join(os.Chmod(p, 0o600), os.WriteFile(p, nil, 0o600))
+			}, vmimage.ErrNotCached},
+			"unreadable": {func(p string) error { return os.Chmod(p, 0) }, denied},
+			"verified": {func(string) error {
+				fix.checked(nil)
+
+				return nil
+			}, vmimage.ErrNotCached},
+		}
+		// The folder of partial downloads only keeps lock files.
+		parts, globErr := filepath.Glob(filepath.Join(fix.fetcher.Cache, "blobs", "*"))
+		part := rapid.SampledFrom(parts).Draw(draw, "part")
+		harm := rapid.SampledFrom(slices.Sorted(maps.Keys(harms))).Draw(draw, "harm")
+		err = errors.Join(err, globErr, harms[harm].do(part))
+
+		want := harms[harm].want
+		if asked != byIndex && filepath.Base(part) == index.Encoded() {
+			want = nil // The manifest doesn't lead to the index.
+		}
+
+		if asked == byTag || harm == "verified" {
+			want = vmimage.ErrNotCached
+		}
+
+		// A tag never comes from the cache, so only a digest notices the end.
+		if rapid.Bool().Draw(draw, "canceled") && asked != byTag {
+			cancel()
+
+			want = context.Canceled
+		}
+
+		got := fix.image(ctx, t)
+		if err != nil || !errors.Is(got, want) {
+			draw.Fatalf("%s, %s %s: %v, want %v (%v)", asked, harm, part, got, want, err)
+		}
+	})
 }

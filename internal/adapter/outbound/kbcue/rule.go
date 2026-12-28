@@ -49,7 +49,7 @@ func (n *ruleNames) number(file *ast.File) error {
 			rule, known := n.set.Get(kblint.Name(name))
 			if !known || string(rule.Name) != name || rule.Scope() != kblint.SchemaScope {
 				err = fmt.Errorf(
-					"%w: %s: @rule(%s) names no schema rule", ErrSchema, attribute.Pos(), body,
+					"%w: %s: @rule(%s) names no schema rule", kb.ErrSchema, attribute.Pos(), body,
 				)
 			}
 
@@ -92,7 +92,7 @@ func (n *ruleNames) find(schema *Schema) (map[ruleKey]kblint.Name, error) {
 		if place != token.NoPos {
 			return nil, fmt.Errorf(
 				"%w: %s: this @rule has to be the only one at a top-level key of a page or record",
-				ErrSchema, place,
+				kb.ErrSchema, place,
 			)
 		}
 	}

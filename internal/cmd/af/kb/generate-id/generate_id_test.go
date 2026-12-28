@@ -5,6 +5,7 @@ package generateid_test
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"io"
 	"os"
@@ -28,7 +29,7 @@ func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) er
 	var flags *cmdutil.OutputFlags
 
 	//nolint:exhaustruct_v5 // The command writes to Stdout alone.
-	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: out},
+	cmd := generateid.NewCmdGenerateID(factory.Factory{Stdout: out, IDBytes: idBytes},
 		func() (cmdutil.OutputMode, error) {
 			env := map[string]string{"AI_AGENT": "1"}
 
@@ -40,6 +41,14 @@ func execute(t *testing.T, out io.Writer, milliseconds int64, args ...string) er
 	cmd.SilenceErrors, cmd.SilenceUsage = true, true
 
 	return errors.Join(cmd.ExecuteContext(t.Context()))
+}
+
+func idBytes() [10]byte {
+	var random [10]byte
+
+	rand.Read(random[:])
+
+	return random
 }
 
 // Each ID is one line that the knowledge base accepts. No two are the same, not

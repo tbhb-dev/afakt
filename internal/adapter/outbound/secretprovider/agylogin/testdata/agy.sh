@@ -16,10 +16,9 @@ cp "$file" "$HOME/seen" || exit 1
 cat "$file" && cat "$file" >&2
 if [ -f "$HOME/after" ]; then
   target="$unified"
-  [ -f "$HOME/write-old" ] && target="$file"
+  [ -f "$HOME/write-input" ] && target="$file"
   cp "$HOME/after" "$target" && cat "$target" && cat "$target" >&2
 fi
-[ -f "$HOME/after-old" ] && cp "$HOME/after-old" "$file" && cat "$file" && cat "$file" >&2
 [ -f "$HOME/remove" ] && rm -f "$file" "$unified"
 [ -f "$HOME/sleep" ] && exec sleep 30
 exit "$(cat "$HOME/status" 2>/dev/null || echo 0)"

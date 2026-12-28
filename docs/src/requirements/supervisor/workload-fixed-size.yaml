@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafx7s8mfy0v6w1vsyamydz9
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   system: supervisor
   shall: hold a workload to the processors, memory and disk space that the person or the defaults gave
@@ -11,7 +11,7 @@ x-afakt-reason: A runaway program can then slow down its own workload, and not e
 x-afakt-relations:
   derived-from:
     - "../../needs/desktop-and-commodity-compute.yaml"
-    - "../../content/docs/knowledge/engineering/security/threats/mac-exhaustion.md"
+    - "../../content/docs/knowledge/engineering/security/threats/host-exhaustion.md"
 x-afakt-verification:
   processors:
     method: test

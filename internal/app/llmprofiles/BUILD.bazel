@@ -19,8 +19,9 @@ go_library(
     deps = [
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
-        "//internal/domain/port",
+        "//internal/domain/ownership",
         "//internal/domain/secret",
+        "//internal/support/idbytes",
         "//internal/support/safego",
     ],
 )
@@ -38,8 +39,9 @@ go_test(
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
-        "//internal/domain/port",
+        "//internal/domain/ownership",
         "//internal/domain/secret",
+        "//internal/support/idbytes",
         "//internal/support/safego",
         "//vendor/pgregory.net/rapid",
     ],

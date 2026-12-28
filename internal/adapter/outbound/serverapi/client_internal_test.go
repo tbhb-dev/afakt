@@ -18,7 +18,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -29,6 +28,7 @@ const (
 	profile    = `{"ref":"claude-code:primary","state":"unavailable","revision":7}`
 	unreached  = "server-unreachable: No afakt server answers on this computer. "
 	distrusted = "server-not-trusted: "
+	latestTag  = "latest"
 )
 
 var errStop = errors.New("the test ends the call")
@@ -148,6 +148,41 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+// Only the digest that the server checked counts. For a digest, that's the same one.
+func TestPullImage(t *testing.T) {
+	t.Parallel()
+
+	signed, other := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+
+	for _, test := range []struct{ asked, answered, want string }{
+		{latestTag, signed, signed},
+		{signed, signed, signed},
+		{signed, other, ""},
+		{latestTag, latestTag, ""},
+		{latestTag, signed + "/..", ""},
+		{latestTag, "", ""},
+	} {
+		requests := make(chan string, 1)
+		client, _ := serve(t, func(conn net.Conn) {
+			requests <- reply(conn, http.StatusOK, fmt.Sprintf(`{"digest":%q}`, test.answered))
+		})
+
+		got, err := client.PullImage(t.Context(), test.asked)
+		if got != test.want || (err == nil) != (test.want != "") {
+			t.Errorf("%s: got %q for the answer %q: %v", test.asked, got, test.answered, err)
+		}
+
+		if err != nil {
+			requireCode(t, err, "server-error: ", "without the digest")
+		}
+
+		want := fmt.Sprintf("POST /api/v1/image-pulls {\"reference\":%q}", test.asked)
+		if request := <-requests; request != want {
+			t.Errorf("got the request %q, want %q", request, want)
+		}
+	}
+}
+
 func TestErrorAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -196,12 +231,6 @@ func TestSocketPath(t *testing.T) {
 		path + "-link": {distrusted, "a link"},
 	} {
 		requireCode(t, create(t, at(path)), want[0], want[1])
-	}
-
-	// A system that can't tell the user has no trusted server.
-	_, err = files.SocketOwner(path, func(os.FileInfo) (int, bool) { return client.uid, false })
-	if !errors.Is(err, errors.ErrUnsupported) {
-		t.Errorf("got %v for an unknown owner, want %v", err, errors.ErrUnsupported)
 	}
 
 	client.uid++
@@ -290,7 +319,8 @@ func TestLostAnswer(t *testing.T) {
 	}
 }
 
-// A server that never answers ends the request for a profile after 45 seconds.
+// A server that never answers ends the request for a profile after 45 seconds, and the
+// one for a download a minute after the server's own 30.
 func TestSilentProfile(t *testing.T) {
 	t.Parallel()
 
@@ -309,6 +339,14 @@ func TestSilentProfile(t *testing.T) {
 
 		if took := time.Since(begin); took != 45*time.Second {
 			t.Errorf("it took %s", took)
+		}
+
+		begin = time.Now()
+		_, err = client.PullImage(t.Context(), latestTag)
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 31*time.Minute {
+			t.Errorf("the download took %s", took)
 		}
 	})
 }

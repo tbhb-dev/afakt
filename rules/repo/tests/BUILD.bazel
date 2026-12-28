@@ -44,7 +44,51 @@ scripts_layout_test(
     fixture = "good",
 )
 
+scripts_layout_test(
+    name = "closed_test",
+    closed_dirs = {
+        ".": ["README.md"],
+        "docs": [
+            "a_internal_linux_test.go",
+            "a_linux_cgo.go",
+            "index.md",
+        ],
+    },
+    fixture = "good",
+)
+
 PROOF_TAGS = ["manual"]
+
+# The same files, with one name missing from each list.
+CLOSED_PROOFS = {
+    "proof_closed_root": (
+        {".": ["LICENSE"]},
+        "^README\\.md: README\\.md is not on the list of what \\./ holds",
+    ),
+    "proof_closed_dir": (
+        {"docs": ["other.md"]},
+        "^docs/index\\.md: index\\.md is not on the list of what docs/ holds",
+    ),
+}
+
+[
+    scripts_layout_test(
+        name = proof,
+        closed_dirs = closed,
+        fixture = "good",
+        tags = PROOF_TAGS,
+    )
+    for proof, (closed, _) in CLOSED_PROOFS.items()
+]
+
+[
+    expect_failure_test(
+        name = proof + "_fails",
+        pattern = pattern,
+        test = ":" + proof,
+    )
+    for proof, (_, pattern) in CLOSED_PROOFS.items()
+]
 
 # Each fixture breaks one rule; each proof names the problem it must report.
 PROOF_REASONS = {

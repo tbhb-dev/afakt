@@ -667,8 +667,11 @@ function valueCSS(token, tokens) {
 }
 
 async function valuesCommand(resolverPath, [jsonPath, mjsPath], options) {
-  const { resolution, parsed } = await load(resolverPath);
+  const { resolution, parsed, resolved } = await load(resolverPath);
   const resolver = parsed.resolver;
+  // Terrazzo sorts the tokens by id. The files' own order carries meaning,
+  // such as light before bold, so the exports keep it.
+  const written = [...resolution.tokens(resolved[0].input).keys()];
   const mode = resolution.order.find(
     (entry) =>
       entry.type === "modifier" && entry.name === options.mode_modifier,
@@ -683,9 +686,9 @@ async function valuesCommand(resolverPath, [jsonPath, mjsPath], options) {
     }
     const tokens = resolver.apply(input);
     values[context] = Object.fromEntries(
-      Object.entries(tokens).map(([id, token]) => [
+      [...new Set([...written, ...Object.keys(tokens)])].map((id) => [
         id,
-        valueCSS(token, tokens),
+        valueCSS(tokens[id], tokens),
       ]),
     );
   }
@@ -727,7 +730,7 @@ function composite(foreground, background) {
 // leading "!" and no pattern with one. "*" matches any characters, dots
 // included. A pattern that matches no id is a problem, as is one whose every
 // match is excluded, so a renamed token can't drop out of a rule unseen.
-function select(patterns, ids, where, problems) {
+function select(patterns, ids, where, problems, kind = "token") {
   const globs = [patterns].flat().map((pattern) => {
     const excludes = pattern.startsWith("!");
     const source = (excludes ? pattern.slice(1) : pattern)
@@ -743,7 +746,7 @@ function select(patterns, ids, where, problems) {
       (id) => regexp.test(id) && (excludes || !excluded(id)),
     );
     if (matches.length === 0) {
-      problems.push(`${where}: ${pattern} matches no token`);
+      problems.push(`${where}: ${pattern} matches no ${kind}`);
     }
     if (!excludes) {
       for (const id of matches) {
@@ -861,6 +864,49 @@ function aliasProblems(rules, resolution, resolved, ids, unmatched) {
   return problems.list(resolved.length);
 }
 
+// Whether any part of a value is written out and not an alias.
+function hasRaw(value) {
+  return value !== null && typeof value === "object"
+    ? Object.values(value).some(hasRaw)
+    : aliasOf(value) === undefined;
+}
+
+// raw_values: each token with a raw value in a file it doesn't name. This
+// reads the files as written, because a value that every permutation
+// overrides is in no resolved set. An inline group has no file to name.
+function rawProblems(patterns, resolution, unmatched) {
+  const names = new Map(
+    [...resolution.files.keys()].map((file) => [
+      relative(dirname(resolution.rel), file).replaceAll(sep, "/"),
+      file,
+    ]),
+  );
+  const allowed = select(
+    patterns,
+    [...names.keys()],
+    "raw_values",
+    unmatched,
+    "file",
+  );
+  const sources = [...names]
+    .filter(([name]) => !allowed.has(name))
+    .map(([, file]) => [file, resolution.files.get(file)]);
+  for (const { where, tokens } of resolution.inline) {
+    sources.push([`${resolution.rel} (${where})`, tokens]);
+  }
+  const problems = [];
+  for (const [file, tokens] of sources) {
+    walk(tokens, [], undefined, (id, { $value }) => {
+      if (hasRaw($value)) {
+        problems.push(
+          `${file}: ${id} has a raw value, which raw_values allows only in ${[patterns].flat().join(", ")}`,
+        );
+      }
+    });
+  }
+  return problems;
+}
+
 // Two-space JSON with each array of numbers on one line, or on a line of its
 // own when that passes 80 columns, as Biome and Prettier lay out the palette
 // files' components, so a formatter run over the committed files leaves them
@@ -904,6 +950,15 @@ async function check(resolverPath, options) {
     ids,
     unmatched,
   );
+  const raw = options.raw_values?.length
+    ? rawProblems(options.raw_values, resolution, unmatched)
+    : [];
+  const paired = new Set(pairs.map((pair) => pair.foreground));
+  const unpaired = options.contrast_covers?.length
+    ? [...select(options.contrast_covers, ids, "contrast_covers", unmatched)]
+        .filter((id) => resolved[0].tokens[id].$type === "color")
+        .filter((id) => !paired.has(id))
+    : [];
   const contrast = resolved.flatMap(({ input, tokens }) =>
     pairs
       .map((pair) => contrastProblem(pair, level, input, tokens))
@@ -911,7 +966,12 @@ async function check(resolverPath, options) {
   );
   const problems = [
     ...unmatched.map((p) => `${resolution.rel}: ${p}`),
+    ...raw,
     ...aliases,
+    ...unpaired.map(
+      (id) =>
+        `${resolution.rel}: ${id} matches contrast_covers, but isn't the foreground of any contrast entry`,
+    ),
     ...contrast.map((p) => `${resolution.rel}: ${p}`),
   ];
   if (problems.length > 0) {

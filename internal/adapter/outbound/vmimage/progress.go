@@ -45,6 +45,22 @@ func (p *Progress) Finish() {
 	}
 }
 
+// Say writes text on a line of its own. The line that gets redrawn goes on below it.
+func (p *Progress) Say(text string) {
+	if p == nil || p.Out == nil {
+		return
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.drawn.IsZero() {
+		_, _ = fmt.Fprintln(p.Out)
+	}
+
+	_, _ = fmt.Fprintln(p.Out, text)
+}
+
 // count moves the line. Only bytes that arrive redraw it.
 func (p *Progress) count(total, done int64, arrived bool) {
 	p.mu.Lock()

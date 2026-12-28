@@ -31,10 +31,6 @@ var (
 	// A model starts with a letter or a digit, so that no program reads it as an option.
 	modelPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._\[\]-]{0,127}$`)
 	idPattern    = regexp.MustCompile(`^[A-Za-z0-9]{1,64}$`)
-	// The two digests are SHA-1 or SHA-256, as Git writes them.
-	copyPattern = regexp.MustCompile(
-		"^([0-9a-f]{40}|[0-9a-f]{64}) Copy of commit ([0-9a-f]{40}|[0-9a-f]{64})\n?$",
-	)
 )
 
 // Errors of agent runs.
@@ -43,7 +39,6 @@ var (
 	ErrNoAnswer       = errors.New("the workload of the agent run didn't answer")
 	ErrInvalidRequest = errors.New("invalid agent run")
 	ErrInvalidID      = errors.New("invalid agent run ID")
-	ErrInvalidCopy    = errors.New("the commit isn't a copy of a repository")
 )
 
 // Request is what a person asks an agent run to do.
@@ -187,16 +182,4 @@ func CheckID(id string) error {
 	}
 
 	return nil
-}
-
-// ParseCopy reads the only commit of a repository copy from a line with its
-// digest and subject, as "git log --format='%H %s'" prints it. It returns the
-// digest as base, and the digest of the commit that was copied as source.
-func ParseCopy(line string) (string, string, error) {
-	match := copyPattern.FindStringSubmatch(line)
-	if match == nil || len(match[1]) != len(match[2]) {
-		return "", "", ErrInvalidCopy
-	}
-
-	return match[1], match[2], nil
 }

@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//.vale:packages.bzl", "VALE_PACKAGES")
+
+repo_files(
+    exclude = [
+        ".vale-config/**",
+        "Google/**",
+        "ai-tells/**",
+        "ai-tells-experimental/**",
+        "config/scripts/**",
+        "config/templates/**",
+        "proselint/**",
+        "write-good/**",
+    ],
+)
+
+pytest_test(
+    name = "vale_sync_test",
+    srcs = [
+        "BUILD.bazel",
+        "test_vale_sync.py",
+        "//:.gitignore",
+        "//:.vale.ini",
+    ],
+    args = [".vale/test_vale_sync.py"],
+    coverage = ["test_vale_sync"],
+    path_tools = ["@afakt_rules_vale//:vale"],
+    vale_packages = VALE_PACKAGES,
+)
+
+sh_test(
+    name = "vale_rule_tests",
+    srcs = ["vale_rule_tests.sh"],
+    args = ["$(rootpath @afakt_rules_vale//:vale)"],
+    data = [
+        "//:.vale.ini",
+        "@afakt_rules_vale//:vale",
+    ] + glob([
+        "afakt/**/*.yml",
+        "config/views/**",
+        "project/**/*.yml",
+    ]),
+)

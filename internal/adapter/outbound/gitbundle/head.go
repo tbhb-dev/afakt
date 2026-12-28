@@ -32,25 +32,10 @@ type Head struct {
 	Objects string // The absolute path of the folder with the repository's objects.
 }
 
-// ReadHead reads which commit is checked out in the repository that folder is
-// in. It opens no object, changes nothing, and starts no program that the
-// repository names. Git's check of the repository's owner stays on.
-func ReadHead(ctx context.Context, folder string) (Head, error) {
-	found, err := find(ctx)
-	if err != nil {
-		return Head{}, err
-	}
-
-	head, err := found.head(ctx, folder)
-	if err != nil {
-		return Head{}, fmt.Errorf("read the repository in %q: %w", folder, err)
-	}
-
-	return head, nil
-}
-
-// head runs only rev-parse in folder. Other commands, such as status, start the
-// programs that the repository's settings name.
+// head reads which commit is checked out in the repository that folder is in. It opens
+// no object, changes nothing, and runs only rev-parse. Other commands, such as status,
+// start the programs that the repository's settings name. Git's check of the
+// repository's owner stays on.
 func (g git) head(ctx context.Context, folder string) (Head, error) {
 	// Once, so that a checkout meanwhile can't give two commits.
 	commit, text, err := g.run(ctx, folder, "rev-parse", "--verify", "-q", "HEAD")

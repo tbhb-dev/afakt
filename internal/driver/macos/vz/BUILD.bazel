@@ -33,8 +33,8 @@ go_library(
     # Gazelle cannot infer the pure transition from the cgo build tag.
     deps = select({
         ":darwin_cgo": [
-            "//internal/domain/port",
             "//internal/domain/workload",
+            "//internal/driver/hypervisor",
             "//vendor/github.com/Code-Hex/vz/v4:vz",
         ],
         "//conditions:default": [],

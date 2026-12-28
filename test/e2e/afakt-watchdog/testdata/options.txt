@@ -7,8 +7,8 @@ cmp stdout label
 
 ! afakt-watchdog --version extra
 ! stdout .
-stderr '^error: read the options: .+$'
+stderr '^error: usage: .+$'
 
 ! afakt-watchdog --service=afakt --address=$ADDRESS
 ! stdout .
-stderr '^error: it needs --service, --address and --folder, and nothing else$'
+stderr '^error: usage: it needs --service, --address and --folder$'

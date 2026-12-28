@@ -17,24 +17,22 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "test/e2e/afakt/files_test.go#TestServerMissesFiles"
     shows: real-service
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestOwnFilesFollowPath"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestOwnFilesFollowPath"
     shows: stand-in
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestWatchLogsLostFile"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [secrets-database-mismatch.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/ownfiles.go
-    names: [look, present, watch]
-  - file: internal/bootstrap/server/store.go
-    names: [databaseFiles]
+  - file: internal/adapter/outbound/serverfiles/serverfiles.go
+    names: [look, Present, Watch, ForDatabase]
   - file: internal/bootstrap/server/run.go
-    names: [addFileChecks]
-  - file: internal/bootstrap/server/listeners.go
-    names: [listen, serveAll]
+    names: [runLocked]
+  - file: internal/adapter/inbound/httpapi/server.go
+    names: [Serve, listen, serveAll]
   - file: internal/adapter/outbound/store/sqlite/lock.go
-    names: [LockServer, Path]
+    names: [Acquire, lockServer]
 ---
 
 # Someone deletes the server's files while it runs

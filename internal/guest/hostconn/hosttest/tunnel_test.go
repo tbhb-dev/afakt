@@ -38,6 +38,17 @@ func loopback(t *testing.T) *net.TCPListener {
 	return listener
 }
 
+// dialFunc is a function that connects a tunnel, as a [guestconn.Dialer].
+type dialFunc func(ctx context.Context, name string, port uint16) (guestconn.Conn, error)
+
+func (d dialFunc) Dial(ctx context.Context, name string, port uint16) (interface {
+	net.Conn
+	CloseWrite() error
+}, error,
+) {
+	return d(ctx, name, port)
+}
+
 // Both the guest session and the destination use real sockets.
 func tunnelSession(
 	t *testing.T, changes ...func(*guestconn.Config),
@@ -54,7 +65,7 @@ func tunnelSession(
 	served := make(chan error, 1)
 	config := guestconn.Config{ //nolint:exhaustruct_v5 // no calls or notifications
 		Ready: func(*guestconn.Control) {}, Ended: func(error) {},
-		Dial: func(_ context.Context, name string, _ uint16) (guestconn.Conn, error) {
+		Dial: dialFunc(func(_ context.Context, name string, _ uint16) (guestconn.Conn, error) {
 			if name == "down.test" {
 				return nil, net.ErrClosed
 			}
@@ -66,7 +77,7 @@ func tunnelSession(
 			}
 
 			return conn, err //nolint:wrapcheck // test dialer
-		},
+		}),
 	}
 
 	for _, change := range changes {

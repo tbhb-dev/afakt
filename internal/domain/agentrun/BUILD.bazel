@@ -8,23 +8,16 @@ repo_files()
 
 go_library(
     name = "agentrun",
-    srcs = [
-        "outcome.go",
-        "run.go",
-    ],
+    srcs = ["run.go"],
     importpath = "go.tbhb.dev/afakt/internal/domain/agentrun",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "agentrun_test",
-    srcs = [
-        "outcome_test.go",
-        "run_test.go",
-    ],
+    srcs = ["run_test.go"],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
-    data = glob(["testdata/**"]),
     visibility = ["//internal/domain:__pkg__"],
     deps = [
         ":agentrun",

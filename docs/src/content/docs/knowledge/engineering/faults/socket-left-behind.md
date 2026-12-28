@@ -15,17 +15,17 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/socket_unix_internal_test.go#TestLeftoverSocket"
+  - test: "internal/driver/sockets/listen_internal_test.go#TestLeftoverSocket"
     shows: stand-in
-  - test: "internal/bootstrap/server/socket_unix_internal_test.go#TestSocketKept"
+  - test: "internal/driver/sockets/listen_internal_test.go#TestSocketKept"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/server/listeners.go
+  - file: internal/adapter/inbound/httpapi/server.go
     names: [prepareFolder]
-  - file: internal/bootstrap/server/socket_unix.go
-    names: [clearSocket, removeSocket]
+  - file: internal/driver/sockets/listen.go
+    names: [clearPath, remove]
 ---
 
 # A killed server leaves its socket file behind

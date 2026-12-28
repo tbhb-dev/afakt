@@ -103,7 +103,7 @@ func ReadyLLMProfile(ctx context.Context, server ServerLLMProfiles, name string)
 		return "", errors.Join(err)
 	}
 
-	if state := string(profile.State); state != string(llmprofile.StateReady) {
+	if state := string(profile.State); !llmprofile.State(state).Ready() {
 		if profile.StateReason != nil {
 			state += ", " + string(*profile.StateReason)
 		}

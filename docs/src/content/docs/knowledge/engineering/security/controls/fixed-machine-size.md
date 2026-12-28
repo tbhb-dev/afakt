@@ -6,24 +6,24 @@ sidebar:
 description: "The processors, memory and disk space that one workload can use."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gsmfhfbvgxd6kf04j53
 x-afakt-label: C11
 x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
-    - ../threats/mac-exhaustion.md
+    - ../threats/host-exhaustion.md
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [machine, defaultMemory]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [scratchSize, workspaceSize]
 x-afakt-values:
   - text: 4 processors
-    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    file: internal/adapter/outbound/vmprovider/serve.go
     code: "resources.VCPUs = 4"
   - text: 6 GiB
-    file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    file: internal/adapter/outbound/vmprovider/serve.go
     code: "defaultMemory = 6 << 30"
   - text: 32 GiB
     file: internal/adapter/outbound/vmprovider/disks.go
@@ -38,7 +38,7 @@ x-afakt-requirements:
   - id: disk-size
     text: The workspace disk has 32 GiB, and the scratch disk has 64 GiB.
     evidence:
-      - test: internal/adapter/outbound/vmprovider/vz_darwin_test.go#TestStorageSizes
+      - test: internal/adapter/outbound/vmprovider/serve_test.go#TestStorageSizes
         shows: stand-in
 ---
 
@@ -46,7 +46,7 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R6](../threats/mac-exhaustion.md) | In part |
+| None | [R6](../threats/host-exhaustion.md) | In part |
 
 ## How it works
 
@@ -62,7 +62,8 @@ The guest can write to its scratch disk and its workspace disk.
 ## Limits
 
 - afakt doesn't limit the number of workloads or how long they run.
+- On Linux, nothing limits the memory of the hypervisor's own process. A guest that took it over can use more than its size.
 
 ## Source files
 
-`machine` in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and `workspaceSize` and `scratchSize` in [`disks.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks.go). `TestStorageSizes` in [`vz_darwin_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin_test.go) checks the copies that each workload gets.
+`machine` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `workspaceSize` and `scratchSize` in [`disks.go`](../../../../../../../../internal/adapter/outbound/vmprovider/disks.go). `TestStorageSizes` in [`serve_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve_test.go) checks the copies that each workload gets.

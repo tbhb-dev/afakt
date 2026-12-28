@@ -12,9 +12,8 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/bootstrap/releasesigner"
 	command "go.tbhb.dev/afakt/internal/cmd/release-list/release-list"
 )
 
@@ -29,7 +28,7 @@ func TestRenewPassesThePreviousRootToTheList(t *testing.T) {
 	root, broken := dir+"/1.root.json", dir+"/broken.json"
 
 	err := errors.Join(rootErr, keyErr, derErr, os.WriteFile(broken, []byte("{}"), 0o600),
-		releaselist.CreateRoot(root, rootKey, key, time.Now()))
+		releasesigner.New().CreateRoot(root, rootKey, key))
 	if err != nil {
 		t.Fatal(err)
 	}

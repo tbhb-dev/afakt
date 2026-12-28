@@ -6,7 +6,7 @@ sidebar:
 description: "The guest signs in with the certificate of its boot. After that, the supervisor closes the port."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gskedaas5qdt2dx8yty
 x-afakt-label: C5
 x-afakt-tested: automated
@@ -18,7 +18,7 @@ x-afakt-code:
     names: [Start, settle, signInLimit]
   - file: internal/support/guestconn/bootfiles.go
     names: [WriteInitrd, DiscardInitrd]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [sign, discardSigned]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [discardBoot]
@@ -49,7 +49,7 @@ x-afakt-requirements:
   - id: key-goes
     text: After the sign-in, the file with the guest's key doesn't exist.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSignedInSupervisor
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestSignedInSupervisor
         shows: real-guest
       - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
         shows: real-guest
@@ -71,7 +71,7 @@ x-afakt-requirements:
   - id: works-after-repeated-dials
     text: The supervisor keeps working when a guest tries to connect again.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestRepeatedDial
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestRepeatedDial
         shows: real-guest
       - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
         shows: real-guest
@@ -89,7 +89,7 @@ For each boot, the supervisor makes a certificate for itself and another one for
 
 As soon as the guest has signed in, the supervisor closes the port of the virtual machine. The session goes on, and there's no second one. The boot fails if no guest signs in within one minute, or if one shows another certificate.
 
-On the Mac, the guest's key is in a file with mode `0600`, in the workload's private folder. The supervisor empties and deletes that file at the sign-in. If the boot fails, it does so at the end. What if something kills it before that? Then the next command for the workload does it.
+On the computer, the guest's key is in a file with mode `0600`, in the workload's private folder. The supervisor empties and deletes that file at the sign-in. If the boot fails, it does so at the end. What if something kills it before that? Then the next command for the workload does it.
 
 ## Requirements
 
@@ -108,8 +108,8 @@ On the Mac, the guest's key is in a file with mode `0600`, in the workload's pri
 
 - The certificate shows which boot the guest belongs to. It doesn't show what runs in the guest. Whoever takes over the guest's program has its session.
 - The key works only for its own boot. Nobody can use it once that boot's session exists.
-- Emptying and deleting the file doesn't erase the data from the Mac's storage.
+- Emptying and deleting the file doesn't erase the data from the computer's storage.
 
 ## Source files
 
-`Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`vz_darwin.go`](../../../../../../../../internal/adapter/outbound/vmprovider/vz_darwin.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).
+`Start` in [`guest.go`](../../../../../../../../internal/adapter/supervisor/guest.go) waits for the sign-in, and `settle` closes the port. [`bootfiles.go`](../../../../../../../../internal/support/guestconn/bootfiles.go) writes and discards the file with the key. The supervisor calls it in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and other commands do in [`lost.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost.go).

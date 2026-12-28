@@ -3,7 +3,7 @@ type: System
 title: manual
 description: The pages that describe each command.
 x-afakt-id: 01mafy08ppfvpvjg9bj06s8j4r
-x-afakt-system-status: draft
+x-afakt-system-status: approved
 x-afakt-relations:
   part-of:
     - afakt.yaml

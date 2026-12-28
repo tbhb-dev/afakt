@@ -6,14 +6,12 @@ load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":linters.bzl", "broken_lint_test", "fixture_lint_test", "golangci_lint_parity_test", "outside_lint_test", "outside_parity_test")
-load(":oracle.bzl", "golangci_lint_oracle")
+load(":linters.bzl", "broken_lint_test", "fixture_lint_test", "outside_lint_test")
+load(":oracle.bzl", "golangci_lint_oracle", "golangci_lint_parity_test")
 load(":resources_tests.bzl", "resources_test_suite")
 
 repo_files()
 
-# A parity test rule is defined where its factory is called, in a consumer's
-# .bzl (the e2e smoke module), so its runner files must be visible there.
 # The oracle's build action runs this script; sh_binary gives it a
 # launcher Windows can execute.
 sh_binary(
@@ -49,10 +47,17 @@ golangci_lint_oracle(
     go_mod = FIXTURE + ":go.mod",
 )
 
-# The aspect, one action per package, must report what the oracle reports.
+# Loading the packages through the driver must report what the oracle reports.
+fixture_lint_test(
+    name = "fixture_findings",
+    testonly = True,
+    srcs = FIXTURE_TARGETS,
+    tags = ["manual"],
+)
+
 golangci_lint_parity_test(
     name = "parity_test",
-    srcs = FIXTURE_TARGETS,
+    lint = ":fixture_findings",
     oracle = ":oracle",
     strip_prefix = "tests/golangci/fixture/",
 )
@@ -61,10 +66,7 @@ bzl_library(
     name = "linters_bzl",
     srcs = ["linters.bzl"],
     visibility = ["//tests:__subpackages__"],
-    deps = [
-        ":oracle_bzl",
-        "//:defs",
-    ],
+    deps = ["//:defs"],
 )
 
 bzl_library(
@@ -72,7 +74,6 @@ bzl_library(
     srcs = ["oracle.bzl"],
     visibility = ["//visibility:public"],
     deps = [
-        "//:defs",
         "//private:go_srcs",
         "//private:golangci_lint",
         "@bazel_skylib//lib:shell",
@@ -113,6 +114,8 @@ fixture_lint_test(
     expect_linted_exclude_files = [
         FIXTURE + "/a:repo_files",
         FIXTURE + "/b:repo_files",
+        FIXTURE + "/builds:repo_files",
+        FIXTURE + "/builds/pure:repo_files",
         FIXTURE + "/targets:repo_files",
     ],
 )
@@ -134,7 +137,7 @@ fixture_lint_test(
 
 expect_failure_test(
     name = "proof_selected_fails",
-    pattern = "golangci_lint_test: FAIL: golangci-lint reported",
+    pattern = "golangci_lint_test: FAIL: golangci-lint reported [0-9]+ issues in 1 linted targets",
     test = ":proof_selected",
 )
 
@@ -175,17 +178,17 @@ broken_lint_test(
 )
 
 # The parity test compares: given only some of the fixture's packages, the
-# aspect's findings fall short of the oracle's, and the test must say so.
+# findings fall short of the oracle's, and the test must say so.
 golangci_lint_parity_test(
     name = "proof_parity_divergence",
-    srcs = [FIXTURE + "/clean"],
+    lint = ":clean_test",
     oracle = ":oracle",
     strip_prefix = "tests/golangci/fixture/",
     tags = PROOF_TAGS,
 )
 
 # Nothing outside the action's inputs is read. outside/go.mod sits next to
-# the config and the package in the source tree, but the aspect is not
+# the config and the package in the source tree, but the test is not
 # given it. Its Go version (1.21) turns intrange off, so the finding below
 # appears only if the action did not read it.
 outside_lint_test(
@@ -195,7 +198,7 @@ outside_lint_test(
 )
 
 # The control: golangci-lint run the ordinary way, which does read that
-# go.mod, finds nothing, so reading it would change the aspect's result.
+# go.mod, finds nothing, so reading it would change the test's result.
 golangci_lint_oracle(
     name = "outside_oracle",
     testonly = True,
@@ -204,20 +207,45 @@ golangci_lint_oracle(
     go_mod = "//tests/golangci/outside:go.mod",
 )
 
-outside_parity_test(
+golangci_lint_parity_test(
     name = "proof_outside_parity",
-    srcs = ["//tests/golangci/outside"],
+    lint = ":proof_outside_go_mod",
     oracle = ":outside_oracle",
     strip_prefix = "tests/golangci/outside/",
     tags = PROOF_TAGS,
 )
 
-# The first of four parts holds package a, the first by name, and its finding.
+# A package that is built with and without cgo, with a finding in each file.
 fixture_lint_test(
-    name = "proof_part",
-    srcs = FIXTURE_TARGETS,
-    report_parts = 4,
+    name = "proof_builds",
+    srcs = [
+        FIXTURE + "/builds:builds_test",
+        FIXTURE + "/builds/pure",
+    ],
     tags = PROOF_TAGS,
+)
+
+[
+    expect_failure_test(
+        name = "proof_{}_fails".format(file),
+        pattern = "builds/{}.go:[0-9]+:11: Error return value of `os.Remove` is not checked".format(file),
+        test = ":proof_builds",
+    )
+    for file in [
+        "builds",
+        "builds_test",
+        "internal_test",
+        "nocgo",
+        "nocgo_tab",
+    ]
+]
+
+# One finding for each file above, two in nocgo_tab.go, and no report that
+# onlyTested is unused. Two there, so that missing them can't hide that report.
+expect_failure_test(
+    name = "proof_builds_finding_count",
+    pattern = "reported 6 issues in 3 linted targets",
+    test = ":proof_builds",
 )
 
 PROOF_REASONS = {
@@ -225,7 +253,6 @@ PROOF_REASONS = {
     "proof_library_alone": "func testOnly is unused \\(unused\\)",
     "proof_outside_go_mod": "^tests/golangci/outside/outside.go:[0-9]+:[0-9]+: for loop can be changed to use an integer range",
     "proof_outside_parity": "^--- oracle findings \\(0\\) ---$",
-    "proof_part": "a/a.go:21:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
     "proof_parity_divergence": "differ from the oracle's",
     "proof_planted_findings": "a/a.go:21:11: Error return value of `os.Remove` is not checked \\(errcheck\\)",
     "proof_unreached": "^not linted: tests/golangci/fixture/a/a.go$",

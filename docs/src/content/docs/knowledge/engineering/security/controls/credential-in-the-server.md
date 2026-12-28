@@ -24,51 +24,58 @@ x-afakt-code:
     names: [hostOf, agyCredential, checkExpiry]
   - file: internal/adapter/outbound/llmupstream/client.go
     names: [connect]
+  - file: internal/adapter/outbound/llmupstream/options.go
+    names: [Strict]
   - file: internal/app/llmgateway/stream.go
     names: [providerHosts]
   - file: internal/bootstrap/server/models.go
-    names: [dialPublic]
+    names: [provider]
 x-afakt-requirements:
   - id: only-the-placeholder
     text: The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change.
     evidence:
       - test: internal/app/llmgateway/request_test.go#TestRebuildKeepsTheHarnessLines
         shows: stand-in
-      - test: internal/bootstrap/server/harness_internal_test.go#TestHarnessUnaltered
+      - test: internal/app/llmgateway/request_test.go#TestRebuildRecordedRequests
+        shows: stand-in
+      - test: internal/adapter/outbound/llmupstream/wire_test.go#TestRequestShapes
         shows: stand-in
   - id: account-of-the-credential
     text: A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote.
     evidence:
       - test: internal/app/llmgateway/codex_test.go#TestRebuildAccount
         shows: stand-in
-      - test: internal/bootstrap/server/codex_internal_test.go#TestCodexReachesChatGPT
-        shows: stand-in
   - id: hosts-of-agy
     text: Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google.
     evidence:
       - test: internal/app/llmgateway/agy_test.go#TestGatewayAgyHostSelection
         shows: stand-in
-      - test: internal/bootstrap/server/agy_internal_test.go#TestAgyReachesGoogle
+  - id: token-answer-placeholder
+    text: The answer to `agy`'s token request has only the placeholder.
+    evidence:
+      - test: internal/bootstrap/server/agy_internal_test.go#TestAgyUnifiedMarkedTokenAndRenewal
         shows: stand-in
   - id: provider-certificate
     text: The server refuses a provider without a valid certificate for its name.
     evidence:
-      - test: internal/bootstrap/server/models_internal_test.go#TestHostileProvider
+      - test: internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider
         shows: stand-in
   - id: public-address
     text: The server refuses a provider at a private address.
     evidence:
+      - test: internal/adapter/outbound/llmupstream/forward_test.go#TestStrictDial
+        shows: stand-in
       - test: internal/bootstrap/server/models_internal_test.go#TestRefusedAddress
         shows: stand-in
   - id: no-redirect
     text: The server doesn't follow a redirect.
     evidence:
-      - test: internal/bootstrap/server/harness_internal_test.go#TestHarnessUnaltered
+      - test: internal/adapter/outbound/llmupstream/wire_test.go#TestAnswerShapes
         shows: stand-in
   - id: not-in-own-text
     text: The credential isn't in the server's own errors or its log.
     evidence:
-      - test: internal/bootstrap/server/models_internal_test.go#TestHostileProvider
+      - test: internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider
         shows: stand-in
       - test: internal/bootstrap/server/models_internal_test.go#TestModelRequests
         shows: stand-in
@@ -103,12 +110,13 @@ When an agy sign-in needs renewal, the server runs the installed `agy` in a priv
 
 | What must be true | Tests |
 | --- | --- |
-| The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestHarnessUnaltered` |
-| A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount`, `TestCodexReachesChatGPT` |
-| Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google. | `TestGatewayAgyHostSelection`, `TestAgyReachesGoogle` |
+| The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestRebuildRecordedRequests`, `TestRequestShapes` |
+| A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount` |
+| Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google. | `TestGatewayAgyHostSelection` |
+| The answer to `agy`'s token request has only the placeholder. | `TestAgyUnifiedMarkedTokenAndRenewal` |
 | The server refuses a provider without a valid certificate for its name. | `TestHostileProvider` |
-| The server refuses a provider at a private address. | `TestRefusedAddress` |
-| The server doesn't follow a redirect. | `TestHarnessUnaltered` |
+| The server refuses a provider at a private address. | `TestStrictDial`, `TestRefusedAddress` |
+| The server doesn't follow a redirect. | `TestAnswerShapes` |
 | The credential isn't in the server's own errors or its log. | `TestHostileProvider`, `TestModelRequests` |
 | A connection to the provider never serves more than one workload. | `TestConnectionReuse` |
 
@@ -120,4 +128,4 @@ When an agy sign-in needs renewal, the server runs the installed `agy` in a priv
 
 ## Source files
 
-`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `dialPublic` in [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) checks the address.
+`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) picks that policy.

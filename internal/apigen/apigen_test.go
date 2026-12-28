@@ -40,7 +40,7 @@ func load(t *testing.T, folder, file string, value any) {
 	}
 }
 
-// merge runs Definitions on the files as core/v1, with the real lint.json.
+// merge returns the published schema of the files as core/v1, with the real lint.json.
 func merge(t *testing.T, files schemas) (string, error) {
 	t.Helper()
 
@@ -53,7 +53,7 @@ func merge(t *testing.T, files schemas) (string, error) {
 		api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
 
-	merged, err := apigen.Definitions(api, "core/v1")
+	merged, _, err := apigen.Documents(api, "core/v1")
 
 	return string(merged), err
 }
@@ -62,7 +62,9 @@ func TestJoins(t *testing.T) {
 	t.Parallel()
 
 	const want = `{"$defs":{"A":{"description":"d","items":{"$ref":"#/$defs/Name"},"maxItems":1,"type":"array"},` +
-		`"Name":{"description":"A name.","maxLength":9,"type":"string"}}}`
+		`"Name":{"description":"A name.","maxLength":9,"type":"string"}},` +
+		`"$id":"https://schemas.afakt.dev/core/v1/schema.json",` +
+		`"$schema":"https://json-schema.org/draft/2020-12/schema"}`
 
 	var files schemas
 

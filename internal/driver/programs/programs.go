@@ -41,6 +41,9 @@ type Driver interface {
 	Platform() string
 	// Executable returns the file name of a program.
 	Executable(name string) string
+	// CheckWorkloads returns nil if afakt-workload can run a workload on this system.
+	// Otherwise its error says what local workloads need.
+	CheckWorkloads() error
 	// Point makes link lead to target, in a folder where only one caller writes.
 	// The link is there at every moment, with the old target or the new one. If
 	// something other than a link is in the way, it stays, and Point returns

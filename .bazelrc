@@ -5,6 +5,11 @@ import %workspace%/rules/preset.bazelrc
 # Names this repository to the remote cache, which then reads its CI results
 # first. It does nothing without --remote_cache.
 common --remote_header=Bazel-Cache-Repository=tbhb-dev/afakt
+# When a download from the remote cache breaks off, Bazel 9.3.3 rebuilds the
+# lost file in the same build, and can fail there: a tool that's a symlink, such
+# as rules_go's builder, is then missing. With this, it starts the build again
+# instead, and keeps what's done.
+common --norewind_lost_inputs
 common --symlink_prefix=.bazel-
 common --nosandbox_default_allow_network
 # Bound cache waits before execution, which test timeouts cannot cover.
@@ -20,6 +25,9 @@ test --test_timeout=60,180,300,900
 # Only test targets reconfigure, and the analysis cache stays.
 run --test_sharding_strategy=disabled
 common --downloader_config=third_party/zig-downloader.cfg
+# Gazelle uses Go for downloads. The pipe retries any proxy error. Keep the
+# trailing slash so Go does not reuse a cached metadata error.
+common --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
 # Match the pure Go binaries so lint uses the non-cgo Prometheus collector.
 test:macos --@rules_go//go/config:pure
 # `af pr check` starts with bazelisk run and then tests, so both need one
@@ -45,6 +53,10 @@ common:cover --remote_download_regex=.*/test\.outputs/go\.cover$
 # That job writes `common --config=cover` here. A test that starts its own Bazel
 # reads ~/.bazelrc too, in a workspace without this config, but not this file.
 try-import /etc/afakt-ci.bazelrc
+# A second attempt of the store test would pull the image six times, and would hide a store
+# test that fails now and then.
+test:ci --flaky_test_attempts=//ci/run:store_contracts_test@1
+
 # `bazelisk test --config=race TARGETS` runs the Go tests among the targets with
 # the race detector, as race.yml does on main. The detector needs cgo. A second
 # attempt would hide a race that shows only now and then.

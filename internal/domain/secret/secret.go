@@ -16,8 +16,8 @@ import (
 
 const idPrefix = "secret"
 
-// NewID creates a secret TypeID over UUIDv7 at the supplied time.
-func NewID(now time.Time) string { return typeid.New(idPrefix, now) }
+// NewID creates a secret TypeID over a UUIDv7 of the supplied time and random bytes.
+func NewID(now time.Time, random [10]byte) string { return typeid.New(idPrefix, now, random) }
 
 // State says whether a secret's value can be used.
 type State string
