@@ -189,6 +189,9 @@ jobs:
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
+        # The settings file turns on `ci`, so the script doesn't have to.
+        env:
+          BAZEL_CONFIG: ""
         run: bash ci/select/choose-jobs.sh hostile boot agents
       - name: Test building the Alpine layer on tmpfs
         if: steps.choose.outputs.agents == 'true'
