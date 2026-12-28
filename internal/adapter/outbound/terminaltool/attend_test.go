@@ -10,7 +10,6 @@ import (
 	"os"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 
 	"golang.org/x/term"
@@ -23,7 +22,7 @@ import (
 // attend runs a main process on a real terminal.
 func attend(
 	ctx context.Context, attached app.Attached, stdin io.Reader, stdout, stderr io.Writer,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	var opts workload.LocalRun
 
@@ -200,7 +199,7 @@ func TestRunRestoresTerminal(t *testing.T) {
 			}
 
 			proc, raw, _ := newStandIn()
-			signals := make(chan os.Signal, 2)
+			signals := make(chan workload.Signal, 2)
 			stuck := make(chan struct{})
 
 			defer close(stuck)
@@ -215,9 +214,9 @@ func TestRunRestoresTerminal(t *testing.T) {
 				case "panic":
 					panic(scenario)
 				case "second signal":
-					signals <- syscall.SIGTERM
+					signals <- workload.Terminate
 
-					signals <- syscall.SIGTERM
+					signals <- workload.Terminate
 				case "terminal gone":
 					_ = master.Close()
 				}
@@ -242,9 +241,9 @@ func TestRunRestoresTerminal(t *testing.T) {
 				proc.follow = func(*workload.TerminalSize, io.Writer) error {
 					checkMode(t, slave, before)
 
-					signals <- os.Interrupt
+					signals <- workload.Interrupt
 
-					signals <- os.Interrupt
+					signals <- workload.Interrupt
 
 					<-stuck
 

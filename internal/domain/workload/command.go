@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
+	"io/fs"
 	"slices"
 	"unicode/utf8"
 )
@@ -19,15 +19,11 @@ func CheckCommand(command []string) error {
 	const limit = 32 << 10
 
 	data, err := json.Marshal(command)
-	if err != nil {
-		return errors.Join(err)
-	}
-
 	if len(data) > limit || slices.ContainsFunc(command, func(arg string) bool {
 		return !utf8.ValidString(arg)
 	}) {
-		return fmt.Errorf("the command must be UTF-8 and at most 32 KiB: %w", os.ErrInvalid)
+		return fmt.Errorf("the command must be UTF-8 and at most 32 KiB: %w", fs.ErrInvalid)
 	}
 
-	return nil
+	return errors.Join(err) // Marshal can't fail for a list of strings.
 }

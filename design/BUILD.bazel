@@ -13,7 +13,7 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev", "storybook_test")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -54,6 +54,27 @@ storybook_dev(
     framework = "react",
     generated = GENERATED,
     node_modules = ":node_modules",
+)
+
+# Every story. Vitest divides the story files among as many browser pages as
+# there are processors, so the test takes four for itself. It names the packages
+# that stories read, so that a change to another one doesn't run it. The log
+# comes at the end, and a broken token fails so many stories that "long" can cut
+# the test off before that.
+storybook_test(
+    name = "stories_test",
+    timeout = "eternal",
+    srcs = [
+        "package.json",
+        "//design/packages/fixtures:site_files",
+        "//design/packages/tokens:site_files",
+        "//design/packages/ui:site_files",
+        "//design/storybook:site_files",
+    ] + GENERATED,
+    config_dir = "storybook",
+    framework = "react",
+    node_modules = ":node_modules",
+    tags = ["cpu:4"],
 )
 
 js_test(
