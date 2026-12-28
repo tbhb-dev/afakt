@@ -71,7 +71,7 @@ func launch(ctx context.Context, verb, name string, server *profiles) (string, i
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
 	args := append(strings.Fields("workload "+verb), "--llm-profile="+name, "--", "id")
-	code := root.Execute(ctx, root.NewCmdRoot(deps), args)
+	code := root.Execute(ctx, deps, args)
 
 	if local.id != "" && local.profile == "" {
 		return "a workload without a profile", code, stderr.String()

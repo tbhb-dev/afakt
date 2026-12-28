@@ -159,15 +159,16 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
-        'ci/release/macos-sign*' ci/run/fetch-retry.{ps1,sh} \
-        ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh '*.bzl' go.mod go.sum \
+        'ci/release/macos-sign*' ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh \
+        '*.bzl' go.mod go.sum \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
         'internal/adapter/outbound/vendortool/*' 'internal/bootstrap/watchdog/*' \
         'internal/adapter/outbound/llmlink/*' 'internal/adapter/outbound/vmprovider/local/*' \
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
-        'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' ||
+        'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
+        'internal/bootstrap/localworkload/*' ||
       rules_build || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build.
@@ -186,6 +187,7 @@ needs() {
         //internal/adapter/outbound/vmprovider/local:local_test +
         //internal/adapter/outbound/terminaltool:terminaltool_test +
         //internal/app/workload:workload_test +
+        //internal/bootstrap/localworkload:localworkload_test +
         //internal/adapter/outbound/installation:installation_test +
         //internal/support/cliprompt:cliprompt_test +
         //internal/app/watchdog:watchdog_test +

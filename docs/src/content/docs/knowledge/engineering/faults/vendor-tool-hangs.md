@@ -35,6 +35,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/driver/linux/terminal/terminal_linux_test.go#TestCheckChild"
     shows: stand-in
+  - test: "internal/driver/macos/terminal/terminal_darwin_test.go#TestCheckChild"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [terminal-left-changed.md]
@@ -95,7 +97,7 @@ After 2 minutes of a check, or when the client leaves, the server kills the prog
 
 In the terminal, there's no limit, because a sign-in takes as long as the person needs. If afakt gets a termination signal, it asks the program to end, and kills it after 5 seconds.
 
-When a direct child stops on its own on Linux or macOS, afakt checks the child's current state after each `SIGCHLD` notification and sends `SIGCONT` only to that confirmed stopped child. It leaves the child's process group, terminal settings, and output unchanged. When the program stops its whole process group together with afakt, the controlling shell handles the stop, and `fg` brings both back. If the state check fails, afakt keeps the error, waits for the child with cancellation active, and may need termination from another terminal.
+When a direct child stops on its own on Linux or macOS, afakt checks the child's current state after each `SIGCHLD` notification and continues it with `SIGCONT`. On Linux, only a stopped child gets one. On macOS, each check sends one to any child that hasn't ended. A stop shows there before the system suspends the child, and a `SIGCONT` before the suspension has no effect. afakt leaves the child's process group, terminal settings, and output unchanged. When the program stops its whole process group together with afakt, the controlling shell handles the stop, and `fg` brings both back. If the state check fails, afakt keeps the error, waits for the child with cancellation active, and may need termination from another terminal.
 
 ### What to do
 

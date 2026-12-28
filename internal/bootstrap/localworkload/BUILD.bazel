@@ -16,33 +16,33 @@ _LOCAL_SYSTEMS = [
 go_library(
     name = "localworkload",
     srcs = [
-        "doc.go",
         "local.go",
         "local_other.go",
+        "localworkload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/localworkload",
     visibility = ["//:__subpackages__"],
     # keep: use one dependency list on all platforms that build the local commands.
     deps = [
+        "//internal/adapter/outbound/gitbundle",
+        "//internal/adapter/outbound/llmlink",
+        "//internal/adapter/outbound/terminaltool",
         "//internal/adapter/outbound/vmprovider/local",
         "//internal/app/workload",
+        "//internal/config",
         "//internal/domain/port",
-        "//internal/domain/workload",
+        "//internal/driver/diskspace",
+        "//internal/driver/folders",
+        "//internal/driver/programs/host",
+        "//internal/driver/signals/host",
         "//internal/support/faults",
     ] + select({
         "@rules_go//go/platform:" + system: [
-            "//internal/adapter/outbound/gitbundle",
             "//internal/adapter/outbound/imagecache",
-            "//internal/adapter/outbound/llmlink",
             "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
-            "//internal/adapter/outbound/terminaltool",
             "//internal/adapter/outbound/vmimage",
-            "//internal/config",
-            "//internal/driver/diskspace",
-            "//internal/driver/folders",
-            "//internal/driver/programs/host",
-            "//internal/driver/signals/host",
+            "//internal/domain/workload",
             "//vendor/oras.land/oras-go/v2/errdef",
         ]
         for system in _LOCAL_SYSTEMS
@@ -60,10 +60,12 @@ go_test(
     visibility = ["//:__pkg__"],
     # keep: use one dependency list on all platforms that build the local commands.
     deps = [
+        "//internal/adapter/outbound/vmprovider",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/app/workload",
         "//internal/domain/port",
         "//internal/domain/workload",
+        "//internal/driver/programs/host",
         "//internal/support/faults",
     ] + select({
         "@rules_go//go/platform:" + system: [
@@ -71,12 +73,8 @@ go_test(
             "//internal/adapter/outbound/releasebundle",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
-            "//internal/adapter/outbound/vmprovider",
             "//internal/driver/files",
             "//internal/driver/files/host",
-            "//vendor/github.com/creack/pty",
-            "//vendor/golang.org/x/sys/unix",
-            "//vendor/golang.org/x/term",
         ]
         for system in _LOCAL_SYSTEMS
     } | {"//conditions:default": []}),

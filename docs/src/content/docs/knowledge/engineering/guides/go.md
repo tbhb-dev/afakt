@@ -47,7 +47,7 @@ bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules
 
 ## Lint only the packages your change affects
 
-On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
+On `main` and on a developer's machine, `//:golangci_lint_test` checks every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
 
 A change to one of these checks every package again:
 
@@ -68,7 +68,7 @@ Each job lints a quarter of the packages, and `conclusion` needs all four. The j
 To check only your changed packages and the packages that import them, run this command:
 
 ```sh
-bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk run //cmd/lint-packages -- origin/main)"
+bazelisk test //:golangci_lint_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk run //cmd/lint-packages -- origin/main)"
 ```
 
 ## Count the size of a package
@@ -78,6 +78,8 @@ bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGE
 ## Handle a lint exception
 
 Fix the code before you switch off a check. Because the repository total can't rise, a new exception replaces an old one and includes the rule identifier alongside a unique 5-to-12-word reason on the same line, while any rule that doesn't fit this repository belongs in a separate pull request that updates its setting.
+
+CI runs the check on each pull request and in the merge queue, with the copy from the merge base. It refuses a pull request that changes the settings of a linter and other files too. That applies to looser and stricter settings alike. To make a rule stricter, first fix the findings. Then change the setting in a pull request of its own. Some files change beside code for good reasons and stay outside this rule: `pyproject.toml`, `.go-arch-lint.yml`, `.vale/alerts.txt`, the word lists (`.cspell-words.txt` and the Vale vocabularies `accept.txt` and `reject.txt`), the lists of excused files, and `outside-bazel.yml`. Reviewers read those changes, and the audit of each day goes through their history.
 
 ## Findings in a dependency
 

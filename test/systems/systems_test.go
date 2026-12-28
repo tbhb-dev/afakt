@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package systems_test keeps the code for one operating system in its place:
-// internal/driver/linux, internal/driver/macos and internal/driver/windows. The
-// package internal/driver/<concern>/host picks one of them when a program is
-// built, and every other package is the same on all three systems.
+// Package systems_test keeps the code for one operating system in its place.
+// A small job that every system does in its own way is one package,
+// internal/driver/<job>, with a file for each system and one named _unix.go for
+// what Linux and macOS share. What only one system has is in
+// internal/driver/{linux,macos,windows}, and internal/driver/<concern>/host picks
+// one of these drivers when a program is built. Every other package is the same
+// on all three systems.
 // It reads file names, build constraints and imports, and compiles nothing, so
 // that a pull request shows what would fail to compile on another system.
 //
@@ -45,6 +48,7 @@ const module = "go.tbhb.dev/afakt/"
 //nolint:gochecknoglobals // The test reads them in many places.
 var (
 	systems = []string{"darwin", "linux", "windows"}
+	unixes  = systems[:2]
 
 	// suffix is the part of a file's name that tells the systems apart.
 	suffix = regexp.MustCompile(`_(darwin|linux|windows|unix|other|none)(_|\.)`)
@@ -52,6 +56,9 @@ var (
 	// A tree holds the drivers of one system, and a picker chooses among them.
 	trees  = regexp.MustCompile(`^internal/driver/(linux|macos|windows)(/|$)`)
 	picker = regexp.MustCompile(`^(internal/driver/[^/]+)/host$`)
+
+	// A job has its code for every system in one package, unless a picker is below it.
+	job = regexp.MustCompile(`^internal/driver/[^/]+$`)
 
 	// exempt folders hold code that never runs on a host system.
 	exempt = regexp.MustCompile(`^(internal/guest|images|third_party|test/systems|` +
@@ -327,6 +334,11 @@ func readFile(repository fs.FS, name string) (source, error) {
 		file.imports = append(file.imports, what)
 	}
 
+	// Go leaves out such a file without cgo, and MatchFile doesn't look for it.
+	if slices.Contains(file.imports, "C") {
+		file.pure = nil
+	}
+
 	ast.Inspect(parsed, file.note)
 
 	file.unix = namesUnix(parsed)
@@ -417,16 +429,22 @@ func check(packages map[string][]source) map[string][]string {
 	found := map[string][]string{}
 
 	for folder, files := range packages {
-		if exempt.MatchString(folder) {
+		switch {
+		case exempt.MatchString(folder):
 			if only := limit(files); len(only) < len(systems) {
 				checkLimited(found, folder, files, only)
 			}
-		} else if picker.MatchString(folder) && !trees.MatchString(folder) {
+		case picker.MatchString(folder) && !trees.MatchString(folder):
 			checkPicked(found, files)
+		case isJob(packages, folder):
+			checkJob(found, files)
 		}
 
 		for _, file := range files {
-			checkFile(found, folder, file)
+			if !isJob(packages, folder) {
+				checkFile(found, folder, file)
+			}
+
 			checkImports(found, packages, file)
 		}
 	}
@@ -538,6 +556,97 @@ func checkPicked(found map[string][]string, files []source) {
 			reportf(found, files[0].name, "is in a package that picks a driver, but none for %s, "+
 				"with cgo or without: add host_%s.go", system, system)
 		}
+	}
+}
+
+// isJob reports whether a folder holds one job's code for every system.
+func isJob(packages map[string][]source, folder string) bool {
+	return job.MatchString(folder) && !trees.MatchString(folder) &&
+		len(packages[folder+"/host"]) == 0
+}
+
+// checkJob looks for a system that a job leaves out, and for a file that hides
+// which systems it's for.
+func checkJob(found map[string][]string, files []source) {
+	var own []source // The files that some system doesn't build.
+
+	for _, file := range files {
+		checkJobFile(found, file)
+
+		if file.code && !file.test && !everywhere(file) {
+			own = append(own, file)
+		}
+	}
+
+	if len(own) == 0 {
+		return
+	}
+
+	for _, system := range systems {
+		with := func(file source) bool { return slices.Contains(file.builds, system) }
+		without := func(file source) bool { return slices.Contains(file.pure, system) }
+
+		if !slices.ContainsFunc(own, with) || !slices.ContainsFunc(own, without) {
+			reportf(found, own[0].name, "is in a package without code for %s, with cgo or "+
+				"without: add a file that ends in _%s.go", system, system)
+		}
+	}
+}
+
+// everywhere reports whether all systems build a file, with cgo and without it.
+func everywhere(file source) bool {
+	return len(file.builds) == len(systems) && len(file.pure) == len(systems)
+}
+
+// checkJobFile applies the rules for one file of a job.
+func checkJobFile(found map[string][]string, file source) {
+	checkJobName(found, file)
+
+	if file.goos {
+		reportf(found, file.name, "asks for runtime.GOOS: put what differs into files that end "+
+			"in _linux.go, _darwin.go or _windows.go")
+	}
+
+	uses := systemCalls(file)
+	if len(file.builds) == len(systems) && len(uses) > 0 {
+		reportf(found, file.name, "builds on every system, but uses %s: move that code into the "+
+			"files for these systems", strings.Join(uses, ", "))
+	}
+
+	for _, what := range file.imports {
+		if folder, local := strings.CutPrefix(what, module); local && trees.MatchString(folder) {
+			reportf(found, file.name, "imports %s: a job has its code for each system in its own "+
+				"package", what)
+		}
+	}
+}
+
+// checkJobName compares the systems that build a file with its name.
+func checkJobName(found map[string][]string, file source) {
+	builds := slices.Concat(file.builds, file.pure)
+	slices.Sort(builds)
+	builds = slices.Compact(builds)
+
+	named := strings.HasSuffix(strings.TrimSuffix(file.name, "_test.go"), "_unix") ||
+		strings.HasSuffix(file.name, "_unix.go")
+	if named {
+		if !file.unix || !slices.Equal(builds, unixes) {
+			reportf(found, file.name, "has a name for Linux and macOS, and builds on %v: "+
+				"add the line //go:build unix", builds)
+		}
+
+		return
+	}
+
+	switch {
+	case file.unix || slices.Equal(builds, unixes):
+		reportf(found, file.name, "has code that Linux and macOS share: end its name in _unix.go, "+
+			"and add the line //go:build unix")
+	case len(builds) == 0:
+		reportf(found, file.name, "builds on no system: take out its build constraint")
+	case len(builds) == len(systems) && !everywhere(file):
+		reportf(found, file.name, "builds on %v with cgo and on %v without: move the code that "+
+			"needs cgo into the file for its system", file.builds, file.pure)
 	}
 }
 
@@ -835,6 +944,70 @@ func TestPickerMistakes(t *testing.T) {
 		}
 
 		planted{files, mistake.want}.check(t, name)
+	}
+}
+
+// TestJobMistakes adds one file to a job's package, or replaces one, and looks for
+// the one finding that the mistake is about.
+func TestJobMistakes(t *testing.T) {
+	t.Parallel()
+
+	const (
+		folder    = "internal/driver/diskspace/"
+		unix      = "//go:build unix\n\n"
+		unixFile  = "a_unix.go"
+		more      = "b.go"
+		moreUnix  = "b_unix.go"
+		noWindows = "without code for windows"
+		noDarwin  = "without code for darwin"
+		needsLine = "add the line //go:build unix"
+		needsName = "end its name in _unix.go"
+	)
+
+	for name, mistake := range map[string]struct{ file, text, in, want string }{
+		"nothing for Windows":             {"a_windows.go", "package p\n", unixFile, noWindows},
+		"nothing for macOS without cgo":   {unixFile, "//go:build unix && (linux || cgo)\n\n" + shared, unixFile, noDarwin},
+		"only cgo for Windows":            {"a_windows.go", cgo + "func f() {}\n", unixFile, noWindows},
+		"nothing for macOS with cgo":      {unixFile, "//go:build unix && (linux || !cgo)\n\n" + shared, unixFile, noDarwin},
+		"a shared file without the line":  {moreUnix, shared, moreUnix, needsLine},
+		"a shared file that names both":   {unixFile, two, unixFile, needsLine},
+		"a shared file for Windows too":   {moreUnix, always, moreUnix, needsLine},
+		"a shared test without the line":  {"b_unix_test.go", shared, "b_unix_test.go", needsLine},
+		"a shared file with another name": {more, unix + shared, more, needsName},
+		"both systems and another name":   {more, two, more, needsName},
+		"a shared file that asks":         {unixFile, unix + goos, unixFile, "runtime.GOOS"},
+		"a file for no system":            {more, "//go:build tools\n\n" + shared, more, "no system"},
+		"a file for all that needs cgo":   {more, cgo, more, "needs cgo"},
+		"x/sys in a file for all":         {more, xsys, more, "golang.org/x/sys/unix"},
+		"a call that Windows lacks":       {more, signal, more, "syscall.SIGUSR1"},
+		"an import of a driver":           {"b_linux.go", driver, "b_linux.go", "internal/driver/linux/files"},
+		"x/sys in a shared file is fine":  {unixFile, unix + xsys, "", ""},
+		"a test for one system is fine":   {"b_linux_test.go", xsys, "", ""},
+		"cgo in a file for macOS is fine": {"b_darwin.go", cgo, "", ""},
+	} {
+		files := map[string]string{
+			folder + "a.go":         shared,
+			folder + unixFile:       unix + shared,
+			folder + "a_windows.go": shared,
+			treeLinux:               shared,
+		}
+		files[folder+mistake.file] = mistake.text
+
+		packages, err := read(plant(files))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		found, want := check(packages), 0
+		if mistake.want != "" {
+			want = 1
+		}
+
+		got := found[folder+mistake.in]
+		if len(found) != want || len(got) != want ||
+			!strings.Contains(strings.Join(got, ""), mistake.want) {
+			t.Errorf("%s: found %q, want only %q", name, found, mistake.want)
+		}
 	}
 }
 

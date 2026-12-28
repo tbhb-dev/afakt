@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package server
+package vendortool
 
 import (
 	"fmt"
@@ -35,7 +35,7 @@ func trustedPath(path string) (string, error) {
 		}
 
 		owner, known := host.Owner(info)
-		if !known || replaceable(owner, info.Mode()) {
+		if unsafe(owner, known, info.Mode()) {
 			return "", fmt.Errorf("%q isn't safe from other users: %w", next, secrets.ErrOpenFolder)
 		}
 
@@ -62,6 +62,11 @@ func trustedPath(path string) (string, error) {
 	}
 
 	return current, nil
+}
+
+// unsafe refuses an owner that the system can't name, because nothing then says whose it is.
+func unsafe(owner int, known bool, mode fs.FileMode) bool {
+	return !known || replaceable(owner, mode)
 }
 
 // replaceable says that a user other than root and this one owns the file, or can

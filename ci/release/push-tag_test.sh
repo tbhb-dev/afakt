@@ -11,13 +11,14 @@ trap 'rm -rf "$dir"' EXIT
 real=$(command -v git)
 export DIR=$dir REAL=$real
 mkdir "$dir/bin"
-# The first FAILS pushes fail. With ARRIVES, the tag gets there all the same.
+# The first FAILS pushes fail, for REASON. With ARRIVES, the tag gets there all the same.
 cat >"$dir/bin/git" <<'STUB'
 #!/usr/bin/env bash
 if [[ $1 == push ]]; then
   echo push >>"$DIR/calls"
   if (($(grep -c push "$DIR/calls") <= FAILS)); then
     [[ -z ${ARRIVES:-} ]] || "$REAL" "$@"
+    echo " ! [remote rejected] (${REASON:-no reason})" >&2
     exit 1
   fi
 fi
@@ -67,4 +68,17 @@ git tag -fa "$tag" -m "$tag" >/dev/null
 FAILS=0 check 'names another commit' 1 push
 git push -q origin ":refs/tags/$tag"
 FAILS=1 ARRIVES=1 check 'arrives, but the push fails' 0 push
+git push -q origin ":refs/tags/$tag"
+
+# GitHub's words for a commit whose workflow files it doesn't take from a job.
+export REASON="refusing to allow a GitHub App to create or update workflow ci.yml without workflows permission"
+FAILS=3 check 'refused, and main unknown' 1 'push pause push pause push'
+git push -q origin main
+FAILS=3 check 'refused, and no newer release' 1 'push pause push pause push'
+git commit -qm third --allow-empty
+git push -q origin main
+FAILS=3 check 'refused, and a newer release follows' 0 push
+grep -q "^::warning::$tag stays without a tag" "$dir/output"
+if there; then exit 1; fi
+REASON='no reason' FAILS=3 check 'fails for another reason' 1 'push pause push pause push'
 echo 'push-tag: every case matched'

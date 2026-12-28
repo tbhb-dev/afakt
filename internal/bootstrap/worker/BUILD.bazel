@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "worker",
-    srcs = [
-        "doc.go",
-        "run.go",
-    ],
+    srcs = ["worker.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -20,25 +17,17 @@ go_library(
         "//internal/app/workload",
         "//internal/bootstrap/localworkload",
         "//internal/config",
-        "//internal/domain/workload",
-        "//internal/workflow",
         "//internal/workflow/activities",
-        "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
     ],
 )
 
 go_test(
     name = "worker_test",
-    srcs = ["run_test.go"],
-    embed = [":worker"],
+    srcs = ["worker_test.go"],
     deps = [
+        ":worker",
         "//internal/config",
-        "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
-        "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
-        "//vendor/pgregory.net/rapid",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
     ],
 )

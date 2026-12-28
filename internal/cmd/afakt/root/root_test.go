@@ -70,7 +70,7 @@ func TestStartServer(t *testing.T) {
 			"port": "65536", "temporal-address": "host", "nats-url": "",
 		},
 	} {
-		if root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args)) != 0 ||
+		if root.Execute(t.Context(), deps, strings.Fields(args)) != 0 ||
 			!maps.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", args, got, want)
 		}
@@ -129,7 +129,7 @@ func TestStartWorker(t *testing.T) {
 			return nil
 		}
 
-		status := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+		status := root.Execute(t.Context(), deps, args)
 		if calls != wantCalls || status != wantStatus {
 			run.Fatalf("%v: got %d calls and exit %d, want %d calls and exit %d",
 				args, calls, status, wantCalls, wantStatus)
@@ -165,7 +165,7 @@ func TestRedaction(t *testing.T) {
 		deps.StartServer = func(*cobra.Command, map[string]string) error { return nil }
 		deps.StartWorker = deps.StartServer
 
-		status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+		status := root.Execute(t.Context(), deps, strings.Fields(args))
 		if strings.Contains(stdout.String()+stderr.String(), marker) ||
 			(want != "" && (status != 1 || stdout.Len() != 0 ||
 				!strings.HasPrefix(stderr.String(), "error: usage: ") || !strings.Contains(stderr.String(), want))) {
@@ -285,7 +285,7 @@ func TestCodedErrors(t *testing.T) {
 		deps.LookupEnv = lookup(map[string]string{noUserConfigEnv: "1"})
 		deps.StartServer = func(*cobra.Command, map[string]string) error { return item.err }
 
-		status := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server})
+		status := root.Execute(t.Context(), deps, []string{server})
 		got := stderr.String()
 
 		if status != 1 || got != item.want || strings.Contains(got, uncodedMarker) {
@@ -323,7 +323,7 @@ func TestHealthcheck(t *testing.T) {
 
 			args := []string{server, "healthcheck"}
 
-			got := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+			got := root.Execute(t.Context(), deps, args)
 			if got != want || out.Len() != 0 {
 				t.Fatalf("exit %d, want %d, output %q", got, want, out.String())
 			}
@@ -341,7 +341,7 @@ func TestHelp(t *testing.T) {
 
 		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
 
-		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+		code := root.Execute(t.Context(), deps, strings.Fields(args))
 		if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), "Usage:") ||
 			strings.Contains(stdout.String(), "healthcheck") {
 			t.Fatalf("%q: %s %s", args, &stdout, &stderr)

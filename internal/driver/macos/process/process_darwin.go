@@ -11,8 +11,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strconv"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/driver/process"
 )
@@ -40,10 +43,11 @@ func (s System) Group(command *exec.Cmd) {
 	command.Cancel = func() error { return process.KillGroup(command.Process.Pid, s.KillGroup) }
 }
 
-// KillGroup kills the process group that pid leads. One that's gone is a success.
+// KillGroup kills the process group that pid leads. One that's gone is a success. macOS refuses
+// a signal to a group whose processes have all ended, until somebody has collected them.
 func (System) KillGroup(pid int) error {
 	err := syscall.Kill(-pid, syscall.SIGKILL)
-	if errors.Is(err, syscall.ESRCH) {
+	if errors.Is(err, syscall.ESRCH) || errors.Is(err, syscall.EPERM) && allEnded(pid) {
 		return nil
 	}
 
@@ -52,6 +56,15 @@ func (System) KillGroup(pid int) error {
 	}
 
 	return nil
+}
+
+// allEnded reports whether no process of the group still runs.
+func allEnded(group int) bool {
+	members, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", group)
+
+	return err == nil && !slices.ContainsFunc(members, func(member unix.KinfoProc) bool {
+		return member.Proc.P_stat != zombie && member.Proc.P_flag&exiting == 0
+	})
 }
 
 // Terminate asks the process to end. It may refuse, or take its time.

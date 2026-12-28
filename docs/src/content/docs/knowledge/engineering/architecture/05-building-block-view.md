@@ -145,7 +145,7 @@ afakt's code follows ports and adapters, also called hexagonal architecture. Dec
 | Inbound adapters | `internal/adapter/inbound/*` | Whatever accepts calls from outside and turns them into calls of a use case. | `inbound/httpapi` serves the API. |
 | Outbound adapters | `internal/adapter/outbound/*` | Whatever a use case reaches outside, such as a store, a vendor's service, Git, or a file of afakt. An adapter also translates the errors of its other side. | `outbound/egress` dials public addresses. |
 | Supervisor adapters | `internal/adapter/control`, `internal/adapter/supervisor` | Both ends of the control socket, and the session with the guest. They're neither inbound nor outbound, because the worker, `afakt`, and the supervisor share them. | `adapter/control` checks the key of a request. |
-| Drivers | `internal/driver/<concern>`, `internal/driver/<concern>/host`, `internal/driver/{linux,macos,windows}` | A contract for a resource of the operating system, the picker that chooses the driver at build time, and the code for each system. This includes owners, modes, and signals that only one system has. Drivers never import adapters. | `driver/folders` finds the user's folders. |
+| Drivers | `internal/driver/<job>`, `internal/driver/{linux,macos,windows}`, `internal/driver/<concern>/host` | Code that depends on the operating system, such as owners, modes, and signals. See [Code for one operating system](#code-for-one-operating-system). Drivers never import adapters. | `driver/diskspace` asks how much room a disk has. |
 | Settings | `internal/config` | Reads and checks settings, and says what they mean, such as whether the model socket is on. | `config` refuses a public address for the API. |
 | Shared libraries | `internal/support/*` | Mechanics that would work the same in any other program. | `support/atomicfile` replaces a file in one step. |
 | Commands | `internal/cmd/<binary>`, `internal/cmdutil` | One package for each command, which turns flags into a request and a result into text. The entry package `internal/cmd/<binary>/<binary>` reads the arguments, the environment, and the streams, and passes them on. | `cmd/af/pr/size` is `af pr size`. |
@@ -164,6 +164,20 @@ Take the first line that fits:
 6. It decides something and also calls the outside: a use case.
 
 If the code only connects such parts, it's composition.
+
+### Code for one operating system
+
+A small job that every system does in its own way is one package below `internal/driver`. The build picks the file, and callers can't tell the systems apart. For example, `driver/diskspace` has these files:
+
+| File | Content |
+| --- | --- |
+| `diskspace.go` | The exported function, for every system |
+| `diskspace_unix.go` | What Linux and macOS share, with the line `//go:build unix`, because Go ignores this suffix |
+| `diskspace_windows.go` | The code for Windows |
+
+Where Linux and macOS differ, the package has a file that ends in `_linux.go` and one that ends in `_darwin.go`.
+
+The folders `linux`, `macos`, and `windows` hold what only one system has, such as its hypervisor. A `host` package picks one of these drivers at build time. `main` isn't there yet: small jobs such as `driver/files` still have a package in each folder and a `host` package. Each moves into one package (planned).
 
 ### Composition roots
 

@@ -157,21 +157,31 @@ func TestServiceStarts(t *testing.T) {
 		run     workload.LocalRun
 	)
 
+	// Without local workloads, a bad command doesn't hide the reason.
+	command := func(s Service) []string {
+		if s.Unavailable != nil {
+			return []string{"\xff"}
+		}
+
+		return nil
+	}
+
 	for _, call := range []serviceCall{
 		{[]string{opening}, func(s Service) error {
-			_, err := s.Create(t.Context(), options, nil, io.Discard)
+			_, err := s.Create(t.Context(), options, command(s), io.Discard)
 
 			return err
 		}},
 		{[]string{catching, opening, ignoring}, func(s Service) error {
+			run.Command = command(s)
 			_, err := s.Run(t.Context(), run, nil, io.Discard, io.Discard)
 
 			return err
 		}},
 		{[]string{opening}, func(s Service) error {
-			_, code, err := s.RunMain(t.Context(), options, nil, io.Discard, io.Discard)
-			if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
-				t.Errorf("the worker's run: %d, %v", code, err)
+			workloadID, code, err := s.RunMain(t.Context(), options, command(s), io.Discard, io.Discard)
+			if workloadID != "" || code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
+				t.Errorf("the worker's run: %q, %d, %v", workloadID, code, err)
 			}
 
 			return err

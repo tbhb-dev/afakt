@@ -20,7 +20,10 @@ go_library(
 
 go_test(
     name = "codexlogin_test",
-    srcs = ["refresh_test.go"],
+    srcs = [
+        "check_test.go",
+        "refresh_test.go",
+    ],
     args = [
         "-rapid.checks=1000",
         "-rapid.nofailfile",
