@@ -12,7 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 const signInFolder = "sign-ins" // Beside the database.
@@ -41,7 +41,7 @@ func PrepareSignIns(
 	homes := Homes{Root: filepath.Join(trusted, signInFolder)}
 
 	if err == nil {
-		err = host.New().PrepareDirectory(homes.Root)
+		err = folders.PrepareDirectory(homes.Root)
 	}
 
 	// ast-grep-ignore: fault-handling-002 -- The server starts, and refuses to create secrets.

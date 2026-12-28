@@ -17,7 +17,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/support/cliprompt",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/driver/terminal/host",
+        "//internal/driver/terminal",
         "//vendor/golang.org/x/term",
     ],
 )
@@ -40,7 +40,7 @@ go_test(
     data = glob(["testdata/**"]),
     embed = [":cliprompt"],
     deps = [
-        "//internal/driver/terminal/host",
+        "//internal/driver/terminal",
         "//vendor/github.com/creack/pty",
         "//vendor/golang.org/x/term",
         "//vendor/pgregory.net/rapid",

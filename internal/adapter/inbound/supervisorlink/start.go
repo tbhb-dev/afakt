@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 var errAPISocket = errors.New("server.socket has the same path")
@@ -115,7 +115,7 @@ func listen(ctx context.Context, opts Options) (net.Listener, error) {
 		return nil, errors.Join(err)
 	}
 
-	err = folders.New().PrepareDirectory(filepath.Dir(opts.Path))
+	err = folders.PrepareDirectory(filepath.Dir(opts.Path))
 	if err != nil {
 		return nil, errors.Join(err)
 	}
