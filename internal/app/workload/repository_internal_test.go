@@ -279,10 +279,10 @@ func testBundle(subCount int) workload.BundleInfo {
 }
 
 func (tc *repoCase) Bundle(
-	_ context.Context, folder string,
+	_ context.Context, folder, commit string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	tc.order = append(tc.order, stepBundle)
-	if tc.failStep == stepBundle || folder != repoFolder {
+	if tc.failStep == stepBundle || folder != repoFolder || commit != "" {
 		return testBundle(0), nil, errRepoStep
 	}
 

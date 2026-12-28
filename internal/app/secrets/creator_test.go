@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -47,29 +46,29 @@ type fakeProvider struct {
 	checks         atomic.Int32
 }
 
-func (p *fakeProvider) Clean(value port.SecretValue) (port.SecretResult, error) {
+func (p *fakeProvider) Clean(value secret.Bytes) (secret.Result, error) {
 	if p.boom {
 		panic(madeUpValue)
 	} else if p.err != nil {
-		return port.SecretResult{}, p.err
+		return secret.Result{}, p.err
 	}
 
-	return port.SecretResult{
-		Value: value, Account: port.SecretAccount{Name: "", Expires: time.Time{}},
+	return secret.Result{
+		Value: value, Account: secret.Account{Name: "", Expires: time.Time{}},
 		Expires: p.expires, AccessExpires: time.Time{},
 	}, nil
 }
 
 func (p *fakeProvider) Check(
-	context.Context, string, port.SecretValue,
-) (port.SecretAccount, error) {
+	context.Context, string, secret.Bytes,
+) (secret.Account, error) {
 	p.checks.Add(1)
 
 	if p.onCheck != nil {
 		p.onCheck()
 	}
 
-	return port.SecretAccount{Name: "", Expires: p.exact}, p.checkErr
+	return secret.Account{Name: "", Expires: p.exact}, p.checkErr
 }
 
 func (p *fakeProvider) Prepare(ctx context.Context, home string) (string, error) {
@@ -114,7 +113,7 @@ func newReq(data []byte, skip bool) secrets.NewSecret {
 	rec.ProjectID, rec.Name, rec.Type = "p1", secretName, secret.ClaudeCodeOAuthToken
 
 	return secrets.NewSecret{
-		Record: rec, Value: port.NewSecretValue(data), SkipCheck: skip, Actor: "uid:501",
+		Record: rec, Value: secret.NewBytes(data), SkipCheck: skip, Actor: "uid:501",
 	}
 }
 
@@ -390,7 +389,7 @@ func (b *blockingValues) Put(
 		return nil, fmt.Errorf("put cancelled: %w", err)
 	}
 
-	return b.ValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.
+	return b.ValueStore.Put(ctx, key, value)
 }
 
 func TestCreatorCancelAndShutdown(t *testing.T) {

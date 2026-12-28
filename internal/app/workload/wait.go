@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sync/atomic"
 	"time"
 
@@ -22,7 +21,7 @@ const (
 )
 
 // keyboard is the standard input of a run with -t, which is a terminal.
-type keyboard struct{ *os.File }
+type keyboard struct{ io.Reader }
 
 // Attend starts the main process of a new workload and sees it to its end. Then it
 // deletes the workload if opts ask for that. A first signal on signals goes to the
@@ -55,8 +54,8 @@ func attend(
 ) (int, bool, error) {
 	var size *workload.TerminalSize
 
-	if file, ok := stdin.(*os.File); ok && interactive {
-		stdin, size = keyboard{file}, usableSize(ctx, terminal, int(file.Fd()))
+	if interactive {
+		stdin, size = keyboard{stdin}, usableSize(ctx, terminal, stdin)
 	}
 
 	//nolint:contextcheck // The terminal lasts as long as wait, not as the command's context.
@@ -210,7 +209,7 @@ func (m *mainWait) attach(running bool) error {
 func (m *mainWait) openKeyboard(keys keyboard) error {
 	gone := make(chan error, 1)
 
-	restore, err := console(context.Background(), m.terminal, int(keys.Fd()), m.proc, nil,
+	restore, err := console(context.Background(), m.terminal, keys.Reader, m.proc, nil,
 		func(failed error) {
 			// A write fails once the program has ended, and its status says how.
 			if errors.Is(failed, errTerminalRead) {

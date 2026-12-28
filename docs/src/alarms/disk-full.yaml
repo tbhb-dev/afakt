@@ -1,0 +1,18 @@
+---
+type: Alarm
+title: A computer's disk is almost full
+description: The disk with the workloads has so little space left that afakt refuses new ones there.
+tags:
+  - storage
+x-afakt-id: 01mayftj7rf94bdvs1j2x7scej
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the computer has enough free space for a new workload again
+x-afakt-consequence: No workload starts on that computer. If the disk fills up, running workloads can lose files.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/mac-disk-full.md"
+  handled-by:
+    - "../content/docs/knowledge/processes/fault-management/alarms/free-disk-space.md"

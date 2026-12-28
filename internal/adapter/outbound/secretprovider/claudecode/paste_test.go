@@ -12,7 +12,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -40,7 +39,7 @@ func oauthToken(length int) string { return oauthStart + "01-" + strings.Repeat(
 // checkPaste compares what Clean does with a paste: it keeps the paste without the spaces
 // around it, or refuses it with this detail.
 func checkPaste(paste, detail string) error {
-	result, err := claudecode.New(claudecode.Claude("")).Clean(port.NewSecretValue([]byte(paste)))
+	result, err := claudecode.New(claudecode.Claude("")).Clean(secret.NewBytes([]byte(paste)))
 	if detail != "" {
 		return checkDetail(err, secret.ValueInvalid, detail)
 	}

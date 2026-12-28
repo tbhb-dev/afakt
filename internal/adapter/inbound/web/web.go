@@ -7,23 +7,25 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-
-	_ "embed" // For the page.
 )
 
 // All that a page from here may load is what this listener sends.
 const policy = "default-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"frame-ancestors 'none'; form-action 'self'"
 
-//go:embed page.html
-var page []byte
-
 // New returns the handler of the web listener. Browsers reach it at origin, such as
 // https://afakt.example.com.
 //
 // The checks of each request keep other pages in the same browser out. A program can
 // write any header, so only the listener's address keeps programs out.
-func New(origin string) http.Handler {
+//
+// An error means that Bazel built a program with a web app that nobody can read.
+func New(origin string) (http.Handler, error) {
+	site, err := open(built)
+	if err != nil {
+		return nil, err
+	}
+
 	_, host, _ := strings.Cut(origin, "://")
 
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
@@ -36,17 +38,24 @@ func New(origin string) http.Handler {
 			return
 		}
 
+		asset, found := site.assets[request.URL.Path]
+
 		switch {
-		case api || strings.HasPrefix(request.URL.Path, "/assets/"):
+		case !found && (api || strings.HasPrefix(request.URL.Path, "/assets/")):
 			http.NotFound(writer, request)
 		case request.Method != http.MethodGet:
 			writer.Header().Set("Allow", http.MethodGet)
 			http.Error(writer, "this address only answers GET", http.StatusMethodNotAllowed)
+		case found:
+			writer.Header().Set("Content-Type", contentType(request.URL.Path))
+			// Another version of this file gets another name, so a browser can keep it.
+			writer.Header().Set("Cache-Control", "max-age=31536000, immutable")
+			_, _ = writer.Write(asset)
 		default:
 			writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-			_, _ = writer.Write(page)
+			_, _ = writer.Write(site.page)
 		}
-	})
+	}), nil
 }
 
 // setHeaders sets the headers of every answer. None of them lets another site read one.

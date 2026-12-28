@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 	"go.tbhb.dev/afakt/internal/support/testkit"
@@ -249,11 +248,11 @@ func copyScript(t *testing.T, folder string) string {
 func check(ctx context.Context, provider *claudecode.Provider, home, token string) error {
 	// Run waits for Check, also when ctx ends.
 	free := context.WithoutCancel(ctx)
-	_, err := safego.Run(free, func(context.Context) (port.SecretAccount, error) {
-		return provider.Check(ctx, home, port.NewSecretValue([]byte(token)))
+	_, err := safego.Run(free, func(context.Context) (secret.Account, error) {
+		return provider.Check(ctx, home, secret.NewBytes([]byte(token)))
 	})
 
-	return err //nolint:wrapcheck // The test looks at the provider's own error.
+	return err
 }
 
 func write(t *testing.T, home, name, content string) {

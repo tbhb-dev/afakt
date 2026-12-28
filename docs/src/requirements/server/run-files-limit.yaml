@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsgzte58btjcm14nhk8pb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch request has more than 32 files, or more than 8 MiB, for `/input` or for `/context`
+  system: server
+  shall: refuse the request before a workload starts, and say which limit it went over
+x-afakt-reason: Material of that size doesn't belong in a task, and a refusal at the start doesn't use up a slot.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  too-many-files:
+    method: test
+    level: part
+    shows: A request with 33 files for `/input` gets an answer with the limit, and no workload starts.
+  too-large:
+    method: test
+    level: part
+    shows: A request with 9 MiB for `/context` gets an answer with the limit, and no workload starts.

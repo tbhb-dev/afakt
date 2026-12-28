@@ -339,6 +339,11 @@ func TestViewLog(t *testing.T) {
 		if err != nil || view.Log != want {
 			t.Errorf("%s: got %q, %v, want %q", test.name, view.Log, err, want)
 		}
+
+		if len(view.Disks) != 1 || view.Disks[0].Name != "workspace" ||
+			view.Disks[0].SizeBytes != 4 {
+			t.Errorf("%s: disks %+v, want the four-byte workspace", test.name, view.Disks)
+		}
 	}
 }
 

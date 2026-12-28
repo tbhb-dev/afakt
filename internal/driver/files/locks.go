@@ -64,6 +64,4 @@ func WaitLock(ctx context.Context, path string, mode Mode) (*Lock, error) {
 func (l *Lock) Close() error { return errors.Join(l.file.Close()) }
 
 // Stat describes the locked file, wherever its path leads by now.
-//
-//nolint:wrapcheck // The error names the file.
 func (l *Lock) Stat() (os.FileInfo, error) { return l.file.Stat() }
