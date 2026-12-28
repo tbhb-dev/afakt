@@ -31,7 +31,7 @@ go_library(
         "//internal/domain/secret",
         "//internal/domain/typeid",
         "//internal/domain/workload",
-        "//internal/driver/folders/host",
+        "//internal/driver/folders",
         "//internal/driver/signals",
         "//internal/driver/sockets/host",
         "//internal/support/wirecheck",

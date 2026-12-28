@@ -401,9 +401,8 @@ rm -f "$dir/full.sparseimage"
 assets=$dir
 df -k "$dir"
 # TestShutdownWhileWriting and TestEmptyInput boot another image, further below.
-# TestTerminateFence can't fetch its image: #1933.
 run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" except \
-  TestShutdownWhileWriting TestEmptyInput TestTerminateFence
+  TestShutdownWhileWriting TestEmptyInput
 # TestUnsupported is for systems without local workloads, and skips itself on a Mac.
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except \
   TestUnsupported

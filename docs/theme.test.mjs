@@ -41,8 +41,9 @@ try {
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
-    "Project management", "Work management", "Incident management", "Problem management", "Change management",
-    "Release management",
+    "Events",
+    "Project management", "Work management",
+    "Incident management", "Problem management", "Change management", "Release management",
   ]])
   const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()

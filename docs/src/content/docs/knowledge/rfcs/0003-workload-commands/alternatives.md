@@ -41,3 +41,4 @@ sidebar: {order: 6}
 | 2026-12-23 | The operator | Code for one host system sits in that system's driver |
 | 2026-12-26 | The operator | An interface stands beside the use case that calls it, and its values and errors go to `internal/domain` |
 | 2026-12-27 | The operator | The architecture audit looks for broken patterns of the architecture, code beyond what its cases need, and guards against cases that can't arise |
+| 2026-12-28 | The operator | One Ctrl-C ends `run` within 15 seconds, also with a command that ignores it |
