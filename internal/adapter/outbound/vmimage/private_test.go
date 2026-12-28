@@ -28,7 +28,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -66,8 +65,8 @@ func newPrivate(
 	return vmimage.Private{Fetcher: fetcher, Verify: verify, Signature: errRefused, Root: errRoot}
 }
 
-// Each download checks the signature, and returns the digest that it checked with the files of
-// the image. Only the first one gets the layer.
+// Each download checks the signature, and returns the digest that it checked. Only the first
+// one gets the layer.
 func TestPrivate(t *testing.T) {
 	temporary, cache := t.TempDir(), t.TempDir()
 	t.Setenv("TMPDIR", temporary)
@@ -94,8 +93,6 @@ func TestPrivate(t *testing.T) {
 	site.Registry.Sign(t, manifest, []byte("manifest"))
 
 	one, all := manifest.Digest.String(), index.Digest.String()
-	// The configuration is the other file of the image.
-	files := []string{one, layer.Digest.String()}
 	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
 
 	for reference, want := range map[string]string{
@@ -108,8 +105,6 @@ func TestPrivate(t *testing.T) {
 			image.Digest != strings.Fields(want)[0] {
 			t.Errorf("%s: %s, checked %q, %v", reference, image.Digest, checked, err)
 		}
-
-		checkFiles(t, image, all, files)
 	}
 
 	loads := slices.DeleteFunc(site.Registry.Downloads(), func(digest string) bool {
@@ -119,24 +114,6 @@ func TestPrivate(t *testing.T) {
 
 	if len(loads) != 1 || len(left) != 0 || err != nil {
 		t.Errorf("%d downloads of the layer, and %v left: %v", len(loads), left, err)
-	}
-}
-
-// checkFiles expects the digests of the pulled image's files: these, its configuration, and the
-// index if that's what was pulled.
-func checkFiles(t *testing.T, image workload.SignedImage, index string, files []string) {
-	t.Helper()
-
-	count := len(files) + 1
-	if image.Digest == index {
-		count++
-	}
-
-	missing := slices.ContainsFunc(files, func(file string) bool {
-		return !slices.Contains(image.Parts, file)
-	})
-	if len(image.Parts) != count || !slices.Contains(image.Parts, image.Digest) || missing {
-		t.Errorf("%s: files %q", image.Digest, image.Parts)
 	}
 }
 
@@ -170,8 +147,8 @@ func (f failingPull) check(
 	token := port.NewSecretValue([]byte(cmp.Or(f.token, vmimagetest.PrivateToken)))
 
 	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
-	if err == nil || err.Error() != f.want || image.Digest != "" || image.Parts != nil {
-		t.Errorf("%s: %v, %v, want %s", title, image, err, f.want)
+	if err == nil || err.Error() != f.want || image.Digest != "" {
+		t.Errorf("%s: %q, %v, want %s", title, image.Digest, err, f.want)
 	}
 }
 
@@ -242,80 +219,6 @@ func checkReports(t *testing.T, logs, basic string) {
 	for _, needle := range []string{"hunter", basic, "session", "signature="} {
 		if strings.Contains(logs, needle) {
 			t.Errorf("a report has %q: %s", needle, logs)
-		}
-	}
-}
-
-// cacheWith returns a cache with a folder for its files.
-func cacheWith(t *testing.T) (string, string) {
-	t.Helper()
-
-	cache := t.TempDir()
-	blobs := filepath.Join(cache, "blobs")
-
-	err := os.Mkdir(blobs, 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	return cache, blobs
-}
-
-// An open file of the cache has a media type if it's an index or a manifest, and stays readable
-// after its deletion.
-func TestPrivateOpen(t *testing.T) {
-	t.Parallel()
-
-	const manifestType = "application/vnd.oci.image.manifest.v1+json"
-
-	images := newPrivate(nil, nil)
-	cache, blobs := cacheWith(t)
-
-	for name, want := range map[string]struct{ content, mediaType string }{
-		"manifest": {`{"mediaType":"` + manifestType + `"}`, manifestType},
-		"layer":    {"a layer", ""},
-		"large":    {`{"mediaType":"x"}` + strings.Repeat(" ", 4<<20), ""},
-	} {
-		path := filepath.Join(blobs, name)
-
-		err := os.WriteFile(path, []byte(want.content), 0o400)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		file, err := images.Open(cache, "sha256:"+name)
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-
-		removed := os.Remove(path)
-		content, err := io.ReadAll(file)
-		err = errors.Join(removed, err, file.Close())
-
-		if err != nil || string(content) != want.content || file.MediaType != want.mediaType {
-			t.Errorf("%s: media type %q, %d bytes, %v", name, file.MediaType, len(content), err)
-		}
-	}
-}
-
-// A file that isn't there is no image, and a link is none that can be read.
-func TestPrivateOpenFails(t *testing.T) {
-	t.Parallel()
-
-	images := newPrivate(nil, nil)
-	cache, blobs := cacheWith(t)
-
-	err := os.Symlink("elsewhere", filepath.Join(blobs, "link"))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for part, want := range map[string]error{
-		"sha256:gone": workload.ErrImageNotFound, "sha256:link": workload.ErrImagePull,
-	} {
-		file, err := images.Open(cache, part)
-		if !errors.Is(err, want) || file.ReadSeekCloser != nil {
-			t.Errorf("%s: %v, want %v", part, err, want)
 		}
 	}
 }

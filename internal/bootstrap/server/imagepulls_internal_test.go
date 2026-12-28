@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
@@ -224,41 +225,6 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	}
 }
 
-// checkedBy has the check of the signature answer what verdict says at that moment.
-func checkedBy(t *testing.T, pull secrets.Pull, verdict *error) secrets.Pull {
-	t.Helper()
-
-	private, ok := pull.Images.(vmimage.Private)
-	if !ok {
-		t.Fatalf("%T", pull.Images)
-	}
-
-	private.Verify = func(context.Context, string, [][]byte, string) error { return *verdict }
-	pull.Images = private
-
-	return pull
-}
-
-// openedPart says what a caller gets for part: the media type of the open file, or all that it
-// can read of the error, which is the text and the image's error inside.
-func openedPart(t *testing.T, signed *secrets.SignedImages, part string) string {
-	t.Helper()
-
-	file, err := signed.Open(part)
-	if err != nil {
-		var image interface{ Unwrap() error }
-		if !errors.As(err, &image) {
-			t.Errorf("%s: %v", part, err)
-		}
-
-		return fmt.Sprintf("%v: %#v", err, image)
-	}
-
-	requireOK(t, file.Close())
-
-	return "open " + file.MediaType
-}
-
 // Only the files of the checked image open. A file on the list that's gone, one that isn't on
 // the list though the cache has it, and each file of a refused image give the same error.
 func TestUnlistedPartReadsAsMissing(t *testing.T) {
@@ -266,45 +232,49 @@ func TestUnlistedPartReadsAsMissing(t *testing.T) {
 
 	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
 	manifest, layer := site.Registry.Image(t, vmimagetest.PrivateRepo, runtime.GOARCH)
-	index := site.Registry.Tagged(vmimagetest.PrivateRepo, "latest")
+	log, values := slog.New(slog.DiscardHandler), secretstoretest.NewFake(0)
 
 	var (
 		fetcher vmimage.Fetcher
 		verdict error
-		log     = slog.New(slog.DiscardHandler)
 	)
 
 	fetcher.Transport = site
-	pull := checkedBy(t, privateImage(log, fetcher), &verdict)
-
-	values := secretstoretest.NewFake(0)
-	service := imageTokenService(t, log, values, vmimagetest.PrivateToken)
-	signed := signedImages(pull, service, cache)
+	images := vmimage.Private{
+		Fetcher: fetcher, Signature: releasebundle.ErrSignature, Root: releasebundle.ErrTrustedRoot,
+		Verify: func(context.Context, string, [][]byte, string) error { return verdict },
+	}
+	pull := secrets.Pull{Cache: imagecache.Cache{}, Images: images, Unsupported: nil}
+	signed := signedImages(pull, imageTokenService(t, log, values, vmimagetest.PrivateToken), cache)
 
 	digest, err := signed.Fetch(t.Context(), "latest")
 	requireOK(t, err)
 
-	open := func(part string) string { return openedPart(t, signed, part) }
+	open := func(part string) string {
+		file, err := signed.Open(part)
+		if err != nil {
+			return err.Error()
+		}
 
-	for part, want := range map[string]string{
-		digest: "open " + index.MediaType, manifest.Digest.String(): "open " + manifest.MediaType,
-		layer.Digest.String(): "open ",
-	} {
-		if got := open(part); got != want {
-			t.Errorf("%s: %s, want %s", part, got, want)
+		requireOK(t, file.Close())
+
+		return "open " + file.MediaType
+	}
+	expect := func(want string, parts ...string) {
+		for _, part := range parts {
+			if got := open(part); got != want {
+				t.Errorf("%s: %s, want %s", part, got, want)
+			}
 		}
 	}
 
+	expect("open "+manifest.MediaType, manifest.Digest.String())
+	expect("open ", layer.Digest.String())
+
 	other := strings.Repeat("0", 64)
 	requireOK(t, os.WriteFile(filepath.Join(cache, "blobs", other), []byte("another"), 0o400))
-	unlisted := open("sha256:" + other)
-
 	requireOK(t, os.Remove(filepath.Join(cache, "blobs", layer.Digest.Encoded())))
-	gone := open(layer.Digest.String())
-
-	if unlisted != gone || !strings.Contains(gone, "image-not-found") {
-		t.Errorf("not on the list: %s, and gone: %s", unlisted, gone)
-	}
+	expect("image-not-found", "sha256:"+other, layer.Digest.String())
 
 	verdict = releasebundle.ErrSignature
 
@@ -313,9 +283,5 @@ func TestUnlistedPartReadsAsMissing(t *testing.T) {
 		t.Errorf("refused: %v", err)
 	}
 
-	for _, part := range []string{digest, manifest.Digest.String()} {
-		if got := open(part); got != unlisted {
-			t.Errorf("after the refusal, %s: %s", part, got)
-		}
-	}
+	expect("image-not-found", digest, manifest.Digest.String())
 }

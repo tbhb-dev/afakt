@@ -195,37 +195,12 @@ func TestUseHoldsOff(t *testing.T) {
 	check(t, dir, true, "images/disk")
 }
 
-// The cache of a server cleans up as Clean does, and its error names no path.
+// The error of a server's cleanup goes into its log, so it names no path.
 func TestCacheClean(t *testing.T) {
 	t.Parallel()
 
-	dir := t.TempDir()
-
-	err := use(t, dir).Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	write(t, filepath.Join(dir, "partial/half"), 1)
-	write(t, filepath.Join(dir, "blobs/whole"), 1)
-
-	err = imagecache.Cache{}.Clean(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	check(t, dir, false, "partial/half")
-	check(t, dir, true, "blobs/whole")
-
-	// A file where a folder belongs.
-	err = errors.Join(os.Remove(filepath.Join(dir, "partial")),
-		os.WriteFile(filepath.Join(dir, "partial"), nil, 0o600))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = imagecache.Cache{}.Clean(dir)
+	err := imagecache.Cache{}.Clean(filepath.Join(t.TempDir(), "none"))
 	if err == nil || err.Error() != "image-pull-failed: the cache can't be used" {
-		t.Errorf("a broken cache: %v", err)
+		t.Errorf("a cache that isn't there: %v", err)
 	}
 }

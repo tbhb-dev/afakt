@@ -81,6 +81,7 @@ go_test(
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/inbound/webhook",
+        "//internal/adapter/outbound/imagecache",
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/llmupstream",
         "//internal/adapter/outbound/llmupstream/llmupstreamtest",

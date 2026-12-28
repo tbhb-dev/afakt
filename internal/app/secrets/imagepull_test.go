@@ -327,14 +327,21 @@ func (p *pulls) Fetch(
 	return image, nil
 }
 
-func (p *pulls) Open(string, string) (workload.ImagePart, error) {
-	var none workload.ImagePart
-
-	return none, errDown
+// Open gives no file, only the folder and the part that it was asked for.
+func (p *pulls) Open(cache, part string) (workload.ImagePart, error) {
+	return workload.ImagePart{ReadSeekCloser: nil, MediaType: cache + " " + part}, nil
 }
 
-func (p *pulls) signed() *secrets.SignedImages {
-	return mustSign(secrets.Pull{Cache: p, Images: p, Unsupported: nil}, p.service)
+func (p *pulls) signed() *secrets.SignedImages { return p.signedFor(p) }
+
+// signedFor returns the pulls of a server that can pull, with these images.
+func (p *pulls) signedFor(images secrets.Images) *secrets.SignedImages {
+	signed := secrets.Pull{Cache: p, Images: images, Unsupported: nil}.Signed(p.service, "p1", "CACHE")
+	if signed == nil {
+		panic("no pulls") // nilaway doesn't know that t.Fatal ends the test.
+	}
+
+	return signed
 }
 
 func (p *pulls) pull(ctx context.Context) (string, error) {
