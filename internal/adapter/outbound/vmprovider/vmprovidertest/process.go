@@ -12,7 +12,7 @@ import (
 	"os/exec"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	driver "go.tbhb.dev/afakt/internal/driver/process"
 )
 
 var _ error = (*exec.ExitError)(nil)
@@ -57,7 +57,7 @@ func startHost(
 			case workload.Kill:
 				return cmd.Process.Kill()
 			case workload.Terminate:
-				return host.Terminate(ctx, cmd.Process)
+				return driver.Terminate(ctx, cmd.Process)
 			case workload.Interrupt:
 				return cmd.Process.Signal(os.Interrupt)
 			case workload.Hangup:

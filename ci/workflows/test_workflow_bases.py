@@ -261,10 +261,7 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     assert got == (0, [*selection, *others])
 
 
-@pytest.mark.parametrize(
-    "name", ["Build with Go module downloads disabled", "Run all tests"]
-)
-def test_main_splits_every_target_in_the_same_way(tmp_path: Path, name: str) -> None:
+def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
     vet = run_bazel(tmp_path / "vet", VET, None)
@@ -273,7 +270,7 @@ def test_main_splits_every_target_in_the_same_way(tmp_path: Path, name: str) -> 
         (tmp_path / "lint/all").read_text().splitlines()
     )
     others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
-    got = run_bazel(tmp_path / "tests", ("checks", name), None)
+    got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
 

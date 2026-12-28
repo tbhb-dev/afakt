@@ -19,7 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -57,7 +57,7 @@ func (handle *guest) exited(limit time.Duration) bool {
 // end signals the supervisor. It owns the VM and starts no process, so both go.
 func (handle *guest) end(ctx context.Context) error {
 	for _, stop := range []func(*os.Process) error{
-		func(target *os.Process) error { return host.Terminate(ctx, target) },
+		func(target *os.Process) error { return process.Terminate(ctx, target) },
 		(*os.Process).Kill,
 	} {
 		err := handle.signal(ctx, stop)
@@ -116,7 +116,7 @@ func (handle *guest) signalRecorded(
 	data, _ := os.ReadFile(filepath.Join(handle.dir, processRecord))
 	_, _ = fmt.Sscan(string(data), &pid) // A bad record leaves no usable ID.
 
-	current, err := host.Identity(ctx, pid)
+	current, err := process.Identity(ctx, pid)
 	if err != nil || pid <= 1 || current != string(data) {
 		return workload.ErrStopped
 	}

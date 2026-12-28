@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/capture"
 )
 
@@ -47,7 +47,7 @@ func tryProgram(ctx context.Context, env []string, path string, args ...string) 
 	command.Env = append(slices.Clone(env), onTrial+"=1")
 	command.Stdout, command.Stderr = &stdout, capture.Limit(&stderr, trialStderrLimit)
 	command.WaitDelay = pipeDelay
-	processhost.Group(command)
+	process.Group(command)
 
 	err := command.Run()
 	if err == nil {

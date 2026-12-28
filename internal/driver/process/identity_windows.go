@@ -8,12 +8,9 @@ import (
 	"fmt"
 
 	"golang.org/x/sys/windows"
-
-	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
-// Identity tells a running process apart from a later one with the same ID.
-func (System) Identity(pid int) (string, error) {
+func identity(pid int) (string, error) {
 	//nolint:gosec // A process ID fits in 32 bits.
 	handle, err := windows.OpenProcess(
 		windows.PROCESS_QUERY_LIMITED_INFORMATION|windows.SYNCHRONIZE, false, uint32(pid),
@@ -21,7 +18,7 @@ func (System) Identity(pid int) (string, error) {
 	if err != nil {
 		// Windows has no process with this ID.
 		if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
-			err = process.ErrGone
+			err = ErrGone
 		}
 
 		return "", fmt.Errorf("process %d: %w", pid, err)
@@ -37,7 +34,7 @@ func (System) Identity(pid int) (string, error) {
 	}
 
 	if event == windows.WAIT_OBJECT_0 {
-		return "", fmt.Errorf("process %d: %w", pid, process.ErrGone)
+		return "", fmt.Errorf("process %d: %w", pid, ErrGone)
 	}
 
 	var start, exit, kernel, user windows.Filetime
