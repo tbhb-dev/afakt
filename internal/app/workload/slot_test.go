@@ -14,22 +14,33 @@ import (
 
 var errWaited = errors.New("waited")
 
-// waited is a slot that says when something waits for it.
-type waited struct{}
+// waitedSlot counts how often something waits for it.
+type waitedSlot struct{ waits int }
 
-func (waited) Wait(context.Context, func(string, ...any), string) error { return errWaited }
+func (s *waitedSlot) Wait(context.Context, func(string, ...any), string) error {
+	s.waits++
+
+	return errWaited
+}
 
 // Safety: a platform without named workers is refused before anything waits.
 func TestWorkerSlot(t *testing.T) {
 	t.Parallel()
 
-	for platform, want := range map[string]error{
-		"darwin_arm64": errWaited, "linux_amd64": workload.ErrWorkerPlatform,
-		"windows_amd64": workload.ErrWorkerPlatform,
+	for platform, want := range map[string]struct {
+		err   error
+		waits int
+	}{
+		"darwin_arm64":  {errWaited, 1},
+		"linux_amd64":   {workload.ErrWorkerPlatform, 0},
+		"windows_amd64": {workload.ErrWorkerPlatform, 0},
 	} {
-		err := app.WorkerSlot{Slot: waited{}, Platform: platform}.Wait(t.Context(), t.Logf, "alpha")
-		if !errors.Is(err, want) {
-			t.Errorf("%s: got %v, want %v", platform, err, want)
+		var slot waitedSlot
+
+		err := app.WorkerSlot{Slot: &slot, Platform: platform}.Wait(t.Context(), t.Logf, "alpha")
+		if !errors.Is(err, want.err) || slot.waits != want.waits {
+			t.Errorf("%s: got %v after %d waits, want %v after %d",
+				platform, err, slot.waits, want.err, want.waits)
 		}
 	}
 }
