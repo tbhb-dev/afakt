@@ -81,30 +81,45 @@ func (h Host) Enter(
 		return nil, err
 	}
 
-	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
+	// The virtual machine stops after that, so don't ask it.
+	err = checkExit(provider, workloadID)
 	if err != nil {
 		return nil, err
 	}
 
-	if provider.Booting(workloadID) {
-		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
+	if err == nil {
+		err = await(ctx, provider, guest, workloadID, wait)
 	}
 
-	err = vmprovider.Await(ctx, guest, wait)
+	// The main process can end meanwhile, and is then the reason why it failed.
+	ended := checkExit(provider, workloadID)
+	if ended != nil {
+		return nil, ended
+	}
+
 	if err != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
-	}
-
-	status, ended, err := provider.Exited(workloadID)
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	if ended {
-		return nil, hasEnded(workloadID, status)
+		return nil, err
 	}
 
 	return guest, nil
+}
+
+// await gives the guest until wait to answer. One that still boots gets no time.
+func await(
+	ctx context.Context, provider vmprovider.Provider, guest port.Guest, workloadID string,
+	wait time.Duration,
+) error {
+	if provider.Booting(workloadID) {
+		return fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	err := vmprovider.Await(ctx, guest, wait)
+	if err != nil {
+		return fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return nil
 }
 
 // Exited returns the status of the workload's main process, if that has ended.
@@ -173,6 +188,17 @@ func (h Host) Delete(ctx context.Context, workloadID string) error {
 		return nil
 	}
 
+	err = stop(ctx, provider, workloadID)
+	// The supervisor also ends with the main process, which can be before the kill.
+	if err != nil && provider.DiscardLost(workloadID) == nil {
+		return nil
+	}
+
+	return err
+}
+
+// stop ends a workload whose supervisor runs, and removes its folder.
+func stop(ctx context.Context, provider vmprovider.Provider, workloadID string) error {
 	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
 	if err != nil {
 		return err
@@ -212,11 +238,6 @@ func find(provider vmprovider.Provider, workloadID string) (port.Guest, error) {
 	}
 
 	if lost {
-		status, ended, _ := provider.Exited(workloadID)
-		if ended {
-			return nil, hasEnded(workloadID, status)
-		}
-
 		cause := "its supervisor is gone"
 
 		reason := provider.EndReason(workloadID)
@@ -237,9 +258,15 @@ func find(provider vmprovider.Provider, workloadID string) (port.Guest, error) {
 	return guest, nil
 }
 
-func hasEnded(workloadID string, status int) error {
-	return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
-		workloadID, status, workload.ErrStopped)
+// checkExit fails if the main process has ended.
+func checkExit(provider vmprovider.Provider, workloadID string) error {
+	status, ended, err := provider.Exited(workloadID)
+	if ended {
+		return fmt.Errorf("workload %q: its main process has ended with status %d: %w",
+			workloadID, status, workload.ErrStopped)
+	}
+
+	return errors.Join(err)
 }
 
 // refusal says why a command can't use the workload with this ID.

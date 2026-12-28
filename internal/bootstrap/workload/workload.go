@@ -25,6 +25,9 @@ import (
 // Commands returns the commands of afakt-workload on this operating system.
 func Commands() map[string]hypervisor.Command { return host.Commands() }
 
+// Status is the process status of afakt-workload for the error of [Run].
+func Status(err error) int { return vmprovider.Status(err) }
+
 // Run supervises one workload.
 func Run() error {
 	connect := vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel}
