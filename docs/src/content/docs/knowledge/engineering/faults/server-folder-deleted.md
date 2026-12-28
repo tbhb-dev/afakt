@@ -77,7 +77,7 @@ It only reports the lost file, and goes on until someone stops it. It doesn't en
 
 ### What to do
 
-If you came here with `server-unreachable`, ask `/readyz` at the server's network address. An answer with `"socket":false` means that the server runs and its socket is missing, so go on here. If nothing answers, [the server has ended](server-crash.md#what-to-do).
+If you came here with `server-unreachable`, look for the server with `pgrep -x afakt-server`. If there's none, [the server has ended](server-crash.md#what-to-do). Otherwise, open `/readyz` at its network address. With `"socket":false`, the socket is missing, so go on here. With `"socket":true`, your command looks for it in another place, so compare [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in its configuration with the server's.
 
 Move the file back if you moved it. A copy doesn't help, because the server still has the first file open.
 
