@@ -51,7 +51,7 @@ For each check of a new secret, and each renewal of a sign-in, the server makes 
 
 ## Effect
 
-Nobody can add a secret whose type needs a check, and the server can't renew an `agy` sign-in. Secrets that are there still work until their sign-in ends. Severity is 3, because a person has to repair the folder or the disk.
+Nobody can add a secret whose type needs a check, and the server can't renew an `agy` or Codex sign-in. Secrets that are there still work until their sign-in ends. Severity is 3, because a person has to repair the folder or the disk.
 
 ## Cause
 
@@ -84,7 +84,7 @@ Each step fails with its own message:
 
 `claude` runs twice: once to say its version, and once to check. A failure of the second run to start, to prepare its folders, or to record its process gets `check-failed`, with `the server couldn't check the value`. That message and the log don't say why, and the token isn't the problem.
 
-In a renewal of `agy`, the reason is in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection), such as `could not write agy's sign-in`. Nobody has triggered that one.
+In a renewal, the reason is in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection), such as `could not write agy's sign-in` or `could not write Codex's sign-in`. Nobody has triggered that one.
 
 ## Handling
 

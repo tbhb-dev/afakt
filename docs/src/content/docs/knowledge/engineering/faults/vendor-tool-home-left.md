@@ -38,7 +38,7 @@ After a check of a new secret, or a renewal of a sign-in, the server deletes the
 
 ## Effect
 
-The folder stays, with whatever the vendor's program wrote. In a renewal of `agy`, it holds the sign-in. A check of a Claude token deletes its own settings file with the token, but a program can keep a copy. Only the server's user can open the folder. Severity is 1, because it's a leftover that only the server's user can open.
+The folder stays, with whatever the vendor's program wrote. In a renewal of an `agy` or Codex sign-in, it holds the whole sign-in. A check of a Claude token deletes its own settings file with the token, but a program can keep a copy. Only the server's user can open the folder. Severity is 1, because it's a leftover that only the server's user can open.
 
 ## Cause
 
