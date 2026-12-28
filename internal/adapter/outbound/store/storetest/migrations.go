@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const latestMigration = 18
+const latestMigration = 19
 
 const defaultProject = "project_01kc000000e008000000000001"
 
@@ -54,6 +54,13 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 
 		if project != "default" {
 			t.Errorf("first project: got %q, want default", project)
+		}
+
+		for _, table := range []string{
+			"workers", "workspaces", "workloads", "workload_execs", "outbox_messages",
+			"idempotency_keys",
+		} {
+			checkAbsent(t, database, table)
 		}
 	})
 
