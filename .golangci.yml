@@ -195,7 +195,7 @@ linters:
         - '\(net\.(Conn|Listener)\)\.'
         - 'net/http\.RoundTripper\)'
         # A failed write to the output, a client, or an archive says it all.
-        - ' fmt\.Fprint(f|ln)?\('
+        - ' fmt\.(Fp|P)rint(f|ln)?\('
         - ' io\.WriteString\('
         - '\(net/http\.ResponseWriter\)\.'
         - 'net/http\.ResponseController\)\.'
