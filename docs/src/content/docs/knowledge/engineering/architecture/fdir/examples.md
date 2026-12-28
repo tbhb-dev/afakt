@@ -55,7 +55,7 @@ if err != nil {
 
 ```go
 return faults.Call(ctx, faults.Options{
-	Operation: "vmimage.resolve", Subject: registry, Limit: time.Minute,
+	Operation: "vmimage.resolve", Subject: registry, Limit: time.Minute, Tries: 1,
 	Fault: faults.ImageRegistryUnreachable, Reporter: reporter,
 }, fetch)
 ```
@@ -236,13 +236,14 @@ if err != nil {
 
 ```go
 err := faults.Call(ctx, faults.Options{
-	Operation: "secret.load", Subject: subject, Limit: time.Minute, Reporter: reporter,
+	Operation: "secret.load", Subject: subject, Limit: time.Minute, Tries: 1,
+	Reporter: reporter,
 }, load)
 if fault, known := faults.Of(err); known {
 	return View{State: Unavailable, Reason: fault.String()}, nil
 }
 
-return view, err // Any other error stays one.
+return view, errors.Join(err) // Any other error stays one.
 ```
 
 **Rule:** 002. Only a reviewer sees that a result hides a fault.

@@ -20,12 +20,12 @@ x-afakt-rules:
     verification:
       - method: test
         program: //:golangci_lint_test
-        shows: No function formats an error with `%v` or as text (`err113`, `errorlint`), or makes a new one that isn't a package-level variable (`err113`), and an error from another package, also one of afakt's own, has a wrapper, which may be empty, or a comment with the reason (`wrapcheck`).
+        shows: Each `fmt.Errorf` keeps its cause with `%w` (`err113`, `errorlint`), each new error is a package-level variable (`err113`), and an error that comes from a call to another package, also one of afakt's own, has a wrapper, which may be empty, or a comment with the reason (`wrapcheck`).
       - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: In `rules/go`, the same linters find nothing either, apart from the older files in the exceptions.
       - method: inspection
-        shows: Each text that the change adds to an error is new information, and an outside error whose text could contain a secret or unchecked words stays out of it.
+        shows: Each text that the change adds to an error is new information, an error whose text goes into another message, such as that of a `CodeError`, also stays its cause, and an outside error whose text could contain a secret or unchecked words stays out of it.
       - method: inspection
         shows: A new wrapper around an error from afakt's own packages adds a fact that the error lacks, or falls under the exception.
   go-003:
