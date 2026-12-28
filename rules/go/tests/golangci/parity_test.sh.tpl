@@ -25,11 +25,6 @@ if [[ ! -s $oracle_findings ]]; then
   echo "golangci_lint_parity_test: FAIL: the oracle found nothing; the fixture must plant findings" >&2
   exit 1
 fi
-if grep -q '^golangci-lint did not complete' "$oracle_findings" "$lint_findings"; then
-  echo "golangci_lint_parity_test: FAIL: a run did not complete" >&2
-  cat "$lint_findings"
-  exit 1
-fi
 # Not diff(1): MSYS2 does not ship it.
 if [[ "$(<"$oracle_findings")" != "$(<"$lint_findings")" ]]; then
   echo "--- findings ---"

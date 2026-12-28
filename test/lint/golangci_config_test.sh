@@ -121,6 +121,55 @@ var (
   _ = process.LookupEnv
 )
 GO
+# Nobody can tell from these errors what failed.
+file internal/adapter/outbound/copy/copy.go <<'GO'
+import (
+  "cmp"
+  "context"
+  "encoding/json"
+  "fmt"
+  "io"
+  "io/fs"
+  "os"
+  "strconv"
+  "time"
+)
+
+func fill(w io.Writer, r io.Reader) error {
+  _, err := io.Copy(w, r)
+
+  return err
+}
+
+func pipe() (*os.File, *os.File, error) { return os.Pipe() }
+
+func number(text string) (int, error) { return strconv.Atoi(text) }
+
+func scan(text string, n *int) (int, error) { return fmt.Sscanf(text, "%d", n) }
+
+func find(files fs.FS, pattern string) ([]string, error) { return fs.Glob(files, pattern) }
+
+func walk(files fs.FS, visit fs.WalkDirFunc) error { return fs.WalkDir(files, ".", visit) }
+
+func limit(file *os.File) error { return file.SetReadDeadline(time.Time{}) }
+
+func show(value any) ([]byte, error) { return json.MarshalIndent(value, "", " ") }
+
+// The error can come from the other stream, or from whoever made it.
+func save(file *os.File, r io.Reader) (int64, error) { return file.ReadFrom(r) }
+
+func drain(file *os.File, w io.Writer) (int64, error) { return file.WriteTo(w) }
+
+func feed(pipe *io.PipeWriter, b []byte) (int, error) { return pipe.Write(b) }
+
+func load(files fs.FS, name string) ([]byte, error) { return fs.ReadFile(files, name) }
+
+func why(ctx context.Context) error { return context.Cause(ctx) }
+
+func encode(value any) ([]byte, error) { return json.Marshal(value) }
+
+func first(one, two error) error { return cmp.Or(one, two) }
+GO
 
 # Accepted.
 imports internal/domain/workload/values.go net/netip net/url
@@ -132,8 +181,31 @@ file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remot
 client "$vmimagetest"
 file internal/app/update/update.go <<<$'import "time"\n\nfunc Local(t time.Time) string { return t.Local().Format(time.TimeOnly) }'
 
+# These errors say enough, or their caller compares them.
+file internal/support/inside/inside.go <<<$'import "os"\n\nfunc Open() (*os.File, error) { return os.Open("name") }'
+file internal/adapter/outbound/bare/bare.go <<'GO'
+import (
+  "context"
+  "fmt"
+  "io"
+  "net"
+  "os"
+
+  "go.tbhb.dev/afakt/internal/support/inside"
+)
+
+func open() (*os.File, error)                    { return inside.Open() }
+func read(r io.Reader, b []byte) (int, error)    { return r.Read(b) }
+func accept(l net.Listener) (net.Conn, error)    { return l.Accept() }
+func ended(ctx context.Context) error            { return ctx.Err() }
+func remove(root *os.Root, name string) error    { return root.Remove(name) }
+func say(w io.Writer, text string) (int, error)  { return fmt.Fprintln(w, text) }
+func write(f *os.File, b []byte) (int, error)    { return f.Write(b) }
+GO
+
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
 no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
+no_context="error returned from external package is unwrapped: sig: func"
 no_local="usage of time.Local (gosmopolitan)"
 # banned PATH LINE LIST IMPORT [DESCRIPTION]: prints depguard's finding.
 banned() {
@@ -166,6 +238,21 @@ no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
   cat <<EXPECTED
 $registryhttp/retry.go:3: $no_retry
 $registryhttp/retry_test.go:3: $no_retry
+internal/adapter/outbound/copy/copy.go:18: $no_context io.Copy(dst io.Writer, src io.Reader) (written int64, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:21: $no_context os.Pipe() (r *os.File, w *os.File, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:23: $no_context strconv.Atoi(s string) (int, error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:25: $no_context fmt.Sscanf(str string, format string, a ...any) (n int, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:27: $no_context io/fs.Glob(fsys io/fs.FS, pattern string) (matches []string, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:29: $no_context io/fs.WalkDir(fsys io/fs.FS, root string, fn io/fs.WalkDirFunc) error (wrapcheck)
+internal/adapter/outbound/copy/copy.go:31: $no_context (*os.File).SetReadDeadline(t time.Time) error (wrapcheck)
+internal/adapter/outbound/copy/copy.go:33: $no_context encoding/json.MarshalIndent(v any, prefix string, indent string) ([]byte, error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:36: $no_context (*os.File).ReadFrom(r io.Reader) (n int64, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:38: $no_context (*os.File).WriteTo(w io.Writer) (n int64, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:40: $no_context (*io.PipeWriter).Write(data []byte) (n int, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:42: $no_context io/fs.ReadFile(fsys io/fs.FS, name string) ([]byte, error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:44: $no_context context.Cause(c context.Context) error (wrapcheck)
+internal/adapter/outbound/copy/copy.go:46: $no_context encoding/json.Marshal(v any) ([]byte, error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:48: $no_context cmp.Or[T comparable](vals ...T) T (wrapcheck)
 internal/support/vmimagetest/client.go:5: $no_client
 $vmimagetest/other/client.go:5: $no_client
 internal/other/$vmimagetest/client.go:5: $no_client
@@ -187,7 +274,7 @@ status=0
 (
   cd "$module"
   export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
-  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan \
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan,wrapcheck \
     --max-issues-per-linter=0 --max-same-issues=0 \
     --show-stats=false --output.text.print-issued-lines=false ./...
 ) >"$tmp/output" 2>"$tmp/log" || status=$?

@@ -65,7 +65,7 @@ A schema checks the values. If an address is missing, Helm and Argo CD refuse to
 | `webhooks.github.secret` | No | The name and key of an existing Secret. Without it, the server refuses webhooks |
 | `networkPolicy.from` | Yes, unless the policy is off | Who can reach the port |
 | `route.parentRefs`, `route.hostnames` | No | Turns the `HTTPRoute` on |
-| `config` | No | More settings for `config.toml` |
+| `config` | No | More settings for `config.toml`, as TOML text in a string. Helm reads each number in the values as a float, so a map would turn `8443` into `8443.0`, which the server refuses |
 | `image.repository`, `image.digest` | No | For a mirror. The release sets both |
 | `resources`, `nodeSelector`, `tolerations`, `podAnnotations` | No | As in Kubernetes |
 

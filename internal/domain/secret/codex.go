@@ -97,7 +97,7 @@ func codexExtraChecks(tokens map[string]json.RawMessage) error {
 func codexFieldOK(fields map[string]json.RawMessage, key string, allowed ...string) bool {
 	raw, ok := fields[key]
 	if !ok {
-		return true
+		return false // Codex can't load an object without it.
 	}
 
 	trimmed := bytes.TrimSpace(raw)
