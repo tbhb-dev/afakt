@@ -7,6 +7,12 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
 
+# The Renovate test reads the command that the script runs.
+exports_files(
+    ["vendor.sh"],
+    visibility = ["//ci/renovate:__pkg__"],
+)
+
 pytest_test(
     name = "watchdog_test",
     srcs = [
