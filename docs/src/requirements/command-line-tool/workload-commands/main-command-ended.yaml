@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstjze90vg52nnsfdh8qt
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the main command of a workload ends during `exec` or `shell`
   system: workload commands

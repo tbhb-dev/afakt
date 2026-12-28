@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstmpef69fa62m3kr1289
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a second Ctrl-C or `SIGTERM` reaches `exec` before the command has ended
   system: exec command

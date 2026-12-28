@@ -556,3 +556,40 @@ func TestSilentWorkload(t *testing.T) {
 		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
 	}
 }
+
+// A second signal ends the wait without the grace of the first one, and exec doesn't
+// say that it killed a command that may go on.
+func TestExecSecondInterruptUnanswered(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		silent := newStubborn(nil)
+		silent.mute = true
+
+		defer close(silent.killed) // It ends the wait for the command.
+
+		signals := make(chan workload.Signal)
+
+		go func() {
+			time.Sleep(time.Second) // By then, the command runs.
+
+			signals <- workload.Interrupt
+
+			signals <- workload.Interrupt
+		}()
+
+		started := time.Now()
+		local := entering(func(context.Context) (Guest, error) { return silent, nil })
+		_, err := Exec(t.Context(), local, "", nil, nil, io.Discard, io.Discard, signals)
+		took := time.Since(started)
+
+		if err == nil || err.Error() != stillRunning || took != 2*time.Second {
+			t.Errorf("a silent workload: error %v after %v", err, took)
+		}
+
+		first, second := <-silent.sent, <-silent.sent
+		if first != workload.Kill && second != workload.Kill {
+			t.Errorf("sent %s and %s, but no kill", first, second)
+		}
+	})
+}

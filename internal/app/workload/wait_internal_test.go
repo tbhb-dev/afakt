@@ -26,12 +26,13 @@ type stubborn struct {
 	killed    chan struct{}
 	removeErr error
 	removed   int
+	mute      bool // Its workload no longer answers, not even to a kill.
 }
 
 func newStubborn(removeErr error) *stubborn {
 	return &stubborn{
 		Guest: nil, sent: make(chan workload.Signal, 4), killed: make(chan struct{}),
-		removeErr: removeErr, removed: 0,
+		removeErr: removeErr, removed: 0, mute: false,
 	}
 }
 
@@ -52,6 +53,12 @@ func (*stubborn) Resize(workload.TerminalSize) error { return workload.ErrUnsupp
 
 func (s *stubborn) Signal(sig workload.Signal) error {
 	s.sent <- sig
+
+	if s.mute {
+		time.Sleep(time.Second)
+
+		return context.DeadlineExceeded
+	}
 
 	if sig == workload.Kill {
 		close(s.killed)
