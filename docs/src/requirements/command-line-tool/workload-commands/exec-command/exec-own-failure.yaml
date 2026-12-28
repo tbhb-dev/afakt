@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3z7e4aaktcf67kfx5y2
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: afakt itself fails to start a command, or misses a part of its output or its exit status
   system: exec command

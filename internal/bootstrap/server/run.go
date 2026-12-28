@@ -51,10 +51,8 @@ func Run(home string) func(context.Context, *slog.Logger, config.Config) error {
 	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		var fetcher vmimage.Fetcher
 
-		fetcher.Reporter = faults.LogReporter{Log: log}
-
 		return run(ctx, log, cfg, secretstore.New(), secretProviders(home), provider(),
-			privateImage(fetcher))
+			privateImage(log, fetcher))
 	}
 }
 
@@ -69,8 +67,11 @@ func secretProviders(home string) map[secret.Type]secrets.Provider {
 	}
 }
 
-// privateImage downloads afakt's private image with fetcher, and checks who signed it.
-func privateImage(fetcher vmimage.Fetcher) secrets.Pull {
+// privateImage downloads afakt's private image with fetcher, and checks who signed it. It
+// reports to log.
+func privateImage(log *slog.Logger, fetcher vmimage.Fetcher) secrets.Pull {
+	fetcher.Reporter = faults.LogReporter{Log: log}
+
 	return secrets.Pull{
 		Cache: imagecache.Cache{},
 		Images: vmimage.Private{

@@ -7,9 +7,10 @@
 # own, a file check runs when the diff changes what it reads, and the other
 # systems' jobs, the kernel boot and the VM images run when the diff reaches them.
 # ci/select/choose-jobs.sh decides. A push to main checks everything, to catch
-# what a narrow choice missed and what only other systems show, except the macOS
-# job when it completed successfully in the merge queue on the same commit, and
-# the VM images, which base-images.yml and vz.yml build there.
+# what a narrow choice missed and what only other systems show. It leaves out the
+# other systems' jobs, the kernel boot and the agents' image when the merge queue
+# passed them on the same commit, and the VM images, which base-images.yml and
+# vz.yml build there.
 # A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
@@ -411,11 +412,11 @@ jobs:
       actions: read
       contents: read
     outputs:
-      os: ${{ steps.matrix.outputs.os }}
-      agents: ${{ steps.choose.outputs.agents }}
-      binary: ${{ steps.choose.outputs.binary }}
+      os: ${{ steps.rest.outputs.os }}
+      agents: ${{ steps.rest.outputs.agents || steps.choose.outputs.agents }}
+      binary: ${{ steps.rest.outputs.binary || steps.choose.outputs.binary }}
       mac: ${{ steps.choose.outputs.mac }}
-      kernel: ${{ steps.choose.outputs.kernel }}
+      kernel: ${{ steps.rest.outputs.kernel || steps.choose.outputs.kernel }}
       amd64_image: ${{ steps.choose.outputs.amd64_image }}
       arm_image: ${{ steps.choose.outputs.arm_image }}
     steps:
@@ -439,21 +440,19 @@ jobs:
       - name: Choose the jobs
         id: choose
         run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac
-      # GitHub lends five macOS runners at a time, and the queue needs them.
-      - name: Choose the binary jobs' runners
-        id: matrix
+      - name: Leave out what the merge queue passed
+        if: github.event_name == 'push'
+        id: rest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash ci/run/merge-queue.sh matrix
+        run: bash ci/run/merge-queue.sh rest
 
   binary:
     name: afakt (${{ matrix.os }})
     needs: choose
     # A push builds every binary that the queue didn't pass, and a failed
     # choice builds them all.
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.binary != 'false') }}
+    if: ${{ !cancelled() && needs.choose.outputs.binary != 'false' }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
@@ -461,8 +460,8 @@ jobs:
       fail-fast: false
       matrix:
         # Pull requests and merge groups need macOS only when the change can
-        # behave differently there. A push to main runs macOS unless the merge
-        # group's macOS job completed successfully on that commit.
+        # behave differently there. A push to main runs the ones that the merge
+        # queue didn't pass on that commit.
         os: >-
           ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
@@ -628,9 +627,7 @@ jobs:
   kernel-boot:
     name: Boot the kernel on both hypervisors
     needs: choose
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.kernel != 'false') }}
+    if: ${{ !cancelled() && needs.choose.outputs.kernel != 'false' }}
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 30
@@ -726,9 +723,7 @@ jobs:
   agent-image:
     name: Test the agents' image (${{ matrix.runner }})
     needs: choose
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.agents != 'false') }}
+    if: ${{ !cancelled() && needs.choose.outputs.agents != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -830,7 +825,7 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           # Only pushes run the vet. A successful choice rules out other jobs, and
-          # on a push only the Arm image's.
+          # on a push only the Arm image's and those that the merge queue passed.
           skippable: >-
             ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',

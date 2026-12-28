@@ -45,7 +45,7 @@ func Run(
 func connect(
 	lookup func(string) (string, bool), cfg config.Config, log *slog.Logger,
 ) temporalworker.Options {
-	workloads, here := localworkload.New(lookup, nil)
+	workloads, here := localworkload.New(lookup, nil, nil)
 	agent := app.Agent{Run: workloads.RunMain, Log: log}
 
 	return temporalworker.Options{
