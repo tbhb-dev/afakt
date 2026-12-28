@@ -71,9 +71,12 @@ func TestPublishWrapsTheStop(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	var config runConfig
+	var (
+		config runConfig
+		found  result
+	)
 
-	err := publish(ctx, config, result{}, nil)
+	err := publish(ctx, config, found, nil)
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("the error doesn't wrap the stop: %v", err)
 	}
