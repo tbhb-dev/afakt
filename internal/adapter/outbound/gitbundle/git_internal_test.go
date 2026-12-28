@@ -26,14 +26,14 @@ const version245 = "git version 2.45.0"
 // write writes a file, which a script can run. Linux can't start a file that another
 // process has open for writing, and a child that a parallel test starts would have it
 // open for a moment.
-func write(t interface{ Fatal(args ...any) }, path, text string) {
+func write(test interface{ Fatal(args ...any) }, path, text string) {
 	syscall.ForkLock.RLock()
 	defer syscall.ForkLock.RUnlock()
 
 	//nolint:gosec // Scripts have to be executable.
 	err := os.WriteFile(path, []byte(text), 0o700)
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 }
 
