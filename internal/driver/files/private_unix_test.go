@@ -69,6 +69,14 @@ func TestOwnedDir(t *testing.T) {
 	if err != nil || !errors.Is(files.OwnedDir(dir), os.ErrPermission) {
 		t.Fatal("expected refusal of a shared directory", err)
 	}
+
+	file := filepath.Join(t.TempDir(), "file")
+
+	//nolint:gosec // The file has the mode of a private folder, so only its type is wrong.
+	err = os.WriteFile(file, nil, 0o700)
+	if err != nil || files.OwnedDir(file) == nil {
+		t.Fatal("expected refusal of a file", err)
+	}
 }
 
 // MakePrivate follows a link and closes the folder behind it. CheckOwnedDir refuses
