@@ -20,14 +20,16 @@ import (
 
 const (
 	imageA, imageB, imageC = "sha256:a", "sha256:b", "sha256:c"
+	sharedPart             = "shared"
+	partOfA, partOfB       = "only-a", "only-b"
 	tagged                 = "latest"
 )
 
 // imageParts are the files of each image. Two of them share one.
 func imageParts(digest string) []string {
 	return map[string][]string{
-		imageA: {imageA, "shared", "only-a"},
-		imageB: {imageB, "shared", "only-b"},
+		imageA: {imageA, sharedPart, partOfA},
+		imageB: {imageB, sharedPart, partOfB},
 		imageC: {imageC, "only-c"},
 	}[digest]
 }
@@ -50,6 +52,7 @@ func (h heldImages) Fetch(
 ) (workload.SignedImage, error) {
 	end := make(chan ending)
 	h.started <- end
+
 	got := <-end
 
 	var image workload.SignedImage
@@ -120,12 +123,14 @@ func (p pendingPull) finish(how ending) error {
 }
 
 // opens says whether part can be read, and fails on any other answer than "no such image".
-func opens(t interface{ Fatalf(string, ...any) }, images *secrets.SignedImages, part string) bool {
+func opens(test rapid.TB, images *secrets.SignedImages, part string) bool {
+	test.Helper()
+
 	file, err := images.Open(part)
 	if err != nil {
 		if !errors.Is(err, workload.ErrImageNotFound) || err.Error() != "image-not-found" ||
 			file.ReadSeekCloser != nil {
-			t.Fatalf("open %s: %v", part, err)
+			test.Fatalf("open %s: %v", part, err)
 		}
 
 		return false
@@ -133,7 +138,7 @@ func opens(t interface{ Fatalf(string, ...any) }, images *secrets.SignedImages, 
 
 	content, err := io.ReadAll(file)
 	if err != nil || string(content) != "CACHE "+part {
-		t.Fatalf("open %s: %q, %v", part, content, err)
+		test.Fatalf("open %s: %q, %v", part, content, err)
 	}
 
 	return true
@@ -145,7 +150,7 @@ func TestSignedImages(t *testing.T) {
 	t.Parallel()
 
 	digests := []string{imageA, imageB, imageC}
-	every := []string{imageA, imageB, imageC, "shared", "only-a", "only-b", "only-c", "other"}
+	every := []string{imageA, imageB, imageC, sharedPart, partOfA, partOfB, "only-c", "other"}
 
 	rapid.Check(t, func(run *rapid.T) {
 		images, held := newSignedImages()
@@ -161,7 +166,8 @@ func TestSignedImages(t *testing.T) {
 
 		run.Repeat(map[string]func(*rapid.T){
 			"start": func(run *rapid.T) {
-				reference := rapid.SampledFrom(append([]string{tagged}, digests...)).Draw(run, "ref")
+				references := append([]string{tagged}, digests...)
+				reference := rapid.SampledFrom(references).Draw(run, "ref")
 				pending = append(pending, startPull(t.Context(), images, held, reference))
 			},
 			"end": func(run *rapid.T) {
@@ -172,6 +178,7 @@ func TestSignedImages(t *testing.T) {
 				at := rapid.IntRange(0, len(pending)-1).Draw(run, "pull")
 				pull := pending[at]
 				pending = slices.Delete(pending, at, at+1)
+
 				endPull(run, pull, good)
 			},
 			"": func(run *rapid.T) {
@@ -200,6 +207,7 @@ func endPull(run *rapid.T, pull pendingPull, good map[string]bool) {
 	}).Draw(run, "outcome")
 
 	want := how.err
+
 	if rapid.Bool().Draw(run, "caller leaves") {
 		pull.cancel()
 
@@ -251,7 +259,7 @@ func TestRefusedDigestLeavesList(t *testing.T) {
 		}
 
 		for part, open := range map[string]bool{
-			imageA: false, "only-a": false, "shared": true, imageB: true, "only-b": true,
+			imageA: false, partOfA: false, sharedPart: true, imageB: true, partOfB: true,
 		} {
 			if opens(t, images, part) != open {
 				t.Errorf("caller left %t: %s opens: %t", leaves, part, !open)

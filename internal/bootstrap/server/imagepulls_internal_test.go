@@ -224,6 +224,41 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	}
 }
 
+// checkedBy has the check of the signature answer what verdict says at that moment.
+func checkedBy(t *testing.T, pull secrets.Pull, verdict *error) secrets.Pull {
+	t.Helper()
+
+	private, ok := pull.Images.(vmimage.Private)
+	if !ok {
+		t.Fatalf("%T", pull.Images)
+	}
+
+	private.Verify = func(context.Context, string, [][]byte, string) error { return *verdict }
+	pull.Images = private
+
+	return pull
+}
+
+// openedPart says what a caller gets for part: the media type of the open file, or all that it
+// can read of the error, which is the text and the image's error inside.
+func openedPart(t *testing.T, signed *secrets.SignedImages, part string) string {
+	t.Helper()
+
+	file, err := signed.Open(part)
+	if err != nil {
+		var image interface{ Unwrap() error }
+		if !errors.As(err, &image) {
+			t.Errorf("%s: %v", part, err)
+		}
+
+		return fmt.Sprintf("%v: %#v", err, image)
+	}
+
+	requireOK(t, file.Close())
+
+	return "open " + file.MediaType
+}
+
 // Only the files of the checked image open. A file on the list that's gone, one that isn't on
 // the list though the cache has it, and each file of a refused image give the same error.
 func TestUnlistedPartReadsAsMissing(t *testing.T) {
@@ -240,15 +275,7 @@ func TestUnlistedPartReadsAsMissing(t *testing.T) {
 	)
 
 	fetcher.Transport = site
-	pull := privateImage(log, fetcher)
-
-	private, ok := pull.Images.(vmimage.Private)
-	if !ok {
-		t.Fatalf("%T", pull.Images)
-	}
-
-	private.Verify = func(context.Context, string, [][]byte, string) error { return verdict }
-	pull.Images = private
+	pull := checkedBy(t, privateImage(log, fetcher), &verdict)
 
 	values := secretstoretest.NewFake(0)
 	service := imageTokenService(t, log, values, vmimagetest.PrivateToken)
@@ -257,22 +284,7 @@ func TestUnlistedPartReadsAsMissing(t *testing.T) {
 	digest, err := signed.Fetch(t.Context(), "latest")
 	requireOK(t, err)
 
-	open := func(part string) string {
-		file, err := signed.Open(part)
-		if err != nil {
-			// All that a caller can read of it: the text, and the image's error inside.
-			var image interface{ Unwrap() error }
-			if !errors.As(err, &image) {
-				t.Errorf("%s: %v", part, err)
-			}
-
-			return fmt.Sprintf("%v: %#v", err, image)
-		}
-
-		requireOK(t, file.Close())
-
-		return "open " + file.MediaType
-	}
+	open := func(part string) string { return openedPart(t, signed, part) }
 
 	for part, want := range map[string]string{
 		digest: "open " + index.MediaType, manifest.Digest.String(): "open " + manifest.MediaType,

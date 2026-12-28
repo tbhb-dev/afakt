@@ -200,11 +200,16 @@ func TestCacheClean(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	use(t, dir).Unlock()
+
+	err := use(t, dir).Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	write(t, filepath.Join(dir, "partial/half"), 1)
 	write(t, filepath.Join(dir, "blobs/whole"), 1)
 
-	err := imagecache.Cache{}.Clean(dir)
+	err = imagecache.Cache{}.Clean(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

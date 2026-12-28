@@ -115,7 +115,9 @@ func (p Private) Open(cache, part string) (workload.ImagePart, error) {
 	}
 
 	mediaType := ""
-	if info, err := file.Stat(); err == nil && info.Size() <= manifestLimit {
+
+	info, err := file.Stat()
+	if err == nil && info.Size() <= manifestLimit {
 		var desc ocispec.Descriptor
 
 		desc.Digest, desc.Size = digest.Digest(part), info.Size()

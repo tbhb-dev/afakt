@@ -109,18 +109,7 @@ func TestPrivate(t *testing.T) {
 			t.Errorf("%s: %s, checked %q, %v", reference, image.Digest, checked, err)
 		}
 
-		// Only a pull of the index has the index.
-		count := len(files) + 1
-		if image.Digest == all {
-			count++
-		}
-
-		if len(image.Parts) != count || !slices.Contains(image.Parts, image.Digest) ||
-			slices.ContainsFunc(files, func(file string) bool {
-				return !slices.Contains(image.Parts, file)
-			}) {
-			t.Errorf("%s: files %q", reference, image.Parts)
-		}
+		checkFiles(t, image, all, files)
 	}
 
 	loads := slices.DeleteFunc(site.Registry.Downloads(), func(digest string) bool {
@@ -130,6 +119,24 @@ func TestPrivate(t *testing.T) {
 
 	if len(loads) != 1 || len(left) != 0 || err != nil {
 		t.Errorf("%d downloads of the layer, and %v left: %v", len(loads), left, err)
+	}
+}
+
+// checkFiles expects the digests of the pulled image's files: these, its configuration, and the
+// index if that's what was pulled.
+func checkFiles(t *testing.T, image workload.SignedImage, index string, files []string) {
+	t.Helper()
+
+	count := len(files) + 1
+	if image.Digest == index {
+		count++
+	}
+
+	missing := slices.ContainsFunc(files, func(file string) bool {
+		return !slices.Contains(image.Parts, file)
+	})
+	if len(image.Parts) != count || !slices.Contains(image.Parts, image.Digest) || missing {
+		t.Errorf("%s: files %q", image.Digest, image.Parts)
 	}
 }
 
@@ -239,13 +246,11 @@ func checkReports(t *testing.T, logs, basic string) {
 	}
 }
 
-// An open file of the cache has a media type if it's an index or a manifest, and stays readable
-// after its deletion. A file that isn't there is no image, and a link is none that can be read.
-func TestPrivateOpen(t *testing.T) {
-	t.Parallel()
+// cacheWith returns a cache with a folder for its files.
+func cacheWith(t *testing.T) (string, string) {
+	t.Helper()
 
 	cache := t.TempDir()
-	images := newPrivate(nil, nil)
 	blobs := filepath.Join(cache, "blobs")
 
 	err := os.Mkdir(blobs, 0o700)
@@ -253,34 +258,54 @@ func TestPrivateOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	return cache, blobs
+}
+
+// An open file of the cache has a media type if it's an index or a manifest, and stays readable
+// after its deletion.
+func TestPrivateOpen(t *testing.T) {
+	t.Parallel()
+
 	const manifestType = "application/vnd.oci.image.manifest.v1+json"
 
-	for part, want := range map[string]struct{ content, mediaType string }{
-		"sha256:manifest": {`{"mediaType":"` + manifestType + `"}`, manifestType},
-		"sha256:layer":    {"a layer", ""},
-		"sha256:large":    {`{"mediaType":"x"}` + strings.Repeat(" ", 4<<20), ""},
+	images := newPrivate(nil, nil)
+	cache, blobs := cacheWith(t)
+
+	for name, want := range map[string]struct{ content, mediaType string }{
+		"manifest": {`{"mediaType":"` + manifestType + `"}`, manifestType},
+		"layer":    {"a layer", ""},
+		"large":    {`{"mediaType":"x"}` + strings.Repeat(" ", 4<<20), ""},
 	} {
-		name := filepath.Join(blobs, strings.TrimPrefix(part, "sha256:"))
-		err = os.WriteFile(name, []byte(want.content), 0o400)
+		path := filepath.Join(blobs, name)
+
+		err := os.WriteFile(path, []byte(want.content), 0o400)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		file, err := images.Open(cache, part)
+		file, err := images.Open(cache, "sha256:"+name)
 		if err != nil {
-			t.Fatalf("%s: %v", part, err)
+			t.Fatalf("%s: %v", name, err)
 		}
 
-		removed := os.Remove(name)
+		removed := os.Remove(path)
 		content, err := io.ReadAll(file)
+		err = errors.Join(removed, err, file.Close())
 
-		if errors.Join(removed, err, file.Close()) != nil || string(content) != want.content ||
-			file.MediaType != want.mediaType {
-			t.Errorf("%s: media type %q, %d bytes, %v", part, file.MediaType, len(content), err)
+		if err != nil || string(content) != want.content || file.MediaType != want.mediaType {
+			t.Errorf("%s: media type %q, %d bytes, %v", name, file.MediaType, len(content), err)
 		}
 	}
+}
 
-	err = os.Symlink("elsewhere", filepath.Join(blobs, "link"))
+// A file that isn't there is no image, and a link is none that can be read.
+func TestPrivateOpenFails(t *testing.T) {
+	t.Parallel()
+
+	images := newPrivate(nil, nil)
+	cache, blobs := cacheWith(t)
+
+	err := os.Symlink("elsewhere", filepath.Join(blobs, "link"))
 	if err != nil {
 		t.Fatal(err)
 	}
