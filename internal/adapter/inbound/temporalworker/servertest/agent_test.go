@@ -322,6 +322,24 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	}
 }
 
+// runAgentWithin returns the agent's workflow with short limits. Which limit ends an
+// attempt must depend on what the harness does and not on a slow machine. The harness
+// that beats has no heartbeat limit, so a beat that arrives late can't end it, and only
+// StartToClose can. The silent one has no beat to be late, and its heartbeat limit is a
+// second before StartToClose, as the server counts both from the same start.
+func runAgentWithin(heartbeat time.Duration) func(
+	sdkworkflow.Context, workload.AgentLaunch,
+) (workload.AgentResult, error) {
+	var limits sdkworkflow.ActivityOptions
+
+	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.HeartbeatTimeout = heartbeat
+
+	return func(ctx sdkworkflow.Context, launch workload.AgentLaunch) (workload.AgentResult, error) {
+		return workflow.RunAgent(ctx, launch, limits)
+	}
+}
+
 func TestAgentTimeouts(t *testing.T) {
 	t.Parallel()
 
@@ -333,24 +351,7 @@ func TestAgentTimeouts(t *testing.T) {
 
 	conn := srv.GetDefaultClient()
 
-	// Which limit ends an attempt must depend on what the harness does and not on
-	// a slow machine. The harness that beats has no heartbeat limit, so a beat that
-	// arrives late can't end it, and only StartToClose can. The silent one has
-	// no beat to be late, and its heartbeat limit is a second before StartToClose,
-	// as the server counts both from the same start.
-	withLimits := func(heartbeat time.Duration) func(
-		sdkworkflow.Context, workload.AgentLaunch,
-	) (workload.AgentResult, error) {
-		var limits sdkworkflow.ActivityOptions
-
-		limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
-		limits.HeartbeatTimeout = heartbeat
-
-		return func(ctx sdkworkflow.Context, launch workload.AgentLaunch) (workload.AgentResult, error) {
-			return workflow.RunAgent(ctx, launch, limits)
-		}
-	}
-	short := withLimits(time.Second)
+	short := runAgentWithin(time.Second)
 
 	missing := runAgent(ctx, conn, launchFor("missing"), short, time.Second)
 	err := missing.Get(ctx, nil)
@@ -368,7 +369,7 @@ func TestAgentTimeouts(t *testing.T) {
 		{"stalled", 100 * time.Millisecond, 0, enums.TIMEOUT_TYPE_START_TO_CLOSE},
 		{"silent", 5 * time.Second, time.Second, enums.TIMEOUT_TYPE_HEARTBEAT},
 	} {
-		entry := withLimits(scenario.heartbeat)
+		entry := runAgentWithin(scenario.heartbeat)
 
 		var calls atomic.Int32
 
