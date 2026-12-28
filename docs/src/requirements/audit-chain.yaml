@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwz1ecrs6n23kch37ft8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server or a supervisor writes an audit record
+  system: afakt
+  shall: number it in the writer's own chain, and link it to the record before with that one's fingerprint
+x-afakt-reason: A record that somebody changes or deletes later then leaves a trace.
+x-afakt-relations:
+  derived-from:
+    - ../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+x-afakt-verification:
+  changed-record:
+    method: test
+    level: part
+    shows: The test changes, deletes, and swaps records of the server and of a supervisor. The check finds each case, and names the first wrong record.
