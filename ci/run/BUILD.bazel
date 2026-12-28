@@ -205,22 +205,24 @@ sh_test(
     ],
 )
 
-# Renovate regenerates vendor/. The test runs the same script on a copy of the repository and
-# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the test
-# again when one changes. It needs the network to download Go modules.
+# Renovate regenerates vendor/. The test runs the same script on a copy of its inputs, and
+# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the
+# test again when one changes. It needs the network to download Go modules, which takes up to
+# three minutes on a busy runner.
 sh_test(
     name = "vendor_test",
     size = "medium",
+    timeout = "long",
     srcs = ["vendor.sh"],
     args = [
         "$(rootpath @rules_go//go)",
         "$(rootpath @gazelle//cmd/gazelle)",
+        "$(rootpath @afakt_rules_go//:go.mod)",
     ],
     data = [
         "vendor-lib.sh",
-        "//:all_files",
-        "//:go.mod",
-        "//:go.sum",
+        "//:vendor_inputs",
+        "@afakt_rules_go//:go.mod",
         "@gazelle//cmd/gazelle",
         "@rules_go//go",
         "@vendor_manifest//:manifest.txt",
