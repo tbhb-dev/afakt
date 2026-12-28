@@ -25,10 +25,12 @@ var ErrDefinition = errors.New("unknown schema definition")
 // concurrent use.
 type Checker struct {
 	definitions map[string]*jsonschema.Resolved
+	limit       int // Bytes of a message.
 }
 
 // New resolves every definition in the *.json files. A $ref can reach only
-// those files. Their names are unique in a folder, which apigen checks.
+// those files. Their names are unique in a folder, which apigen checks. A message
+// can have [wire.MaxMessage] bytes.
 func New(files fs.FS) (*Checker, error) {
 	names, err := fs.Glob(files, "*.json")
 	if err != nil {
@@ -56,7 +58,7 @@ func New(files fs.FS) (*Checker, error) {
 
 		return document.CloneSchemas(), nil
 	}
-	checker := &Checker{definitions: map[string]*jsonschema.Resolved{}}
+	checker := &Checker{definitions: map[string]*jsonschema.Resolved{}, limit: wire.MaxMessage}
 
 	for address, document := range documents {
 		for name := range document.Defs {
@@ -74,12 +76,17 @@ func New(files fs.FS) (*Checker, error) {
 	return checker, nil
 }
 
+// Within returns the same checker for messages of up to limit bytes.
+func (c *Checker) Within(limit int) *Checker {
+	return &Checker{definitions: c.definitions, limit: limit}
+}
+
 // Decode scans data, checks it against the named definition and decodes it into
 // a T, in that order. Its errors for data are those of the wire package.
 //
 //nolint:ireturn // The caller's own type.
 func Decode[T any](checker *Checker, definition string, data []byte) (T, error) {
-	var zero T
+	var value, zero T
 
 	err := checker.check(definition, data)
 	if err != nil {
@@ -87,7 +94,7 @@ func Decode[T any](checker *Checker, definition string, data []byte) (T, error) 
 	}
 
 	// The typed decode also refuses what the validator rounds, such as 1e-999999999.
-	value, err := wire.Decode[T](data)
+	err = wire.DecodeInto(&value, data, checker.limit)
 	if err != nil {
 		return zero, fmt.Errorf("%s: %w", definition, err)
 	}
@@ -101,7 +108,7 @@ func (c *Checker) check(definition string, data []byte) error {
 		return fmt.Errorf("%w: %s", ErrDefinition, definition)
 	}
 
-	err := wire.Scan(data)
+	err := wire.Scan(data, c.limit)
 	if err != nil {
 		return fmt.Errorf("%s: %w", definition, err)
 	}

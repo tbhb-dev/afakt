@@ -211,7 +211,7 @@ func TestNothingStarted(t *testing.T) {
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
 		check("run", "", err)
 
-		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
+		_, code, err := host.service().RunMain(t.Context(), opts, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -297,16 +297,16 @@ func TestRunStart(t *testing.T) {
 	}
 }
 
-// Only a worker's run always removes its workload, and has the worker's name.
+// Only a worker's run always has an input, removes its workload, and has the worker's name.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
 
 	host := newStarter("run")
 
 	workloadID, _, err := host.service().
-		RunMain(t.Context(), startOptions(), []string{startCommand}, io.Discard, io.Discard)
+		RunMain(t.Context(), startOptions(), []string{startCommand}, nil, io.Discard, io.Discard)
 	want := startOf(workloadID)
-	want.Remove, want.Worker = true, workerName
+	want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
 
 	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
 		!reflect.DeepEqual(host.start, want) {
@@ -325,7 +325,7 @@ func TestRunMainEnd(t *testing.T) {
 	close(attached.killed)
 
 	_, code, err := host.service().
-		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
+		RunMain(t.Context(), startOptions(), nil, nil, io.Discard, io.Discard)
 	if code != workload.KilledStatus || !errors.Is(err, errRepoLocked) ||
 		errors.Is(err, workload.ErrNotStarted) {
 		t.Errorf("the worker's run: %d, %v", code, err)
