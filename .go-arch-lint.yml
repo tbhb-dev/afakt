@@ -512,7 +512,7 @@ deps:
                   s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
-    mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, driver_sockets,
+    mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
                   driver_sockets_host, s_errs]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
@@ -784,5 +784,5 @@ deps:
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
-                  boot_worker, domain_agent, drv_files, driver_programs_host, out_temporalserver,
+                  boot_worker, domain_agent, drv_files, driver_programs_host, out_serverapi, out_temporalserver,
                   out_vmprovider]

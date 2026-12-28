@@ -402,7 +402,13 @@ func TestRunMain(t *testing.T) {
 		}}
 		began := time.Now()
 		workloadID, code, err := workloads.RunMain(
-			run, opts, []string{"sh", "-c", script}, strings.NewReader(prompt), stdout, &stderr,
+			run,
+			opts,
+			nil,
+			[]string{"sh", "-c", script},
+			strings.NewReader(prompt),
+			stdout,
+			&stderr,
 		)
 		_, gone := workloads.View(ctx, workloadID)
 
