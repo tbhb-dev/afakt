@@ -31,14 +31,17 @@ func (deps Factory) ReadOutput(flags *cmdutil.OutputFlags, out io.Writer) (ReadO
 		result.Width, _, _ = term.GetSize(int(file.Fd()))
 	}
 
-	mode, err := flags.Mode(func(key string) string {
-		value, _ := deps.LookupEnv(key)
-
-		return value
-	}, terminal)
+	mode, err := flags.Mode(deps.Getenv, terminal)
 	result.OutputMode = mode
 
 	return result, errors.Join(err)
+}
+
+// Getenv returns a variable of the environment, and nothing if it isn't set.
+func (deps Factory) Getenv(key string) string {
+	value, _ := deps.LookupEnv(key)
+
+	return value
 }
 
 // Interactive reports whether a command may ask questions: a person sees them on stderr

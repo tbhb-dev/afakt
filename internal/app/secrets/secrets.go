@@ -13,24 +13,18 @@ import (
 )
 
 const (
-	createLimit = 15 * time.Minute
-	checkLimit  = 2 * time.Minute
+	checkLimit = 2 * time.Minute
 	// A provider can report a saved replacement after this deadline.
 	refreshLimit = 45 * time.Second
 )
 
-// Create asks the provider for a new value. A limit of zero means 15 minutes.
-// Every error is a *port.SecretError.
-func Create(
-	ctx context.Context, provider Provider, limit time.Duration,
-	home string, person Person, options port.SecretOptions,
+// Clean has the provider clean a value that a person supplied. Every error is a
+// *port.SecretError.
+func Clean(
+	ctx context.Context, provider Provider, value port.SecretValue,
 ) (port.SecretResult, error) {
-	if limit == 0 {
-		limit = createLimit
-	}
-
-	return guarded(ctx, limit, func(ctx context.Context) (port.SecretResult, error) {
-		return provider.Create(ctx, home, person, options)
+	return guarded(ctx, 0, func(context.Context) (port.SecretResult, error) {
+		return provider.Clean(value)
 	})
 }
 
@@ -90,7 +84,7 @@ func guarded[T any](
 	var none T
 
 	known, isKnown := errors.AsType[*port.SecretError](err)
-	failure := &port.SecretError{Code: port.SecretInternal, Detail: "", Granted: false}
+	failure := &port.SecretError{Code: port.SecretInternal, Detail: ""}
 
 	switch {
 	case errors.Is(err, safego.ErrPanic):

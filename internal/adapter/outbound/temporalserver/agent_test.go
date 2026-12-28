@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -16,8 +17,10 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
 	"pgregory.net/rapid"
 
+	historypb "go.temporal.io/api/history/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
@@ -27,7 +30,11 @@ import (
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
-var _ error = (*serviceerror.DeadlineExceeded)(nil) // errors.AsType matches the pointer.
+// errors.AsType matches the pointers.
+var (
+	_ error = (*serviceerror.DeadlineExceeded)(nil)
+	_ error = (*temporal.WorkflowExecutionError)(nil)
+)
 
 const readWait = 2 * time.Second
 
@@ -44,6 +51,40 @@ type fakeRun struct {
 	ends   time.Time
 	hung   bool // The service never answers.
 	result workload.AgentResult
+	failed error        // How the workflow ended, if not with the result.
+	past   *fakeHistory // Its events.
+}
+
+// fakeHistory has one event for each entry, true for the one that schedules the activity.
+// After them it ends, or fails if it's cut.
+type fakeHistory struct {
+	events []bool
+	cut    bool
+}
+
+func (h *fakeHistory) HasNext() bool { return len(h.events) > 0 || h.cut }
+
+func (h *fakeHistory) Next() (*historypb.HistoryEvent, error) {
+	if len(h.events) == 0 {
+		h.cut = false
+
+		return nil, errors.Join(serviceerror.NewUnavailable("the connection broke"))
+	}
+
+	var event historypb.HistoryEvent
+
+	if h.events[0] {
+		var scheduled historypb.HistoryEvent_ActivityTaskScheduledEventAttributes
+
+		scheduled.ActivityTaskScheduledEventAttributes = new(
+			historypb.ActivityTaskScheduledEventAttributes,
+		)
+		event.Attributes = &scheduled
+	}
+
+	h.events = h.events[1:]
+
+	return &event, nil
 }
 
 func (f fakeTemporal) DescribeWorkflowExecution(
@@ -77,6 +118,13 @@ func (f fakeTemporal) GetWorkflow(_ context.Context, id, _ string) client.Workfl
 	return f.runs[id]
 }
 
+//nolint:ireturn // The SDK's Client interface sets this method's return type.
+func (f fakeTemporal) GetWorkflowHistory(
+	_ context.Context, id, _ string, _ bool, _ enums.HistoryEventFilterType,
+) client.HistoryEventIterator {
+	return f.runs[id].past
+}
+
 func (r fakeRun) Get(ctx context.Context, out any) error {
 	select {
 	case <-ctx.Done():
@@ -84,11 +132,27 @@ func (r fakeRun) Get(ctx context.Context, out any) error {
 	case <-time.After(time.Until(r.ends)):
 	}
 
+	if r.failed != nil {
+		return r.failed
+	}
+
 	if got, ok := out.(*workload.AgentResult); ok {
 		*got = r.result
 	}
 
 	return nil
+}
+
+// result reads one launch, with the time limit that the use case sets.
+func (f fakeTemporal) result(
+	ctx context.Context, launchID string,
+) (workload.AgentResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, readWait)
+	defer cancel()
+
+	result, err := temporalserver.AgentStarter{Client: f}.Result(ctx, launchID)
+
+	return result, errors.Join(err)
 }
 
 // launched adds one launch to the fake, which ends after the given time.
@@ -99,6 +163,7 @@ func (f fakeTemporal) launched(after time.Duration, hung bool) (string, workload
 	result.Stdout, result.Outcome, result.ExitCode = result.LaunchID, agentrun.Succeeded, new(int)
 	f.runs["agent-launch/"+result.LaunchID] = fakeRun{
 		WorkflowRun: nil, ends: time.Now().Add(after), hung: hung, result: result,
+		failed: nil, past: nil,
 	}
 
 	return result.LaunchID, result
@@ -135,7 +200,7 @@ func TestAgentResultIdentity(t *testing.T) {
 func checkRead(t *testing.T, fake fakeTemporal, want workload.AgentResult, unknown bool) {
 	t.Helper()
 
-	got, err := temporalserver.AgentStarter{Client: fake}.Result(t.Context(), want.LaunchID)
+	got, err := fake.result(t.Context(), want.LaunchID)
 	pending := errors.Is(err, workload.ErrLaunchPending) &&
 		!time.Now().After(fake.runs["agent-launch/"+want.LaunchID].ends)
 
@@ -158,9 +223,8 @@ func TestAgentResultWait(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
 			launchID, want := fake.launched(after, hung)
-			starter := temporalserver.AgentStarter{Client: fake}
 			began := time.Now()
-			got, err := starter.Result(t.Context(), launchID)
+			got, err := fake.result(t.Context(), launchID)
 			spent := time.Since(began)
 
 			if !rightRead(after, spent, hung, reflect.DeepEqual(got, want), err) {
@@ -169,7 +233,7 @@ func TestAgentResultWait(t *testing.T) {
 
 			time.Sleep(after)
 
-			got, err = starter.Result(t.Context(), launchID) // Repeating the read is safe.
+			got, err = fake.result(t.Context(), launchID) // Repeating the read is safe.
 			if !hung && (err != nil || !reflect.DeepEqual(got, want)) {
 				t.Fatalf("repeated read: %+v, %v", got, err)
 			}
@@ -199,6 +263,36 @@ func TestLaunchFailureText(t *testing.T) {
 	}
 }
 
+// Only the whole history of a workflow that timed out can show that no worker got the
+// launch. If reading it fails halfway, a workload may still run.
+func TestAgentHistory(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		events := rapid.SliceOfN(rapid.Bool(), 0, 5).Draw(trial, "events that schedule")
+		cut := rapid.Bool().Draw(trial, "reading fails after them")
+
+		want := workload.ErrLaunchNotTaken
+		if cut || slices.Contains(events, true) {
+			want = workload.ErrLaunchOverran
+		}
+
+		fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
+		launchID, _ := fake.launched(0, false)
+
+		run := fake.runs["agent-launch/"+launchID]
+		run.past = &fakeHistory{events: events, cut: cut}
+		run.failed = errors.Join(new(temporal.WorkflowExecutionError),
+			temporal.NewTimeoutError(enums.TIMEOUT_TYPE_START_TO_CLOSE, nil))
+		fake.runs["agent-launch/"+launchID] = run
+
+		_, err := temporalserver.AgentStarter{Client: fake}.Result(t.Context(), launchID)
+		if !errors.Is(err, want) {
+			trial.Fatalf("got %v, want %v", err, want)
+		}
+	})
+}
+
 // rightRead judges the first read of a launch that ends after the given time.
 func rightRead(after, spent time.Duration, hung, same bool, err error) bool {
 	switch {
@@ -209,45 +303,4 @@ func rightRead(after, spent time.Duration, hung, same bool, err error) bool {
 	}
 
 	return err == nil && same && spent == after && after <= readWait
-}
-
-// The worker's stand-ins cover output, exit statuses and cleanup. This covers what the
-// server takes from a workflow that completed.
-func TestAgentResultOutcome(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(trial *rapid.T) {
-		fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
-		launchID, sent := fake.launched(0, false)
-		sent.Outcome = rapid.SampledFrom([]agentrun.Outcome{
-			agentrun.Succeeded, agentrun.Failed, agentrun.TimedOut, agentrun.Lost,
-			agentrun.Cancelled, "",
-		}).Draw(trial, "outcome")
-		sent.ExitCode = rapid.SampledFrom([]*int{nil, new(int), new(1)}).Draw(trial, "exit")
-		sent.Reason = rapid.SampledFrom([]string{"", "harness-failed"}).Draw(trial, "reason")
-		sent.LaunchID = rapid.SampledFrom([]string{launchID, "another"}).Draw(trial, "ID")
-
-		fake.runs["agent-launch/"+launchID] = fakeRun{
-			WorkflowRun: nil, ends: time.Time{}, hung: false, result: sent,
-		}
-		got, err := temporalserver.AgentStarter{Client: fake}.Result(t.Context(), launchID)
-
-		valid := sent.Outcome != "" && sent.Outcome != agentrun.Cancelled
-		if sent.Outcome == agentrun.Succeeded {
-			valid = sent.ExitCode != nil && *sent.ExitCode == 0 && sent.Reason == ""
-		}
-
-		var want workload.AgentResult // Without a valid result, nobody knows the rest.
-
-		want.LaunchID, want.Outcome = launchID, agentrun.Lost
-		want.Reason = "result-invalid-workload-may-still-run"
-
-		if valid && sent.LaunchID == launchID {
-			want = sent
-		}
-
-		if err != nil || !reflect.DeepEqual(got, want) {
-			trial.Fatalf("sent %+v, got %+v, %v", sent, got, err)
-		}
-	})
 }

@@ -4,77 +4,76 @@
 package kb
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
-	"sync"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
 
-// checkInput supplies the full repository view and optional report selection.
-type checkInput struct {
-	now    *kb.Corpus
-	schema func() (Schema, error) // Makes one for each worker that needs it.
-	pages  []string
+// Load checks the files on disk. Selected pages may be absolute or relative to
+// dir, and then the report covers only them. With changed, it covers all pages,
+// but only the changed ones are checked against the schemas.
+func (r *Reader) Load(
+	ctx context.Context, dir, tree string, pages []string, changed func(page string) bool,
+) (kblint.Report, *kb.Corpus, error) {
+	var none kblint.Report
 
-	// changed selects the pages for the schema rules without limiting the report.
-	// If it's nil, pages selects them.
-	changed func(page string) bool
-}
-
-// wantsSchema reports whether to check a page against its schema. A schema
-// finding is always about its own page, so no other page needs one.
-func (i checkInput) wantsSchema(page string) bool {
-	if i.changed != nil {
-		return i.changed(page)
-	}
-
-	return len(i.pages) == 0 || slices.Contains(i.pages, page)
-}
-
-// lazySchema gets a schema for the first page that needs one.
-type lazySchema struct {
-	input  checkInput
-	schema Schema
-}
-
-func (l *lazySchema) check(page *kb.Page) ([]kblint.Failure, error) {
-	if !l.input.wantsSchema(page.Path) {
-		return nil, nil
-	}
-
-	if l.schema == nil {
-		schema, err := l.input.schema()
-		if err != nil {
-			return nil, fmt.Errorf("initialize schema: %w", err)
-		}
-
-		l.schema = schema
-	}
-
-	return l.schema.Check(page), nil
-}
-
-// check applies the schema rules to the selected pages and all others to the full
-// corpus, and then filters the report to the selected pages.
-func check(set *kblint.Set, input checkInput) (kblint.Report, error) {
-	findings, err := checkPages(set, input)
+	root, err := r.sources.Root(ctx, dir, tree)
 	if err != nil {
-		return kblint.Report{}, err
+		return none, nil, fmt.Errorf("load repository: %w", err)
+	}
+
+	pages, err = r.sources.Relative(ctx, kb.Paths{
+		Root: root, Dir: dir, Names: pages, ResolveLinks: true,
+	})
+	if err != nil {
+		return none, nil, errors.Join(err)
+	}
+
+	view, err := r.openDisk(ctx, root, tree)
+	if err != nil {
+		return none, nil, err
+	}
+
+	// A schema finding is always about its own page, so no other page needs one.
+	if changed == nil {
+		changed = func(page string) bool { return len(pages) == 0 || slices.Contains(pages, page) }
+	}
+
+	now, err := r.load(ctx, view, "", changed)
+	if err != nil {
+		return none, nil, err
+	}
+
+	for _, name := range pages {
+		if now.corpus.At(name) == nil {
+			return none, nil, fmt.Errorf("%w: %q", errMissingPage, name)
+		}
+	}
+
+	findings, err := now.check()
+	if err != nil {
+		return none, nil, err
 	}
 
 	kblint.Sort(findings)
 
-	return kblint.Report{
-		Pages: len(input.now.Pages),
+	report := kblint.Report{
+		Pages: len(now.corpus.Pages),
 		Findings: slices.DeleteFunc(findings, func(f kblint.Finding) bool {
-			return !touches(f, input.pages)
+			return !touches(f, pages)
 		}),
-	}, nil
+	}
+
+	// Parsing and checking take no context, so report an interruption during them here.
+	return report, now.corpus, errors.Join(ctx.Err())
 }
+
+// noSchema is for commands that don't check pages.
+func noSchema(string) bool { return false }
 
 func touches(f kblint.Finding, pages []string) bool {
 	return len(pages) == 0 || slices.Contains(pages, f.Page) ||
@@ -83,96 +82,57 @@ func touches(f kblint.Finding, pages []string) bool {
 		})
 }
 
-// errRule indicates a failure to associate evidence with a declared rule.
-var errRule = errors.New("invalid check rule")
+// errRule means that an adapter reports a rule that nobody declared.
+var errRule = errors.New("unknown rule")
 
-func checkPages(set *kblint.Set, input checkInput) ([]kblint.Finding, error) {
-	workers := min(runtime.GOMAXPROCS(0), maxWorkers, len(input.now.Pages))
-	results := make([][]kblint.Finding, len(input.now.Pages))
-	errs := make([]error, workers)
-
-	var group sync.WaitGroup
-	for worker := range workers {
-		group.Go(func() {
-			schema := &lazySchema{input: input, schema: nil}
-
-			for i := worker; i < len(results); i += workers {
-				results[i], errs[worker] = checkPage(set, input, input.now.Pages[i], schema)
-				if errs[worker] != nil {
-					return
-				}
-			}
-		})
-	}
-
-	group.Wait()
-
-	return slices.Concat(results...), errors.Join(errs...)
-}
-
-func finding(rule kblint.Rule, page *kb.Page, p kblint.Problem) kblint.Finding {
-	return kblint.Finding{Rule: rule.Name, Level: rule.LevelOn(page), Problem: p}
-}
-
-func checkPage(
-	set *kblint.Set,
-	input checkInput,
-	page *kb.Page,
-	schema *lazySchema,
-) ([]kblint.Finding, error) {
+// check applies all rules but those of the schemas, and adds what the schemas found.
+func (l loaded) check() ([]kblint.Finding, error) {
 	var findings []kblint.Finding
 
-	emit := func(r kblint.Rule) kblint.Emit {
-		return func(p kblint.Problem) {
-			p.Page = page.Path
-			findings = append(findings, finding(r, page, p))
-		}
-	}
+	for i, page := range l.corpus.Pages {
+		failures := l.failures[i]
 
-	if page.Unreadable != "" {
-		rule, ok := set.Get("page.unreadable")
-		if !ok {
-			return nil, fmt.Errorf("%w: page.unreadable", errRule)
+		if page.Unreadable == "" {
+			findings = append(findings, l.evaluate(page)...)
+		} else {
+			failures = make([]kblint.Failure, 1) // Such a page has no parsed location.
+			failures[0].Rule, failures[0].Message = "page.unreadable", page.Unreadable
 		}
 
-		var problem kblint.Problem // Such a page has no parsed location.
+		for _, failure := range failures {
+			rule, ok := l.rules.Get(failure.Rule)
+			if !ok {
+				return nil, fmt.Errorf("%w: %q", errRule, failure.Rule)
+			}
 
-		problem.Message = page.Unreadable
-		emit(rule)(problem)
-
-		return findings, nil
-	}
-
-	failures, err := schema.check(page)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, failure := range failures {
-		rule, ok := set.Get(failure.Rule)
-		if !ok || rule.Scope() != kblint.SchemaScope {
-			return nil, fmt.Errorf("%w: %q", errRule, failure.Rule)
+			findings = append(findings, finding(rule, page, failure.Problem))
 		}
-
-		emit(rule)(failure.Problem)
 	}
-
-	pageRules(set, input, page, emit)
 
 	return findings, nil
 }
 
-func pageRules(
-	set *kblint.Set, input checkInput, page *kb.Page, emit func(kblint.Rule) kblint.Emit,
-) {
-	for _, rule := range set.All() {
+func (l loaded) evaluate(page *kb.Page) []kblint.Finding {
+	var findings []kblint.Finding
+
+	for _, rule := range l.rules.All() {
+		emit := func(p kblint.Problem) { findings = append(findings, finding(rule, page, p)) }
+
 		switch evaluate := rule.Check.(type) {
 		case kblint.PageCheck:
-			evaluate(page, emit(rule))
+			evaluate(page, emit)
 		case kblint.CorpusCheck:
-			evaluate(page, input.now, emit(rule))
+			evaluate(page, l.corpus, emit)
 		case kblint.SchemaCheck:
-			// Evaluated separately.
+			// The schema reports these.
 		}
 	}
+
+	return findings
+}
+
+func finding(rule kblint.Rule, page *kb.Page, p kblint.Problem) kblint.Finding {
+	p.Page = page.Path
+
+	return kblint.Finding{Rule: rule.Name, Level: rule.LevelOn(page), Problem: p}
 }

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -18,6 +19,9 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
+
+// nowhere is the address of a database that refuses every connection.
+const nowhere = "postgres://127.0.0.1:1/db"
 
 // emptySchema creates a schema, which stands for a database, and returns a
 // connection string for its owner, who isn't a superuser.
@@ -174,9 +178,14 @@ func TestMigrationLockTimeout(t *testing.T) {
 	}
 }
 
-//nolint:ireturn // The contract takes the port.
-func lockServer(ctx context.Context, path string) (app.Lock, error) {
-	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
+//nolint:ireturn // The contract takes the lock of any database.
+func lockServer(ctx context.Context, address string) (app.Lock, error) {
+	direct := postgres.Direct{
+		DirectURL: address, URL: nowhere, PasswordFile: "", Log: slog.New(slog.DiscardHandler),
+	}
+	lock, _, err := direct.Acquire(ctx)
+
+	return lock, err //nolint:wrapcheck // The contract looks at the error.
 }
 
 func TestServerLockHolder(t *testing.T) {
@@ -196,7 +205,7 @@ func TestServerLockLost(t *testing.T) {
 
 	path := emptySchema(t)
 
-	first, err := postgres.LockServer(t.Context(), path, "")
+	first, err := lockServer(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 
@@ -212,7 +221,7 @@ func TestServerLockLost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	next, err := postgres.LockServer(t.Context(), path, "")
+	next, err := lockServer(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 

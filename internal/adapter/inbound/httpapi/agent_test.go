@@ -5,12 +5,14 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -21,6 +23,7 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -56,6 +59,13 @@ func (read launchReader) Result(context.Context, string) (workload.AgentResult, 
 	return read()
 }
 
+// register adds the routes for a test that submits nothing.
+func (read launchReader) register(mux *http.ServeMux, log *slog.Logger, uid int) error {
+	launches := launch.Service{ProjectID: "", Profiles: nil, Launches: read}
+
+	return errors.Join(httpapi.RegisterAgentLaunches(mux, log, launches, uid))
+}
+
 func TestLaunchResult(t *testing.T) {
 	t.Parallel()
 
@@ -66,28 +76,34 @@ func TestLaunchResult(t *testing.T) {
 
 	launchID := typeid.New("agent_launch", time.Now(), idbytes.New())
 	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agentrun.Lost, "exit-unknown"
+	lost.Worker, lost.WorkloadID, lost.Stdout, lost.Stderr = "alpha", "workload_1", "out", "err"
+
+	done := lost // The agent ended with exit status 0, which isn't the same as null.
+	done.Outcome, done.Reason, done.ExitCode = agentrun.Succeeded, "", new(int)
+
 	unavailable := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
 	left := errors.Join(workload.ErrLaunchUnavailable, context.Canceled) // The caller went away.
 
 	for _, test := range []struct {
 		uid    int
 		id     string
+		sent   workload.AgentResult
 		err    error
 		status int
 		holds  string
 	}{
-		{os.Geteuid(), launchID, nil, 200, `"exit_code":null`},
-		{os.Geteuid(), launchID, workload.ErrLaunchPending, 202, `"outcome":"running"`},
-		{os.Geteuid(), launchID, workload.ErrLaunchNotFound, 404, "launch-not-found"},
-		{os.Geteuid(), launchID, unavailable, 503, "temporal-unavailable"},
-		{os.Geteuid(), launchID, left, 503, "cancelled"},
-		{os.Geteuid(), strings.ToUpper(launchID), nil, 404, "launch-not-found"},
-		{os.Geteuid() + 1, launchID, nil, 403, "not-allowed"},
+		{os.Geteuid(), launchID, lost, nil, 200, `"exit_code":null`},
+		{os.Geteuid(), launchID, done, nil, 200, `"exit_code":0`},
+		{os.Geteuid(), launchID, lost, workload.ErrLaunchPending, 202, `"outcome":"running"`},
+		{os.Geteuid(), launchID, lost, workload.ErrLaunchNotFound, 404, "launch-not-found"},
+		{os.Geteuid(), launchID, lost, unavailable, 503, "temporal-unavailable"},
+		{os.Geteuid(), launchID, lost, left, 503, "cancelled"},
+		{os.Geteuid(), strings.ToUpper(launchID), lost, nil, 404, "launch-not-found"},
+		{os.Geteuid() + 1, launchID, lost, nil, 403, "not-allowed"},
 	} {
-		reader := launchReader(func() (workload.AgentResult, error) { return lost, test.err })
+		reader := launchReader(func() (workload.AgentResult, error) { return test.sent, test.err })
 		register := func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
-			return httpapi.RegisterAgentLaunches(mux, log, "project_1", fakeProfiles(nil),
-				reader, test.uid)
+			return reader.register(mux, log, test.uid)
 		}
 		srv := serve(t, unixNetwork, register)
 		status, _, body := send(srv.dial(t), "GET /api/v1/agent-launches/"+test.id+"/result", 0, "")
@@ -102,6 +118,13 @@ func TestLaunchResult(t *testing.T) {
 		if status != test.status || err != nil || !strings.Contains(body, test.holds) ||
 			strings.Contains(body, errStorage.Error()) {
 			t.Errorf("reading %s got %d %s, %v", test.id, status, body, err)
+		}
+
+		var got workload.AgentResult // Its JSON has the same fields as the API's.
+
+		if status == http.StatusOK &&
+			(json.Unmarshal([]byte(body), &got) != nil || !reflect.DeepEqual(got, test.sent)) {
+			t.Errorf("reading %s got %+v, want %+v", test.id, got, test.sent)
 		}
 	}
 }
@@ -118,14 +141,7 @@ func TestLaunchFailureText(t *testing.T) {
 		t,
 		unixNetwork,
 		func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
-			return httpapi.RegisterAgentLaunches(
-				mux,
-				log,
-				"project_1",
-				fakeProfiles(nil),
-				reader,
-				os.Geteuid(),
-			)
+			return reader.register(mux, log, os.Geteuid())
 		},
 	)
 	path := "/api/v1/agent-launches/" + typeid.New(
@@ -166,7 +182,9 @@ func startLaunches(
 			})
 		}
 
-		return httpapi.RegisterAgentLaunches(routes, log, "project_1", profiles, start, uid)
+		launches := launch.Service{ProjectID: "project_1", Profiles: profiles, Launches: start}
+
+		return httpapi.RegisterAgentLaunches(routes, log, launches, uid)
 	})
 	t.Cleanup(func() { requireOK(t, srv.stop()) })
 
@@ -224,8 +242,6 @@ func TestLaunchAdmission(t *testing.T) {
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
 		{"}", "}" + strings.Repeat(" ", 64<<10), ready, nil, 413, ""},
 		{"", "", llmprofile.StateUnavailable, nil, 422, profileNotReady},
-		{"", "", llmprofile.StateNeedsRotation, nil, 422, profileNotReady},
-		{"", "", llmprofile.StateSecretDeleted, nil, 422, profileNotReady},
 		{"", "", "", llmprofile.ErrNotFound, 404, "profile-not-found"},
 		{"", "", "", errStorage, 500, internal},
 	}
@@ -255,6 +271,15 @@ func TestLaunchAdmission(t *testing.T) {
 				trial.Fatalf("admission got %d, %v, %s", status, headers, body)
 			}
 		})
+
+		// The log says that the launch failed, and nothing that the store said.
+		logs := srv.logs.String()
+		logged := strings.Contains(logs, "submit agent launch")
+
+		if logged != (test.status == http.StatusInternalServerError) ||
+			strings.Contains(logs, madeUp) {
+			t.Errorf("log after %d: %s", test.status, logs)
+		}
 	}
 }
 

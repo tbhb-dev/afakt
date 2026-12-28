@@ -28,8 +28,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/secretstore/keychain_darwin.go
     names: [unlocked]
-  - file: internal/bootstrap/server/secrets.go
-    names: [startSecrets]
+  - file: internal/app/secrets/start.go
+    names: [Start]
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
   - file: internal/cmd/afakt/llm/profile/create/create.go

@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
@@ -178,4 +179,59 @@ func TestServiceStarts(t *testing.T) {
 	} {
 		call.check(t)
 	}
+}
+
+// pressed is a computer with one workload, on which someone presses Ctrl-C.
+type pressed struct {
+	Host
+	Signals
+
+	guest port.Guest
+}
+
+//nolint:ireturn // As the interface says.
+func (p pressed) Enter(context.Context, string, time.Duration) (port.Guest, error) {
+	return p.guest, nil
+}
+
+// Interrupts gives a signal after a second, and another one a second later.
+func (pressed) Interrupts() (<-chan os.Signal, func()) {
+	signals := make(chan os.Signal, 2)
+
+	for press := range cap(signals) {
+		time.AfterFunc(time.Duration(press+1)*time.Second, func() { signals <- os.Interrupt })
+	}
+
+	return signals, func() {}
+}
+
+// Liveness: Ctrl-C gets to a command that runs, and to a shell that doesn't start.
+// Without it, both wait forever, and the bubble fails.
+func TestServicePassesSignals(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var service Service
+
+		proc := newStubborn(nil)
+		host := pressed{Host: nil, Signals: nil, guest: proc}
+		service.Host, service.Signals = host, host
+
+		_, err := service.Exec(t.Context(), example, nil, nil, io.Discard, io.Discard)
+		if got := <-proc.sent; !errors.Is(err, context.Canceled) || got != workload.Interrupt {
+			t.Errorf("the command got %v: %v", got, err)
+		}
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		var service Service
+
+		host := pressed{Host: nil, Signals: nil, guest: newWaitingGuest()}
+		service.Host, service.Signals, service.Terminal = host, host, new(idle)
+
+		_, err := service.Shell(t.Context(), example, "", nil, io.Discard, io.Discard)
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("the shell's start went on: %v", err)
+		}
+	})
 }

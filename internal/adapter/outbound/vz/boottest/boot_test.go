@@ -55,6 +55,9 @@ const (
 
 	consoleLimit = 64 << 10
 
+	// kernelCrash is on the console after a crash. The kernel then starts again.
+	kernelCrash = "Kernel panic"
+
 	// newScratch is what afakt adds for a scratch disk without data, so the guest
 	// doesn't read all of it before it formats it.
 	newScratch = " afakt.scratch.blank=1"
@@ -173,6 +176,22 @@ func start(t *testing.T, work string, command ...string) (hypervisor.VM, guest, 
 	return running, connected, spec
 }
 
+// watched returns a console for boot. After the test, it checks that the guest's kernel
+// didn't crash, because a second start can work and hide that.
+func watched(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	console := new(bytes.Buffer)
+
+	t.Cleanup(func() { // It runs after the one of boot, when the console is whole.
+		if strings.Contains(console.String(), kernelCrash) {
+			t.Errorf("the guest's kernel crashed:\n%.*s", consoleLimit, console.String())
+		}
+	})
+
+	return console
+}
+
 // launch does what start does, with a machine that the test has already.
 //
 //nolint:ireturn // It returns the VM of boot with its guest.
@@ -180,7 +199,7 @@ func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hype
 	t.Helper()
 
 	began := time.Now()
-	running := boot(t, spec, new(bytes.Buffer))
+	running := boot(t, spec, watched(t))
 
 	connected, err := connect(t, running.Guest(), config)
 	if err != nil {
@@ -305,13 +324,31 @@ func TestAttach(t *testing.T) {
 	stop(t, running, connected)
 }
 
+// Four VMs start at the same moment, because the guest's kernel once crashed only
+// then. Parallel subtests wait for the end of this function, and then all go on.
+//
+//nolint:paralleltest // Only its own VMs run beside each other.
+func TestFourAtOnce(t *testing.T) {
+	for number := range 4 {
+		spec, config := machine(t, "")
+
+		t.Run(strconv.Itoa(number), func(t *testing.T) {
+			t.Parallel()
+
+			running, connected := launch(t, spec, config)
+			connected.expect(`"works\n" "" 0 <nil>`, "", "exec", command("echo", "works"))
+			stop(t, running, connected)
+		})
+	}
+}
+
 // The guest has the certificates of another boot.
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestWrongCertificate(t *testing.T) {
 	spec, _ := machine(t, "")
 	_, other := machine(t, "")
-	running, began := boot(t, spec, new(bytes.Buffer)), time.Now()
+	running, began := boot(t, spec, watched(t)), time.Now()
 
 	_, err := connect(t, running.Guest(), other)
 	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") ||
@@ -395,8 +432,10 @@ func TestScratchWithData(t *testing.T) {
 
 	destroy(t, running) // The console is whole after this.
 
-	if !strings.Contains(console.String(), "scratch is not blank") {
-		t.Errorf("the console doesn't say why: %q", console.String())
+	for _, want := range []string{"scratch is not blank", kernelCrash} {
+		if !strings.Contains(console.String(), want) {
+			t.Errorf("the console doesn't say %q: %q", want, console.String())
+		}
 	}
 }
 
