@@ -3,7 +3,7 @@ type: Fault
 title: Something damages the blank workspace disk
 description: The file that every new workspace is copied from holds something that isn't a file system.
 x-afakt-id: 01maff46vaem9vg0mewrh69dvn
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: codex/gpt-6.2-sol
   at: "2026-12-24T03:25:38Z"

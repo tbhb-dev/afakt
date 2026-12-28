@@ -14,7 +14,7 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // Run a failed case again with the seed from its output:
@@ -97,7 +97,7 @@ func firstData(t *testing.T, path string) int64 {
 
 	defer func() { _ = file.Close() }()
 
-	next, err := host.New().NextData(file, 0)
+	next, err := files.NextData(file, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

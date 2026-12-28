@@ -18,7 +18,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -75,7 +74,7 @@ func TestThreeReleases(t *testing.T) {
 func (w *world) lock(path string, mode files.Mode) func() {
 	w.Helper()
 
-	lock, err := host.New().TryLock(path, mode)
+	lock, err := files.TryLock(path, mode)
 	if err != nil || lock == nil {
 		w.Fatal(err)
 

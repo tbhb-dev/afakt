@@ -135,15 +135,14 @@ func copyInto(
 	return errors.Join(err)
 }
 
+// copyGit runs Git without its maintenance, which would change the repository while a
+// test copies it.
 func copyGit(t *testing.T, folder string, args ...string) string {
 	t.Helper()
 
 	//nolint:gosec // The test fixture supplies Git's arguments.
-	cmd := exec.CommandContext(
-		t.Context(),
-		"git",
-		args...,
-	)
+	cmd := exec.CommandContext(t.Context(), "git",
+		append([]string{"-c", "maintenance.auto=false"}, args...)...)
 	cmd.Dir = folder
 
 	out, err := cmd.CombinedOutput()
