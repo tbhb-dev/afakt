@@ -362,6 +362,10 @@ func TestLaunchTimeLimit(t *testing.T) {
 			want, _ = strconv.Atoi(field) // Anything but a number counts as 0.
 		}
 
+		for len(started) > 0 {
+			<-started // A failed draw leaves its launch, which would block the next one.
+		}
+
 		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
 		valid := want >= 60 && want <= 7200 && !strings.ContainsAny(field, ".e")
 
