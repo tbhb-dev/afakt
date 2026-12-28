@@ -31,6 +31,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
@@ -500,7 +501,7 @@ func TestFailureDuringSave(t *testing.T) {
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
-	homes, refusal := signInHomes(ctx, log, cfg)
+	homes, refusal := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store, cfg.PostgresURL != "")
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 

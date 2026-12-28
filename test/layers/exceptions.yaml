@@ -6,33 +6,19 @@
 ---
 - reason: Its use cases and adapters still have to move out.
   files:
-    internal/bootstrap/localworkload/doc.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
-      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      uses crypto/rand.Text, has the method Workloads.View, has the method Workloads.List,
-      has the method Workloads.Exec, has the method Workloads.Shell, uses os.File, has the method Workloads.Delete,
-      has the method Workloads.createWithRepository, is one file too many, has the method repositoryTarget.Launch,
-      has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp, uses os.RemoveAll,
-      uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
-      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC, uses os.LookupEnv]
-    internal/bootstrap/localworkload/local_other.go: [
-      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.Exec, is one file too many, has the method Workloads.List,
-      has the method Workloads.View, has the method Workloads.Delete, has the method Workloads.Shell, uses os.File]
+      is one file too many, has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp,
+      uses os.RemoveAll, uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
+      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC]
+    internal/bootstrap/localworkload/local_other.go: [is one file too many]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
-    internal/bootstrap/localworkload/space.go: [
-      uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap, is one file too many]
-    internal/bootstrap/localworkload/space_test.go: [is one file too many]
 - reason: Gateway, sign-ins, sockets and files still have to move to their layers.
   files:
     internal/bootstrap/server/agy_internal_test.go: [is one file too many]
     internal/bootstrap/server/agysignin_internal_test.go: [is one file too many]
     internal/bootstrap/server/codex_internal_test.go: [is one file too many]
     internal/bootstrap/server/doc.go: [is one file too many]
-    internal/bootstrap/server/folders.go: [
-      uses os.Lstat, is one file too many, uses io/fs.ModeSymlink, uses os.ErrInvalid, uses os.Readlink,
-      uses io/fs.FileMode, uses os.Geteuid, uses io/fs.ModeSticky]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
     internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
@@ -49,21 +35,9 @@
       is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
       uses net/http.ServeMux, uses os.Geteuid]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
-    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, uses os.ReadDir, is one file too many]
+    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
-- reason: Temporal's worker still has to become an inbound adapter.
-  files:
-    internal/bootstrap/worker/doc.go: [is one file too many]
-    internal/bootstrap/worker/run.go: [
-      declares an interface in agentWorker, uses go.temporal.io/sdk/client.Client,
-      uses go.temporal.io/sdk/client.Options, uses go.temporal.io/sdk/worker.Options, is one file too many,
-      uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
-      uses go.temporal.io/sdk/worker.SetBinaryChecksum]
-    internal/bootstrap/worker/run_test.go: [is one file too many]
-- reason: The tests of the guest session borrow the supervisor's wiring.
-  files:
-    internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]

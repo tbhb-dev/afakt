@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/llmlink/probe_internal_test.go#TestProbeRefuses"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestCreateRefusesLink"
+  - test: "internal/bootstrap/localworkload/localworkload_test.go#TestCreateRefusesLink"
     shows: stand-in
   - test: "internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets"
     shows: stand-in

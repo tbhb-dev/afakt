@@ -159,7 +159,11 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 		) (port.Process, error) {
 			return deafShell{Process: nil, canceled: ctx.Done(), typed: terminal.typed}, nil
 		}}
-		local := entering(func(context.Context) (port.Guest, error) { return guest, nil })
+		// Only a killed shell needs the end of the main process as its reason.
+		local := standIn{
+			enter:  func(context.Context) (port.Guest, error) { return guest, nil },
+			exited: func() (int, bool, error) { return 0, true, nil },
+		}
 
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()

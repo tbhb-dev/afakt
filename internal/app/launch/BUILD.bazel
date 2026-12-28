@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/app/launch",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/agentrun",
         "//internal/domain/llmprofile",
         "//internal/domain/typeid",
         "//internal/domain/workload",
@@ -24,7 +25,10 @@ go_test(
     srcs = ["launch_test.go"],
     deps = [
         ":launch",
+        "//internal/domain/agentrun",
         "//internal/domain/llmprofile",
+        "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//internal/support/idbytes",
     ],
 )

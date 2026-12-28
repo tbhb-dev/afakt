@@ -21,7 +21,7 @@ import (
 // Part runs another pull request command and writes its report to out.
 type Part func(ctx context.Context, out io.Writer, args ...string) error
 
-// Lint returns the packages that the two Go linters check for the change from base.
+// Lint returns the packages that golangci-lint checks for the change from base.
 type Lint func(ctx context.Context, base string) string
 
 // Exec runs a program in the current folder.
@@ -37,7 +37,7 @@ func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 	base := cmd.Flags().String("base", "",
 		"Compare with the merge base of this commit (default $AFAKT_PR_BASE, else origin/main)")
 	hook := cmd.Flags().
-		Bool("hook", false, "Leave out the two slow Go linters, and a push of anything but HEAD")
+		Bool("hook", false, "Leave out the slow Go linter, and a push of anything but HEAD")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		output, err := mode()
 		if err != nil {

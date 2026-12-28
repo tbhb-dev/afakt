@@ -4,7 +4,6 @@
 package claudecode_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -37,16 +36,10 @@ const (
 
 func oauthToken(length int) string { return oauthStart + "01-" + strings.Repeat("a", length) }
 
-// checkPaste compares what Create does with a paste: it keeps the paste without the spaces
+// checkPaste compares what Clean does with a paste: it keeps the paste without the spaces
 // around it, or refuses it with this detail.
-func checkPaste(ctx context.Context, paste, detail string) error {
-	var person fakePerson
-
-	person.answer = port.NewSecretValue([]byte(paste))
-
-	var opts port.SecretOptions
-
-	result, err := claudecode.New(claudecode.Claude("")).Create(ctx, "", &person, opts)
+func checkPaste(paste, detail string) error {
+	result, err := claudecode.New(claudecode.Claude("")).Clean(port.NewSecretValue([]byte(paste)))
 	if detail != "" {
 		return checkDetail(err, port.SecretValueInvalid, detail)
 	}
@@ -107,7 +100,7 @@ func TestPaste(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := checkPaste(t.Context(), test.paste, test.detail)
+			err := checkPaste(test.paste, test.detail)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,7 +118,7 @@ func TestAnyPaste(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		paste := drawPaste(run)
 
-		err := checkPaste(t.Context(), paste, wantDetail(strings.TrimSpace(paste)))
+		err := checkPaste(paste, wantDetail(strings.TrimSpace(paste)))
 		if err != nil {
 			run.Fatal(err)
 		}
@@ -183,11 +176,10 @@ func TestRefusalAdvice(t *testing.T) {
 		"account_on_hold":       "Claude refused the token",
 	} {
 		for status, want := range map[string]port.SecretError{
-			"401": {Code: port.SecretValueRefused, Detail: advice, Granted: false},
-			"403": {Code: port.SecretValueRefused, Detail: advice, Granted: false},
+			"401": {Code: port.SecretValueRefused, Detail: advice},
+			"403": {Code: port.SecretValueRefused, Detail: advice},
 			"500": {
 				Code: port.SecretCheckFailed, Detail: "Claude could not check the token",
-				Granted: false,
 			},
 		} {
 			home := t.TempDir()

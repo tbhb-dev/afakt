@@ -23,8 +23,26 @@ cp "${11}" "$stage/input/containerd"
 cp "${12}" "$stage/input/containerd-shim-runc-v2"
 shift 12
 cp "$@" "$stage/input/"
+# The digest names the same image at every registry. A failed pull costs the
+# merge queue every run behind it, so Docker Hub gets three tries, each followed
+# by a second registry.
+digest=sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412
+image=
+for attempt in 1 2 3; do
+  for registry in docker.io/library mirror.gcr.io/library; do
+    if docker pull --quiet --platform "linux/$arch" "$registry/alpine@$digest" >/dev/null; then
+      image=$registry/alpine@$digest
+      break 2
+    fi
+  done
+  if [ "$attempt" -eq 3 ]; then
+    echo "No registry gave alpine@$digest" >&2
+    exit 1
+  fi
+  sleep 10
+done
 docker run --rm --platform "linux/$arch" -i \
   -v "$stage/input:/input:ro" -v "$stage/out:/out" \
-  alpine@sha256:4b7ce07002c69e8f3d704a9c5d6fd3053be500b7f1c69fc0d80990c2ad8dd412 \
+  "$image" \
   sh -s "$arch" "$runc_version" "$containerd_version" <"$build"
 tar -C "$stage/out" -cf "$out" SHA256SUMS architecture base kernel initrd

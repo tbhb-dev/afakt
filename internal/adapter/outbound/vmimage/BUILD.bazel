@@ -6,14 +6,13 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-# The root package's go_fix_test loads the embed, and prune_bases_test checks the pins.
+# prune_bases_test checks the pins.
 exports_files(
     [
         "hyperv/images.txt",
         "images.txt",
     ],
     visibility = [
-        "//:__pkg__",
         "//ci/release:__pkg__",
         "//ci/renovate:__pkg__",
     ],

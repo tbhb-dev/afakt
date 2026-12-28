@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -34,6 +35,11 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+)
+
+const (
+	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
+	lockCheckInterval = 15 * time.Second
 )
 
 // Run returns what starts the server with its resolved configuration. With a pull
@@ -88,8 +94,8 @@ func run(
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, hold ownership.Hold,
-	open func(context.Context) (records.Store, string, error), values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
-	upstream llmupstream.Options, pull port.ImagePuller,
+	open func(context.Context) (records.Store, string, error), values secrets.ValueStore,
+	providers map[secret.Type]secrets.Provider, upstream llmupstream.Options, pull port.ImagePuller,
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
@@ -115,12 +121,13 @@ func runLocked(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	service, err := startSecrets(ctx, log, store, hold, values)
+	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	creator := newCreator(ctx, log, cfg, service, providers)
+	homes, refusal := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store, cfg.PostgresURL != "")
+	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
@@ -279,11 +286,11 @@ func registerLaunchRoutes(
 		return nil
 	}
 
-	launches := launch.Service{ProjectID: defaultProject, Profiles: profiles, Starter: starter}
+	launches := launch.Service{ProjectID: defaultProject, Profiles: profiles, Launches: starter}
 
 	return errors.Join(
 		httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid()),
-		httpapi.RegisterAgentLaunches(mux, log, launches, starter, os.Geteuid()),
+		httpapi.RegisterAgentLaunches(mux, log, launches, os.Geteuid()),
 	)
 }
 

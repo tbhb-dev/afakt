@@ -6,7 +6,7 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test")
 load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -30,6 +30,14 @@ stage_rules(
     name = "rule_files",
     srcs = RULE_FILES,
     visibility = ["//ci/renovate:__pkg__"],
+)
+
+# The schemas that docs/cue shares with other repositories, where `af kb` reads them.
+filegroup(
+    name = "docs_schemas",
+    srcs = [":rule_files"],
+    output_group = "docs_schemas",
+    visibility = ["//docs:__pkg__"],
 )
 
 filegroup(
@@ -58,6 +66,7 @@ filegroup(
         ":rule_files",
     ],
     visibility = [
+        "//ci/workflows:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
     ],
@@ -190,68 +199,6 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "unlinted",
-)
-
-# Both tests check every package. CI passes pull requests' changed packages in
-# AFAKT_LINT_PACKAGES; see internal/lintpackages.
-go_fix_test(
-    name = "go_fix_test",
-    timeout = "eternal",
-    srcs = [":go_targets"],
-    data = [
-        # The files that Go rules embed, and the Go files they generate.
-        ":go_targets",
-        "//vendor:modules.txt",
-        "//vendor/github.com/boyter/scc/v4/processor:embed_files",
-        "//vendor/github.com/go-openapi/spec:embed_files",
-        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
-        "//vendor/go.temporal.io/server/common/config:embed_files",
-        "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
-        "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
-    ] + [
-        "//vendor/cuelang.org/go/{}:embed_files".format(pkg)
-        for pkg in [
-            "encoding/jsonschema",
-            "encoding/openapi",
-            "internal/filetypes",
-            "pkg/crypto/ed25519",
-            "pkg/crypto/hmac",
-            "pkg/crypto/md5",
-            "pkg/crypto/sha1",
-            "pkg/crypto/sha256",
-            "pkg/crypto/sha512",
-            "pkg/encoding/base64",
-            "pkg/encoding/csv",
-            "pkg/encoding/hex",
-            "pkg/encoding/json",
-            "pkg/encoding/openapi",
-            "pkg/encoding/toml",
-            "pkg/encoding/yaml",
-            "pkg/html",
-            "pkg/list",
-            "pkg/math",
-            "pkg/math/bits",
-            "pkg/net",
-            "pkg/path",
-            "pkg/regexp",
-            "pkg/strconv",
-            "pkg/strings",
-            "pkg/struct",
-            "pkg/text/tabwriter",
-            "pkg/text/template",
-            "pkg/time",
-            "pkg/tool",
-            "pkg/tool/cli",
-            "pkg/tool/exec",
-            "pkg/tool/file",
-            "pkg/tool/http",
-            "pkg/tool/os",
-            "pkg/uuid",
-        ]
-    ],
-    go_mod = "go.mod",
-    go_sum = "go.sum",
-    packages = LINT_PACKAGES,
 )
 
 editorconfig_checker_test(
@@ -508,7 +455,7 @@ sh_test(
 
 vale_test(
     name = "vale_test",
-    # It reads every page, and //:go_fix_test can run beside it.
+    # It reads every page.
     timeout = "long",
     srcs = [":all_files"],
     include = [

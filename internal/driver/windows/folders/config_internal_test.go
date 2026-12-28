@@ -16,6 +16,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// programData is the name of this folder in an error, and of its variable.
+const programData = "ProgramData"
+
 func TestHostConfigFiles(t *testing.T) {
 	var driver Resolver
 
@@ -29,7 +32,9 @@ func TestHostConfigFiles(t *testing.T) {
 		filepath.Join(system, "afakt", "config.toml"), filepath.Join(user, "afakt", "config.toml"),
 	}
 
-	for _, key := range []string{"ProgramData", "APPDATA", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"} {
+	t.Setenv(programData, t.TempDir())
+
+	for _, key := range []string{"APPDATA", "XDG_CONFIG_HOME", "XDG_CONFIG_DIRS"} {
 		t.Setenv(key, t.TempDir())
 	}
 
@@ -45,7 +50,7 @@ func TestUnknownConfigFolder(t *testing.T) {
 	t.Parallel()
 
 	for name, missing := range map[string]*windows.KNOWNFOLDERID{
-		"ProgramData":    windows.FOLDERID_ProgramData,
+		programData:      windows.FOLDERID_ProgramData,
 		"RoamingAppData": windows.FOLDERID_RoamingAppData,
 	} {
 		got, err := configFiles(func(id *windows.KNOWNFOLDERID, _ uint32) (string, error) {

@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 # ruff: noqa: INP001
-"""Reject growing lint allowances between the merge base and the PR head."""
+"""Reject growing lint allowances, and settings that change beside other files."""
 
 import argparse
 import json
@@ -655,6 +655,82 @@ def added_draft(root: Path, base: str, head: str) -> list[str]:
     return [f"{IGNORED_DRAFT}: ignored draft file added"] if added else []
 
 
+# The files that hold only settings of a linter, by name and by path. A file that
+# changes beside code for good reasons isn't one: pyproject.toml, .go-arch-lint.yml,
+# the lists of excused files, .vale/alerts.txt, and the word lists (Vale's
+# accept.txt and reject.txt, and .cspell-words.txt). A word list changes along with
+# the text that uses the new word. An entry can hide a finding for that word, so
+# reviewers look at new entries, and the audit of each day reads their history.
+SETTING_NAMES = (
+    r"\.golangci[\w.-]*\.ya?ml",
+    r"nogo_config\.json",
+    r"[._]?vale\.ini",
+    r"\.editorconfig",
+    r"\.?ruff\.toml",
+    r"\.?rumdl\.toml",
+    r"\.ryl\.toml",
+    r"\.?tombi\.toml",
+    r"\.cspell\.jsonc",
+    r"cspell\.config\.[cm]?js",
+    r"\.gitleaks\.toml",
+    r"\.editorconfig-checker\.json",
+    r"zizmor\.yml",
+    r"actionlint\.yaml",
+    r"\.?biome\.jsonc?",
+    r"tsconfig[\w.-]*\.json",
+    r"sgconfig\.ya?ml",
+    r"\.dependency-cruiser\.[cm]?js",
+    r"REUSE\.toml",
+    r"\.?pre-commit-config\.yaml",
+    r"\.markdown-links\.toml",
+    r"agent-instruction-budgets\.toml",
+)
+SETTING_PATHS = (
+    r"(?:^|/)\.vale/.+\.ya?ml$",
+    r"^rules/lint/gitleaks/[^/]+\.toml$",
+    r"^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$",
+    r"^rules/typescript/tsconfig/[^/]+\.json$",
+    r"^api/lint\.json$",
+)
+SETTINGS = re.compile(
+    "|".join([f"(?:^|/)(?:{name})$" for name in SETTING_NAMES] + list(SETTING_PATHS))
+)
+# Copies of settings that lint checks read from a folder of test data. Bazel stages
+# them from rules/testdata, which the fixture rule would skip.
+ACTIVE_COPIES = re.compile(
+    r"^rules/testdata/(?:\.cspell\.jsonc|\.vale\.ini|\.vale/.+\.ya?ml)$"
+)
+# The parts of this check, which the test target reads.
+CHECK_FILES = re.compile(
+    r"^rules/(?:lint/)?check_lint_baselines\.py$|^rules/lint/private/(?:git_read|instruction_budgets)\.py$"
+    r"|^rules/lint/tests/test_check_lint_baselines\.py$|^ci/run/lint_baselines\.sh$"
+)
+
+
+def _fixture(path: str) -> bool:
+    return is_excluded(path) or bool(re.search(r"(?:^|/)(?:tests|e2e)/", path))
+
+
+def check_settings(root: Path, base: str, head: str) -> list[str]:
+    """Refuse a change of linter settings that comes with any other file."""
+    diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
+    paths = [os.fsdecode(raw) for raw in diff.split(b"\0") if raw]
+    settings = [
+        path
+        for path in paths
+        if CHECK_FILES.search(path)
+        or ACTIVE_COPIES.search(path)
+        or (SETTINGS.search(path) and not _fixture(path))
+    ]
+    if not settings or len(settings) == len(paths):
+        return []
+    return [
+        f"settings go alone: {', '.join(settings)}",
+        "put them in a pull request of their own. To move code that a setting names,",
+        "first add the new path to the setting there, then move the code.",
+    ]
+
+
 def check(root: Path, base: str, head: str) -> list[str]:
     base = git_output(root, "merge-base", "--", base, head).decode().strip()
     return (
@@ -662,6 +738,7 @@ def check(root: Path, base: str, head: str) -> list[str]:
         + check_instruction_budgets(root, base, head)
         + check_go_lengths(root, base, head)
         + check_suppressions(root, base, head)
+        + check_settings(root, base, head)
     )
 
 

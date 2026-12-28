@@ -56,10 +56,12 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	return cmd
 }
 
-// Execute takes credentials out of an error before it reports it, and keeps its
-// exit status, format and hint.
-func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
+// Execute runs a command line. It takes credentials out of an error before it
+// reports it, and keeps its exit status, format and hint.
+func Execute(ctx context.Context, deps factory.Factory, args []string) int {
 	var mode cmdutil.OutputMode
+
+	cmd := NewCmdRoot(deps)
 
 	request := completionArgs(args)
 
@@ -74,7 +76,12 @@ func Execute(ctx context.Context, cmd *cobra.Command, args []string) int {
 
 	ran, err := cmd.ExecuteContextC(ctx)
 
-	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage || runsService(ran) {
+	_, usage := errors.AsType[*cmdutil.FlagError](err)
+	if usage {
+		mode = cmdutil.UsageMode(ran, err, args, deps.Getenv)
+	}
+
+	if usage || runsService(ran) {
 		err = service.Redact(err)
 	} else {
 		err = cutError(err)

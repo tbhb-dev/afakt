@@ -40,48 +40,70 @@ func (g *folderGuest) Start(
 func TestStartsInWorkspace(t *testing.T) {
 	t.Parallel()
 
-	for folder, want := range map[string]string{"": "/workspace", "/tmp": "/tmp"} {
-		var command workload.Command
+	var forExec, forShell folderGuest
 
-		command.Dir = folder
-		folders := new(folderGuest)
-		local := entering(func(context.Context) (port.Guest, error) { return folders, nil })
+	out, args := io.Discard, []string{"true"}
+	_, execErr := Exec(t.Context(), found(&forExec), "", args, nil, out, out, nil)
+	_, shellErr := Shell(t.Context(), found(&forShell), new(idle), "", "", os.Stdin, out, out, nil)
 
-		guest, err := enter(t.Context(), local, "")
-		if err != nil {
-			t.Error(err)
+	if !errors.Is(execErr, io.ErrClosedPipe) || forExec.folder != workspaceDir {
+		t.Errorf("exec started in %q: %v", forExec.folder, execErr)
+	}
 
-			return
-		}
-
-		_, err = guest.Start(t.Context(), command, nil, nil)
-		if !errors.Is(err, io.ErrClosedPipe) || folders.folder != want {
-			t.Errorf("folder %q: started in %q, error %v", folder, folders.folder, err)
-		}
+	if !errors.Is(shellErr, io.ErrClosedPipe) || forShell.folder != workspaceDir {
+		t.Errorf("shell started in %q: %v", forShell.folder, shellErr)
 	}
 }
 
-// The CLI's context is canceled by the signal that the exec receives.
-func TestExecInterruptedBeforeStart(t *testing.T) {
+// found is a workload that answers at once.
+func found(guest port.Guest) standIn {
+	return entering(func(context.Context) (port.Guest, error) { return guest, nil })
+}
+
+// A signal ends the context. That counts even if the workload has answered by then, and
+// guest records each start. Enter can also hang without looking at the context.
+func TestInterruptedBeforeStart(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
-	connect := entering(func(connecting context.Context) (port.Guest, error) {
-		cancel()
+	var guest folderGuest
 
-		// Canceling a launch would stop the workload.
-		if connecting.Err() != nil {
-			t.Error("the connection was canceled")
+	ended := endedContext{Context: t.Context()}
+	fails := entering(func(context.Context) (port.Guest, error) { return nil, os.ErrNotExist })
+
+	for name, run := range map[string]func(context.Context, Local) (int, error){
+		"exec": func(ctx context.Context, local Local) (int, error) {
+			return Exec(ctx, local, "", []string{"true"}, nil, io.Discard, io.Discard, nil)
+		},
+		"shell": func(ctx context.Context, local Local) (int, error) {
+			return Shell(ctx, local, new(idle), "", "", os.Stdin, io.Discard, io.Discard, nil)
+		},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
+		hangs := entering(func(connecting context.Context) (port.Guest, error) {
+			cancel()
+
+			if connecting.Err() == nil {
+				t.Error("the connection goes on")
+			}
+
+			<-t.Context().Done()
+
+			return nil, os.ErrNotExist
+		})
+
+		_, answered := run(ended, found(&guest))
+		_, failed := run(ended, fails)
+		_, hung := run(ctx, hangs)
+
+		for _, err := range []error{answered, failed, hung} {
+			if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
+				t.Errorf("%s: %v, %v, %v", name, answered, failed, hung)
+			}
 		}
+	}
 
-		<-t.Context().Done() // The exec doesn't wait for the connection.
-
-		return nil, os.ErrNotExist
-	})
-
-	_, err := Exec(ctx, connect, "", []string{"true"}, nil, io.Discard, io.Discard, nil)
-	if !errors.Is(err, context.Canceled) || err.Error() != notStarted {
-		t.Fatalf("error %v", err)
+	if guest.folder != "" {
+		t.Error("a command started after the interrupt")
 	}
 }
 
@@ -93,18 +115,13 @@ type endedContext struct{ context.Context }
 func (endedContext) Done() <-chan struct{} { return nil }
 func (endedContext) Err() error            { return context.Canceled }
 
-// The end of a context can fail a call before anyone sees it.
+// The end of a context can fail a start before anyone sees it.
 func TestFailedByContext(t *testing.T) {
 	t.Parallel()
 
 	ctx := endedContext{Context: t.Context()}
 
-	_, err := await(ctx, nil, func() (port.Guest, error) { return nil, ctx.Err() })
-	if err == nil || err.Error() != notStarted {
-		t.Errorf("connection: %v", err)
-	}
-
-	_, err = begin(ctx, nil, func() {}, func() (port.Process, error) { return nil, ctx.Err() })
+	_, err := begin(ctx, nil, func() {}, func() (port.Process, error) { return nil, ctx.Err() })
 	if err == nil || err.Error() != maybeStarted {
 		t.Errorf("start: %v", err)
 	}
@@ -539,25 +556,5 @@ func TestSilentWorkload(t *testing.T) {
 
 	if !errors.Is(shellErr, os.ErrDeadlineExceeded) || forShell.wait != time.Minute {
 		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
-	}
-}
-
-// The first signal ends the wait of a shell, which no signal reaches yet.
-func TestShellInterruptedBeforeStart(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithCancel(t.Context())
-	connect := entering(func(connecting context.Context) (port.Guest, error) {
-		cancel()
-		<-connecting.Done()
-
-		return nil, connecting.Err()
-	})
-
-	var terminal struct{ Terminal } // Nothing may ask it.
-
-	_, err := Shell(ctx, connect, terminal, "", "", nil, io.Discard, io.Discard, nil)
-	if !errors.Is(err, context.Canceled) || fmt.Sprint(err) != notStarted {
-		t.Fatalf("error %v", err)
 	}
 }
