@@ -6,9 +6,9 @@ x-afakt-id: 01maxh0bhheevvgft0getgyxy8
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - somebody has paused a work item
+    - somebody has paused a work item or a pull
   system: work service
-  shall: hold back each new launch for the item, the items below it, and everything that belongs to them, unless it's for a pull that also has an item without a pause
+  shall: hold back each new launch and merge for whatever the pause covers, which includes the items below it, and a pull with its reviews if the pause covers each item of the pull
 x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
 x-afakt-relations:
   derived-from:
@@ -18,6 +18,14 @@ x-afakt-verification:
     method: test
     level: part
     shows: The operator pauses a goal. One launch for the goal waits for a worker, and so does one for an item two levels further down. Both start only after the pause.
+  queued-pull:
+    method: test
+    level: part
+    shows: A pull is in the merge queue when the operator pauses its only work item. It leaves the queue, and afakt puts it back after the pause.
+  clock:
+    method: test
+    level: part
+    shows: A pull waits for a fix when the operator pauses it for a day. After the pause, the fix has as much time as before it.
   review-of-a-pull:
     method: test
     level: part

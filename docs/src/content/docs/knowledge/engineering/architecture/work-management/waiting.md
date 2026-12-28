@@ -1,0 +1,90 @@
+---
+type: Architecture
+title: What work waits for
+description: Everything that can hold up a work item or a pull, with the person or program that has to act and a limit for each. Covers pauses, the list for one person, and how the operator hears about long waits.
+x-afakt-id: 01may3vqghew29qxnjkvjeyzn9
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T10:45:00Z"
+tags: [afakt, work-management, architecture]
+sidebar: {order: 7}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# What work waits for
+
+For each open [work item](work-items.md) and each open [pull](pulls.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
+
+This page is a proposal, except for the [settled points](index.md#settled-points).
+
+## Kinds of wait
+
+| It waits for | Who has to act | The clock starts when | Limit |
+| --- | --- | --- | --- |
+| The answer to a [question](questions.md) | The person it's addressed to | The agent asks | 1 day |
+| Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days |
+| A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
+| A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
+| A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
+| The end of a draft | The author, or the next launch if the author isn't a person | The pull becomes a `draft` | 7 days |
+| A running [launch](launches.md) | The agent | The launch starts | The launch's own time limit |
+| A repair, after three launches in a row have failed | The agent that gets the [alarm](../alarms/index.md) | The third one fails | 1 day |
+| A free computer | afakt | The launch could start | 1 hour |
+| Another work item | Whoever that one waits for | Somebody adds the blocker, or the other one opens again | None |
+| Another pull | Whoever that one waits for | Somebody adds the blocker | None |
+| The [merge queue](pulls.md#merges) | The forge | The pull enters the queue | 1 hour |
+| An outside system that's down | Its owner | The first call fails | 1 hour |
+| The end of a [pause](#pauses) | Whoever paused it | The pause starts | 7 days |
+| Nothing | afakt, with the next step | The last wait ends | 10 minutes |
+
+The limits are first guesses. Real numbers have to come from use. Waits for other work have none, because the other one has its own.
+
+**A launch that runs is a wait too.** Without that row, an item that an agent works on would look like one that nobody has started.
+
+**A review can lose its reviewer.** If a person takes one and doesn't judge within the limit, a launch can take it over.
+
+**After a failed launch, the next one can start.** The item shows each failure. After the third in a row, afakt doesn't start another one of [the same kind](launches.md#kinds-of-work), because that would probably fail as well. After the repair, the count starts again.
+
+**One wait leads.** Some places have room for only one. Screens and commands all show the same one there. A pause always leads. Without one, it's the wait that the reader can end, or else the one whose limit comes first. A wait without a limit comes last, and between equals, the older one leads.
+
+**Other activity doesn't restart a clock.** A comment on a pull doesn't make its review any newer. A new head does, because it's a new version.
+
+## Pauses
+
+Somebody can pause a work item or a pull, with a reason. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
+
+- **No new launch starts.** One that runs already can finish.
+- **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
+- **Verdicts, checks, and answers still arrive.** They count after the pause as they would have before.
+- **Some clocks stand still.** Launches, fixes, and merges can't go on during a pause, so the time doesn't count for them.
+
+**Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
+
+Anybody who may work in the project can end a pause.
+
+## The list for one person
+
+One list shows a person everything that waits for them, across projects:
+
+- questions that they have to answer, with the [sign-offs](questions.md#sign-offs) among them,
+- text from strangers that somebody has to accept,
+- reviews that wait for their verdict,
+- fixes and drafts of their own pulls,
+- their own pauses that are past the limit.
+
+The one whose limit comes first is at the top, until there's a decision about [the order of work](work-items.md#open-questions). A question that holds up work since yesterday then comes before an issue that still has four days. Each entry says which work it holds up.
+
+## When something takes too long
+
+After the limit, afakt tells somebody. It uses the levels of an [alarm](../alarms/index.md#levels), and doesn't need a new kind of record.
+
+| Level | When |
+| --- | --- |
+| `now` | Never. Work that waits isn't an emergency |
+| `today` | A wait is past its limit, and an agent couldn't end it |
+| Summary | A wait was past its limit, and is over |
+
+For a wait that only a person can end, there's no agent to try first. The entry in their list turns late, and the message for the day includes it.

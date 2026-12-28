@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-28T15:00:00Z"
 tags: [afakt, work-management, faults, architecture]
-sidebar: {label: Faults and alarms, order: 7}
+sidebar: {label: Faults and alarms, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

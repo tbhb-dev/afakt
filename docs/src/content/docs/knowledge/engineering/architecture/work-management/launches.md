@@ -39,6 +39,8 @@ A [question](questions.md) or a comment can come from every kind, and so can a n
 
 After a review of a work item or a plan asked for changes, `write` and `plan` can leave such answers too.
 
+Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
+
 Some launches end without a result. Then the subject shows the failure, and still needs the work.
 
 ## Parts of the link
@@ -62,7 +64,7 @@ Somebody can also start an agent for no record at all, for example to look aroun
 
 Each record shows the launches that made it or worked on it. A plan and a pull also show those of their reviews, and a work item shows those of everything that belongs to it.
 
-**A [pause](work-items.md#progress) isn't only for the item itself.** It also holds back the launches for the items below it, and for everything that belongs to any of them, such as plans, pulls, and reviews. A pull that also has an item without a pause goes on.
+**A [pause](waiting.md#pauses) isn't only for the item itself.** It also holds back the launches for the items below it, and for everything that belongs to any of them, such as plans, pulls, and reviews. A pull goes on if the pause doesn't cover each of its items.
 
 When the subject changes while a launch runs, the launch can finish. A review then compares its result with the new text.
 

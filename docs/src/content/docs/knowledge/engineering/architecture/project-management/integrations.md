@@ -67,7 +67,7 @@ A record has at most one external record in each integration, and none of them s
 2. Then it reads the record in the outside system, and the history there. The event only shows where to look, because their order can be wrong, and GitHub [sends each one only once](../../../../../../constraints/github-webhook-sent-once.yaml).
 3. If the record is different there, afakt changes its own.
 4. That change starts whatever comes next in afakt, as if somebody had made it here.
-5. From time to time, the integration compares both sides to find what the events missed.
+5. From time to time, the integration compares both sides to find what the events missed. It keeps the time of the last comparison that succeeded, so that a screen can show how old a copy is.
 
 Take a review that somebody writes on GitHub. It becomes a [review with a verdict](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a verdict from an agent, or by a person in afakt's own UI. It never sees GitHub's event.
 
