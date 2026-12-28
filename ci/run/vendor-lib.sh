@@ -2,18 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# What vendor.sh uses to copy the repository and to compare vendor/ with its copy.
-
-# copy_repo SOURCE DEST: the tracked files, without the checkout's own folders.
-# Only the top level is left out, so a vendored file named bazel-extra.go stays.
-copy_repo() {
-  local archive
-  archive=$(mktemp "${TEST_TMPDIR:?}/copy.XXXXXX")
-  tar -C "$1" --anchored --exclude=./.git --exclude='./bazel-*' --exclude='./.bazel-*' \
-    --exclude=./.worktrees -cf "$archive" .
-  tar -C "$2" -xf "$archive"
-  rm -f "$archive"
-}
+# What vendor.sh uses to compare two vendor/ folders.
 
 # describe DIR: what git tracks besides the contents of a file, its links and its
 # executable bit. `diff -r` sees neither. The lines come out sorted.

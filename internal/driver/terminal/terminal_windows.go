@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package terminal waits for and reads console key events on Windows.
 package terminal
 
 import (
 	"errors"
 	"fmt"
+	"os"
 	"time"
 
 	"golang.org/x/sys/windows"
@@ -15,12 +15,15 @@ import (
 )
 
 var (
-	_          error = windows.Errno(0) // errortype: windows.Errno is compared by value.
-	errConsole       = errors.New("console input error")
+	_           error = windows.Errno(0) // errortype: windows.Errno is compared by value.
+	errConsole        = errors.New("console input error")
+	errNoDriver       = fmt.Errorf(
+		"prompts on Windows aren't supported yet: %w",
+		errors.ErrUnsupported,
+	)
 )
 
-// Check succeeds if terminal is a Windows console handle.
-func Check(terminal int) error {
+func check(terminal int) error {
 	var mode uint32
 
 	err := windows.GetConsoleMode(windows.Handle(terminal), &mode)
@@ -31,12 +34,19 @@ func Check(terminal int) error {
 	return nil
 }
 
-// Read waits up to wait for console input on terminal, and then writes the characters
-// of the queued key presses to buf, in UTF-8. What doesn't fit stays in the queue. buf
-// needs room for [utf8.UTFMax] bytes. An error leaves nothing in buf.
-func Read(terminal int, wait time.Duration, buf []byte) (int, error) {
-	return read(input{handle: windows.Handle(terminal)}, wait, buf)
+func read(terminal int, wait time.Duration, buf []byte) (int, error) {
+	return decode(input{handle: windows.Handle(terminal)}, wait, buf)
 }
+
+func poll(int, time.Duration, []byte) (int, error) { return 0, errNoDriver }
+
+func keepLines(int) error { return nil }
+
+func childSignal() os.Signal { return nil }
+
+func resizeSignal() os.Signal { return nil }
+
+func checkChild(*os.Process) (bool, error) { return false, errNoDriver }
 
 // input is the queue of a console.
 type input struct{ handle windows.Handle }

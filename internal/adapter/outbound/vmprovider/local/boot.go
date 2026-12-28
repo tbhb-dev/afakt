@@ -6,14 +6,12 @@ package local
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -21,7 +19,6 @@ import (
 // boot starts one workload with the folders that [Host.Open] found.
 type boot struct {
 	provider vmprovider.Provider
-	free     func(folder string) (uint64, error)
 }
 
 // Prepare finds the supervisor beside this program. Then it makes the folders, closes
@@ -29,7 +26,7 @@ type boot struct {
 func (b *boot) Prepare(context.Context) (app.Disk, error) {
 	binary, err := program.Find("afakt-workload")
 	if err != nil {
-		return app.Disk{Free: 0, Template: ""}, errors.Join(err)
+		return app.Disk{Folder: "", Template: ""}, errors.Join(err)
 	}
 
 	b.provider.Binary = binary
@@ -61,7 +58,7 @@ func (b *boot) Resolve(_ context.Context, image string) (string, error) {
 // Launch boots a workload that outlives this command.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func (b *boot) Launch(ctx context.Context, start app.Start) (port.Guest, error) {
+func (b *boot) Launch(ctx context.Context, start app.Start) (app.Guest, error) {
 	provider := b.provider
 	provider.Profile = start.Profile
 
@@ -115,12 +112,7 @@ func (b *boot) storage() (app.Disk, error) {
 		return disk, errors.Join(err)
 	}
 
-	disk.Template = filepath.Join(provider.Assets, "workspace.ext4")
-
-	disk.Free, err = b.free(provider.State)
-	if err != nil {
-		return disk, fmt.Errorf("read the free space of the disk for workloads: %w", err)
-	}
+	disk.Folder, disk.Template = provider.State, filepath.Join(provider.Assets, "workspace.ext4")
 
 	return disk, nil
 }

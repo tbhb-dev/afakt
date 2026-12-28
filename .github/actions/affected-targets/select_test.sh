@@ -135,7 +135,7 @@ git rm -q td-fails
 
 # Each path alone must select //..., which the whole build graph reads.
 for path in .bazelrc rules/.bazelrc rules/preset.bazelrc MODULE.bazel MODULE.bazel.lock \
-  rules/MODULE.bazel; do
+  rules/MODULE.bazel cmd/afakt/status.sh; do
   BASE_SHA=$(git rev-parse HEAD)
   if [[ $path == */* ]]; then mkdir -p "${path%/*}"; fi
   echo '# changed' >>"$path"
