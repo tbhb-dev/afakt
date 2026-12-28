@@ -8,10 +8,12 @@
 # every check except the images', which vz.yml and base-images.yml build there. So
 # does a change that the script can't read, and one outside the folders that
 # `unlisted` names. The check `mac` is narrow on pull requests and merge groups.
+# BAZEL_CONFIG names the setting for its queries, `ci` by default. A job whose
+# settings file already turns that on passes an empty value.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
-all=false main=false
+all=false main=false config=${BAZEL_CONFIG-ci}
 [[ ${GITHUB_EVENT_NAME:?} != push || ${GITHUB_REF:?} != refs/heads/main ]] || main=true
 if [[ $main == true ]] ||
   ! git -c core.quotePath=false diff --raw --no-renames "${BASE_SHA:-}" HEAD >"$work/raw"; then
@@ -58,7 +60,7 @@ unlisted() {
 
 # paths QUERY: writes the files that the query names to $work/paths.
 paths() {
-  bazel query --config=ci --output=label "$1" >"$work/sources" &&
+  bazel query ${config:+"--config=$config"} --output=label "$1" >"$work/sources" &&
     sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$work/sources" >"$work/paths"
 }
 
