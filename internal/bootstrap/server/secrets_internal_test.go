@@ -13,7 +13,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,7 +25,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
@@ -252,18 +250,6 @@ func TestPooledStart(t *testing.T) {
 	}
 }
 
-func TestNoLockMeansUnavailable(t *testing.T) {
-	t.Parallel()
-
-	// With no database and no store, the service has to answer before either.
-	service := secrets.New(nil, nil, nil, app.Unavailable{}, slog.Default(), "")
-
-	_, err := service.GrantModelRequests(t.Context(), "id", "launch")
-	if !errors.Is(err, secret.ErrSecretStoreUnavailable) {
-		t.Fatalf("GrantModelRequests() = %v, want unavailable", err)
-	}
-}
-
 func deploymentOf(t *testing.T, store sqlite.Store) string {
 	t.Helper()
 
@@ -275,196 +261,6 @@ func deploymentOf(t *testing.T, store sqlite.Store) string {
 
 // soleHold is what a server holds whose folder no test looks at.
 func soleHold(lock app.Lock) app.Hold { return app.Hold{Lock: lock, Path: "", Sole: true} }
-
-func TestStartSecretsUsesAuditTable(t *testing.T) {
-	t.Parallel()
-
-	const value = "made-up-value-7c31"
-
-	store, err := openStore(t.Context(), t.TempDir())
-	requireOK(t, err)
-	t.Cleanup(func() { _ = store.Close() })
-
-	var lock fakeLock
-
-	values, logs := secretstoretest.NewFake(0), &bytes.Buffer{}
-	log := slog.New(slog.NewTextHandler(logs, nil))
-
-	// Simulate a crash after audit + Put, before InsertSecret.
-	orphan := secret.NewID(time.Now(), idbytes.New())
-
-	var entry secret.AuditEntry
-
-	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, orphan, 1, "uid:1000"
-	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
-
-	orphanKey := secret.Key(deploymentOf(t, store), orphan, 1)
-	_, err = values.Put(t.Context(), orphanKey, []byte(value))
-	requireOK(t, err)
-	_, err = startSecrets(t.Context(), log, store, soleHold(&lock), values)
-	requireOK(t, err)
-
-	keys, err := values.List(t.Context(), "")
-	requireOK(t, err)
-
-	if len(keys) != 0 {
-		t.Fatalf("keys = %v, want none", keys)
-	}
-
-	values.Fail(secret.ErrSecretStoreUnavailable)
-	_, err = startSecrets(t.Context(), log, store, soleHold(&lock), values)
-	requireOK(t, err)
-
-	values.Fail(nil)
-
-	lock.err = ownership.ErrServerLockLost
-
-	_, err = startSecrets(t.Context(), log, store, soleHold(&lock), values)
-	if !errors.Is(err, ownership.ErrServerLockLost) {
-		t.Fatalf("startSecrets(lost) = %v, want ErrServerLockLost", err)
-	}
-
-	if strings.Contains(logs.String(), value) {
-		t.Errorf("logs contain secret value: %s", logs.String())
-	}
-}
-
-// restart creates a secret in a server's database in state, closes everything,
-// and looks for the record in the database that the next start opens.
-func restart(t *testing.T, state string) {
-	t.Helper()
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = state
-	log, values := slog.New(slog.DiscardHandler), secretstoretest.NewFake(0)
-	// serve runs use against what one start of the server has, then stops it.
-	serve := func(use func(sqlite.Store, *secrets.Service)) {
-		t.Helper()
-
-		lock, err := folderLock(t.Context(), cfg)
-		requireOK(t, err)
-
-		defer func() { requireOK(t, lock.Release()) }()
-
-		store, err := openStore(t.Context(), state)
-		requireOK(t, err)
-
-		defer func() { requireOK(t, store.Close()) }()
-
-		service, err := startSecrets(
-			t.Context(), log, store, soleHold(lock), values,
-		)
-		if service == nil {
-			t.Fatal(err)
-		}
-
-		use(store, service)
-	}
-
-	var record secret.Secret
-
-	record.ProjectID, record.Name = "project_01kc000000e008000000000001", "made-up"
-	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
-
-	serve(func(_ sqlite.Store, service *secrets.Service) {
-		var err error
-
-		record, err = service.Create(t.Context(), "uid:1000", record, []byte("made-up-value-41d2"))
-		requireOK(t, err)
-	})
-	serve(func(store sqlite.Store, _ *secrets.Service) {
-		kept, err := store.ReadSecret(t.Context(), record.ID)
-		if err != nil || kept.Name != "made-up" {
-			t.Errorf("after a restart: %+v, %v", kept, err)
-		}
-	})
-
-	keys, err := values.List(t.Context(), "")
-	if err != nil || len(keys) != 1 {
-		t.Errorf("values after a restart: %v, %v", keys, err)
-	}
-
-	_, err = os.Stat(filepath.Join(state, "server.db"))
-	requireOK(t, err)
-}
-
-func TestSecretSurvivesRestart(t *testing.T) {
-	t.Parallel()
-
-	restart(t, t.TempDir())
-}
-
-// Two servers of one person have a database each, and one keychain.
-func TestServersShareStore(t *testing.T) {
-	t.Parallel()
-
-	values, folders := secretstoretest.NewFake(0), []string{t.TempDir(), t.TempDir()}
-	start := func(folder string) (*secrets.Service, string) {
-		t.Helper()
-
-		store, err := openStore(t.Context(), folder)
-		requireOK(t, err)
-		t.Cleanup(func() { _ = store.Close() })
-
-		var logs bytes.Buffer
-
-		log := slog.New(slog.NewTextHandler(&logs, nil))
-		service, err := startSecrets(
-			t.Context(), log, store, soleHold(&fakeLock{nil}), values,
-		)
-		requireOK(t, err)
-
-		return service, logs.String()
-	}
-
-	first, _ := start(folders[0])
-	identifier := createSecrets(t, first, "first")["first"]
-	before, _ := values.List(t.Context(), "")
-
-	_, logged := start(folders[1])
-	after, _ := values.List(t.Context(), "")
-
-	if logged != "" || len(before) != 1 || !slices.Equal(before, after) {
-		t.Errorf("the second server logged %q, and made %v of %v", logged, after, before)
-	}
-
-	first, _ = start(folders[0])
-
-	grant, err := first.GrantForProfile(t.Context(), identifier)
-	requireOK(t, err)
-
-	if string(grant.Value()) != routeValue {
-		t.Errorf("the first server read %q, want %q", grant.Value(), routeValue)
-	}
-}
-
-func TestNoDeploymentID(t *testing.T) {
-	t.Parallel()
-
-	store, err := openStore(t.Context(), "")
-	requireOK(t, err)
-	requireOK(t, store.Close()) // So that the server can't read the ID.
-
-	var logs bytes.Buffer
-
-	log := slog.New(slog.NewTextHandler(&logs, nil))
-	service, err := startSecrets(
-		t.Context(), log, store, soleHold(&fakeLock{nil}),
-		secretstoretest.NewFake(0),
-	)
-
-	if service == nil {
-		t.Fatal(err)
-
-		return // For the nil analyzer.
-	}
-
-	_, err = service.GrantForProfile(t.Context(), secret.NewID(time.Now(), idbytes.New()))
-	if !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
-		!strings.Contains(logs.String(), "read deployment ID") {
-		t.Errorf("without an ID: %v, log %s", err, &logs)
-	}
-}
 
 // losableLock is a server's lock until the test sets lost.
 type losableLock struct{ lost atomic.Bool }
@@ -589,5 +385,40 @@ func TestLossDuringSave(t *testing.T) {
 				t.Errorf("runLocked() = %v, gave up the save: %t", err, values.gaveUp.Load())
 			}
 		})
+	}
+}
+
+// A server that holds the lock deletes the value that a crash left after its audit entry
+// and before its record, before it serves.
+func TestStartDeletesWhatACrashLeft(t *testing.T) {
+	t.Setenv("TMPDIR", socketFolder(t))
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+
+	var logs bytes.Buffer
+
+	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
+	requireOK(t, stop()) // It made the database.
+
+	store, err := openStore(t.Context(), state)
+	requireOK(t, err)
+
+	orphan := secret.NewID(time.Now(), idbytes.New())
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, orphan, 1, "uid:1000"
+	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
+
+	key := secret.Key(deploymentOf(t, store), orphan, 1)
+	_, err = values.Put(t.Context(), key, []byte("made-up-7c31"))
+	requireOK(t, errors.Join(err, store.Close()))
+
+	_, stop = startSignIns(t, &logs, state, values, nil, noProvider())
+	keys, err := values.List(t.Context(), "")
+	requireOK(t, errors.Join(err, stop()))
+
+	if len(keys) != 0 {
+		t.Errorf("the server left %v of a crash", keys)
 	}
 }

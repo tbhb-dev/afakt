@@ -15,23 +15,37 @@ import (
 // Host has the local workloads of this computer.
 type Host interface {
 	Local
+	// Open returns what boots a new workload, and the path of the server's socket for
+	// model requests.
+	Open(ctx context.Context) (Boot, string, error)
 	View(ctx context.Context, workloadID string) (workload.LocalView, error)
 	List(ctx context.Context) ([]workload.Local, error)
 	// Delete stops a workload whose supervisor runs, or discards one without.
 	Delete(ctx context.Context, workloadID string) error
 }
 
+// ModelSocket knows the socket where the server takes model requests.
+type ModelSocket interface {
+	// Check returns an error if no server answers at path, or if other users could.
+	Check(ctx context.Context, path string) error
+}
+
 // Signals catches the signals that ask a command to end.
 type Signals interface {
 	// Interrupts gets each Ctrl-C and SIGTERM until its caller calls what it returns.
 	Interrupts() (<-chan os.Signal, func())
+	// Hangup returns ctx, also canceled by a closed terminal. The last result is false
+	// if that can't cancel it.
+	Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool)
 }
 
 // Service does what the commands for local workloads ask for.
 type Service struct {
-	Host     Host
-	Signals  Signals
-	Terminal Terminal
+	Host        Host
+	ModelSocket ModelSocket
+	Signals     Signals
+	Terminal    Terminal
+	Repository  Repository
 	// Unavailable says why this system has no local workloads. Nil means that it does.
 	Unavailable error
 }

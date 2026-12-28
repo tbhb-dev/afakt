@@ -4,7 +4,8 @@
 
 set -euo pipefail
 
-go mod vendor
+# Try again after any proxy error, as .bazelrc does.
+GOPROXY='https://proxy.golang.org|https://proxy.golang.org/,direct' go mod vendor
 
 # containerd's programs report the version that go.mod requires.
 containerd=github.com/containerd/containerd/v2

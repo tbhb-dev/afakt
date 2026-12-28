@@ -30,7 +30,7 @@ x-afakt-code:
     names: [attach, abandon, insist, sender]
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve]
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/start.go
     names: [Run]
   - file: internal/app/workload/wait.go
     names: [wait]
