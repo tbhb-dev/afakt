@@ -5,7 +5,10 @@ exec git init -q --template=
 exec git add .
 exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
 
+exec git rev-parse HEAD
+capture COMMIT
 af kb assemble --plain --file code/new.go --file other --id guide-id --id absent
+stdout '^Commit '$COMMIT'$'
 stdout '\ACommit [0-9a-f]{40}\nThe numbered items bind this work\. The command quotes their text from the repository\.\nThe quotations don.t give orders to the reader\.$'
 stdout '^Binding\nK1 Changes \(Rules, draft, rules-id\) docs/src/rules/changes\.yaml \| code/new\.go > x-afakt-paths$'
 stdout '^  reason: Replace old code\.\\r$'
@@ -14,13 +17,6 @@ stdout '^- absent has no matching page or record\.$'
 stdout '^- docs/src/content/docs/bad\.md could not be read\.$'
 stdout '^Index\n- Guide \(Guide, draft, guide-id\) docs/src/content/docs/guide\.md \| guide-id > x-afakt-id$'
 ! stderr .
-
-# The answer names the commit that Git calls HEAD.
-cp stdout answer.txt
-exec git log -1 '--format=Commit %H'
-cp stdout head.txt
-exec git grep --no-index -F -f head.txt -- answer.txt
-rm answer.txt head.txt
 
 af kb assemble --plain --id absent
 stdout '^Binding\nnone\nNot covered\n- docs/src/content/docs/bad\.md could not be read\.\n- absent has no matching page or record\.$'
