@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/app/launch"
+	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -33,7 +33,7 @@ func FuzzParseChange(f *testing.F) {
 }
 
 // launchable has a ready profile, and passes on what would reach Temporal.
-type launchable func(workload.AgentLaunch)
+type launchable func(agent.Launch)
 
 func (launchable) Get(context.Context, string, llmprofile.Lookup) (llmprofile.View, error) {
 	var view llmprofile.View
@@ -43,14 +43,14 @@ func (launchable) Get(context.Context, string, llmprofile.Lookup) (llmprofile.Vi
 	return view, nil
 }
 
-func (start launchable) Start(_ context.Context, asked workload.AgentLaunch) error {
+func (start launchable) Start(_ context.Context, asked agent.Launch) error {
 	start(asked)
 
 	return nil
 }
 
-func (launchable) Result(context.Context, string) (workload.AgentResult, error) {
-	return workload.AgentResult{}, workload.ErrLaunchNotFound
+func (launchable) Result(context.Context, string) (agent.Result, error) {
+	return agent.Result{}, agent.ErrLaunchNotFound
 }
 
 // No request brings an invalid launch to Temporal.
@@ -66,15 +66,15 @@ func FuzzLaunchRequest(f *testing.F) {
 			return
 		}
 
-		outside := launchable(func(got workload.AgentLaunch) {
+		outside := launchable(func(got agent.Launch) {
 			if got.Validate() != nil || !jsontext.Value(raw).IsValid() {
 				t.Error("an invalid launch started")
 			}
 		})
-		launches := launch.Service{ProjectID: "project_1", Profiles: outside, Launches: outside}
+		launches := app.Service{ProjectID: "project_1", Profiles: outside, Launches: outside}
 
 		_, err = launches.Submit(t.Context(), asked)
-		if err != nil && !errors.Is(err, workload.ErrInvalidLaunch) {
+		if err != nil && !errors.Is(err, agent.ErrInvalidLaunch) {
 			t.Error(err)
 		}
 	})
