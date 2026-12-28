@@ -3,9 +3,11 @@
 
 ---
 # Pull requests and merge groups check what the diff touches: the affected
-# targets are built and tested, with the Go linters and the docs in jobs of their
-# own, a file check runs when the diff changes what it reads, and the other
-# systems' jobs, the kernel boot and the VM images run when the diff reaches them.
+# targets are built and tested, with the Go linters, the docs and the smoke tests of
+# the rules in jobs of their own, and a file check runs when the diff changes what it
+# reads. In a merge group, the other systems' jobs, the kernel boot and the VM images
+# run when the diff reaches them. A pull request runs those only when it changes files
+# of their own, because they rarely fail and take almost half of its machines' time.
 # ci/select/choose-jobs.sh decides. A push to main checks everything, to catch
 # what a narrow choice missed and what only other systems show. It leaves out the
 # other systems' jobs, the kernel boot and the agents' image when they passed in
@@ -41,15 +43,16 @@ env:
   BASE_SHA: >-
     ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
     github.event.merge_group.base_sha || github.event.before }}
-  # The jobs `lint`, `docs` and `vet` run these targets on machines of their own, so
-  # that they don't compete with the tests. `checks` leaves out exactly these, on main
-  # with the fourth list.
+  # The jobs `lint`, `docs`, `smoke` and `vet` run these targets on machines of their own,
+  # so that they don't compete with the tests. `checks` leaves out exactly these, on main
+  # with the last list.
   LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:golangci_lint_test
   DOCS_TARGETS: //:cspell_test //:vale_test //docs/...
+  SMOKE_TARGETS: //test/rules:rules_smoke
   VET_TARGETS: //:nogo_linux_arm64_test //:nogo_windows_amd64_test
   OTHER_TARGETS: >-
     //... -//:deadcode_test -//:go_arch_lint_test -//:golangci_lint_test
-    -//:cspell_test -//:vale_test -//docs/...
+    -//:cspell_test -//:vale_test -//docs/... -//test/rules:rules_smoke
     -//:nogo_linux_arm64_test -//:nogo_windows_amd64_test
   # Main's jobs save their disk caches for later runs. A result without its files
   # sends those to the slow remote cache after all, so main downloads every file.
@@ -83,11 +86,13 @@ jobs:
         # Nothing here needs Swift. When rules_swift finds the image's compiler, it
         # tries out its features first, and Bazel waits for that. GitHub starts a new
         # machine for each job, so taking the compiler away affects no other job.
+        # With `shell: bash`, a failed printf fails the step too.
+        shell: bash
         run: |
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
-      # Restoring the disk cache takes minutes, and choosing the targets doesn't need
-      # it, so the two overlap. The cache runs in the background and not the
+      # Restoring the disk cache takes minutes. Neither choosing the targets nor main's
+      # fetch needs it, so they overlap. The cache runs in the background and not the
       # selection: if it fails, the step that waits for it fails the job, and the
       # selection's outputs are the same as without an overlap.
       - name: Configure the remote cache
@@ -112,13 +117,13 @@ jobs:
         id: affected
         uses: ./.github/actions/affected-targets
         with:
-          bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
+          bazel-opts: ${{ env.GO_ACTION_ENV }}
           build: 'true'
-      - name: Wait for the caches
-        wait: caches
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
-        run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
+        run: bazel fetch "$GO_ACTION_ENV" //...
+      - name: Wait for the caches
+        wait: caches
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets
@@ -129,9 +134,9 @@ jobs:
         run: |
           # A minus leaves a target out. No list has a pattern that Bash expands.
           # shellcheck disable=SC2086
-          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS >>"$TARGETS"
+          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $SMOKE_TARGETS $VET_TARGETS >>"$TARGETS"
           status=0
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
+          timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
           ((status == 4)) || exit "$status"
       - name: Run all tests
@@ -139,16 +144,19 @@ jobs:
         # Bazel builds the targets that aren't tests too. It looks up 32 results at once,
         # and still limits local work by CPU and memory. No Go module may load anymore.
         run: >-
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
+          timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short
           --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
+        # The settings file turns on `ci`, so the script doesn't have to.
+        env:
+          BAZEL_CONFIG: ""
         run: bash ci/select/choose-jobs.sh hostile boot agents
       - name: Test building the Alpine layer on tmpfs
         if: steps.choose.outputs.agents == 'true'
         run: >-
-          timeout -k 30s 10m bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results
+          timeout -k 30s 10m bazel test "$GO_ACTION_ENV" --nocache_test_results
           --test_output=all //images/base-alpine:tmpfs_amd64_test
       # The hostile program and the guest's boot need what the launcher needs on
       # a real host. Their tests fail when anything is missing, so they never
@@ -170,7 +178,7 @@ jobs:
           # The inner bash expands $(id -u).
           # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
-          test=(bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all
+          test=(bazel test "$GO_ACTION_ENV" --nocache_test_results --test_output=all
             --test_arg=-test.v)
           if [[ $HOSTILE == true ]]; then
             "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test
@@ -179,7 +187,7 @@ jobs:
           if [[ $BOOT == true ]]; then
             boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
             workload=//test/e2e/workload:workload_test
-            bazel build --config=ci "$GO_ACTION_ENV" "$boot" "$workload"
+            bazel build "$GO_ACTION_ENV" "$boot" "$workload"
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
           fi
 
@@ -188,7 +196,7 @@ jobs:
         if: github.event_name != 'push'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          bazel test "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //ci/run:coverage_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
@@ -266,6 +274,39 @@ jobs:
         with:
           passed: ${{ job.status == 'success' }}
 
+  # Each of these tests starts a Bazel of its own and takes two processors for minutes, so
+  # the others would wait. For a test that the change doesn't affect, main's disk cache has
+  # the result, so this job selects nothing.
+  smoke:
+    name: Smoke-test the rules
+    runs-on: ubuntu-26.04
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      - name: Smoke-test the rules
+        run: >-
+          timeout -k 30s 40m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32
+          --test_summary=short "$OUTPUTS" -- ${{ env.SMOKE_TARGETS }}
+      - name: Save Bazel's disk cache
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: ./.github/actions/save-disk-cache
+        with:
+          passed: ${{ job.status == 'success' }}
+
   # These read files, not Bazel targets.
   files:
     name: Check files
@@ -323,10 +364,15 @@ jobs:
 
   # No other job builds the code for Linux on Arm, and Windows builds only what the
   # binary job names. Bazel compiles both here, runs nogo, and links nothing. Checks
-  # for other systems wait for main, and nobody waits for them there.
+  # for other systems wait for main, and nobody waits for them there. Without the remote
+  # cache, both on one machine took 17 to 21 minutes, all of it compiling.
   vet:
-    name: Vet other systems
+    name: Vet for ${{ matrix.system }}
     if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux_arm64, windows_amd64]
     runs-on: ubuntu-26.04
     environment: cache
     timeout-minutes: 45
@@ -345,10 +391,10 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Vet the code for Arm and Windows
+      - name: Vet the code for another system
         run: >-
           timeout -k 30s 40m bazel test --config=ci "$GO_ACTION_ENV" --jobs=32
-          --test_summary=short -- ${{ env.VET_TARGETS }}
+          --test_summary=short -- //:nogo_${{ matrix.system }}_test
 
   # Pull requests and merge groups check whether their changes reach the other
   # systems' jobs and the kernel boot. A push also asks which of them passed in
@@ -377,9 +423,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # The paths alone decide in a pull request.
       - name: Set up Bazel
+        if: github.event_name != 'pull_request'
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
+        if: github.event_name != 'pull_request'
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -388,6 +437,8 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
+        env:
+          OWN_FILES_ONLY: ${{ github.event_name == 'pull_request' }}
         run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac
       - name: Leave out what passed already
         if: github.event_name == 'push'
@@ -503,7 +554,6 @@ jobs:
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test
@@ -744,6 +794,7 @@ jobs:
       - checks
       - lint
       - docs
+      - smoke
       - files
       - vet
       - binary

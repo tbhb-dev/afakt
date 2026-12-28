@@ -93,8 +93,12 @@ change() {
   chosen "${@:2}"
 }
 
-# One Go package, in the binary and outside it.
+# One Go package, in the binary and outside it. A job can turn off the setting that
+# its settings file has already.
+BAZEL_CONFIG='' change internal/app/app.go binary
+[[ $(<"$scratch/binary-query") != *--config* ]]
 change internal/app/app.go binary
+[[ $(<"$scratch/binary-query") == 'query --config=ci --output=label '* ]]
 # The query names every test of the job.
 tests=$(awk '/^  [a-z-]*:$/ { job = $1 } job == "binary:"' "$workflow" |
   grep -oE '//[a-z/-]+:[a-z_-]+_test')
@@ -235,5 +239,28 @@ git commit -qam restore
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go
 FAIL_QUERY=1 chosen binary mac kernel amd64_image arm_image hostile boot agents
+BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
+
+# A pull request leaves these jobs to its merge group, unless it changes files of their
+# own. That needs no query.
+checks=(binary mac kernel amd64_image arm_image agents)
+export OWN_FILES_ONLY=true FAIL_QUERY=1
+change internal/app/app.go
+change internal/guest/hostconn/session.go
+change internal/driver/files/files.go
+change cmd/af/main.go
+change go.mod
+change internal/driver/windows/programs/programs_windows.go binary
+change internal/byname/disk_windows_test.go binary
+change internal/driver/macos/programs/programs_darwin.go binary mac
+change internal/byname/disk_darwin_arm64_test.go binary mac
+change ci/release/macos-sign.sh binary mac
+change internal/driver/linux/cloudhypervisor/vm.go kernel
+change images/vm-base/build.sh kernel amd64_image arm_image
+change images/kernel/hyperv-amd64.config kernel amd64_image arm_image
+change images/base-alpine/BUILD.bazel agents
+change images/workload-agents/BUILD.bazel agents
+change .github/workflows/ci.yml "${checks[@]}"
+change ci/select/choose-jobs.sh "${checks[@]}"
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 echo 'choose-jobs: every choice matched'

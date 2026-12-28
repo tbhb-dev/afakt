@@ -14,13 +14,9 @@ import (
 )
 
 // Reads join the secret, so that one query answers a model request.
-func (s Store) llmProfileQuery() string {
-	return `SELECT p.id, p.project_id, p.provider, p.name, p.secret_id, p.revision,
-		p.created_at, p.updated_at, s.name,
-		CASE WHEN s.state='ready' AND s.expiry='exact' AND s.expires_at<=` + s.now() + `
-			THEN 'needs-rotation' ELSE s.state END, s.version
-		FROM llm_profiles p JOIN secrets s ON s.id=p.secret_id WHERE p.project_id=$1`
-}
+const llmProfileQuery = `SELECT p.id, p.project_id, p.provider, p.name, p.secret_id, p.revision,
+	p.created_at, p.updated_at, s.name, s.state, s.version
+	FROM llm_profiles p JOIN secrets s ON s.id=p.secret_id WHERE p.project_id=$1`
 
 // InsertLLMProfile creates a profile with revision one. The domain supplies the ID.
 func (s Store) InsertLLMProfile(ctx context.Context, profile llmprofile.Profile) error {
@@ -52,8 +48,7 @@ func (s Store) ReadLLMProfile(
 		return llmprofile.Record{}, err
 	}
 
-	base := s.llmProfileQuery()
-	query := base + " AND p.provider=$2 AND p.name=$3"
+	query := llmProfileQuery + " AND p.provider=$2 AND p.name=$3"
 	values := []any{project, key.Ref.Provider, key.Ref.Name}
 
 	if key.ID != "" {
@@ -62,7 +57,7 @@ func (s Store) ReadLLMProfile(
 			return llmprofile.Record{}, err
 		}
 
-		query, values = base+" AND p.id=$2", []any{project, identifier}
+		query, values = llmProfileQuery+" AND p.id=$2", []any{project, identifier}
 	}
 
 	return s.scanLLMProfile(s.db.QueryRowContext(ctx, query, values...))
@@ -77,7 +72,7 @@ func (s Store) ListLLMProfiles(
 		return nil, err
 	}
 
-	query, values := s.llmProfileQuery(), []any{project}
+	query, values := llmProfileQuery, []any{project}
 
 	if secretID != "" {
 		secretKey, err := s.databaseID("secret", secretID)

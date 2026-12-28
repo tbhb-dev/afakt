@@ -16,7 +16,10 @@ package(default_visibility = [
 
 design_project(
     name = "ui",
-    srcs = ["index.ts"],
+    srcs = [
+        "index.ts",
+        "styles.ts",
+    ],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -24,6 +27,7 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
+        "//design/packages/tokens",
         "//design/packages/ui/Accordion",
         "//design/packages/ui/AccountControl",
         "//design/packages/ui/AlarmBadge",

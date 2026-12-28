@@ -16,10 +16,6 @@
 .arrival p {
   max-width: var(--afakt-layout-measure-prose);
 }
-.arrival .skip:not(:focus) {
-  position: absolute;
-  clip-path: inset(50%);
-}
 @media (min-width: 66rem) {
   .arrival .overview {
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);

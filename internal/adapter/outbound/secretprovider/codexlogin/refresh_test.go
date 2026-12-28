@@ -20,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -54,11 +55,20 @@ func TestRefresh(t *testing.T) {
 		delta := rapid.SampledFrom(deltas).Draw(gen, "d")
 		size := rapid.SampledFrom(sizes).Draw(gen, "s")
 		st := strconv.Itoa(rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "e"))
+		spent := rapid.Bool().Draw(gen, "a new refresh token")
 		mustWrite(gen, home, "status", st)
-		want, exp := stage(gen, home, kind, acct, delta, size)
-		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
 
-		if !okResult(want, exp, res, err) ||
+		content := authJSON(newVal, acct, oldUnix+delta, size)
+		if spent {
+			content = strings.Replace(content, marker+"-r", marker+"-2", 1) // As long as before.
+		}
+
+		taken := acct == oldAcct && delta > 0 && size <= limit
+		want, exp := stage(gen, home, kind, content, taken, delta)
+		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
+		code := failureOf(kind, size > limit || spent)
+
+		if !okResult(want, code, exp, res, err) ||
 			strings.Contains(fmt.Sprintf("%v %+v %#v", err, res, res), marker) ||
 			read(home, "seen-auth") != old || read(home, "seen-config") != wantCfg ||
 			read(home, "args") != "mcp\nlist\n--json\n" {
@@ -67,14 +77,25 @@ func TestRefresh(t *testing.T) {
 	})
 }
 
-func stage(gen *rapid.T, home, kind, acct string, delta int64, size int) (string, time.Time) {
-	content := authJSON(newVal, acct, oldUnix+delta, size)
+// failureOf is the code of a Refresh that takes nothing. A sign-in that Codex wrote is its
+// own failure if it's too large, or has another refresh token, which means that Codex has
+// spent the saved one.
+func failureOf(kind string, spent bool) secret.Code {
+	if spent && (kind == newVal || kind == tempVal) {
+		return secret.SignInUnusable
+	}
 
+	return secret.ToolFailed
+}
+
+func stage(
+	gen *rapid.T, home, kind, content string, taken bool, delta int64,
+) (string, time.Time) {
 	switch kind {
 	case newVal, tempVal:
 		mustWrite(gen, home, map[string]string{newVal: "after", tempVal: tempVal}[kind], content)
 
-		if acct == oldAcct && delta > 0 && size <= limit {
+		if taken {
 			return content, time.Unix(oldUnix+delta, 0).UTC()
 		}
 	case "both":
@@ -112,7 +133,7 @@ func TestRefreshEnds(t *testing.T) {
 
 	res, err := fakeProvider(t).Refresh(ctx, home, port.NewSecretValue([]byte(old)))
 	if ctx.Err() != nil || read(home, "args") == "" ||
-		!okResult(fresh, time.Unix(oldUnix+3600, 0).UTC(), res, err) {
+		!okResult(fresh, "", time.Unix(oldUnix+3600, 0).UTC(), res, err) {
 		t.Fatalf("err=%v ctx=%v", err, ctx.Err())
 	}
 }
@@ -141,11 +162,18 @@ func TestRefreshRefuses(t *testing.T) {
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
-	dir := t.TempDir()
-	target, err := filepath.Abs("testdata/codex.sh")
+	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "codex")
 
-	if err != nil || os.Symlink(target, filepath.Join(dir, "codex")) != nil {
-		t.Fatal("symlink fake codex")
+	script, err := os.ReadFile("testdata/codex.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	testkit.WriteProgram(t, target, script)
+
+	err = os.Symlink(target, filepath.Join(dir, "codex"))
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	vendor := codexlogin.Codex("")
@@ -154,11 +182,13 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 	return codexlogin.New(vendor)
 }
 
-func okResult(want string, wantExp time.Time, res port.SecretResult, err error) bool {
+func okResult(
+	want string, code secret.Code, wantExp time.Time, res port.SecretResult, err error,
+) bool {
 	if want == "" {
 		failed, ok := errors.AsType[*secret.Error](err)
 
-		return ok && failed.Code == secret.ToolFailed &&
+		return ok && failed.Code == code &&
 			!strings.Contains(err.Error(), marker) &&
 			string(res.Value.Reveal()) == "" && res.AccessExpires.IsZero()
 	}

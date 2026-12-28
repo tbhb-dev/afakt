@@ -44,6 +44,8 @@ Any other file without a title shows its path as the title.
 
 The words between the parts come from `docs/src/records/texts.json`. Without that file, requirements and constraints show their path as the title, and needs have no description. If the file isn't valid JSON, the command fails and names it.
 
+A result that `id` found by a rule has one more line, with the rule. For an active rule, it has the ID, `active`, the level, and the text. For a retired rule, which has no text any more, it has only the ID and `retired`. The path above that line is the file that lists it.
+
 If nothing matches, the command still succeeds. It then prints a line for each filter that matches no file even alone, which often points to a typing mistake. The exception is `without`, because every file having a value for a field is fine. When each filter matches some files, but they have none in common, the output has only the number of results.
 
 The output lists unreadable files apart from the results, because filters skip them. Run [`af kb check`](af-kb-check.1.md) to see what's wrong with them.
@@ -63,7 +65,7 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 : Files with this status, such as `draft` or `approved`. Use it once.
 
 `id:VALUE`
-: Files with this permanent ID (`x-afakt-id`). Use it once.
+: Files with this permanent ID (`x-afakt-id`), and the file of a topic with a rule of this ID, such as `go-layout-003`. The rule is one under `x-afakt-rules` or `x-afakt-retired-rules`, and a file whose status is `retired` has only retired ones. Use it once.
 
 `tag:VALUE`
 : Files with this tag. With more than one `tag` filter, a file needs all the tags.
@@ -76,6 +78,9 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 
 `RELATION:TARGET`
 : Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that the schemas declare is a filter, even if no file uses it yet. Any other relation that a file uses is one too, unless it has the name of another filter here. With more than one, a file needs each one.
+
+`field.KEY:VALUE`
+: Files with this value in the front matter field `KEY`. `KEY` has a dot before each nested name, such as `field.x-afakt-ears.system:supervisor`. In a list, the rest of `KEY` applies to each element, so `field.x-afakt-code.file:PATH` looks at the file of every entry. A string has to be equal, and the filter compares a path or a link as written. A number compares as JSON writes it, such as `6.15`, `1000000` for `1000000.0`, and `1e-7`, and a boolean is `true` or `false`. With more than one `field` filter, a file needs each one. A field in which no file has a value to compare is an error, because it's often a typing mistake. A mapping, an empty list, and `null` have no such value. A field that has only empty strings or `.nan` never matches, but that isn't an error.
 
 `without:KEY`
 : Files where this top-level field is missing or empty. With more than one `without` filter, all the fields have to be. A field that no file has is an error, because it's often a typing mistake.
@@ -135,13 +140,15 @@ One object with these fields:
 `results`
 : The matching files, each with `id`, `path`, `type`, `status`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`.
 
+A result that `id` found by a rule also has `rule`, with the rule's `id` and its `state`, which is `active` or `retired`. An active rule also has `level` and `text`. No other result has `rule`.
+
 ## Exit status
 
 `0`
 : The search worked, even if it found nothing.
 
 `1`
-: A filter or an option is wrong, or `af` couldn't load the files. The diagnostic for an unknown filter lists the names that exist, including every relation.
+: A filter or an option is wrong, or `af` couldn't load the files. The diagnostic for an unknown filter lists the names that exist, including every relation. Any front matter field also works, with `field.KEY`.
 
 `2`
 : Something interrupted the search, such as Ctrl+C.
@@ -157,6 +164,12 @@ Constitution of the factory
   Policy, draft, no ID
   docs/src/content/docs/knowledge/policies/factory-constitution.md
   The full text of the factory constitution, from the Laws to the rules for reading it.
+```
+
+Read one rule.
+
+```sh
+af kb query id:go-layout-003
 ```
 
 Search for a type that no file has.
@@ -177,6 +190,12 @@ Find what belongs to the process for faults.
 
 ```sh
 af kb query part-of:docs/src/content/docs/knowledge/processes/fault-management
+```
+
+Find the threats with a high risk.
+
+```sh
+af kb query type:Threat field.x-afakt-threat-risk:high
 ```
 
 See which faults don't list a test.

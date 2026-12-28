@@ -82,7 +82,7 @@ func (r *running) CloseWrite() error {
 		return nil
 	}
 
-	return r.input.Close() //nolint:wrapcheck // It's always nil.
+	return r.input.Close()
 }
 
 // settle waits for the end of the start, and returns why that failed, or ctx's

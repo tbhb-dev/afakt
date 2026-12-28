@@ -51,8 +51,6 @@ x-afakt-code:
     names: [Open, Write]
   - file: internal/adapter/outbound/installation/add.go
     names: [Add]
-  - file: internal/adapter/outbound/agentstore/store.go
-    names: [AppendTranscript]
 ---
 
 # The Mac's disk fills up
@@ -72,7 +70,6 @@ Other parts of afakt meet a full disk too:
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working. `afaktup update` saves a record before it downloads a release, and doesn't download one if it can't.
 - **The pull of afakt's private image** fails. `create` and `run` show `image-pull-failed`, and the server's log has `image-pull-failed: the disk is full`. The server answers `audit-unavailable` if it can't write its audit log either.
-- **The local agent run store** reports a failed transcript write with the system error. A failed append may have saved part of the input. After freeing space, a caller can read the saved byte count to resume copying. This comes from reading the code. No command uses the store yet.
 
 ## Cause
 
@@ -104,9 +101,11 @@ If the server hangs, [restart it by hand](server-hangs.md#what-to-do), which als
 
 Free some space outside afakt first. If you're quick, that also keeps the exit status of a main process that ended a moment ago: the supervisor is already stopping, and tries to save it until then. After that, the status is gone, and `list` shows the workload as `lost`.
 
-If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space.
+If that isn't enough, look at your workloads with `afakt workload list --local`. The ones that are `lost` still take space.
 
-`afakt workload delete --local ID` stops a workload at once and deletes its files, including `/workspace`. You can't undo that. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. An `exited` or `lost` workload can still have work that nobody saved, and `exec` can't get it out anymore. [Copy its folder](main-process-ends-first.md#what-to-do) to another disk.
+**Deleting a workload stops it at once and deletes its files, including `/workspace`.** You can't undo that. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. An `exited` or `lost` workload can still have work that nobody saved, and `exec` can't get it out anymore. [Copy its folder](main-process-ends-first.md#what-to-do) to another disk.
+
+Then delete the workloads that you don't need, each with `afakt workload delete --local ID`.
 
 The saved images in `~/Library/Caches/dev.afakt/` take space too. Don't delete them on a computer with a worker, because they include the private agents image. A worker can't sign in to download it. Until the image is back, each agent launch fails with `workload-not-started`. On the server's computer, `afakt workload create` with that image downloads it again. On another Mac, [copy it into the folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
 

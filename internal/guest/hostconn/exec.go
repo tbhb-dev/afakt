@@ -187,5 +187,5 @@ func sendStatus(send net.Conn, status guestv1.ExecStatus) error {
 }
 
 func sendFrame(send net.Conn, frame shared.Frame) error {
-	return shared.WriteFrame(send, frame) //nolint:wrapcheck // reports a frame write failure
+	return shared.WriteFrame(send, frame)
 }

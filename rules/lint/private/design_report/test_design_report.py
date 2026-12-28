@@ -109,7 +109,7 @@ class DesignReportTest(TestCase):
 
     def test_standard_report_appends_go_section(self) -> None:
         # The shared entry point reads two Python trees and the Go collector
-        # output of each side, as preflight and CI call it.
+        # output of each side.
         go = ["--go", str(FIXTURES / "go_base.json"), str(FIXTURES / "go_head.json")]
         python, combined = StringIO(), StringIO()
         with TemporaryDirectory() as tmp:
