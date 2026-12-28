@@ -45,7 +45,7 @@ Most of the design follows from these rules:
 | `provisioning` | A worker has the workload, and prepares its virtual machine and its disks | The virtual machine, after a while |
 | `created` | All containers exist, except for the main container of an `agent` workload. No main process has started | The virtual machine and the add-ons |
 | `idle` | Started, without a launch | The containers |
-| `busy` | Started for a launch of its agent | The containers. The launch is the main process |
+| `busy` | Started for a launch | The containers. The launch is the main process |
 | `exited` | The main processes have ended and don't start again | Nothing. The disks are on the host |
 | `terminating` | A termination or a suspend is under way | Less and less |
 | `terminated` | Ended as planned. Final | Nothing |
@@ -53,7 +53,7 @@ Most of the design follows from these rules:
 | `lost` | Ended without a plan. Final | Nothing |
 
 - **`idle` doesn't mean that nothing happens.** An app that serves requests is `idle` too, because the state only says that no launch runs. The command line shows `idle` and `busy` as `running`. [Open questions](#open-questions) proposes one state for both.
-- **A launch can only claim a workload that belongs to its agent.** A workload serves one agent, or no agent at all, from its creation to its end. For a machine from the [warm pool](#warm-pool), that's fixed when the workload claims it (proposed). Another agent needs a new workload, which can take over the workspace. That requires `create` to name the agent if a launch comes later (proposed). See [Workload identity](identity.md#from-the-workload-to-the-server).
+- **The workload's record has no agent** (proposed). The agents layer keeps in its own records of launches which agent may use a workload. [One principal for each boot](../agents/identity.md#one-principal-for-each-boot) has the rule. Another agent gets a new workload, which can take over the workspace.
 - **Any state except `terminated` can turn into `lost`,** and each one with a virtual machine into `quarantined`. The diagram leaves both states out.
 - **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. A `busy` one then stops and is `exited`, because its launch has ended.
 - **A failed `start` leads back to `exited`** (proposed), with the reason. If a workload fails before ever reaching `created`, afakt terminates it.
@@ -86,13 +86,10 @@ The state is a column of the workload's record. Each change is an update that al
 UPDATE workloads
 SET state = CASE state WHEN 'created' THEN 'busy' ELSE 'provisioning' END,
     updated_at = now()
-WHERE id = ? AND state IN ('created', 'exited') AND agent_id = ?
+WHERE id = ? AND state IN ('created', 'exited')
 ```
 
-The condition on the agent is a proposal. If the update doesn't match a row, the launch can't have the workload:
-
-- **If the workload isn't free,** the error is `workload-busy`.
-- **If it belongs to another agent, or to none,** waiting doesn't help. The error says that the launch needs a new workload (proposed).
+If the update doesn't match a row, the workload isn't free, and the error is `workload-busy`. The agents layer has already checked in its own records that the launch may use this workload.
 
 A transaction that touches a workload and its launches updates the workload first. With the same order everywhere, two of them can't block each other. For each workload, the database allows one live launch.
 
@@ -140,8 +137,6 @@ In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the 
 | `--image REF`, and a command after `--` | A workload with one container |
 
 Without `--type`, a workload with a command is a `job`, and one without is `empty`. Other flags set single fields: `--name`, `--repo` with `--ref`, `--ttl`, `--idle-timeout`, `--restart`, `--cpus`, `--memory`, and `--security`. `--addon NAME` can occur more than once.
-
-`--agent ID` names the agent that the workload belongs to (proposed). It's in the workload's record and not in the spec, because different agents can use the same template. When afakt creates a workload for a launch, it sets the agent itself.
 
 | Step | What happens | Who does it |
 | --- | --- | --- |
@@ -489,7 +484,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - A worker that restarts finds an `exited` workload as `exited`, and not as `lost`.
 - With a paused container, the guest agent still answers after more than 30 seconds, and `exec` works in another container.
 - Of two launches that claim the same workload at once, one gets `workload-busy`.
-- A launch of another agent never gets the workload, even if it's `exited`. A workload without an agent never gets a launch.
+- A launch of another agent never gets the workload, even if it's `exited`. The agents layer checks that from its own records, as [new workload for another agent](../../../../../../requirements/server/other-agent-new-workload.yaml) requires.
 - A guest refuses a disk with an older disk generation, and the server refuses a write with an older lease generation.
 
 ## In the first iteration
@@ -513,7 +508,6 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **How long does afakt keep the disks of a suspended workspace?** Recommendation: until somebody deletes the workspace. A limit can come later, once there are numbers on their size.
 - **When does a workload count as in use?** Recommendation: as [Lease](#lease) proposes, because neither the idle timeout nor a suspend then ends a program that somebody started on purpose.
 - **Is quarantine a state or a condition?** Recommendation: a state, as proposed under [States](#states). A launch claims its workload by the state, so it can't get into a workload in quarantine.
-- **How does a workload get its agent?** A launch can only use a workload of its own agent, so `create` must know the agent at creation. Recommendation: `--agent` on `create`, as proposed under [Create](#create). Without it, the workload never takes a launch.
 - **Do `kill` and `pause` need a Temporal workflow?** Recommendation: no, for containers. They should work at once. Only `unpause` waits for its audit record, because the others take something away. Ending or pausing the virtual machine always goes through the worker.
 - **Which labels can a filter find?** `prune` and `list` filter by label, but the spec has no field for labels yet. Recommendation: add `labels` to the spec together with the filter.
 - **What does the server call the end of a workload in its API?** Recommendation: `terminate`, like the states. The command stays `delete`, as people know it from Docker and Kubernetes.

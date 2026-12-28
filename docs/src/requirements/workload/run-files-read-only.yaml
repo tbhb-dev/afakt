@@ -6,7 +6,7 @@ x-afakt-id: 01maynsh0yf8grjq7d7yrvt6sn
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: workload
-  shall: mount `/input` and `/context` read-only in each container, with files that belong to root
+  shall: mount `/input` and `/context` read-only in the main containers, and in any other container whose spec lists them, with files that belong to root
 x-afakt-reason: The run's material then stays as the caller sent it, and an agent can't take its own notes for the caller's.
 x-afakt-relations:
   derived-from:

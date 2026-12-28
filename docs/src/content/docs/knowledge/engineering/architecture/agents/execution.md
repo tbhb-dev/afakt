@@ -71,7 +71,7 @@ This page follows one launch from the request to the result. First comes the cod
 5. **The harness.** `RunHarness` in `internal/workflow/activities/agent.go` checks the launch again, and that its worker field matches this worker. It sends a heartbeat every 10 seconds, and gives the work 5 minutes. `Agent.Launch` in `internal/app/workload/agent.go` runs `claude -p -- PROMPT` as the main process of a new local workload. The image is `ghcr.io/tbhb-dev/afakt-workload-agents` at the request's digest, and the workload gets the launch's LLM profile.
 6. **The workload.** `Service.RunMain` in `internal/app/workload/start.go` creates and boots the workload, and attaches to its main process without a terminal or input. It copies the output, and removes the workload at the end. The worker keeps one end of a pipe open, and the supervisor reads the other. When the worker ends, the supervisor stops the workload (`internal/adapter/outbound/vmprovider/run.go`).
 7. **Model requests.** Claude Code sends them to `llm.afakt.internal`. The supervisor passes each one to the server's LLM gateway, with the workload's ID and the LLM profile in headers. These requests have the workload's ID in them, and not the launch's. [Network credentials](../workloads/network-credentials.md#a-model-request) has their path.
-8. **The result.** `Agent.Launch` keeps up to 256 KiB of standard output and 16 KiB of standard error, and `conclude` picks the outcome. For `timed-out` and `lost`, `RunHarness` checks whether the workload still exists, and adds `-workload-may-still-run` to the reason if not.
+8. **The result.** `Agent.Launch` keeps up to 256 KiB of standard output and 16 KiB of standard error, and `conclude` picks the outcome. For `timed-out` and `lost`, `RunHarness` checks whether the workload still exists. It adds `-workload-may-still-run` to the reason when the workload is still there, or when it can't confirm that it's gone.
 9. **Reading the result.** `GET /api/v1/agent-launches/ID/result` waits up to 2 seconds. It answers `202` with `running`, or `200` with the result. `Service.Result` accepts a result only if its launch ID matches, and calls it `succeeded` only after exit code 0 and with no reason.
 
 | Outcome | Reason | When, in `conclude` |
@@ -90,7 +90,7 @@ This page follows one launch from the request to the result. First comes the cod
 
 | Failure | Result |
 | --- | --- |
-| No worker has the name, or it doesn't run | Nobody takes the activity. After an hour, the launch is `timed-out` with `activity-not-started` |
+| No worker has the name, or it doesn't run | Nobody runs the workflow, which is on the worker's queue too. After its limit of 61 minutes, the launch is `timed-out` with `activity-not-started`. The activity's own hour only starts once a worker runs the workflow |
 | The worker ends during a launch | The pipe closes, and the supervisor stops the workload. A minute later, the heartbeat has timed out, and the launch is `lost` with `heartbeat-timeout-workload-may-still-run` |
 | The supervisor ends | The exit code is unknown. The launch is `lost` with `exit-unknown` |
 | The image is missing, or the virtual machine doesn't boot | `failed` with `workload-not-started`. The worker's log has the cause |
@@ -116,7 +116,7 @@ These steps come in this order. In each one, the agents layer uses the APIs of w
 - **Ctrl+C during `--wait` ends only the wait,** with status 2. The agent goes on, and the message shows the command that reads its result.
 - **`afakt agent result LAUNCH`** comes in the same step. It shows what `exec --wait` would have shown, or says that the agent hasn't finished.
 - **If nobody knows whether the launch started,** the command doesn't send the request again. It warns that the agent may be running, with any ID that the server gave.
-- **Text from an agent or its workload** shows each control character and control sequence as visible text.
+- **Text from an agent or its workload,** on a terminal, shows each control character, each control sequence, and each character that turns the direction of text as visible text. Line breaks, tabs, and colors stay. Output to a file keeps the original bytes, as [control sequences](../../../../../../requirements/command-line-tool/agent-commands/agent-control-sequences.yaml) requires.
 
 For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../faults/agent-launch-unacknowledged.md) and [A remote worker is unavailable](../../faults/remote-worker-unavailable.md) are the fault pages. For its end, they're [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) and [Temporal loses an agent launch's result](../../faults/agent-result-lost.md).
 
