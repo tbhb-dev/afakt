@@ -30,7 +30,7 @@ This page says what an attacker gets, and what limits it. It's for people who re
 | --- | --- |
 | A workload or its agent | Model requests through the gateway, until the launch ends. No value, and no list of secrets |
 | A worker | The same, for each workload on it. No value |
-| The database, read-only, or a backup of it | Names, types, accounts, and the audit log. No value |
+| The database, read-only, or a backup of it | Names, types, LLM profiles, and the audit log. No value |
 | The database, with writes | Also the power to point a profile at another secret of the right type. No value |
 | Another program of the server's user | What's in the clipboard, and on some systems the [temporary home](providers.md#vendors-tools) during a run. On Linux and Windows, everything in the store. On macOS, a prompt appears first. Through the socket, asking the server to download any version of the [private image](access.md#tokens-for-private-images) that the workflow ever signed into the user's cache (never the token or a link). For the seconds of a [check](providers.md#checks), a Gemini key (proposed) and the Claude token in a mode `0600` settings file inside the temporary home |
 | The server process | Every value that it can read from the store, but none of other deployments |
@@ -58,7 +58,7 @@ The terminal hides everything that arrives from the prompt until the command end
 
 ## Protections
 
-- **Memory:** the server turns core dumps off at start. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
+- **Memory (proposed):** the server turns core dumps off at start. Today, it doesn't. On Linux, the same [setting](https://man7.org/linux/man-pages/man2/PR_SET_DUMPABLE.2const.html) keeps other programs of the same user from reading its memory. On macOS, the [hardened runtime](https://developer.apple.com/documentation/security/hardened-runtime) of a signed release does. Windows has nothing like it for a normal program.
 - **Logs, traces, and crash reports:** a value has its own Go type, which prints as `[secret]` in every format. The request log leaves out the bodies of requests for secrets and the headers with a credential. The gateway passes a provider's answers on unchanged, and doesn't search them for a value.
 - **Command lines and environment:** other programs of the user can see both. A value is never in a command line, and no command has an option that takes one.
 - **Backups:** the database has no values, and the key of the encrypted file store isn't beside it.

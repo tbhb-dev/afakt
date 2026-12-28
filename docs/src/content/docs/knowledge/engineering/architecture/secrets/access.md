@@ -38,7 +38,7 @@ This page is for people and agents who build the API, the audit log, or a part o
 
 ## Reaching the server
 
-Today, anyone who can connect to the API can call it. Until callers have to sign in, **the server accepts requests for secrets only through its Unix socket (proposed)** and answers others with `not-allowed`. Only the person's user can open the socket, or a system group where the server runs as a user of its own. The server also checks which user connects, and records it.
+Until callers have to sign in, **the server accepts requests for secrets, image pulls, LLM profiles, launches, and its status only through its Unix socket,** and only from its own user. It answers others with `not-allowed`. Where the server runs as a user of its own, a system group gets access, too (proposed).
 
 **The commands' side checks the server too.** [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) is the first command that does. The socket's file and the process behind it have to belong to the person's user. Otherwise, it keeps the request to itself and fails with `server-not-trusted`. It never repeats a request. After `server-stopped`, nobody knows whether the server finished the work. The person runs the command again.
 
@@ -61,7 +61,6 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
 | Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
-| Secrets service | One refresh or one check | With the run |
 
 **Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
 
@@ -75,7 +74,7 @@ For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past 
 
 ## Audit entries
 
-**The audit entry comes first.** The server writes one for each grant and each management call, before it does anything else. If it can't, it refuses the call with `audit-unavailable`.
+**The audit entry comes first.** The server writes one before it creates a secret and before each grant. Other management calls that change or show a secret get one, too (proposed). If it can't, it refuses the call with `audit-unavailable`.
 
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
@@ -84,7 +83,7 @@ For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past 
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
 | Failed | What the server tried, and the error code |
 
-A model request has an entry of its own in the gateway's log, with the ID of its grant. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
+A model request has an entry of its own in the gateway's log, which gives the secret's ID and version. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
 
 ## LLM profiles
 
@@ -92,7 +91,7 @@ A **profile** pairs one of the gateway's LLM providers with one secret of the ty
 
 ## API
 
-The routes start with `/api/v1` (proposed).
+The routes start with `/api/v1`. Later routes change, delete, or show an existing secret (proposed).
 
 | Request | For |
 | --- | --- |
@@ -112,7 +111,7 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 
 1. `POST /secrets?dry_run=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
-3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check.
+3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check. For `codex-login` and `github-packages-token`, the server refuses that option.
 
 `rotate` is to take a new value in the same way (proposed). It has no route yet.
 
