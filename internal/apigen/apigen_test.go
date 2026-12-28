@@ -118,6 +118,48 @@ func TestRefuses(t *testing.T) {
 	}
 }
 
+// TestPaths puts the paths of a folder into its OpenAPI document, and holds each refused paths folder under its
+// error, which names the file and the operation.
+func TestPaths(t *testing.T) {
+	t.Parallel()
+
+	var (
+		lint, operations jsontext.Value
+		folders          map[string]schemas
+	)
+
+	load(t, "../../api", "lint.json", &lint)
+	load(t, "testdata", "paths.json", &operations)
+	load(t, "testdata", "refused_paths.json", &folders)
+
+	documents := func(files schemas) (string, error) {
+		api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
+		api["core/v1/a.json"] = &fstest.MapFile{Data: []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+			`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A",` +
+			`"$defs":{"A":{"description":"d","type":"boolean"}}}`)} //nolint:exhaustruct_v5 // Data only.
+
+		for file, data := range files {
+			api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
+		}
+
+		_, openapi, err := apigen.Documents(api, "core/v1")
+
+		return string(openapi), err
+	}
+
+	got, err := documents(schemas{"paths/a.json": operations})
+	if err != nil || !strings.Contains(got, `"paths":{"/x":{"get":{"operationId":"a",`) {
+		t.Errorf("want the path, got %s and %v", got, err)
+	}
+
+	for want, files := range folders {
+		_, err = documents(files)
+		if err == nil || !strings.HasSuffix(err.Error(), want) {
+			t.Errorf("want an error that ends in %q, got %v", want, err)
+		}
+	}
+}
+
 // TestDocuments checks what the generators read: the published schema, and the OpenAPI document with its own
 // references and a Go type for an object with no fields.
 func TestDocuments(t *testing.T) {
