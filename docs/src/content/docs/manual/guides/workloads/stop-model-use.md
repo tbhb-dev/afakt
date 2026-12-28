@@ -72,15 +72,7 @@ Anthropic doesn't document how soon a token stops working, so check it:
 
 ### Codex
 
-Run `codex logout` with the Codex home that you made [for afakt](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server). Put its path in place of `CODEX_FOLDER`:
-
-```sh
-CODEX_HOME=CODEX_FOLDER codex logout
-```
-
-The command asks OpenAI to revoke the sign-in and then deletes the local copy. **It says `Successfully logged out` even if OpenAI never answered,** so be online for this. OpenAI doesn't document whether an access token that somebody already copied stops working at once.
-
-Without that folder, or if you want to be surer, use ChatGPT's settings too. There, open **Settings > Security and login > Active sessions** and click **Log out all**. This can take [up to 30 minutes](https://help.openai.com/en/articles/9243857-how-do-i-log-out-of-all-of-my-devices), and it ends your other ChatGPT sign-ins too. It may not be enough. According to OpenAI, this list [doesn't manage the sessions of the `codex` command](https://help.openai.com/en/articles/20001257-managing-active-sessions-in-chatgpt), so also ask [OpenAI's support](https://help.openai.com) to end the sign-in.
+The server has the only copy of afakt's sign-in, because you [deleted the folder](../../reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) after the import. That leaves `codex logout` nothing to work with. Use ChatGPT's settings. There, open **Settings > Security and login > Active sessions** and click **Log out all**. This can take [up to 30 minutes](https://help.openai.com/en/articles/9243857-how-do-i-log-out-of-all-of-my-devices), and it ends your other ChatGPT sign-ins too. It may not be enough. According to OpenAI, this list [doesn't manage the sessions of the `codex` command](https://help.openai.com/en/articles/20001257-managing-active-sessions-in-chatgpt), so also ask [OpenAI's support](https://help.openai.com) to end the sign-in. OpenAI doesn't document whether an access token that somebody already copied stops working at once.
 
 ### agy
 

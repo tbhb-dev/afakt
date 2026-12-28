@@ -118,7 +118,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 func (s *session) Close() error {
 	s.close.Do(func() { close(s.closed) })
 
-	return s.raw.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
+	return s.raw.Close()
 }
 
 // ServeHTTP serves one stream: hello, and after it one control stream and each

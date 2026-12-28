@@ -84,7 +84,6 @@ func decompress(mediaType string, packed io.Reader) (io.ReadCloser, error) {
 	}
 }
 
-//nolint:wrapcheck // A reader passes io.EOF on as it is.
 func (b *blobReader) Read(into []byte) (int, error) {
 	err := b.ctx.Err()
 	if err != nil {

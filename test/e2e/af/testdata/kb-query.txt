@@ -94,6 +94,15 @@ stderr '^error: usage: made-for: no readable page or record has the ID "docs/x" 
 ! stdout .
 stderr '^error: usage: no file has the key "x-afakt-test"$'
 
+# Any field of the front matter is a filter, and two of them both have to match.
+af kb query --root . --plain field.x-afakt-need.who:agent field.tags:docs
+stdout '^1 result\. '
+stdout '^  docs/src/needs/need\.yaml$'
+! stderr .
+! af kb query --root . --plain field.x-afakt-need.whom:agent
+! stdout .
+stderr '^error: usage: no file has a value to compare in the field "x-afakt-need\.whom"$'
+
 # A wrong filter is a usage error.
 ! af kb query --root . --plain Policy
 ! stdout .

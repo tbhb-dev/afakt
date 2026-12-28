@@ -60,7 +60,7 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 	// Without it, afaktup could remove this version during the check.
 	err := program.Hold(version)
 	if err != nil {
-		return err //nolint:wrapcheck // It says what to do.
+		return err
 	}
 
 	//nolint:contextcheck // The check gets ctx from the command, which has it from here.

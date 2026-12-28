@@ -80,8 +80,6 @@ func WriteJSON(out io.Writer, value any) error {
 //
 // WriteBounded finds the number of items by halving. So encode has to return the
 // same bytes each time, and below total, more items must never take fewer bytes.
-//
-//nolint:wrapcheck // The command wraps its own encoding errors and write errors.
 func WriteBounded(
 	out io.Writer, total, limit int, encode func(shown int) ([]byte, error),
 ) error {
