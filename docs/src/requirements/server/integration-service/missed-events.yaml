@@ -5,7 +5,9 @@ tags:
 x-afakt-id: 01maxh0bmefwzbx3hb4m6g8gwd
 x-afakt-requirement-status: wip
 x-afakt-ears:
-  if: an event from an outside system doesn't arrive
+  while:
+    - an outside system answers
+  if: one of its events hasn't arrived
   system: integration service
   shall: bring in the change within 15 minutes
 x-afakt-reason: Work would otherwise wait for something that has already happened.
@@ -17,3 +19,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A pull merges on the forge, and the test drops the event. Within 15 minutes, the pull in afakt has the state `merged`.
+  after-outage:
+    method: test
+    level: part
+    shows: The forge is down for an hour, and its events from that hour never arrive. Within 15 minutes after it answers again, afakt has the changes.

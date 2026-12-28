@@ -29,6 +29,7 @@ The model allows that, and afakt starts with GitHub alone. Except for these poin
 | System | The kind of system and its address | 1 |
 | Scope | What it covers there, such as an organization, a repository, or a team | 1 or more |
 | Credentials | The [secrets](../secrets/index.md) for calls, and for checking events | Any |
+| Accounts | Which outside account belongs to which person | Any |
 | Synced records | A row for each kind of record, as in the next section | 1 or more |
 
 ## What afakt syncs
@@ -56,14 +57,14 @@ An **external record** is what stands for a record of afakt in an outside system
 | Integration | Which system it's in |
 | External ID and address | Where to find it there |
 | Versions | The last version that afakt has seen on each side |
-| State | `current`, `behind`, `conflict`, or `gone` |
+| State | `current`, `behind`, or `gone` |
 
-A record has at most one external record in each integration, and none of them stands for two records. They can come and go. The [source](../work-management/index.md#parts-of-every-record) of a record never changes, even after somebody deletes the original.
+A record has at most one external record in each integration, and none of them stands for two records. They can come and go. When both sides change at once, afakt keeps the change from the side with the last word. The [source](../work-management/index.md#parts-of-every-record) of a record never changes, even after somebody deletes the original.
 
 ## Events from outside
 
 1. The integration checks that the event is real, and stores it once.
-2. Then it reads the record in the outside system. The event only shows where to look, because events don't always arrive, and their order can be wrong.
+2. Then it reads the record in the outside system, and the history there. The event only shows where to look, because events don't always arrive, and their order can be wrong.
 3. If the record is different there, afakt changes its own.
 4. That change starts whatever comes next in afakt, as if somebody had made it here.
 5. From time to time, the integration compares both sides to find what the events missed.
@@ -74,15 +75,19 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 
 ## Edits from outside
 
-**An edit from outside doesn't get extra rights.** When afakt has the last word, it treats the edit as a request. It makes the change only if the same person may do that in afakt. If not, the outside system gets the old version back. Each integration knows which outside account belongs to whom.
+**An edit from outside doesn't get extra rights.** When afakt has the last word, it treats the edit as a request. It makes the change only if the same person may do that in afakt. If not, the outside system gets the old version back.
 
-**Closing an issue is a request too.** The work item becomes `done` only if it meets its criteria, and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item.
+**Merges are different.** The forge has the last word, so afakt [records them](../work-management/pulls.md#merges).
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes a work item in the state `draft`. Its text isn't an [intent](../work-management/work-items.md#intent), because that has to come from somebody with access. Agents don't get the text before such a person has accepted the item, because it could try to give them orders.
+**Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless a child is still open.
+
+**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because that has to come from somebody with access. Such a person accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, pulls, and later changes to the issue wait for somebody with access too, if a stranger wrote them.
 
 ## Outages
 
 Work in afakt goes on without the outside system. Changes for it wait until it's back. Only steps that need its last word stop, such as a merge.
+
+Once the system answers again, the integration brings in what happened in the meantime, including earlier attempts to merge. If the system no longer has a part of it, the record in afakt says that it's unknown.
 
 ## Open questions
 

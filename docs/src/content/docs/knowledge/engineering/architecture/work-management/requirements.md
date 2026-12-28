@@ -49,7 +49,7 @@ A criterion either refers to a requirement or has a statement of its own:
 - **It refers to a requirement** if the product still has to do this after the item is `done`.
 - **It has its own statement** if it only matters for this item, such as “nothing reads the old table any more.”
 
-Each approved requirement lists the verifications that it expects. The item meets its criterion when they have all passed.
+Each approved requirement lists the verifications that it expects. The criterion holds when each one has passed for the requirement's current text. To find it, the criterion has the requirement's ID and repository.
 
 ## Verifications
 
@@ -57,8 +57,8 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 | Part | Meaning |
 | --- | --- |
-| Subject | A criterion, or one of the verifications that a requirement expects |
-| Object | What it looked at, such as a commit, or the product in use over some time. For code, it's the result of a [merge](pulls.md#merges) and not the head |
+| Subject | A criterion, or one of the verifications that a requirement expects. In both cases, it's one version of the text |
+| Object | What it looked at, such as a commit, or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
 | Evidence | The check, the measurement, or the text that shows it |
@@ -66,20 +66,23 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 A [check](reviews.md#checks) gives one result for a whole job. Each test in it that refers to a requirement gives a verification. A skipped test gives none.
 
+- **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item. If these are in two repositories, it looks at one commit from each.
 - **Missing isn't failed.** Without a verification, the item isn't `done`, but nobody has to build anything again.
 - **A new test has to fail without the change.** If it also passes on the commit before the merge, it doesn't show that the work made a difference.
-- **A requirement can break later.** The old item stays `done`, because its work was right at the time. A new `defect` refers to the requirement.
+- **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit.
 
 ## Validations
 
-A **validation** is one judgment on whether the result is what somebody needed. That's a question of its own. When the requirements were wrong or incomplete, a product can pass every verification and still be useless.
+A **validation** is one judgment on whether the result is what somebody needed. Verifications can't answer that. When the requirements were wrong or incomplete, a product can pass every one of them and still be useless.
 
-A validation compares a [goal](work-items.md#goals) with its intent and its needs, and doesn't look at the criteria. Whoever does it had no part in the work. An agent gets the intent, the needs, and a way to try the result.
+A validation compares a [goal](work-items.md#goals) with its intent and its needs, and doesn't look at the criteria. It comes last. The answer is a yes or a no, with the reason, the author, and the time.
+
+Whoever does it had no part in the work. An agent gets the intent, the needs, and a way to try the result.
 
 - **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
-- **Every other work item is `done` when its criteria hold.**
-- **After a negative one, the goal isn't `done`.** Somebody corrects the need or the requirements first, and then the goal gets another child.
+- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria and the children.
+- **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Then the goal gets another child. afakt asks for the next validation only after such a change.
 
 ## Open questions
 

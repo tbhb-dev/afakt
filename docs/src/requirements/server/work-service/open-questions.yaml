@@ -16,4 +16,4 @@ x-afakt-verification:
   two-projects:
     method: test
     level: part
-    shows: Agents in two projects ask a question each. One list shows both. Each has its recommendation and the work items that wait for it.
+    shows: Agents in two projects ask a question each. One list shows both, without the ones that already have an answer. Each has its recommendation and the work items that wait for it.

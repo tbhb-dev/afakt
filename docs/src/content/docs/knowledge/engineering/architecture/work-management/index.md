@@ -19,7 +19,7 @@ The execution layer doesn't know this model. It runs [agent launches](../../../t
 
 ## The model in one picture
 
-![Projects have work items, repositories, and integrations. Each launch works on a work item, which can have a plan and can wait for a question. Work items connect to any number of pulls, and pulls to any number of work items. Each pull belongs to one repository and has one head at a time. Reviews judge work items, plans, and heads, and checks run on heads. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
+![Projects have work items, repositories, and integrations. A launch can work on a work item, which can have a plan and can wait for a question. Work items connect to any number of pulls, and pulls to any number of work items. Each pull belongs to one repository and has one head at a time. Reviews judge work items, plans, and heads, and checks run on heads and on the commits that a merge tests. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
 
 Dashed boxes come from the forge, through an [integration](../project-management/integrations.md).
 
@@ -27,7 +27,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 - **A [goal](work-items.md#goals) is a work item that its children deliver.** Initiatives and epics are goals.
 - **A [plan](work-items.md#plan) describes how to do it.** Small work items don't need one.
 - **A [pull](pulls.md) proposes a change to the code of one repository.** On GitHub, that's a pull request.
-- **Work items and pulls connect freely.** Either can have any number of the other, or none.
+- **Work items and pulls connect freely.** Either can have any number of the other, or none. Only goals never have pulls.
 - **With a [question](questions.md), an agent gets a decision or a fact from a person.** Work items can wait for the answer.
 - **[Reviews and checks](reviews.md) belong to one version of what they judged.** After a push, the old ones no longer count.
 - **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
@@ -52,8 +52,8 @@ A big change goes through these steps, and somebody checks each result before th
 
 | Step | Reads | Writes |
 | --- | --- | --- |
-| Write the item | What a person said, and the needs | A work item in the state `draft` |
-| Check it | The work item | A review of this version. After an approval, the item is `ready` |
+| Write the item | What a person said, and the needs | An open work item |
+| Check it | The work item | A review of this version. After an approval, the item is ready |
 | Plan | The work item and its requirements | A version of the plan |
 | Check the plan | The plan and the criteria | A review of this version |
 | Build | The work item and the plan | A head, and a pull for the first one |
@@ -61,10 +61,10 @@ A big change goes through these steps, and somebody checks each result before th
 | Fix | Findings, and checks that failed | A new head, which needs new checks and a new review |
 | Merge | The reviews and checks of the head | A merge |
 | Verify | The result of the merge, and the criteria | Verifications |
-| Finish | The verifications | The state `done` |
 | Judge a goal | The intent, and the result in use | A validation |
+| Finish | The verifications, the children, and the validation of a goal | The state `done` |
 
-At any step, an agent that can't go on writes a question. That also happens after the third review that asks for changes (proposed).
+At any step, an agent that can't go on writes a question. That also happens after the third review that asks for changes.
 
 ## Parts of every record
 
@@ -92,7 +92,7 @@ afakt stores the whole model in its own database. For some parts, the forge has 
 | The launch behind a plan, a head, or a review | afakt |
 | Verifications and validations | afakt |
 | Needs, constraints, and requirements | Files in a repository |
-| Reviews by agents in afakt | afakt, which also posts them on the forge |
+| Reviews that somebody writes in afakt | afakt, which also posts them on the forge |
 | The reviews and checks that allowed a merge | afakt |
 | Repositories, pulls, heads, merges, and the merge queue | The forge. afakt reads it again before it acts |
 | Checks, and reviews that somebody writes on the forge | The forge |
@@ -107,7 +107,8 @@ Decisions exist only for the points in this list. Treat everything else on these
 
 - The names of the entities are work item and pull.
 - Every record links to where it began.
-- afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once.
+- afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
+- GitHub is the only forge at the start.
 - A question is a record of its own. When a project uses GitHub for its work, questions can be issues there, and so can work items.
 - A [project](../project-management/index.md) is the container for work items and much else.
 - Initiatives and epics are work items of the type `goal`. That's a trial, and use can change it.

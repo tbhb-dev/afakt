@@ -8,7 +8,7 @@ x-afakt-ears:
   while:
     - somebody has paused a work item
   system: work service
-  shall: hold back new launches for the item and for the ones below it
+  shall: hold back each launch for the item or for one below it, unless it runs already
 x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
 x-afakt-relations:
   derived-from:
@@ -17,4 +17,4 @@ x-afakt-verification:
   two-levels:
     method: test
     level: part
-    shows: The operator pauses a goal. An item two levels further down is ready, and doesn't get a launch until the pause ends.
+    shows: The operator pauses a goal. One launch for the goal waits for a worker, and so does one for an item two levels further down. Both start only after the pause.

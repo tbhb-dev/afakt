@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   if: an attempt to merge a pull fails
   system: work service
-  shall: record its head, time, and cause, and keep them after later attempts
+  shall: record its head, its time, and the cause that the forge gives, and keep them after later attempts
 x-afakt-reason: Whoever repairs the pull needs the cause, and so does whoever looks for a cause that comes back.
 x-afakt-relations:
   derived-from:
@@ -17,4 +17,4 @@ x-afakt-verification:
   second-attempt:
     method: test
     level: part
-    shows: A test fails in the merge queue, and the second attempt succeeds. The pull shows both attempts, and the first one has the name of the test.
+    shows: A test fails in the merge queue, and the second attempt succeeds. The pull shows both attempts. The first one has its head, its time, and the name of the test.

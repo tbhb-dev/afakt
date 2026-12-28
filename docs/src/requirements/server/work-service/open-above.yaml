@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bntet9tmt3nk9gzhm4h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a work item is open
+  system: work service
+  shall: keep all items above it open too
+x-afakt-reason: Nobody looks for unfinished work below an item that's over.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  finish:
+    method: test
+    level: part
+    shows: All criteria of an item hold, and one child is open. After that child is over, the item becomes `done`, and not before.
+  drop:
+    method: test
+    level: part
+    shows: The operator drops an item with an open child. That fails, and the answer says which child is open.
+  open-again:
+    method: test
+    level: part
+    shows: An item two levels below a goal opens again. The goal and the item between them open too.

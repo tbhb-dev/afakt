@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: somebody looks at an open work item or an open pull
   system: work service
-  shall: say what it waits for, why, and since when
+  shall: say everything that it waits for, why, and since when
 x-afakt-reason: People would otherwise have to ask an agent, or look in more than one place.
 x-afakt-relations:
   derived-from:
@@ -16,7 +16,7 @@ x-afakt-verification:
   person:
     method: test
     level: part
-    shows: A work item has an open question. It says that it waits for the operator, and shows the question and the time.
+    shows: A work item can't go on without the answer to a question. It says that it waits for the operator, and shows the question and the time.
   check:
     method: test
     level: part
@@ -24,4 +24,8 @@ x-afakt-verification:
   nothing:
     method: test
     level: part
-    shows: A work item that's ready and has no launch says that it waits for nothing.
+    shows: Work on a ready item can start, but no launch has begun. The item says that it waits for nothing, even with an open question about it whose answer it doesn't need.
+  two-at-once:
+    method: test
+    level: part
+    shows: One pull of a work item waits for a review, and the other one for a check. The item shows both.

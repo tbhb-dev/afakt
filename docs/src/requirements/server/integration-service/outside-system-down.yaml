@@ -8,8 +8,8 @@ x-afakt-ears:
   while:
     - an outside system doesn't answer
   system: integration service
-  shall: accept changes to work items and questions, and send them once the system answers again
-x-afakt-reason: Planning and answers don't depend on a forge, so its outage doesn't have to stop them.
+  shall: keep the changes meant for it, and send them once it answers again
+x-afakt-reason: Work in afakt goes on during an outage, and nobody wants to enter anything twice.
 x-afakt-relations:
   derived-from:
     - "../../../needs/keeps-running.yaml"
@@ -17,4 +17,4 @@ x-afakt-verification:
   outage:
     method: test
     level: part
-    shows: The forge doesn't answer while the operator edits a work item and answers a question. Both changes count in afakt at once, and show on the forge after the outage.
+    shows: The forge doesn't answer while the operator edits a work item and an agent finishes a review. After the outage, the forge shows each of them once.

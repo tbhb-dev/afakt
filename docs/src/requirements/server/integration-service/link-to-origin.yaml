@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: Somebody opens an issue on the forge. The work item in afakt links to it and shows the account that wrote it.
+  deleted:
+    method: test
+    level: part
+    shows: Somebody deletes the issue on the forge. The work item still shows the author, the time, and the address.

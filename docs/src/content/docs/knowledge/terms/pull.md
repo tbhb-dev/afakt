@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-28"
 ---
 
-On GitHub, it's a pull request. Reviews and checks belong to its head, which is the commit that it proposes right now. A pull can have any number of [work items](work-item.md). Downloading an image is always an image pull. Nobody has built the entity yet. See [Pulls](../engineering/architecture/work-management/pulls.md).
+On GitHub, it's a pull request. Its head is the commit that it proposes right now. Each review and each check belongs to one commit. A pull can have any number of [work items](work-item.md). Downloading an image is always an image pull. Nobody has built the entity yet. See [Pulls](../engineering/architecture/work-management/pulls.md).

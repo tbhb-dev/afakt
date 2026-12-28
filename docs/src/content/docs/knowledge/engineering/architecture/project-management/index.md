@@ -13,7 +13,9 @@ sidebar: {label: Overview, order: 0}
 
 # Project management
 
-A **project** is the container for everything that belongs together. It has the repositories, the work items, the agent launches, and the secrets that they need. This page lists the parts of a project and links to the pages about each one. It's a planned design, and the code covers only secrets and LLM profiles so far.
+A **project** is the container for everything that belongs together. It has the repositories, the work items, the agent launches, and the secrets that they need. No two projects have the same name.
+
+This page is a planned design, and a proposal except for the [settled points](../work-management/index.md#settled-points). The code covers only workspaces, workloads, secrets, and LLM profiles today.
 
 ## Parts of a project
 
@@ -25,8 +27,8 @@ A **project** is the container for everything that belongs together. It has the 
 | Pulls and their merges | Those of its repositories | [Pulls](../work-management/pulls.md) |
 | Reviews and checks | Those of its work items, plans, and pulls | [Reviews and checks](../work-management/reviews.md) |
 | Workloads, workspaces, and agent launches | Any number | [Workload architecture](../workloads/index.md) |
-| Needs and requirements | Files in its repositories (proposed) | [Work and requirements](../work-management/requirements.md) |
-| Secrets and LLM profiles | Any number, each name once | [Secrets architecture](../secrets/index.md) |
+| Needs and requirements | Files in its repositories | [Work and requirements](../work-management/requirements.md) |
+| Secrets and LLM profiles | Any number | [Secrets architecture](../secrets/index.md) |
 
 The [subject of an event](../08-crosscutting-concepts.md) contains the project, so a client can follow one project.
 
@@ -41,7 +43,7 @@ Workers don't belong to a project. They're the computers that run the workloads 
 ## Rules
 
 - **Each part belongs to one project.** None belongs to two.
-- **Links don't leave the project (proposed).** A work item is in the same project as its parent and its pulls. That goes for the items that block it, too. Permissions can then end at the project, and a link can't show somebody a title that they may not see.
+- **Links don't leave the project.** A work item is in the same project as its parent and its pulls. That goes for the items that block it, too. Permissions can then end at the project, and a link can't show somebody a title that they may not see.
 
 ## Open questions
 

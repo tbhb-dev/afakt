@@ -18,6 +18,8 @@ sidebar: {order: 2}
 
 A **pull** proposes to merge one branch into another in one repository. On GitHub, it's a pull request. GitHub is a forge, which means a service that hosts Git repositories. The model has only terms that fit other forges too.
 
+This page is a proposal, except for the [settled points](index.md#settled-points).
+
 ## Repositories
 
 A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change.
@@ -57,26 +59,28 @@ An agent never pushes. After the launch has ended, afakt makes the signed commit
 
 ## Merges
 
-A **merge** is one attempt to bring one head of a pull into the target branch (proposed). When a test fails in the merge queue, the pull falls out, and somebody can put it in again. Each time is a merge of its own, so the reason for every failure remains.
+A **merge** is one attempt to bring one head of a pull into the target branch. When a test fails in the merge queue, the pull falls out, and somebody can put it in again. Each time is a merge of its own, so the reason for every failure remains.
 
 | Part | Meaning |
 | --- | --- |
 | Head | The commit that it merges |
-| Reason | The reviews and checks that allowed it. Empty if somebody merged on the forge without them |
+| Reason | The reviews and checks that allowed it, or what was missing when somebody merged on the forge anyway |
 | Requester | Who asked for it. That can also be somebody on the forge |
-| State | `queued`, `merged`, or `failed`, with the cause of a failure |
+| State | `queued`, `merged`, or `failed`. A failure has its cause, or a note that the forge no longer has it |
 | Tested commit | The commit that the queue made and tested, with its own checks |
 | Result | The new commit on the target branch, after a success |
 
-The queue can test two or more pulls together. Their merges then have the same tested commit, so afakt doesn't need a record for the group. Without a queue, a merge goes straight to `merged` or `failed`.
+The queue can test two or more pulls together. Their merges then have the same tested commit, so afakt doesn't need a record for the group. If that commit fails, each of these merges fails, and nobody knows yet which pull was the reason. A second attempt with each pull alone shows it. Without a queue, a merge goes straight to `merged` or `failed`.
 
 The forge does the merging. afakt asks for it, and then reads what happened. A merge that somebody starts on the forge gets a record too.
+
+**afakt can't undo a merge.** Suppose that somebody merges on the forge although a review asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
 
 ## Work items of a pull
 
 A pull can have any number of [work items](work-items.md). It can also have none, as when a bot updates a dependency. afakt keeps the link. The description of the pull lists the items too, for people who read it on the forge.
 
-The link doesn't say whether the pull finishes the item (proposed). The item's criteria show that, and a second answer on the link could contradict them.
+The link doesn't say whether the pull finishes the item. The item's criteria show that, and a second answer on the link could contradict them.
 
 ## Open questions
 

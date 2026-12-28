@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-28"
 ---
 
-Each of these belongs to one project. A project has no end, unlike the goals in it, which are [work items](work-item.md). GitHub uses the word for a board of issues. In the code, only secrets and LLM profiles have a project so far. See [Project management](../engineering/architecture/project-management/index.md).
+Each of these belongs to one project. A project has no end, unlike the goals in it, which are [work items](work-item.md). GitHub uses the word for a board of issues. In the code, workspaces, workloads, secrets, and LLM profiles have one so far. See [Project management](../engineering/architecture/project-management/index.md).

@@ -5,13 +5,14 @@ tags:
 x-afakt-id: 01maxh0bkhfa290r9zqa13e9c7
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: somebody changes a record in an outside system and may not do that in afakt
+  if: an account without permission changes a record outside, and afakt has the last word about that record
   system: integration service
   shall: refuse the change, and restore the record outside
 x-afakt-reason: An account on a forge would otherwise be a way around afakt's permissions.
 x-afakt-relations:
   derived-from:
     - "../../../needs/unattended-without-risk.yaml"
+    - "../../../needs/trust-finished-work.yaml"
 x-afakt-verification:
   closed-issue:
     method: test

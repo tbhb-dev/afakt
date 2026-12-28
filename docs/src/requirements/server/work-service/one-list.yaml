@@ -18,3 +18,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A project has a repository on each of two forges. One list shows the pulls of both, and each pull says where it came from.
+  two-origins:
+    method: test
+    level: part
+    shows: Some work items come from an issue tracker, and others from afakt itself. One list shows them all.

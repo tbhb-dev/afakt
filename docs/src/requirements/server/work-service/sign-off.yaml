@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maxh0bepe63ttgf8gex0ytwx
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a goal without a parent has met its criteria
+  when: a goal without a parent has met its criteria and has no open children
   system: work service
   shall: ask the operator to sign it off, and finish it only after a yes
 x-afakt-reason: Each check can pass although the result isn't what the operator meant.
@@ -16,8 +16,12 @@ x-afakt-verification:
   no:
     method: test
     level: part
-    shows: The operator says no. The goal is still open, and shows the answer.
+    shows: The operator says no. The goal is still open, and shows the answer. afakt asks again only after the goal or its children have changed.
   yes:
     method: test
     level: part
     shows: The operator says yes, and the goal becomes `done`.
+  later-no:
+    method: test
+    level: part
+    shows: The operator says yes, and no a week later. The goal opens again, and needs another yes.

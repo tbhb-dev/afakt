@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-28"
 ---
 
-It belongs to a [project](project.md) and can have a parent, children, and any number of [pulls](pull.md). A merged pull doesn't finish it. Only its criteria do. Nobody has built it yet. See [Work items](../engineering/architecture/work-management/work-items.md).
+It belongs to a [project](project.md) and can have a parent, children, and any number of [pulls](pull.md). A merged pull alone doesn't finish it. Nobody has built it yet. See [Work items](../engineering/architecture/work-management/work-items.md).

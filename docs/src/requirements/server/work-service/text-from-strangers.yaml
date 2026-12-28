@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bm0ek78egrw0qntkd82
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: text for a project comes from somebody without access, such as an issue or a comment
+  system: work service
+  shall: withhold the text from agents until a person with access has accepted it
+x-afakt-reason: Anybody can write such a text, and it can give orders to an agent.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  not-accepted:
+    method: test
+    level: part
+    shows: A stranger's issue becomes a work item. An agent that lists the work items or opens this one gets neither its title nor its text.
+  accepted:
+    method: test
+    level: part
+    shows: After the operator accepts the issue, the agent gets the text.
+  later-change:
+    method: test
+    level: part
+    shows: The stranger changes the issue after the operator has accepted it. Agents get the old text until the operator accepts the new one.
+  comment:
+    method: test
+    level: part
+    shows: A stranger comments on an open question. Agents don't get the comment, and the question still has no answer.
