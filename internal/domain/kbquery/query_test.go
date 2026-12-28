@@ -54,6 +54,7 @@ func corpus() *kb.Corpus {
 	pears := file(pear, fruit, "ns:pear", "", "", "green", sweet)
 	pears.Data["status"] = "raw"
 	pears.Data["x-afakt-paths"] = []any{"cmd/"}
+	pears.Data["x-risk"] = map[string]any{"level": "high", "score": 6.15}
 
 	return &kb.Corpus{SitePages: nil, Files: nil, Pages: []*kb.Page{
 		carrots,
@@ -68,27 +69,36 @@ func asIs(argument string) kbquery.Place {
 	return kbquery.Place{Path: argument, Folder: true, Err: nil}
 }
 
-// query does what the command does, with the places that place knows.
-func query(
+// newQuery adds the filters as the command does, with the places that place knows.
+func newQuery(
 	input kbquery.Input, filters []string, place func(argument string) kbquery.Place,
-) (kbquery.Answer, error) {
-	var none kbquery.Answer
-
+) (*kbquery.Query, error) {
 	query, err := kbquery.NewQuery(input)
 	if err != nil {
-		return none, errors.Join(err)
+		return nil, errors.Join(err)
 	}
 
 	for _, text := range filters {
 		filter, err := query.Parse(text)
 		if err != nil {
-			return none, errors.Join(err)
+			return nil, errors.Join(err)
 		}
 
 		err = query.Add(filter, place(filter.Path))
 		if err != nil {
-			return none, errors.Join(err)
+			return nil, errors.Join(err)
 		}
+	}
+
+	return query, nil
+}
+
+func query(
+	input kbquery.Input, filters []string, place func(argument string) kbquery.Place,
+) (kbquery.Answer, error) {
+	query, err := newQuery(input, filters, place)
+	if err != nil {
+		return kbquery.Answer{}, err
 	}
 
 	return query.Run(), nil
@@ -130,6 +140,16 @@ func TestRun(t *testing.T) {
 		{[]string{raw}, nil, []string{raw}},
 		{[]string{"code:cmd/new/main.go"}, []string{pear}, nil},
 		{[]string{"code:cmdutil/a.go"}, nil, []string{"code:cmdutil/a.go"}},
+		{[]string{"field.x-risk.level:high"}, []string{pear}, nil},
+		{[]string{"field.tags:red"}, []string{apple}, nil},
+		{[]string{"field.tags:sweet", "field.tags:green"}, []string{pear}, nil},
+		{[]string{"field.x-afakt-id:ns:pear"}, []string{pear}, nil},
+		{[]string{"field.x-risk.score:6.15", fruits}, []string{pear}, nil},
+		{[]string{"field.tags:rde"}, nil, []string{"field.tags:rde"}},
+		// The schema of the pear has another status key than "status".
+		{[]string{"field.status:raw"}, []string{pear}, nil},
+		{[]string{"status:ripe", "field.status:raw"}, []string{pear}, nil},
+		{[]string{"field.status:ripe"}, []string{apple, carrot}, nil},
 	} {
 		answer := run(t, row.filters...)
 
@@ -216,6 +236,9 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{fruits, reds, "type:Root"}, "type" + once},
 		{[]string{oneID, oneID}, "id" + once},
 		{[]string{raw, raw}, "status" + once},
+		{[]string{"field.typo:x"}, `no file has a value to compare in the field "typo"`},
+		{[]string{"field.x-risk:high"}, `no file has a value to compare in the field "x-risk"`},
+		{[]string{"field.title:"}, `"field.title:" isn't a filter. Write NAME:VALUE, such as tag:docs`},
 	} {
 		_, err := query(
 			kbquery.Input{Corpus: corpus(), Relations: nil, Texts: nil}, row.filters, asIs,

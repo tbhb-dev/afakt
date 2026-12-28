@@ -44,7 +44,7 @@ func Main(ctx context.Context, version string, args []string, stdout, stderr io.
 // run runs the command that args start with, or else supervises one workload.
 func run(ctx context.Context, args []string) error {
 	if len(args) == 0 {
-		//nolint:contextcheck,wrapcheck // A supervisor outlasts whoever starts it. Its error is complete.
+		//nolint:contextcheck // A supervisor outlasts whoever starts it.
 		return workload.Run()
 	}
 

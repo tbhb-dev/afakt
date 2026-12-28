@@ -78,7 +78,7 @@ func (p *Provider) Refresh(
 	// Before the file exists, so that the run for the version has no sign-in.
 	tool, err := p.agy.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Finding agy already chose the code that a person sees.
+		return none, err
 	}
 
 	err = writeSignIn(filepath.Join(home, signInFile), raw)
@@ -107,13 +107,13 @@ func (p *Provider) Refresh(
 func writeSignIn(path string, value []byte) error {
 	err := os.MkdirAll(filepath.Dir(path), folderPerm)
 	if err != nil {
-		return err //nolint:wrapcheck // The caller drops the text.
+		return err
 	}
 
 	//nolint:gosec // The path is inside the private folder of this call.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, tokenPerm)
 	if err != nil {
-		return err //nolint:wrapcheck // As above.
+		return err
 	}
 
 	_, err = file.Write(value)

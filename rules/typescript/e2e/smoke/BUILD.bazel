@@ -349,12 +349,12 @@ vitest_test(
 
 expect_failure_test(
     name = "proof_vitest_coverage_fails",
-    pattern = "Coverage for (lines|branches|statements) \\([0-9.]+%\\) does not meet global threshold \\(100%\\)",
+    pattern = "Coverage for branches \\([0-9.]+%\\) does not meet global threshold \\(80%\\)",
     test = ":proof_vitest_coverage",
 )
 
-# The config lowers every threshold to 0 and leaves only a branch unrun, so
-# only the branch floor can fail: the launcher's thresholds win.
+# The config lowers the branch threshold to 0, but the launcher's floor wins.
+# Every line runs, so only a count of branches can fail.
 vitest_test(
     name = "proof_vitest_branch_floor",
     srcs = glob(
@@ -368,8 +368,20 @@ vitest_test(
 
 expect_failure_test(
     name = "proof_vitest_branch_floor_fails",
-    pattern = "Coverage for branches \\([0-9.]+%\\) does not meet global threshold \\(100%\\)",
+    pattern = "Coverage for branches \\([0-9.]+%\\) does not meet global threshold \\(80%\\)",
     test = ":proof_vitest_branch_floor",
+)
+
+# One branch never runs, nor does its line, and the check passes: the floor is
+# 80% of the branches, and lines have none.
+vitest_test(
+    name = "vitest_one_branch_unrun_test",
+    srcs = glob(
+        ["proof/vitest_most_branches/**"],
+        exclude = ["proof/vitest_most_branches/vitest.config.mjs"],
+    ),
+    config = "proof/vitest_most_branches/vitest.config.mjs",
+    node_modules = [":node_modules"],
 )
 
 stryker_test(

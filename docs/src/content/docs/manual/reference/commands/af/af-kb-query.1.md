@@ -79,6 +79,9 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 `RELATION:TARGET`
 : Files that name this target in a relation, such as `part-of` or `explained-by`. Every relation that the schemas declare is a filter, even if no file uses it yet. Any other relation that a file uses is one too, unless it has the name of another filter here. With more than one, a file needs each one.
 
+`field.KEY:VALUE`
+: Files with this value in the front matter field `KEY`. `KEY` has a dot before each nested name, such as `field.x-afakt-ears.system:supervisor`. In a list, the rest of `KEY` applies to each element, so `field.x-afakt-code.file:PATH` looks at the file of every entry. A string has to be equal, and the filter compares a path or a link as written. A number compares as JSON writes it, such as `6.15`, `1000000` for `1000000.0`, and `1e-7`, and a boolean is `true` or `false`. With more than one `field` filter, a file needs each one. A field in which no file has a value to compare is an error, because it's often a typing mistake. A mapping, an empty list, and `null` have no such value. A field that has only empty strings or `.nan` never matches, but that isn't an error.
+
 `without:KEY`
 : Files where this top-level field is missing or empty. With more than one `without` filter, all the fields have to be. A field that no file has is an error, because it's often a typing mistake.
 
@@ -145,7 +148,7 @@ A result that `id` found by a rule also has `rule`, with the rule's `id` and its
 : The search worked, even if it found nothing.
 
 `1`
-: A filter or an option is wrong, or `af` couldn't load the files. The diagnostic for an unknown filter lists the names that exist, including every relation.
+: A filter or an option is wrong, or `af` couldn't load the files. The diagnostic for an unknown filter lists the names that exist, including every relation. Any front matter field also works, with `field.KEY`.
 
 `2`
 : Something interrupted the search, such as Ctrl+C.
@@ -187,6 +190,12 @@ Find what belongs to the process for faults.
 
 ```sh
 af kb query part-of:docs/src/content/docs/knowledge/processes/fault-management
+```
+
+Find the threats with a high risk.
+
+```sh
+af kb query type:Threat field.x-afakt-threat-risk:high
 ```
 
 See which faults don't list a test.

@@ -27,7 +27,7 @@ func New(
 		// The port only matters to a server.
 		cfg, err := config.LoadFlags(nil, lookup, 0, io.Discard)
 
-		return cfg.Server.Socket, err //nolint:wrapcheck // The client says what it's for.
+		return cfg.Server.Socket, err
 	}))
 	workloads, _ := localworkload.New(lookup, telemetry, server.PullImage)
 

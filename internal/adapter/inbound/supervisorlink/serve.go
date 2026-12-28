@@ -146,7 +146,6 @@ type ownListener struct {
 	refused func()
 }
 
-//nolint:wrapcheck // A listener's errors pass unchanged.
 func (l *ownListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := l.Listener.Accept()

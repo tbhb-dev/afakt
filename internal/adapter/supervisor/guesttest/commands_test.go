@@ -47,12 +47,12 @@ func (p *process) ExitCode(context.Context) (*int, error) {
 	return new(7), nil
 }
 
-func (p *process) CloseWrite() error { return p.Close() } //nolint:wrapcheck // as it is
+func (p *process) CloseWrite() error { return p.Close() }
 
 func (p *process) Resize(_ context.Context, width, height uint32) error {
 	_, err := fmt.Fprintf(p.log.Writer(tasklog.Stderr), "%dx%d", width, height)
 
-	return err //nolint:wrapcheck // as it is
+	return err
 }
 
 // run is the program itself. The others wait for a signal.
