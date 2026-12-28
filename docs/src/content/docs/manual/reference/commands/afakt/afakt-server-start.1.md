@@ -156,6 +156,8 @@ The worker gives these reasons:
 `time-limit`, `exit-unknown`
 : The run took too long, or its end got lost.
 
+The result never has the text of an error. If a run had one, such as why the machine ended, the worker's log has it with the launch ID.
+
 If the workflow ended without a result from a worker, the server gives one of these:
 
 `activity-not-started`

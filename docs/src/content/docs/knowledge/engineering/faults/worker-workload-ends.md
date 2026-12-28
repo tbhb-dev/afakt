@@ -20,7 +20,7 @@ x-afakt-relations:
   can-cause: [agent-result-incomplete.md]
 x-afakt-code:
   - file: internal/app/workload/agent.go
-    names: [Launch, conclude]
+    names: [Launch, logError, conclude]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]
   - file: internal/workflow/activities/agent.go
@@ -53,7 +53,9 @@ None.
 
 ## Detection
 
-A read of the launch's result shows the outcome `lost`, the reason `exit-unknown`, and no exit status. [Other causes](agent-result-incomplete.md) give the same reason. Neither the result nor the worker's log says why the machine ended.
+A read of the launch's result shows the outcome `lost`, the reason `exit-unknown`, and no exit status. [Other causes](agent-result-incomplete.md) give the same reason, and the result doesn't say why the machine ended.
+
+Look in the log. The worker writes `agent launch ended with an error` under the launch ID, and the error in that entry has `the workload ended:` and a reason if the supervisor recorded one before it stopped. After a killed supervisor, it can say only `the connection to the guest was lost`.
 
 If the worker can't confirm that the workload is gone, the reason is `exit-unknown-workload-may-still-run`. Its log then has `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload's ID.
 

@@ -32,7 +32,7 @@ type RunMain func(
 // Agent runs coding agents in workloads.
 type Agent struct {
 	Run RunMain
-	// Log gets the reason of a failed start. Nil uses the default logger.
+	// Log gets the error of a launch. Nil uses the default logger.
 	//exhaustruct:optional
 	Log *slog.Logger
 }
@@ -68,13 +68,27 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 	truncated := len(stdout) > maxStdout || len(stderr) > maxStderr
 	result.Outcome, result.Reason = conclude(ctx, code, err, truncated)
 
-	// The result holds only a stable word, so this log has why the start failed.
-	if errors.Is(err, workload.ErrNotStarted) {
-		cmp.Or(a.Log, slog.Default()).WarnContext(ctx, "agent workload didn't start",
-			"launch", launch.LaunchID, "reason", err)
+	if err != nil {
+		a.logError(ctx, result, err)
 	}
 
 	return result
+}
+
+// logError keeps the error of a launch. The result holds only a stable word, and
+// the error can quote the guest, so it goes to the log and never to the agent.
+func (a Agent) logError(ctx context.Context, result workload.AgentResult, err error) {
+	log := cmp.Or(a.Log, slog.Default()).With("launch", result.LaunchID)
+
+	if errors.Is(err, workload.ErrNotStarted) {
+		log.WarnContext(ctx, "agent workload didn't start", "reason", err)
+
+		return
+	}
+
+	// Beside a failed removal, only the word says that the output was too large.
+	log.WarnContext(ctx, "agent launch ended with an error",
+		"reason", err, "afakt.result.reason", result.Reason)
 }
 
 // agentOutput fills a fixed-size buffer, then drains without calling another writer.
