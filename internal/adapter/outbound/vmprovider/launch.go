@@ -118,6 +118,10 @@ func (e imageError) Unwrap() []error { return []error{e.error, workload.ErrImage
 // manifest from the image's layout.
 func (plan boot) makeImage(ctx context.Context, dir string) error {
 	ready, err := plan.finished(dir)
+	if err == nil {
+		err = checkScratch(filepath.Join(ready.Templates, scratchDisk))
+	}
+
 	if err != nil {
 		return err
 	}
