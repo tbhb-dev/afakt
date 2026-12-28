@@ -40,7 +40,7 @@ The keychain gives a secret only to the program that stored it, and macOS recogn
 
 Model requests that need the secret fail until someone at the Mac answers, and `afakt workload create` and `run` with `--llm-profile` don't start a workload. The secret isn't lost.
 
-If nobody is there, such as at night, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
+After a restart, the server has to read each secret again. If nobody answers then, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
 
 ## Cause
 
