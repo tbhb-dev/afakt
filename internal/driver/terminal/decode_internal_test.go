@@ -98,7 +98,7 @@ func drawEvents(draw *rapid.T) []event {
 
 // Whatever comes in, the text of all reads is what the keys say, also if a buffer is too
 // small for all of it.
-func TestReadDecodes(t *testing.T) {
+func TestDecode(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
@@ -118,7 +118,7 @@ func TestReadDecodes(t *testing.T) {
 		var got []byte
 
 		for len(console.events) > 0 {
-			count, err := read(console, time.Second, buf)
+			count, err := decode(console, time.Second, buf)
 			if err != nil {
 				draw.Fatal(err)
 			}
@@ -133,7 +133,7 @@ func TestReadDecodes(t *testing.T) {
 }
 
 // What someone types can be a secret.
-func TestReadErrorLeavesNothing(t *testing.T) {
+func TestDecodeErrorLeavesNothing(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
@@ -144,7 +144,7 @@ func TestReadErrorLeavesNothing(t *testing.T) {
 		}
 		buf := make([]byte, 64)
 
-		count, err := read(console, time.Second, buf)
+		count, err := decode(console, time.Second, buf)
 		if err == nil {
 			return
 		}
@@ -155,7 +155,7 @@ func TestReadErrorLeavesNothing(t *testing.T) {
 	})
 }
 
-func TestReadWaits(t *testing.T) {
+func TestDecodeWaits(t *testing.T) {
 	t.Parallel()
 
 	const (
@@ -182,7 +182,7 @@ func TestReadWaits(t *testing.T) {
 			console := &fake{events: test.events, clock: 0, calls: 0}
 			buf := make([]byte, 32)
 
-			count, err := read(console, limit, buf)
+			count, err := decode(console, limit, buf)
 			if string(buf[:count]) != test.want || err != nil || console.clock != test.takes {
 				t.Errorf("read %q in %v: %v; want %q in %v",
 					buf[:count], console.clock, err, test.want, test.takes)
