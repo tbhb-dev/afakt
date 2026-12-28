@@ -86,9 +86,9 @@ type Server interface {
 // program, the terminal shows no input, and Ctrl+C after a question ends the command's
 // context.
 type Prompter interface {
-	// Secret returns hidden input. The caller has to clear it. After Ctrl+C or Ctrl+D, the
-	// error is a [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it
-	// has the code secret-too-large.
+	// Secret returns hidden input. After Ctrl+C or Ctrl+D, the error is a
+	// [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it has the
+	// code secret-too-large.
 	Secret(ctx context.Context, prompt string) ([]byte, error)
 }
 
