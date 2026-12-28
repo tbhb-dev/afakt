@@ -45,6 +45,8 @@ x-afakt-requirements:
     evidence:
       - test: internal/bootstrap/server/imagepulls_internal_test.go#TestImagePullRoute
         shows: stand-in
+      - test: internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure
+        shows: stand-in
   - id: own-user
     text: Another account on the Mac can't start a download.
     evidence:
@@ -77,7 +79,7 @@ The audit log has an entry for each use, which the server writes before the down
 | The server refuses a token with another scope or another account, and one without an end date. | `TestCheck` |
 | During a download, the token goes only to the registry's own address, over HTTPS. | `TestSignInStaysHome` |
 | The check of a new token doesn't follow a redirect. | `TestCheck` |
-| The token isn't in the server's answers or its log. | `TestImagePullRoute` |
+| The token isn't in the server's answers or its log. | `TestImagePullRoute`, `TestPrivateFailure` |
 | Another account on the Mac can't start a download. | `TestImagePullRefusesOthers` |
 
 ## Limits
