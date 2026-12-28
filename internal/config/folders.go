@@ -77,9 +77,3 @@ func CheckModelSocket(path string) error {
 func (c *Config) ModelsEnabled() bool {
 	return c.Folders.Link != "" && slices.Contains(c.Server.UnauthenticatedBinds, "unix")
 }
-
-// PrepareDirectory creates a private directory. On Unix it also refuses a
-// symbolic link or another user's directory, and sets the mode to 0700.
-func PrepareDirectory(path string) error {
-	return host.New().PrepareDirectory(path) //nolint:wrapcheck // The driver names the path.
-}
