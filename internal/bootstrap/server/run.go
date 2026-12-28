@@ -41,7 +41,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -118,7 +118,7 @@ func run(
 	}
 
 	defer release()
-	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.New().Quit)()
+	defer stackdump.Catch(ctx, log, cfg.Folders.Store, signals.Driver{}.Quit)()
 
 	return runLocked(ctx, log, cfg, hold, open, values, providers, upstream, images)
 }
@@ -255,7 +255,7 @@ func serve(
 	defer cancel()
 
 	// Until stop, more such signals do nothing.
-	hangup, stop, heard := signals.New().Hangup(ctx)
+	hangup, stop, heard := signals.Driver{}.Hangup(ctx)
 	defer stop()
 
 	// Started with nohup, the server outlives its terminal.
