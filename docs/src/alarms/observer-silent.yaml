@@ -7,6 +7,7 @@ tags:
 x-afakt-id: 01mayky9d7ezkrwj68fptv32dm
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: now
+x-afakt-alarm-affects-users: false
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the observer confirms the watchdog's signal again
 x-afakt-consequence: If the server's computer goes down too, nobody hears about it.

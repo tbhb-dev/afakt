@@ -7,6 +7,7 @@ tags:
 x-afakt-id: 01mayj7vzyek8snyn3gtd7kar6
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the record and the worker agree about the workload
 x-afakt-consequence: A virtual machine can go on with nothing in charge of it, and its disks stay on the computer.

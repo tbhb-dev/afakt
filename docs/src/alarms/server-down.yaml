@@ -7,6 +7,7 @@ tags:
 x-afakt-id: 01mayj7vs2fztsjvmj650fja4z
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
 x-afakt-alarm-raised-by: watchdog
 x-afakt-alarm-ends-when: the server's health check succeeds again
 x-afakt-consequence: No agent can use a model, and nobody can start one. With the built-in Temporal, a server that

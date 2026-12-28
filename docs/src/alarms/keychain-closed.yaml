@@ -7,6 +7,7 @@ tags:
 x-afakt-id: 01mayj7vxvfysv7ych1gpsg5b9
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
 x-afakt-alarm-needs-person: macOS accepts the password and the permission only from a person at the Mac.
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the server can read a secret from the keychain again

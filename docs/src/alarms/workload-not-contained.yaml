@@ -8,6 +8,7 @@ tags:
 x-afakt-id: 01mayj7w5cegmr199zfk3pdxhh
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: now
+x-afakt-alarm-affects-users: false
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the workload's virtual machine is gone, or has no connection left in either direction
 x-afakt-consequence: A program that may be hostile goes on with its access to the network and the model.

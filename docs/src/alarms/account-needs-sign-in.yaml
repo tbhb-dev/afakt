@@ -8,6 +8,7 @@ tags:
 x-afakt-id: 01mayj7vw5fe6skra6wzsdq9sw
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
 x-afakt-alarm-needs-person: Only the owner of the account can sign in to the provider.
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the provider accepts a request with the new sign-in

@@ -50,7 +50,9 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [The run command loses its connection](../../faults/run-client-disconnects.md)
 - [The reader of a command's output stalls](../../faults/run-output-blocked.md)
 - [A change to the schedule is cut short](../../faults/schedule-change-cut-short.md)
+- [The check of a new secret panics](../../faults/secret-check-panics.md)
 - [Something ends the creation of a secret partway](../../faults/secret-create-interrupted.md)
+- [A pasted secret has the wrong form](../../faults/secret-value-malformed.md)
 - [The database and the keychain don't match](../../faults/secrets-database-mismatch.md)
 - [A command refuses the server's socket](../../faults/server-not-trusted.md)
 - [The server uses another cache](../../faults/server-uses-another-cache.md)
@@ -93,4 +95,5 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 - [The collector doesn't take telemetry](../../faults/telemetry-lost.md): afakt doesn't notice. Only the collector can tell that something is missing.
 - [With a configuration file that never ends](../../faults/config-file-never-ends.md), a command waits before it does anything, and whoever started it notices that. A server that doesn't start because of it has [an alarm](definitions.md).
 - [A command can't write to standard error](../../faults/standard-error-unwritable.md): the command ends without a message, and the other parts of afakt don't hear of it. Whoever started it can see its exit status.
+- [The server can't delete a vendor tool's folder](../../faults/vendor-tool-home-left.md): only the server's user can open what's left there. The summary can list it.
 - [Someone leaves a workload running](../../faults/workload-left-running.md): afakt can't know whether somebody still needs the workload. The summary can list the old ones.

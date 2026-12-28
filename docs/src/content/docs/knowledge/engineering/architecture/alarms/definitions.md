@@ -27,6 +27,7 @@ The record is a YAML file in `docs/src/alarms/`. Like every record, it has a typ
 | `title` | What's wrong, in at most 60 characters. A text message starts with it. |
 | `description` | The condition in a sentence or two |
 | `x-afakt-alarm-level` | `now` or `today` |
+| `x-afakt-alarm-affects-users` | `true` if users of a product have trouble whenever this alarm is open. It then opens an incident at once (proposed). With `false`, the agent that answers opens one if users have trouble. |
 | `x-afakt-alarm-needs-person` | Why only a person can end it, such as with a new sign-in. The operator then hears about it at the same moment as the agent. The field is optional. |
 | `x-afakt-alarm-raised-by` | Which program raises it: `server`, `watchdog`, or `observer` |
 | `x-afakt-alarm-ends-when` | What a check has to find before the alarm ends |
@@ -64,6 +65,7 @@ description: The disk with the workloads has so little space left that afakt ref
 x-afakt-id: 01mayftj73e14tnxgcty9t524f
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the computer has enough free space for a new workload again
 x-afakt-consequence: No workload starts on that computer. If the disk fills up, running workloads can lose files.

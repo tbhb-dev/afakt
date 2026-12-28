@@ -7,6 +7,7 @@ tags:
 x-afakt-id: 01mayj7vt2ez9vzcb9nzxzbysz
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
 x-afakt-alarm-needs-person: Nobody inside afakt can turn on a computer or repair its network.
 x-afakt-alarm-raised-by: observer
 x-afakt-alarm-ends-when: the signal arrives again

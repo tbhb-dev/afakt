@@ -8,6 +8,7 @@ tags:
 x-afakt-id: 01mayj7w27f3rbxbwqf7xxx73k
 x-afakt-alarm-status: draft
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: an update succeeds, and each program runs in the new version
 x-afakt-consequence: Corrections don't arrive, including those for security holes.
@@ -20,3 +21,6 @@ x-afakt-relations:
     - "../content/docs/knowledge/engineering/faults/update-installation-unreadable.md"
     - "../content/docs/knowledge/engineering/faults/server-update-interrupted.md"
     - "../content/docs/knowledge/engineering/faults/server-older-than-afakt.md"
+    - "../content/docs/knowledge/engineering/faults/release-list-invalid.md"
+    - "../content/docs/knowledge/engineering/faults/release-download-invalid.md"
+    - "../content/docs/knowledge/engineering/faults/release-trial-fails.md"
