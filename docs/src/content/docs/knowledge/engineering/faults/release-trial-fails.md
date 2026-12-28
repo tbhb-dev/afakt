@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/installation/trial_internal_test.go#TestTryProgram"
     shows: stand-in
+  - test: "internal/adapter/outbound/installation/trial_internal_test.go#TestTryProgramThatCannotStart"
+    shows: stand-in
   - test: "internal/adapter/outbound/installation/trial_internal_test.go#TestTrialContextEndsAfterAMinute"
     shows: stand-in
   - test: "internal/adapter/outbound/installation/trial_internal_test.go#TestTryEndsProgram"

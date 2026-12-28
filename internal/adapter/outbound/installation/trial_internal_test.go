@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -83,6 +84,15 @@ func TestTryProgram(t *testing.T) {
 			failed && !strings.Contains(err.Error(), want.reason) {
 			t.Errorf("%s: %q, %v", role, out, err)
 		}
+	}
+}
+
+func TestTryProgramThatCannotStart(t *testing.T) {
+	t.Parallel()
+
+	_, err := tryProgram(t.Context(), nil, filepath.Join(t.TempDir(), "missing"))
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "fork/exec ") {
+		t.Errorf("a program that can't start: %v", err)
 	}
 }
 

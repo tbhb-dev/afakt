@@ -89,6 +89,11 @@ func TestTryPrograms(t *testing.T) {
 			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
 			`afakt of v1: try FOLDER/afakt: exit status 3: "no memory"`,
 		},
+		// The process ends by itself, after the trial has stopped waiting for it.
+		"afakt that leaves a process with its output": {
+			map[string]script{afakt: {"sleep 3 & echo v1", programMode}},
+			"afakt of v1: try FOLDER/afakt: exec: WaitDelay expired before I/O complete",
+		},
 		"no afakt": {
 			map[string]script{afakt: missing}, "afakt of v1: it's missing or can't run",
 		},
