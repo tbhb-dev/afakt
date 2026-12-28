@@ -3,7 +3,7 @@ type: System
 title: command-line tool
 description: The commands that people and agents use to work with afakt.
 x-afakt-id: 01mafy08pkep0b3kzn25pd0jw4
-x-afakt-system-status: draft
+x-afakt-system-status: approved
 x-afakt-relations:
   part-of:
     - afakt.yaml
