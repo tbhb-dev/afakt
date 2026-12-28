@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -22,7 +22,7 @@ const defaultTimeout = 10 * time.Second
 type Fixture struct {
 	Timeout    time.Duration // Per guest. Zero uses the ten-second default.
 	VMProvider interface {
-		Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error)
+		Launch(ctx context.Context, spec workload.WorkloadSpec) (app.Guest, error)
 	}
 	Spec  workload.WorkloadSpec
 	Echo  workload.Command // Copy stdin to stdout and exit 7.
@@ -89,7 +89,7 @@ func runGuest(ctx context.Context, t *testing.T, fixture Fixture, force bool) {
 	checkStopped(ctx, t, guest)
 }
 
-func checkStopped(ctx context.Context, t *testing.T, guest port.Guest) {
+func checkStopped(ctx context.Context, t *testing.T, guest app.Guest) {
 	t.Helper()
 	check(t, ctx.Err())
 
@@ -98,7 +98,7 @@ func checkStopped(ctx context.Context, t *testing.T, guest port.Guest) {
 	}
 }
 
-func checkExit(t *testing.T, proc port.Process) {
+func checkExit(t *testing.T, proc app.Process) {
 	t.Helper()
 
 	exit, err := proc.Wait()
@@ -111,7 +111,7 @@ func checkExit(t *testing.T, proc port.Process) {
 	}
 }
 
-func checkExec(ctx context.Context, t *testing.T, fixture Fixture, guest port.Guest) {
+func checkExec(ctx context.Context, t *testing.T, fixture Fixture, guest app.Guest) {
 	t.Helper()
 
 	var out bytes.Buffer

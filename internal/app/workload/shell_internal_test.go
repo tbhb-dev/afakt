@@ -12,13 +12,12 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // slowKill is a shell that answers a kill after a time.
 type slowKill struct {
-	port.Process
+	Process
 
 	delay time.Duration
 }
@@ -130,7 +129,7 @@ func (l *lateKeys) Read(ctx context.Context, buffer []byte) (int, error) {
 // deafShell is a shell that takes no input and no signal. It ends by itself with
 // status 3, but only after the failed input has canceled its context.
 type deafShell struct {
-	port.Process
+	Process
 
 	canceled <-chan struct{}
 	typed    chan<- struct{}
@@ -156,12 +155,12 @@ func TestShellKeepsStatusAfterInputError(t *testing.T) {
 		terminal := &lateKeys{restored: nil, typed: make(chan struct{}, 1)}
 		guest := copyTestGuest{Guest: nil, start: func(
 			ctx context.Context, _ workload.Command, _, _ io.Writer,
-		) (port.Process, error) {
+		) (Process, error) {
 			return deafShell{Process: nil, canceled: ctx.Done(), typed: terminal.typed}, nil
 		}}
 		// Only a killed shell needs the end of the main process as its reason.
 		local := standIn{
-			enter:  func(context.Context) (port.Guest, error) { return guest, nil },
+			enter:  func(context.Context) (Guest, error) { return guest, nil },
 			exited: func() (int, bool, error) { return 0, true, nil },
 		}
 

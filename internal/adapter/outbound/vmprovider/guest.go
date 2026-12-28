@@ -18,7 +18,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -60,7 +60,7 @@ func (g *guest) health(ctx context.Context) error {
 // Await waits up to limit for the guest of a workload from [Provider.Adopt] to
 // answer, and never ends it. A question waits for as long as it can, so that a
 // silent guest has few of them left when it recovers.
-func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
+func Await(ctx context.Context, running app.Guest, limit time.Duration) error {
 	handle, ok := running.(*guest)
 	if !ok {
 		return workload.ErrUnsupported
@@ -118,7 +118,7 @@ func fromSupervisor(answer *control.Error) bool {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *guest) Start(
 	ctx context.Context, cmd workload.Command, out, stderr io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	var params guestv1.ExecParams
 
 	params.Id, params.Container = randomID(), new(mainName)

@@ -11,7 +11,6 @@ import (
 	"io"
 	"slices"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -155,8 +154,8 @@ type repositoryTarget struct {
 //nolint:ireturn // The copy only needs what every guest can do.
 func (t repositoryTarget) Launch(
 	ctx context.Context, before func() error,
-) (string, port.Guest, error) {
-	var guest port.Guest
+) (string, Guest, error) {
+	var guest Guest
 
 	workloadID, err := t.service.create(ctx, t.opts, t.command,
 		func(boot Boot, start Start) error {
@@ -199,7 +198,7 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 		return "", errors.Join(err)
 	}
 
-	err = checkSpace(disk.Free)
+	err = s.checkDisk(disk.Folder)
 	if err != nil {
 		return "", err
 	}

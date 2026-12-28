@@ -15,13 +15,12 @@ import (
 	"testing/iotest"
 
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // attached is a main process on this computer. The test plays the start in the guest.
 type attached struct {
-	port.Process
+	app.Process
 
 	start func() error
 }
@@ -38,7 +37,7 @@ type noTerminal struct{ app.Terminal }
 
 // attend sees a main process without a terminal to its end.
 func attend(
-	proc port.Process, start func() error, stdin io.Reader, signals <-chan os.Signal,
+	proc app.Process, start func() error, stdin io.Reader, signals <-chan os.Signal,
 ) (int, error) {
 	var opts workload.LocalRun
 
@@ -111,7 +110,7 @@ func TestWait(t *testing.T) {
 
 // greeted is a main process that reads one line as its input.
 type greeted struct {
-	port.Process
+	app.Process
 
 	stdin io.WriteCloser
 	input io.Reader
