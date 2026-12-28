@@ -388,9 +388,6 @@ importers:
 
   web:
     dependencies:
-      '@afakt/tokens':
-        specifier: workspace:*
-        version: link:../design/packages/tokens
       '@afakt/ui':
         specifier: workspace:*
         version: link:../design/packages/ui
