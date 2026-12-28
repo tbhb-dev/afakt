@@ -3,7 +3,7 @@ type: Fault
 title: The user isn't signed in at the Mac's screen
 description: macOS runs afakt's scheduled job only while its user is signed in at the screen.
 x-afakt-id: 01mamy510kegav7yny0h7qzkn7
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:20:00Z"
@@ -19,17 +19,17 @@ x-afakt-tests:
   - test: "internal/driver/macos/service/launchd_darwin_test.go#TestNoSession"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/command-line-tool.yaml]
+  handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/driver/macos/service/launchd_darwin.go
-    names: [Enable, Enabled]
+    names: [Enable, Enabled, Process, about]
 ---
 
 # The user isn't signed in at the Mac's screen
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Recover | 1 | 4 | 4 | Reproduced | Stand in |
+| [Updater](../../../../../systems/updater.yaml) | Recover | 1 | 4 | 4 | Reproduced | Stand in |
 
 afakt can have macOS run one of its programs at an interval. The job belongs to the session of its user at the screen. A login over the network isn't enough, and neither is another user at the screen.
 
@@ -49,6 +49,8 @@ None.
 
 `launchctl` ends with status 125. Turning the job on then succeeds with the note `starts when you next sign in at the screen`. Asking for its state fails with `you aren't signed in at the screen, so your jobs don't run`.
 
+The program `afakt-watchdog` asks macOS for the server's process when [the server hangs](server-hangs.md). Without a session at the screen, it fails with `restart the server: you aren't signed in at the screen, so your jobs don't run`.
+
 ## Handling
 
 ### What afakt does
@@ -58,6 +60,8 @@ It writes the definition into `~/Library/LaunchAgents`. macOS loads the definiti
 ### What to do
 
 Sign in at the screen of the Mac as the user who turned the job on.
+
+If the message comes from `afakt-watchdog`, the server hangs, and signing in doesn't restart it. Follow [the steps for a server that stops answering](server-hangs.md#what-to-do) instead.
 
 ### Not built yet
 

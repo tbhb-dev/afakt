@@ -3,7 +3,7 @@ type: Fault
 title: Something interrupts a database update
 description: A step of an update of the database's tables fails, or something ends the update partway. The database undoes the whole update, and the next start tries it again.
 x-afakt-id: 01mafp26g2eapaf555azdtd3j5
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:24:00Z"
@@ -19,15 +19,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestMigrationEndsTransaction"
     shows: stand-in
-  - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestConcurrentOpen"
-    shows: real-service
   - test: "test/e2e/afakt/killed_test.go#TestKilledFirstStart"
     shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrations"
     shows: real-service
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestMigrationLockTimeout"
-    shows: real-service
-  - test: "internal/adapter/outbound/store/postgres/store_test.go#TestConcurrentOpen"
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -37,7 +33,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/store/sqlite/store.go
     names: [Open]
   - file: internal/adapter/outbound/store/postgres/store.go
-    names: [migrateDatabase]
+    names: [Open, migrateDatabase]
 ---
 
 # Something interrupts a database update
@@ -54,7 +50,7 @@ The server doesn't start until the cause is gone. A failed start leaves the data
 
 ## Cause
 
-- **The database refuses a step.** For example, another program holds a lock on a table for longer than the role's `lock_timeout`, or a table or an index with that name is already there. The real server reproduced the lock with PostgreSQL 18 at `50bab31a4`. The tests reproduce the name with SQLite and PostgreSQL.
+- **The database refuses a step.** For example, another program holds a lock on a table for longer than the role's `lock_timeout`, or a table or an index with that name is already there. The real server reproduced the lock with PostgreSQL 18 at `50bab31a4`. The tests reproduce the name with SQLite and PostgreSQL. If the role has no `lock_timeout`, the server itself gives up a minute after it starts to open the database. That part comes from reading the code.
 - **The server's end.** The test ends the real server with `SIGKILL` at 12 or more moments of its first start on SQLite, and each next start works.
 - **A failed write, as on a full disk.** Tried only on SQLite with a limit on the size of `server.db`, and not with a full disk. The start failed, and the next one worked without the limit.
 
@@ -66,11 +62,15 @@ A step can still fail. The shared transaction keeps it from leaving anything beh
 
 Only one server at a time can open a database. On PostgreSQL, a second one exits with `server-already-running: another afakt server uses this database`. With the built-in database, the error has the path of the folder instead. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
-Both stores have tests for a failed migration, concurrent first starts, and the server's lock. A SQLite test confirms that the update to the list of secret types keeps a profile and the secret it refers to. SQLite still prevents deletion of that secret while the profile uses it.
+Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
 
 ## Detection
 
-The start fails. The error has the name of the step's file and the database's own reason, such as `0012_allow_profile_load_audit.up.sql: ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)`. Each later start gives the same error until the cause is gone.
+The start fails. The error says `migrate database`, then the name of the step's file and the database's own reason, such as `0012_allow_profile_load_audit.up.sql: ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)`. A failure before the first step or after the last one gives an error without a filename, for example when the role may not create tables.
+
+If another program holds a lock and the role has no `lock_timeout`, the start fails after a minute, and the error doesn't mention the lock. From reading the code, it ends like `0012_allow_profile_load_audit.up.sql: timeout: context deadline exceeded`.
+
+Each later start fails too until the cause is gone.
 
 ## Handling
 
@@ -80,8 +80,8 @@ The server exits. The next start tries the whole update again, and works once th
 
 ### What to do
 
-Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. You don't have to repair the database. If only the new version's own step fails, you can start the earlier version instead, which still works with the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
+Remove the cause that the error names, such as a full disk or a program that holds a lock, and start the server again. If the error ends in `context deadline exceeded`, look in PostgreSQL's `pg_locks` and `pg_stat_activity` for a program that holds a lock on one of afakt's tables. You don't have to repair the database. If only the new version's own step fails, you can start the earlier version instead, which still works with the database. If the error says that a table already exists or is missing, check whether the database [belongs to another program](wrong-database.md).
 
 ### Not built yet
 
-Nothing.
+Nobody has decided whether the server should set its own `lock_timeout`, so that the error always mentions the lock.
