@@ -304,3 +304,52 @@ func rightRead(after, spent time.Duration, hung, same bool, err error) bool {
 
 	return err == nil && same && spent == after && after <= readWait
 }
+
+// startRecorder keeps what a start sends to Temporal. Any other call panics.
+type startRecorder struct {
+	client.Client
+
+	opts   *client.StartWorkflowOptions
+	name   any
+	passed []any
+}
+
+//nolint:ireturn // The SDK's Client interface sets this method's return type.
+func (r *startRecorder) ExecuteWorkflow(
+	_ context.Context, opts client.StartWorkflowOptions, workflow any, args ...any,
+) (client.WorkflowRun, error) {
+	r.opts, r.name, r.passed = &opts, workflow, args
+
+	return nil, nil //nolint:nilnil // The starter only looks at the error.
+}
+
+// A launch starts one AgentLauncher on its worker's queue, that nobody retries or repeats,
+// and that ends an hour and a minute later, a minute after the launcher gives up waiting.
+func TestStartOptions(t *testing.T) {
+	t.Parallel()
+
+	var launch workload.AgentLaunch
+
+	launch.LaunchID, launch.Worker = "agent_launch_01h", "beta"
+	launch.Harness, launch.Prompt = "claude", "- Reply with READY"
+
+	recorder := new(startRecorder)
+
+	err := temporalserver.AgentStarter{Client: recorder}.Start(t.Context(), launch)
+	if err != nil || recorder.opts == nil {
+		t.Fatalf("start: %v, options %v", err, recorder.opts)
+
+		return
+	}
+
+	opts := recorder.opts
+	if opts.ID != "agent-launch/agent_launch_01h" || opts.TaskQueue != "agents/beta" ||
+		recorder.name != "AgentLauncher" || opts.RetryPolicy != nil ||
+		opts.WorkflowExecutionTimeout != time.Hour+time.Minute ||
+		opts.WorkflowIDReusePolicy != enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE ||
+		!opts.WorkflowExecutionErrorWhenAlreadyStarted ||
+		!reflect.DeepEqual(recorder.passed, []any{launch}) {
+		t.Errorf("start options %+v, workflow %v, arguments %v",
+			opts, recorder.name, recorder.passed)
+	}
+}
