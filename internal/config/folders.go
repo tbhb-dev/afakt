@@ -45,13 +45,12 @@ func (l Loader) Local(
 
 	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
 
-	//nolint:wrapcheck // The driver says which folder is missing.
 	return l.Folders.Local(ctx, lookup, assets)
 }
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.
 func CheckSocket(path string) error {
-	return folders.CheckSocket(path) //nolint:wrapcheck // The driver names the path.
+	return folders.CheckSocket(path)
 }
 
 // CheckModelSocket refuses a path that can't be the server's socket for model

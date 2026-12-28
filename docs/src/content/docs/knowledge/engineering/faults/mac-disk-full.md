@@ -101,9 +101,11 @@ If the server hangs, [restart it by hand](server-hangs.md#what-to-do), which als
 
 Free some space outside afakt first. If you're quick, that also keeps the exit status of a main process that ended a moment ago: the supervisor is already stopping, and tries to save it until then. After that, the status is gone, and `list` shows the workload as `lost`.
 
-If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space.
+If that isn't enough, look at your workloads with `afakt workload list --local`. The ones that are `lost` still take space.
 
-`afakt workload delete --local ID` stops a workload at once and deletes its files, including `/workspace`. You can't undo that. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. An `exited` or `lost` workload can still have work that nobody saved, and `exec` can't get it out anymore. [Copy its folder](main-process-ends-first.md#what-to-do) to another disk.
+**Deleting a workload stops it at once and deletes its files, including `/workspace`.** You can't undo that. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. An `exited` or `lost` workload can still have work that nobody saved, and `exec` can't get it out anymore. [Copy its folder](main-process-ends-first.md#what-to-do) to another disk.
+
+Then delete the workloads that you don't need, each with `afakt workload delete --local ID`.
 
 The saved images in `~/Library/Caches/dev.afakt/` take space too. Don't delete them on a computer with a worker, because they include the private agents image. A worker can't sign in to download it. Until the image is back, each agent launch fails with `workload-not-started`. On the server's computer, `afakt workload create` with that image downloads it again. On another Mac, [copy it into the folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
 

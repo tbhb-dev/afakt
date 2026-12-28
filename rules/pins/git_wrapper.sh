@@ -13,7 +13,8 @@
 # pins/extensions.bzl installs this file as bin/git-wrapper in each unpacked
 # archive. It finds the archive by following its own symlinks (Bazel's
 # runfiles and bazel_env's shims are links to it), sets what dugite sets, and
-# runs the real bin/git.
+# runs the real bin/git. Tests call Git many times, and each program that starts
+# before it costs milliseconds, so the shell does what it can by itself.
 
 set -eu
 
@@ -22,10 +23,10 @@ while [ -h "$self" ]; do
   link=$(readlink -- "$self")
   case $link in
   /*) self=$link ;;
-  *) self=$(dirname -- "$self")/$link ;;
+  *) self=${self%/*}/$link ;;
   esac
 done
-root=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
+root=$(cd -- "${self%/*}/.." && pwd -P)
 
 # Always set. Git exports its own GIT_EXEC_PATH to hooks and aliases, so a
 # value in the environment may belong to another Git, whose helpers this one
@@ -33,8 +34,7 @@ root=$(cd -- "$(dirname -- "$self")/.." && pwd -P)
 # use; Git on Linux reads it as its install prefix.
 GIT_EXEC_PATH=$root/libexec/git-core
 export GIT_EXEC_PATH
-kernel=$(uname -s)
-if [ "$kernel" = Linux ]; then
+if [ -d /proc/self ]; then # Only Linux has it.
   PREFIX=$root
   export PREFIX
 fi

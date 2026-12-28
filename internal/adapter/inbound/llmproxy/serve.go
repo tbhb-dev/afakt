@@ -296,7 +296,6 @@ func (c *connection) answerHead(response llm.ModelResponse, chunked, again bool)
 // stalling gives up on a write that the agent doesn't read.
 type stalling struct{ net.Conn }
 
-//nolint:wrapcheck // A connection passes its errors through.
 func (s stalling) Write(data []byte) (int, error) {
 	_ = s.SetWriteDeadline(time.Now().Add(stallTimeout))
 	// TLS can write while it reads, so no deadline stays behind.

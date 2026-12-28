@@ -390,7 +390,7 @@ func (b *blockingValues) Put(
 		return nil, fmt.Errorf("put cancelled: %w", err)
 	}
 
-	return b.ValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.
+	return b.ValueStore.Put(ctx, key, value)
 }
 
 func TestCreatorCancelAndShutdown(t *testing.T) {

@@ -595,7 +595,7 @@ func (r *slowReader) Write(data []byte) (int, error) {
 		r.pauses = r.pauses[1:]
 	}
 
-	return r.Hash.Write(data) //nolint:wrapcheck // It never fails.
+	return r.Hash.Write(data)
 }
 
 // The first pause holds up the command, because the guest keeps at most 16 MiB of
