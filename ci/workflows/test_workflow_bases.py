@@ -524,11 +524,30 @@ def test_the_tests_wait_for_the_caches() -> None:
     assert order == sorted(order, key=steps.index)
 
 
+def idle_steps(jobs: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """List the steps with nothing to run, which actionlint.yaml hides in ci.yml."""
+    return [
+        (name, step)
+        for name, job in jobs.items()
+        for step in job.get("steps", [])
+        if not (step.get("run") or step.get("uses"))
+    ]
+
+
 def test_only_the_wait_has_nothing_to_run() -> None:
-    # .github/actionlint.yaml hides this mistake in all of ci.yml.
-    steps = [step for job in ci()["jobs"].values() for step in job.get("steps", [])]
-    [idle] = [step for step in steps if not {"run", "uses"} & step.keys()]
+    [(name, idle)] = idle_steps(ci()["jobs"])
+    assert name == "checks"
     assert "wait" in idle
+
+
+def test_a_step_with_only_a_name_is_found_in_every_job() -> None:
+    names = [name for name, job in ci()["jobs"].items() if "steps" in job]
+    assert len(names) > 1
+    planted = {"name": "Planted"}
+    for name in names:
+        jobs = ci()["jobs"]
+        jobs[name]["steps"].append(planted)
+        assert (name, planted) in idle_steps(jobs)
 
 
 def test_new_commits_are_scanned() -> None:
