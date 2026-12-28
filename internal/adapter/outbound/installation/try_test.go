@@ -116,13 +116,13 @@ func TestTryPrograms(t *testing.T) {
 func TestTryProgramsFailsWhenOutputStaysOpen(t *testing.T) {
 	t.Parallel()
 
-	if (host.Driver{}).Executable("afakt") != "afakt" {
+	if (host.Driver{}).Executable(mainProgram) != mainProgram {
 		t.Skip("a shell script is no program here")
 	}
 
 	// The process ends by itself, after the trial has stopped waiting for it.
 	got := try(t, map[string]script{
-		"afakt":          {"sleep 3 & echo v1", programMode},
+		mainProgram:      {"sleep 3 & echo v1", programMode},
 		"afakt-workload": {"echo v1", programMode},
 	})
 
