@@ -35,7 +35,7 @@ A workload runs until its main process ends or someone deletes it. Without a com
 
 ## Effect
 
-It uses memory until the Mac restarts, and disk space until someone deletes it. Severity is 1.
+While its main process runs, it uses memory until someone deletes it or the Mac restarts. Once that process has ended, only its files stay, and they take disk space until someone deletes them. Severity is 1.
 
 ## Cause
 
