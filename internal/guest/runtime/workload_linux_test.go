@@ -533,12 +533,31 @@ func TestHeldContainerStops(t *testing.T) {
 	}
 }
 
+// runTwo starts a command that goes on, and returns it. The other one has ended, and
+// its output keeps it among the tasks.
+func runTwo(t *testing.T, subject *Workload) *running {
+	t.Helper()
+
+	const detached = `while [ -d %s ]; do sleep 0.01; done & exit 0` // It holds the output open.
+
+	_, live := call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
+	behind := fmt.Sprintf(detached, t.TempDir())
+	_, over := call(t, subject.Exec, fmt.Sprintf(request, "b", behind))
+
+	busy, left := subject.tasks["a"], subject.tasks["b"]
+	if live+over != "<nil><nil>" || busy == nil || left == nil {
+		panic(live + over) // nilaway doesn't see that t.Fatal ends the test.
+	}
+
+	<-left.ended
+
+	return busy
+}
+
 // Held has process 1 of a running held container, and the commands whose first
 // process runs, and nothing else.
 func TestHeld(t *testing.T) {
 	t.Parallel()
-
-	const detached = `while [ -d %s ]; do sleep 0.01; done & exit 0` // It holds the output open.
 
 	for _, hold := range []bool{true, false} {
 		subject, daemon, ended := workload(t)
@@ -551,20 +570,12 @@ func TestHeld(t *testing.T) {
 		before := subject.Held()
 		_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
 		alone := subject.Held()
-		_, live := call(t, subject.Exec, fmt.Sprintf(request, "a", "exec sleep 60"))
-		behind := fmt.Sprintf(detached, t.TempDir())
-		_, over := call(t, subject.Exec, fmt.Sprintf(request, "b", behind))
 
-		if started+live+over != "<nil><nil><nil>" {
-			t.Fatal(started, live, over)
+		if started != "<nil>" {
+			t.Fatal(started)
 		}
 
-		busy, left := subject.tasks["a"], subject.tasks["b"]
-		if busy == nil || left == nil {
-			panic("a started command is missing") // nilaway doesn't see that t.Fatal ends the test.
-		}
-
-		<-left.ended // Its output keeps it among the tasks.
+		busy := runTwo(t, subject)
 
 		got := make([]Held, 0, 5)
 		got = append(got, before, alone, subject.Held())
