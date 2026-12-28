@@ -451,8 +451,9 @@ deps:
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, driver_sockets_host, s_idbytes, s_wirecheck, domain_agentrun, domain_llmprofile,
-                  domain_port, domain_secret, domain_typeid, domain_workload, app_launch, app_secrets, api_server]
+    mayDependOn: [in_httpapi, drv_folders_host, driver_signals, driver_sockets_host, s_idbytes, s_wirecheck,
+                  domain_agentrun, domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload,
+                  app_launch, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network, drv_folders_host]}
@@ -768,16 +769,16 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_port, domain_secret,
-                  app_launch, app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
+                  app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
                   in_httpapi, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
                   out_secretprovider_claudecode,
-                  out_secretprovider_codexlogin, out_secretprovider_githubpackages, out_serverapi,
+                  out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults,
-                  out_serverfiles, out_records, driver_signals, driver_sockets, driver_sockets_host]
+                  out_serverfiles, out_records, driver_signals, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
