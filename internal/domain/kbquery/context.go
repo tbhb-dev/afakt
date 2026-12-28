@@ -14,7 +14,7 @@ import (
 
 // Step records how an item entered the context.
 type Step struct {
-	From string `json:"from"` // A starting point or the path of a page in the context.
+	From string `json:"from"` // A starting point, the code below one that a page names, or a page's path.
 	By   string `json:"by"`   // A field or the relation between the two pages.
 	Back bool   `json:"back"` // The page itself has the relation, and From is its target.
 	page *kb.Page
@@ -99,9 +99,16 @@ func follow(links []Step, all bool, add func(Step, bool)) {
 
 func addStarts(name string, pages []*kb.Page, add func(Step, bool), gaps *[]string) {
 	matched, covered := false, false
+	below := strings.TrimPrefix(strings.TrimSuffix(name, "/")+"/", "./") // The root is ".".
 
 	for _, page := range pages {
-		key := page.CodeKey(name)
+		from := name
+
+		key, entry := page.CodeKey(name)
+		if strings.HasPrefix(entry, below) {
+			from = entry
+		}
+
 		switch name {
 		case page.ID():
 			key = "x-afakt-id"
@@ -111,7 +118,7 @@ func addStarts(name string, pages []*kb.Page, add func(Step, bool), gaps *[]stri
 
 		if key != "" && page.Unreadable == "" {
 			matched, covered = true, page.Type() != "Rules" || covered
-			add(Step{From: name, By: key, Back: false, page: page}, true)
+			add(Step{From: from, By: key, Back: false, page: page}, true)
 		}
 	}
 

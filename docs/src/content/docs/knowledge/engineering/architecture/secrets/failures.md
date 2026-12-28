@@ -35,7 +35,7 @@ This page is for people and agents who build the commands or the gateway. The [m
 
 The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-unanswered`, because the keychain can be open, and the call can still finish later.
 
-The server doesn't stop when its store fails. `afakt secret list` and `view` still work, because they need only the database. `GET /readyz` reports the store as failed.
+The server doesn't stop when its store fails. `GET /api/v1/secrets` and `GET /api/v1/secrets/{id}` still work, because they need only the database. `GET /readyz` doesn't check the store.
 
 ## Creating and refreshing
 
@@ -53,7 +53,7 @@ The server stores the token and pulls afakt's private image on `POST /api/v1/ima
 
 ## Running agents
 
-The gateway answers in the form that the vendor uses, because the agent's own program already handles that form:
+The gateway answers in the form of Anthropic's errors. Claude Code and Codex both show the message in it:
 
 | Situation | Status and code | The server pauses the launch |
 | --- | --- | --- |
@@ -71,6 +71,6 @@ The message says what the person who runs afakt has to do. The name of the secre
 
 **With a pause, the server also tells the person (proposed).** Otherwise the agent's program gives up, and its work so far ends with it. The launch goes on when the cause is gone, such as after `afakt secret rotate`. Nobody can rotate a deleted secret. In that case, the person points the profile to another one, and the gateway gets a new grant.
 
-**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` has `Retry-After`, which Codex followed after a `429`. In a later trial with a `503` and `Retry-After: 5`, Claude Code went on for 193 seconds and Codex for 145.
+**In tests, the agents' programs differed in how long they try.** After a `401`, Claude Code and Gemini's own command ended the turn at once, and Codex after up to 5 more tries. After a `503`, Codex ended it after 37 requests in 31 seconds, or after 73 when another program drove it. At a spending cap, the gateway sends a `402`, and Codex repeated that 12 or 13 times. When the gateway refuses a request, the repeats don't go to the vendor. Each `503` from the gateway has `Retry-After`, which Codex followed after a `429`. The supervisor's own `server-unavailable` has none, and neither has the answer of a server that's about to stop. In a later trial with a `503` and `Retry-After: 5`, Claude Code went on for 193 seconds and Codex for 145.
 
 A `429` or `529` from the vendor passes through, and so do the repeats. Claude Code and Gemini's command go on for minutes, often without a word to the person.

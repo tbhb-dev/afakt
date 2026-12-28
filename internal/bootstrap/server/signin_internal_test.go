@@ -154,7 +154,7 @@ func startSignIns(
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
-	cfg.Folders.Store = state
+	cfg.Folders.Store, cfg.Folders.Cache = state, state
 
 	if upstream.Dial != nil {
 		cfg.Folders.Link = filepath.Join(state, "link.sock")
@@ -258,6 +258,11 @@ func checkRestart(
 	status, taken := send(dryRunRoute, newSignIn+"}")
 	if status != http.StatusConflict {
 		t.Errorf("dry run with the same name: %d %s", status, taken)
+	}
+
+	_, pulled := send("POST /api/v1/image-pulls", `{"reference":"latest"}`)
+	if !strings.Contains(pulled, secrets.ErrNoImageToken.Error()) {
+		t.Errorf("a pull without a token for images: %s", pulled)
 	}
 
 	requireOK(t, stop())
