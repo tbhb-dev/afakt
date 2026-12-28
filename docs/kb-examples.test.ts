@@ -317,6 +317,9 @@ A summary.
 ## Controls
 `
 vet("asset.md", asset)
+vet("asset.md", asset.replace("[../controls/example.md]", "[]"))
+refuse("asset.md", asset.replace(/ {2}protected-by.*\n/, ""), "page.incomplete x-afakt-relations.protected-by")
+refuse("asset.md", asset.replace("[../boundaries/example.md]", "[]"), /crosses/)
 refuse("asset.md", asset.replace("protected-by", "protected_by"), "page.unknown-key x-afakt-relations.protected_by")
 vet("doc.md", doc("Procedure", "draft", "x-other-key: 1\n"))
 const agent = doc("Process", "approved", validation).replace("claude-code/claude-opus-5-6", "agent:agent_1")
