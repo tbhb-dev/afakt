@@ -103,7 +103,7 @@ The log never has the refused address, or anything that the provider sent.
 
 ### What afakt does
 
-From the request's arrival at the gateway, the provider has 4 minutes and 45 seconds to send a complete response head. An `agy` sign-in can need renewing first. That extends the limit by up to about a minute. When time runs out during forwarding, the gateway cancels the exchange and sends a 504 with the code `upstream-timeout`. Preparation that uses the whole budget gives a 408 `request-timeout` without contacting the provider.
+From the request's arrival at the gateway, the provider has 4 minutes and 45 seconds to send a complete response head. An `agy` or Codex sign-in can need renewing first. That extends the limit by up to about a minute. When time runs out during forwarding, the gateway cancels the exchange and sends a 504 with the code `upstream-timeout`. Preparation that uses the whole budget gives a 408 `request-timeout` without contacting the provider.
 
 Earlier connection failures, refused addresses or certificates, and unusable response heads give a 502. Provider errors and redirects go straight to the agent. afakt never follows a redirect or replays a request. Five minutes without progress after the response head cuts the answer.
 

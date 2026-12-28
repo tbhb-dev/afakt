@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsbfwevvr04ntjw5s346g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a launch ends
+  system: server
+  shall: keep a copy of each declared draft in the launch's result, with its SHA-256 and whether this launch changed it
+x-afakt-reason: The drafts of earlier launches stay in `/output`, and a caller has to tell which ones this launch wrote.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  changed-and-kept:
+    method: test
+    level: whole
+    shows: A launch changes one of two declared drafts. Its result has both, and marks only that one as changed.
+  later-change:
+    method: test
+    level: part
+    shows: A later launch changes a draft. The copy in the earlier launch's result doesn't change.

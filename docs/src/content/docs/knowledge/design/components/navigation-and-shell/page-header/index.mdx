@@ -1,0 +1,41 @@
+---
+type: Component Reference
+title: Page header
+description: Start a page with its name, one line on its state, and at most one button.
+tags: [design-system, components, navigation-and-shell]
+status: experimental
+updated: "2026-12-28"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ServerHeader from "@afakt/ui/PageHeader/ServerHeader.example.tsx"
+import serverHeaderSource from "@afakt/ui/PageHeader/ServerHeader.example.tsx?raw"
+
+Start a page with its name, one line on its state, and at most one button. Put it first inside the content of the [App shell](/knowledge/design/components/navigation-and-shell/app-shell/).
+
+<Example source={serverHeaderSource}>
+  <ServerHeader client:only="react" />
+</Example>
+
+## When to use
+
+Use it on a page that shows the current state of something, where the facts can get old.
+
+## Anatomy
+
+- The title is the page's only `h1`.
+- The button stands at the right end of the title's row.
+- The line below reports the state of the page. The page writes every word of it.
+- With `asOf`, the line ends in the [Time](/knowledge/design/components/time-and-workflows/time/) of the last answer.
+
+## States
+
+Before the first answer, leave out `asOf`, and say what the page is waiting for. After it, pass the time of the last answer, and keep passing it when a later request fails.
+
+## Content
+
+Write one line, such as “Asking the server” or “The server doesn't answer”. Don't write the time into it.
+
+## Phone
+
+A long title or line wraps, and the button keeps its size.

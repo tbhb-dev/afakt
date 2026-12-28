@@ -54,7 +54,7 @@ The routes for secrets, LLM profiles, agent launches, and the server's status an
 
 `POST /api/v1/secrets` stores a credential that you supply as base64 in the `value` field. [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-claude) uses it. For `claude-code-oauth-token`, the server checks the token with `claude` and keeps it in your login keychain. It refuses a token with spaces or line breaks inside it, and `tr` in [the example](#examples) removes them. With `?dry_run=true` and no value, it doesn't store a secret. It then says whether it could create the secret, and which `claude` it accepts. Creating a secret works only on a Mac, with the built-in database on disk. Otherwise, such as with `--postgres-url`, the response has status 503 and `secret-store-unavailable`, and its message gives the reason and what to change. When you stop the server while it saves a secret, it waits up to one minute for that.
 
-To store a `codex-login`, send the contents of Codex's `auth.json`. The server checks the file locally and records the access token's exact expiry. An expired token gives status 422 with `value-invalid` during import. A profile using a saved sign-in shows `needs-rotation` when the token expires. [See how to import a Codex sign-in.](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server)
+To store a `codex-login`, send the contents of Codex's `auth.json`. The server checks the file locally, and takes it also when its access token has ended. It [renews the sign-in](afakt-llm-profile-create.1.md#renewal) when a model request needs that. [See how to import a Codex sign-in.](afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server)
 
 To store a `github-packages-token`, use the same route with a classic GitHub token. The server checks the token each time you create a record. See [afakt-secret-create(1)](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server).
 
@@ -72,7 +72,7 @@ On a Mac, the server also takes model requests from local workloads, on a second
 
 Each folder and each database can have only one server at a time. At startup, the server first locks its folder for data, if it has one, with the file `server.db.lock`. It does that with `--postgres-url` too. On PostgreSQL, it then takes a session advisory lock on the database too. After that, it runs secret recovery, and checks the lock on the database at intervals while running. A second server exits with `server-already-running`, and the error says whether the folder or the database is in use. A server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store isn't available during recovery, the server logs a warning and continues. The database has an ID, which is part of the name of each secret value. If the server can't read that ID, it logs an error and continues without secrets.
 
-On shutdown, the server stops retrying saves of renewed agy sign-ins. It gives an active renewal and save up to two minutes to finish and logs if the wait runs out. Losing the database lock interrupts the renewal.
+On shutdown, the server stops retrying saves of renewed `agy` and Codex sign-ins. It gives an active renewal and save up to two minutes to finish, then logs that the wait ran out, and ends. Losing the database lock interrupts the renewal.
 
 A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`. For the socket for model requests, it logs a warning instead of exiting.
 
@@ -94,7 +94,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 64 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 1600 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -109,9 +109,11 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
 
 `prompt`
-: At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
+: At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. It doesn't start the Model Context Protocol (MCP) servers that a repository names.
+
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
@@ -279,6 +281,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
 
+`AFAKT_SERVER_API_ADDRESS`
+: The IP address for the API, like the [`api_address`](afakt.toml.5.md#the-server-table) key. It has to be on the list of addresses that the server may listen on. An empty variable has no effect.
+
+`AFAKT_SERVER_UNAUTHENTICATED_BINDS`
+: The same list as the [`unauthenticated_binds`](afakt.toml.5.md#the-server-table) key. Separate its entries with commas, and leave out spaces. The variable replaces the whole list and doesn't add to it, so include `unix` if you want a socket. An empty variable has no effect. The server checks both variables as it checks the files. For example, it refuses `0.0.0.0` and a public address, even if the list names it. If a container gets its address only at its start, set both variables to that address.
+
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
 : The Temporal service, like `--temporal-address` and `--temporal-namespace`.
 
@@ -304,7 +312,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `OTEL_TRACES_EXPORTER`
-: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces.
+: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces. An empty value counts as unset.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).

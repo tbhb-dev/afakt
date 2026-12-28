@@ -1,0 +1,26 @@
+---
+type: Alarm
+title: afakt doesn't get its updates
+description: The automatic update of a computer fails again and again, or a program still runs in an old version
+  after it.
+tags:
+  - updates
+x-afakt-id: 01mayj7w27f3rbxbwqf7xxx73k
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: an update succeeds, and each program runs in the new version
+x-afakt-consequence: Corrections don't arrive, including those for security holes.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/release-list-expired.md"
+    - "../content/docs/knowledge/engineering/faults/release-services-unreachable.md"
+    - "../content/docs/knowledge/engineering/faults/command-name-taken.md"
+    - "../content/docs/knowledge/engineering/faults/update-interrupted.md"
+    - "../content/docs/knowledge/engineering/faults/update-installation-unreadable.md"
+    - "../content/docs/knowledge/engineering/faults/server-update-interrupted.md"
+    - "../content/docs/knowledge/engineering/faults/server-older-than-afakt.md"
+    - "../content/docs/knowledge/engineering/faults/release-list-invalid.md"
+    - "../content/docs/knowledge/engineering/faults/release-download-invalid.md"
+    - "../content/docs/knowledge/engineering/faults/release-trial-fails.md"

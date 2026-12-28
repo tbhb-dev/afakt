@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-It's an identity for an AI model that reasons and acts, while the [harness](agent-harness.md) is the program that runs it. afakt plans to fix an agent's rights when it creates the agent. They can only shrink after that. In the plan, a workload also serves at most one agent, from its creation to its end. afakt can't create an agent yet, and [workload identity](../engineering/architecture/workloads/identity.md) describes the design.
+It's an identity for an AI model that reasons and acts, while the [harness](agent-harness.md) is the program that runs it. afakt plans to fix an agent's rights when it creates the agent. They can only shrink after that. In the plan, a workload also serves at most one agent, from its creation to its end. One agent may use more than one provider, with one for each workload. afakt can't create an agent yet, and [agent identity](../engineering/architecture/agents/identity.md) describes the design.

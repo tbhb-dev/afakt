@@ -15,9 +15,9 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/app/launch/launch_test.go#TestSubmit"
+  - test: "internal/app/agent/launch_test.go#TestSubmit"
     shows: stand-in
-  - test: "internal/app/launch/launch_test.go#TestLimits"
+  - test: "internal/app/agent/launch_test.go#TestLimits"
     shows: stand-in
   - test: "internal/adapter/inbound/httpapi/agent_test.go#TestLaunchSubmission"
     shows: stand-in
@@ -30,7 +30,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/agent.go
     names: [submitLaunch]
-  - file: internal/app/launch/launch.go
+  - file: internal/app/agent/launch.go
     names: [Submit]
   - file: internal/adapter/outbound/temporalserver/agent.go
     names: [Start, Result]

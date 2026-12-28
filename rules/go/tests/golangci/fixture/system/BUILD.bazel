@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "system",
+    srcs = [
+        "system.go",
+        "system_windows.go",
+    ],
+    importpath = "example.com/fixture/system",
+    visibility = ["//tests:__subpackages__"],
+)
+
+go_test(
+    name = "system_test",
+    srcs = ["system_test.go"],
+    embed = [":system"],
+    tags = ["manual"],
+    visibility = ["//tests:__subpackages__"],
+)
