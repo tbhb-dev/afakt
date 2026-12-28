@@ -2,10 +2,16 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
+
+# The Renovate test reads the command that the script runs.
+exports_files(
+    ["vendor.sh"],
+    visibility = ["//ci/renovate:__pkg__"],
+)
 
 pytest_test(
     name = "watchdog_test",
@@ -30,7 +36,39 @@ sh_test(
     name = "merge_queue_test",
     size = "small",
     srcs = ["merge-queue_test.sh"],
-    data = ["merge-queue.sh"],
+    data = [
+        "merge-queue.sh",
+        "//.github:workflows/ci.yml",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The interpreter with the YAML loader that the workflow checks use.
+python_tool(name = "python")
+
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "outside_growth_test",
+    size = "small",
+    srcs = ["outside-growth.sh"],
+    args = ["$(rootpath :python)"],
+    data = [":python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+sh_test(
+    name = "outside_growth_script_test",
+    size = "small",
+    srcs = ["outside-growth_test.sh"],
+    args = ["$(rootpath :python)"],
+    data = [
+        "outside-growth.sh",
+        ":python",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -142,6 +180,40 @@ sh_test(
         "//:all_files",
         "//:gazelle.check",
     ],
+)
+
+# Renovate regenerates vendor/. The test runs the same script on a copy of the repository and
+# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the test
+# again when one changes. It needs the network to download Go modules.
+sh_test(
+    name = "vendor_test",
+    size = "medium",
+    srcs = ["vendor.sh"],
+    args = [
+        "$(rootpath @rules_go//go)",
+        "$(rootpath @gazelle//cmd/gazelle)",
+    ],
+    data = [
+        "vendor-lib.sh",
+        "//:all_files",
+        "//:go.mod",
+        "//:go.sum",
+        "@gazelle//cmd/gazelle",
+        "@rules_go//go",
+        "@vendor_manifest//:manifest.txt",
+    ],
+    tags = [
+        "no-sandbox",
+        "requires-network",
+    ],
+)
+
+sh_test(
+    name = "vendor_lib_test",
+    size = "small",
+    srcs = ["vendor-lib_test.sh"],
+    data = ["vendor-lib.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 # CI runs this after the job's own tests, with the same flags, so that bazel-testlogs still holds

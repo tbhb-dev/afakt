@@ -87,10 +87,7 @@ KNOWN_BUILDERS = {
 AGENT_JOB: dict[str, Any] = {
     "name": "Test the agents' image (${{ matrix.runner }})",
     "needs": "choose",
-    "if": (
-        "${{ !cancelled() && (github.event_name == 'push' || "
-        "needs.choose.outputs.agents != 'false') }}"
-    ),
+    "if": "${{ !cancelled() && needs.choose.outputs.agents != 'false' }}",
     "strategy": {
         "fail-fast": False,
         "matrix": {

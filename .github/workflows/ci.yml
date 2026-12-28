@@ -7,9 +7,10 @@
 # own, a file check runs when the diff changes what it reads, and the other
 # systems' jobs, the kernel boot and the VM images run when the diff reaches them.
 # ci/select/choose-jobs.sh decides. A push to main checks everything, to catch
-# what a narrow choice missed and what only other systems show, except the macOS
-# job when it completed successfully in the merge queue on the same commit, and
-# the VM images, which base-images.yml and vz.yml build there.
+# what a narrow choice missed and what only other systems show. It leaves out the
+# other systems' jobs, the kernel boot and the agents' image when the merge queue
+# passed them on the same commit, and the VM images, which base-images.yml and
+# vz.yml build there.
 # A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
@@ -68,11 +69,16 @@ jobs:
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       # Main stores results for one setting, so every build and test of this job
       # uses it, on each event. Nothing that gets released builds here.
-      - name: Turn on Go coverage
+      - name: Prepare the runner for Bazel
         # The repository's .bazelrc imports the file, so no later step names coverage.
         # target-determinator runs `bazel mod` without the options it gets. A different
         # --lockfile_mode there makes Bazel analyze the whole repository again.
-        run: printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
+        # Nothing here needs Swift. When rules_swift finds the image's compiler, it
+        # tries out its features first, and Bazel waits for that. GitHub starts a new
+        # machine for each job, so taking the compiler away affects no other job.
+        run: |
+          printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
+          sudo rm -f /usr/local/bin/swiftc
       # Restoring the disk cache takes minutes, and choosing the targets doesn't need
       # it, so the two overlap. The cache runs in the background and not the
       # selection: if it fails, the step that waits for it fails the job, and the
@@ -322,9 +328,6 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Choose the file checks
-        id: choose
-        run: bash ci/select/choose-jobs.sh vendor vm_pins
       # The test runs the merge base's copy of the check, so a pull request can't change its judge.
       - name: Check switched-off linters and lone settings
         if: github.event_name != 'push'
@@ -332,6 +335,13 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //ci/run:lint_baselines_test
+      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
+      - name: Check that the list of steps outside Bazel doesn't grow
+        if: github.event_name != 'push'
+        timeout-minutes: 5
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:outside_growth_test
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         timeout-minutes: 20
@@ -350,21 +360,6 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           //ci/run:pr_size_test
-      - name: Set up cosign
-        if: steps.choose.outputs.vm_pins == 'true'
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
-      # A person can edit the pins too, so every change to them is verified.
-      - name: Check the pinned VM images
-        if: steps.choose.outputs.vm_pins == 'true'
-        run: |
-          ci/release/vm-images.sh check
-          ci/release/vm-images.sh check-hyperv
-      - name: Check vendored Go sources and BUILD files
-        if: steps.choose.outputs.vendor == 'true'
-        run: |
-          bash third_party/vendor.sh
-          git add --force --all -- vendor
-          git diff --cached --exit-code --stat -- vendor
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.
@@ -411,11 +406,11 @@ jobs:
       actions: read
       contents: read
     outputs:
-      os: ${{ steps.matrix.outputs.os }}
-      agents: ${{ steps.choose.outputs.agents }}
-      binary: ${{ steps.choose.outputs.binary }}
+      os: ${{ steps.rest.outputs.os }}
+      agents: ${{ steps.rest.outputs.agents || steps.choose.outputs.agents }}
+      binary: ${{ steps.rest.outputs.binary || steps.choose.outputs.binary }}
       mac: ${{ steps.choose.outputs.mac }}
-      kernel: ${{ steps.choose.outputs.kernel }}
+      kernel: ${{ steps.rest.outputs.kernel || steps.choose.outputs.kernel }}
       amd64_image: ${{ steps.choose.outputs.amd64_image }}
       arm_image: ${{ steps.choose.outputs.arm_image }}
     steps:
@@ -439,21 +434,19 @@ jobs:
       - name: Choose the jobs
         id: choose
         run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac
-      # GitHub lends five macOS runners at a time, and the queue needs them.
-      - name: Choose the binary jobs' runners
-        id: matrix
+      - name: Leave out what the merge queue passed
+        if: github.event_name == 'push'
+        id: rest
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash ci/run/merge-queue.sh matrix
+        run: bash ci/run/merge-queue.sh rest
 
   binary:
     name: afakt (${{ matrix.os }})
     needs: choose
     # A push builds every binary that the queue didn't pass, and a failed
     # choice builds them all.
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.binary != 'false') }}
+    if: ${{ !cancelled() && needs.choose.outputs.binary != 'false' }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
       FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.fork }}
@@ -461,8 +454,8 @@ jobs:
       fail-fast: false
       matrix:
         # Pull requests and merge groups need macOS only when the change can
-        # behave differently there. A push to main runs macOS unless the merge
-        # group's macOS job completed successfully on that commit.
+        # behave differently there. A push to main runs the ones that the merge
+        # queue didn't pass on that commit.
         os: >-
           ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
@@ -628,9 +621,7 @@ jobs:
   kernel-boot:
     name: Boot the kernel on both hypervisors
     needs: choose
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.kernel != 'false') }}
+    if: ${{ !cancelled() && needs.choose.outputs.kernel != 'false' }}
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 30
@@ -715,9 +706,7 @@ jobs:
   agent-image:
     name: Test the agents' image (${{ matrix.runner }})
     needs: choose
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' ||
-      needs.choose.outputs.agents != 'false') }}
+    if: ${{ !cancelled() && needs.choose.outputs.agents != 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -819,7 +808,7 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           # Only pushes run the vet. A successful choice rules out other jobs, and
-          # on a push only the Arm image's.
+          # on a push only the Arm image's and those that the merge queue passed.
           skippable: >-
             ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',

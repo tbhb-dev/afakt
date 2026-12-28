@@ -18,7 +18,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // The services, and the ports that they use by default.
@@ -87,11 +86,6 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 			if flags.Changed(option) {
 				options[option] = flags.Lookup(option).Value.String()
 			}
-		}
-
-		refusal := host.NamedWorkerRefusal()
-		if refusal != nil && options[nameOption] != "" {
-			return errors.Join(refusal)
 		}
 
 		return handle(cmd, options)
