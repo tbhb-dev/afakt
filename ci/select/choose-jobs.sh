@@ -34,10 +34,11 @@ touches() {
   return 1
 }
 
-# The files that the whole build graph reads.
+# The files that the whole build graph reads. No query names status.sh, whose
+# output Bazel gives to each target with a stamp.
 global() {
   touches '*MODULE.bazel*' '*WORKSPACE*' '*REPO.bazel' '*bazelrc*' '*.bazelversion' \
-    '*.bazeliskrc' '*.bazelignore'
+    '*.bazeliskrc' '*.bazelignore' cmd/afakt/status.sh
 }
 
 # paths QUERY: writes the files that the query names to $work/paths.

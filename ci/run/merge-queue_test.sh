@@ -64,11 +64,13 @@ nothing() { : >"$scratch/ran"; }
 rest() {
   : >"$GITHUB_OUTPUT"
   : >"$ASKED"
-  # The answer has every commit, and those of the branch too.
-  git -C "$repo" log --format=%H | jq -Rn --rawfile ran "$scratch/ran" '
+  # The answer has every commit, and those of the branch too. MISSING has none, and
+  # the lists of CUT go on: its suites, or with CUT_RUNS=true the jobs of one.
+  git -C "$repo" log --format=%H | jq -Rn --rawfile ran "$scratch/ran" \
+    --arg missing "${MISSING:-}" --arg cut "${CUT:-}" --argjson runs "${CUT_RUNS:-false}" '
     [$ran | splits("\n") | select(. != "") / "\t"] as $ran
-    | [inputs | . as $commit | {key: "c\($commit)", value: {checkSuites: {nodes: [$ran[] | select(.[0] == $commit)
-      | {workflowRun: {event: .[5], workflow: {name: .[4]}}, checkRuns: {nodes: [{name: .[1], conclusion: .[2], completedAt: .[3], detailsUrl: "https://run/\($commit)"}]}}]}}}]
+    | [inputs | . as $commit | {key: "c\($commit)", value: (if . == $missing then null else {checkSuites: {pageInfo: {hasNextPage: (. == $cut and ($runs | not))}, nodes: [$ran[] | select(.[0] == $commit)
+      | {workflowRun: {event: .[5], workflow: {name: .[4]}}, checkRuns: {pageInfo: {hasNextPage: ($commit == $cut and $runs)}, nodes: [{name: .[1], conclusion: .[2], completedAt: .[3], detailsUrl: "https://run/\($commit)"}]}}]}} end)}]
     | {data: {repository: from_entries}}' >"$HISTORY"
   (cd "$repo" && bash "$script" rest) >"$scratch/log"
   diff -u <(printf '%s\n' "$@") "$GITHUB_OUTPUT"
@@ -78,6 +80,7 @@ kernel='Boot the kernel on both hypervisors'
 agents="Test the agents' image (ubuntu-26.04)" agents_arm="Test the agents' image (ubuntu-26.04-arm)"
 all='os=["ubuntu-26.04","macos-latest","windows-latest"]'
 
+push first.md
 push page.md
 push code.go
 nothing
@@ -103,6 +106,18 @@ diff -u <(printf '%s\n' "binary $before merge_group" "kernel $before merge_group
 CHANGED=binary rest "$all" kernel=false
 CHANGED=kernel rest 'os=["ubuntu-26.04","windows-latest"]'
 FAIL_CHOICE=1 rest "$all"
+
+# An answer that's missing or cut off can hide a later failure, but only in the
+# commits since the pass.
+nothing
+ran "$before" "$kernel"
+ran "$GITHUB_SHA" "$mac" SKIPPED
+MISSING=$GITHUB_SHA rest "$all"
+CUT=$GITHUB_SHA rest "$all"
+CUT=$GITHUB_SHA CUT_RUNS=true rest "$all"
+CUT=$before rest "$all"
+older=$(git -C "$repo" rev-parse HEAD~2)
+CUT=$older rest "$all" kernel=false
 
 # Another workflow's job can have the same name.
 nothing

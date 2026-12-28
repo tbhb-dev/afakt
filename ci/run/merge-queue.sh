@@ -42,22 +42,27 @@ history() {
   for commit; do parts+=" c$commit: object(oid: \"$commit\") { ...jobs }"; done
   gh api graphql -f query="
     { repository(owner: \"${GITHUB_REPOSITORY%/*}\", name: \"${GITHUB_REPOSITORY#*/}\") {$parts } }
-    fragment jobs on Commit { checkSuites(first: 20, filterBy: {appId: 15368}) { nodes {
+    fragment jobs on Commit { checkSuites(first: 100, filterBy: {appId: 15368}) {
+      pageInfo { hasNextPage } nodes {
       workflowRun { event workflow { name } }
-      checkRuns(first: 50, filterBy: {checkType: LATEST, status: COMPLETED}) { nodes {
+      checkRuns(first: 50, filterBy: {checkType: LATEST, status: COMPLETED}) {
+        pageInfo { hasNextPage } nodes {
         name conclusion completedAt detailsUrl } } } } }"
 }
 
 # last JOB: the commit where this job ran last, and the run, if it passed there
-# in the last 24 hours. A job that was left out itself didn't run.
+# in the last 24 hours. A job that was left out itself didn't run. An answer that's
+# missing or cut off can hide a later failure, so no commit before it counts.
 last() {
   jq -enr --arg job "$1" '
     ([inputs.data.repository] | add) as $on
-    | [$ARGS.positional[] as $commit
-      | [$on["c" + $commit].checkSuites.nodes[]? | select(.workflowRun
+    | first($ARGS.positional[] as $commit | $on["c" + $commit].checkSuites
+      | if all(.pageInfo, .nodes[].checkRuns.pageInfo; .hasNextPage == false) then .
+        else error("the answer for \($commit) is missing or cut off") end
+      | [.nodes[] | select(.workflowRun
           | .workflow.name == "CI" and (.event == "push" or .event == "merge_group"))
         | .checkRuns.nodes[] | select(.name == $job and .conclusion != "SKIPPED")]
-      | select(length > 0) | max_by(.completedAt) + {$commit}][0]
+      | select(length > 0) | max_by(.completedAt) + {$commit})
     | select(.conclusion == "SUCCESS" and (.completedAt | fromdate) > now - 86400)
     | "\(.commit) \(.detailsUrl)"' "$work/history" --args "${commits[@]}"
 }
@@ -125,13 +130,13 @@ rest)
   work=$(mktemp -d)
   trap 'rm -rf "$work"' EXIT
   # The branches that main merged don't count, because CI tested them together
-  # with an older main. GitHub refuses to read all 100 commits at once. When one
+  # with an older main. GitHub refuses to read many of them at once. When one
   # read fails, the newer commits still count.
   commits=$(git log --first-parent -n 100 --format=%H "$GITHUB_SHA")
   mapfile -t commits <<<"$commits"
   : >"$work/history"
-  for ((i = 0; i < ${#commits[@]}; i += 20)); do
-    history "${commits[@]:i:20}" >"$work/answer" || break
+  for ((i = 0; i < ${#commits[@]}; i += 10)); do
+    history "${commits[@]:i:10}" >"$work/answer" || break
     cat "$work/answer" >>"$work/history"
   done
   os=

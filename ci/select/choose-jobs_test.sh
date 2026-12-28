@@ -144,6 +144,7 @@ change internal/adapter/outbound/vmimage/images.txt boot vm_pins
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
 change ci/release/vm-images.sh binary vm_pins
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents
+change cmd/afakt/status.sh binary mac kernel amd64_image arm_image hostile boot agents
 change design/a.tsx
 change ci/release/prune.py binary
 # The image with the agents, the bases that its job tests, and their af program.
