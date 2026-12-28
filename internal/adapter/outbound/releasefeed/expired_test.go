@@ -38,7 +38,7 @@ type slow struct{ http.RoundTripper }
 func (s slow) RoundTrip(request *http.Request) (*http.Response, error) {
 	time.Sleep(10 * time.Second)
 
-	return s.RoundTripper.RoundTrip(request)
+	return s.RoundTripper.RoundTrip(request) //nolint:wrapcheck // As a transport does.
 }
 
 // epoch is when each bubble of synctest starts.

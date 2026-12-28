@@ -320,7 +320,7 @@ func readFile(repository fs.FS, name string) (source, error) {
 
 	data, err := fs.ReadFile(repository, name)
 	if err != nil {
-		return file, err
+		return file, err //nolint:wrapcheck // It names the file.
 	}
 
 	parsed, err := parser.ParseFile(token.NewFileSet(), name, data,

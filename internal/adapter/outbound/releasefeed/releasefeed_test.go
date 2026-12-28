@@ -241,7 +241,7 @@ func (d *during) RoundTrip(request *http.Request) (*http.Response, error) {
 		d.run = nil
 	}
 
-	return d.RoundTripper.RoundTrip(request)
+	return d.RoundTripper.RoundTrip(request) //nolint:wrapcheck // As a transport does.
 }
 
 func TestReaderAcceptsTheListAfterOldFilesAreRemoved(t *testing.T) {

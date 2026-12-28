@@ -224,7 +224,7 @@ func parse(repository fs.FS, name string) (source, error) {
 
 	data, err := fs.ReadFile(repository, name)
 	if err != nil {
-		return source{}, err
+		return source{}, err //nolint:wrapcheck // It names the file.
 	}
 
 	file, err := parser.ParseFile(lines, name, data, parser.SkipObjectResolution)

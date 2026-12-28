@@ -145,6 +145,8 @@ func (t *Tunnel) SetReadDeadline(at time.Time) error {
 }
 
 // SetDeadline applies to both directions.
+//
+//nolint:wrapcheck // A connection passes its errors through.
 func (t *Tunnel) SetDeadline(at time.Time) error {
 	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at))
 }

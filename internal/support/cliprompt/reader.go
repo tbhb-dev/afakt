@@ -54,7 +54,7 @@ func newReader(fd int) (reader, error) {
 func (r *reader) answer(ctx context.Context, handle handler) error {
 	for {
 		if ctx.Err() != nil {
-			return context.Cause(ctx)
+			return context.Cause(ctx) //nolint:wrapcheck // The caller compares it.
 		}
 
 		count, err := r.read(r.fd, poll, r.buf[:])

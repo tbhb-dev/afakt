@@ -172,7 +172,7 @@ func (s *segment) add(stream Stream, data []byte) error {
 
 	written, err := s.file.WriteAt(append(record, data...), s.end)
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // The caller wraps it.
 	}
 
 	s.end += int64(written)

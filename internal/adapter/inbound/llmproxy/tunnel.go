@@ -38,12 +38,12 @@ func (t *Tunnel) CloseWrite() error { return t.send.Close() }
 
 // Close closes both directions.
 func (t *Tunnel) Close() error {
-	return cmp.Or(t.send.Close(), t.Conn.Close())
+	return cmp.Or(t.send.Close(), t.Conn.Close()) //nolint:wrapcheck // a Conn's own error
 }
 
 // SetDeadline sets both deadlines.
 func (t *Tunnel) SetDeadline(at time.Time) error {
-	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at))
+	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at)) //nolint:wrapcheck // as above
 }
 
 // SetWriteDeadline limits how long a send may wait for the other end.

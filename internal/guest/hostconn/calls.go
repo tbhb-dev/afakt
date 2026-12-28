@@ -484,5 +484,5 @@ func encode(request guestv1.RequestId, result any, failed error) ([]byte, error)
 		},
 	})
 
-	return message, cmp.Or(err, failed)
+	return message, cmp.Or(err, failed) //nolint:wrapcheck // no message ends the session
 }
