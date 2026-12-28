@@ -505,15 +505,16 @@ deps:
     mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]
+    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin, s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_codexlogin:
-    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
+    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin, s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_githubpackages:
     mayDependOn: [app_secrets, domain_port, domain_secret, out_secretprovider_githubpackages]
   out_secretprovider_claudecode:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego]
+    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
+                  s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, drv_files_host, driver_sockets,
@@ -525,7 +526,7 @@ deps:
     canUse: [term, pty, rapid]
   out_vendortool:
     mayDependOn: [app_secrets, domain_secret, drv_files_host, drv_folders_host, out_vendortool,
-                  driver_process, s_capture]
+                  driver_process, s_capture, s_testkit]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host, s_atomicfile], canUse: [rapid]}  # Only a test can use these.

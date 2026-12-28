@@ -43,5 +43,6 @@ go_test(
         "//internal/app/secrets",
         "//internal/domain/secret",
         "//internal/driver/process",
+        "//internal/support/testkit",
     ],
 )

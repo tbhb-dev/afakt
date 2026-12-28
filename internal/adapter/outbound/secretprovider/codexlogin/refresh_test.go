@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -21,6 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -143,17 +143,15 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
 	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "codex")
+
 	script, err := os.ReadFile("testdata/codex.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	// Linux doesn't run a file while another test's new process has it open for writing.
-	syscall.ForkLock.RLock()
-	// The checkout's own file can be writable by its group, and afakt refuses such a program.
-	//nolint:gosec // The made-up tool has to be executable.
-	err = errors.Join(err, os.WriteFile(target, script, 0o700))
+	testkit.WriteProgram(t, target, script)
 
-	syscall.ForkLock.RUnlock()
-
-	err = errors.Join(err, os.Symlink(target, filepath.Join(dir, "codex")))
+	err = os.Symlink(target, filepath.Join(dir, "codex"))
 	if err != nil {
 		t.Fatal(err)
 	}
