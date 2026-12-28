@@ -168,6 +168,27 @@ func TestTryProgramsWithOneFault(t *testing.T) {
 	}
 }
 
+func TestTryProgramsFailsWhenOutputStaysOpen(t *testing.T) {
+	t.Parallel()
+
+	if (host.Driver{}).Executable(mainProgram) != mainProgram {
+		t.Skip("a shell script is no program here")
+	}
+
+	// The process ends by itself, after the trial has stopped waiting for it.
+	got := try(t, map[string]script{
+		mainProgram:      {"sleep 3 & echo v1", programMode},
+		"afakt-server":   {"echo v1", programMode},
+		"afakt-worker":   {"echo v1", programMode},
+		"afakt-workload": {"echo v1", programMode},
+	})
+
+	want := "afakt of v1: try FOLDER/afakt: exec: WaitDelay expired before I/O complete"
+	if got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 func TestTryProgramsWithoutVersion(t *testing.T) {
 	t.Parallel()
 
