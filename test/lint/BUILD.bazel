@@ -68,6 +68,24 @@ sh_test(
     ],
 )
 
+# The files that Bazel builds on one system only.
+sh_test(
+    name = "one_system_test",
+    srcs = ["one_system_test.sh"],
+    args = [
+        "$(rootpaths //:linux_only_go_srcs)",
+        "$(rootpaths //:linux_only_image_go_srcs)",
+        "$(rootpaths //:macos_only_go_srcs)",
+        "$(rootpaths //:windows_only_go_srcs)",
+    ],
+    data = [
+        "//:linux_only_go_srcs",
+        "//:linux_only_image_go_srcs",
+        "//:macos_only_go_srcs",
+        "//:windows_only_go_srcs",
+    ],
+)
+
 # The functions that //:deadcode_test knows about.
 exports_files(
     ["unused.txt"],

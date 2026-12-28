@@ -3,12 +3,13 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3z0fze8sgssahnz8kjc
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
+  where: the workload doesn't start from afakt's private image
   when: a person gives `--offline`
   system: create command
   shall: start the workload from the images on the computer, without a network request
-x-afakt-reason: Someone who pays for each byte, or who wants to know that nothing changed, can rule out a download.
+x-afakt-reason: Someone who pays for each byte, or who wants to know that nothing changed, can rule out a download. The private image is different, because the server checks its signature at each start.
 x-afakt-relations:
   derived-from:
     - "../../../../needs/easy-to-run.yaml"
