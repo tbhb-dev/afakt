@@ -10,6 +10,7 @@ go_library(
     name = "workload",
     srcs = [
         "agent.go",
+        "images.go",
         "local.go",
         "machine.go",
         "privateimage.go",
@@ -28,6 +29,7 @@ go_test(
     name = "workload_test",
     srcs = [
         "agent_test.go",
+        "images_test.go",
         "private_test.go",
         "privateimage_test.go",
     ],
