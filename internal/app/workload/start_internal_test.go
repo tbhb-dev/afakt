@@ -96,7 +96,7 @@ func (s *starter) Bundle(
 //nolint:ireturn // As the interface says.
 func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
 
-func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
+func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
@@ -326,7 +326,7 @@ func TestRunMainEnd(t *testing.T) {
 
 	_, code, err := host.service().
 		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
-	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
+	if code != workload.KilledStatus || !errors.Is(err, errRepoLocked) ||
 		errors.Is(err, workload.ErrNotStarted) {
 		t.Errorf("the worker's run: %d, %v", code, err)
 	}
