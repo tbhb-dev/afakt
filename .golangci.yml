@@ -60,6 +60,9 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    testpackage:
+      # The default, and _unix at the end, where test/systems wants it for code that Linux and macOS share.
+      skip-regexp: '(export|internal)(_unix)?_test\.go'
     forbidigo:
       analyze-types: true
       forbid:
