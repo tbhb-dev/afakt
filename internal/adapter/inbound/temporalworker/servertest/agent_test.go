@@ -325,7 +325,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 func TestAgentTimeouts(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
 	srv := temporalserver.Start("agent-boottest")
