@@ -14,12 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
-	"unicode"
 
 	"go.tbhb.dev/afakt/internal/driver/service"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -46,7 +43,6 @@ const (
 var _ error = (*exec.ExitError)(nil)
 
 var (
-	errControl   = errors.New("a command argument has a control character")
 	errNoSession = errors.New("you aren't signed in at the screen, so your jobs don't run")
 	errOutput    = errors.New("launchctl print doesn't say whether the job has a process")
 	errOther     = errors.New("that isn't the job's process")
@@ -74,10 +70,6 @@ func (d Driver) Enable(ctx context.Context, job service.Job) (string, error) {
 	const shared = 0o755
 
 	path, err := d.definition(job.Name)
-	if err == nil && slices.ContainsFunc(job.Command, hasControl) {
-		err = errControl
-	}
-
 	if err == nil {
 		//nolint:gosec // Other programs share this folder.
 		err = os.MkdirAll(filepath.Dir(path), shared)
@@ -242,10 +234,6 @@ func (d Driver) definition(name string) (string, error) {
 	path := filepath.Join(home, "Library", "LaunchAgents", d.Prefix+name+".plist")
 
 	return path, errors.Join(service.Ours(path))
-}
-
-func hasControl(arg string) bool {
-	return strings.IndexFunc(arg, unicode.IsControl) >= 0
 }
 
 func (d Driver) render(job service.Job) string {
