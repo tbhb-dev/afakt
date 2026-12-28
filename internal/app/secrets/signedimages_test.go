@@ -134,9 +134,7 @@ func TestSignedImages(t *testing.T) {
 
 // checkOpen expects the files of the good images to open, and no other one.
 func checkOpen(run *rapid.T, images *secrets.SignedImages, good map[string]bool) {
-	for _, part := range []string{
-		imageA, imageB, imageC, sharedFile, "own-a", "own-b", "unknown",
-	} {
+	for _, part := range []string{imageA, imageB, imageC, sharedFile, "own-a", "own-b", "other"} {
 		want := false
 		for digest, files := range imageFiles() {
 			want = want || good[digest] && slices.Contains(files, part)
