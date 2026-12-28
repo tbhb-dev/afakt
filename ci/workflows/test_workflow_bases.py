@@ -83,6 +83,11 @@ KNOWN_BUILDERS = {
         '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
 }
+# Bytes a second, and for how many seconds, before Git ends a slow fetch.
+CHECKOUT_LIMIT = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "500000",
+    "GIT_HTTP_LOW_SPEED_TIME": "20",
+}
 # The whole job that tests the image with the agents, without the actions' pins.
 AGENT_JOB: dict[str, Any] = {
     "name": "Test the agents' image (${{ matrix.runner }})",
@@ -110,6 +115,7 @@ AGENT_JOB: dict[str, Any] = {
         {
             "name": "Check out the repository",
             "uses": "actions/checkout",
+            "env": CHECKOUT_LIMIT,
             "with": {"persist-credentials": False},
         },
         {
@@ -171,6 +177,17 @@ def conclude(event: str, change: dict[str, Any]) -> int:
     run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
     env = {"NEEDS": json.dumps(results | change), "SKIPPABLE": " ".join(off)}
     return bash(run, env)[0]
+
+
+def test_every_checkout_gives_up_on_a_slow_connection() -> None:
+    steps = [
+        (name, step)
+        for name, job in ci()["jobs"].items()
+        for step in job["steps"]
+        if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert steps
+    assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
