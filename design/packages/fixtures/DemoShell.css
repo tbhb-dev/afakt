@@ -1,19 +1,16 @@
-/* The demo's header has two rows, which bring their own spacing. */
-.shell > header.shell-header:has(> .demo-bar) {
-  display: block;
-  padding: 0;
+/* The strip has a row of its own between the header and the rest. */
+.shell:has(> .strip) {
+  grid-template-areas: 'header header header' 'strip strip strip' 'left content right';
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 .shell > .shell-panel:has(> .demo-nav[data-compact='true']) {
   width: var(--afakt-layout-width-rail);
 }
-.demo-bar,
 .strip {
+  grid-area: strip;
   display: flex;
   align-items: center;
-  gap: var(--afakt-space-12);
   padding: var(--afakt-space-12) var(--afakt-space-16);
-}
-.demo-bar {
   border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
 }
 .strip {
@@ -100,7 +97,7 @@
 .demo-nav .section-flyout a { padding-left: var(--afakt-space-8); }
 .shell-context { display: flex; gap: var(--afakt-space-12); }
 @media (max-width: 42rem) {
-  .demo-bar {
+  .shell > header {
     flex-wrap: wrap;
     gap: var(--afakt-space-8);
     padding: var(--afakt-space-8);
@@ -117,7 +114,7 @@
     font: var(--afakt-text-label-small);
     color: var(--afakt-color-fg-muted);
   }
-  .demo-bar .btn {
+  .shell > header .btn {
     display: flex;
     padding: var(--afakt-space-8);
     align-items: center;
@@ -126,7 +123,7 @@
   .shell .zone-toggle {
     margin-right: 0;
   }
-  .shell .strip {
+  .shell > .strip {
     white-space: nowrap;
     gap: var(--afakt-space-12);
     padding: var(--afakt-space-8);

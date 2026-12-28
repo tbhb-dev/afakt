@@ -117,7 +117,7 @@ aside.ov-frame .ov-facts > :first-child { grid-column: 1/-1; }
 @container (width < 39rem) {
   .ov-evidence, section.ov-frame .ov-facts { grid-template-columns: minmax(0, 1fr); }
 }
-.shell:has(.ov-examples) .demo-bar {
+.shell:has(.ov-examples) > header {
   flex-wrap: wrap;
   gap: var(--afakt-space-8);
 }

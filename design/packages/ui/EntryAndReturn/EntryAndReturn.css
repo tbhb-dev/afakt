@@ -1,4 +1,4 @@
-.arrival .shell .strip {
+.arrival .shell > .strip {
   flex-wrap: wrap;
   white-space: normal;
   gap: var(--afakt-space-8);

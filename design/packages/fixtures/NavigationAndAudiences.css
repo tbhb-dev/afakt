@@ -1,9 +1,9 @@
 .audience-frame .shell nav > :not(.reticle:has(> .btn), .layer-menu),
-.audience-frame .demo-bar > .operator,
-.audience-frame .demo-bar > .muted {
+.audience-frame header > .operator,
+.audience-frame header > .muted {
   display: none;
 }
-.audience-frame .demo-bar {
+.audience-frame .shell header {
   flex-wrap: wrap;
   gap: var(--afakt-space-4);
 }
@@ -20,17 +20,17 @@
 .audience-frame .shell nav a {
   padding-inline-start: var(--afakt-space-12);
 }
-.audience-frame .shell .strip {
+.audience-frame .shell > .strip {
   flex-wrap: wrap;
   white-space: normal;
 }
-.audience-frame .demo-bar {
+.audience-frame .shell > header {
   font-size: 0;
 }
 .audience-frame header strong {
   font: var(--afakt-text-body-medium);
 }
-.audience-frame .shell .strip > b {
+.audience-frame .shell > .strip > b {
   display: none;
 }
 .audience-frame .route-detail {

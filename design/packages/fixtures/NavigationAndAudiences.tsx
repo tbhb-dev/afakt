@@ -213,7 +213,7 @@ function Destination({
                 </Button>
               ))}
             </>,
-            shell.querySelector('.demo-bar')!,
+            shell.querySelector('header')!,
           )}
           {createPortal(
             <>

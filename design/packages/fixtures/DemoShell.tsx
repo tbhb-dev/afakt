@@ -248,27 +248,25 @@ function Shell({ children, defaultAccount, defaultCollapsed, defaultCurrent, sho
   return (
     <AppShell>
       <AppShellHeader>
-        <div className="demo-bar">
-          {phone ? <AppShellPanelButton panel="left" label="Open navigation" /> : <CubeIcon />}
-          <div className="shell-context">
-            <strong>Sky Route</strong>
-            {!phone && <span className="muted">/</span>}
-            <span>{area}</span>
-          </div>
-          <ZoneToggle />
-          <div className="shell-account">
-            <AccountControl
-              account={account}
-              onLogin={() => setAccount({ state: 'signing-in' })}
-              onLogout={() => setAccount({ state: 'signed-out' })}
-            />
-          </div>
+        {phone ? <AppShellPanelButton panel="left" label="Open navigation" /> : <CubeIcon />}
+        <div className="shell-context">
+          <strong>Sky Route</strong>
+          {!phone && <span className="muted">/</span>}
+          <span>{area}</span>
         </div>
-        <div className="strip" role="region" aria-label="Alarm counts">
-          <b>Factory</b>
-          <AlarmCounts counts={counts} />
+        <ZoneToggle />
+        <div className="shell-account">
+          <AccountControl
+            account={account}
+            onLogin={() => setAccount({ state: 'signing-in' })}
+            onLogout={() => setAccount({ state: 'signed-out' })}
+          />
         </div>
       </AppShellHeader>
+      <div className="strip" role="region" aria-label="Alarm counts">
+        <b>Factory</b>
+        <AlarmCounts counts={counts} />
+      </div>
       <AppShellLeftPanel label="Workspaces">{navigation}</AppShellLeftPanel>
       <AppShellContent>
         {showHeading && (
