@@ -224,7 +224,8 @@ func runServer(
 	checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
 	requests := new(httpapi.Requests)
-	stopModels := supervisorlink.Start(ctx, log, modelOptions(cfg, requests, files, checks), gateway)
+	models := modelOptions(cfg, requests, files, checks)
+	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	starter := srv.AgentStarter()
 	err = serve(
 		ctx, log, cfg, checks, secret, service, creator, profiles, requests, files, pull, starter,

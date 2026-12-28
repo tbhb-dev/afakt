@@ -13,8 +13,10 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 )
@@ -49,13 +51,13 @@ type fakes struct {
 func newFakes(t *testing.T, listener net.Listener) *fakes {
 	t.Helper()
 
-	f := new(fakes)
-	f.Options = supervisorlink.Options{
+	fake := new(fakes)
+	fake.Options = supervisorlink.Options{
 		Enabled: true, Path: filepath.Join(t.TempDir(), "link.sock"), API: "", Key: key,
 		Validate: func(string) error { return nil },
 		Own:      anyone,
 		Listen: func(context.Context, string) (net.Listener, error) {
-			f.listened.Store(true)
+			fake.listened.Store(true)
 
 			return listener, nil
 		},
@@ -65,7 +67,29 @@ func newFakes(t *testing.T, listener net.Listener) *fakes {
 		Checks:  map[string]func(context.Context) bool{},
 	}
 
-	return f
+	return fake
+}
+
+// lockedLog is a log that a test reads while the server writes it.
+type lockedLog struct {
+	mutex  sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	n, _ := l.buffer.Write(p) // It never fails.
+
+	return n, nil
+}
+
+func (l *lockedLog) String() string {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+
+	return l.buffer.String()
 }
 
 func quiet() (*slog.Logger, *bytes.Buffer) {
@@ -83,14 +107,15 @@ func TestStartOff(t *testing.T) {
 		gateway supervisorlink.Gateway
 		enabled bool
 	}{"no gateway": {nil, true}, "disabled": {gateway(echo), false}} {
-		f := newFakes(t, nil)
-		f.Enabled = test.enabled
+		fake := newFakes(t, nil)
+		fake.Enabled = test.enabled
 
 		log, logs := quiet()
-		supervisorlink.Start(t.Context(), log, f.Options, test.gateway)()
+		supervisorlink.Start(t.Context(), log, fake.Options, test.gateway)()
 
-		if f.listened.Load() || len(f.Checks) != 0 || logs.Len() != 0 {
-			t.Errorf("%s: listened %t, checks %d, log %q", name, f.listened.Load(), len(f.Checks), logs)
+		if fake.listened.Load() || len(fake.Checks) != 0 || logs.Len() != 0 {
+			t.Errorf("%s: listened %t, checks %d, log %q",
+				name, fake.listened.Load(), len(fake.Checks), logs)
 		}
 	}
 }
@@ -104,21 +129,27 @@ func TestStartRefused(t *testing.T) {
 		change func(*fakes)
 		closed bool
 	}{
-		"API's socket": {func(f *fakes) { f.API = strings.ToUpper(f.Path) }, false},
-		"invalid":      {func(f *fakes) { f.Validate = func(string) error { return errRefused } }, false},
-		"no socket": {func(f *fakes) {
-			f.Listen = func(context.Context, string) (net.Listener, error) { return nil, errRefused }
+		"API's socket": {func(fake *fakes) { fake.API = strings.ToUpper(fake.Path) }, false},
+		"invalid": {func(fake *fakes) {
+			fake.Validate = func(string) error { return errRefused }
 		}, false},
-		"not tracked": {func(f *fakes) { f.Add = func(string, string) error { return errRefused } }, true},
+		"no socket": {func(fake *fakes) {
+			fake.Listen = func(context.Context, string) (net.Listener, error) {
+				return nil, errRefused
+			}
+		}, false},
+		"not tracked": {func(fake *fakes) {
+			fake.Add = func(string, string) error { return errRefused }
+		}, true},
 	} {
 		listener := new(listening)
-		f := newFakes(t, listener)
-		test.change(f)
+		fake := newFakes(t, listener)
+		test.change(fake)
 
 		log, logs := quiet()
-		supervisorlink.Start(t.Context(), log, f.Options, gateway(echo))()
+		supervisorlink.Start(t.Context(), log, fake.Options, gateway(echo))()
 
-		check, has := f.Checks[key]
+		check, has := fake.Checks[key]
 
 		if !has || check(t.Context()) || !strings.Contains(logs.String(), "no model requests") ||
 			listener.closed.Load() != test.closed {
@@ -127,19 +158,25 @@ func TestStartRefused(t *testing.T) {
 	}
 }
 
-// A socket that stops accepting ends only the model requests: the server logs it and
-// stops without waiting.
+// A socket that stops accepting ends only the model requests: the server logs it, and
+// stopping doesn't wait for anything.
 func TestStartServeFails(t *testing.T) {
 	t.Parallel()
 
-	f := newFakes(t, new(listening))
-	log, logs := quiet()
+	fake := newFakes(t, new(listening))
+	logs := new(lockedLog)
+	stop := supervisorlink.Start(
+		t.Context(), slog.New(slog.NewTextHandler(logs, nil)), fake.Options, gateway(echo))
 
-	supervisorlink.Start(t.Context(), log, f.Options, gateway(echo))()
-
-	if !strings.Contains(logs.String(), "model requests from local workloads ended") {
-		t.Errorf("log %q", logs)
+	for !strings.Contains(logs.String(), "model requests from local workloads ended") {
+		select {
+		case <-t.Context().Done():
+			t.Fatalf("no warning: %s", logs)
+		case <-time.After(10 * time.Millisecond):
+		}
 	}
+
+	stop()
 }
 
 // Each model request counts until its answer ends, and the check is true once the socket
@@ -157,13 +194,13 @@ func TestStartCounts(t *testing.T) {
 		<-release
 	})
 
-	f := newFakes(t, nil)
-	f.Listen = func(ctx context.Context, path string) (net.Listener, error) {
+	fake := newFakes(t, nil)
+	fake.Listen = func(ctx context.Context, path string) (net.Listener, error) {
 		var lc net.ListenConfig
 
 		return lc.Listen(ctx, "unix", path)
 	}
-	f.Count = func(next http.Handler) http.Handler {
+	fake.Count = func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			running.Add(1)
 			defer running.Add(-1)
@@ -173,14 +210,14 @@ func TestStartCounts(t *testing.T) {
 	}
 
 	log, _ := quiet()
-	stop := supervisorlink.Start(t.Context(), log, f.Options, answer)
+	stop := supervisorlink.Start(t.Context(), log, fake.Options, answer)
 
-	check := f.Checks[key]
+	check := fake.Checks[key]
 	if check == nil || !check(t.Context()) {
 		t.Fatal("the check isn't true after the socket opened and was tracked")
 	}
 
-	client := fixture{client: clientTo(f.Path), stop: nil, done: nil}
+	client := fixture{client: clientTo(fake.Path), stop: nil, done: nil}
 	status := make(chan int, 1)
 
 	go func() {
