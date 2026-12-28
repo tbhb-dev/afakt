@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstq0e8vsjwg6aw1zg2cj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a person gives `run` the `-t` flag
+  when: "`run` ends"
+  system: run command
+  shall: restore the settings of the person's terminal
+x-afakt-reason: A terminal that doesn't show typing looks broken, and not everybody knows how to repair it.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  normal-end:
+    method: test
+    level: part
+    shows: The settings are the same before and after.
+  second-signal:
+    method: test
+    level: part
+    shows: The settings are the same after a second `SIGTERM` stops the wait.
+  internal-error:
+    method: test
+    level: part
+    shows: The settings are the same after `run` ends on an error of its own.
