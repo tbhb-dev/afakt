@@ -86,4 +86,5 @@ def _vendor_manifest(ctx):
     ctx.file("BUILD.bazel", "exports_files([\"manifest.txt\"])\n")
 
 # One hash for each file of vendor/, so that a test can name the whole folder as one input.
+# It doesn't see a Go module that changes without a change under vendor/. go.sum pins those.
 vendor_manifest = repository_rule(implementation = _vendor_manifest, local = True)
