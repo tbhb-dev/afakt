@@ -118,10 +118,10 @@ If the supervisor starts a quarantine by itself, it writes the record. The serve
 
 | Event | When | Kind | Holds |
 | --- | --- | --- | --- |
-| `policies.update` | Somebody changes a rule, a role, or an agent's profile | `change` | Old and new version |
+| `policies.update` | Somebody changes a rule, a role, or an agent's profile | `change` | Old and new version, and the SHA-256 of the new text |
 | `configuration.load` | The server finds other settings than last time | `after` | Hash of the settings, and the names of those that changed |
 | `afakt.update` | A new version replaces the server's program. The new one writes the outcome | `act` | Both versions, the digest, the signature's check, and who or what asked |
-| `afakt.start` | The server starts | `after` | Version, and when and how it last ended |
+| `afakt.start` | The server starts | `after` | Version, when and how it last ended, and the version and SHA-256 of the rules in force |
 | `workers.update` | A worker connects with another version than last time | `after` | Both versions |
 
 A person can edit the server's configuration file with any editor. afakt can't record that moment, so it records what it finds when it reads the file.
@@ -174,6 +174,7 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 
 - **API Activity is for everything that somebody asks of afakt,** also when the request doesn't come over the API, such as a grant for the model gateway. OCSF has narrower classes for some of it. For example, the ones for accounts describe users and groups, and those for files describe files on a computer that the writer can see.
 - **In a refusal, the activity is what somebody wanted,** except for connections, where OCSF has `Refuse`.
+- **A refusal by the server is API Activity,** also for a command, because Process Activity needs a process. Only a refused sign-in keeps its class, Authentication.
 - **[`events.yaml`](adding-an-event.md#list-of-events) has the class and the activity of each event.**
 
 ## Refusals

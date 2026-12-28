@@ -50,7 +50,7 @@ They say what the workload did, and not which of its programs did it.
 | Claim | Can the host check it? | How | What the check shows |
 | --- | --- | --- | --- |
 | Hash of the program (`process.sha256`) | Partly | Look for it in the [list of files](#list-of-files) of the workload's read-only disks | A match shows that such a file is on one of these disks. It doesn't show that this program opened the connection. Without a match, either the claim is wrong or the program came later, for example from a build |
-| Path of the program (`process.path`) | Partly | Compare the path and the hash together with the same list | The file at this path is still the one from the image. With another hash, somebody has replaced it. In a container with a [read-only root](../workloads/container-filesystem.md#root-filesystem), that can't happen. Then the claim is wrong, or somebody controls the guest |
+| Path of the program (`process.path`) | Partly | Compare the path and the hash together with the same list | The image has this file at this path. Nobody outside the guest knows whether it's still there, or ran at all. With another hash, somebody has replaced the file. In a container with a [read-only root](../workloads/container-filesystem.md#root-filesystem), that can't happen. Then the claim is wrong, or somebody controls the guest |
 | Programs that started it (`process.ancestors`) | No | Only the guest's kernel knows this | |
 | Container (`process.container`) | Partly | Compare it with the containers that afakt has asked for | A container with this name should be there. Containers from Docker inside the workload aren't in the host's records |
 | `process.verified` | No | The guest compared two of its own answers | |
@@ -92,7 +92,7 @@ Such a check has limits:
 
 - **A match only shows that the file was on the disk at the time of the copy.** Nobody knows whether the file ran, or since when it existed.
 - **Without a match, little is certain.** The program can have deleted itself, or existed only in memory. Data that the guest hadn't written to the disk yet is missing too.
-- **The disk can attack the machine that reads it.** For that reason, the machine's answer isn't a fact either, and the record states that this machine was the checker.
+- **The disk can attack the machine that reads it.** For that reason, the machine's answer isn't a fact either, and the record states that this machine was the checker. The change that builds this machine also adds the boundary around it to the [threat model](../../security/threat-model/04-trust-boundaries.md).
 
 ### Memory
 
@@ -155,7 +155,7 @@ An example:
 - **No result says `true` or `verified`.** The guest's own `process.verified` means that the guest has checked something, and stays an ordinary claim.
 - **Nobody changes a record later.** A later check has a pair of records of its own, [`workloads.examine`](events.md#life-of-a-workload). Its `resources` have the ID of the first record, and its outcome has the claim with the check.
 
-**Each view shows both,** such as `/usr/bin/gh (says the workload; this file is in its image)`.
+**Each view shows both,** such as `/usr/bin/gh (says the workload; its image has a file with this path and hash)`.
 
 ## A wrong claim
 

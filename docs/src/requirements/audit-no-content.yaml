@@ -6,7 +6,7 @@ x-afakt-id: 01mayhfwy6ewgr4s4rk2pyqa0v
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: afakt
-  shall: keep secrets, prompts, arguments of commands, and output out of the audit log
+  shall: keep secrets, prompts, arguments of commands, and output out of each field of the audit log, except for names that a guest chooses
 x-afakt-reason: The log stays for a year, and more people may read it than a secret or a conversation.
 x-afakt-relations:
   derived-from:

@@ -65,7 +65,24 @@ An agent's program connects to a site. The supervisor writes this before it conn
   "trace": {"uid": "4bf92f3577b34da6a3ce929d0e0e4736"},
   "afakt": {
     "proof": "supervisor",
-    "claims": [{"name": "process.path", "value": "/usr/bin/gh", "source_name": "guest"}]
+    "claims": [
+      {
+        "name": "process.path", "value": "/usr/bin/gh",
+        "source_name": "guest",
+        "claim_checks": [{
+          "checker": "supervisor", "method": "file-list", "result": "matches",
+          "compared_with": "sha256:1d9a4c6e8f02b7358ae1c5d90f3b7246e8a1d5c3b9f07264ce8d1a3b5f7092e4"
+        }]
+      },
+      {
+        "name": "process.sha256", "value": "5f0c3b7a9e2d4816c7b05a3f9d1e8264ab70c95e3d2f1b6884e7a0c9d3b5f162",
+        "source_name": "guest",
+        "claim_checks": [{
+          "checker": "supervisor", "method": "file-list", "result": "matches",
+          "compared_with": "sha256:1d9a4c6e8f02b7358ae1c5d90f3b7246e8a1d5c3b9f07264ce8d1a3b5f7092e4"
+        }]
+      }
+    ]
   },
   "attestation_list": [{
     "chain_uid": "audit_chain_01kd2y7c1xe8r4m2j9w5p3h6dg",
@@ -79,11 +96,13 @@ An agent's program connects to a site. The supervisor writes this before it conn
     },
     "fingerprint": {
       "algorithm_id": 3, "encoding_id": 1, "serialization_id": 2,
-      "value": "d6e0e5b8c1c0d37ce325c05ca96b67b981ef6b8685954aaaf35a8b8b98342fd1"
+      "value": "6977ee0372a75798413a61e8f5dc390441ce7eec055d6d625e49c9c1461b48ea"
     }
   }]
 }
 ```
+
+**The program is what the workload said.** Before the record, the supervisor compared the path and the hash with the [list of files](claims.md#list-of-files) of the workload's image, whose digest is in `compared_with`. The image has such a file. That doesn't prove that this program opened the connection.
 
 When the connection closes, a second record follows. These are the fields that say something new:
 
@@ -98,8 +117,10 @@ When the connection closes, a second record follows. These are the fields that s
     "event_code": "network.connect",
     "correlation_uid": "audit_record_01kd2y8m3zf5s9q7v4x6n0t1ab"
   },
-  "duration": 44689,
-  "traffic": {"bytes_out": 48211, "bytes_in": 90344}
+  "traffic": {
+    "data_bytes_out": 48211, "data_bytes_in": 90344,
+    "timespan": {"duration": 44689}
+  }
 }
 ```
 
@@ -118,6 +139,8 @@ When the connection closes, a second record follows. These are the fields that s
 | [Who](#the-actor) | `ai_agent`, `actor`, and `afakt.proof` |
 | The workload | `src_endpoint.uid`, or `device.uid` for a command in it |
 | What somebody acts on | `resources`, `dst_endpoint`, `query`, or `process`, by class. The first one is the main object. A push also has its commits in `resources` |
+| The bytes of a connection, as the supervisor counts them at its own end. The `bytes_in` and `bytes_out` of OCSF include the headers of packets, which it doesn't see | `traffic.data_bytes_in`, `traffic.data_bytes_out` |
+| How long something took, in milliseconds. The `duration` at the top of a record is only for [more than one event](events.md#refusals) in OCSF | `traffic.timespan.duration` for a connection, `afakt.event_data.duration` for anything else |
 | [Allowed or denied](#the-decision), and by which rule | `action_id`, and `authorizations` |
 | In a refusal that [stands for more than one](events.md#refusals): the count, and from when until when | `count`, `start_time`, `end_time` |
 | The [trace](../observability/index.md) of the request | `trace.uid` |
@@ -139,7 +162,7 @@ OCSF lets others [add fields to it](https://github.com/ocsf/ocsf-docs/blob/f9c89
 | `event_data` | More fields, which the event defines | They're different for each event |
 | `claims` | What a guest or a command says, and [who checked it and how](claims.md#in-the-record) | The fields for programs in OCSF say what the reporter knows |
 
-The extension also allows the OCSF profile `trace` in every class. Without that, only calls of an API could have a trace.
+The extension also allows the OCSF profile `trace` in every class. Without that, API Activity would be the only one of afakt's classes with a trace.
 
 - **It doesn't add a class.** Any tool that knows OCSF can sort afakt's records. It shows the extension's fields, or skips them.
 - **It doesn't have a registered number.** The compiler needs one, so the files have 900, which only counts inside afakt. OCSF keeps a [public list](https://github.com/ocsf/ocsf-schema/blob/2d209039d9c476ab76e83fb58b6f99374d40a994/extensions.md) of numbers, so that two extensions don't collide. A number becomes part of the ID of each class that an extension adds, and afakt doesn't add any. In a record, it's [only recommended](https://schema.ocsf.io/1.10.0/objects/extension), so records have the name and the version. To load the extension into a tool next to others, somebody may have to register it first. The records stay the same.
@@ -154,9 +177,9 @@ The extension also allows the OCSF profile `trace` in every class. Without that,
 | Somebody who signed in. Until there's a sign-in, the user of the server's own computer | `actor.user` and `actor.session` | `session`, `token`, or `socket-user` |
 | An agent's run, the launch | `ai_agent`, with the agent in `uid` and the launch in `instance_uid`. The record also has the workload | `supervisor`: the connection and the server's own records |
 | A workload while no launch runs | Only the workload | The same |
-| One of afakt's programs on another computer, for its own work | `actor.application`, such as `afakt-worker` | `certificate` |
-| A part of the server that acts by itself, such as a refresh on a timer | `actor.application` is `afakt-server`, and `event_data.part` names the part | `own-process` |
-| Somebody without a valid proof. Only in a refusal | `src_endpoint`, with their address | `none` |
+| One of afakt's programs on another computer, for its own work | `actor.application.name`, such as `afakt-worker` | `certificate` |
+| A part of the server that acts by itself, such as a refresh on a timer | `actor.application.name` is `afakt-server`, and `event_data.part` names the part | `own-process` |
+| Somebody without a valid proof. Only in a refusal | `src_endpoint`, with their address. OCSF needs an actor too, so `actor.user.name` is `unknown` | `none` |
 
 **With `ai_agent` in a record, the launch is the actor.** OCSF asks for that. Some of its classes need an `actor` as well, and that's the part of afakt that acts for the launch. Without `ai_agent`, the actor is the user, or the app if there's no user.
 
@@ -179,7 +202,7 @@ The extension also allows the OCSF profile `trace` in every class. Without that,
 
 A refusal also has the status `Failure`, because what somebody wanted didn't happen.
 
-**The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. It doesn't keep the data that a rule looked at, such as somebody's groups, and `afakt audit view` says so.
+**The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. The SHA-256 of each text is in its `policies.update` record, and `afakt.start` repeats the one of the rules in force. That way, `afakt audit verify` also finds a changed text. The server doesn't keep the data that a rule looked at, such as somebody's groups, and `afakt audit view` says so.
 
 ## Intent and outcome
 
@@ -251,6 +274,7 @@ A command's own version and the variables of agents are claims too. The bytes, t
 - **afakt never fills these fields of OCSF,** even where OCSF recommends them: `raw_data`, `unmapped`, `process.cmd_line`, `api.request.data`, `api.response.data`, `http_request`, and `http_response`.
 - **Each event has a Go type,** and code can't write a field that isn't in it.
 - **Each text has a limit on its length.** IDs have a fixed form, and a whole record has at most 8 KiB.
+- **A guest can still put a secret or any other text into a name that it chooses,** such as a site that it looks up or the path of a program. Nobody can tell that from a real name. Only the limit on its length applies then. It's always [marked as a claim](claims.md#in-the-record) or as what the guest asked for.
 - **Names of sites, paths, and rules can be private too.** The log needs them for its answers, so they're only in [its copies](index.md#copies-of-the-log). A fault report or an alarm has the ID of a record, and never its contents.
 
 **Arguments stay out because somebody can type a password there.** Replacing known token formats would miss some, and removing one later would come too late for backups and exports. The command's own row in the database has the arguments as long as the workload exists. The record has its ID.
@@ -269,7 +293,7 @@ afakt never rewrites a record, because the hash is over its exact bytes. One log
 
 | What changes | What happens |
 | --- | --- |
-| OCSF to a newer `1.x` | The new release writes the newer version from its start on, and reads both. OCSF [keeps these versions compatible](https://github.com/ocsf/ocsf-docs/blob/f9c89bb71d5decf804c49dd991a0dd52e55b918e/overview/understanding-ocsf.md) with older ones |
+| OCSF to a newer `1.x` | The new release writes the newer version from its start on. The same code reads the older records, because OCSF [keeps these versions compatible](https://github.com/ocsf/ocsf-docs/blob/f9c89bb71d5decf804c49dd991a0dd52e55b918e/overview/understanding-ocsf.md) |
 | afakt's extension gets a field | The same, with a higher version of the extension |
 | OCSF 2, or a field of afakt goes or gets another meaning | The new release starts with a new database, as with every change of a format in afakt |
 

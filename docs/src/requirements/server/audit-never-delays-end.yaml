@@ -9,7 +9,7 @@ x-afakt-ears:
     - the server can't store audit records
   when: somebody ends a workload, a session, or a right
   system: server
-  shall: end it at once, and store the record later
+  shall: end it at once, and store the record later, or the number of such records if it can't keep them all
 x-afakt-reason: A full disk would otherwise keep somebody from stopping an agent.
 x-afakt-relations:
   derived-from:

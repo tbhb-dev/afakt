@@ -17,4 +17,8 @@ x-afakt-verification:
   flood:
     method: test
     level: part
-    shows: A program in a workload tries the same forbidden connection 64 times a second for ten minutes, and another one does the same with a request to the API. For each of them, the log grows by at most 100 records a minute, and has the right count.
+    shows: A program in a workload tries 200 different forbidden addresses a minute for ten minutes, and another one asks the API for 200 different objects that it may not see. For each of them, the log grows by at most 100 records of refusals a minute, and one `audit.gap` a minute has the number of the others.
+  same-refusal:
+    method: test
+    level: part
+    shows: A program in a workload tries the same forbidden connection 64 times a second for ten minutes. The log grows by one record at once and one a minute, and their counts add up to all tries.

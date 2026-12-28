@@ -105,6 +105,7 @@ With `--json`, the answer is one object, so a script can't take the records with
 - **An action without an outcome is `open`** while its writer runs. It's `unknown` once the writer has ended, or if a [gap](writing.md#gaps) covers the time.
 - **An action belongs to a time if any part of it does.** If a connection opens before midnight and closes after it, the answers for both days have it, each with all its bytes.
 - **A name counts from its first lookup until the launch ends,** or without one, until the next launch or the workload's stop. The answer for one night then has every name that the workload [may have asked for](events.md#network), with the time of the first lookup.
+- **A push of more than 50 commits only names the [latest 50](events.md#github).** If a search for a commit finds nothing, the answer lists each such push of that time, so that nobody takes it for a no.
 - **`--sum` adds up connections and bytes for each destination.** It also lists UDP and the names. The bytes of an open connection aren't known before it closes, so a line has the number of those.
 - **A name can belong to more than one object over time,** such as a secret that somebody deleted and created again. The command then lists them with their IDs and dates, and asks for one.
 - **A grant says who could use a secret.** What's known about its use stands beside it: the number of requests in the [gateways' tables](events.md#what-gets-in-and-what-doesnt), or `none`. For an older grant, the time before their 30 days is `expired`. For a push or a fetch, the record itself has the grant.
@@ -117,7 +118,7 @@ network.connect  allowed  api.github.com:443
   When       2026-12-25 02:14:07 UTC, for 44.7 s
   Outcome    succeeded, closed-by-guest, 48.2 kB sent, 90.3 kB received
   Rule       row-github (version 42): permit tcp *.github.com 443
-  Program    /usr/bin/gh (says the workload; this file is in its image)
+  Program    /usr/bin/gh (says the workload; its image has a file with this path and hash)
   Launch     agent_launch_01kd2y7b0hn3v8q5t2c6z4k9sf
   Asked by   person ada, with afakt agent start, 2026-12-25 02:11:30 UTC
   Known      for the whole time
@@ -151,7 +152,7 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 | `records.jsonl` | The records, one in each line, each with its [fingerprint](record.md#the-bytes-of-a-record). Any tool that reads the Open Cybersecurity Schema Framework (OCSF) can read this file |
 | `chains.json` | The coverage, the version of afakt, and for each chain its writer and last checkpoint |
 | `checkpoints.jsonl` | The checkpoints with the observer's signatures |
-| `policies/` | Each version of the rules that a record refers to |
+| `policies/` | Each version of the rules that a record refers to. `verify` compares each text with its [SHA-256 in the log](record.md#the-decision) |
 
 **An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with a checkpoint after them. A part of the log could lack either. After a year, an export has [about 0.2 GB](storage.md#growth), and 3 GB once somebody unpacks it. For only some records, without a proof, use `list --json`.
 

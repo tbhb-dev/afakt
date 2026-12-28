@@ -113,7 +113,7 @@ A workflow can run a step twice, for example after a crash.
 | `afakt server` | Everything that it decides or does | Its database |
 | `afakt-workload`, the supervisor | Name lookups, connections, violations, and a quarantine that it starts by itself | A file on its computer, then the server's database |
 
-**Nobody else does.** A worker reports results, and the server writes them. A guest can't write a record or stop one. It can only cause thousands of them, and [limits](#limits) stop that.
+**Nobody else does.** A worker reports results, and the server writes them. The [actor](record.md#the-actor) of such an outcome is the worker, so nobody takes its report for something that the server saw. A guest can't write a record or stop one. It can only cause thousands of them, and [limits](#limits) stop that.
 
 | Program | May do with a supervisor's records |
 | --- | --- |

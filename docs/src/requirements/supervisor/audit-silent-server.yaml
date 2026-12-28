@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayhfx36fagr8tf9eav1ddm5
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: the server hasn't confirmed an audit record for 5 minutes
+  if: an audit record has waited 5 minutes for the server's confirmation
   system: supervisor
   shall: close the external connections of its workload, and refuse new ones
 x-afakt-reason: A guest that controls its proxy could otherwise send data and hide the records.

@@ -56,7 +56,7 @@ workloads.exec:
 
 afakt's [extension of OCSF](record.md#afakts-extension) is beside the list too, in `api/audit/v1/ocsf/`. From all this, the build makes the Go types, a check for each record, and the text for the API reference. As in the [fault catalog](../fdir/responses.md#the-fault-catalog), code can't use a name that isn't in it.
 
-**A refusal doesn't need an entry here.** Its name is the missing permission, such as `workloads.list`, and it only has the common fields. It has no `details`. Its class is that of the event with the same name, or API Activity if there's none.
+**A refusal doesn't need an entry here.** Its name is the missing permission, such as `workloads.list`, and it only has the common fields. It has no `details`. Its class is API Activity, except for a refused sign-in and for the supervisor's refusals, which have the [class](events.md#classes) of their event.
 
 **If a field could contain a secret or free text, leave it out.** Reviews look for that, and compare the fields with the list of [what never gets in](record.md#what-never-gets-in).
 

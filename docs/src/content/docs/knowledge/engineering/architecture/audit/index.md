@@ -84,7 +84,7 @@ Everything else is a proposal.
 
 ## Requirements, faults, and alarms
 
-- **Its [requirements](/knowledge/engineering/requirements/) and [constraints](/knowledge/engineering/constraints/) are drafts.** The requirements have the tag `audit`. Each page of this design links to those that it explains.
+- **Its [requirements](/knowledge/engineering/requirements/) and [constraints](/knowledge/engineering/constraints/) aren't approved yet.** Most are drafts. A requirement that depends on an [open decision](#open-decisions) is `wip`. The requirements have the tag `audit`. Each page of this design links to those that it explains.
 - **It adds two [systems](/knowledge/engineering/systems/), also as drafts:** the observer and the audit commands.
 - **It doesn't add a [need](/knowledge/product/needs/).** The existing ones cover it, above all the need to see what's going on without asking an agent.
 - **Its [faults](writing.md#when-something-fails) and [alarms](writing.md#alarms) are tables for now.** A fault page has to name the code that handles it, and that code doesn't exist yet.
@@ -139,7 +139,7 @@ One operator doesn't need these yet. They can come later without a change to the
 
 - **There's one table, `secret_audit_events`,** with two events.
 - **`created` is an attempt.** `internal/app/secrets` writes it before it stores the value and the secret's record. After a crash halfway, the next start uses the entry to find the value and delete it.
-- **`granted` is a load.** The code in `internal/app/llmprofiles` asks for it when it loads the secret of an LLM profile into memory, with the purpose `profile-load`. Later requests use the value from memory. A second purpose, `model-requests`, has code, and nothing calls it.
+- **`granted` is a load.** The code in `internal/app/llmprofiles` asks for it when it loads the secret of an LLM profile into memory, with the purpose `profile-load`. Later requests use the value from memory. The renewal of an `agy` sign-in loads it with the same purpose, and each download of afakt's private image has an entry with the purpose `image-pull`. A third purpose, `model-requests`, has code, and nothing calls it.
 - **Model requests don't have the grant's ID yet.** `Resolve` in the same package returns the secret and its version, and drops the ID. The decision for that link exists, and nobody has built it.
 - **The entry comes first.** If the server can't write it, the action fails with `audit-unavailable`.
 - **The table only grows.** Triggers in both databases refuse to change or delete an entry.
