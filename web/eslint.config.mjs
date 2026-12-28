@@ -1,8 +1,8 @@
 import tseslint from 'typescript-eslint'
 
-const STORE = 'Nothing uses the browser’s storage.'
+const STORE = 'Keep data out of the browser’s storage.'
 const refuse = (message, names) => names.map((name) => ({ name, message }))
-const NETWORK = refuse('Only src/api/ talks to the server.', ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'])
+const NETWORK = refuse('Call the server from src/api/ only.', ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'])
 const STORAGE = refuse(STORE, ['localStorage', 'sessionStorage', 'indexedDB'])
 // Also refuses window.fetch, globalThis.localStorage, and the like.
 const globals = (names) => ['error', { globals: names, checkGlobalObject: true }]
