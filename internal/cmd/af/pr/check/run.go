@@ -22,7 +22,7 @@ import (
 // search is the tests, and it must not be //...: Bazel then loads what every
 // target needs, and downloads gigabytes of tools for every platform.
 const testsQuery = "let changed = kind('go_library|go_binary|go_test', set(%s)) in " +
-	"let tests = kind('go_test rule', //...) " +
+	"let tests = kind('^go_test rule$', //...) " +
 	`except attr(tags, '(^\[|, )manual(, |\]$)', //...) in ` +
 	"(rdeps($tests, $changed) intersect $tests) " +
 	"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))"

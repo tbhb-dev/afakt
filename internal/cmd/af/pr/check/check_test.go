@@ -216,7 +216,9 @@ func TestTestsQuery(t *testing.T) {
 		t.Errorf("the universe of the query is every target:\n%s", query)
 	}
 
+	// Without the anchors, Bazel also finds go_nogo_test, which builds every package.
 	for _, part := range []string{
+		"kind('^go_test rule$', //...)",
 		`except attr(tags, '(^\[|, )manual(, |\]$)', //...)`,
 		"+ kind('.*_test rule', rdeps(//internal/domain:all, $changed))",
 	} {
