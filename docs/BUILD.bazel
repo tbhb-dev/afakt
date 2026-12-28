@@ -234,6 +234,7 @@ PAGES = glob(
 
 RECORDS = glob(
     [
+        "src/alarms/*",
         "src/constraints/*",
         "src/needs/*",
         "src/requirements/**",

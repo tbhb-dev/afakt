@@ -215,7 +215,7 @@ func (t timed) Write(data []byte) (int, error) {
 	_ = t.SetWriteDeadline(time.Now().Add(t.limit))
 	defer func() { _ = t.SetWriteDeadline(time.Time{}) }()
 
-	return t.Conn.Write(data) //nolint:wrapcheck // a Conn passes timeouts through unchanged
+	return t.Conn.Write(data)
 }
 
 // stream sends each write to the guest at once, within a deadline.
@@ -241,5 +241,5 @@ func (s stream) Write(data []byte) (int, error) {
 		err = http.NewResponseController(s.ResponseWriter).Flush()
 	}
 
-	return n, err //nolint:wrapcheck // only its being there matters
+	return n, err
 }

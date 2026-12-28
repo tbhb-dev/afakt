@@ -22,9 +22,9 @@ import (
 
 type pipeConn struct{ r, w net.Conn }
 
-func (p pipeConn) Read(b []byte) (int, error)  { return p.r.Read(b) }  //nolint:wrapcheck // fake
-func (p pipeConn) Write(b []byte) (int, error) { return p.w.Write(b) } //nolint:wrapcheck // fake
-func (p pipeConn) CloseWrite() error           { return p.w.Close() }  //nolint:wrapcheck // fake
+func (p pipeConn) Read(b []byte) (int, error)  { return p.r.Read(b) }
+func (p pipeConn) Write(b []byte) (int, error) { return p.w.Write(b) }
+func (p pipeConn) CloseWrite() error           { return p.w.Close() }
 func (p pipeConn) Close() error                { return errors.Join(p.r.Close(), p.w.Close()) }
 
 func pipePair() (pipeConn, pipeConn) {
@@ -44,7 +44,7 @@ type closeCount struct {
 func (c *closeCount) Close() error {
 	c.once.Do(c.done)
 
-	return c.Conn.Close() //nolint:wrapcheck // fake
+	return c.Conn.Close()
 }
 
 func startRelay(ctx context.Context, client, upstream capture.Conn, reset func()) <-chan struct{} {

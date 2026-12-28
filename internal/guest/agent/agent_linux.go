@@ -51,7 +51,7 @@ type Config struct {
 func Run(ctx context.Context, config Config) error {
 	guest, err := shared.ReadGuest(filepath.Join(config.Folder, shared.BootFolder))
 	if err != nil {
-		return err //nolint:wrapcheck // It names the boot files.
+		return err
 	}
 
 	limited, cancel := context.WithTimeout(ctx, signInLimit)
@@ -76,7 +76,6 @@ func Run(ctx context.Context, config Config) error {
 	network, stop := context.WithCancel(ctx)
 	defer stop()
 
-	//nolint:wrapcheck // It says what ended the session.
 	return session.Serve(ctx, hostconn.Calls{
 		Health: health, SyncClock: config.syncClock,
 		ContainerCreate: config.networkFirst(network, tunnels(session)),
