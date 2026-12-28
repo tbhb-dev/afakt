@@ -36,7 +36,7 @@ Someone gives the server a wrong PostgreSQL address, or shares one database betw
 
 What happens depends on what the other program keeps there:
 
-- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. If one fails, as after number 3 or 7, the database [undoes them all](migration-interrupted.md), and the server stops. After number 0 or 13, they all work. The server then starts. It has added its tables and put its own number into the other program's record, and that program may refuse to start.
+- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. If one fails, as after number 3 or 7, the database [undoes them all](migration-interrupted.md), and the server stops. After number 0, they all work. The server then starts. It has added its tables and put its own number into the other program's record, and that program may refuse to start.
 - **The same table at afakt's newest number.** The server starts, but it has none of its own tables.
 - **The same table at a higher number than afakt knows, or with other columns.** The server stops without a change to the database.
 - **No such table.** The server adds its tables next to the other program's.

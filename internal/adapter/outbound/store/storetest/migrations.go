@@ -19,8 +19,8 @@ const defaultProject = "project_01kc000000e008000000000001"
 
 // failure is the whole error: the file, then the database's reason, and no SQL.
 var failure = regexp.MustCompile(
-	`^[a-z: ]+: migrate database: 0006_create_workload_execs\.up\.sql: [A-Za-z: ]+` +
-		`"?workload_execs_workload_id_created_at_idx"? already exists \([A-Z0-9 ]+\)$`,
+	`^[a-z: ]+: migrate database: 0011_create_llm_profiles\.up\.sql: [A-Za-z: ]+` +
+		`"?llm_profiles_secret_id_idx"? already exists \([A-Z0-9 ]+\)$`,
 )
 
 // EmptyDatabase creates a database and returns how to open a store on it, with
@@ -71,7 +71,7 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		// The migration creates its table, then finds its index's name taken.
 		execute(t, database, "CREATE TABLE blocker (id integer)")
 
-		const index = "CREATE INDEX workload_execs_workload_id_created_at_idx ON blocker (id)"
+		const index = "CREATE INDEX llm_profiles_secret_id_idx ON blocker (id)"
 
 		execute(t, database, index)
 
@@ -81,7 +81,7 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		}
 
 		// The files before it worked, and don't stay either.
-		for _, table := range []string{"schema_migrations", "projects", "workload_execs"} {
+		for _, table := range []string{"schema_migrations", "projects", "llm_profiles"} {
 			checkAbsent(t, database, table)
 		}
 
