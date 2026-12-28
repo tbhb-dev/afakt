@@ -311,6 +311,7 @@ exports_files(
         ".go-arch-lint.yml",
         ".golangci.yml",
         ".vale.ini",
+        "BUILD.bazel",
         "LICENSE",
         "go.sum",
         "mise.lock",

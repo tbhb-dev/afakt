@@ -71,6 +71,18 @@ stage_rules = rule(
     attrs = {"srcs": attr.label_keyed_string_dict(allow_files = True)},
 )
 
+def _files_ending_in(ctx):
+    return DefaultInfo(files = depset([f for f in ctx.files.srcs if f.path.endswith(tuple(ctx.attr.ends))]))
+
+# The files of `srcs` whose path ends in one of `ends`, for a test that needs only these.
+files_ending_in = rule(
+    implementation = _files_ending_in,
+    attrs = {
+        "srcs": attr.label_list(allow_files = True),
+        "ends": attr.string_list(mandatory = True),
+    },
+)
+
 def _vendor_manifest(ctx):
     vendor = ctx.workspace_root.get_child("vendor")
     ctx.watch_tree(vendor)
