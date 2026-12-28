@@ -22,7 +22,11 @@ go_library(
 
 go_test(
     name = "nats_test",
-    srcs = ["bus_test.go"],
+    srcs = [
+        "bus_internal_test.go",
+        "bus_test.go",
+    ],
+    embed = [":nats"],
     visibility = ["//:__pkg__"],
-    deps = [":nats"],
+    deps = ["//vendor/github.com/nats-io/nats-server/v2/server"],
 )

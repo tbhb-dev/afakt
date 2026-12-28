@@ -111,7 +111,7 @@ A webhook has no change in afakt's database yet, so it doesn't use the outbox. T
 | The power, in embedded mode | The last external events can be missing. The integration service finds what changed when it next compares its records with GitHub |
 | The oldest events, in a flood | The integration service finds those changes in the same way. A browser gets a `reset` |
 
-**The server never stops trying to reach NATS.** At the moment, it [gives up after about two minutes](../../faults/nats-down.md).
+**The server never stops trying to reach NATS.** [The fault page](../../faults/nats-down.md) describes such an outage.
 
 **An alarm goes off** when a row has waited for more than five minutes (proposed).
 
