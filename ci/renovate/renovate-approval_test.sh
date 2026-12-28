@@ -109,6 +109,10 @@ sed -i.bak "s|15.0.3|15.0.8|" "$repo/sub/pnpm-workspace.yaml" && sed -i.bak "s|9
 sed -i.bak "s|f/releases/download/v1.0.0/f.zip|f/releases/download/v1.1.0/f.zip|" "$repo/.vale.ini" && expect_rc 0
 sed -i.bak 's|"github:o/h" = "1.0.0"|"github:o/h" = "1.0.1"|' "$repo/mise.toml" && expect_rc 0
 sed -i.bak -e "/name = \"e\"/,/)/{s|$h3|$h2|;s|/1.0.0/|/1.1.0/|;}" "$repo/MODULE.bazel" && expect_rc 0
+# A bump can't bring another URL along, also not one of dugite-native, whose filename has a rule of its own.
+extra=https://github.com/desktop/dugite-native/releases/download/v9.9.9/other.zip
+sed -i.bak -e "s|f/releases/download/v1.0.0/f.zip|f/releases/download/v1.1.0/f.zip|" -e "/f.zip/a\\  $extra, \\\\" "$repo/.vale.ini" && expect_rc 1
+sed -i.bak -e "/name = \"e\"/,/)/{s|$h3|$h2|;s|/1.0.0/|/1.1.0/|;}" -e "/e-linux/a\\    url = \"$extra\"," "$repo/MODULE.bazel" && expect_rc 1
 # The same lines stay held when more than the version moves, or it goes back.
 sed -i.bak "s|f/releases/download/v1.0.0/f.zip|f/releases/download/v1.1.0/other.zip|" "$repo/.vale.ini" && expect_rc 1
 sed -i.bak "s|g/releases/download/v1.0.0/g.zip|g/releases/download/v0.9.0/g.zip|" "$repo/.vale.ini" && expect_rc 1
