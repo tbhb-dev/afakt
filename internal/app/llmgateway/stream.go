@@ -304,7 +304,7 @@ func (w *callerWriter) Write(data []byte) (int, error) {
 	w.responseBytes += size
 	w.writeFailed = err != nil
 
-	return size, err //nolint:wrapcheck // A writer's errors pass unchanged.
+	return size, err
 }
 
 // FlushError is what [http.ResponseController] calls to flush.
@@ -315,7 +315,7 @@ func (w *callerWriter) FlushError() error {
 	err := w.control.Flush()
 	w.writeFailed = err != nil
 
-	return err //nolint:wrapcheck // A writer's errors pass unchanged.
+	return err
 }
 
 // judge keeps what the status of the provider's answer says about the secret.

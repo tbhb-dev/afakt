@@ -65,7 +65,7 @@ type host struct {
 func (h *host) Accept() (net.Conn, error) {
 	conn, err := h.Listener.Accept()
 	if err != nil {
-		return nil, err //nolint:wrapcheck // a Listener passes its errors through unchanged
+		return nil, err
 	}
 
 	guard := guestconn.NewGuard(conn)
@@ -75,7 +75,7 @@ func (h *host) Accept() (net.Conn, error) {
 }
 
 func (h *host) err() error {
-	return h.guard.Load().Err() //nolint:wrapcheck // the test looks at the guard's own error
+	return h.guard.Load().Err()
 }
 
 func h2c() *http.Protocols {
@@ -202,7 +202,6 @@ type buffer struct {
 	r io.Reader
 }
 
-//nolint:wrapcheck // passes io.EOF on
 func (b buffer) Read(p []byte) (int, error) { return b.r.Read(p) }
 func (buffer) Write(p []byte) (int, error)  { return len(p), nil }
 func (buffer) Close() error                 { return nil }

@@ -56,7 +56,7 @@ None.
 
 The request to create the secret, or its dry run, gets `internal-error` with HTTP status 500. The message is only `the server's log says what failed`, which gives a person nothing to act on until they open the log of the server and look for the lines of that request. There, `recovered a panic` has the place in the code, and a `request failed` line has `internal-error`. afakt leaves out the value of the panic, which may quote a secret. [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) shows the same code and message.
 
-From reading the code, a panic in the renewal of an `agy` sign-in shows in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection) instead.
+From reading the code, a panic in the renewal of an `agy` or Codex sign-in shows in the log line [`sign-in-not-renewed`](sign-in-not-renewed.md#detection) instead.
 
 ## Handling
 

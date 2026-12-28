@@ -40,7 +40,7 @@ func (f *File) Lock() error {
 
 	err := atomicfile.Create(lock)
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	f.lock, err = files.TryLock(lock, files.Exclusive)
@@ -49,7 +49,7 @@ func (f *File) Lock() error {
 	}
 
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	removeLeftovers(f.folder)

@@ -15,16 +15,16 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/app/launch/launch_test.go#TestTrust"
+  - test: "internal/app/agent/launch_test.go#TestTrust"
     shows: stand-in
-  - test: "internal/app/launch/launch_test.go#TestEnding"
+  - test: "internal/app/agent/launch_test.go#TestEnding"
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentTimeouts"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/app/launch/launch.go
+  - file: internal/app/agent/launch.go
     names: [Result, trusted, ending]
   - file: internal/adapter/outbound/temporalserver/agent.go
     names: [Result, ending]

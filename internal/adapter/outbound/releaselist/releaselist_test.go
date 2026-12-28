@@ -124,14 +124,14 @@ func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
 
 	_, f.left, err = at(now).Publish(f.dir, f.root, f.key, next)
 
-	return err //nolint:wrapcheck // Tests read the refusal as it is.
+	return err
 }
 
 func (f *fixture) renew(now time.Time) (bool, error) {
 	all, left, err := at(now).Renew(f.dir, f.root, nil, f.key)
 	f.left = left
 
-	return all, err //nolint:wrapcheck // As publish does.
+	return all, err
 }
 
 // renewed renews the list, and checks whether every role was signed.
@@ -797,7 +797,7 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	renew := func() error {
 		_, _, err := at(now).Renew(list.dir, second, first, online)
 
-		return err //nolint:wrapcheck // Tests read the refusal as it is.
+		return err
 	}
 
 	before := list.files(every)
