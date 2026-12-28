@@ -25,3 +25,6 @@ rules/repo/baseline/seed/
 # Planted YAML failures and cspell input.
 rules/e2e/smoke/testdata/proofs/ryl_bad/
 rules/e2e/smoke/testdata/clean_cspell/
+
+# Helm templates, which are YAML only after Helm renders them.
+deploy/helm/afakt-server/templates/

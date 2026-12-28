@@ -77,12 +77,12 @@ Each type has a [provider](providers.md) of the same name:
 | Type | Value | Expiry | Changes in use | Account | Used by |
 | --- | --- | --- | --- | --- | --- |
 | `claude-code-oauth-token` | One token | `estimated`: one year after the [sign-in](https://code.claude.com/docs/en/authentication), or after the day when a person pasted the token | No | Unknown | LLM provider `claude-code` |
-| `codex-login` | The file `auth.json` | `exact` from the access token | No | In the saved value | LLM provider `codex` |
+| `codex-login` | The file `auth.json` | `unknown` | Yes | In the saved value | LLM provider `codex` |
 | `agy-login` | The file `antigravity-oauth-token-unified` of `agy` | `unknown` | Yes | Known, without a plan | LLM provider `agy` |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | One key | `unknown`, or a date that a person gives | No | Unknown | LLM providers `anthropic-api`, `openai-api`, and `gemini-api` |
 | `github-packages-token` | A classic token for `tbhb-agent` with only `read:packages` | `exact` from GitHub | No | Known | [Pulls of private images](access.md#tokens-for-private-images) |
 
-An expired Codex access token requires a new sign-in.
+For a `codex-login` and an `agy-login`, the server [renews the access token](rotation.md#sign-ins-that-change-in-use). The end of that token isn't the end of the sign-in. Expiry stays `unknown`.
 
 **The limit for a value is 32 KiB.** Only the part in the last column can get the value. Where the type can tell the account, the secrets service refuses a rotation to a different one. It warns about a second secret for the same account.
 

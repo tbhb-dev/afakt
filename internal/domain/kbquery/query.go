@@ -162,6 +162,22 @@ func field(value func(*kb.Page) string) kind {
 	return kind{once: true, quiet: false, place: never, parse: parse}
 }
 
+// frontMatter matches the files with this value in the field at key, at any depth.
+func (input Input) frontMatter(key string) kind {
+	parse := func(want string, _ Place) (matcher, error) {
+		known := slices.ContainsFunc(input.readable(), func(page *kb.Page) bool {
+			return len(page.Values(key)) > 0
+		})
+		if !known {
+			return nil, usage("no file has a value to compare in the field %q", key)
+		}
+
+		return func(page *kb.Page) bool { return slices.Contains(page.Values(key), want) }, nil
+	}
+
+	return kind{once: false, quiet: false, place: never, parse: parse}
+}
+
 // id matches a file by its own permanent ID, or by the ID of one of its rules.
 func id(want string, _ Place) (matcher, error) {
 	return func(page *kb.Page) bool { return page.ID() == want || rule(page, want) != nil }, nil
@@ -304,8 +320,13 @@ func (q *Query) Parse(text string) (Filter, error) {
 		return none, usage("%q isn't a filter. Write NAME:VALUE, such as tag:docs", text)
 	}
 
-	kind, ok := q.known[name]
-	if !ok {
+	kind, known := q.known[name]
+	// No relation has such a name, because the schemas allow no dot in one.
+	if key, isField := strings.CutPrefix(name, "field."); isField {
+		kind, known = q.input.frontMatter(key), true
+	}
+
+	if !known {
 		names := strings.Join(slices.Sorted(maps.Keys(q.known)), ", ")
 
 		return none, usage("unknown filter %q. Filters: %s", name, names)
@@ -346,12 +367,33 @@ func (q *Query) Add(parsed Filter, place Place) error {
 
 // Run finds the readable files that match every filter.
 func (q *Query) Run() Answer {
-	var answer Answer
+	pages, answer, found := q.run()
+	for _, page := range pages {
+		item := result(page, q.input.Texts[page.Type()])
+		item.Rule = rule(page, q.ruleID)
+		answer.Results = append(answer.Results, item)
+	}
+
+	if len(pages) == 0 {
+		answer.Unmatched = unmatched(q.filters, found)
+	}
+
+	return answer
+}
+
+// run selects the readable files that match every filter, in the order of their
+// paths. The answer counts the files that it read, and has no results yet. The last
+// result says whether each filter matches any file.
+func (q *Query) run() ([]*kb.Page, Answer, []bool) {
+	var (
+		selected []*kb.Page
+		answer   Answer
+	)
 
 	pages := slices.SortedFunc(slices.Values(q.input.Corpus.Pages), func(a, b *kb.Page) int {
 		return cmp.Compare(a.Path, b.Path)
 	})
-	found := make([]bool, len(q.filters)) // Whether each filter matches any file.
+	found := make([]bool, len(q.filters))
 
 	for _, page := range pages {
 		if page.Unreadable != "" {
@@ -363,17 +405,11 @@ func (q *Query) Run() Answer {
 		answer.Read++
 
 		if matchesAll(page, q.filters, found) {
-			item := result(page, q.input.Texts[page.Type()])
-			item.Rule = rule(page, q.ruleID)
-			answer.Results = append(answer.Results, item)
+			selected = append(selected, page)
 		}
 	}
 
-	if len(answer.Results) == 0 {
-		answer.Unmatched = unmatched(q.filters, found)
-	}
-
-	return answer
+	return selected, answer, found
 }
 
 func usage(format string, args ...any) error {

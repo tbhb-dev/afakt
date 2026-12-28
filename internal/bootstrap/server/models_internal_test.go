@@ -40,7 +40,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -363,7 +362,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
-	request.Value = port.NewSecretValue([]byte(routeValue))
+	request.Value = secret.NewBytes([]byte(routeValue))
 	saved, done, files := make(chan error, 1), make(chan error, 1), serverfiles.New(nil)
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()

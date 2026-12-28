@@ -104,7 +104,6 @@ go_test(
         "//internal/domain/llmprofile",
         "//internal/domain/network",
         "//internal/domain/ownership",
-        "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/service",
         "//internal/support/faults",

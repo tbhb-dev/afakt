@@ -3,7 +3,7 @@
 
 import { defineConfig } from "vitest/config";
 
-// Planted: no thresholds. The launcher's 100% floor is what fails the check.
+// Planted: no thresholds. The launcher's own floor is what fails the check.
 export default defineConfig({
   test: {
     include: ["proof/vitest_coverage/*.test.ts"],

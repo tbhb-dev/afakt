@@ -325,6 +325,9 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | Grace period for the containers | `termination_grace` |
 | Between `TERM` and `KILL` for the guest's own processes | 1 second (proposed) |
 | The supervisor's timer | The grace period and 10 seconds (proposed) |
+| For a guest that doesn't answer after a `delete` | 5 seconds (proposed) |
+
+**After a `delete`, the grace period doesn't apply to a guest that doesn't answer.** After the request to shut down, the supervisor also calls [`health`](vm-control-api.md#clock-and-health). If no answer comes within 5 seconds, it destroys the virtual machine at once (proposed). An error counts as an answer. That way, a `delete` of a stuck workload takes less than 15 seconds. The normal timer applies when a limit of the lease runs out, because nobody waits for that end. On a busy computer, an honest guest can take longer than 5 seconds to answer, and would lose its workspace.
 
 **A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go, with or without `--discard`. A termination that keeps the workspace is a suspend (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
 
@@ -435,7 +438,7 @@ With `--local`, there's no workspace resource, and `delete` removes all files.
 | Command | Shows or changes |
 | --- | --- |
 | `view` | The spec, the state and its outcome, the conditions, the lease, each container with its status and its effective [security level](security-presets.md), and the add-ons with their versions. `--execs` adds the running commands, and `--json` prints the record |
-| `list` | One line for each running workload: ID, name, type, state, count of running containers, age, and what's left of the lease. `-a` adds those that aren't running, `-q` prints only IDs, and `--filter` takes the same filters as `prune` |
+| `list` | One line for each workload that nobody has deleted, whatever its state: ID, name, type, state, image, count of running containers, age, and what's left of the lease. `-a` adds the `terminated` ones, `-q` prints only IDs, and `--filter` takes the same filters as `prune` |
 | `update` | `--ttl` and `--idle-timeout`, `--restart` for the restart policy, and `-c NAME` with `--cpus` and `--memory` for the limits of a container |
 
 **`update` never changes** the size of the virtual machine, the security settings, the add-ons, or the list of containers. These are final at `create`.

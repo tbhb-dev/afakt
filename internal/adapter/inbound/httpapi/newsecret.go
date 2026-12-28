@@ -16,7 +16,6 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
@@ -138,7 +137,7 @@ func readNewSecret(
 	return asked, err
 }
 
-func decodeValue(encoded string) (port.SecretValue, error) {
+func decodeValue(encoded string) (secret.Bytes, error) {
 	value, err := base64.StdEncoding.DecodeString(encoded)
 
 	switch {
@@ -150,5 +149,5 @@ func decodeValue(encoded string) (port.SecretValue, error) {
 		err = secret.ErrSecretTooLarge
 	}
 
-	return port.NewSecretValue(value), err
+	return secret.NewBytes(value), err
 }
