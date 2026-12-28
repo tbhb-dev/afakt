@@ -59,7 +59,14 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 func answer(
 	ctx context.Context, writer http.ResponseWriter, repositories Repositories, launchID string,
 ) error {
-	info, bundle, err := makeBundle(ctx, repositories, launchID)
+	if repositories == nil {
+		return agent.ErrNoRepository
+	}
+
+	making, cancel := context.WithTimeout(ctx, bundleLimit)
+	defer cancel()
+
+	info, bundle, err := repositories.Bundle(making, launchID)
 	if err != nil {
 		return err
 	}
@@ -73,12 +80,7 @@ func answer(
 	header.Set("Afakt-Repository-Source", info.Source)
 	header.Set("Afakt-Repository-Commit", info.Commit)
 
-	err = send(ctx, writer, bundle)
-	if err != nil {
-		return fmt.Errorf("%w: %w", errBrokeOff, err)
-	}
-
-	return nil
+	return send(ctx, writer, bundle)
 }
 
 // repositoryProblem logs an error, and answers it if the answer hasn't started.
@@ -97,19 +99,6 @@ func repositoryProblem(
 			"launch", launchID, "timeout", errors.Is(err, context.DeadlineExceeded))
 		http.Error(writer, "no bundle", http.StatusInternalServerError)
 	}
-}
-
-func makeBundle(
-	ctx context.Context, repositories Repositories, launchID string,
-) (workload.BundleInfo, io.ReadCloser, error) {
-	if repositories == nil {
-		return workload.BundleInfo{}, nil, agent.ErrNoRepository
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, bundleLimit)
-	defer cancel()
-
-	return repositories.Bundle(ctx, launchID)
 }
 
 // send writes the bundle for as long as it gets ahead. The end of ctx also ends a write
@@ -137,16 +126,19 @@ func send(ctx context.Context, writer http.ResponseWriter, bundle io.Reader) err
 
 	// Without its other methods, the bundle can't write everything as one part.
 	_, err := io.Copy(parts{writer, extend}, struct{ io.Reader }{bundle})
-	if err != nil {
-		return fmt.Errorf("send the bundle: %w", err)
+	if err == nil {
+		err = extend()
 	}
 
-	err = extend()
-	if err != nil {
-		return err
+	if err == nil {
+		err = control.Flush()
 	}
 
-	return control.Flush()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errBrokeOff, err)
+	}
+
+	return nil
 }
 
 // parts gives each write its own time limit.

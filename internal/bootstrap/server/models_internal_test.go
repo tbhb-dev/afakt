@@ -831,10 +831,7 @@ func TestWorkloadReachesNoRepository(t *testing.T) {
 	requireOK(t, <-done)
 
 	if seen.repositories.Load() != 0 || seen.models.Load() == 0 {
-		t.Errorf(
-			"the workload reached %d repositories and %d models",
-			seen.repositories.Load(),
-			seen.models.Load(),
-		)
+		t.Errorf("the workload reached %d repositories and %d models",
+			seen.repositories.Load(), seen.models.Load())
 	}
 }
