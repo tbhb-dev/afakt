@@ -102,7 +102,7 @@ The supervisor writes the main process's exit status to a new file and renames i
 
 If the server hangs, [restart it by hand](server-hangs.md#what-to-do), which also ends its jobs. The watchdog can't restart it while it can't save its record.
 
-Free some space outside afakt first. If you're quick, that also keeps the exit status of a main process that ended a moment ago: the supervisor tries to save it until it stops, which takes a few seconds. After that, the status is gone, and `list` shows the workload as `lost`.
+Free some space outside afakt first. If you're quick, that also keeps the exit status of a main process that ended a moment ago: the supervisor tries to save it until it stops, within about 15 seconds. After that, the status is gone, and `list` shows the workload as `lost`.
 
 If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space.
 
