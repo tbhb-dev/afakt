@@ -97,7 +97,7 @@ func LaunchHypervisor(ctx context.Context, paths HypervisorPaths, args []string)
 	return fmt.Errorf("bubblewrap: execute: %w", err)
 }
 
-// CheckHost checks that bubblewrap is trustworthy and can create a user
+// CheckHost checks that bubblewrap is a regular file and can create a user
 // namespace, and that the kernel's Landlock is new enough. The error says what
 // to do, and the check changes nothing. A successful check does not imply that
 // the confinement layers are applied.
