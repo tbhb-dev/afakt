@@ -30,8 +30,8 @@ type ModelSocket interface {
 	Check(ctx context.Context, path string) error
 }
 
-// Space knows how much room the disks of this computer have.
-type Space interface {
+// DiskSpace knows how much room the disks of this computer have.
+type DiskSpace interface {
 	// Free returns the free bytes of the disk that holds folder.
 	Free(folder string) (uint64, error)
 }
@@ -49,7 +49,7 @@ type Signals interface {
 type Service struct {
 	Host        Host
 	ModelSocket ModelSocket
-	Space       Space
+	DiskSpace   DiskSpace
 	Signals     Signals
 	Terminal    Terminal
 	Repository  Repository

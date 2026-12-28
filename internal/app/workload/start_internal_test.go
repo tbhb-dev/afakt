@@ -110,7 +110,7 @@ func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFu
 
 func (s *starter) service() Service {
 	return Service{
-		Host: s, ModelSocket: s, Space: s, Signals: s, Terminal: s, Repository: s,
+		Host: s, ModelSocket: s, DiskSpace: s, Signals: s, Terminal: s, Repository: s,
 		Unavailable: nil,
 	}
 }

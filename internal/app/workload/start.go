@@ -199,7 +199,7 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 		return "", errors.Join(err)
 	}
 
-	free, err := s.Space.Free(disk.Folder)
+	free, err := s.DiskSpace.Free(disk.Folder)
 	if err != nil {
 		return "", fmt.Errorf("read the free space of the disk for workloads: %w", err)
 	}

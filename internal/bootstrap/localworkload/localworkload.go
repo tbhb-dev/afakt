@@ -39,7 +39,7 @@ func New(
 	return app.Service{
 		Host:        host,
 		ModelSocket: llmlink.Probe{Validate: config.CheckModelSocket},
-		Space:       hostresources.Host{},
+		DiskSpace:   hostresources.Host{},
 		Signals:     signals.Driver{},
 		Terminal:    terminaltool.Terminal{},
 		Repository:  gitbundle.Repository{},
