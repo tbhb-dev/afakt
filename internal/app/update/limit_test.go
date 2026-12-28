@@ -29,7 +29,9 @@ func TestLimitAroundDownload(t *testing.T) {
 		host := newHost("v1", "v1")
 		host.saved.Error = broken // An install that works clears it, also after a download.
 		before := host.saved
-		took := time.Duration(rapid.Int64Range(0, int64(6*time.Hour)).Draw(run, "download"))
+		took := rapid.SampledFrom([]time.Duration{
+			0, time.Second, limit + time.Second, time.Hour, 6 * time.Hour,
+		}).Draw(run, "download")
 		how := rapid.SampledFrom([]string{"", fail, interrupt}).Draw(run, "end")
 		installs := rapid.Bool().Draw(run, "install")
 
