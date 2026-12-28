@@ -60,7 +60,7 @@ A review is `finished` once it has its verdict. If the subject changes before th
 
 **A verdict counts only if the reviewer may judge work in this project.** On a public repository, anybody can write a review. For an approval from a forge, afakt also has to know which versions of the work items and the plan the reviewer saw.
 
-**A reviewer never judges their own work.** For an agent, both the launch and the session have to be different from the ones behind that version. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
+**A reviewer never judges their own work.** For an agent, the reviewer is another agent, on a provider that didn't help write that version, as [Providers](../agents/identity.md#providers) says. Its launch and session differ too. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
 
 **Verdicts can come from outside too.** Agents and people give them in afakt, and an [integration](../project-management/integrations.md#events-from-outside) brings in those from a forge. On a forge, both happen in one step. afakt makes the same two records from it, so whatever waits for a verdict doesn't need to know where it came from. A review on the forge without a verdict becomes a [comment](index.md#parts-of-every-record).
 
