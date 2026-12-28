@@ -106,7 +106,7 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 
 **An agent may withdraw a release alone.** It only stops the spread, and somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
 
-**A withdrawal doesn't stop what already runs.** No new deployment can use the release, and an environment that has it needs a change. Going back in one environment isn't a withdrawal, because the release may be fine elsewhere.
+**A withdrawal doesn't stop what already runs.** No new deployment can use the release, and afakt [opens a change](../change-management/environments.md#environments) wherever it runs. Going back in one environment isn't a withdrawal, because the release may be fine elsewhere.
 
 **It doesn't need an incident.** A library runs in the programs of other people, and its defects often arrive as reports.
 

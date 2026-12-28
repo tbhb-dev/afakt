@@ -41,10 +41,10 @@ Besides the parts of every target, it has these:
 | Part | Meaning | Number |
 | --- | --- | --- |
 | [Products](../project-management/products.md) | What runs there | 1 or more |
-| Follows | For each product, the [channel](../release-management/publishing.md#channels) whose newest release belongs here. Without one, somebody picks each release | 0 or 1 for each |
+| Follows | For each product, the [channel](../release-management/publishing.md#channels) and the [line](../release-management/releases.md#lines) whose newest release belongs here. Without one, somebody picks each release | 0 or 1 for each |
 | Disposable | Nobody depends on it, and afakt can make it again. A preview of a pull is an example | Yes or no |
 
-**When a new release arrives in the channel, afakt opens a change.** Whoever decides what an environment follows has decided that for every later release too.
+**If the newest release there neither runs in the environment nor has a change that brings it there, afakt opens one.** That's the case after a new release, and also after a withdrawal. afakt waits if that release counts as failed, or if somebody went back from it in this environment. Whoever decides what an environment follows has decided that for every later release too.
 
 **The order between environments belongs to the channel.** It can accept only releases that have worked in the test environment, for example. Production follows that channel, and doesn't have to know about the test environment.
 
@@ -96,16 +96,17 @@ Often, files in a repository say how an environment should look, and a program s
 - **The pull is the decision, and the change is its effect.** After the merge, the integration opens a change. Its only step is to apply that commit.
 - **Nobody has to look twice.** The verdict on the head counts for the change too. For that, the reviewer has to see the effect and not only the lines. A check on the head lists what the program would add, replace, and delete.
 - **A question to the operator comes before the merge,** because the program doesn't wait for one afterward.
+- **The merge waits for its turn at the target,** like the start of an attempt. Otherwise, the program would apply the files while something else is under way there.
 - **For a new release, the change comes first.** One of its steps is a pull that edits the version. It needs a verdict, like any other pull.
-- **A hold on the target also keeps new pulls from merging.** Only the pull of a way back can still merge, or one for an incident.
+- **A hold on the target also keeps new pulls from merging.** A pull can still merge if it's for an incident, or if it's a step of a running attempt or of its way back.
 - **The way back doesn't wait for a pull.** The program stops applying the files, and the earlier state comes back at once. A pull with its verdict then corrects the files, and the attempt isn't over before that.
 
 ## Changes to the same target
 
-- **One attempt at a time.** It takes all its targets at the start, or waits. After its last step at a target has passed its check, that target is free again. If the attempt has to go back later, it takes the target again and reads it first. When the way back no longer fits, the attempt is `halfway`.
+- **One attempt at a time.** It takes all its targets at the start, or waits. After its last step at a target has passed its check, that target is free again. If the attempt has to go back later, it waits until no other one runs there. Then it's next, ahead of any change that wants to start. Only one for an incident comes before it. It reads the target again first. When the way back no longer fits, the attempt is `halfway`.
 - **Right before the start, afakt reads the targets again.** If they no longer look as they did for the reviewer, the steps need a new version.
-- **The oldest change goes first,** unless one belongs to an incident.
-- **A newer release replaces an older one that still waits.** afakt drops the change of the older one, or of a withdrawn release. Going back to an earlier one isn't affected.
+- **The oldest change goes first,** among those that only wait for their targets. One for an incident comes before it, and so does one that's `halfway`.
+- **A newer release replaces an older one that still waits,** but only once the newer one could start itself. If each new one had to wait for a review, and replaced the last one right away, none would ever arrive. afakt drops the change of the older one, or of a withdrawn release. Going back to an earlier one isn't affected.
 
 ## Holds
 
@@ -114,7 +115,7 @@ A **hold** keeps new attempts away from a target. It has a reason, an author, an
 | Reason | Holds back | Ends |
 | --- | --- | --- |
 | An [incident](../incident-management/incidents.md) | Changes to the environments that it affects, except for its own | When the product works again |
-| A failed release | The changes that would bring it into other environments | When somebody finds that the release wasn't the cause, or with the next one |
+| A failed release | The changes that would bring it into other environments | When somebody finds that the release wasn't the cause. A newer release has its own change, and doesn't end the hold |
 | A defect needs a repair first | One environment | With the first release that contains the repair |
 | The operator says so | What they choose, up to the whole project | Only when they say so |
 | [Safe mode](../fdir/responses.md#safe-mode) | Everything | With safe mode |

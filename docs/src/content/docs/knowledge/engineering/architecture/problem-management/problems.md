@@ -46,7 +46,7 @@ A **case** is one failure that belongs to the problem. Most are [incidents](../i
 
 ## When afakt opens a problem
 
-A program first looks for a problem with the same failure, in any state. If there's one, it gets another case. Otherwise, these signs open a new one:
+A program first looks for a problem with the same failure, in any state. If there's one, it gets another case. If that one is a duplicate, the older problem gets it. Otherwise, these signs open a new one:
 
 | Sign | When |
 | --- | --- |
@@ -65,6 +65,7 @@ A program first looks for a problem with the same failure, in any state. If ther
 An investigation costs [launches](causes.md#launches), so most problems wait for a reason. It starts with the first of these:
 
 - the second case,
+- a case despite the fix, or after an investigation that didn't find the cause,
 - a severity of 4, such as lost work, even if it's only a suspicion,
 - something that can't go on without the cause, such as a stopped release,
 - another open problem in the same environment or the same system,
@@ -86,7 +87,7 @@ afakt works out the rest from other records:
 | An open problem is | When | It waits for |
 | --- | --- | --- |
 | Waiting | It has no reason for [an investigation](#when-somebody-looks-into-it) yet | Another case |
-| Without a known cause | It has no approved explanation | The investigation, or its reviewer |
+| Without a known cause | It has no approved explanation, or that one says that the cause is unknown | The investigation, its reviewer, or another case |
 | With a known cause | A work item that removes a cause isn't `done`, or its result isn't in use yet | Whoever works on it |
 | Under watch | The results are in use | [Enough time or tries](#the-watch) without a new case |
 
@@ -107,7 +108,7 @@ A **workaround** ends a failure without removing its cause. It says:
 
 afakt makes a problem `solved` when it meets these conditions:
 
-1. It has an approved explanation, and each work item that has to remove a cause is `done`.
+1. It has an approved explanation with at least one cause that has to go. For each of these causes in its current version, the work item is `done`.
 2. The result is in use where the cases were. A test only needs the merge, and a service needs a [deployment](../change-management/environments.md#deployments) in each of these environments. For a library or an app, it's a [release](../release-management/releases.md) that people can get.
 3. The [watch](#the-watch) is over without a new case, or the test in its place has passed.
 
@@ -130,7 +131,13 @@ Without an effect of the fix, a new case would come in that time with a probabil
 
 The result is a [verification](../work-management/requirements.md#verifications). Its subject is the explanation, and its object is the product in use over that time.
 
-**A new case opens any problem again.** After a fix, it has to come from a place that had it, so a report about an old version of a library doesn't count. The next investigation shows whether the fix missed something. If another cause leads to the same failure, that one gets a problem of its own. The finished work items stay `done`.
+**A new case opens a `solved` or `dropped` problem again.** An `accepted` one opens [at its limit or on its date](#acceptance).
+
+- **If the case comes from a place that had the fix,** the explanation is out of date. The next investigation shows what the fix missed. It also starts if the last one didn't find the cause.
+- **If it comes from an environment without the fix,** the explanation stays, and the fix has to get there too.
+- **A report about an old version of a library doesn't count,** because its users pick the version.
+
+If another cause leads to the same failure, that one gets a problem of its own. The finished work items stay `done`.
 
 ## Acceptance
 

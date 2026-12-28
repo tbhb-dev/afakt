@@ -95,9 +95,9 @@ If a step or its check fails, afakt goes back. It starts with the failed step, b
 Sometimes that doesn't work, because a way back fails too, or because a step without one has already happened. Somebody can also stop an attempt in the middle. Then it's `halfway`:
 
 1. **The change can't be over.** It can't be `dropped` until a check shows that nothing breaks if its targets stay the same.
-2. **The attempt keeps its targets.** No other change can start there, except for one that belongs to an incident.
+2. **The attempt keeps its targets.** Other changes can't start there, unless they belong to an incident. An older one that's `halfway` too can also go on.
 3. **An agent looks first.** A `prepare` launch reads the targets, because a step can have worked although its answer never arrived.
-4. **New steps lead forward or back,** starting from what's there now. They need a review like any others.
+4. **New steps lead forward or back,** starting from what's there now. They need a review like any others. An attempt that leads back ends as `undone` and not as `succeeded`, so the change is still `open`.
 
 If users notice something, that's also an incident. After the third failed attempt in a row, afakt stops and asks the operator.
 
@@ -109,7 +109,7 @@ If users notice something, that's also an incident. After the third failed attem
 | Agent | An `operate` launch, for steps that need judgment | From the requests that afakt passed on |
 | Person | They get a [question](../work-management/questions.md) with the request. An example is a sign-in at a provider | From their answer |
 
-One attempt can have steps of all three kinds. The check is the same for each, and a step by hand is as certain as one by a program. Agents get only the steps that a program can't do.
+One attempt can have steps of all three kinds. The check is the same for each, and a step by hand is as certain as one by a program. A step for a person has a time limit too. After that, it has failed, and the attempt goes back. Agents get only the steps that a program can't do.
 
 ## Changes from outside
 
