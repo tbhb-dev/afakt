@@ -10,7 +10,6 @@ go_library(
     name = "server",
     srcs = [
         "doc.go",
-        "folders.go",
         "listeners.go",
         "models.go",
         "run.go",
@@ -45,7 +44,6 @@ go_library(
         "//internal/config",
         "//internal/domain/port",
         "//internal/domain/secret",
-        "//internal/driver/files/host",
         "//internal/driver/signals/host",
         "//internal/driver/sockets/host",
         "//internal/support/faults",
@@ -93,6 +91,7 @@ go_test(
         "//internal/adapter/outbound/stackdump",
         "//internal/adapter/outbound/store/sqlite",
         "//internal/adapter/outbound/temporalserver",
+        "//internal/adapter/outbound/vendortool",
         "//internal/adapter/outbound/watchdogrecord",
         "//internal/app/llmgateway",
         "//internal/app/llmprofiles",
