@@ -593,24 +593,14 @@ jobs:
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Stage the pinned static BusyBox
-        run: |
-          deb=$RUNNER_TEMP/busybox-static.deb
-          pool=https://archive.ubuntu.com/ubuntu/pool/main/b/busybox
-          curl -fsSL --retry 3 "$pool/busybox-static_1.37.0-7ubuntu1_amd64.deb" -o "$deb"
-          echo "fd605342f62268753076aa7d9321ff098b36ba53e47434145a9aedc28fd141a4  $deb" | sha256sum -c -
-          dpkg-deb -x "$deb" "$RUNNER_TEMP/busybox"
-          echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
       - name: Boot the kernel
         run: >-
-          timeout -k 30s 13m ci/release/with-btf-tools.sh amd64
-          test --config=ci --flaky_test_attempts=1 --nocache_test_results --test_output=all --test_env=PATH
+          timeout -k 30s 13m bazel test --config=ci --flaky_test_attempts=1 --nocache_test_results --test_output=all
           //images/kernel:virtio-amd64_boot_test
       - name: Build the amd64 VM image
         if: needs.choose.outputs.amd64_image != 'false'
         run: >-
-          timeout -k 30s 13m ci/release/with-btf-tools.sh amd64
-          build --config=ci //images/vm-base:amd64
+          timeout -k 30s 13m bazel build --config=ci //images/vm-base:amd64
 
   # Builds the Arm VM image as vz.yml does on main, where a push leaves it to
   # vz.yml. Nothing boots it here, so it keeps the repository's certificate, and
@@ -642,8 +632,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Build the Arm VM image
         run: >-
-          timeout -k 30s 28m ci/release/with-btf-tools.sh arm64
-          build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64
+          timeout -k 30s 28m bazel build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64
       # For a start on a Mac before the merge. Its modules have no signature, so it
       # starts only without a module pack.
       - name: Keep the Arm VM image for a day

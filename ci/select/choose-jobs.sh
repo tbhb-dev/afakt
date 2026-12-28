@@ -164,13 +164,13 @@ needs() {
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
-    global || touches ci/release/with-btf-tools.sh ||
+    global ||
       feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
         //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
     ;;
   # What goes into one guest image.
-  amd64_image) global || touches ci/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
-  arm_image) global || touches ci/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
+  amd64_image) global || feeds //images/vm-base:amd64 ;;
+  arm_image) global || feeds //images/vm-base:arm64 ;;
   hostile) global || feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
   # The Linux guest boot and local workload tests.
   boot)
