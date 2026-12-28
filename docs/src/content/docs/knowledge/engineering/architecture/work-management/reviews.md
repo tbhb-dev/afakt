@@ -62,6 +62,8 @@ A review is `finished` once it has its verdict. If the subject changes before th
 
 **Verdicts can come from outside too.** Agents and people give them in afakt, and an [integration](../project-management/integrations.md#events-from-outside) brings in those from a forge. On a forge, both happen in one step. afakt makes the same two records from it, so whatever waits for a verdict doesn't need to know where it came from. A review on the forge without a verdict becomes a [comment](index.md#parts-of-every-record).
 
+**On the forge, a verdict from afakt is a check.** GitHub [refuses an approval](../../../../../../constraints/github-own-pull-request.yaml) by the account that opened the pull, and afakt opens the pulls of its agents. A second account only for approvals would be one more to protect. A check fits better anyway, because it belongs to one head. A rule for the target branch can require it before a merge.
+
 ## Checks
 
 A check has a name, a state, and the commit that it ran on. It's `running`, `passed`, `failed`, or `skipped`. The commit is the head of a pull, or the one that the queue tested for a [merge](pulls.md#merges).

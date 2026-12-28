@@ -14,6 +14,7 @@ x-afakt-reason: Work would otherwise wait for something that has already happene
 x-afakt-relations:
   derived-from:
     - "../../../needs/keeps-running.yaml"
+    - "../../../constraints/github-webhook-sent-once.yaml"
 x-afakt-verification:
   lost-merge:
     method: test

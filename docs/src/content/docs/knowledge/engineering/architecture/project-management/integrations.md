@@ -39,7 +39,7 @@ For each kind of record, the integration says which way it goes and which system
 | Integration | Records | Direction | Last word |
 | --- | --- | --- | --- |
 | GitHub | Repositories, pulls, merges, and checks | Both | GitHub |
-| GitHub | Reviews of pulls, with their verdicts | Both | The side where somebody gave the verdict |
+| GitHub | Reviews of pulls, with their verdicts. afakt's own go there as [checks](../work-management/reviews.md#verdicts) | Both | The side where somebody gave the verdict |
 | GitHub | Questions as issues, and answers as comments there | Both | afakt |
 | A second forge | Repositories, pulls, merges, and checks | Both | That forge |
 | An issue tracker | Work items | Both | afakt |
@@ -64,7 +64,7 @@ A record has at most one external record in each integration, and none of them s
 ## Events from outside
 
 1. The integration checks that the event is real, and stores it once.
-2. Then it reads the record in the outside system, and the history there. The event only shows where to look, because events don't always arrive, and their order can be wrong.
+2. Then it reads the record in the outside system, and the history there. The event only shows where to look, because their order can be wrong, and GitHub [sends each one only once](../../../../../../constraints/github-webhook-sent-once.yaml).
 3. If the record is different there, afakt changes its own.
 4. That change starts whatever comes next in afakt, as if somebody had made it here.
 5. From time to time, the integration compares both sides to find what the events missed.
@@ -72,6 +72,8 @@ A record has at most one external record in each integration, and none of them s
 Take a review that somebody writes on GitHub. It becomes a [review with a verdict](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a verdict from an agent, or by a person in afakt's own UI. It never sees GitHub's event.
 
 afakt recognizes its own changes when they come back as events, and doesn't send them out again.
+
+An event says which repository it's about, and the integration service finds the project. If no project has that repository, the service only counts the event.
 
 ## Edits from outside
 
@@ -88,6 +90,8 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 Work in afakt goes on without the outside system. Changes for it wait until it's back. Only steps that need its last word stop, such as a merge.
 
 Once the system answers again, the integration brings in what happened in the meantime, including earlier attempts to merge. If the system no longer has a part of it, the record in afakt says that it's unknown.
+
+The [faults](../work-management/faults.md#integration-service) of an integration have a list of their own.
 
 ## Open questions
 

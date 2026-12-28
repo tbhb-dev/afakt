@@ -13,6 +13,7 @@ x-afakt-relations:
   derived-from:
     - "../../../needs/trust-finished-work.yaml"
     - "../../../needs/see-whats-going-on.yaml"
+    - "../../../constraints/github-merge-without-approval.yaml"
 x-afakt-verification:
   changes-requested:
     method: test

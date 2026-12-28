@@ -12,6 +12,7 @@ x-afakt-reason: People want to read the original, and a reviewer has to know who
 x-afakt-relations:
   derived-from:
     - "../../../needs/see-whats-going-on.yaml"
+    - "../../../constraints/github-issue-deletion.yaml"
 x-afakt-verification:
   issue:
     method: test

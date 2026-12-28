@@ -13,8 +13,13 @@ x-afakt-reason: Work in afakt goes on during an outage, and nobody wants to ente
 x-afakt-relations:
   derived-from:
     - "../../../needs/keeps-running.yaml"
+    - "../../../constraints/github-content-limit.yaml"
 x-afakt-verification:
   outage:
     method: test
     level: part
     shows: The forge doesn't answer while the operator edits a work item and an agent finishes a review. After the outage, the forge shows each of them once.
+  backlog:
+    method: test
+    level: part
+    shows: After an outage, 600 comments wait for the forge, which accepts only 500 in an hour. They all arrive, each one once.

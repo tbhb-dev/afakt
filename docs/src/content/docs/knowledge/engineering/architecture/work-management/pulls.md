@@ -74,7 +74,7 @@ The queue can test two or more pulls together. Their merges then have the same t
 
 The forge does the merging. afakt asks for it, and then reads what happened. A merge that somebody starts on the forge gets a record too.
 
-**afakt can't undo a merge.** Suppose that somebody merges on the forge although a verdict asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
+**afakt can't undo a merge.** On GitHub, administrators can [merge without an approval](../../../../../../constraints/github-merge-without-approval.yaml). Suppose that somebody does that although a verdict asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
 
 ## Work items of a pull
 

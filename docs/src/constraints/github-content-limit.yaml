@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+    title: Rate limits for the REST API
+x-afakt-id: 01mayhyv8hfh8r29q4jb1pjcrf
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows an app about 80 new issues, comments, and the like in a minute, and about 500 in an hour
+x-afakt-consequence: GitHub refuses the ones above that for a while. It can also ban an app that keeps on trying. After an outage, afakt can have more than that to send.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to the rate limits of GitHub's API

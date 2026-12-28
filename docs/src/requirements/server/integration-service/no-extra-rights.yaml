@@ -13,6 +13,7 @@ x-afakt-relations:
   derived-from:
     - "../../../needs/unattended-without-risk.yaml"
     - "../../../needs/trust-finished-work.yaml"
+    - "../../../constraints/github-public-repository.yaml"
 x-afakt-verification:
   closed-issue:
     method: test

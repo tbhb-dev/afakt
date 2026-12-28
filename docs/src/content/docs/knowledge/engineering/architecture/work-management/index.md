@@ -102,9 +102,11 @@ afakt stores the whole model in its own database. For some parts, the forge has 
 | Repositories, pulls, heads, merges, and the merge queue | The forge. afakt reads it again before it acts |
 | Checks, and verdicts that somebody gives on the forge | The forge |
 
-## Needs and requirements
+## Needs, requirements, and other records
 
 In the server, the work service has the records of this model and says what happens next. The integration service syncs them. Each has [requirements](/knowledge/engineering/requirements/) of its own, which are drafts. They come from the [needs](/knowledge/product/needs/) of the operator, and one of these needs is new: to keep the forges and trackers that they already use.
+
+Some requirements exist because of GitHub, and they link to the [constraint](/knowledge/engineering/constraints/) behind them. [Faults and alarms](faults.md) has what can go wrong.
 
 ## Settled points
 
