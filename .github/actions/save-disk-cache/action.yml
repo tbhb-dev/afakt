@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Saves the part of Bazel's disk cache that this run used, under the name that
+# the remote-cache action restores for the same job. Only main may call it.
+name: Save Bazel's disk cache
+description: Save the part of Bazel's disk cache that this run used.
+
+inputs:
+  passed:
+    description: Whether the job passed so far, `true` or `false`.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Without the files that this run didn't use, the cache doesn't grow from run
+    # to run. A failed run's results are right, too. But one that failed early
+    # used little, and later runs would miss the rest.
+    - name: Drop unused files from Bazel's disk cache
+      id: drop
+      shell: bash
+      env:
+        PASSED: ${{ inputs.passed }}
+      run: |
+        bazel shutdown
+        disk="${HOME}/.cache/bazel-disk"
+        mb() { du -sm "${disk}" | cut -f1; }
+        before="$(mb)"
+        find "${disk}" -type f ! -newer "${RUNNER_TEMP}/bazel-disk-start" -delete
+        after="$(mb)"
+        echo "The run used ${after} of ${before} MB."
+        if [[ "${PASSED}" == "true" ]] || ((after * 2 > before)); then
+          echo "save=true" >> "${GITHUB_OUTPUT}"
+        fi
+    - name: Save Bazel's disk cache
+      if: steps.drop.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      with:
+        path: ~/.cache/bazel-disk
+        key: >-
+          bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}

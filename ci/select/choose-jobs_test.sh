@@ -255,7 +255,7 @@ tools() {
 tools 1 1 split_lint
 tools 1 2
 tools 2 2 split_lint
-# Neither the Go version nor rules_go: Build and test lints every package then.
+# Neither the Go version nor rules_go: Lint Go lints every package then.
 printf 'go 1.1\n' >go.mod
 printf 'bazel_dep(name = "rules_go", version = "1")\n' >MODULE.bazel
 git add .
