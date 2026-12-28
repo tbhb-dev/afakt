@@ -3,7 +3,7 @@ type: Fault
 title: The collector doesn't take telemetry
 description: The records of a command's calls don't arrive at the collector that a person has chosen.
 x-afakt-id: 01manw0wmfe0evq6fe7mpepfsk
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T05:51:06Z"
@@ -11,13 +11,11 @@ x-afakt-fault-step: report
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: none
 x-afakt-fault-severity: 1
-x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 2
+x-afakt-fault-probability: 4
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/support/telemetry/telemetry_test.go#TestBrokenCollector"
-    shows: stand-in
-  - test: "internal/support/telemetry/telemetry_test.go#TestSend"
     shows: stand-in
   - test: "internal/support/telemetry/telemetry_test.go#TestStopTogether"
     shows: stand-in
@@ -36,7 +34,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 2 | 2 | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 4 | 4 | Reproduced | Stand in |
 
 If a person sets `OTEL_EXPORTER_OTLP_ENDPOINT`, `create` and `run` send [a record of each call and its duration](../architecture/observability/instrumentation.md#sending-to-a-collector) to that address. The collector there can be down, silent, or refuse the records.
 
@@ -49,9 +47,9 @@ The records are gone, so somebody who looks for a slow or failed download at the
 - The collector isn't running, or a firewall drops the connection.
 - The address is wrong, or it's the port for HTTP instead of the one for gRPC.
 - The collector is so slow that it doesn't answer within the last half second of the command.
-- Something kills the command before it can send, such as a closed terminal once the workload of `run` has started. The durations go out only at the end, so none of them arrive.
+- Something kills the command before it can send. A closed terminal does that to a `create` without `--repo`, and to a `run` once its workload has started. The durations go out only at the end, so none of them arrive.
 
-Reproduced at `02a9f9a5d` with the committed tests, which use a local server that refuses, one that never answers, and a closed port. The probability is a guess.
+People close terminals all the time, so probability is 4. That cause comes from reading the code. The committed tests reproduced a collector that's gone, never answers, or refuses, at `02a9f9a5d` with a local stand-in.
 
 ## Prevention
 
@@ -69,7 +67,7 @@ It sends each batch of spans once, and the durations once at the end of the comm
 
 ### What to do
 
-Check that the collector listens for gRPC at the address. The default port is 4317. For new records, run the command again, because `afakt` doesn't keep the lost ones. If a download failed, the reason is also on standard error.
+Check that the collector listens for gRPC at the address, and that the address includes the port, such as 4317. For new records, run the command again, because `afakt` doesn't keep the lost ones. Parts of an image that are already in the cache don't leave a record. If a download failed, the reason is also on standard error.
 
 ### Not built yet
 

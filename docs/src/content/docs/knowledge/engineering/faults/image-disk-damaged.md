@@ -3,7 +3,7 @@ type: Fault
 title: Something damages an image's disk in the cache
 description: Every new workload with that image fails to start, or programs in it fail, until someone deletes the disk.
 x-afakt-id: 01mam1k402ejebz8fjjvq7j3pj
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
@@ -57,7 +57,9 @@ It uses the damaged disk for each new workload with that image.
 
 ### What to do
 
-Delete the workloads with that image, after you've copied what you need from them. Then delete the files in the cache's `images` folder while no workload is running. On a Mac, that's `~/Library/Caches/dev.afakt/images/`. On Linux, it's `$XDG_CACHE_HOME/afakt/images/`, or `~/.cache/afakt/images/` without that variable. The next `create` makes them again.
+1. Copy your files out of the workloads with that image. `delete` removes `/workspace`, and nothing brings it back. For an `exited` or `lost` workload, [copy its work disk](main-process-ends-first.md#what-to-do).
+2. Delete those workloads with `afakt workload delete`.
+3. Delete the files in the cache's `images` folder at a time when no workload is starting. On a Mac, that's `~/Library/Caches/dev.afakt/images/`. On Linux, it's `$XDG_CACHE_HOME/afakt/images/`, by default `~/.cache/afakt/images/`. The next `create` makes them again.
 
 ### Not built yet
 
