@@ -19,7 +19,7 @@ func TestLaunchValidate(t *testing.T) {
 	valid := agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
 		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt: strings.Repeat("a", 4<<10),
+		Prompt: strings.Repeat("a", 256<<10),
 	}
 
 	// Ordinary prompts such as Markdown lists may start with a hyphen.
@@ -39,6 +39,12 @@ func TestLaunchValidate(t *testing.T) {
 	}
 
 	changed := valid
+	changed.Prompt = strings.Repeat("é", 128<<10) + "a" // The limit counts bytes.
+
+	err = changed.Validate()
+	if !errors.Is(err, agent.ErrPromptTooLarge) {
+		t.Errorf("a prompt over the limit: %v", err)
+	}
 
 	for field, check := range map[string]struct {
 		value *string // The field of changed.
@@ -54,7 +60,7 @@ func TestLaunchValidate(t *testing.T) {
 		},
 		"prompt": {
 			&changed.Prompt,
-			[]string{"", " \n\t", "a\x00b", "\xff", strings.Repeat("a", 4<<10+1)},
+			[]string{"", " \n\t", "a\x00b", "\xff"},
 		},
 	} {
 		for _, value := range check.bad {

@@ -15,6 +15,19 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-container-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../constraints/github-private-images.yaml
+    - ../../../../../../constraints/github-public-package.yaml
+    - ../../security/controls/image-digests.md
+    - ../../security/controls/packages-token-stays-with-github.md
+    - ../../security/controls/private-image-signature.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -119,31 +132,7 @@ In Bazel, each base image has these targets (proposed):
 
 ## Images with agents
 
-The program that runs an agent is its harness. The image contains that program. afakt builds one image with Claude Code, Codex, and Antigravity (`agy`), on Ubuntu. A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
-
-- **A layer on top of the base image has the harnesses,** in folders under `/opt` (proposed). Tasks may [read and run](container-hardening.md#files) what's there, and can't change it in the preset for agents.
-- **The build takes each vendor's own file** and checks it against the vendor's hash.
-- **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
-- **The base is `buildpack-deps` for Ubuntu 26.04,** pinned by digest. It has certificates, curl, and Git. The image adds [`mise`](https://mise.jdx.dev/) and `af`. It doesn't have a repository's other tools: `mise` installs them from the lock of the commit that's checked out.
-- **The run user is Ubuntu's own `ubuntu`,** with ID 1000 and the home folder `/home/ubuntu`.
-- **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
-- **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
-- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
-- **Claude Code starts without questions.** `/home/ubuntu/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
-- **Codex starts without questions in `/workspace`.** `/etc/codex/config.toml` in the image marks that folder as trusted. Codex can then read, edit, and run files there under its permission settings, and it loads the folder's own settings. `codex exec` still needs a Git repository there, or its option `--skip-git-repo-check`. A Git repository in a folder below it still asks.
-- **The image has Codex's complete package, not only its program.** An interactive `codex` starts a background server, which needs the package. The first interactive start copies it, about 500 MB, into the run user's home folder.
-- **`agy` starts without questions and doesn't contain a real token.** Below `/home/ubuntu/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores an expired unified placeholder sign-in, so `agy` asks for a token at each start and afakt answers with a placeholder. `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
-- **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
-
-Each harness has to fit the image's C library. Ubuntu has `glibc`, and so do the builds of Bazel and most other locked tools. Alpine has `musl`, where those don't start, so afakt builds no image with agents on it.
-
-| Harness | Build in the image |
-| --- | --- |
-| Claude Code | The build for `glibc` |
-| Codex | The build for `musl`, which is static. There's no other one for Linux |
-| `agy` | The build for `glibc`, which is its only one |
-
-For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+The image with the harnesses is a workload image like any other. [The image with the harnesses](../agents/execution.md#the-image-with-the-harnesses) says what's in it and why. This page says how afakt publishes it.
 
 ### Private packages
 

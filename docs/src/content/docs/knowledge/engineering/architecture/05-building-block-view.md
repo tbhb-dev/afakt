@@ -162,6 +162,8 @@ Take the first line that fits:
 
 If the code only connects such parts, it's composition.
 
+Code for agents, such as launches, harnesses, and sessions, gets packages of its own, such as `internal/domain/agent` and `internal/app/agent`. Workload packages never import them (proposed). [Agent architecture](agents/index.md#the-boundary) has the line between the two.
+
 ### Code for one operating system
 
 A small job that every system does in its own way is one package below `internal/driver`. The build picks the file, and callers can't tell the systems apart. For example, `driver/diskspace` has these files:

@@ -14,6 +14,12 @@ generated:
       at: "2026-12-25T03:39:33Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/cannot-save-sign-in.yaml
+    - ../../../../../../requirements/server/other-accounts-refused.yaml
+    - ../../../../../../constraints/github-private-images.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

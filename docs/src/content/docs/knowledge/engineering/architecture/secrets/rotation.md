@@ -21,10 +21,12 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/one-server-per-database.yaml
+    - ../../../../../../requirements/server/one-server-per-folder.yaml
     - ../../../../../../requirements/server/renew-sign-in.yaml
     - ../../../../../../requirements/server/sign-ins-after-restart.yaml
-    - ../../../../../../requirements/server/refused-sign-in.yaml
     - ../../../../../../constraints/codex-sign-in-one-copy.yaml
+    - ../../../../../../constraints/pgbouncer-session-locks.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

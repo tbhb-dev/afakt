@@ -157,17 +157,18 @@ func runLocked(
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
-	api := newAPI(cfg, files)
+	api, err := newAPI(cfg, files)
+	if err != nil {
+		return err
+	}
+
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	if signed := images.Signed(service, defaultProject, cfg.Folders.Cache); signed != nil {
 		api.Pull, api.OpenPart = signed.Fetch, signed.Open
 	}
 
-	api.Checks.Enable("postgresql", cfg.PostgresURL != "", store.Connected)
-	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
-		return files.Present(ctx, serverfiles.Database)
-	})
+	enableChecks(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -186,17 +187,35 @@ func runLocked(
 	return errors.Join(err, unwatch())
 }
 
+// enableChecks adds the checks of the database that the server uses.
+func enableChecks(
+	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
+	files *serverfiles.Files, path string,
+) {
+	api.Checks.Enable("postgresql", postgres, store.Connected)
+	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
+		return files.Present(ctx, serverfiles.Database)
+	})
+}
+
 // newAPI returns the API with its settings and without the services behind it.
-func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
+func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error) {
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
 	api.Host, api.Port = cfg.Server.API, cfg.Port
-	api.Web, api.WebAddresses = web.New(cfg.Server.WebOrigin), cfg.Server.WebListen()
+	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
 
-	return api
+	var err error
+
+	api.Web, err = web.New(cfg.Server.WebOrigin)
+	if err != nil {
+		return api, fmt.Errorf("server: %w", err)
+	}
+
+	return api, nil
 }
 
 // runServer takes no gateway from a server without a usable lock on its database. It

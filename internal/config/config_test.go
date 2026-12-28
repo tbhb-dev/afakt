@@ -48,6 +48,8 @@ const (
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	publicIP     = "8.8.8.8"
+	publicIPv6   = "2606:4700:4700::1111"
+	anyIP        = "0.0.0.0"
 	portKey      = "port"
 	assetsEnv    = "AFAKT_STORAGE_ASSETS"
 	relativeDir  = "relative"
@@ -479,6 +481,64 @@ func TestServerSocket(t *testing.T) {
 	}
 }
 
+func TestServerEnvironment(t *testing.T) {
+	t.Parallel()
+
+	const (
+		first, second = "10.0.0.1", "10.0.0.2"
+		file          = "api_address='10.0.0.1'\nunauthenticated_binds=['10.0.0.1']"
+	)
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	for _, test := range []struct {
+		name, file, address, binds, wantAPI, wantSocket string
+		refused                                         bool
+	}{
+		{"both replace the file", file, second, second, second, "", false},
+		{"empty leaves the file", file, "", "", first, "", false},
+		{"address outside the file's list", file, second, "", second, "", true},
+		{"address outside the variable's list", file, "", second, first, "", true},
+		{"commas separate", file, second, "loopback," + second, second, "", false},
+		{"unspecified IPv4", file, anyIP, anyIP, anyIP, "", true},
+		{"unspecified IPv6", file, "::", "::", "::", "", true},
+		{"public IPv4", file, publicIP, publicIP, publicIP, "", true},
+		{"public IPv6", file, publicIPv6, publicIPv6, publicIPv6, "", true},
+		{"list without unix", "unauthenticated_binds=['unix']", first, first, first, "", false},
+		{"list with unix", file, "", first + ",unix", first, defaultSocket, false},
+		{"socket without unix", "socket='/s'", first, first, first, "/s", true},
+	} {
+		env := map[string]string{
+			configEnv:                            path,
+			"AFAKT_SERVER_API_ADDRESS":           test.address,
+			"AFAKT_SERVER_UNAUTHENTICATED_BINDS": test.binds,
+		}
+		lookup := func(key string) (string, bool) {
+			value, ok := env[key]
+
+			return value, ok
+		}
+		written := os.WriteFile(path, []byte("[server]\n"+test.file), 0o600)
+
+		cfg, err := loader(nil, nil, false).LoadFlags(nil, lookup, 8080)
+
+		err = errors.Join(written, err)
+		if err != nil || cfg.Server.API != test.wantAPI || cfg.Server.Socket != test.wantSocket {
+			t.Errorf("%s: got %+v, %v", test.name, cfg.Server, err)
+		}
+
+		// The default socket has no volume, which Windows needs.
+		if cfg.Server.Socket == defaultSocket {
+			cfg.Server.Socket = ""
+		}
+
+		err = cfg.Server.Validate()
+		if errors.Is(err, config.ErrBind) != test.refused || (err != nil) != test.refused {
+			t.Errorf("%s: refused %t, got %v", test.name, test.refused, err)
+		}
+	}
+}
+
 func TestLocal(t *testing.T) {
 	t.Parallel()
 
@@ -637,7 +697,7 @@ func TestWebSettings(t *testing.T) {
 		check(origin, "server.web_origin", loopbackIP)
 	}
 
-	for _, address := range []string{"0.0.0.0", "::", "10.0.0.1", publicIP, "localhost"} {
+	for _, address := range []string{anyIP, "::", "10.0.0.1", publicIP, "localhost"} {
 		check("https://a", fmt.Sprintf("server.web_addresses %q", address), loopbackIP, address)
 	}
 
@@ -742,13 +802,13 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		{"::1", true},
 		{"100.64.0.0", true},
 		{"100.127.255.255", true},
-		{"0.0.0.0", false},
+		{anyIP, false},
 		{"::", false},
 		{"::ffff:0.0.0.0", false},
 		{"100.63.255.255", false},
 		{"100.128.0.0", false},
 		{publicIP, false},
-		{"2606:4700:4700::1111", false},
+		{publicIPv6, false},
 		{"192.168.0.1", false},
 		{"fd00::1", false},
 		{"localhost", false},

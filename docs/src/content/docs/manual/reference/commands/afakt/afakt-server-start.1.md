@@ -94,7 +94,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 64 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 1600 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -109,9 +109,11 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
 
 `prompt`
-: At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
+: At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. It doesn't start the Model Context Protocol (MCP) servers that a repository names.
+
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
@@ -278,6 +280,12 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 `AFAKT_SERVER_PORT`
 : The port, from 0 to 65535, like `--port`.
+
+`AFAKT_SERVER_API_ADDRESS`
+: The IP address for the API, like the [`api_address`](afakt.toml.5.md#the-server-table) key. It has to be on the list of addresses that the server may listen on. An empty variable has no effect.
+
+`AFAKT_SERVER_UNAUTHENTICATED_BINDS`
+: The same list as the [`unauthenticated_binds`](afakt.toml.5.md#the-server-table) key. Separate its entries with commas, and leave out spaces. The variable replaces the whole list and doesn't add to it, so include `unix` if you want a socket. An empty variable has no effect. The server checks both variables as it checks the files. For example, it refuses `0.0.0.0` and a public address, even if the list names it. If a container gets its address only at its start, set both variables to that address.
 
 `AFAKT_TEMPORAL_ADDRESS`, `AFAKT_TEMPORAL_NAMESPACE`
 : The Temporal service, like `--temporal-address` and `--temporal-namespace`.

@@ -1,0 +1,26 @@
+---
+type: Component Reference
+title: Action needed
+description: Import Action needed from @afakt/ui.
+tags: [design-system, components, feedback]
+status: experimental
+updated: "2026-12-28"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import NoCommand from "@afakt/ui/ActionNeeded/NoCommand.example.tsx"
+import noCommandSource from "@afakt/ui/ActionNeeded/NoCommand.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import actionNeededSource from "@afakt/ui/ActionNeeded/ActionNeeded.tsx?raw"
+
+## Without a command
+
+<Example source={noCommandSource}>
+  <NoCommand client:visible />
+</Example>
+
+## Props
+
+### ActionNeeded
+
+<PropsTable source={actionNeededSource} of="ActionNeeded" />

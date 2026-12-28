@@ -15,7 +15,7 @@ import (
 )
 
 // Factory holds the streams, environment lookup, build label, random bytes of new IDs,
-// and reader of the knowledge base for one invocation.
+// reader of the knowledge base, and runners of programs for one invocation.
 type Factory struct {
 	Stdout, Stderr io.Writer
 	Getenv         func(string) string
@@ -29,4 +29,8 @@ type Factory struct {
 	Changed  func(ctx context.Context, dir, file string, since time.Time) (string, func(page string) bool)
 	Query    func(ctx context.Context, dir, tree string, filters []string) (kbquery.Answer, error)
 	Assemble func(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error)
+
+	// check.Exec and check.Tests describe these two.
+	Run      func(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error
+	RunTests func(ctx context.Context, out io.Writer, args ...string) (string, error)
 }

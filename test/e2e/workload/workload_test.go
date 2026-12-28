@@ -40,7 +40,7 @@ func loseTerminal() {
 		fail(err)
 	}
 
-	err = pty.Setsize(slave, &pty.Winsize{Rows: 24, Cols: 80, X: 0, Y: 0})
+	err = pty.Setsize(slave, &pty.Winsize{Rows: 31, Cols: 97, X: 0, Y: 0})
 	if err != nil {
 		fail(err)
 	}
@@ -50,12 +50,14 @@ func loseTerminal() {
 	client := exec.Command(os.Args[1], os.Args[2:]...) //nolint:gosec,noctx // The script limits it.
 	client.Stdin, client.Stdout, client.Stderr = slave, slave, os.Stderr
 
+	client.Env = append(os.Environ(), "TERM=xterm-256color")
+
 	err = errors.Join(client.Start(), slave.Close(), until(master, "$ "))
 	if err != nil {
 		fail(err)
 	}
 
-	_, err = master.WriteString("echo $$ >shell; echo writ''ten\n")
+	_, err = master.WriteString("echo $$ >shell; echo $TERM $(stty size) >seen; echo writ''ten\n")
 
 	err = errors.Join(err, until(master, "written"), master.Close())
 	if err != nil {

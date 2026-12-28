@@ -4,11 +4,14 @@
 package workload
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"slices"
+	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -49,6 +52,8 @@ func (f *fakeAttached) Wait() (workload.Exit, error) {
 		return workload.Exit{Code: 7}, f.waitErr
 	}
 }
+
+func (*fakeAttached) Stdin() io.WriteCloser { return shut{} }
 
 func (f *fakeAttached) Remove(ctx context.Context) error {
 	deadline, limited := ctx.Deadline()
@@ -98,7 +103,13 @@ func TestAttachedCleanup(t *testing.T) {
 			defer cancel()
 
 			began := time.Now()
-			code, err = AttendHeadless(ctx, attached, io.Discard, io.Discard)
+			code, err = AttendHeadless(
+				ctx,
+				attached,
+				strings.NewReader("go"),
+				io.Discard,
+				io.Discard,
+			)
 			took = time.Since(began)
 		})
 
@@ -109,6 +120,91 @@ func TestAttachedCleanup(t *testing.T) {
 		if !slices.Equal(attached.calls, []string{"follow", "remove", "close"}) ||
 			(code == 7) != ran || (code == UnknownStatus) == ran || (err == nil) != (ran && clean) || took > cancelAt {
 			check.Fatalf("%q: %d, %v; ran %t, took %s", attached.calls, code, err, ran, took)
+		}
+	})
+}
+
+// consumer is a main process that ends once it has read all of its input.
+type consumer struct {
+	*stubborn
+
+	got   []byte
+	ended chan struct{}
+}
+
+func (c *consumer) Stdin() io.WriteCloser { return consumerInput{c} }
+
+func (c *consumer) Wait() (workload.Exit, error) {
+	select {
+	case <-c.ended:
+		return workload.Exit{Code: 7}, nil
+	case <-c.killed:
+		return workload.Exit{Code: workload.KilledStatus}, nil
+	}
+}
+
+type consumerInput struct{ *consumer }
+
+func (c consumerInput) Write(data []byte) (int, error) {
+	c.got = append(c.got, data...)
+
+	return len(data), nil
+}
+
+func (c consumerInput) Close() error {
+	close(c.ended)
+
+	return nil
+}
+
+// attendConsumer returns what the consumer read, and how its wait ended.
+func attendConsumer(t *testing.T, stdin io.Reader) ([]byte, int, error) {
+	t.Helper()
+
+	var (
+		got  []byte
+		code int
+		err  error
+	)
+
+	synctest.Test(t, func(t *testing.T) {
+		proc := &consumer{stubborn: newStubborn(nil), got: nil, ended: make(chan struct{})}
+		code, err = AttendHeadless(t.Context(), proc, stdin, io.Discard, io.Discard)
+		got = proc.got
+	})
+
+	return got, code, err
+}
+
+// Safety: a main process gets its input unchanged, and never takes a part of it for all
+// of it: after a failed read, a kill comes and no end. Liveness: a whole input ends.
+func TestAttendedInput(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(check *rapid.T) {
+		input := bytes.Repeat(
+			[]byte("afakt\x00\n"),
+			rapid.IntRange(0, 40_000).Draw(check, "repeats"),
+		)
+		whole, broken := bytes.NewReader(input), iotest.ErrReader(io.ErrUnexpectedEOF)
+
+		got, code, err := attendConsumer(t, whole)
+		if !bytes.Equal(got, input) || code != 7 || err != nil {
+			check.Fatalf("%d of %d bytes, %d, %v", len(got), len(input), code, err)
+		}
+
+		whole.Reset(input)
+
+		got, code, err = attendConsumer(t, io.MultiReader(whole, broken))
+		if !bytes.Equal(got, input) || code != UnknownStatus ||
+			!errors.Is(err, io.ErrUnexpectedEOF) {
+			check.Fatalf(
+				"%d of %d bytes before a failed read, %d, %v",
+				len(got),
+				len(input),
+				code,
+				err,
+			)
 		}
 	})
 }
