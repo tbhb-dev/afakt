@@ -185,31 +185,25 @@ linters:
         # afakt's own errors have their context.
         - go.tbhb.dev/afakt
         - go.tbhb.dev/afakt/*
-        # The caller compares the error itself, such as fs.ErrNotExist or context.Canceled.
-        - cmp
-        - context
       ignore-sig-regexps:
-        # The caller compares the error itself, such as io.EOF or net.ErrClosed.
-        - '\(io\.[A-Z][A-Za-z]*\)\.'
-        - '\(\*io\.PipeWriter\)\.'
+        # The caller compares the error itself, such as io.EOF, net.ErrClosed, or context.Canceled.
+        - '\(io\.[A-Z][A-Za-z]*\)\.(Close|Read|ReadAt|ReadByte|ReadRune|Seek|UnreadByte|UnreadRune)\('
+        - '\(io\.[A-Z][A-Za-z]*\)\.(Write|WriteAt|WriteByte|WriteString)\('
+        - '\(\*io\.PipeWriter\)\.Close'
         - '\(net\.(Conn|Listener)\)\.'
-        - '\(net/http\.RoundTripper\)\.'
+        - '\(context\.Context\)\.Err\('
         # A failed write to the output, a client, or an archive says it all.
         - ' fmt\.(Fp|P)rint(f|ln)?\('
         - ' io\.WriteString\('
         - '\(net/http\.ResponseWriter\)\.'
         - 'net/http\.ResponseController\)\.'
-        - 'go-erofs\.Writer\)\.'
         # The error names the file or the address.
         - '\(\*os\.Root\)\.'
-        - '\(\*os\.File\)\.(Chdir|Chmod|Chown|Close|Read|ReadAt|ReadDir|ReadFrom|Readdir|Readdirnames|Seek|Stat)\('
-        - '\(\*os\.File\)\.(Sync|Truncate|Write|WriteAt|WriteString|WriteTo)\('
+        - '\(\*os\.File\)\.(Chdir|Chmod|Chown|Close|Read|ReadAt|ReadDir|Readdir|Readdirnames|Seek|Stat)\('
+        - '\(\*os\.File\)\.(Sync|Truncate|Write|WriteString)\('
         - ' os\.(Chmod|Chown|Chtimes|Create|CreateTemp|Link|Lstat|Mkdir|MkdirAll|MkdirTemp|Open|OpenFile|OpenRoot)\('
         - ' os\.(ReadDir|ReadFile|Readlink|Remove|RemoveAll|Rename|Stat|Symlink|Truncate|WriteFile)\('
-        - ' io/fs\.(ReadDir|ReadFile|Stat)\('
         - 'net\.ListenConfig\)\.Listen'
-        # It names the type.
-        - ' encoding/json\.Marshal\('
   exclusions:
     paths: ['^vendor/']
     rules:
