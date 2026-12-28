@@ -36,21 +36,19 @@ x-afakt-requirements:
     evidence:
       - test: internal/app/llmgateway/request_test.go#TestRebuildKeepsTheHarnessLines
         shows: stand-in
-      - test: internal/bootstrap/server/harness_internal_test.go#TestHarnessUnaltered
+      - test: internal/app/llmgateway/request_test.go#TestRebuildRecordedRequests
+        shows: stand-in
+      - test: internal/adapter/outbound/llmupstream/wire_test.go#TestRequestShapes
         shows: stand-in
   - id: account-of-the-credential
     text: A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote.
     evidence:
       - test: internal/app/llmgateway/codex_test.go#TestRebuildAccount
         shows: stand-in
-      - test: internal/bootstrap/server/codex_internal_test.go#TestCodexReachesChatGPT
-        shows: stand-in
   - id: hosts-of-agy
     text: Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google.
     evidence:
       - test: internal/app/llmgateway/agy_test.go#TestGatewayAgyHostSelection
-        shows: stand-in
-      - test: internal/bootstrap/server/agy_internal_test.go#TestAgyReachesGoogle
         shows: stand-in
   - id: token-answer-placeholder
     text: The answer to `agy`'s token request has only the placeholder.
@@ -72,7 +70,7 @@ x-afakt-requirements:
   - id: no-redirect
     text: The server doesn't follow a redirect.
     evidence:
-      - test: internal/bootstrap/server/harness_internal_test.go#TestHarnessUnaltered
+      - test: internal/adapter/outbound/llmupstream/wire_test.go#TestAnswerShapes
         shows: stand-in
   - id: not-in-own-text
     text: The credential isn't in the server's own errors or its log.
@@ -112,13 +110,13 @@ When an agy sign-in needs renewal, the server runs the installed `agy` in a priv
 
 | What must be true | Tests |
 | --- | --- |
-| The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestHarnessUnaltered` |
-| A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount`, `TestCodexReachesChatGPT` |
-| Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google. | `TestGatewayAgyHostSelection`, `TestAgyReachesGoogle` |
+| The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change. | `TestRebuildKeepsTheHarnessLines`, `TestRebuildRecordedRequests`, `TestRequestShapes` |
+| A request with a Codex credential goes out with the account ID of that credential, whatever the program wrote. | `TestRebuildAccount` |
+| Of the requests with an `agy` profile, only the one for the account's details goes to another host of Google. | `TestGatewayAgyHostSelection` |
 | The answer to `agy`'s token request has only the placeholder. | `TestAgyUnifiedMarkedTokenAndRenewal` |
 | The server refuses a provider without a valid certificate for its name. | `TestHostileProvider` |
 | The server refuses a provider at a private address. | `TestStrictDial`, `TestRefusedAddress` |
-| The server doesn't follow a redirect. | `TestHarnessUnaltered` |
+| The server doesn't follow a redirect. | `TestAnswerShapes` |
 | The credential isn't in the server's own errors or its log. | `TestHostileProvider`, `TestModelRequests` |
 | A connection to the provider never serves more than one workload. | `TestConnectionReuse` |
 

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01man9fhsae6fvf2dss5ncjwbp
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the system ends a command because the workload has no memory left
   system: workload commands

@@ -42,7 +42,7 @@ The program's maker releases a version that sends the placeholder in another fie
 
 ## Prevention
 
-A new address, method, or header doesn't matter to the gateway. `TestHarnessUnaltered` compares a recorded request of Claude Code 2.1.346 before and after the gateway. afakt doesn't check the version of the agent's program in a workload.
+A new address, method, or header doesn't matter to the gateway. `TestRebuildRecordedRequests` compares a recorded request of Claude Code 2.1.346 before and after the gateway. afakt doesn't check the version of the agent's program in a workload.
 
 ## Detection
 
