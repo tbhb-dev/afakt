@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+main: "main.tsx\nwires everything"
+routes: "routes/\none for each address"
+features: "features/NAME/\none for each object"
+data: "data/NAME.ts\none for each resource"
+api: "api/\nthe one client"
+ui: "Design system\n@afakt/ui"
+server: afakt-server
+
+main -> routes
+routes -> features
+routes -> data
+features -> data
+features -> ui
+data -> api
+api -> server: "/api/v1/"
