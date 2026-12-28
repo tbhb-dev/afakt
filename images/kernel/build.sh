@@ -5,14 +5,15 @@ set -euo pipefail
 # Keep command stderr on Bazel's error stream and identify even silent failures.
 trap 'printf "%s:%s: %s failed (exit %s)\n" "$0" "$LINENO" "$BASH_COMMAND" "$?" >&2' ERR
 
-# Linux with pahole, OpenSSL >= 3.5, kmod, GNU cpio and the usual Kbuild dependencies.
+# Ubuntu 26.04 with OpenSSL >= 3.5, kmod, GNU cpio and the usual Kbuild dependencies.
 out=$PWD/${1:?output directory}
 tarball=$2
 cert=$3
 check=$4
 toolchain=$5
-target=$6
-shift 6
+packages=$6
+target=$7
+shift 7
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 umask 022
@@ -38,6 +39,15 @@ esac
 mkdir "$work/llvm"
 tar -xf "$toolchain" -C "$work/llvm" --strip-components=1
 export LLVM="$work/llvm/bin/"
+
+# The packages for the BTF data link to the system's libelf. kmod is in /usr/sbin.
+btf=$work/btf
+for package in $packages; do dpkg-deb -x "$package" "$btf"; done
+triple=$(uname -m)-linux-gnu
+lib=$btf/usr/lib/$triple
+ln -s "/usr/lib/$triple/libelf.so.1" "$lib/"
+export PATH=$btf/usr/bin:$PATH:/usr/sbin LD_LIBRARY_PATH=$lib
+export HOSTCFLAGS="-isystem $btf/usr/include" HOSTLDFLAGS="-L$lib"
 
 tar -xf "$tarball" -C "$work" --strip-components=1
 # Yama has no Kconfig knob for ptrace_scope. Check the pinned kernel boots in restricted mode.

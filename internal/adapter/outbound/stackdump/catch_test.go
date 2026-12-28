@@ -84,6 +84,7 @@ func TestCatch(t *testing.T) {
 
 // awaitDump asks this process for a dump, waits until the log says that it's the nth, and
 // returns it. A file's time can't say that, because the system's clock for files is coarse.
+// It empties the file, so the next dump can't be this one.
 func awaitDump(
 	t *testing.T, self *os.Process, folder string, logs *lockedBuffer, nth int,
 ) string {
@@ -101,10 +102,11 @@ func awaitDump(
 		<-time.After(10 * time.Millisecond)
 	}
 
-	name := stackdump.Folder(folder).Newest(time.Time{})
+	name := filepath.Join(folder, stackdump.Folder(folder).Newest(time.Time{}))
 
-	dump, err := os.ReadFile(filepath.Join(folder, name)) // #nosec G304 -- The test's own.
+	dump, err := os.ReadFile(name) // #nosec G304 -- The test's own.
 	requireOK(t, err)
+	requireOK(t, os.Truncate(name, 0))
 
 	return string(dump)
 }
