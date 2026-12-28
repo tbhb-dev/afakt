@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
-	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 )
 
 func requireOK(t *testing.T, err error) {
@@ -63,7 +63,7 @@ func TestCatch(t *testing.T) {
 
 	logs, folder := new(lockedBuffer), t.TempDir()
 	stop := stackdump.Catch(
-		t.Context(), slog.New(slog.NewTextHandler(logs, nil)), folder, signals.New().Quit,
+		t.Context(), slog.New(slog.NewTextHandler(logs, nil)), folder, signals.Driver{}.Quit,
 	)
 
 	for round := 1; round <= 2; round++ {
@@ -116,7 +116,7 @@ func checkNoFile(t *testing.T, self *os.Process, folder string) {
 	var logs bytes.Buffer
 
 	end := stackdump.Catch(
-		t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), folder, signals.New().Quit,
+		t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), folder, signals.Driver{}.Quit,
 	)
 	caught := make(chan os.Signal, 1)
 

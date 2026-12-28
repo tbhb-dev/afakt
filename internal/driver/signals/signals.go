@@ -2,7 +2,7 @@
 // Copyright Tony Burns
 
 // Package signals catches the signals that ask a program to end, or to say what it's
-// doing. The package host picks the driver of the system that a program is built for.
+// doing.
 package signals
 
 import (
@@ -12,22 +12,13 @@ import (
 	"syscall"
 )
 
-// Driver is what each system's driver offers.
-type Driver interface {
-	// Interrupts gets each Ctrl-C and SIGTERM until the caller calls what it returns.
-	// The channel has room for two, because the second one means more than the first.
-	Interrupts() (<-chan os.Signal, func())
-	// Hangup returns ctx, also canceled by SIGHUP. The last result is false if SIGHUP
-	// can't cancel it, because the caller of the program ignores it, as nohup does, or
-	// because the system doesn't have it.
-	Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool)
-	// Quit gets SIGQUIT, which otherwise ends the program, until the caller calls what
-	// it returns. That also closes the channel. On Windows, nothing ever arrives.
-	Quit() (<-chan os.Signal, func())
-}
+// Driver catches the signals of the system that a program is built for.
+type Driver struct{}
 
-// Interrupts is [Driver.Interrupts], which is the same on every system.
-func Interrupts() (<-chan os.Signal, func()) {
+// Interrupts gets each Ctrl-C and SIGTERM until the caller calls what it returns. On
+// Windows, SIGTERM arrives when the console closes. The channel has room for two, because
+// the second one means more than the first.
+func (Driver) Interrupts() (<-chan os.Signal, func()) {
 	const firstAndSecond = 2
 
 	signals := make(chan os.Signal, firstAndSecond)
@@ -36,26 +27,13 @@ func Interrupts() (<-chan os.Signal, func()) {
 	return signals, func() { signal.Stop(signals) }
 }
 
-// Hangup is [Driver.Hangup] for a system where hangup is the signal.
-func Hangup(
-	ctx context.Context, hangup os.Signal,
-) (context.Context, context.CancelFunc, bool) {
-	if signal.Ignored(hangup) {
-		ctx, cancel := context.WithCancel(ctx)
-
-		return ctx, cancel, false
-	}
-
-	ctx, stop := signal.NotifyContext(ctx, hangup)
-
-	return ctx, stop, true
+// Hangup returns ctx, also canceled by SIGHUP. The last result is false if SIGHUP can't
+// cancel it, because the caller of the program ignores it, as nohup does, or because the
+// system doesn't have it.
+func (Driver) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	return hangup(ctx)
 }
 
-// Quit is [Driver.Quit] for a system where quit is the signal.
-func Quit(quit os.Signal) (<-chan os.Signal, func()) {
-	signals := make(chan os.Signal, 1)
-	signal.Notify(signals, quit)
-
-	// Stop comes first, because it also waits until nothing more can arrive.
-	return signals, func() { signal.Stop(signals); close(signals) }
-}
+// Quit gets SIGQUIT, which otherwise ends the program, until the caller calls what it
+// returns. That also closes the channel. On Windows, nothing ever arrives.
+func (Driver) Quit() (<-chan os.Signal, func()) { return quit() }
