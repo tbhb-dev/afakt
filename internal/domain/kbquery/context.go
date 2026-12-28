@@ -99,12 +99,13 @@ func follow(links []Step, all bool, add func(Step, bool)) {
 
 func addStarts(name string, pages []*kb.Page, add func(Step, bool), gaps *[]string) {
 	matched, covered := false, false
+	below := strings.TrimPrefix(strings.TrimSuffix(name, "/")+"/", "./") // The root is ".".
 
 	for _, page := range pages {
 		from := name
 
 		key, entry := page.CodeKey(name)
-		if strings.HasPrefix(entry, strings.TrimSuffix(name, "/")+"/") {
+		if strings.HasPrefix(entry, below) {
 			from = entry
 		}
 

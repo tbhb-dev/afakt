@@ -74,7 +74,7 @@ The numbered items under **Binding** bind this work. The command quotes their te
 : Arrays of items in discovery order. Each has `id`, `path`, `type`, `status`, `title`, `description`, and `step`. Binding items also have a `number` such as `K1` and, when present, `lines` with a `key` and `text` for each quotation.
 
 `step`
-: Each item's reason for inclusion. `from` gives the starting point or referring page. `by` gives the field or relation. `back` is true when the item declares the relation to the page in `from`.
+: Each item's reason for inclusion. `from` gives the starting point, the code below it that the page names, or the referring page. `by` gives the field or relation. `back` is true when the item declares the relation to the page in `from`.
 
 `gaps`
 : An array of sentences about coverage and unavailable pages.
