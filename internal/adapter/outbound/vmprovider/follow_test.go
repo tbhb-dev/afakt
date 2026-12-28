@@ -148,11 +148,24 @@ func TestAwait(t *testing.T) {
 	const limit = time.Minute
 
 	unheard := errors.Join(workload.ErrStopped, errUnheard)
+	late := &control.Error{
+		Code: guestv1.ErrorCodeDeadlineExceeded, Message: "timeout",
+		Data: guestv1.ErrorData{Reason: "deadline_exceeded"},
+	}
+	unsent := &control.Error{
+		Code: guestv1.ErrorCodeUnavailable, Message: "call not sent to the guest",
+		Data: guestv1.ErrorData{Reason: "not_sent"},
+	}
 
 	for name, test := range map[string]awaitCase{
-		"no answer":         {[]reply{{2 * limit, nil}}, false, 0, errUnanswered, limit + askAgain},
-		"just inside":       {[]reply{{limit - 1, nil}}, false, 0, nil, limit - 1},
-		"error":             {[]reply{{0, new(control.Error)}}, false, 0, nil, askAgain},
+		"no answer":   {[]reply{{2 * limit, nil}}, false, 0, errUnanswered, limit + askAgain},
+		"just inside": {[]reply{{limit - 1, nil}}, false, 0, nil, limit - 1},
+		"error":       {[]reply{{0, new(control.Error)}}, false, 0, nil, askAgain},
+		"supervisor answers for a silent guest": {
+			[]reply{{2 * time.Second, late}}, false, 0, errUnanswered, limit + askAgain,
+		},
+		"request not sent":  {[]reply{{0, unsent}}, false, 0, errUnanswered, limit + askAgain},
+		"guest comes back":  {[]reply{{2 * time.Second, late}, {0, nil}}, false, 0, nil, 2*time.Second + askAgain},
 		"no reply":          {[]reply{{0, control.ErrNoReply}}, false, 0, control.ErrNoReply, askAgain + answerLimit},
 		"no socket":         {[]reply{{0, unheard}}, false, 0, errUnanswered, limit + askAgain},
 		"socket comes back": {[]reply{{0, unheard}, {0, nil}}, false, 0, nil, askAgain},
