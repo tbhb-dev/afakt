@@ -77,6 +77,9 @@ x-afakt-rules:
       - method: test
         program: //ci/workflows:outside_bazel_test
         shows: Each `run:` step is one Bazel command that tests, builds, or fetches, or the list has it with a reason, and the list has no entry without its step.
+      - method: test
+        program: //ci/run:outside_growth_test
+        shows: The list has no more entries than at the merge base, and a renamed step keeps its count.
       - method: inspection
         shows: No `uses:` step of a workflow lints, scans, or tests the code by itself.
   bazel-011:
