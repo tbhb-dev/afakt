@@ -252,3 +252,42 @@ func TestReaderShowsNoDateThatNobodySigned(t *testing.T) {
 		}
 	}
 }
+
+func TestReaderRefusesAListWithoutARelease(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		change func(*metadata.TargetsType)
+		want   string
+	}{
+		"no entry": {
+			func(dev *metadata.TargetsType) { dev.Targets = map[string]*metadata.TargetFiles{} },
+			"no list of releases\ntarget dev/latest.json not found",
+		},
+		"entries without a release": {
+			func(dev *metadata.TargetsType) {
+				for _, file := range dev.Targets {
+					file.Custom = nil
+				}
+			},
+			"no list of releases",
+		},
+	} {
+		list := newFixture(t, time.Now())
+		list.publish(1, time.Now())
+		resign(t, list.served("dev"), list.Key, test.change)
+
+		reader, err := releasefeed.New(list.state, list.address, list.root, list.client)
+		if err != nil || reader == nil {
+			t.Fatal("no reader:", err)
+
+			return
+		}
+
+		got, err := reader.Newest(t.Context())
+		if got.Sequence != 0 || !errors.Is(err, releasefeed.ErrInvalid) ||
+			err.Error() != "the release list or its signatures are wrong: "+test.want {
+			t.Errorf("%s: got release %d and %q", name, got.Sequence, err)
+		}
+	}
+}

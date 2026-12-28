@@ -133,7 +133,8 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 
 	tcp, err := lc.Listen(ctx, "tcp", address)
 	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", address, err)
+		return nil, fmt.Errorf("listen on %s: %w; if the port is taken, choose another with --port",
+			address, err)
 	}
 
 	listeners := []net.Listener{tcp}

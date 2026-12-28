@@ -109,7 +109,23 @@ func (r report) text() []byte {
 		if item.Description != "" {
 			fmt.Fprintf(&out, "  %s\n", cmdutil.Escape(item.Description))
 		}
+
+		writeRule(&out, item.Rule)
 	}
 
 	return out.Bytes()
+}
+
+func writeRule(out *bytes.Buffer, rule *kbquery.Rule) {
+	if rule == nil {
+		return
+	}
+
+	fmt.Fprintf(out, "  %s, %s", cmdutil.Escape(rule.ID), rule.State)
+
+	if rule.State == "active" {
+		fmt.Fprintf(out, ", %s: %s", cmdutil.Escape(rule.Level), cmdutil.Escape(rule.Text))
+	}
+
+	fmt.Fprintln(out)
 }
