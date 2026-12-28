@@ -71,9 +71,9 @@ timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
 exit "$status"
 -- ends --
 run: 3000000 bytes, status 7
-exited 7, work scratch, exec refused
+exited 7, scratch work, exec refused
 create: status 0
-exited 7, work scratch, exec refused
+exited 7, scratch work, exec refused
 -- ended --
 # The supervisor holds this lock for as long as the virtual machine runs.
 check() {
@@ -83,7 +83,7 @@ check() {
     view=$(timeout -k 5s 1m ./afakt workload view --local --json "$1") || return
     state=$(printf '%s' "$view" | sed -n 's/.*"state": *"\([^"]*\)".*/\1/p')
     code=$(printf '%s' "$view" | sed -n 's/.*"exit_code": *\([0-9]*\).*/\1/p')
-    disks=$(cd "$folder" && ls -d work scratch | xargs)
+    disks=$(cd "$folder" && ls -d scratch work | xargs)
     timeout -k 5s 1m ./afakt workload exec --local "$1" -- true 2>refusal && return 1
     grep -q 'its main process has ended with status 7' refusal || { cat refusal >&2; return 1; }
     echo "$state $code, $disks, exec refused"

@@ -42,7 +42,7 @@ A destination for standard output or standard error of `run` or `exec` stops acc
 
 The caller waits for its output write and can't report the command's result. Severity is 2 because someone must unblock the destination. Once 16 MiB of its output are unread, the command in the workload has to wait too.
 
-After the main process exits, a stalled reader of `run` keeps the virtual machine running until the reader accepts the remaining output or `run` ends.
+After the main process exits, the supervisor sends the remaining output before it stops the virtual machine, unless `run` ends first. A stalled reader can delay that.
 
 ## Cause
 

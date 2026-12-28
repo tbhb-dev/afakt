@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -131,80 +132,71 @@ func TestSuperviseEnds(t *testing.T) {
 	}
 }
 
+// The end of the main process stops the virtual machine, and nothing does before. The
+// guest saves its disks first. By then, the supervisor has tried to record the status,
+// and an attached client has the whole output.
 func TestMainExitStopsVM(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
-		unwritable bool
-		wait       time.Duration
+		recorded bool          // The supervisor can write the status.
+		output   time.Duration // How long the client's output goes on. Zero is no client.
 	}{
-		"unattached":  {},
-		"drained":     {wait: time.Second},
-		"write fails": {unwritable: true},
+		"no client":           {true, 0},
+		"a slow client":       {true, time.Second},
+		"an unwritten status": {false, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			synctest.Test(t, func(t *testing.T) {
-				dir := t.TempDir()
-				if test.unwritable {
-					if err := os.Mkdir(dir+"/"+exitedRecord+".new", privateDir); err != nil {
-						t.Fatal(err)
-					}
-				}
-
-				var output chan struct{}
-				if test.wait != 0 {
-					output = make(chan struct{})
-				}
-
-				main, over, stopping := newMainExit(), make(chan struct{}), newHalt()
-				defer close(over)
-				defer stopping.stop()
-				vm := &endingVM{exited: make(chan workload.VMExit, 1)}
-				began := time.Now()
-				guest := guestThat(func(context.Context) error {
-					code, ended, err := readExit(dir)
-					if vm.destroyed.Load() || ended == test.unwritable ||
-						(ended && code != 7) || err != nil || time.Since(began) != test.wait {
-						t.Errorf("save after %v: exit %d, %v, %v, VM destroyed %v",
-							time.Since(began), code, ended, err, vm.destroyed.Load())
-					}
-					vm.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
-
-					return nil
-				})
-				done := make(chan error, 1)
-				go main.keep(over, dir)
-				go stopAfterExit(main.tried, over, output, stopping.stop)
-				go func() { done <- supervise(vm, guest, stopping, pingEvery, io.Discard) }()
-				synctest.Wait()
-				if stopping.stopped.Err() != nil {
-					t.Fatal("stopped without an exit report")
-				}
-
-				main.report(7)
-				if output != nil {
-					time.Sleep(test.wait)
-					close(output)
-				}
-
-				select {
-				case err := <-done:
-					destroyed := vm.destroyed.Load()
-					if err != nil || !destroyed || !stopping.saved {
-						t.Fatalf(
-							"shutdown: %v, destroyed %v, saved %v",
-							err,
-							destroyed,
-							stopping.saved,
-						)
-					}
-				case <-time.After(test.wait + powerLimit):
-					t.Fatal("the VM stayed up after the main process exited")
-				}
-			})
+			synctest.Test(t, func(t *testing.T) { checkMainExit(t, test.recorded, test.output) })
 		})
 	}
+}
+
+func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
+	t.Helper()
+
+	const runs = time.Hour
+
+	dir, machine, stopping := t.TempDir(), newEndingVM(), newHalt()
+	exit, over, began := newMainExit(), make(chan struct{}), time.Now()
+
+	if !recorded { // A folder is in the way of the new file.
+		err := os.Mkdir(filepath.Join(dir, exitedRecord+".new"), privateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var output chan struct{}
+	if drain != 0 {
+		output = make(chan struct{})
+		time.AfterFunc(runs+drain, func() { close(output) })
+	}
+
+	guest := guestThat(func(context.Context) error {
+		code, ended, err := readExit(dir)
+		if took := time.Since(began); took != runs+drain || ended != recorded || err != nil ||
+			ended && code != 7 || machine.destroyed.Load() {
+			t.Errorf("save after %v: status %d, recorded %t, %v", took, code, ended, err)
+		}
+
+		machine.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
+
+		return nil
+	})
+
+	go exit.keep(over, dir)
+	go stopAfterExit(exit.tried, over, output, stopping.stop)
+
+	time.AfterFunc(runs, func() { exit.report(7) })
+
+	err := supervise(machine, guest, stopping, pingEvery, io.Discard)
+	if err != nil || !stopping.saved || !machine.destroyed.Load() {
+		t.Errorf("saved %t, destroyed %t: %v", stopping.saved, machine.destroyed.Load(), err)
+	}
+
+	close(over)
 }
 
 func checkSuperviseEnd(

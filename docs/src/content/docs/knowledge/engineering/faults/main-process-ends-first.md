@@ -19,7 +19,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPinnedImage"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestEndedWorkload"
+    shows: stand-in
+  - test: "test/e2e/workload/workload_test.go#TestLocalRun"
     shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

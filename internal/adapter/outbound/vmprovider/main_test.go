@@ -181,6 +181,7 @@ func TestAbandonedRun(t *testing.T) {
 					synctest.Wait()
 
 					wantCleanup := remove || test.early
+
 					if took != test.stopped || started == test.early || attached.start() ||
 						discard.Load() != wantCleanup || (stopping.forced.Err() != nil) != test.early {
 						t.Fatalf("stopped after %v, want %v, started %v, delete %v, forced %v",
@@ -284,6 +285,7 @@ func TestKeepExit(t *testing.T) {
 				allow(0o500) // Stands for a Mac without space on its disk.
 
 				go func() { defer close(kept); keepExit(ended, dir, 3, tried) }()
+
 				<-tried
 
 				finishExitRetry(t, name, kept, ended, allow)
