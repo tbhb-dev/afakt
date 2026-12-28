@@ -60,16 +60,15 @@ On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the tempor
 
 The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder. After a failed start, a copy stays as `ID.failed.log` in the folder for logs, or beside the workloads' folders if you selected another one.
 
-`Enter` in `vmprovider/local` refuses the command in four cases:
+`Enter` in `vmprovider/local` first looks for the `exited` file. If it exists, the main process has ended, and the error has its status. `Enter` looks again after the other checks, because the process can end meanwhile. It refuses the command in three more cases:
 
 1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
-2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`. If the `exited` file exists all the same, the error is the one for an ended workload.
+2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`.
 3. **Still booting.** The `control` socket doesn't exist yet.
-4. **Ended.** The `exited` file exists.
 
 After the second check, `Adopt` checks the lock again. It reads the key from `spec` and makes the handle that the rest of the command uses.
 
-Before the last check, `Await` sends the guest a `health` request, and gives it 60 seconds to answer. It asks again if the supervisor doesn't listen, for as long as the supervisor lives. An error counts as an answer. If the supervisor closes the connection without one, it may be from another version of afakt, and the error says how to delete the workload.
+Before the last look at `exited`, `Await` sends the guest a `health` request, and gives it 60 seconds to answer. It asks again if the supervisor doesn't listen, for as long as the supervisor lives. An error counts as an answer. If the supervisor closes the connection without one, it may be from another version of afakt, and the error says how to delete the workload.
 
 `exec` and `shell` never boot, stop, or delete a workload. Of the local commands, only `create` and `run` call `Launch`, which boots one. `delete` stops a live workload with `Kill`, and removes the folder of one without a supervisor with `DiscardLost`.
 

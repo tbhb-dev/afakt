@@ -76,7 +76,7 @@ Model
 
   With an `agy` profile, afakt answers `POST /token` at `oauth2.googleapis.com:443` itself. It returns a placeholder valid for 3600 seconds and refuses other routes with a 404. This prevents other Google programs from signing in inside the workload. Workloads with other profiles use the ordinary network for token requests.
 
-When the main process ends, the supervisor records its exit status. Then it has the guest save its disks, and stops the virtual machine. The files and the status stay until you delete the workload, unless you ran it with `--rm`. After a restart, `list` and `view` still show the workload as `exited`. `exec` and `shell` don't work on it anymore, and say that its main process has ended. Copy out the files that you need while the command still runs, because you can't read them afterwards.
+When the main process ends, the supervisor records its exit status. Then it asks the guest to save its disks, and stops the virtual machine even if the guest can't. The files and the status stay until you delete the workload, unless you ran it with `--rm`. After a restart, `list` and `view` still show the workload as `exited`. `exec` and `shell` don't work on it anymore, and say that its main process has ended. Copy out the files that you need while the command still runs, because you can't read them afterwards.
 
 If you lose the ID that `create` or `run` printed, `list` shows it again. `view` shows one workload in detail.
 
