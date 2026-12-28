@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
@@ -80,7 +81,7 @@ func tryStart(t *testing.T, cfg config.Config) error {
 		cancel()
 	}
 
-	return Run(nil)(ctx, slog.New(slog.DiscardHandler), cfg)
+	return Run("")(ctx, slog.New(slog.DiscardHandler), cfg)
 }
 
 // lockModel knows which folders have a server.
@@ -219,7 +220,7 @@ func TestPooledStart(t *testing.T) {
 		done := make(chan error, 1)
 
 		go func() {
-			done <- Run(nil)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+			done <- Run("")(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 
 			_ = writer.Close()
 		}()
@@ -310,7 +311,7 @@ func saveRenewal(
 	released := make(chan struct{})
 	close(released)
 
-	providers := secretProviders()
+	providers := secretProviders("")
 	providers[secret.AgyLogin] = &fakeAgyRefresher{
 		next:  unifiedAgyJSON("new", "new", later),
 		calls: atomic.Int64{}, started: make(chan struct{}), once: sync.Once{}, release: released,
@@ -328,8 +329,10 @@ func saveRenewal(
 
 	open := sqlite.Folder{State: state, Log: nil}.Open
 
+	var noImages secrets.Pull
+
 	go func() {
-		done <- runLocked(ctx, log, cfg, hold, open, values, providers, provider(), nil)
+		done <- runLocked(ctx, log, cfg, hold, open, values, providers, provider(), noImages)
 	}()
 
 	select {

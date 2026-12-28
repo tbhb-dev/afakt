@@ -11,7 +11,7 @@ x-afakt-reason: A runaway program can then slow down its own workload, and not e
 x-afakt-relations:
   derived-from:
     - "../../needs/desktop-and-commodity-compute.yaml"
-    - "../../content/docs/knowledge/engineering/security/threats/mac-exhaustion.md"
+    - "../../content/docs/knowledge/engineering/security/threats/host-exhaustion.md"
 x-afakt-verification:
   processors:
     method: test

@@ -28,7 +28,7 @@ const (
 	tooLarge      = http.StatusRequestEntityTooLarge
 	unprocessable = http.StatusUnprocessableEntity
 	unavailable   = http.StatusServiceUnavailable
-	cancelled     = string(port.SecretCancelled)
+	cancelled     = string(secret.Cancelled)
 	badRequest    = "invalid-request"
 	storeDown     = "secret-store-unavailable"
 	nameRule      = "a name has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter"
@@ -197,7 +197,7 @@ var secretProblems = []struct {
 // secretProblem answers an error in words that hold nothing of the error's text, except
 // the detail of a provider's error, which is in afakt's own words.
 func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
-	provider, isProvider := errors.AsType[*port.SecretError](err)
+	provider, isProvider := errors.AsType[*secret.Error](err)
 	status := http.StatusInternalServerError
 	trace := [16]byte{}
 

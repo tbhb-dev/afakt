@@ -19,12 +19,10 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/files/host",
         "//internal/driver/folders/host",
         "//internal/driver/process",
-        "//internal/driver/process/host",
         "//internal/support/capture",
         "//vendor/golang.org/x/mod/semver",
     ],
@@ -43,9 +41,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/process",
-        "//internal/driver/process/host",
     ],
 )

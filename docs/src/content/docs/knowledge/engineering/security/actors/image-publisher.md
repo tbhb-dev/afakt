@@ -6,7 +6,7 @@ sidebar:
 description: "Someone who can publish to afakt's image repositories without being afakt's CI."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mafc4gstf4tb5yb14q5y5371
 x-afakt-label: TA2
 x-afakt-threat-actor-priority: medium
@@ -26,7 +26,7 @@ The guest's kernel and system disk, before any command runs.
 
 ## Wants
 
-The same as [TA1](hostile-guest-code.md), on each Mac that creates a workload.
+The same as [TA1](hostile-guest-code.md), on each computer that creates a workload.
 
 ## Threats
 
