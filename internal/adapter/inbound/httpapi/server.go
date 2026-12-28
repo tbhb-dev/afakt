@@ -150,7 +150,7 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 
 	if err != nil {
 		for _, opened := range listeners {
-			_ = opened.Close()
+			err = errors.Join(err, opened.Close())
 		}
 
 		return nil, fmt.Errorf("listen on %s: %w", s.Socket, err)
