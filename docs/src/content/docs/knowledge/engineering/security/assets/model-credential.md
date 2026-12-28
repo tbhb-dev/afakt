@@ -6,7 +6,7 @@ sidebar:
 description: "The user's credential for a model provider, which an LLM profile names."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01manwjcm3ee2byv497g52stk5
 x-afakt-label: AF8
 x-afakt-asset-class: restricted
@@ -15,7 +15,6 @@ x-afakt-relations:
     - ../boundaries/server-to-model-provider.md
   protected-by:
     - ../controls/credential-in-the-server.md
-    - ../controls/private-model-socket.md
 ---
 
 # Model credential (AF8)
@@ -40,4 +39,4 @@ After the server makes the replacement current, it deletes the old keychain item
 
 ## Controls
 
-The server gives it only to the provider ([C12](../controls/credential-in-the-server.md)). From a Codex sign-in, it sends the access token and the account ID, and never the refresh token. An `agy` sign-in gives it only the access token to send. Only the user's own programs can use it through the server ([C13](../controls/private-model-socket.md)).
+The server gives it only to the provider ([C12](../controls/credential-in-the-server.md)). From a Codex sign-in, it sends the access token and the account ID, and never the refresh token. An `agy` sign-in gives it only the access token to send.

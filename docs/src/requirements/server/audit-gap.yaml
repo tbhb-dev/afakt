@@ -17,3 +17,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The database refuses all writes for ten minutes, while more happens than the server keeps in memory. The log then has a gap for that time, with the number.
+  older-database:
+    method: test
+    level: part
+    shows: The server ends, and starts again with an older copy of its database. The log has a gap from the time of that copy to the start.

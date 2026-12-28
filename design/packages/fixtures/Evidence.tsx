@@ -1,7 +1,7 @@
 import React from 'react'
 import * as P from '@observablehq/plot'
 import { CountBadge } from '@afakt/ui'
-import { AppShell } from '@afakt/ui'
+import { DemoShell } from './DemoShell'
 import { Time, formatTime, useTimeZone } from '@afakt/ui'
 import { runnerTime } from './times'
 import { Chart, Plot, Values, ink, neutral } from '@afakt/ui'
@@ -12,9 +12,9 @@ export function Surface({
   page = 'Pull requests',
 }: React.PropsWithChildren<{ page?: string }>) {
   return (
-    <AppShell defaultCollapsed defaultCurrent={page} showHeading={false}>
+    <DemoShell defaultCollapsed defaultCurrent={page} showHeading={false}>
       <div className="evidence">{children}</div>
-    </AppShell>
+    </DemoShell>
   )
 }
 export const at = (minute: number) => <Time iso={runnerTime(minute)} />

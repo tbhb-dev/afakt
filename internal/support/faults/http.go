@@ -108,5 +108,5 @@ func (w *watched) Close() error {
 	w.timer.Stop()
 	defer w.cancel(nil)
 
-	return w.body.Close() //nolint:wrapcheck // As a body does.
+	return w.body.Close()
 }

@@ -178,7 +178,7 @@ The same times count if the connection works and only the receipts are missing:
 
 An action that failed with `audit-unavailable` isn't a gap, because it didn't happen. The server's log has it.
 
-**After a crash, a writer can't know whether something is missing.** The server saves the time once a minute, also without new records. If its last end wasn't clean, the time from then to the start counts as `unknown`. For a supervisor, that's the time after its last checkpoint.
+**After a crash, a writer can't know whether something is missing.** The server saves the time once a minute, also without new records. If its last end [wasn't clean](integrity.md#after-a-restore), the time from then to the start counts as `unknown`. For a supervisor, that's the time after its last checkpoint.
 
 ## When something fails
 
@@ -192,9 +192,7 @@ Each fault becomes a [fault page](/knowledge/engineering/faults/) together with 
 | `audit-batch-refused`, when a number, fingerprint, or signature is wrong | An alarm with the workload and the first number that's wrong | The workload, until its rules expire | Quarantine the workload, and keep the file. Somebody may have changed it |
 | `audit-file-left-behind`: a supervisor has ended, and its file is still there | `pending`, with the worker's name | Everything | Start the worker, which then sends the file by itself |
 | `audit-records-lost`: the worker doesn't come back | `pending`, and `unknown` after 7 days | Everything elsewhere | Bring back its disk, or remove the worker |
-| `observer-silent` | The fault after an hour. `verify` shows how old the last checkpoint is | The log | Repair the observer. The next checkpoint covers the time between |
-| `audit-checkpoint-refused`: the observer doesn't accept the new records | The observer's own alarm | The log | After a [restore](integrity.md#after-a-restore), confirm it. Otherwise, treat it as a break-in |
-| `audit-log-changed`: `verify` finds a change | An alarm with the first wrong record | The log goes on | Compare it with the last export. Treat it as a break-in, unless a disk has a fault |
+| `audit-log-changed`: `verify` finds a change | An alarm with the first wrong record | The log goes on | Compare it with the last export, and check the disk. If the disk is fine, treat it as a break-in |
 | `audit-expiry-failed`: the daily expiry doesn't finish | A warning once the log is over its limit | Everything | Repair the database. The next day's run catches up |
 | `claim-contradicted`: a workload's [claim](claims.md#a-wrong-claim) can't be true | An alarm with the record | The workload | Look at what else it did. Quarantine it if afakt has no bug there |
 
@@ -206,7 +204,7 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 
 | Alarm | Level | Faults | `after` | `agent-time` | `agent-tries` | `actions` | `ends-when` | `procedure` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Somebody may have changed the audit log | Now | `audit-log-changed`, `audit-checkpoint-refused` | 0 | 0 | 1 | Save an export | An operator closes it | `changed-audit-log` |
+| Somebody may have changed the audit log | Now | `audit-log-changed` | 0 | 0 | 1 | Save an export | An operator closes it | `changed-audit-log` |
 | The server can't write its audit log | Today, for the operator at once | `audit-log-not-writable` | 1 minute | 0 | 0 | None | The fault ends | `free-disk-space` |
 | A workload's audit records don't fit | Now | `audit-batch-refused` | 0 | 0 | 1 | Quarantine the workload, save an export | An operator closes it | `changed-audit-log` |
 | A workload's audit file is full | Today | `supervisor-audit-file-full` | 5 minutes | 2 hours | 3 | Delete unused images | The fault ends | `free-disk-space` |
@@ -215,11 +213,10 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 | A workload's claim can't be true | Today | `claim-contradicted` | 0 | 2 hours | 1 | Quarantine the workload | Somebody has written down the reason | `contradicted-claim` |
 | Old audit records stay | Today | `audit-expiry-failed` | 2 days | 1 day | 3 | None | The fault ends | `free-disk-space` |
 
-- **The first one is `now` because of who may be behind it.** An agent that runs as the server's user could have changed the log. That's the case where [the agent that should answer is the suspect](../alarms/index.md#levels), and another one answers.
+- **The first one is `now`, because a guest may have taken over the server.** That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels). A damaged disk looks the same at first.
 - **No agent works on the second one.** Its launch would need a record, so it can't start, and the operator hears about the alarm at once. The server may still delete unused images by itself to free space, because [that doesn't need a record](actions.md#what-gets-in-and-what-doesnt).
 - **The third one is `now` because something may have got out of the virtual machine.** The supervisor signs its records outside the guest, so a guest can't alter them. That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels).
 - **An agent that works on an alarm doesn't read the log.** It has the server save an export, which [only the operator can open](reading.md#who-may-read).
-- **`observer-silent` belongs to the [observer](../fdir/observer.md#who-watches-the-observer),** and not to the log.
 
 ## Open questions
 

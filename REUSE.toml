@@ -13,6 +13,7 @@ path = [
   "images/kernel/production.der",
   "images/kernel/production.pem",
   "design/**",
+  "web/**",
   "package.json",
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",

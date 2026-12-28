@@ -88,7 +88,6 @@ func add(t *testing.T, inst installation.Installation) error {
 
 	archive := bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle())))
 
-	//nolint:wrapcheck // The test looks at the error itself.
 	return inst.Add(t.Context(), "v1", archive)
 }
 
