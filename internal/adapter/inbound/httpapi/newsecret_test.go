@@ -69,7 +69,9 @@ func (l *serverLog) Write(line []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
-	return l.text.Write(line)
+	_, _ = l.text.Write(line) // A strings.Builder never returns an error.
+
+	return len(line), nil
 }
 
 func (l *serverLog) String() string {
