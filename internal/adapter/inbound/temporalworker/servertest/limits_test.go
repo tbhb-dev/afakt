@@ -203,10 +203,7 @@ func TestAgentUncheckedLimit(t *testing.T) {
 }
 
 func checkUnreadableLimits(
-	ctx context.Context,
-	t *testing.T,
-	conn client.Client,
-	limits ...string,
+	ctx context.Context, t *testing.T, conn client.Client, limits ...string,
 ) {
 	t.Helper()
 
@@ -215,16 +212,14 @@ func checkUnreadableLimits(
 		data, err := json.Marshal(launch)
 		check(t, err)
 
-		raw := json.RawMessage(
-			strings.Replace(string(data), `seconds":1800`, `seconds":`+seconds, 1),
-		)
+		raw := strings.Replace(string(data), `seconds":1800`, `seconds":`+seconds, 1)
 
 		var opts client.StartWorkflowOptions
 
 		opts.TaskQueue = workflow.WorkerQueue(agentAlpha)
 		opts.WorkflowExecutionTimeout = 5 * time.Second
 
-		run, err := conn.ExecuteWorkflow(ctx, opts, "AgentLauncher", raw)
+		run, err := conn.ExecuteWorkflow(ctx, opts, "AgentLauncher", json.RawMessage(raw))
 		if err != nil || run == nil {
 			panic(err) // The analyzer needs a terminating path.
 		}
