@@ -45,7 +45,7 @@ sidebar: {label: Overview, order: 0}
 
 ## Proposal
 
-- [Behaviors](behaviors.md) lists what a person or a program can do, and what must hold afterward. Each step keeps every one of them true.
+- [Behaviors](behaviors.md) lists what a person or a program can do, and what must hold afterward. Step 5 changes `B2`, and otherwise each step keeps every one of them true. The page also lists the requirements.
 - [Signals](signals.md) describes the subscription for each call and the relay in the driver.
 - [Commands](commands.md) describes `exec`, `shell`, `run` and `create --repo`, and the values that move to `internal/domain/workload`.
 - [Parts kept and removed](parts.md) gives a line to each goroutine, timer, channel, state and check: the caller or case that needs it, or the reason that nothing does.
@@ -61,7 +61,7 @@ A trial built the five pull requests below, and each adds fewer than 400 lines o
 2. **Domain values and signals:** `workload.Signal` in every signature, the relay in `driver/signals`, and `CheckCommand` and 137 in `domain/workload`.
 3. **The terminal and the lint rule:** the terminal takes the reader, and `depguard` denies `os` and `syscall` in `app/workload`.
 4. **`exec` and `shell`:** `begin`, `killWithin`, and the shell's loop, with the time limits.
-5. **`run`:** the `KILL` after `SIGTERM` becomes a case of its loop.
+5. **`run`:** a case of its loop sends the `KILL` 10 s after the first signal, also after a Ctrl-C.
 
 On Linux, every step passed `af pr check` by itself. The end-to-end tests with a real guest, `lose-terminal` among them, passed at step 5.
 

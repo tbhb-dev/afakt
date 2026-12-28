@@ -35,11 +35,11 @@ sidebar: {order: 5}
 | 2. Domain values and signals | `.go-arch-lint.yml`. In `app/workload`: `BUILD.bazel`, `exec.go`, `killed.go`, `service.go`, `shell.go`, `start.go`, `wait.go`, and their tests. In the terminal adapter: `attend_test.go` and `shell_test.go`. In `domain/workload`: `BUILD.bazel`, `workload.go`, and `command.go` with its test, which move there. In `driver/signals`: `signals.go`, `host/host_test.go`, and both `BUILD.bazel` files. The signal drivers for Linux, macOS, and Windows, with their `BUILD.bazel` files | 151 and 181 | None |
 | 3. The terminal and the lint rule | `.golangci.yml` and `test/lint/golangci_config_test.sh`. In the terminal adapter: `console.go`, `console_test.go`, and `shell_test.go`. In `app/workload`: `service.go`, `shell.go`, `wait.go`, `shell_internal_test.go`, and `start_internal_test.go`. In `cmd/afakt`: `factory.go`, `root/workload_test.go`, and `workload/shell/shell_test.go` | 60 and 76 | None |
 | 4. `exec` and `shell` | In `app/workload`: `exec.go`, `shell.go`, `wait.go`, `repository.go`, `exec_internal_test.go`, and `shell_internal_test.go`. `async` moves from `repository.go` to `exec.go`. In the terminal adapter: `shell_test.go` | 246 and 350, and 360 and 513 on Linux with [the time limits](#time-limits) | The fault page `client-disconnects` names `converse` and `afterCut` in place of `killUnreachable`, and `guest-stops-answering` and `supervisor-hangs` name `afterCut` |
-| 5. `run` | `wait.go` | 7 and 9 | None |
+| 5. `run` | `wait.go`, `wait_internal_test.go`, and the end-to-end script `local.txt` | 7 and 9 without the `KILL` after Ctrl-C, and not counted with it | The manual page of `run` |
 
 The patches that ran on Linux differ from the trial in two fixes in step 2, and in `TestPollClosed` and the time limits in step 4 ([On Linux](#on-linux)).
 
-Step 1 (tbhb-dev/afakt#2076) and the `Service` (tbhb-dev/afakt#2092) are on main. Step 2 needs both, because it retypes `Service.Signals`. Steps 3, 4, and 5 each need the step before.
+Step 1 (tbhb-dev/afakt#2076) and the `Service` (tbhb-dev/afakt#2092) are on main. Step 2 needs both, because it retypes `Service.Signals`. Steps 3, 4, and 5 each need the step before. Before step 2, main gets the draft [requirements](behaviors.md#requirements), and each step sets the status of its own.
 
 The fault page `client-disconnects` names `begin` and `interrupt` in `exec.go`, and both stay there. After step 4, the pages under `docs/src` and the rules under `rules/` name only tests and functions that stay.
 
@@ -135,6 +135,7 @@ afakt's Linux driver waits with `select` or `poll` before it reads, so the secon
 
 ## Not tried
 
+- Step 5 with the `KILL` after Ctrl-C. The trials on macOS and Linux set it only after a `SIGTERM`.
 - Any test on Windows. Lint ran for it.
 - `lose-terminal` on one step alone, and on step 1.
 - On macOS, `bazel test` and the end-to-end tests with a real guest.

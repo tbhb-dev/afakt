@@ -29,8 +29,8 @@ sidebar: {order: 3}
 
 ```go
 func begin(
-	signals <-chan workload.Signal, cancel func(), start func() (port.Process, error),
-) (port.Process, error) {
+	signals <-chan workload.Signal, cancel func(), start func() (Process, error),
+) (Process, error) {
 	started := async(start)
 
 	select {
@@ -55,7 +55,7 @@ func begin(
 
 // killWithin kills proc, and reports whether the workload took the kill before
 // limit or a signal ended the wait.
-func killWithin(proc port.Process, limit time.Duration, signals <-chan workload.Signal) bool {
+func killWithin(proc Process, limit time.Duration, signals <-chan workload.Signal) bool {
 	sent := async(func() (struct{}, error) { return struct{}{}, proc.Signal(workload.Kill) })
 
 	select {
@@ -82,7 +82,7 @@ func killWithin(proc port.Process, limit time.Duration, signals <-chan workload.
 
 ```go
 func converse(
-	proc port.Process, input <-chan error, signals <-chan workload.Signal, cancel func(),
+	proc Process, input <-chan error, signals <-chan workload.Signal, cancel func(),
 ) (int, error) {
 	done, waiting := waitAsync(proc), signals
 
@@ -118,7 +118,7 @@ func converse(
 	}
 }
 
-func afterCut(proc port.Process, waitErr, cut error, signals <-chan workload.Signal) error {
+func afterCut(proc Process, waitErr, cut error, signals <-chan workload.Signal) error {
 	// The shell goes on then, as it does if the hangup ends afakt first. A closed
 	// terminal can fail a read as well as end it, so every failed read counts.
 	if errors.Is(cut, errTerminalRead) {
@@ -173,7 +173,7 @@ The `KILL` goes to the process group of the shell. The program in the foreground
 
 `wait` keeps its own goroutine for the start and the wait, and its own loop. Its start can wait for a guest that never answers, and the loop still has to pass a signal on to the process during that wait. The rest of it stays the same.
 
-Step 5 turns the `KILL` after `SIGTERM` into a case of the loop. `killDue` is a channel from `time.After`, and `killed` is a plain `bool`. The loop alone reads and sets them, so no timer needs a stop, and no flag needs an atomic.
+Step 5 sets the `KILL` after the first signal, whether that's a Ctrl-C or a `SIGTERM`, and makes it a case of the loop. Without `-t`, a command can ignore both, because it's the first process in its container (constraint `linux-first-process`). Once a command with `-t` has started, Ctrl-C stays a key. `killDue` is a channel from `time.After`, and `killed` is a plain `bool`. The loop alone reads and sets them, so no timer needs a stop, and no flag needs an atomic.
 
 ## `create --repo`
 

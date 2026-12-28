@@ -2,9 +2,16 @@
   "name": "@afakt/ui",
   "private": false,
   "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "./index.ts",
+    "./styles.ts"
+  ],
   "exports": {
     ".": "./index.ts",
-    "./*.tsx": "./*.tsx"
+    "./styles.css": "./styles.ts",
+    "./*.tsx": "./*.tsx",
+    "./*": "./*/index.ts"
   },
   "dependencies": {
     "@afakt/tokens": "workspace:*",
