@@ -97,7 +97,11 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 : Give the command a terminal. It needs `-i` and a terminal on standard input. See [With a terminal](#with-a-terminal).
 
 `--disk NAME=SIZE`
-: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`. The home folder uses `scratch`.
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. The home folder is on `scratch`. Give the option once per disk.
+
+  Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB.
+
+  The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`.
 
 `--allow-private ADDRESS:PORT`
 : Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The same limits apply as in [`create`](afakt-workload-create.1.md#options).
