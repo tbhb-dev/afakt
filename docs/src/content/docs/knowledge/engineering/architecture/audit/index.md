@@ -34,14 +34,14 @@ Everything in this design has to help answer one of these. What helps with none 
 
 ## The whole in five minutes
 
-![A workload's supervisor writes records to a file first, and sends them signed to the server. A signed receipt comes back. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does. The new fingerprints go to an observer, which signs a checkpoint.](./overview.d2)
+![A workload's supervisor writes records to a file first, and sends them signed to the server. A signed receipt comes back. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does.](./overview.d2)
 
 - **An audit record is one event in a public format,** the Open Cybersecurity Schema Framework (OCSF), as one line of JSON. It says who did what to which object, and what decided that. [The record](record.md) has the fields, and those that afakt adds.
 - **Only two programs write records:** `afakt server` and the [supervisor](../workloads/supervision.md) of a workload. Both are outside the workload. What the guest says about itself is in a separate field, marked as a [claim](claims.md). The host can check some of these, and no check makes one a fact.
 - **Whatever gives someone something waits for its record,** such as a secret, a command, or a connection. Without the record, afakt refuses. The grant of a credential has [one record](record.md#the-grant-of-a-credential), and each request that uses the credential points to it.
 - **Whatever takes something away never waits.** A stop, a refusal, or a quarantine happens first, even with a full disk or a broken database, and its record follows once afakt can write again. [Record and effect](writing.md#one-rule-for-each-branch) has the rule.
 - **Each answer says what it covers.** The records of a workload can arrive late, and an empty answer mustn't hide that. [Reading the log](reading.md#coverage) explains it.
-- **A change to the past shows.** Each record has the fingerprint of the one before. Once a minute, the new fingerprints go to the [observer](../fdir/observer.md) on another computer, where a check can compare them. [Integrity](integrity.md) says against whom that helps, and against whom it doesn't.
+- **A missing or damaged record shows.** Each record has the fingerprint of the one before, and the server checks them once a day. That doesn't stop somebody who controls the server. [Integrity](integrity.md) says against whom it helps.
 - **The records are in the server's database.** What supervisors write stays for 90 days after the workload's end (proposed), such as connections and name lookups. Everything else stays for a year.
 
 | Page | Answers |
@@ -85,7 +85,7 @@ Everything else is a proposal.
 ## Requirements, faults, and alarms
 
 - **Its [requirements](/knowledge/engineering/requirements/) and [constraints](/knowledge/engineering/constraints/) aren't approved yet.** Most are drafts. A requirement that depends on an [open decision](#open-decisions) is `wip`. The requirements have the tag `audit`. Each page of this design links to those that it explains.
-- **It adds two [systems](/knowledge/engineering/systems/), also as drafts:** the observer and the audit commands.
+- **It adds a [system](/knowledge/engineering/systems/), also as a draft:** the audit commands.
 - **It doesn't add a [need](/knowledge/product/needs/).** The existing ones cover it, above all the need to see what's going on without asking an agent.
 - **Its [faults](writing.md#when-something-fails) and [alarms](writing.md#alarms) are tables for now.** A fault page has to name the code that handles it, and that code doesn't exist yet.
 
@@ -94,7 +94,7 @@ Everything else is a proposal.
 | Decision | Recommendation | What it changes |
 | --- | --- | --- |
 | [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 4.7 GB with 100 launches a day. A year for all is 13.8 GB. After its time, nobody can look a record up anymore |
-| [Does the latest hash leave afakt, and how often?](integrity.md#checkpoints) | Only to the observer, on a second computer of the same operator, once a minute | Without it, a program with the server's user can rewrite the log unnoticed. With it, a check finds each change to what's older than the last checkpoint |
+| [Does another computer sign the state of the server's log?](integrity.md#what-lost) | Not now | Whoever controls the server can rewrite the log unnoticed. The server's computer and its accounts are trusted, so that leaves a guest that took the server over |
 | [Which actions fail without a record, and what can wait?](writing.md#open-questions) | Whatever gives something fails. Ends, refusals, and outcomes go ahead. Their records wait, and over a limit afakt only counts them | A full disk stops new work, but never a stop |
 | [Does a workload lose its network if its records don't reach the server?](writing.md#open-questions) | Yes, after 5 minutes | A fault on the way of the records stops the workload. Otherwise, a guest could send data and hide it |
 | [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux, and probably about 7 on a Mac |
@@ -115,7 +115,6 @@ afakt doesn't put secrets into the log, but a guest can hide one in a [name that
 | The server's database | Everything | The server's user, and through the commands the operator |
 | A worker's computer | The records of its own workloads, until the server has them | The worker's user |
 | Backups and exports | Everything from their time | Whoever has the file. afakt can't delete anything in it |
-| Observer | Numbers and hashes | Its user |
 | Telemetry | The number of records for each event and result | Whoever can open the dashboards |
 
 **Telemetry never gets a record, not even as a copy.** Its store can belong to somebody else, and people outside can often read dashboards. An alarm about the log takes the way of all [fault reports](../fdir/reports.md).
@@ -133,7 +132,7 @@ One operator doesn't need these yet. They can come later without a change to the
 | An API for other programs, and answers in pages | To read the log from another computer |
 | Proof for a part of the log | To give somebody only that part |
 | A comparison of the log with the rest of the database | To find a part of afakt that forgets its record, beyond what the [tests](adding-an-event.md#tests) find |
-| A place for checkpoints on the internet | A proof with one computer only |
+| [Checkpoints of the server's chain](integrity.md#what-lost) on another computer | To convince somebody who doesn't trust the operator |
 
 ## Today
 
