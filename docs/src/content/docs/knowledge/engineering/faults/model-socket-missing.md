@@ -103,7 +103,7 @@ The server goes on without the socket. It checks `link.sock` at each request to 
 
 ### What to do
 
-First, look for the server's process with `pgrep -fl 'afakt server start'`. If there's none, [start the server](server-crash.md#what-to-do), and leave the socket alone.
+First, look for the server's process with `pgrep -x afakt-server`. If there's none, [start the server](server-crash.md#what-to-do), and leave the socket alone.
 
 If it runs, look at the folder and the socket:
 

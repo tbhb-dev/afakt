@@ -69,7 +69,7 @@ The calling process is gone, so it can't give the command's exit status. If copy
 
 Closing the terminal of `run -t` ends it with `SIGHUP`, as a rule. Should its read of the terminal fail first, it returns `stopped waiting, so the workload stops its command: read the terminal` with the reason. It doesn't send a signal then.
 
-If the caller goes before the main process starts, the supervisor discards the workload. Later, the command gets `SIGTERM` (or `SIGHUP` if it has a terminal), then `SIGKILL` after 10 seconds if it hasn't ended. What if the process is still starting? Then it gets its signal once it runs. After 40 seconds with a running command, or with a start that hangs, the supervisor turns the virtual machine off. Before that, the guest should save its disks.
+The supervisor discards the workload if the caller goes before the main process starts. If the caller goes after that, the command gets `SIGTERM` (or `SIGHUP` if it has a terminal), then `SIGKILL` after 10 seconds if it hasn't ended. What if the process is still starting? Then it gets its signal once it runs. After 40 seconds with a running command, or with a start that hangs, the supervisor turns the virtual machine off. Before that, the guest should save its disks.
 
 A workload without `--rm` then loses everything that runs in it. If the guest couldn't save, it also loses what wasn't on its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
 
