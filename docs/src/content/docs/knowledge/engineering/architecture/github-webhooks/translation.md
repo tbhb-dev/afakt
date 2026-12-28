@@ -32,7 +32,7 @@ The [list of GitHub's events](https://docs.github.com/en/webhooks/webhook-events
 | `pull_request`, every action | `pull` | Its number | | The newest commit |
 | `push` to a branch | `branch` | The branch's name | | The newest commit. After a deletion, there's none |
 | `pull_request_review` | `review` | The review's ID | The pull | The commit that the review is about |
-| `check_run`, `status` | `check` | The commit that it belongs to | | |
+| `check_run`, `check_suite`, `status` | `check` | The commit that it belongs to | | |
 | `issue_comment`, for a comment on an issue or in the conversation of a pull request | `comment` | The comment's ID | The pull or the issue | |
 | `pull_request_review_comment`, for a comment on a line of code | `review-comment` | The comment's ID | The pull | The commit that it's about |
 | `issues` | `issue` | Its number | | |
@@ -40,7 +40,8 @@ The [list of GitHub's events](https://docs.github.com/en/webhooks/webhook-events
 Each event also has the repository's ID, the installation's ID, and the time of the change if GitHub says it.
 
 - **A merge has no kind of its own.** It arrives as a change of the pull request, and so does its way through a merge queue.
-- **For a check, the reader reads all checks of the commit.** GitHub's API can [list the statuses of a commit](https://docs.github.com/en/rest/commits/statuses), but can't look one up by its ID.
+- **For a check, the reader reads all check runs, check suites, and statuses of the commit.** GitHub's API can [list the statuses of a commit](https://docs.github.com/en/rest/commits/statuses), but can't look one up by its ID.
+- **A workflow that GitHub can't start doesn't have a check run.** That happens after a mistake in the workflow's file, for example. Only its [check suite](https://docs.github.com/en/rest/checks/suites) shows the failure, as `startup_failure`.
 - **Comments on code have a kind of their own,** because GitHub's API has another address for them. In afakt, both can become the same kind of record.
 - **A deleted comment or issue isn't special either.** The integration service doesn't find it at GitHub any more, and notes that.
 - **afakt's own changes come back as webhooks.** The receiver passes them on like any other, and the integration service recognizes them.
@@ -51,7 +52,7 @@ The receiver doesn't publish any other event. It answers with a success, and cou
 
 | GitHub's event | Why afakt doesn't need it |
 | --- | --- |
-| `workflow_run`, `workflow_job`, `check_suite` | GitHub Actions also creates a check run for each job |
+| `workflow_run`, `workflow_job` | The check runs and the check suite of the same commit say what afakt needs |
 | `push` of a tag | afakt doesn't read tags yet |
 | `ping` | GitHub sends it once, for a new webhook. The answer shows that the address and the secret are right |
 | `installation`, `installation_repositories`, `repository` | The integration service finds a new, renamed, or deleted repository when it compares. These can follow later if that's too slow |
