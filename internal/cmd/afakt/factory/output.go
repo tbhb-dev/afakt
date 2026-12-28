@@ -53,3 +53,12 @@ func Interactive(stdin *os.File, stderr io.Writer, getenv func(string) string) b
 		!cmdutil.IsAgent(getenv) && getenv("CI") == "" &&
 		(getenv("AFAKT_OUTPUT") == "" || getenv("AFAKT_OUTPUT") == cmdutil.ModeHuman)
 }
+
+// Animates reports whether a command may overwrite a line on stderr: a person watches it,
+// in a terminal that can show that, and hasn't asked for less motion.
+func Animates(stdin *os.File, stderr io.Writer, getenv func(string) string) bool {
+	kind := getenv("TERM")
+
+	return Interactive(stdin, stderr, getenv) && kind != "" && kind != "dumb" &&
+		getenv("ACCESSIBLE")+getenv("REDUCED_MOTION")+getenv("PREFERS_REDUCED_MOTION") == ""
+}

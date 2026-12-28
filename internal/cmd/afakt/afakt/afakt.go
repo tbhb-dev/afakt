@@ -55,7 +55,8 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	calls, stop := record(ctx, version, os.LookupEnv)
 	defer stop()
 
-	workloads, server := bootstrap.New(version, os.LookupEnv, calls)
+	redraw := factory.Animates(os.Stdin, stderr, os.Getenv)
+	workloads, server := bootstrap.New(version, os.LookupEnv, calls, redraw)
 
 	return root.Execute(ctx, factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,

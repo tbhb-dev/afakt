@@ -67,7 +67,7 @@ Later workloads reuse what's already downloaded, and download only what a new ve
 
 ## Detection
 
-In a terminal, `create` and `run` show the progress in one line that starts with `Fetching images:`. With redirected standard error, they don't show it. For afakt's private image, the line is `The afakt server is downloading the image.`, without any progress.
+When standard error is a terminal or a file, `create` and `run` show the progress in a line that starts with `Fetching images:`. A person at a terminal sees it count up. [Otherwise](../../../manual/reference/commands/afakt/afakt-workload-create.1.md), there's one whole line at the start and one at the end. During a slow download, only the first is there for a long time. A worker writes the same two lines to its standard error, if that's a terminal or a file, such as `worker.err.log` on a Mac. Through a pipe, there's no line. For afakt's private image, the line is `The afakt server is downloading the image.`, without any progress.
 
 A download that stops three times fails with the error `image-download-slow`. The message has the registry and the reason, such as `the transfer ended early` or `no data arrived within the time limit`. A worker's log has `agent workload didn't start` with this error, also when the launch runs out of time during the download.
 

@@ -69,10 +69,15 @@ func (c console) Restore(context.Context) error {
 	return errors.Join(term.Restore(c.terminalFD, c.state))
 }
 
-// Progress returns the standard error if a person sees it in a terminal, and otherwise
-// nil, so scripts see nothing new.
+// Progress returns the standard error if it's a terminal or a file, and otherwise nil,
+// so nothing about a start goes through a pipe.
 func Progress() io.Writer {
-	if !term.IsTerminal(int(os.Stderr.Fd())) {
+	if term.IsTerminal(int(os.Stderr.Fd())) {
+		return os.Stderr
+	}
+
+	info, err := os.Stderr.Stat()
+	if err != nil || !info.Mode().IsRegular() {
 		return nil
 	}
 

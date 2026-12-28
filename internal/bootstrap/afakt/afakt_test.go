@@ -16,7 +16,7 @@ func TestServerSocket(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "afakt.toml")
 	t.Setenv("AFAKT_CONFIG", file)
 
-	_, client := afakt.New("dev", os.LookupEnv, nil)
+	_, client := afakt.New("dev", os.LookupEnv, nil, false)
 	// The client names the path that it refuses. It has it from the first read.
 	for _, content := range []string{"[server]\nsocket = 'relative'\n", "broken"} {
 		err := os.WriteFile(file, []byte(content), 0o600)
@@ -30,7 +30,7 @@ func TestServerSocket(t *testing.T) {
 		}
 	}
 
-	_, client = afakt.New("dev", os.LookupEnv, nil)
+	_, client = afakt.New("dev", os.LookupEnv, nil, false)
 
 	_, err := client.LLMProfiles(t.Context())
 	if err == nil || !strings.Contains(err.Error(), "config file") {

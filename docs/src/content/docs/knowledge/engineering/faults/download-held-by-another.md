@@ -64,7 +64,7 @@ Look for the other process with `ps aux | grep -E 'afakt workload|afakt-worker|a
 
 Don't end a worker or a server for this, because that also ends its other work. Continue it if it's suspended, or else wait.
 
-Don't end a `run` that has finished its download. That [stops its command](run-client-disconnects.md), and with `--rm` it also deletes the workload's files. Continue a suspended one first. If its `Fetching images` line then counts up, bring it to the foreground with `fg` and end it with Ctrl-C. The waiting command continues the partial download. Without that line, wait.
+Don't end a `run` that has finished its download. That [stops its command](run-client-disconnects.md), and with `--rm` it also deletes the workload's files. Continue a suspended one first. If its `Fetching images` line then counts up, bring it to the foreground with `fg` and end it with Ctrl-C. A `run` that writes [whole lines](image-download-slow.md#detection) is still downloading if there's only the first of the two, so end it the same way. The waiting command continues the partial download. Without that line, wait.
 
 ### Not built yet
 
