@@ -176,7 +176,7 @@ After a false alarm, an operator can lift the quarantine of a workload whose mac
 3. The virtual machine runs on. Because its connection has closed, the guest agent connects again, and the proxy accepts it with the certificate of this boot (proposed). The first call then sets the guest's clock, because it can have the time from before the pause.
 4. After that, the server restores the state from before the quarantine. If that was `busy`, the supervisor then stops the workload, because step 4 of the quarantine has revoked its launch. The guest saves its files, and the workload is `exited`.
 
-- **A second sign-in isn't possible today.** The port of the virtual machine closes [after the sign-in](../../security/controls/one-connection-per-boot.md). To allow another one, the port may only open while there's no session, and for a limited time. There are never two sessions at once.
+- **A second sign-in isn't possible today.** The port of the virtual machine closes [after the sign-in](../../security/controls/one-connection-per-boot.md). To allow another one, the port may only open while there's no session, and for a limited time. A second session never exists beside the first.
 - **The guest uses the key that it already has** (proposed). A new one wouldn't add safety, because an attacker in the guest could read that too. It still only works here, during this boot.
 - **Published ports stay `disabled`** until their owner confirms each one. Shares don't come back. The guest was suspect, so nothing that it showed opens again by itself.
 - **The proxy has to be alive** (proposed). If it crashed during the quarantine, destroying the machine is the only way out.

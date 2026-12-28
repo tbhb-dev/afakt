@@ -1095,10 +1095,10 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A length, and then one byte at a time | The session stays, and each call fails at its own time limit | Not tested |
 | A guest that never reads, or keeps its window at 0 | The same, and the use of memory and goroutines on the host has a limit | Not tested with a hostile guest |
 | A second control stream, or `GET` and `PUT` on its path | The session ends with one violation | Passed |
-| Repeated names, and names in capitals | The session ends | Not tested. An earlier version dropped them |
+| Repeated names, and names in capitals | The session ends | Not tested, and an earlier version dropped them |
 | Floods of bad notifications, unknown answers, and cancels | The session ends | 52 to 197 ms |
 | A repeated answer | The session ends | Passed on the main branch |
-| An ID of `null` | The session ends | Not tested. In an earlier version, the session stayed |
+| An ID of `null` | The session ends | Not tested, and the session stayed in an earlier version |
 | A request from the guest | The session ends | Passed on the main branch |
 | The table of methods that a guest may call | It's empty | |
 | **Frames** | | |
@@ -1170,7 +1170,7 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 - **How does a guest agent keep its key when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. In an earlier measurement before the host tracked abandoned call IDs, dropped messages at a high rate slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed, and a burst below 200 would have ended it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.
-- **What happens to news from a watch that the host has just ended?** The guest can send it before it reads `unwatchPorts` or `fs.unwatch`, and an honest guest would then lose its session. Recommendation: a watch ends for the host when the guest's answer to that call arrives. The guest sends no news of the watch after its answer. Until then, news still counts, within its rate. News after the answer ends the session.
+- **What happens to news from a watch after the host has ended it?** The guest can send it before it reads `unwatchPorts` or `fs.unwatch`, and an honest guest would then lose its session. Recommendation: a watch ends for the host when the guest's answer to that call arrives. After its answer, the guest doesn't send news of the watch anymore. Until then, news still counts, within its rate. News after the answer ends the session.
 - **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** A task has two. Recommendation for ports: one at first. The pair would count as one of its 32. Decide when somebody measures a port that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.

@@ -207,7 +207,7 @@ Some files are different for each boot, or belong to the installed version of af
 
 ## Integrity while it runs
 
-At download, the host checks each file. Today, each start also makes its own copy of the VM image and checks all of it, the base included. That means reading 80 MB each time. Later, the host checks only the kernel and initrd again before each boot. For the base, [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it (proposed).
+At download, the host checks each file. Today, each start also makes its own copy of the VM image and checks the whole image, the base included. That means reading 80 MB each time. Later, the host checks only the kernel and initrd again before each boot. For the base, [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it (proposed).
 
 1. The build calculates a tree of hashes for the base, and appends it to the same file, behind the file system (proposed). This lets the guest use the same disk for the file system and the tree. The root of the tree is one hash, and it's in the signed configuration.
 2. On the kernel's command line, the host passes the root hash, the salt, and the number of blocks before the tree.
@@ -559,7 +559,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 ## In the first iteration
 
 - **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
-- **Each start checks the whole archive.** `afakt` copies it from the cache, compares the copy with its digest, and unpacks it. Then it compares each file with `SHA256SUMS`. It fetches a damaged archive again.
+- **Each start checks the whole archive.** `afakt` copies it from the cache and compares the copy with its digest. After unpacking it, `afakt` compares each file with `SHA256SUMS`. It fetches a damaged archive again.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI builds the images for arm64 and amd64 before a merge** when a change affects what they contain. It only boots the amd64 kernel there. It builds the image for Hyper-V only after the merge, on `main`.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).
