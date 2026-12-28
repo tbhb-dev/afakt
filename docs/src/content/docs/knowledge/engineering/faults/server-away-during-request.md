@@ -52,7 +52,7 @@ A server with the built-in Temporal also [loses its agent launches and their res
 
 ## Cause
 
-[A crash of the server](server-crash.md), an update, or [a restart of PostgreSQL](postgresql-down.md), which makes the server stop itself. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. With a real workload on a Mac and a stand-in for the server, requests failed while the server was away, and worked again without a restart of the workload.
+[A crash of the server](server-crash.md), or an update. [A PostgreSQL that goes away](postgresql-down.md) stops the server too, but with PostgreSQL there are no agents that could send a request. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. With a real workload on a Mac and a stand-in for the server, requests failed while the server was away, and worked again without a restart of the workload.
 
 ## Prevention
 
