@@ -43,8 +43,8 @@ func TestAgentTimeLimit(t *testing.T) {
 			defer cancel()
 
 			runner := app.Runner{Run: func(
-				work context.Context, _ workload.LocalOptions, _ []string,
-				_ io.Reader, _, _ io.Writer,
+				work context.Context, _ workload.LocalOptions, _ *workload.Bundle,
+				_ []string, _ io.Reader, _, _ io.Writer,
 			) (string, int, error) {
 				<-work.Done()
 				time.Sleep(30 * time.Second) // The removal.
