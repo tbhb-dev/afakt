@@ -25,6 +25,8 @@ module.exports = {
     layer('data/', ['api/'], ['@tanstack/react-query']),
     // openapi-fetch joins this line with the first request.
     layer('api/', ['api/']),
+    // A resource imports no other one, but its test imports the resource.
+    layer('data/([^/]+)\\.test\\.ts$', ['data/$1\\.ts$']),
     // A test also gets the test runner, and renders on the server.
     layer('(routes|features|data|api)/.*\\.test\\.tsx?$', [], ['vitest', 'react-dom']),
   ],

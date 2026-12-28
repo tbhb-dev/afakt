@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/launch"
-	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
 )
@@ -133,7 +133,8 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 
 	tcp, err := lc.Listen(ctx, "tcp", address)
 	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", address, err)
+		return nil, fmt.Errorf("listen on %s: %w; if the port is taken, choose another with --port",
+			address, err)
 	}
 
 	listeners := []net.Listener{tcp}
@@ -167,7 +168,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 
 	before, _ := os.Lstat(s.Runtime)
 
-	err := folders.New().PrepareDirectory(s.Runtime)
+	err := folders.PrepareDirectory(s.Runtime)
 	if err != nil {
 		return err //nolint:wrapcheck // Has the path.
 	}

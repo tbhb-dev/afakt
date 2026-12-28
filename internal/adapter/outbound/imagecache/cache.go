@@ -270,14 +270,9 @@ func readFolder(name string) (string, error) {
 }
 
 // holds reports whether the workload in folder still needs what it uses. It does while its
-// supervisor holds the lock on its owner file, and a managed one also while it's stopped. An
-// unmanaged workload without a supervisor is lost, and can only be deleted.
+// supervisor holds the lock on its owner file. A workload without one is lost, and can only
+// be deleted.
 func holds(folder string) (bool, error) {
-	_, err := os.Stat(filepath.Join(folder, "managed"))
-	if !errors.Is(err, fs.ErrNotExist) {
-		return true, errors.Join(err)
-	}
-
 	held, err := files.TryLock(filepath.Join(folder, "owner"), files.Shared)
 	if errors.Is(err, files.ErrLocked) {
 		return true, nil
