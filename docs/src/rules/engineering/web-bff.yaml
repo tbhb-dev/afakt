@@ -8,11 +8,11 @@ x-afakt-scope: This standard applies to any web project in this repository whose
 x-afakt-rules:
   web-bff-001:
     level: must
-    rule: Generate the browser contract types from the `BFF` OpenAPI document.
-    reason: One contract keeps paths and payloads aligned. [OpenAPI-TypeScript](https://openapi-ts.dev/cli)
+    rule: Generate the browser contract types in the build, from the OpenAPI document of the API that the `BFF` passes on.
+    reason: One contract keeps paths and payloads aligned, and no generated file can be out of date. [OpenAPI-TypeScript](https://openapi-ts.dev/cli)
     verification:
       - method: inspection
-        shows: A build step generates the client's path and payload types from the OpenAPI document of the `BFF`, and a test fails when the generated file and the document differ.
+        shows: A build step generates the client's path and payload types from the API's OpenAPI document, and the repository doesn't have the generated file.
   web-bff-002:
     level: must
     rule: Route browser API calls through the generated types and one same-origin `openapi-fetch` client factory.
@@ -94,6 +94,20 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A change to the approval flow has a test where a valid proof passes and one where the `BFF` refuses a missing or wrong proof.
+  web-bff-014:
+    level: must
+    rule: Give the `BFF` a router of its own that answers only the routes listed in the app's design.
+    reason: A new route of the API never becomes open to browsers by accident.
+    verification:
+      - method: inspection
+        shows: The `BFF` never passes a request on to the router of the API. A test sends it each route of the server, and it refuses each one that the design doesn't list.
+  web-bff-015:
+    level: must
+    rule: Answer only for the app's one configured address, and refuse an API request that comes from any other origin.
+    reason: Another page in the same browser can't use the app's access, not even one on another port of the same computer.
+    verification:
+      - method: inspection
+        shows: Tests send a wrong `Host`, a wrong `Origin`, and an API request whose `Sec-Fetch-Site` is missing or isn't `same-origin`, and the `BFF` refuses each of them with a 403.
 x-afakt-retired-rules:
   - web-bff-003
 x-afakt-relations:
