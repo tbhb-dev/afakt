@@ -3,13 +3,11 @@
 # Copyright Tony Burns
 set -euo pipefail
 
-# Boots the kernel under Cloud Hypervisor and Firecracker. Needs /dev/kvm, curl
-# and a static amd64 BusyBox. It exercises the built kernel independently of
-# the production-signed vm-base module packs, and fails rather than skips.
-if ! busybox=$(command -v busybox); then
-  echo 'Boot test requires busybox on PATH' >&2
-  exit 1
-fi
+# Boots the kernel under Cloud Hypervisor and Firecracker. Needs /dev/kvm and
+# curl. It exercises the built kernel independently of the production-signed
+# vm-base module packs, and fails rather than skips.
+dpkg-deb -x "${3:?BusyBox package}" "${TEST_TMPDIR:?}/busybox"
+busybox=$TEST_TMPDIR/busybox/usr/bin/busybox
 if ! headers=$(LC_ALL=C readelf -l -d "$busybox") || grep -Eq 'INTERP|NEEDED' <<<"$headers"; then
   echo 'Boot test requires a statically linked busybox' >&2
   exit 1
@@ -20,7 +18,7 @@ if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
 fi
 kernel=$(realpath "${1:?kernel image}")
 probe=$(realpath "${2:?guest probe}")
-work=$(mktemp -d "${TEST_TMPDIR:-${TMPDIR:-/tmp}}/boot.XXXXXXXX")
+work=$(mktemp -d "$TEST_TMPDIR/boot.XXXXXXXX")
 listener=
 cleanup() {
   [[ -z $listener ]] || kill "$listener" 2>/dev/null || true

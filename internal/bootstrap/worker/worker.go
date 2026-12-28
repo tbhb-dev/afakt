@@ -14,6 +14,7 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/config"
+	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
@@ -21,6 +22,13 @@ import (
 // settings for local workloads in the environment. Only a worker with a name takes launches.
 func Run(
 	lookup func(string) (string, bool),
+) func(context.Context, *slog.Logger, config.Config) error {
+	return run(lookup, programs.Driver{}.Platform())
+}
+
+// run is Run for a platform, so that a test on any system can run a named worker.
+func run(
+	lookup func(string) (string, bool), platform string,
 ) func(context.Context, *slog.Logger, config.Config) error {
 	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
 		own := log.With("service", "worker", "source", cfg.Source)
@@ -35,16 +43,25 @@ func Run(
 		}
 
 		own = own.With("worker", cfg.WorkerName)
-		workloads, here := localworkload.New(lookup, nil)
-		agent := app.Agent{Run: workloads.RunMain, Log: own}
 
-		return temporalworker.Run(ctx, log, temporalworker.Options{
-			Name: cfg.WorkerName, Version: cfg.Version,
-			Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
-			Slot: here, Log: own,
-			Harness: &activities.AgentHarness{
-				Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: own, Beat: 0,
-			},
-		}, func(ctx context.Context) error { return httpapi.Serve(ctx, own, cfg.Port) })
+		return temporalworker.Run(ctx, log, connect(lookup, platform, cfg, own),
+			func(ctx context.Context) error { return httpapi.Serve(ctx, own, cfg.Port) })
+	}
+}
+
+// connect joins the parts of a worker that runs its launches as local workloads.
+func connect(
+	lookup func(string) (string, bool), platform string, cfg config.Config, log *slog.Logger,
+) temporalworker.Options {
+	workloads, here := localworkload.New(lookup, nil, nil)
+	agent := app.Agent{Run: workloads.RunMain, Log: log}
+
+	return temporalworker.Options{
+		Name: cfg.WorkerName, Version: cfg.Version,
+		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
+		Slot: app.WorkerSlot{Slot: here, Platform: platform},
+		Log:  log, Harness: &activities.AgentHarness{
+			Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: log, Beat: 0,
+		},
 	}
 }

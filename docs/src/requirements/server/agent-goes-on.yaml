@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01man9fhspefk8cye9m269m7bx
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a usage limit or an outage of the model provider stops an agent in the middle of its work
   system: server

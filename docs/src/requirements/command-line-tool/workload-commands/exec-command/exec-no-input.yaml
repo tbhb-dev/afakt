@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3z7f0zb0ye0a8jg2nc2
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person leaves out `-i`
   system: exec command

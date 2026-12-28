@@ -31,7 +31,6 @@ go_test(
     deps = [
         "//internal/adapter/outbound/releasetest",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/driver/programs/host",
         "//internal/support/program",
         "//internal/support/testkit",

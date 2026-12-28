@@ -24,10 +24,7 @@ import (
 // Database is the name of the check in /readyz that watches the database and the lock on it.
 const Database = "database"
 
-// Socket is the one that watches the API's socket.
-const Socket = "socket"
-
-// ModelSocket is the one that watches the socket for model requests.
+// ModelSocket is the name of the check that watches the socket for model requests.
 const ModelSocket = "model_socket"
 
 // Tells the errortype analyzer that this error is a pointer.
@@ -94,6 +91,27 @@ func New(log *slog.Logger) *Files {
 	}
 
 	return &Files{log: log, mutex: sync.Mutex{}, files: nil}
+}
+
+// ForDatabase returns the files of a server's own database: the file at dbPath, and the
+// lock at lockPath if there is one. A server with no file, as with PostgreSQL or a
+// database in memory, has an empty dbPath and nothing to watch. Both files must exist.
+func ForDatabase(log *slog.Logger, dbPath, lockPath string) (*Files, error) {
+	files := New(log)
+	if dbPath == "" {
+		return files, nil
+	}
+
+	err := files.Add(Database, dbPath)
+	if err == nil && lockPath != "" {
+		err = files.Add(Database, lockPath)
+	}
+
+	if err != nil {
+		return nil, fmt.Errorf("watch the database's files: %w", err)
+	}
+
+	return files, nil
 }
 
 // Add takes the file that's at path now as the server's own.

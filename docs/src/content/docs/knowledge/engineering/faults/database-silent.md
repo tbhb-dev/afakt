@@ -1,9 +1,9 @@
 ---
 type: Fault
 title: The database accepts a connection but doesn't answer
-description: The server waits for 5 seconds while it starts, and then ends without the reason.
+description: The server waits while it starts, for 5 seconds or up to a minute, and then exits with an error.
 x-afakt-id: 01mafp26k0f558yyzns4r851ds
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T07:31:20Z"
@@ -36,7 +36,7 @@ The server connects to PostgreSQL before it does anything else that shows. Somet
 
 ## Effect
 
-For 5 seconds, the server's process runs, but it isn't listening and doesn't show anything. Then it ends. Severity is 2 because a person has to fix the database and start the server again.
+For 5 seconds or up to a minute, the server's process runs, but it isn't listening and doesn't say that it's waiting. Then it ends. Severity is 2 because the server stays down until a person fixes the database and something starts it again.
 
 ## Cause
 
@@ -48,17 +48,23 @@ None.
 
 ## Detection
 
-Nothing for 5 seconds. Then the start fails with `AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: cannot open PostgreSQL database`, the same error as for a [database that's down](service-down-at-start.md).
+Nothing at first. Then the start fails. The error depends on what doesn't answer:
+
+- If nothing answers the first connection, it's `AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: cannot open PostgreSQL database` after 5 seconds. A [database that's down](service-down-at-start.md) gives the same error.
+- If the sign-in works and the database then doesn't answer, it's `lock server: timeout: context deadline exceeded` after 5 seconds.
+- If only the address in `AFAKT_POSTGRES_URL` doesn't answer, it's `cannot open PostgreSQL database` after up to a minute, without the names of the variables.
+
+The last two come from reading the code.
 
 ## Handling
 
 ### What afakt does
 
-The server first opens a connection for its lock on the database. It waits 5 seconds for that, and then exits with an error. If that connection works and the address in `AFAKT_POSTGRES_URL` then doesn't answer, such as that of PgBouncer, the server waits for up to a minute. That part comes from reading the code.
+The server first opens a connection and takes its lock on the database. It allows 5 seconds for both. Then it connects to the address in `AFAKT_POSTGRES_URL`, which can lead through PgBouncer. It allows up to a minute for that. If either wait runs out, the server exits with an error and doesn't try again. In the Docker deployment, Docker restarts it until it works.
 
 ### What to do
 
-Check the database, then start the server again.
+Check the database, and PgBouncer if you use it. Then start the server again.
 
 ### Not built yet
 

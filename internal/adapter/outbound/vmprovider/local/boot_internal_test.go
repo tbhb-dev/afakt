@@ -20,8 +20,10 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-// newBoot returns a boot whose folders are in folders of the test, and its disk has 7
-// bytes left. The folder for the assets is open to others.
+var errPull = errors.New("the test pulls no image")
+
+// newBoot returns a boot whose folders are in folders of the test. The folder for the
+// assets is open to others.
 func newBoot(t *testing.T) *boot {
 	t.Helper()
 
@@ -35,14 +37,6 @@ func newBoot(t *testing.T) *boot {
 	made.provider.Assets, made.provider.Cache = t.TempDir(), t.TempDir()
 	made.provider.State = filepath.Join(made.provider.Assets, "local")
 	made.provider.Sockets = "/" + strings.Repeat("a", 69) // The longest that fits.
-
-	made.free = func(folder string) (uint64, error) {
-		if folder != made.provider.State {
-			t.Errorf("asked for the disk of %q", folder)
-		}
-
-		return 7, nil
-	}
 
 	//nolint:gosec // The folders start open to others.
 	err = errors.Join(os.Chmod(made.provider.Assets, 0o755), os.Chmod(made.provider.Cache, 0o755))
@@ -62,7 +56,7 @@ func TestStorage(t *testing.T) {
 		made.provider.Logs = logs
 
 		disk, err := made.storage()
-		if err != nil || disk.Free != 7 ||
+		if err != nil || disk.Folder != made.provider.State ||
 			disk.Template != filepath.Join(made.provider.Assets, "workspace.ext4") {
 			t.Fatal(disk, err)
 		}
@@ -83,8 +77,7 @@ func TestStorage(t *testing.T) {
 	}
 }
 
-// A socket folder that's too deep is refused before anything gets made. Without a
-// number, nobody knows whether the disk has space, and the error names no fault.
+// A socket folder that's too deep is refused before anything gets made.
 func TestStorageRefuses(t *testing.T) {
 	t.Parallel()
 
@@ -96,14 +89,6 @@ func TestStorageRefuses(t *testing.T) {
 
 	if !errors.Is(err, os.ErrInvalid) || !errors.Is(made, os.ErrNotExist) {
 		t.Errorf("a deep folder: %v, %v", err, made)
-	}
-
-	unread := newBoot(t)
-	unread.free = func(string) (uint64, error) { return workload.MinFreeSpace, os.ErrPermission }
-
-	_, err = unread.storage()
-	if fault, named := faults.Of(err); named || !errors.Is(err, os.ErrPermission) {
-		t.Errorf("unreadable space: %v, %v", fault, err)
 	}
 }
 
@@ -191,15 +176,22 @@ func TestOpen(t *testing.T) {
 	}
 	here.Progress = func() io.Writer { return io.Discard }
 	here.Telemetry = new(faults.Telemetry)
+	here.PullImage = func(context.Context, string) (string, error) { return "", errPull }
 
 	want.Assets, want.State, want.Logs = "/assets", "/state", "/logs"
 	want.Cache, want.Sockets, want.Link = "/cache", "/sockets", "/link.sock"
 	want.Progress, want.Telemetry = io.Discard, here.Telemetry
 
 	opened, link, err := here.Open(t.Context())
-	got, ok := opened.(*boot)
+	got, passed := opened.(*boot)
 
-	if err != nil || !ok || link != paths.Link || reads != 1 ||
+	if passed {
+		_, pull := got.provider.PullImage(t.Context(), "latest")
+		passed = errors.Is(pull, errPull)
+		got.provider.PullImage = nil // DeepEqual never finds two functions equal.
+	}
+
+	if err != nil || !passed || link != paths.Link || reads != 1 ||
 		!reflect.DeepEqual(got.provider, want) {
 		t.Errorf("read %d times, and got %+v with %q, want %+v: %v", reads, opened, link, want, err)
 	}

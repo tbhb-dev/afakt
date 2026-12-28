@@ -37,16 +37,9 @@ internal/adapter/outbound/vmprovider/supervise_test.go: shares the local supervi
 internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/adapter/outbound/vz/boottest/guest_test.go: the hypervisor for macOS hosts
-internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linux
-internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
-internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
-internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
-internal/driver/files/host: a small job with a package for each system
 internal/driver/folders/host: a small job with a package for each system
-internal/driver/process/host: a small job with a package for each system
 internal/driver/programs/host: a small job with a package for each system
 internal/driver/service/host: a small job with a package for each system
-internal/driver/signals/host: a small job with a package for each system
 internal/driver/sockets/host: a small job with a package for each system
 internal/driver/terminal/host: a small job with a package for each system
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - health
 x-afakt-id: 01make6jv2fypszzx6w4mfezen
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a service that the server needs stops answering, or the server's own Temporal workers stop
   system: server

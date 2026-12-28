@@ -3,7 +3,7 @@ type: Fault
 title: Something else has the name of an afakt command
 description: afaktup finds another file in the place of its commands, and leaves it there.
 x-afakt-id: 01mamxr85beevr0nxvbcw0t2mt
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -11,8 +11,8 @@ x-afakt-fault-step: link-commands
 x-afakt-fault-leads-to: cannot-start
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
-x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 6
+x-afakt-fault-probability: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/installation/installation_test.go#TestLinkCommandsKeepsForeignEntries"
@@ -20,6 +20,8 @@ x-afakt-tests:
   - test: "internal/app/update/install_test.go#TestInstallKeepsForeignFiles"
     shows: stand-in
   - test: "internal/app/update/update_test.go#TestUpdateMovesEachLink"
+    shows: stand-in
+  - test: "test/e2e/afaktup/install_test.go#TestForeignFile"
     shows: stand-in
   - test: "test/e2e/afaktup/install_test.go#TestUpdateLeavesCommands"
     shows: stand-in
@@ -30,14 +32,13 @@ x-afakt-code:
     names: [Foreign, Link]
   - file: internal/app/update/install.go
     names: [Install]
-  - file: deploy/worker/worker_update.py
 ---
 
 # Something else has the name of an afakt command
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Updater](../../../../../systems/updater.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+| [Updater](../../../../../systems/updater.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 `afaktup install` puts links to `afakt` and `afaktup` into `~/.local/bin`. Something else can already have one of these names there.
 
@@ -47,13 +48,11 @@ x-afakt-code:
 
 ## Cause
 
-- The Python script for workers installs a program at the same path on Linux, `~/.local/bin/afakt`. Each Linux computer with that script has this problem.
+- An older copy of the Python script for workers put `afakt` there on Linux. The current script installs `afakt-worker` instead.
 - Someone built or downloaded `afakt` and put it there.
 - [The home folder has another path now](version-removed-while-running.md#cause), so the old links of `afaktup` count as foreign too.
 
-If the script for workers runs after `afaktup`, it replaces the link with its own file.
-
-Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the script and stand-ins for its tools. Probability is 3, because every move from the script to `afaktup` leads here. On top of `597232575`, with a published release, an update left such a file in place and exited with status 0.
+Reproduced at `00763aa28` with a real bundle and a small program that calls the installation code, and with the older script and stand-ins for its tools. On top of `597232575`, with a published release, an update left such a file in place and exited with status 0. Probability is 2, a guess, because nobody knows which computers have such a file.
 
 ## Prevention
 
@@ -61,7 +60,7 @@ None.
 
 ## Detection
 
-`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path. `afaktup update` doesn't report the file.
+`afaktup install` fails with `files in the way: move them, then run "afaktup install" again`, followed by each path. If a file appears while the install runs, the error is `afaktup didn't make this, so it stays`. `afaktup update` doesn't report the file.
 
 ## Handling
 
@@ -71,8 +70,10 @@ None.
 
 ### What to do
 
-Look at the files from the error message, move them away or delete them, and run `afaktup install` again. On a computer with the script for workers, turn off `afakt-worker-update.timer` first, or the script puts its file back.
+If `afakt-worker.service` still starts `~/.local/bin/afakt`, replace the service and its update script first, as `deploy/worker/README.md` describes. Otherwise the worker can't start again after you move that file.
+
+Move the files from the error message to another folder, and run `afaktup install` again. Don't delete one that you don't recognize: it can be the only copy of a program.
 
 ### Not built yet
 
-The plan is that `afaktup` runs the worker as well, and that the script goes away.
+Nobody has decided whether `afaktup` should also replace the two commands after the home folder moved.

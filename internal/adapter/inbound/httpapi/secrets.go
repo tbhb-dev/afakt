@@ -28,7 +28,7 @@ const (
 	tooLarge      = http.StatusRequestEntityTooLarge
 	unprocessable = http.StatusUnprocessableEntity
 	unavailable   = http.StatusServiceUnavailable
-	cancelled     = string(port.SecretCancelled)
+	cancelled     = string(secret.Cancelled)
 	badRequest    = "invalid-request"
 	storeDown     = "secret-store-unavailable"
 	nameRule      = "a name has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter"
@@ -75,9 +75,15 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 	}
 }
 
+// SecretService shows the records of secrets that aren't deleted.
+type SecretService interface {
+	List(ctx context.Context) ([]secret.Secret, error)
+	View(ctx context.Context, secretID string) (secret.Secret, error)
+}
+
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
 // came through a Unix socket of ServeListener and runs as the user uid.
-func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
+func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService, uid int) {
 	handle := secretRoutes(mux, log, uid)
 
 	handle("GET /api/v1/secrets", func(_ http.ResponseWriter, r *http.Request) (int, any, error) {
@@ -191,7 +197,7 @@ var secretProblems = []struct {
 // secretProblem answers an error in words that hold nothing of the error's text, except
 // the detail of a provider's error, which is in afakt's own words.
 func secretProblem(ctx context.Context, log *slog.Logger, err error) (int, serverv1.Error) {
-	provider, isProvider := errors.AsType[*port.SecretError](err)
+	provider, isProvider := errors.AsType[*secret.Error](err)
 	status := http.StatusInternalServerError
 	trace := [16]byte{}
 

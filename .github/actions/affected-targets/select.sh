@@ -163,6 +163,8 @@ while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
     finish all "$path changed"
     ;;
   esac
+  # Bazel runs it for each build, and no target has it as an input.
+  [[ $path != cmd/afakt/status.sh ]] || finish all "$path changed"
 done <"$changed"
 
 [[ -n ${TD:-} ]] || finish all 'target-determinator is unavailable on this runner'

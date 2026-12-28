@@ -23,7 +23,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -272,7 +271,7 @@ func checkOlder(t *testing.T, provider Provider) {
 	path := filepath.Join(dir, ownerLock)
 	createErr := atomicfile.Create(path)
 
-	lock, lockErr := host.New().TryLock(path, files.Exclusive)
+	lock, lockErr := files.TryLock(path, files.Exclusive)
 	if lockErr == nil {
 		defer func() { _ = lock.Close() }()
 	}

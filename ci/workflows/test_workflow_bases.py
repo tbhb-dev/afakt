@@ -6,7 +6,6 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -84,14 +83,16 @@ KNOWN_BUILDERS = {
         '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
 }
+# Bytes a second, and for how many seconds, before Git ends a slow fetch.
+CHECKOUT_LIMIT = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "500000",
+    "GIT_HTTP_LOW_SPEED_TIME": "20",
+}
 # The whole job that tests the image with the agents, without the actions' pins.
 AGENT_JOB: dict[str, Any] = {
     "name": "Test the agents' image (${{ matrix.runner }})",
     "needs": "choose",
-    "if": (
-        "${{ !cancelled() && (github.event_name == 'push' || "
-        "needs.choose.outputs.agents != 'false') }}"
-    ),
+    "if": "${{ !cancelled() && needs.choose.outputs.agents != 'false' }}",
     "strategy": {
         "fail-fast": False,
         "matrix": {
@@ -114,6 +115,7 @@ AGENT_JOB: dict[str, Any] = {
         {
             "name": "Check out the repository",
             "uses": "actions/checkout",
+            "env": CHECKOUT_LIMIT,
             "with": {"persist-credentials": False},
         },
         {
@@ -139,9 +141,6 @@ AGENT_JOB: dict[str, Any] = {
 BUILD_TOOLS_ONLY = {"ci.yml:binary", "release.yml:publish"}
 
 
-LINT_JOBS = [f"lint-{part}" for part in range(4)]
-
-
 def ci() -> dict[str, Any]:
     return yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
 
@@ -164,32 +163,6 @@ def bash(script: str, env: dict[str, str], cwd: Path | None = None) -> tuple[int
     return done.returncode, done.stderr
 
 
-def test_four_jobs_share_the_lint() -> None:
-    jobs = ci()["jobs"]
-    assert [name for name in jobs if name.startswith("lint-")] == LINT_JOBS
-    job = jobs["lint-0"]
-    assert all(jobs[name] == job for name in LINT_JOBS)
-    assert "name" not in job  # Each check then has its job's ID.
-    assert job["needs"] == "choose"
-    assert job["if"] == "needs.choose.outputs.split_lint == 'true'"
-    assert job["permissions"] == {"contents": "read"}
-    assert job["environment"] == (
-        "${{ github.event_name == 'merge_group' && 'cache' || '' }}"
-    )
-    assert job["outputs"] == {"ran": "${{ steps.lint.outcome }}"}
-    lint = job["steps"][-1]
-    assert lint["id"] == "lint"
-    assert '--repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}"' in lint["run"]
-    assert lint["run"].endswith(" //:golangci_lint_test")
-    assert "continue-on-error" not in lint
-    assert set(LINT_JOBS) <= set(jobs["conclusion"]["needs"])
-    assert {"choose", "lint"} <= set(jobs["conclusion"]["needs"])
-    split = "${{ steps.choose.outputs.split_lint }}"
-    assert jobs["choose"]["outputs"]["split_lint"] == split
-    delegated = "${{ steps.lint.outputs.split_lint }}"
-    assert jobs["lint"]["outputs"] == {"delegated": delegated}
-
-
 def conclude(event: str, change: dict[str, Any]) -> int:
     """Run the final check of a run whose other jobs passed or stayed out."""
     jobs = ci()["jobs"]
@@ -204,6 +177,17 @@ def conclude(event: str, change: dict[str, Any]) -> int:
     run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
     env = {"NEEDS": json.dumps(results | change), "SKIPPABLE": " ".join(off)}
     return bash(run, env)[0]
+
+
+def test_every_checkout_gives_up_on_a_slow_connection() -> None:
+    steps = [
+        (name, step)
+        for name, job in ci()["jobs"].items()
+        for step in job["steps"]
+        if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert steps
+    assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
@@ -225,88 +209,22 @@ def test_a_job_beside_the_tests_must_pass(event: str, name: str, result: str) ->
     assert conclude(event, {name: {"result": result}}) == 1
 
 
-def needs(split: str = "true") -> dict[str, Any]:
-    """Shape `toJSON(needs)` for a run whose four parts passed."""
-    passed = {"result": "success", "outputs": {"ran": "success"}}
-    choose = {"result": "success", "outputs": {"split_lint": split}}
-    return {"choose": choose} | dict.fromkeys(LINT_JOBS, passed)
-
-
-def gate(results: dict[str, Any]) -> tuple[int, str]:
-    run = step("conclusion", "Require all Go lint parts")["run"]
-    return bash(run, {"NEEDS": json.dumps(results)})
-
-
-def test_four_passed_parts_pass_the_gate() -> None:
-    assert gate(needs()) == (0, "")
-
-
-@pytest.mark.parametrize("name", LINT_JOBS)
-@pytest.mark.parametrize(
-    "result",
-    [
-        {"result": "failure", "outputs": {"ran": "failure"}},
-        {"result": "cancelled", "outputs": {}},
-        {"result": "skipped", "outputs": {}},
-        {"result": "abandoned", "outputs": {"ran": "success"}},
-        {"result": "success", "outputs": {}},
-        None,
-    ],
-)
-def test_an_incomplete_part_fails_the_gate(
-    name: str, result: dict[str, Any] | None
-) -> None:
-    results = needs() | {name: result}
-    if result is None:
-        del results[name]
-    status, errors = gate(results)
-    assert status == 1
-    assert re.findall(r"^lint-\d", errors, re.MULTILINE) == [name]
-
-
-@pytest.mark.parametrize("split", ["false", ""])
-def test_delegation_without_the_choice_fails_the_gate(split: str) -> None:
-    status, errors = gate(needs(split))
-    assert status == 1
-    assert "The choice to split the lint is" in errors
-
-
-def test_only_an_explicit_choice_skips_the_parts() -> None:
-    assert step("conclusion", "Require all Go lint parts")["if"] == (
-        "needs.choose.outputs.split_lint != 'false' || "
-        "needs.lint.outputs.delegated == 'true'"
-    )
-    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
-    names = " ".join(LINT_JOBS)
-    assert f"needs.choose.outputs.split_lint == 'false' && '{names}' || ''" in skippable
-    path = Path(".github/actions/ci-conclusion/action.yml")
-    run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
-    results = needs("false") | {name: {"result": "skipped"} for name in LINT_JOBS}
-    env = {"NEEDS": json.dumps(results)}
-    assert bash(run, env | {"SKIPPABLE": names})[0] == 0
-    assert bash(run, env | {"SKIPPABLE": ""})[0] == 1
-
-
 def run_bazel(
     tmp_path: Path,
     where: tuple[str, str],
     selection: list[str] | None,
-    change: tuple[str, str] = ("only:a", "go.mod"),
     status: int = 0,
-) -> tuple[int, list[str], str]:
+) -> tuple[int, list[str]]:
     """Run a job's step that builds and tests, with a stand-in for Bazel.
 
-    Without a selection, it's a push to main. The change is the packages to lint
-    and the file that changed. Return the step's status, the patterns that Bazel
-    got and the step's outputs.
+    Without a selection, it's a push to main. Return the step's status and the
+    patterns that Bazel got.
     """
-    lint, changed = change
-    (tmp_path / "ci/select").mkdir(parents=True)
-    shutil.copy("ci/select/choose-jobs.sh", tmp_path / "ci/select")
+    tmp_path.mkdir(exist_ok=True)
     (tmp_path / "bazel").write_text(
-        f"#!/usr/bin/env bash\n[[ $1 != run ]] || {{ echo {lint}; exit; }}\n"
+        "#!/usr/bin/env bash\n[[ $1 != run ]] || { echo only:a; exit; }\n"
         "for arg; do [[ $arg != --target_pattern_file=* ]] || "
-        f'cp "${{arg#*=}}" got; done\n'
+        'cp "${arg#*=}" got; done\n'
         "[[ -f got ]] || printf '%s\\n' \"$@\" | sed '1,/^--$/d' >got\n"
         "printf '%s\\n' \"$@\" >all\n"
         f"exit {status}\n"
@@ -314,22 +232,15 @@ def run_bazel(
     (tmp_path / "bazel").chmod(0o755)
     targets = "".join(f"{label}\n" for label in selection or [])
     (tmp_path / "targets").write_text(targets)
-    git = "git -c user.name=t -c user.email=t@example.org -c commit.gpgsign=false"
-    setup = (
-        f"git init -q && {git} commit -q --allow-empty -m base && "
-        f"echo >{changed} && git add {changed} && {git} commit -qm change"
-    )
-    assert bash(setup, {}, tmp_path)[0] == 0
     workflow_env = ci()["env"]
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-        "BASE_SHA": "HEAD^",
         "GITHUB_EVENT_NAME": "push" if selection is None else "pull_request",
-        "GITHUB_OUTPUT": str(tmp_path / "output"),
         "GO_ACTION_ENV": "--action_env=GOPROXY=off",
         "OUTPUTS": "--remote_download_outputs=all",
         "LINT_TARGETS": workflow_env["LINT_TARGETS"],
         "DOCS_TARGETS": workflow_env["DOCS_TARGETS"],
+        "VET_TARGETS": workflow_env["VET_TARGETS"],
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": str(tmp_path / "targets"),
     }
@@ -339,14 +250,13 @@ def run_bazel(
         step(*where)["run"],
     )
     code = bash(run, env, tmp_path)[0]
-    output = tmp_path / "output"
-    said = output.read_text() if output.exists() else ""
-    return code, (tmp_path / "got").read_text().splitlines(), said
+    return code, (tmp_path / "got").read_text().splitlines()
 
 
 TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
+VET = ("vet", "Vet the code for Arm and Windows")
 
 
 @pytest.mark.parametrize(
@@ -355,27 +265,27 @@ DOCS = ("docs", "Build and test the docs")
 def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
+    vet = run_bazel(tmp_path / "vet", VET, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
-    others = [f"-{target}" for target in lint[1] + docs[1]]
+    assert "//:nogo_windows_amd64_test" in vet[1]
+    assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
-    assert got == (0, [*selection, *others], "")
+    assert got == (0, [*selection, *others])
 
 
-@pytest.mark.parametrize(
-    "name", ["Build with Go module downloads disabled", "Run all tests"]
-)
-def test_main_splits_every_target_in_the_same_way(tmp_path: Path, name: str) -> None:
-    lint = run_bazel(tmp_path / "lint", LINT, None, ("all", ".golangci.yml"))
+def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
+    lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
-    # The four lint jobs stay out on main, so `lint` keeps the lint test.
+    vet = run_bazel(tmp_path / "vet", VET, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1]]
-    got = run_bazel(tmp_path / "tests", ("checks", name), None)
-    assert got == (0, ["//...", *others], "")
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
+    got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
+    assert got == (0, ["//...", *others])
 
 
 DISK_JOBS = [("ci.yml", "checks"), ("ci.yml", "lint"), ("ci.yml", "docs")]
@@ -395,14 +305,21 @@ def test_only_main_saves_a_disk_cache_for_the_jobs_that_restore_it() -> None:
     for (workflow, _), save in saves.items():
         push = " && github.event_name == 'push'" if workflow == "ci.yml" else ""
         assert save["if"] == f"${{{{ !cancelled(){push} }}}}"
-    keys = [
-        used["with"]["key"]
+    caches = [
+        used
         for action in ("remote-cache", "save-disk-cache")
         for used in action_steps(action)
         if used.get("uses", "").startswith("actions/cache/")
     ]
-    assert len(keys) == 2
-    assert keys[0] == keys[1]
+    restore, lookup, save = (cache["with"] for cache in caches)
+    assert restore["key"] == save["key"]
+    # A lookup with another path finds nothing, and the job passes anyway.
+    assert lookup["path"] == save["path"] == restore["path"]
+    assert lookup["restore-keys"] == "bazel-disk-macOS-"
+    # A real restore would put these files into the cache that gets saved next.
+    assert lookup["lookup-only"] is True
+    # On a Mac, it would keep the old cache in use, too.
+    assert caches[1]["if"] == "runner.os == 'Linux'"
 
 
 def action_steps(name: str) -> list[dict[str, Any]]:
@@ -438,24 +355,6 @@ def test_a_run_that_failed_early_saves_no_disk_cache(
     assert bash(action_steps("save-disk-cache")[0]["run"], env) == (0, "")
     assert len(list(disk.iterdir())) == used
     assert (tmp_path / "output").exists() == saved
-
-
-def test_the_lint_jobs_take_the_lint_test(tmp_path: Path) -> None:
-    code, got, said = run_bazel(tmp_path, LINT, [], ("all", ".golangci.yml"))
-    assert (code, said) == (0, "split_lint=true\n")
-    assert got[-1] == "-//:golangci_lint_test"
-
-
-@pytest.mark.parametrize(
-    ("lint", "changed", "output"),
-    [("only:a", ".golangci.yml", ""), ("all", "go.mod", "split_lint=false\n")],
-)
-def test_other_changes_keep_the_lint_test(
-    tmp_path: Path, lint: str, changed: str, output: str
-) -> None:
-    code, got, said = run_bazel(tmp_path, LINT, [], (lint, changed))
-    assert (code, said) == (0, output)
-    assert "-//:golangci_lint_test" not in got
 
 
 @pytest.mark.parametrize(("status", "code"), [(4, 0), (3, 3)])
@@ -506,6 +405,45 @@ def test_ci_base(job: str) -> None:
     )
     assert checkout["with"]["fetch-depth"] == 0
     assert not [step for step in steps if "BASE_SHA" in step.get("env", {})]
+
+
+def test_the_tests_wait_for_the_caches() -> None:
+    steps = ci()["jobs"]["checks"]["steps"]
+    # The selection's outputs must never come from a step that may still run.
+    [caches] = [step for step in steps if step.get("background")]
+    [wait] = [step for step in steps if "wait" in step]
+    assert caches["uses"] == "./.github/actions/remote-cache"
+    assert wait["wait"] == caches["id"]
+    assert "continue-on-error" not in caches | wait
+    first = next(step for step in steps if "bazel " in step.get("run", ""))
+    order = [caches, step("checks", "Select affected targets"), wait, first]
+    assert order == sorted(order, key=steps.index)
+
+
+def idle_steps(jobs: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """List the steps with nothing to run, which actionlint.yaml hides in ci.yml."""
+    return [
+        (name, step)
+        for name, job in jobs.items()
+        for step in job.get("steps", [])
+        if not (step.get("run") or step.get("uses"))
+    ]
+
+
+def test_only_the_wait_has_nothing_to_run() -> None:
+    [(name, idle)] = idle_steps(ci()["jobs"])
+    assert name == "checks"
+    assert "wait" in idle
+
+
+def test_a_step_with_only_a_name_is_found_in_every_job() -> None:
+    names = [name for name, job in ci()["jobs"].items() if "steps" in job]
+    assert len(names) > 1
+    planted = {"name": "Planted"}
+    for name in names:
+        jobs = ci()["jobs"]
+        jobs[name]["steps"].append(planted)
+        assert (name, planted) in idle_steps(jobs)
 
 
 def test_new_commits_are_scanned() -> None:
@@ -568,6 +506,8 @@ def test_only_main_and_the_merge_queue_upload_to_the_remote_cache(
     options = (tmp_path / ".bazelrc").read_text()
     assert "common --remote_cache=http://cache.example:1\n" in options
     assert ("--remote_upload_local_results" in options) == uploads
+    # Without this line, the preset of the rules' smoke tests turns uploads on.
+    assert ("common:ci --noremote_upload_local_results\n" in options) != uploads
     assert ("Bazel-Cache-Pull-Request=example/repo/7\n" in options) != uploads
 
 
@@ -597,7 +537,7 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "with-btf-tools.sh arm64 build //images/vm-base:arm64 ",
+            "bazel build //images/vm-base:arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )
@@ -652,6 +592,7 @@ def check_agent_image(name: str, text: str) -> None:
             "LINT_TARGETS",
             "OTHER_TARGETS",
             "OUTPUTS",
+            "VET_TARGETS",
         }
         assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"
         assert "defaults" not in workflow

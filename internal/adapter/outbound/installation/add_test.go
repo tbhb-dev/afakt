@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
-	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -94,7 +94,7 @@ func add(t *testing.T, inst installation.Installation) error {
 
 // hasMode also accepts any mode on a system without Unix permissions.
 func hasMode(info os.FileInfo, mode os.FileMode) bool {
-	_, known := fileshost.Owner(info)
+	_, known := files.Owner(info)
 
 	return !known || info.Mode() == mode
 }

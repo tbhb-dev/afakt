@@ -19,7 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -31,6 +31,26 @@ const (
 	fenceRecord   = "fence"   // The managed guest's current owner.
 	savedResult   = 's'
 )
+
+// stopAfterExit requests shutdown after a record attempt and after the
+// attached output has finished. over also ends the wait on a failed session.
+func stopAfterExit(tried, over, output <-chan struct{}, stop func()) {
+	select {
+	case <-tried:
+	case <-over:
+		return
+	}
+
+	if output != nil {
+		select {
+		case <-output:
+		case <-over:
+			return
+		}
+	}
+
+	stop()
+}
 
 var (
 	errRefused = errors.New("supervisor refused the request")
@@ -57,7 +77,7 @@ func (handle *guest) exited(limit time.Duration) bool {
 // end signals the supervisor. It owns the VM and starts no process, so both go.
 func (handle *guest) end(ctx context.Context) error {
 	for _, stop := range []func(*os.Process) error{
-		func(target *os.Process) error { return host.Terminate(ctx, target) },
+		func(target *os.Process) error { return process.Terminate(ctx, target) },
 		(*os.Process).Kill,
 	} {
 		err := handle.signal(ctx, stop)
@@ -116,7 +136,7 @@ func (handle *guest) signalRecorded(
 	data, _ := os.ReadFile(filepath.Join(handle.dir, processRecord))
 	_, _ = fmt.Sscan(string(data), &pid) // A bad record leaves no usable ID.
 
-	current, err := host.Identity(ctx, pid)
+	current, err := process.Identity(ctx, pid)
 	if err != nil || pid <= 1 || current != string(data) {
 		return workload.ErrStopped
 	}

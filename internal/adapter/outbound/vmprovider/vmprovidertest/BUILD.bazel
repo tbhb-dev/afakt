@@ -18,9 +18,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/app/workload",
         "//internal/domain/workload",
-        "//internal/driver/process/host",
+        "//internal/driver/process",
     ],
 )
 

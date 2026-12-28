@@ -29,6 +29,16 @@ try {
     assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes[0].html]), [])
   }
 
+  const record = file => parse(readFileSync(file, "utf8"))
+  // The badge shows the status from the record, and a screen reader gets the same word.
+  const checkBadge = async (kind, file) => {
+    const status = record(file)[`x-afakt-${kind}-status`]
+    const word = status === "wip" ? "In progress" : status[0].toUpperCase() + status.slice(1)
+    const badge = page.getByRole("button", { name: `Status: ${word}. ` })
+    assert.ok(await badge.isVisible(), file)
+    assert.equal(await badge.textContent(), word, file)
+  }
+
   const titleSize = () => page.locator("h1").evaluate(title => parseFloat(getComputedStyle(title).fontSize))
   await page.goto(list)
   const listSize = await titleSize()
@@ -91,7 +101,7 @@ try {
   assert.match(await page.locator("h1").textContent(), /^Where a person gives the --local flag, when a person deletes a workload, the delete command shall /)
   assert.ok(await titleSize() < listSize, "A sentence as the title has smaller text")
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
-  assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
+  await checkBadge("requirement", "src/requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml")
   // The sidebar has no link to this page, so it stays open at the list.
   const current = page.locator('.sidebar-content [aria-current="page"]:visible')
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
@@ -140,7 +150,7 @@ try {
   await page.locator("main dd").getByRole("link", { name: "command-line tool", exact: true }).click()
   await page.waitForURL(/\/knowledge\/engineering\/systems\/command-line-tool\/$/)
   assert.equal(await page.locator("h1").textContent(), "Command-line tool")
-  assert.ok(await page.getByRole("button", { name: /^Status: Draft\./ }).isVisible())
+  await checkBadge("system", "src/systems/command-line-tool.yaml")
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Systems"])
   assert.equal(await page.locator("main li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
   await accessible()
@@ -165,7 +175,6 @@ try {
   assert.match(readFileSync("dist/knowledge/product/needs/index.md", "utf8"), /## Easy to run\n\nThe operator needs to [\s\S]+\n- \[When `create` ends/)
 
   // Every need has its status and exactly the requirements that come from it, on the page and in the copy.
-  const record = file => parse(readFileSync(file, "utf8"))
   const from = globSync("src/requirements/**/*.yaml").map(file => ({
     path: `/knowledge/engineering/${file.replace(/^src\//, "").replace(/\.yaml$/, "")}/`,
     origins: record(file)["x-afakt-relations"]["derived-from"].filter(link => link.endsWith(".yaml")).map(link => normalize(join(file, "..", link))),

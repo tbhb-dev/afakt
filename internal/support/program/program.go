@@ -20,7 +20,6 @@ import (
 	"syscall"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -51,7 +50,7 @@ var (
 	ownFile = sync.OnceValues(findFile)
 
 	// held keeps the lock. Go closes a file that nothing refers to.
-	held files.Lock
+	held *files.Lock
 )
 
 func findFile() (string, error) {
@@ -143,7 +142,7 @@ func hold(folder, version string) error {
 
 	path := filepath.Join(folder, InUse)
 
-	lock, err := host.New().TryLock(path, files.Shared)
+	lock, err := files.TryLock(path, files.Shared)
 	if errors.Is(err, os.ErrNotExist) {
 		return checkDamage(folder)
 	}
@@ -157,7 +156,7 @@ func hold(folder, version string) error {
 
 // keep holds lock until the program ends if path still leads to its file. If not,
 // afaktup has moved the version away, and the lock protects nothing.
-func keep(lock files.Lock, path string) error {
+func keep(lock *files.Lock, path string) error {
 	err := checkSame(lock, path)
 	if err != nil {
 		return errors.Join(err, lock.Unlock())

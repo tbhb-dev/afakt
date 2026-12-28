@@ -27,7 +27,10 @@ load("//private:formatter_include.bzl", "formatter_include")
 # gazelle:prefix go.tbhb.dev/afakt/rules/go
 # gazelle:exclude tests
 # gazelle:exclude e2e
-gazelle(name = "gazelle")
+gazelle(
+    name = "gazelle",
+    visibility = ["//visibility:public"],
+)
 
 exports_files([
     ".go-arch-lint.yml",
@@ -71,6 +74,7 @@ bzl_library(
         "//private:golangci_lint",
         "//private:gomutants",
         "//private:govulncheck",
+        "//private:nogo",
     ],
 )
 

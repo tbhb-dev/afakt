@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01map5ckk0etx96nm9wz0ff50g
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: the worker stops, crashes, or starts again
   system: worker

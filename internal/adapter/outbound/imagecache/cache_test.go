@@ -13,7 +13,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -32,8 +31,7 @@ func write(t *testing.T, name string, hours int) {
 	}
 }
 
-//nolint:ireturn // As the driver.
-func use(t *testing.T, dir string) files.Lock {
+func use(t *testing.T, dir string) *files.Lock {
 	t.Helper()
 
 	held, err := imagecache.Use(t.Context(), dir)
@@ -62,6 +60,33 @@ func check(t *testing.T, dir string, present bool, names ...string) {
 		if present && err != nil || !present && !errors.Is(err, fs.ErrNotExist) {
 			t.Errorf("%s: want present %t, got %v", name, present, err)
 		}
+	}
+}
+
+// While the server uses the cache, no cleanup removes anything. Its error names no path.
+func TestCacheUse(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	release, err := imagecache.Cache{}.Use(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, filepath.Join(dir, "blobs/one"), 1)
+	clean(t, dir, 0)
+	check(t, dir, true, "blobs/one")
+	release()
+	clean(t, dir, 0)
+	check(t, dir, false, "blobs/one")
+
+	file := filepath.Join(dir, "file")
+	write(t, file, 1)
+
+	_, err = imagecache.Cache{}.Use(t.Context(), file)
+	if err == nil || err.Error() != "image-pull-failed: the cache can't be used" {
+		t.Errorf("a file as the cache: %v", err)
 	}
 }
 
@@ -110,7 +135,7 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 
 	write(t, filepath.Join(state, "stopped", "managed"), 0)
 
-	supervisor, err := host.New().TryLock(filepath.Join(state, "running", "owner"), files.Exclusive)
+	supervisor, err := files.TryLock(filepath.Join(state, "running", "owner"), files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
 	}

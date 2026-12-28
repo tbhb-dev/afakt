@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
@@ -80,7 +81,7 @@ func tryStart(t *testing.T, cfg config.Config) error {
 		cancel()
 	}
 
-	return Run(nil)(ctx, slog.New(slog.DiscardHandler), cfg)
+	return Run("")(ctx, slog.New(slog.DiscardHandler), cfg)
 }
 
 // lockModel knows which folders have a server.
@@ -219,7 +220,7 @@ func TestPooledStart(t *testing.T) {
 		done := make(chan error, 1)
 
 		go func() {
-			done <- Run(nil)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+			done <- Run("")(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 
 			_ = writer.Close()
 		}()
@@ -258,9 +259,6 @@ func deploymentOf(t *testing.T, store sqlite.Store) string {
 
 	return deployment
 }
-
-// soleHold is what a server holds whose folder no test looks at.
-func soleHold(lock app.Lock) app.Hold { return app.Hold{Lock: lock, Path: "", Sole: true} }
 
 // losableLock is a server's lock until the test sets lost.
 type losableLock struct{ lost atomic.Bool }
@@ -313,7 +311,7 @@ func saveRenewal(
 	released := make(chan struct{})
 	close(released)
 
-	providers := secretProviders()
+	providers := secretProviders("")
 	providers[secret.AgyLogin] = &fakeAgyRefresher{
 		next:  unifiedAgyJSON("new", "new", later),
 		calls: atomic.Int64{}, started: make(chan struct{}), once: sync.Once{}, release: released,
@@ -324,13 +322,17 @@ func saveRenewal(
 	addresses, done := make(chan string, 1), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses})
 	ctx, stop := context.WithCancel(t.Context())
-	lockFile := filepath.Join(state, databaseFile+".lock")
+	lockFile := filepath.Join(state, "server.db.lock")
 	requireOK(t, os.WriteFile(lockFile, nil, 0o600))
 
 	hold := app.Hold{Lock: lock, Path: lockFile, Sole: true}
 
+	open := sqlite.Folder{State: state, Log: nil}.Open
+
+	var noImages secrets.Pull
+
 	go func() {
-		done <- runLocked(ctx, log, cfg, hold, values, providers, provider(), nil)
+		done <- runLocked(ctx, log, cfg, hold, open, values, providers, provider(), noImages)
 	}()
 
 	select {
@@ -400,7 +402,7 @@ func TestStartDeletesWhatACrashLeft(t *testing.T) {
 	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 	requireOK(t, stop()) // It made the database.
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	orphan := secret.NewID(time.Now(), idbytes.New())

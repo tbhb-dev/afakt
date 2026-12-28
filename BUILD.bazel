@@ -6,12 +6,12 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_nogo_test")
 load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
-load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "LINT_PART")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
@@ -66,6 +66,7 @@ filegroup(
         ":rule_files",
     ],
     visibility = [
+        "//ci/run:__pkg__",
         "//ci/workflows:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
@@ -167,6 +168,7 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "linux_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 # The architecture rules don't cover images, so only golangci-lint lists these.
@@ -178,6 +180,7 @@ filegroup(
         "//images/vm-base:go_targets",
     ],
     output_group = "linux_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -185,6 +188,7 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "macos_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -192,6 +196,7 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "windows_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -344,6 +349,7 @@ exports_files(
     ["MODULE.bazel"],
     visibility = [
         "//ci/renovate:__pkg__",
+        "//ci/select:__pkg__",
         "//images/vm-base:__pkg__",
         "@afakt_rules//repo/tests:__pkg__",
     ],
@@ -353,6 +359,7 @@ exports_files(
 exports_files(
     ["go.mod"],
     visibility = [
+        "//ci/run:__pkg__",
         "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
@@ -369,8 +376,57 @@ nogo(
         "//vendor/fillmore-labs.com/errortype/analyzer",
         "//vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/analyzer",
         "//vendor/go.uber.org/nilaway",
+        # The rest of go vet's analyzers, beside the five that `vet = True` turns on.
+        # cgocall is missing, because it can't find the sources of a cgo package here.
+        "@org_golang_x_tools//go/analysis/passes/appends",
+        "@org_golang_x_tools//go/analysis/passes/asmdecl",
+        "@org_golang_x_tools//go/analysis/passes/assign",
+        "@org_golang_x_tools//go/analysis/passes/composite",
+        "@org_golang_x_tools//go/analysis/passes/copylock",
+        "@org_golang_x_tools//go/analysis/passes/defers",
+        "@org_golang_x_tools//go/analysis/passes/directive",
+        "@org_golang_x_tools//go/analysis/passes/errorsas",
+        "@org_golang_x_tools//go/analysis/passes/framepointer",
+        "@org_golang_x_tools//go/analysis/passes/hostport",
+        "@org_golang_x_tools//go/analysis/passes/httpresponse",
+        "@org_golang_x_tools//go/analysis/passes/ifaceassert",
+        "@org_golang_x_tools//go/analysis/passes/loopclosure",
+        "@org_golang_x_tools//go/analysis/passes/lostcancel",
+        "@org_golang_x_tools//go/analysis/passes/shift",
+        "@org_golang_x_tools//go/analysis/passes/sigchanyzer",
+        "@org_golang_x_tools//go/analysis/passes/slog",
+        "@org_golang_x_tools//go/analysis/passes/stdmethods",
+        "@org_golang_x_tools//go/analysis/passes/stdversion",
+        "@org_golang_x_tools//go/analysis/passes/stringintconv",
+        "@org_golang_x_tools//go/analysis/passes/structtag",
+        "@org_golang_x_tools//go/analysis/passes/testinggoroutine",
+        "@org_golang_x_tools//go/analysis/passes/tests",
+        "@org_golang_x_tools//go/analysis/passes/timeformat",
+        "@org_golang_x_tools//go/analysis/passes/unmarshal",
+        "@org_golang_x_tools//go/analysis/passes/unreachable",
+        "@org_golang_x_tools//go/analysis/passes/unsafeptr",
+        "@org_golang_x_tools//go/analysis/passes/unusedresult",
+        "@org_golang_x_tools//go/analysis/passes/waitgroup",
     ],
 )
+
+# A build checks the code for its own system. No runner of ours tests the
+# packages on Arm Linux, and Windows runs only a few of the tests.
+[
+    go_nogo_test(
+        name = "nogo_{}_test".format(system),
+        srcs = [
+            ":go_targets",
+            "//images/kernel/erofstest:go_targets",
+            "//images/vm-base:go_targets",
+        ],
+        platform = "@rules_go//go/toolchain:" + system,
+    )
+    for system in [
+        "linux_arm64",
+        "windows_amd64",
+    ]
+]
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
@@ -427,8 +483,6 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
-    report_part = int(LINT_PART or "0"),
-    report_parts = 4 if LINT_PART else 1,
 )
 
 # Refuses Go code that goes around internal/support/faults. It reads the files of
@@ -495,6 +549,7 @@ aspect_gazelle(
     name = "gazelle",
     extra_args = ["-exclude=vendor"],
     languages = ["js"],
+    visibility = ["//ci/run:__pkg__"],
     with_check = True,
 )
 
@@ -504,4 +559,5 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
+    visibility = ["//ci/run:__pkg__"],
 )

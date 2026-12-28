@@ -14,7 +14,7 @@ golangci_fmt_tool(
     visibility = ["//visibility:public"],
 )
 
-# The aspects' build actions run these scripts; sh_binary gives each a
+# Build actions run these scripts; sh_binary gives each a
 # launcher Windows can execute.
 [
     sh_binary(
@@ -34,7 +34,6 @@ exports_files(
         "go_arch_lint.sh.tpl",
         "golangci_lint.bzl",
         "golangci_lint.sh",
-        "golangci_lint_merge.sh",
         "go_mod_scan.sh.tpl",
         "go_mod_tidy.sh.tpl",
         "gobco_test.sh.tpl",
@@ -134,6 +133,13 @@ bzl_library(
         ":go_srcs",
         "@bazel_skylib//lib:shell",
     ],
+)
+
+bzl_library(
+    name = "nogo",
+    srcs = ["nogo.bzl"],
+    visibility = ["//:__subpackages__"],
+    deps = ["@afakt_rules//shell:defs"],
 )
 
 bzl_library(

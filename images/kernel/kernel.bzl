@@ -31,9 +31,9 @@ def guest_kernel(name):
         name = name,
         srcs = configs + modules + ["build.sh", "config_test.sh", "production.pem", ":verified_source"],
         outs = [name + "/kernel", name + "/SHA256SUMS"] + [name + "/" + p.split("-")[0] + ".cpio.gz" for p in packs],
-        cmd = "bash $(location build.sh) $(RULEDIR)/%s $(location :verified_source) $(location production.pem) $(location config_test.sh) $(location :llvm) %s" % (name, " ".join(args)),
+        cmd = "bash $(location build.sh) $(RULEDIR)/%s $(location :verified_source) $(location production.pem) $(location config_test.sh) $(location :llvm) '$(locations :btf_packages)' %s" % (name, " ".join(args)),
         tags = ["manual"],
-        tools = [":llvm"],
+        tools = [":btf_packages", ":llvm"],
         visibility = ["//images/vm-base:__pkg__"],
         exec_compatible_with = ["@platforms//os:linux"],
     )

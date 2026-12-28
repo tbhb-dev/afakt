@@ -41,7 +41,7 @@ Read the gaps for starting points with only rules or no coverage, unreadable pag
 Give at least one `--file` or `--id`. Use paths relative to the current folder or absolute paths under the repository's physical location.
 
 `--file PATH`
-: Start from a file or folder, which may be new. Repeat for each one.
+: Start from a file or folder, which may be new. A folder also finds the pages about code below it. Repeat for each one.
 
 `--id ID`
 : Start from a permanent ID. Repeat for each ID.
@@ -74,7 +74,7 @@ The numbered items under **Binding** bind this work. The command quotes their te
 : Arrays of items in discovery order. Each has `id`, `path`, `type`, `status`, `title`, `description`, and `step`. Binding items also have a `number` such as `K1` and, when present, `lines` with a `key` and `text` for each quotation.
 
 `step`
-: Each item's reason for inclusion. `from` gives the starting point or referring page. `by` gives the field or relation. `back` is true when the item declares the relation to the page in `from`.
+: Each item's reason for inclusion. `from` gives the starting point, the code below it that the page names, or the referring page. `by` gives the field or relation. `back` is true when the item declares the relation to the page in `from`.
 
 `gaps`
 : An array of sentences about coverage and unavailable pages.
