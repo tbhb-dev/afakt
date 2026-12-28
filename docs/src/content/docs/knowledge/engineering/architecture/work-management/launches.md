@@ -22,7 +22,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Kinds of work
 
-![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
+![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to the findings. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
 
 | Kind | Subject | Result |
 | --- | --- | --- |
@@ -30,12 +30,14 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | `plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
 | `research` | A work item of the type `research` | A report |
 | `build` | A work item | A [head](pulls.md#heads), and a pull for the first one |
-| `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head |
+| `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
 | `review` | A [review](reviews.md) of a work item, a plan, or a head | Its [verdict](reviews.md#verdicts) |
 | `verify` | A [criterion](work-items.md#criteria), or one of the verifications that a requirement expects | A [verification](requirements.md#verifications) |
 | `validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
 
 A [question](questions.md) or a comment can come from every kind, and so can a new work item. An agent that builds one thing often finds a defect in another.
+
+After a review of a work item or a plan asked for changes, `write` and `plan` can leave such answers too.
 
 Some launches end without a result. Then the subject shows the failure, and still needs the work.
 
