@@ -16,7 +16,7 @@ import (
 const (
 	checkLimit      = 2 * time.Minute
 	agyRenewalLimit = 45 * time.Second
-	// Codex waits 20 seconds for an answer and then tries again.
+	// Codex 0.171.0 ends after 20 seconds if its first renewal request gets no answer.
 	codexRenewalLimit = 5 * time.Minute
 )
 

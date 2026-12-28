@@ -30,6 +30,16 @@ x-afakt-code:
     names: [providerHosts]
   - file: internal/bootstrap/server/models.go
     names: [provider]
+x-afakt-values:
+  - text: 45 seconds
+    file: internal/app/secrets/secrets.go
+    code: "agyRenewalLimit = 45 * time.Second"
+  - text: five minutes
+    file: internal/app/secrets/secrets.go
+    code: "codexRenewalLimit = 5 * time.Minute"
+  - text: a minute
+    file: internal/app/secrets/creator.go
+    code: "run.retry = time.Now().Add(time.Minute)"
 x-afakt-requirements:
   - id: only-the-placeholder
     text: The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change.

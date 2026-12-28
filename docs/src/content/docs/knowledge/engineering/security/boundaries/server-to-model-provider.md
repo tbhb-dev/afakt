@@ -16,6 +16,13 @@ x-afakt-relations:
     - ../zones/model-provider.md
   protected-by:
     - ../controls/credential-in-the-server.md
+x-afakt-values:
+  - text: 45 seconds
+    file: internal/app/secrets/secrets.go
+    code: "agyRenewalLimit = 45 * time.Second"
+  - text: five minutes
+    file: internal/app/secrets/secrets.go
+    code: "codexRenewalLimit = 5 * time.Minute"
 ---
 
 # Server to the model provider (TB7)
@@ -28,4 +35,4 @@ The model requests with the user's credential, and the provider's answers. The s
 
 ## What protects it
 
-For forwarded model requests, the gateway uses HTTPS to fixed names and checks the provider's certificate and address ([C12](../controls/credential-in-the-server.md)). For renewal, `agy` and `codex` control their own connections. The server doesn't check what the requests contain ([R8](../threats/data-sent-out-by-a-guest.md)). On a Mac, it runs `agy` only with Google's signature, and `codex` only with OpenAI's. Time is limited, too. The server ends `agy` after at most 45 seconds, and `codex` after at most five minutes. A new Codex sign-in has to be for the same account, and end later.
+For forwarded model requests, the gateway uses HTTPS to fixed names and checks the provider's certificate and address ([C12](../controls/credential-in-the-server.md)). For renewal, `agy` and `codex` control their own connections. The server doesn't check what the requests contain ([R8](../threats/data-sent-out-by-a-guest.md)). On a Mac, it runs `agy` only with Google's signature, and `codex` only with OpenAI's. Time is limited, too. The server ends `agy` after at most 45 seconds, and `codex` after at most five minutes. A new Codex sign-in needs the same account ID in its file, and has to end later. The server doesn't compare the account in the new token.

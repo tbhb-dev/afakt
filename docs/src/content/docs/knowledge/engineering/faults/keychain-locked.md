@@ -34,7 +34,7 @@ x-afakt-code:
   - file: internal/app/llmprofiles/cache.go
     names: [failurePause]
   - file: internal/app/llmgateway/agy.go
-    names: [renewAgy]
+    names: [renew]
   - file: internal/app/secrets/service.go
     names: [reconcileVersions]
   - file: internal/cmd/afakt/llm/profile/create/create.go

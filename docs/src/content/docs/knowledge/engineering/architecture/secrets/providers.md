@@ -80,7 +80,7 @@ type Preparer interface {
 
 Both `Check` and `Prepare` have two minutes. `Clean` has no limit, because it waits for nothing. A person can also [end the request](failures.md#creating-and-refreshing).
 
-For renewal, `agy` gets 45 seconds. Codex gets five minutes, because it waits 20 seconds for an answer and then tries again. The server keeps a replacement that the tool wrote before it stopped. During shutdown, renewal and saving get up to two minutes, and then the program ends. Answers stay out of the database.
+For renewal, `agy` gets 45 seconds, and Codex five minutes. Codex 0.171.0 renews while it loads its configuration, and gives that 20 seconds. In a trial with a stand-in, it sent one request and ended after 20 seconds, both with no answer and with one after 25 seconds. The server keeps a replacement that the tool wrote before it stopped. During shutdown, renewal and saving get up to two minutes, and then the program ends. Answers stay out of the database.
 
 ## Vendors' tools
 
@@ -135,9 +135,9 @@ For renewal, `agy` gets 45 seconds. Codex gets five minutes, because it waits 20
 
 - **Which `codex`:** from 0.171.0 up to, but not including, 1.0.0, in the folders where the server looks for `claude`. On a Mac, it also needs OpenAI's signature.
 - **What runs:** `Refresh` writes the saved file unchanged to `.codex/auth.json` in the temporary home, with a `config.toml` that keeps the sign-in in a file and turns off the check for updates, and runs `codex mcp list --json`. Codex renews a token that has less than five minutes left.
-- **The file decides.** A refresh succeeds if `auth.json`, or a file whose name starts with `.auth-`, contains a whole sign-in of at most 32 KiB for the same account with a later end.
+- **The file decides.** A refresh succeeds if `auth.json`, or a file whose name starts with `.auth-`, contains a whole sign-in of at most 32 KiB with the same account ID and a later end.
 - **A new sign-in that afakt can't take is its own error,** `sign-in-unusable`. Codex has written another refresh token, so it has probably spent the saved one. The server logs [`new-sign-in-probably-needed`](../../faults/sign-in-not-renewed.md#detection).
-- **The account is the one in `tokens.account_id`.** In a trial with a stand-in, Codex 0.171.0 kept it when the new access token named another account.
+- **A new Codex sign-in needs the same account ID in its file,** `tokens.account_id`, and has to end later. The server doesn't compare the account in the new token ([tbhb-dev/afakt#2382](https://github.com/tbhb-dev/afakt/issues/2382)). In a trial with a stand-in, Codex 0.171.0 kept the ID when the new access token named another account.
 
 ## Checks
 

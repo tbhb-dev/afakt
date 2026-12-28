@@ -16,6 +16,13 @@ x-afakt-relations:
   protected-by:
     - ../controls/credential-in-the-server.md
     - ../controls/private-model-socket.md
+x-afakt-values:
+  - text: 45 seconds
+    file: internal/app/secrets/secrets.go
+    code: "agyRenewalLimit = 45 * time.Second"
+  - text: five minutes
+    file: internal/app/secrets/secrets.go
+    code: "codexRenewalLimit = 5 * time.Minute"
 ---
 
 # Model credential (AF8)
