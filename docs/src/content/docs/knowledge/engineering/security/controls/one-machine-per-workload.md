@@ -6,7 +6,7 @@ sidebar:
 description: "Each workload has its own virtual machine, in its own process that runs in a sandbox."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsjfmt9vc3qhepxkfty
 x-afakt-label: C1
 x-afakt-tested: partial
@@ -88,7 +88,7 @@ afakt runs only the Bubblewrap at `/usr/bin/bwrap`, and only if nobody but root 
 - On a Mac, Apple defines the sandbox and doesn't document it. afakt doesn't add confinement of its own.
 - On a Mac, afakt doesn't check for the sandbox at launch. A manual check on macOS 27.2 called `sandbox_check` on two running processes and found both sandboxed. No test repeats it.
 - On Linux, afakt's filter lists the kernel calls that it refuses, and allows the others. afakt doesn't test the filters that Cloud Hypervisor adds itself.
-- On Linux, a process in the sandbox can use any amount of memory and start any number of copies of itself.
+- On Linux, nothing limits the memory, processor time, or disk space of a process in the sandbox. It can also start any number of copies of itself.
 
 ## Source files
 

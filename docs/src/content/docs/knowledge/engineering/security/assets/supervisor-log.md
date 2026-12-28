@@ -6,7 +6,7 @@ sidebar:
 description: "What a supervisor writes about its workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsxe3qa73c295y63ztm
 x-afakt-label: AF6
 x-afakt-asset-class: internal
@@ -23,6 +23,9 @@ x-afakt-values:
   - text: 1 MiB
     file: internal/adapter/outbound/vmprovider/provider.go
     code: bootLog = 1 << 20
+  - text: 2,048 bytes
+    file: internal/driver/linux/cloudhypervisor/driver_linux.go
+    code: "tailLimit    = 2048"
 x-afakt-relations:
   protected-by:
     - ../controls/control-key.md
@@ -32,7 +35,7 @@ x-afakt-relations:
 
 Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the computer. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. An image or a hostile guest chooses this text and the names below, so treat them as untrusted. afakt itself never writes the control key or the output of commands into the log.
 
-On Linux, the log also quotes the end of the guest's console if the hypervisor fails. Root in the guest chooses that text, which can contain a secret or the output of a command. Treat that text as untrusted too.
+On Linux, the log also quotes the last 2,048 bytes of the guest's console if the hypervisor fails. Root in the guest chooses that text, which can contain a secret or the output of a command. Treat that text as untrusted too.
 
 The log also shows connections of the guest that failed:
 

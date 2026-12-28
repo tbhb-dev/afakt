@@ -23,7 +23,7 @@ This phase follows MAESTRO's architecture analysis (playbook 06, phase 2).
 | --- | --- | --- |
 | `afakt` | The user's account | Fetches the images and checks them. Starts a supervisor for each workload and sends it commands. With `--repo`, runs the user's Git to copy a commit. Writes the guest's output to the user's terminal |
 | `afakt-workload`, the supervisor | The user's account, without a sandbox | Owns one virtual machine from its start to its stop. Serves the control socket and the guest's one connection. Connects the guest's programs to public addresses and to private ones that the user allowed |
-| `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it. Accepts requests to start agents on named workers |
+| `afakt-server` | The user's account, without a sandbox | With an LLM profile, puts the credential into the workload's model requests and sends them to the model provider. Downloads afakt's private image when a program of the user asks for it. Both work only on a Mac, because the server can't save a credential on Linux. Accepts requests to start agents on named workers |
 | Temporal | The server's account when built in | Holds prompts, profile names, and results in workflow history and delivers tasks to named workers |
 | `afakt-worker` | The user's account, without a sandbox | With a name, gets requests for agent runs from Temporal and starts a workload for each |
 | Virtual machine process on a Mac | The user's account, in a macOS sandbox | Apple's program. Runs the guest and emulates its devices |

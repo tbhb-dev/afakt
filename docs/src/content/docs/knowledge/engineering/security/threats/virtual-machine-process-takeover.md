@@ -6,7 +6,7 @@ sidebar:
 description: "A guest escapes into the process that runs its virtual machine."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsme0cswnztxxsp1dxr
 x-afakt-label: R2
 x-afakt-threat-severity: high
@@ -39,4 +39,4 @@ Guest root exploits the hypervisor or one of the emulated devices, and runs code
 ## Residual
 
 - **On a Mac,** Apple defines the sandbox and doesn't document it. afakt doesn't add confinement of its own. No test attacks the process from inside.
-- **On Linux,** the process has access to `/dev/kvm`, and afakt's filter allows each kernel call that it doesn't list. Memory and processes have no limit there, so a guest that took over the process can use up the computer's ([R6](host-exhaustion.md)).
+- **On Linux,** the process has access to `/dev/kvm`, and afakt's filter allows each kernel call that it doesn't list. Memory, processor time, disk space, and the number of processes have no limit there, so a guest that took over the process can use up the computer's ([R6](host-exhaustion.md)).
