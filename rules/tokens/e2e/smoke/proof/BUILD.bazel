@@ -461,10 +461,18 @@ expect_failure_test(
     test = ":proof_raw",
 )
 
-# Only those two: text.body and the aliases in both modes pass.
+# An empty list has no part that aliases anything.
+expect_failure_test(
+    name = "proof_raw_empty_fails",
+    pattern = "proof/raw/semantic.tokens.json: shadow.empty has a raw value, which raw_values allows only in base.tokens.json",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_raw",
+)
+
+# Only those three: text.body and the aliases in both modes pass.
 expect_failure_test(
     name = "proof_raw_count_fails",
-    pattern = "^tokens check: 2 problems$",
+    pattern = "^tokens check: 3 problems$",
     target_compatible_with = NOT_WINDOWS,
     test = ":proof_raw",
 )

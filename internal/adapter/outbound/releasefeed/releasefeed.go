@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/theupdateframework/go-tuf/v2/metadata"
@@ -222,10 +223,39 @@ type web struct{ *fetcher.DefaultFetcher }
 func (n web) DownloadFileContext(ctx context.Context, path string, limit int64) ([]byte, error) {
 	data, err := n.DefaultFetcher.DownloadFileContext(ctx, path, limit)
 	if err != nil && !errors.Is(err, &metadata.ErrDownloadLengthMismatch{Msg: ""}) {
-		err = fmt.Errorf("%w: %w", ErrNetwork, err)
+		err = fmt.Errorf("%w: %w", ErrNetwork, named(path, err))
 	}
 
 	return data, err
+}
+
+// named adds the host of address to the error of a download that lacks it, as when
+// an answer breaks off. After a redirect, it keeps only the host of the new address,
+// whose query can have a token.
+func named(address string, err error) error {
+	var (
+		request *url.Error
+		status  *metadata.ErrDownloadHTTP
+	)
+
+	switch {
+	case err == nil || errors.As(err, &status):
+	case !errors.As(err, &request):
+		return fmt.Errorf("%s: %w", hostOf(address), err)
+	case request.URL != address:
+		request.URL = hostOf(request.URL)
+	}
+
+	return err
+}
+
+func hostOf(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "an unreadable address"
+	}
+
+	return strings.TrimSuffix(parsed.Host, ":443")
 }
 
 // classify says which of the four ways err is, unless it is a local one. client

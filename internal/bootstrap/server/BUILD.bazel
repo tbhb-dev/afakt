@@ -17,6 +17,7 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/supervisorlink",
+        "//internal/adapter/inbound/web",
         "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/imagecache",
