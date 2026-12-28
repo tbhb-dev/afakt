@@ -85,7 +85,7 @@ afakt starts with GitHub alone, so this design goes no further.
 1. **The first kind of event.** The receiver translates webhooks about pull requests, and publishes them. That replaces the log line for a push. It also brings the stream and its settings.
 2. **The first reader.** The integration service reads the pull request at GitHub and updates afakt's record.
 3. **The port and the limits,** before anybody opens the receiver to the internet.
-4. **Pushes, reviews, checks, comments, and issues,** each together with its reader. A push is also what starts the build of a workspace image.
+4. **Pushes, reviews, checks, comments, and issues,** each together with its reader. The build of a workspace image starts from a push.
 5. **The alarm** for webhooks that stop coming, on servers with an address for them.
 
 ## Choices that are open
