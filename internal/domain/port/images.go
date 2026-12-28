@@ -3,17 +3,7 @@
 
 package port
 
-import (
-	"context"
-	"errors"
-)
-
-// ImagePuller downloads afakt's private image into the folder cache, after it has
-// checked who signed it. reference is a tag or a digest. It returns the signed digest
-// that the reference stands for. Its only errors are *ImageError and the end of ctx.
-type ImagePuller func(
-	ctx context.Context, token SecretValue, cache, reference string,
-) (digest string, err error)
+import "errors"
 
 // The kinds of an ImageError.
 var (

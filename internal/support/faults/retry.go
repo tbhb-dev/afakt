@@ -6,6 +6,7 @@ package faults
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/failsafe-go/failsafe-go"
@@ -28,6 +29,8 @@ type Options struct {
 	Subject   string        // What has the fault, such as a registry's host.
 	Limit     time.Duration // The time for all tries and waits. Zero passes at once.
 	Tries     int           // How often Retry tries, at least once. Call ignores it.
+	// Again has the faults that another try can fix. Retry returns every other error at once.
+	Again []Fault //exhaustruct:optional
 	// Fault is what it means if Limit passes during a try. Zero names nothing.
 	Fault Fault //exhaustruct:optional
 	// Reporter gets each change. Nil drops the reports.
@@ -47,9 +50,11 @@ func Call(ctx context.Context, opts Options, try func(context.Context) error) er
 
 // Retry runs try until it works, within the limits, and reports each change. A second try has to be harmless.
 //
-// Only an error that names a fault (see Of) gets another try. Any other error comes back at once and unchanged, so a
-// full disk never gets the name of a fault. If Limit passes during a try, an unnamed error that says so gets the fault
-// in opts. A caller's earlier deadline counts as the limit. A fault has ended only if a later try works.
+// Only an error that names a fault in opts.Again gets another try. Any other error comes back at once and unchanged.
+// If that one names a fault, its report says unresolved. So a name alone never causes another try.
+//
+// If Limit passes during a try, an unnamed error that says so gets the fault in opts. A caller's earlier deadline
+// counts as the limit. A fault has ended only if a later try works.
 //
 // If the caller cancels ctx, a failure comes back as context.Canceled, and isn't reported. A try that still works
 // counts, because its effect is there. A cancel that comes once Retry reports the result is too late to change it.
@@ -86,9 +91,9 @@ func retry(
 
 	policy := retrypolicy.NewBuilder[any]().
 		HandleIf(func(_ any, err error) bool {
-			_, named := Of(err)
+			fault, named := Of(err)
 
-			return named
+			return named && slices.Contains(opts.Again, fault)
 		}).
 		// Zero would mean no limit to the library.
 		WithMaxAttempts(max(opts.Tries, 1)).

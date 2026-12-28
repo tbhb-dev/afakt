@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPinnedImageGone"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -42,8 +42,8 @@ x-afakt-code:
     names: [cachedDescriptor]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchVM, fetchContainer]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [PullImage, pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch, failure]
 ---
 
 # The image registry doesn't answer

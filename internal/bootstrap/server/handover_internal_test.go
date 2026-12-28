@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -58,7 +59,7 @@ func TestNewTokenReachesWorkload(t *testing.T) {
 		t.Errorf("a paused load: %s, %v", text, err)
 	}
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	var key llmprofile.Lookup
