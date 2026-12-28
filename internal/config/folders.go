@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
 // assetsEnv names the variable with the operator's own folder for the assets.
@@ -21,7 +20,7 @@ const assetsEnv = "AFAKT_STORAGE_ASSETS"
 func LocalFolders(
 	ctx context.Context, lookup func(string) (string, bool),
 ) (folders.Folders, error) {
-	return Loader{Folders: host.New()}.Local(ctx, lookup)
+	return Loader{Folders: folders.Resolver{}}.Local(ctx, lookup)
 }
 
 // Local loads workload settings without applying server flags or addresses. It
@@ -52,7 +51,7 @@ func (l Loader) Local(
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.
 func CheckSocket(path string) error {
-	return host.New().CheckSocket(path) //nolint:wrapcheck // The driver names the path.
+	return folders.CheckSocket(path) //nolint:wrapcheck // The driver names the path.
 }
 
 // CheckModelSocket refuses a path that can't be the server's socket for model
@@ -81,5 +80,5 @@ func (c *Config) ModelsEnabled() bool {
 // PrepareDirectory creates a private directory. On Unix it also refuses a
 // symbolic link or another user's directory, and sets the mode to 0700.
 func PrepareDirectory(path string) error {
-	return host.New().PrepareDirectory(path) //nolint:wrapcheck // The driver names the path.
+	return folders.PrepareDirectory(path) //nolint:wrapcheck // The driver names the path.
 }

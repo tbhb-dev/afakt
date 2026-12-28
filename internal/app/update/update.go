@@ -38,7 +38,10 @@ var (
 // whose afakt runs afterwards. A release that failed gets another try after a
 // while, later each time. A newer one doesn't wait. It leaves the commands as they
 // are: only [Updater.Install] adds them.
-func (u Updater) Update(ctx context.Context) (string, error) {
+func (u Updater) Update(whole context.Context) (string, error) {
+	ctx, stop := u.Limit(whole)
+	defer stop()
+
 	lock, err := u.Installation.Lock(ctx, u.Notices)
 	if err != nil {
 		return "", fmt.Errorf("update: %w", err)
@@ -73,7 +76,7 @@ func (u Updater) Update(ctx context.Context) (string, error) {
 	case before.Release == newest.Version && wait > 0:
 		return "", waitingError(before, wait, now.Location())
 	default:
-		return u.try(ctx, newest, before)
+		return u.try(ctx, whole, newest, before)
 	}
 }
 
@@ -114,7 +117,7 @@ func (u Updater) unread(ctx context.Context, before release.Record, failed error
 // try brings the installation to a release. It counts the run as failed until it's
 // over, so that one that gets killed waits too.
 func (u Updater) try(
-	ctx context.Context, listed release.Release, before release.Record,
+	ctx, whole context.Context, listed release.Release, before release.Record,
 ) (string, error) {
 	var failed release.Record
 
@@ -132,7 +135,7 @@ func (u Updater) try(
 
 	err := u.save(ctx, failed, errUnfinished)
 	if err == nil {
-		current, err = u.apply(ctx, listed, repair, leave)
+		current, err = u.apply(ctx, whole, listed, repair, leave)
 	}
 
 	switch {
@@ -140,8 +143,8 @@ func (u Updater) try(
 		//nolint:exhaustruct_v5 // Nothing to add.
 		return current, u.save(ctx, release.Record{}, nil)
 	// A person or the system stopped it. An interrupted trial reports another error.
-	case errors.Is(ctx.Err(), context.Canceled):
-		return "", errors.Join(ctx.Err(), u.State.Save(context.WithoutCancel(ctx), before))
+	case errors.Is(whole.Err(), context.Canceled):
+		return "", errors.Join(whole.Err(), u.State.Save(context.WithoutCancel(ctx), before))
 	default:
 		err = fmt.Errorf("update to %s: %w", failed.Release, err)
 		failed.RetryAt = u.Now().UTC().Add(wait) // The wait starts after the try.
