@@ -133,10 +133,14 @@ func TestFindWaits(t *testing.T) {
 		t.Skip("process groups unavailable")
 	}
 
+	const silent = "tool-failed: fixture didn't say its version"
+
 	for body, want := range map[string]string{
 		"(sleep 1; echo '1.2.3 (fixture)') &": "",
 		"sleep 60 &":                          "tool-failed: the tool didn't answer in time",
-		"exit 0":                              "tool-failed: fixture didn't say its version",
+		"exit 0":                              silent,
+		"exit 1":                              silent,
+		"echo '" + privateMarker + "' >&2; exit 1": silent,
 	} {
 		t.Run(body, func(t *testing.T) {
 			t.Parallel()

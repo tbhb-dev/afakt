@@ -85,9 +85,9 @@ func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
 	answer := strings.TrimSpace(string(out))
 
 	switch {
-	case status == 0 && answer == "":
+	case status != 0 || answer == "":
 		return Tool{path: ""}, failure(ctx, port.SecretToolFailed, v.Name+" didn't say its version")
-	case status != 0 || !v.accepts(answer):
+	case !v.accepts(answer):
 		return Tool{path: ""}, v.untested(ctx)
 	}
 
