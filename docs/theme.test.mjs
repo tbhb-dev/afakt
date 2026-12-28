@@ -43,8 +43,6 @@ try {
     "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
     "Events",
     "Project management", "Work management",
-    "Events",
-    "Project management", "Work management",
   ]])
   const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
     const label = group => group.querySelector(":scope > summary")?.textContent.trim()
