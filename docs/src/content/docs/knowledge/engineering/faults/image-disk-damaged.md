@@ -57,7 +57,7 @@ It uses the damaged disk for each new workload with that image.
 
 ### What to do
 
-Delete the workloads with that image, after you've copied what you need from them. Then delete the files in `~/Library/Caches/dev.afakt/images/` while no workload is running. The next `create` makes them again.
+Delete the workloads with that image, after you've copied what you need from them. Then delete the files in the cache's `images` folder while no workload is running. On a Mac, that's `~/Library/Caches/dev.afakt/images/`. On Linux, it's `$XDG_CACHE_HOME/afakt/images/`, or `~/.cache/afakt/images/` without that variable. The next `create` makes them again.
 
 ### Not built yet
 

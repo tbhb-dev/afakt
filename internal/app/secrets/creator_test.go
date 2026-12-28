@@ -118,8 +118,8 @@ func newReq(data []byte, skip bool) secrets.NewSecret {
 	}
 }
 
-func hasCode(err error, code port.SecretCode) bool {
-	se, ok := errors.AsType[*port.SecretError](err)
+func hasCode(err error, code secret.Code) bool {
+	se, ok := errors.AsType[*secret.Error](err)
 
 	return ok && se.Code == code
 }
@@ -176,16 +176,16 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 func TestCreatorProviderFailures(t *testing.T) {
 	t.Parallel()
 
-	refused := &port.SecretError{Code: port.SecretValueRefused, Detail: ""}
-	failed := &port.SecretError{Code: port.SecretCheckFailed, Detail: ""}
+	refused := &secret.Error{Code: secret.ValueRefused, Detail: ""}
+	failed := &secret.Error{Code: secret.CheckFailed, Detail: ""}
 
 	for _, test := range []struct {
-		code  port.SecretCode
+		code  secret.Code
 		setup func(*fakeProvider)
 	}{
-		{port.SecretValueRefused, func(p *fakeProvider) { p.err = refused }},
-		{port.SecretCheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
-		{port.SecretInternal, func(p *fakeProvider) { p.boom = true }},
+		{secret.ValueRefused, func(p *fakeProvider) { p.err = refused }},
+		{secret.CheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
+		{secret.Internal, func(p *fakeProvider) { p.boom = true }},
 	} {
 		fix := newCFix()
 		test.setup(fix.prov)
@@ -250,19 +250,19 @@ func TestCreatorPreconditions(t *testing.T) {
 func TestCreatorPrepare(t *testing.T) {
 	t.Parallel()
 
-	missing := &port.SecretError{Code: port.SecretToolMissing, Detail: ""}
+	missing := &secret.Error{Code: secret.ToolMissing, Detail: ""}
 
 	for _, test := range []struct {
-		code  port.SecretCode
+		code  secret.Code
 		setup func(*fakeProvider, context.CancelFunc)
 	}{
 		{"", func(*fakeProvider, context.CancelFunc) {}},
-		{port.SecretToolMissing, func(p *fakeProvider, _ context.CancelFunc) { p.err = missing }},
-		{port.SecretInternal, func(p *fakeProvider, _ context.CancelFunc) {
+		{secret.ToolMissing, func(p *fakeProvider, _ context.CancelFunc) { p.err = missing }},
+		{secret.Internal, func(p *fakeProvider, _ context.CancelFunc) {
 			p.err = fmt.Errorf("%w: %s", errDown, madeUpValue)
 		}},
-		{port.SecretInternal, func(p *fakeProvider, _ context.CancelFunc) { p.boom = true }},
-		{port.SecretCancelled, func(p *fakeProvider, stop context.CancelFunc) { p.onCheck = stop }},
+		{secret.Internal, func(p *fakeProvider, _ context.CancelFunc) { p.boom = true }},
+		{secret.Cancelled, func(p *fakeProvider, stop context.CancelFunc) { p.onCheck = stop }},
 	} {
 		fix := newCFix()
 		ctx, cancel := context.WithCancel(t.Context())
@@ -405,7 +405,7 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 		fix.prov.onCheck = func() { act(fix, cancel) }
 
 		_, err := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false))
-		if !hasCode(err, port.SecretCancelled) || len(fix.database.records) != 0 {
+		if !hasCode(err, secret.Cancelled) || len(fix.database.records) != 0 {
 			t.Fatalf("cancelled check: err=%v", err)
 		}
 
@@ -434,7 +434,7 @@ func TestCreatorCancelAndShutdown(t *testing.T) {
 	err := fix.cr.Shutdown(shortCtx)
 	_, lateErr := fix.cr.Create(t.Context(), newReq([]byte(madeUpValue), false))
 
-	if !errors.Is(err, context.DeadlineExceeded) || !hasCode(lateErr, port.SecretCancelled) {
+	if !errors.Is(err, context.DeadlineExceeded) || !hasCode(lateErr, secret.Cancelled) {
 		t.Fatalf("Shutdown=%v late=%v", err, lateErr)
 	}
 
@@ -458,7 +458,7 @@ func TestCreatorSaveAfterCancel(t *testing.T) {
 	fix.prov.onCheck = cancel
 
 	_, err := fix.cr.Create(ctx, newReq([]byte(madeUpValue), false))
-	if !hasCode(err, port.SecretCancelled) {
+	if !hasCode(err, secret.Cancelled) {
 		t.Fatalf("canceled save: %v", err)
 	}
 
@@ -494,7 +494,7 @@ func TestCreatorRequiresPackagesCheck(t *testing.T) {
 	_, err := fix.cr.Create(t.Context(), req)
 	_, dryErr := fix.cr.Prepare(t.Context(), req.Record, req.SkipCheck)
 
-	if !hasCode(err, port.SecretValueInvalid) || !hasCode(dryErr, port.SecretValueInvalid) ||
+	if !hasCode(err, secret.ValueInvalid) || !hasCode(dryErr, secret.ValueInvalid) ||
 		fix.prov.checks.Load() != 0 || len(fix.database.records) != 0 {
 		t.Fatal("unchecked creation or preparation reached the provider or wrote a record")
 	}

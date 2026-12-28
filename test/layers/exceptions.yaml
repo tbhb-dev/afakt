@@ -4,22 +4,6 @@
 # What broke a rule of layers_test.go before that test. The list only gets shorter:
 # whoever fixes an entry deletes it here, and nobody adds one.
 ---
-- reason: Its use cases and adapters still have to move out.
-  files:
-    internal/bootstrap/localworkload/doc.go: [is one file too many]
-    internal/bootstrap/localworkload/local.go: [
-      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.View, has the method Workloads.List, has the method Workloads.Exec,
-      has the method Workloads.Shell, uses os.File, has the method Workloads.Delete, is one file too many,
-      has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp, uses os.RemoveAll,
-      uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
-      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC, uses os.LookupEnv]
-    internal/bootstrap/localworkload/local_other.go: [
-      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.Exec, is one file too many, has the method Workloads.List,
-      has the method Workloads.View, has the method Workloads.Delete, has the method Workloads.Shell, uses os.File]
-    internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
-    internal/bootstrap/localworkload/local_test.go: [is one file too many]
 - reason: Gateway, sign-ins, sockets and files still have to move to their layers.
   files:
     internal/bootstrap/server/agy_internal_test.go: [is one file too many]
@@ -43,20 +27,10 @@
       uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
-    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
     internal/bootstrap/server/store_internal_test.go: [is one file too many]
-- reason: Temporal's worker still has to become an inbound adapter.
-  files:
-    internal/bootstrap/worker/doc.go: [is one file too many]
-    internal/bootstrap/worker/run.go: [
-      declares an interface in agentWorker, uses go.temporal.io/sdk/client.Client,
-      uses go.temporal.io/sdk/client.Options, uses go.temporal.io/sdk/worker.Options, is one file too many,
-      uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
-      uses go.temporal.io/sdk/worker.SetBinaryChecksum]
-    internal/bootstrap/worker/run_test.go: [is one file too many]
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]

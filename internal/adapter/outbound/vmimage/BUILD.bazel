@@ -6,14 +6,13 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
-# The root package's go_fix_test loads the embed, and prune_bases_test checks the pins.
+# prune_bases_test checks the pins.
 exports_files(
     [
         "hyperv/images.txt",
         "images.txt",
     ],
     visibility = [
-        "//:__pkg__",
         "//ci/release:__pkg__",
         "//ci/renovate:__pkg__",
     ],
@@ -27,6 +26,7 @@ go_library(
         "fetch.go",
         "image.go",
         "pinned.go",
+        "private.go",
         "progress.go",
     ],
     embedsrcs = [
@@ -37,6 +37,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/registryhttp",
+        "//internal/domain/port",
+        "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/files/host",
         "//internal/support/atomicfile",
@@ -60,6 +62,7 @@ go_test(
         "fetch_test.go",
         "image_test.go",
         "pinned_test.go",
+        "private_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":vmimage"],
@@ -67,6 +70,7 @@ go_test(
     deps = [
         "//internal/adapter/outbound/registryhttp",
         "//internal/adapter/outbound/vmimage/vmimagetest",
+        "//internal/domain/port",
         "//internal/support/faults",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",

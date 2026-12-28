@@ -2,19 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-# Runs golangci-lint over one package, loading it through the static
-# packages driver, and writes a findings report (empty when clean). Run by
-# the golangci-lint aspect in golangci_lint.bzl from the execution root.
+# Runs golangci-lint over the packages of one build, loading them through the
+# static packages driver, and writes a findings report (empty when clean). Run
+# by golangci_lint_test in golangci_lint.bzl from the execution root.
 #
 # Usage: golangci_lint.sh GOLANGCI_LINT REPORT DRIVER DRIVER_CONFIG GO CONFIG
-#        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT CGO_COVERS
-#        [golangci-lint run flags...]
+#        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT ROOTS THREADS
 #
 # GO_MOD is empty when there is none. MIRROR_FILES lists the files to copy
-# into the mirror: the package's sources, the config, go.mod and the
-# config's data. CGO_COVERS is empty, or a .covers file of the package:
-# then only findings in files count that the build with the other cgo
-# setting leaves out, and nothing runs when there is no such file.
+# into the mirror: the packages' sources, the config, go.mod and the
+# config's data. ROOTS lists the packages to lint. For some, it has a line with
+# the package and a file, for each of its files: there, only findings in files
+# count that the build with the other cgo setting leaves out, and a package
+# without such a file isn't linted.
 
 set -euo pipefail
 
@@ -28,8 +28,8 @@ go_mod=$7
 mirror_files=$8
 report_out=$9
 repo_root=${10}
-cgo_covers=${11}
-shift 11
+roots=${11}
+threads=${12}
 
 root=$(pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/golangci-lint.XXXXXX")
@@ -59,7 +59,7 @@ export GOROOT=$goroot
 export PATH="$goroot/bin:$PATH"
 
 export GOPACKAGESDRIVER="$root/$driver"
-export GOPACKAGESDRIVER_CONFIG="$root/$driver_config"
+export GOPACKAGESDRIVER_CONFIG="$tmp/driver_config"
 export GOPACKAGESDRIVER_ROOT="$root"
 export GOPACKAGESDRIVER_MIRROR="$ws"
 
@@ -86,17 +86,22 @@ export GOWORK=off
 export GOTELEMETRY=off
 export GOFLAGS=-mod=mod
 
-if [[ -n $cgo_covers ]]; then
+cat "$root/$driver_config" >"$tmp/driver_config" # A copy would stay read-only.
+awk -F'\t' 'NF == 1 { print "root=" $1 }' "$roots" >>"$tmp/driver_config"
+awk -F'\t' 'NF == 2 { print $2 }' "$roots" | LC_ALL=C sort -u >"$tmp/files"
+if [[ -s $tmp/files ]]; then
   # The build with the other cgo setting has its own report, on every file
   # that it compiles. Here, only the files count that it leaves out and this
-  # build compiles. Go itself says which those are.
-  tail -n +2 "$cgo_covers" >"$tmp/files"
-  setting() { sed -n "s/^$1=//p" "$root/$driver_config"; }
+  # build compiles. Go itself says which those are. It takes a while for many
+  # folders, and only a file that names cgo or C can be one of them.
+  while IFS= read -r file; do
+    ! grep -qE 'cgo|[^[:alnum:]_]C[^[:alnum:]_]' "$ws/$repo_root/$file" || printf '%s\n' "$file"
+  done <"$tmp/files" | sed -n 's|[^/]*$||p' | sort -u >"$tmp/dirs"
+  setting() { sed -n "s/^$1=//p" "$tmp/driver_config"; }
   cgo=$(setting cgo_enabled)
   goos=$(setting goos)
   goarch=$(setting goarch)
   tags=$(setting tag)
-  sed -n 's|[^/]*$||p' "$tmp/files" | sort -u >"$tmp/dirs"
   left_out() {
     while IFS= read -r dir; do
       (
@@ -105,22 +110,26 @@ if [[ -n $cgo_covers ]]; then
           "$root/$go" list -e -find -tags "${tags//$'\n'/,}" \
           -f "{{range .IgnoredGoFiles}}{{printf \"%s%s\\n\" \"$dir\" .}}{{end}}" .
       )
-    done <"$tmp/dirs" | sort
+    done <"$tmp/dirs" | LC_ALL=C sort
   }
   left_out "$cgo" >"$tmp/here"
   left_out $((1 - cgo)) >"$tmp/there"
-  comm -13 "$tmp/here" "$tmp/there" >"$tmp/only"
-  if [[ ! -s $tmp/only ]]; then
-    : >"$root/$report_out"
-    exit 0
-  fi
-  grep -vxFf "$tmp/only" "$tmp/files" >"$tmp/others" || true
+  LC_ALL=C comm -13 "$tmp/here" "$tmp/there" | LC_ALL=C comm -12 - "$tmp/files" >"$tmp/only"
+  LC_ALL=C comm -23 "$tmp/files" "$tmp/only" >"$tmp/others"
+  awk -F'\t' -v only="$tmp/only" '
+    BEGIN { while ((getline line <only) > 0) counts[line] = 1 }
+    $2 in counts { print "root=" $1 }
+  ' "$roots" | sort -u >>"$tmp/driver_config"
+fi
+if ! grep -q '^root=' "$tmp/driver_config"; then
+  : >"$root/$report_out"
+  exit 0
 fi
 
-# x/tools' export data importer races when several goroutines decode at once
-# (golang/go#34895, #67725, #70015); one P makes that practically never
-# happen. A package is small, so little is lost.
-export GOMAXPROCS=1
+# golangci-lint has no lock around x/tools' export data importer, which used
+# to race (golang/go#34895, #67725, #70015). With Go's race detector and 16
+# threads, version 2.16.0 reports nothing over all of afakt's packages.
+export GOMAXPROCS=$threads
 
 # Run from the module root, as `golangci-lint run` would be, so the Go
 # version and `relative-path-mode: gomod` come from go.mod.
@@ -130,6 +139,7 @@ if [[ -n $go_mod ]]; then
   moddir="$ws/$(dirname "$go_mod")"
 fi
 
+# The limits on findings would count for all packages together, and hide some.
 status=0
 (
   cd "$moddir"
@@ -137,8 +147,9 @@ status=0
     --config "$ws/$config" \
     --path-mode=abs \
     --show-stats=false \
+    --max-issues-per-linter=0 \
+    --max-same-issues=0 \
     --output.json.path="$tmp/issues.json" \
-    "$@" \
     ./...
 ) >"$tmp/log" 2>&1 || status=$?
 

@@ -7,6 +7,7 @@
     "guide-id",
     "code/seed.go",
     "code/new/new.go",
+    "deep",
     "none"
   ],
   "files": [
@@ -35,6 +36,13 @@
           "system.yaml"
         ]
       }
+    },
+    "low.yaml": {
+      "type": "Constraint",
+      "x-afakt-paths": [
+        "deep/low/"
+      ],
+      "x-afakt-reason": "Low reason."
     },
     "new.yaml": {
       "type": "Constraint",
@@ -107,6 +115,26 @@
       },
       {
         "id": "",
+        "path": "low.yaml",
+        "type": "Constraint",
+        "status": "",
+        "title": "low.yaml",
+        "description": "",
+        "lines": [
+          {
+            "key": "reason",
+            "text": "Low reason."
+          }
+        ],
+        "number": "K2",
+        "step": {
+          "from": "deep/low/",
+          "by": "x-afakt-paths",
+          "back": false
+        }
+      },
+      {
+        "id": "",
         "path": "new.yaml",
         "type": "Constraint",
         "status": "",
@@ -118,7 +146,7 @@
             "text": "Constraint reason."
           }
         ],
-        "number": "K2",
+        "number": "K3",
         "step": {
           "from": "old.yaml",
           "by": "superseded-by",

@@ -41,3 +41,4 @@ bazel-*
 
 # Copied from Bazel's outputs by //internal/support/faults:generate
 /internal/support/faults/catalog.gen.go
+__pycache__/
