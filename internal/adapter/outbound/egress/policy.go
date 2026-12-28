@@ -9,25 +9,11 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
-// ErrDenied reports that a workload may not connect to an address.
-var ErrDenied = errors.New("egress destination denied")
-
 var errNetwork = errors.New("no valid IP network")
-
-// DeniedError is the ErrDenied for an address.
-type DeniedError struct {
-	// Kind says in a fixed text what the address is, such as "private address".
-	Kind string
-
-	err error // Has the address and the rule.
-}
-
-func (e *DeniedError) Error() string { return e.err.Error() }
-
-// Unwrap returns an error that wraps ErrDenied.
-func (e *DeniedError) Unwrap() error { return e.err }
 
 //nolint:gochecknoglobals // netip has no constants
 var (
@@ -86,19 +72,21 @@ func NewPolicy(own func() ([]netip.Prefix, error), allowed ...netip.AddrPort) *P
 }
 
 // Check returns nil if a workload may connect to destination, and otherwise an
-// error that wraps ErrDenied, as a [*DeniedError].
+// error that wraps [network.ErrDenied], as a [*network.DeniedError].
 func (p *Policy) Check(destination netip.AddrPort) error {
 	addr := destination.Addr()
 	if !addr.IsValid() || addr.Zone() != "" {
-		return &DeniedError{
-			"invalid address", fmt.Errorf("%w: %s is invalid or has a zone", ErrDenied, addr),
+		return &network.DeniedError{
+			Kind:   "invalid address",
+			Reason: fmt.Errorf("%w: %s is invalid or has a zone", network.ErrDenied, addr),
 		}
 	}
 
 	target := normalize(addr)
 	if target.Is6() && !globalUnicast.Contains(target) {
-		return &DeniedError{
-			kindOf(target), fmt.Errorf("%w: %s is outside %s", ErrDenied, addr, globalUnicast),
+		return &network.DeniedError{
+			Kind:   kindOf(target),
+			Reason: fmt.Errorf("%w: %s is outside %s", network.ErrDenied, addr, globalUnicast),
 		}
 	}
 
@@ -106,8 +94,9 @@ func (p *Policy) Check(destination netip.AddrPort) error {
 	if !except {
 		for _, prefix := range denied {
 			if prefix.Contains(target) {
-				return &DeniedError{
-					kindOf(target), fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix),
+				return &network.DeniedError{
+					Kind:   kindOf(target),
+					Reason: fmt.Errorf("%w: %s is in %s", network.ErrDenied, addr, prefix),
 				}
 			}
 		}
@@ -154,37 +143,49 @@ func (p *Policy) checkOwn(addr, target netip.Addr, except bool) error {
 
 	networks, err := own()
 	if err != nil {
-		return &DeniedError{
-			unknown, fmt.Errorf("%w: %s: list the host's networks: %w", ErrDenied, addr, err),
+		return &network.DeniedError{
+			Kind: unknown,
+			Reason: fmt.Errorf(
+				"%w: %s: list the host's networks: %w",
+				network.ErrDenied,
+				addr,
+				err,
+			),
 		}
 	}
 
-	for _, network := range networks {
-		bits := network.Bits()
-		inner := normalize(network.Addr())
+	for _, subnet := range networks {
+		bits := subnet.Bits()
+		inner := normalize(subnet.Addr())
 
-		if inner.Is4() && network.Addr().Is6() {
+		if inner.Is4() && subnet.Addr().Is6() {
 			bits -= nat64.Bits() // a mapped address has its IPv4 address there too
 		}
 
 		prefix := netip.PrefixFrom(inner, bits)
 		if !prefix.IsValid() {
-			return &DeniedError{
-				unknown, fmt.Errorf("%w: %s: %w: %s", ErrDenied, addr, errNetwork, network),
+			return &network.DeniedError{
+				Kind:   unknown,
+				Reason: fmt.Errorf("%w: %s: %w: %s", network.ErrDenied, addr, errNetwork, subnet),
 			}
 		}
 
 		if inner == target {
-			return &DeniedError{
-				"the host's own address",
-				fmt.Errorf("%w: %s is the host's own address", ErrDenied, addr),
+			return &network.DeniedError{
+				Kind:   "the host's own address",
+				Reason: fmt.Errorf("%w: %s is the host's own address", network.ErrDenied, addr),
 			}
 		}
 
 		if !except && prefix.Contains(target) {
-			return &DeniedError{
-				"address in the host's own network",
-				fmt.Errorf("%w: %s is in the host's or the server's %s", ErrDenied, addr, prefix),
+			return &network.DeniedError{
+				Kind: "address in the host's own network",
+				Reason: fmt.Errorf(
+					"%w: %s is in the host's or the server's %s",
+					network.ErrDenied,
+					addr,
+					prefix,
+				),
 			}
 		}
 	}
@@ -217,7 +218,7 @@ func interfaceNetworks() ([]netip.Prefix, error) {
 func parseNetworks(addrs []net.Addr) ([]netip.Prefix, error) {
 	parsed := make([]netip.Prefix, 0, len(addrs))
 	for _, entry := range addrs {
-		var network netip.Prefix
+		var subnet netip.Prefix
 
 		switch typed := entry.(type) {
 		case *net.IPNet:
@@ -226,19 +227,19 @@ func parseNetworks(addrs []net.Addr) ([]netip.Prefix, error) {
 
 			ones, size := typed.Mask.Size()
 			if size == addr.BitLen() {
-				network = netip.PrefixFrom(addr, ones)
+				subnet = netip.PrefixFrom(addr, ones)
 			}
 		case *net.IPAddr: // Windows lists anycast addresses this way.
 			addr, _ := netip.AddrFromSlice(typed.IP)
 			addr = addr.Unmap()
-			network = netip.PrefixFrom(addr, addr.BitLen())
+			subnet = netip.PrefixFrom(addr, addr.BitLen())
 		}
 
-		if !network.IsValid() {
+		if !subnet.IsValid() {
 			return nil, fmt.Errorf("%w: %v", errNetwork, entry)
 		}
 
-		parsed = append(parsed, network)
+		parsed = append(parsed, subnet)
 	}
 
 	return parsed, nil

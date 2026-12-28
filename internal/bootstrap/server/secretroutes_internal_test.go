@@ -21,9 +21,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const routeValue = "made-up-value-5e02"
@@ -141,7 +144,9 @@ func TestSecretRoutes(t *testing.T) {
 	expect(unix, "/"+ids["first"], http.StatusOK,
 		`"name":"first"`, `"state":"unchecked"`, `"revision":1`)
 	expect(unix, "/nonsense", http.StatusNotFound, "secret-not-found")
-	expect(unix, "/"+secret.NewID(time.Now()), http.StatusNotFound, "secret-not-found")
+
+	unknown := secret.NewID(time.Now(), idbytes.New())
+	expect(unix, "/"+unknown, http.StatusNotFound, "secret-not-found")
 	expect(unix, "/"+ids["gone"], http.StatusNotFound, "secret-not-found")
 
 	requireOK(t, store.Close())
@@ -205,7 +210,8 @@ func serveSecrets(
 
 	go func() {
 		done <- serve(ctx, log, cfg, httpapi.Checks{}, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests), newOwnFiles(nil), nil, nil)
+			new(secrets.Creator), profiles, new(httpapi.Requests), serverfiles.New(nil), nil,
+			temporalserver.AgentStarter{Client: nil})
 	}()
 
 	t.Cleanup(func() {
@@ -238,7 +244,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	state, values := stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
-	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 
 	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
 		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`

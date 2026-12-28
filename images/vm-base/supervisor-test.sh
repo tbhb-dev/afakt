@@ -5,12 +5,14 @@ set -euo pipefail
 
 inputs=${1:?prepared guest inputs}
 supervisor=${2:?signed supervisor}
-tests=${3:?worker test binary}
+tests=${3:?provider test binary}
 local_tests=${4:?local workload test binary}
 cli=${5:?afakt command-line tool}
 # Go runs a test from its package directory. TestRepeatedDial builds its guest
 # helper from a path below that one, with the `go` on PATH.
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+# shellcheck source=images/vm-base/run-tests.sh disable=SC1091
+source "$root/images/vm-base/run-tests.sh"
 # Unix sockets have a 104-byte path limit on macOS. Keep the state root short.
 dir=$(mktemp -d /tmp/vz-supervisor.XXXXXX)
 volume=$dir/volume
@@ -50,7 +52,7 @@ cleanup() {
   # supervisor running across its exit. Stop both before deleting the assets.
   # Match the executable paths in this private directory only.
   local name pids pid attempt status=$?
-  for name in worker_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
+  for name in provider_test afakt afakt-workload bin/localworkload_test bin/afakt-workload \
     built/afakt-workload; do
     for ((attempt = 0; attempt < 50; attempt++)); do
       pids=$(running "$name")
@@ -95,7 +97,7 @@ prepare() {
 prepare "$dir" pinned.tar
 cp "$supervisor" "$dir/afakt-workload"
 codesign --verify --strict "$dir/afakt-workload"
-cp "$tests" "$dir/worker_test"
+cp "$tests" "$dir/provider_test"
 # The local workload tests write the supervisor beside their own executable and
 # remove it afterward, so they need a directory apart from the one above.
 mkdir "$dir/bin"
@@ -250,12 +252,15 @@ panicked() {
 # program runs, at each boot. Late, the guest program ends once a command asks.
 # The kernel then restarts, but the boot files are gone by then, so macOS reports
 # that the VM failed. If the connection breaks first, the error names a crash.
+# The process that waits for the command has to run from /new before switch_root
+# deletes its programs, so the init waits for that.
 panicked early 90 '' 'no sign-in from the guest within a minute:.*kernel may have crashed' \
   true 'exec /bin/false'
 panicked late 30 panicking \
   'ended: (the VM failed:.*kernel.*may have crashed|guest connection lost:.*kernel or its own program may have crashed)' \
   'echo panicking; sleep 1; touch /workspace/panic; sleep 100' \
-  "chroot /new /bin/busybox sh -c 'until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &"
+  "chroot /new /bin/busybox sh -c ': >/tmp/waiting; until [ -f /work/workspace/panic ]; do sleep 0.1; done; kill -QUIT 1' &
+until [ -f /new/tmp/waiting ]; do sleep 0.1; done"
 
 # Start a workload on the full volume, and expect the refusal and nothing else.
 refused() {
@@ -315,27 +320,16 @@ cleaned
 detach
 rm -f "$dir/full.sparseimage"
 
-# Run the named tests of one binary from its package directory, with $assets.
-run() {
-  local package=$1 binary=$2 pattern
-  shift 2
-  names+=("$@")
-  pattern=$(
-    IFS='|'
-    echo "$*"
-  )
-  (cd "$root/$package" && AFAKT_VZ_TEST=$assets exec "$binary" -test.v \
-    -test.timeout=8m -test.run="^($pattern)\$") >>"$dir/test.log" 2>&1 &
-  wait "$!" || status=$?
-}
-
-names=()
 assets=$dir
 df -k "$dir"
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestContract TestCrash TestFullMemory \
-  TestRestart TestStaleDisks TestKeylessKill TestRepeatedDial TestSignedInSupervisor
-run internal/bootstrap/localworkload "$dir/bin/localworkload_test" TestLocalControlKey \
-  TestPinnedImage TestRunMain
+# TestShutdownWhileWriting and TestEmptyInput boot another image, further below.
+# TestTerminateFence can't fetch its image: #1933.
+run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" except \
+  TestShutdownWhileWriting TestEmptyInput TestTerminateFence
+# TestUnsupported is for systems without local workloads, and skips itself on a Mac.
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except \
+  TestUnsupported
+
 # Both tests need the guest program of this commit, which confirms a save and the
 # end of an input, so they boot its image. The two runs are for the first test:
 # one workload ends on TERM, and the other one ignores it.
@@ -344,20 +338,6 @@ mkdir "$assets"
 prepare "$assets" arm64.tar
 cp "$supervisor" "$assets/afakt-workload"
 export AFAKT_SAVE_RUNS=2
-run internal/bootstrap/worker/boottest "$dir/worker_test" TestShutdownWhileWriting TestEmptyInput
-# Show the log ahead of the verdicts below, and keep cleanup from repeating it.
-cat "$dir/test.log"
-mv "$dir/test.log" "$dir/done.log"
-
-# `go test` exits 0 after a skip, or when a name matches no test.
-if grep -q -e '--- SKIP:' "$dir/done.log"; then
-  echo 'a supervisor test was skipped' >&2
-  status=1
-fi
-for name in "${names[@]}"; do
-  if ! grep -q -e "^--- PASS: $name " "$dir/done.log"; then
-    echo "$name did not pass" >&2
-    status=1
-  fi
-done
+run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" only \
+  TestShutdownWhileWriting TestEmptyInput
 ((status == 0))

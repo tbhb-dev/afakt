@@ -4,6 +4,7 @@
 package config_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -47,6 +48,7 @@ const (
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	portKey      = "port"
+	assetsEnv    = "AFAKT_STORAGE_ASSETS"
 	relativeDir  = "relative"
 	enabled      = "true"
 	disabled     = "false"
@@ -68,18 +70,20 @@ type resolver struct {
 func (r resolver) HostConfigFiles(folders.Lookup) ([]string, error) { return r.files, r.err }
 func (r resolver) AllowRelativeAssets() bool                        { return r.relative }
 
-func (resolver) Resolve(_ folders.Lookup, assets string, _ bool) (folders.Folders, error) {
+func (resolver) Resolve(
+	_ folders.Lookup, assets folders.Assets, _ bool,
+) (folders.Folders, error) {
 	var found folders.Folders
 
-	found.Assets, found.Socket = assets, defaultSocket
+	found.Assets, found.Socket = cmp.Or(assets.Env, assets.File), defaultSocket
 
 	return found, nil
 }
 
 func (resolver) Local(
-	_ context.Context, lookup folders.Lookup, assets string,
+	_ context.Context, _ folders.Lookup, assets folders.Assets,
 ) (folders.Folders, error) {
-	return folders.Own(lookup, assets), nil
+	return folders.Own(assets), nil
 }
 
 func loader(files []string, err error, relative bool) config.Loader {
@@ -156,7 +160,7 @@ func TestRenamedEnvironmentBindings(t *testing.T) {
 	env := map[string]string{
 		configEnv:                           path,
 		"AFAKT_SERVER_PORT":                 "4321",
-		"AFAKT_STORAGE_ASSETS":              assets,
+		assetsEnv:                           assets,
 		"AFAKT_NATS_CREDENTIALS_FILE":       credentials,
 		"AFAKT_WEBHOOKS_GITHUB_SECRET_FILE": secret,
 	}
@@ -488,7 +492,7 @@ func TestLocal(t *testing.T) {
 		// The environment needs no file, so a broken one can't stop it.
 		{"broken", root + "environment", root + "environment"},
 	} {
-		env := map[string]string{configEnv: path, folders.AssetsEnv: test.override}
+		env := map[string]string{configEnv: path, assetsEnv: test.override}
 		lookup := func(name string) (string, bool) { return env[name], env[name] != "" }
 		written := os.WriteFile(path, []byte(test.file), 0o600)
 
@@ -587,6 +591,55 @@ func TestServerLongSocket(t *testing.T) {
 	for _, want := range []string{named, "-byte limit", "server.socket"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("long socket error %q missing %q", err, want)
+		}
+	}
+}
+
+// Both programs refuse the same paths, and neither creates anything for a check.
+func TestModelSettings(t *testing.T) {
+	t.Parallel()
+
+	folder := filepath.Join(t.TempDir(), "run")
+	// Windows needs a volume, and 103 bytes fits on all three systems.
+	root := filepath.VolumeName(folder) + string(filepath.Separator)
+	fits := root + strings.Repeat("s", 103-len(root))
+
+	for path, want := range map[string]string{
+		fits:           "",
+		"":             "an LLM profile needs an absolute AFAKT_STORAGE_ASSETS",
+		fits + "12345": "set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME",
+	} {
+		err := config.CheckModelSocket(path)
+		if (err == nil) != (want == "") || err != nil &&
+			(!errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), want)) {
+			t.Errorf("%q: got %v, want %q", path, err, want)
+		}
+	}
+
+	_ = config.CheckModelSocket(filepath.Join(folder, "s")) // It can also be too long.
+
+	_, err := os.Lstat(folder)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the check made a folder: %v", err)
+	}
+
+	both := []string{"interface:lo", "unix"}
+
+	for _, test := range []struct {
+		link  string
+		binds []string
+		want  bool
+	}{
+		{fits, both, true},
+		{"", both, false},
+		{fits, both[:1], false},
+		{fits, nil, false},
+	} {
+		var cfg config.Config
+
+		cfg.Folders.Link, cfg.Server.UnauthenticatedBinds = test.link, test.binds
+		if cfg.ModelsEnabled() != test.want {
+			t.Errorf("link %q, binds %v: want %t", test.link, test.binds, test.want)
 		}
 	}
 }

@@ -17,6 +17,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/app/kb",
         "//internal/domain/kb",
         "//internal/domain/kblint",
         "//vendor/cuelang.org/go/cue",

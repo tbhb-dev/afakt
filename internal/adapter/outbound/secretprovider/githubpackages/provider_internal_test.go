@@ -5,7 +5,6 @@ package githubpackages
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -22,20 +21,7 @@ const validUser = `{"login":"tbhb-agent"}`
 
 var errUnexpectedRequest = errors.New("unexpected request")
 
-type tokenPerson struct {
-	port.SecretPerson
-
-	value    port.SecretValue
-	question port.SecretQuestion
-}
-
-func (p *tokenPerson) Ask(_ context.Context, q port.SecretQuestion) (port.SecretValue, error) {
-	p.question = q
-
-	return p.value, nil
-}
-
-func TestCreate(t *testing.T) {
+func TestClean(t *testing.T) {
 	t.Parallel()
 
 	provider := New(nil, nil)
@@ -51,16 +37,12 @@ func TestCreate(t *testing.T) {
 		{"ghp_" + strings.Repeat("b", 35) + "-", "", port.SecretValueInvalid},
 		{"github_pat_" + strings.Repeat("A", 80), "", port.SecretValueInvalid},
 	} {
-		var person tokenPerson
-
-		person.value = port.NewSecretValue([]byte(input.given))
-
-		result, err := provider.Create(t.Context(), "", &person, port.SecretOptions{Browser: false})
+		result, err := provider.Clean(port.NewSecretValue([]byte(input.given)))
 		assertCode(t, err, input.code)
 
-		if string(result.Value.Reveal()) != input.want || !person.question.Hidden ||
-			person.question.File || strings.Contains(fmt.Sprint(err), input.given) {
-			t.Fatal("creation did not read a hidden token or produced the wrong value")
+		if string(result.Value.Reveal()) != input.want ||
+			strings.Contains(fmt.Sprint(err), input.given) {
+			t.Fatal("the wrong value, or an error with the token")
 		}
 	}
 }
@@ -75,7 +57,7 @@ func assertCode(t *testing.T, err error, code port.SecretCode) {
 	t.Helper()
 
 	got, ok := errors.AsType[*port.SecretError](err)
-	if code == "" && err != nil || code != "" && (!ok || got.Code != code || got.Granted) {
+	if code == "" && err != nil || code != "" && (!ok || got.Code != code) {
 		t.Errorf("expected code %q, got an unexpected error", code)
 	}
 }

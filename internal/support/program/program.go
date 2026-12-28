@@ -2,48 +2,46 @@
 // Copyright Tony Burns
 
 // Package program knows the running program's place among the installed ones.
+//
+// Unlike other shared libraries, it knows the folders of one program, afaktup, and
+// its lock. They're here because of [Hold]: each program of a release calls it
+// first, and an entry package can't import an adapter such as installation.
 package program
 
 import (
 	"cmp"
-	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 const (
+	// Versions is the folder with a folder for each installed version.
+	Versions = "versions"
+
+	// Staging is the folder for what afaktup downloads, tries, and deletes.
+	Staging = "staging"
+
 	// InUse is the lock file in the folder of an installed version. Each program of
 	// the version holds a shared lock on it while it runs, and afaktup removes only
 	// a version whose lock it holds alone.
 	InUse = "in-use"
 
-	// Removed starts the name that a version's folder gets in "staging", where
+	// Removed starts the name that a version's folder gets in [Staging], where
 	// afaktup moves it before it deletes the files.
 	Removed = "removed-"
-
-	// onTrial is set for a program that Try runs.
-	onTrial = "AFAKTUP_TRIAL"
-
-	trialLimit       = time.Minute
-	pipeDelay        = time.Second // For output that a process outside the group keeps open.
-	trialStderrLimit = 200
 )
 
 var (
 	errChanging = errors.New("afaktup is changing this version: run the command again")
-	errOnTrial  = errors.New("a program on trial can't try another one")
 	errMissing  = errors.New("install the release again")
 )
 
@@ -135,9 +133,9 @@ func hold(folder, version string) error {
 	parent, name := filepath.Base(filepath.Dir(folder)), filepath.Base(folder)
 
 	switch {
-	case parent == "staging" && strings.HasPrefix(name, Removed):
+	case parent == Staging && strings.HasPrefix(name, Removed):
 		return errChanging // Linux follows a running program that moves.
-	case parent != "versions":
+	case parent != Versions:
 		return nil
 	case name != version:
 		return errChanging
@@ -212,41 +210,3 @@ func checkSame(open interface{ Stat() (os.FileInfo, error) }, path string) error
 }
 
 func refuse(cause error) error { return fmt.Errorf("%w (%w)", errChanging, cause) }
-
-// Try runs the program at path for at most one minute, and returns its standard
-// output, also when the program fails. The program gets only the variables in env,
-// and one that keeps it from trying another program in turn.
-func Try(ctx context.Context, env []string, path string, args ...string) (string, error) {
-	_, nested := os.LookupEnv(onTrial)
-	if nested {
-		return "", errOnTrial
-	}
-
-	ctx, cancel := context.WithTimeout(ctx, trialLimit)
-	defer cancel()
-
-	var stdout, stderr strings.Builder
-
-	command := exec.CommandContext(ctx, path, args...) //nolint:gosec // The caller's program.
-
-	command.Env = append(slices.Clone(env), onTrial+"=1")
-	command.Stdout, command.Stderr = &stdout, files.Limit(&stderr, trialStderrLimit)
-	command.WaitDelay = pipeDelay
-	process.Group(command)
-
-	err := command.Run()
-	if err == nil {
-		return stdout.String(), nil
-	}
-
-	if ctx.Err() != nil {
-		err = fmt.Errorf("%w (%w)", ctx.Err(), err)
-	}
-
-	reason := strings.TrimSpace(stderr.String())
-	if reason != "" {
-		err = fmt.Errorf("%w: %q", err, reason)
-	}
-
-	return stdout.String(), fmt.Errorf("try %s: %w", path, err)
-}

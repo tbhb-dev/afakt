@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 // These serve unmanaged workloads by ID. Unlike worker discovery, they never
@@ -25,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -49,7 +48,7 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 
 	workloadID, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
 	if errors.Is(err, os.ErrNotExist) {
-		return errors.Join(os.MkdirAll(p.State, privateDir), files.Create(path))
+		return errors.Join(os.MkdirAll(p.State, privateDir), atomicfile.Create(path))
 	}
 
 	log("worker slot check", "workload", string(workloadID))
@@ -229,7 +228,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 	path := filepath.Join(dir, ownerLock)
 
-	err = files.Create(path)
+	err = atomicfile.Create(path)
 	if err != nil {
 		return errors.Join(err)
 	}

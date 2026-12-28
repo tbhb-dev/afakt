@@ -16,6 +16,7 @@ generated:
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
+  - internal/adapter/inbound/temporalworker/
   - internal/bootstrap/worker/
 x-afakt-relations:
   describes:
@@ -201,7 +202,7 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 ## Virtual machine drivers
 
-A **driver** is the part of the supervisor that knows one hypervisor. All drivers fit [one interface](https://github.com/tbhb-dev/afakt/blob/f8af6eec57b3f14c23468530297a42dac9393b8e/internal/domain/port/vmdriver.go), so the rest of the supervisor is the same on each system.
+A **driver** is the part of the supervisor that knows one hypervisor. All drivers fit [one interface](https://github.com/tbhb-dev/afakt/blob/9a30ab0752cc8ea4f06ae0767517f1fcc9aa4410/internal/driver/hypervisor/hypervisor.go), so the rest of the supervisor is the same on each system.
 
 | Part | What it does |
 | --- | --- |
@@ -229,7 +230,7 @@ Where the code goes (proposed), below `internal/`:
 
 | Package | Contents | Part of |
 | --- | --- | --- |
-| `app/supervisor` | The supervisor's loop, how it ends, and the rule for the lease generation. The same on each system | `afakt-workload` |
+| `app/supervisor` | The supervisor's loop, how it ends, which connections the guest gets, and the rule for the lease generation. The same on each system | `afakt-workload` |
 | `driver/macos/vz`, `driver/linux/cloudhypervisor`, and `driver/windows/hcs` | One driver each, which compiles on its own system only, as [`go-layout-011`](../../../../../../rules/engineering/go/layout.yaml#go-layout-011) demands | `afakt-workload` |
 | `driver/linux` | Beside the hypervisor's package, the launcher, Landlock, and the filter | `afakt-workload` |
 | `adapter/supervisor` | The guest's sign-in, its only session, the start of its container, and the commands in it. The same on each system | `afakt-workload` |

@@ -8,10 +8,8 @@ import (
 	"fmt"
 	"io"
 	"testing"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
-	domain "go.tbhb.dev/afakt/internal/domain/workload"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -43,31 +41,4 @@ func TestIsViolation(t *testing.T) {
 	if guestconn.IsViolation(nil) {
 		t.Error("IsViolation(nil) = true")
 	}
-}
-
-// How the reasons that one boot's connections end with add up.
-func ExampleIsViolation() {
-	var violations domain.ViolationCounter
-
-	now := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
-
-	for _, reason := range []error{
-		guestconn.ErrStream, guestconn.ErrLost, guestconn.ErrLimit, io.EOF, guestconn.ErrViolation,
-	} {
-		now = now.Add(time.Minute)
-
-		if !guestconn.IsViolation(reason) {
-			fmt.Printf("not counted: %v\n", reason)
-
-			continue
-		}
-
-		fmt.Printf("counted, act=%t: %v\n", violations.Record(now), reason)
-	}
-	// Output:
-	// counted, act=false: guest opened a stream that isn't allowed
-	// not counted: guest connection lost
-	// counted, act=false: guest exceeded a connection limit
-	// not counted: EOF
-	// counted, act=true: guest broke the rules of the protocol
 }

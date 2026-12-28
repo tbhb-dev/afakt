@@ -20,7 +20,7 @@ af-kb-assemble - collect knowledge base records and pages for a change
 ## Synopsis
 
 ```text
-af kb assemble [--at COMMIT] [--file PATH] [--package PATH] [--id ID]
+af kb assemble [--at COMMIT] [--file PATH] [--id ID]
                [--json | --plain | --format FORMAT]
 ```
 
@@ -38,13 +38,10 @@ Read the gaps for starting points with only rules or no coverage, unreadable pag
 
 ## Options
 
-Give at least one `--file`, `--package`, or `--id`. Use paths relative to the current folder or absolute paths under the repository's physical location.
+Give at least one `--file` or `--id`. Use paths relative to the current folder or absolute paths under the repository's physical location.
 
 `--file PATH`
-: Start from a file. The file may be new. Repeat for each file.
-
-`--package PATH`
-: Start from a folder. Repeat for each folder.
+: Start from a file or folder, which may be new. Repeat for each one.
 
 `--id ID`
 : Start from a permanent ID. Repeat for each ID.

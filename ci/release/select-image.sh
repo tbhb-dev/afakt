@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+set -euo pipefail
+
+case "$IMAGE" in
+base-*)
+  set -- "images/$IMAGE" cmd/af internal/cmd/af internal/cmdutil internal/support/errs \
+    go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc \
+    ':(exclude)**/*_test.go' ':(exclude)**/*.md'
+  ;;
+vm-base-*)
+  # images_test.sh checks this list against the packages that the image's programs build from.
+  # go.mod stands for vendor/, and oapi-codegen writes the code of api/guest.
+  set -- images/vm-base/{BUILD.bazel,build.sh,package.sh,init,load-modules.sh,services.sh} images/kernel \
+    images/vm-base/containerd{-version.sh,.toml} vendor.bzl third_party/vendor.sh \
+    go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
+    cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/{typeid,workload} \
+    internal/support/{guestconn,safego,wire} api/guest ':(glob)api/*' \
+    cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
+    ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest'
+  # Skip the kernel configuration that only another host's image reads.
+  if [[ $IMAGE == vm-base-hyperv-amd64 ]]; then
+    set -- "$@" ':(exclude)images/kernel/virtio-amd64.config' ':(exclude)images/kernel/vz-arm64.config' \
+      ':(exclude)images/kernel/gpu-virtio.*'
+  else
+    set -- "$@" ':(exclude)images/kernel/hyperv-amd64.config'
+  fi
+  ;;
+*) set -- "images/$IMAGE" ;;
+esac
+# A change to publishing or signing republishes every image, so latest carries a signature.
+set -- "$@" ci/release/{push-built,sign-image}.sh
+# Only the build carrying latest completed publication. Without one, or without
+# the package (3), publish. Treat registry read failures as fatal.
+scripts=$(dirname "$0")
+latest_build() {
+  local status=0 out
+  out=$("$scripts/latest-build.sh" "$1") || status=$?
+  case $status in
+  0) printf '%s\n' "$out" ;;
+  3) ;;
+  *) return "$status" ;;
+  esac
+}
+build=""
+case "$IMAGE" in
+vm-base-amd64 | vm-base-arm64)
+  # Rebuild both architectures whenever their latest tags disagree so a partial
+  # failure or cancelled signing never strands a guest fix.
+  amd64=$(latest_build vm-base-amd64)
+  arm64=$(latest_build vm-base-arm64)
+  if [[ -n $amd64 && $amd64 == "$arm64" ]]; then
+    build=$amd64
+  fi
+  ;;
+*)
+  build=$(latest_build "$IMAGE")
+  ;;
+esac
+if [[ -n $build ]] && commit=$(git rev-parse --verify --quiet "${build#* }^{commit}"); then
+  if git diff --quiet "$commit" HEAD -- "$@"; then
+    exit 0
+  else
+    test "$?" = 1
+  fi
+fi
+ci/release/version.sh

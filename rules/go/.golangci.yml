@@ -65,6 +65,12 @@ linters:
       forbid:
         - pattern: "^time\\.Now$"
           msg: "Pass the clock into domain code"
+        - pattern: '^fmt\.Print(f|ln)?$'
+          pkg: '^fmt$'
+          msg: "Return the text from domain code"
+        - pattern: '^os\.(Args|Stdin|Getenv|LookupEnv)$'
+          pkg: '^os$'
+          msg: "Take it from the command's factory"
         - pattern: '^http\.(Client|Transport|DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$'
           pkg: '^net/http$'
           msg: "use faults.NewHTTPClient inside faults.Call or faults.Retry"
@@ -83,6 +89,31 @@ linters:
             - pkg: database/sql
             - pkg: os$
             - pkg: os/exec
+            - pkg: flag$
+            - pkg: crypto/rand$
+        # This leaves out the code that still needs the import. Whoever moves
+        # that code deletes its line here.
+        "domain i/o":
+          files: ["**/internal/domain/**/*.go", "!**/internal/domain/port/*.go"]
+          deny:
+            - pkg: context$
+            - pkg: net$
+        "application":
+          list-mode: lax
+          files: ["**/internal/app/**/*.go"]
+          allow:
+            - go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/adapter
+              desc: "declare the interface that the use case needs beside it"
+            - pkg: go.tbhb.dev/afakt/internal/driver
+              desc: "declare the interface that the use case needs beside it"
+            - pkg: go.tbhb.dev/afakt/internal/config
+              desc: "take the values that the use case needs"
+            - pkg: go.tbhb.dev/afakt/internal/cmd
+              desc: "a command calls the use case"
+            - pkg: go.tbhb.dev/afakt/internal/bootstrap
+              desc: "a composition root wires the use case"
         "all files":
           deny:
             - pkg: go.tbhb.dev/tbhbdev
@@ -153,9 +184,20 @@ linters:
     rules:
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
-        text: 'Pass the clock into domain code'
+        text: '(Pass the clock into|Return the text from) domain code'
+      # Only a command's entry package reads these, and passes them on.
+      - path-except: '^internal/cmd/'
+        linters: [forbidigo]
+        text: "Take it from the command's factory"
+      - path: '(_test\.go$|^internal/cmd/(af/af|afakt/afakt|afaktup/afaktup)/[^/]+\.go$)'
+        linters: [forbidigo]
+        text: "Take it from the command's factory"
       # Tests can connect as they like, and the guest never reports faults.
       - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
+        linters: [forbidigo]
+        text: 'inside faults\.Call'
+      # Its server stands in for a model provider in tests.
+      - path: '^internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [forbidigo]
         text: 'inside faults\.Call'
       # Reason: prints a failed update's retry time for a person (time-007).
@@ -202,6 +244,10 @@ linters:
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
+      - path: '(^|/)internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/support/guestconn/[^/]+\.go$'
         linters: [depguard]
@@ -231,7 +277,7 @@ linters:
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
-      - path: '(^|/)internal/adapter/outbound/hcs/[^/]+\.go$'
+      - path: '(^|/)internal/driver/windows/hcs/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers

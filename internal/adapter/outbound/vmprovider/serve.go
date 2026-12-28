@@ -25,10 +25,10 @@ import (
 	"golang.org/x/sys/unix"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/support/cow"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -102,7 +102,7 @@ func (plan boot) machine(ctx context.Context) (workload.Machine, error) {
 // that nobody asked for has [errEnded] and the reason, for [endReason] to find.
 //
 //coverage:ignore Only a supervisor process runs Serve.
-func Serve(connect Connect, driver func(dir string) port.VMDriver) error {
+func Serve(connect Connect, driver func(dir string) hypervisor.Driver) error {
 	stopping := newHalt()
 
 	// A polite signal is a forced stop, so boot children don't outlive us.
@@ -122,7 +122,7 @@ func Serve(connect Connect, driver func(dir string) port.VMDriver) error {
 }
 
 //coverage:ignore The supervisor process reads stdin and inherits the client pipe.
-func serve(stopping *halt, connect Connect, driver func(dir string) port.VMDriver) error {
+func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.Driver) error {
 	// Recorded here, so a worker that dies right after the start leaves it behind.
 	err := recordProcess(".", os.Getpid())
 	if err != nil {
@@ -280,7 +280,7 @@ func (h *halt) waitForGuest(room *reception, ended chan error) {
 //coverage:ignore Only a real hypervisor runs a VM.
 func (plan boot) run(
 	ctx context.Context, room *reception, attached attachment, connect Connect,
-	driver func(dir string) port.VMDriver, finish finishGuest,
+	driver func(dir string) hypervisor.Driver, finish finishGuest,
 ) error {
 	plan, err := plan.stageImages()
 	if err != nil {
@@ -310,7 +310,7 @@ func (plan boot) run(
 
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
-	ctx context.Context, machine port.VM, host *guestconn.Host,
+	ctx context.Context, machine hypervisor.VM, host *guestconn.Host,
 	room *reception, attached attachment, connect Connect, finish finishGuest,
 ) error {
 	exit, over, kept := newMainExit(), make(chan struct{}), make(chan struct{})
@@ -471,7 +471,7 @@ func (h *halt) settle(saved bool) {
 // when the guest closes its end. A silent guest only gets a line in the log. An
 // end that nobody asked for returns [errEnded] with the reason.
 func supervise(
-	machine port.VM, guest session, stopping *halt,
+	machine hypervisor.VM, guest session, stopping *halt,
 	every time.Duration, log io.Writer,
 ) error {
 	watching, unwatch := context.WithCancel(context.WithoutCancel(stopping.forced))

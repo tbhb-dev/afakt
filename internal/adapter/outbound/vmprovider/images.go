@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -14,16 +12,16 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 
+	"github.com/distribution/reference"
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
-	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -39,10 +37,6 @@ const (
 	// the image says to run.
 	imageSettings = "image.json"
 )
-
-// DownloadLimit is how long the download of one part of an image may take. A
-// test holds the limit of a worker's create above it.
-const DownloadLimit = vmimage.DownloadLimit
 
 type boot struct {
 	Managed   bool
@@ -71,46 +65,14 @@ type Client struct {
 	Worker string `json:"-"`
 }
 
-// AgentClient removes the workload when the worker stops waiting for its main process.
-func AgentClient(name string) Client { return Client{Remove: true, Worker: name} }
-
-// connect sets up the workload's network routes before the guest starts.
-func (plan boot) connect(connect Connect, config *supervisor.Config) (func(), error) {
-	if !plan.Managed && plan.Spec.Egress == "" {
-		connect.Local(config, plan.Spec.AllowPrivate...)
-	}
-
-	if plan.Model != nil {
-		return connect.Model(plan.Spec.Labels[idLabel], *plan.Model, config)
-	}
-
-	return func() {}, nil
-}
-
-// stageImages runs in the supervisor, in the workload directory. The caller has
-// already fetched the images, so it starts no program.
-func (plan boot) stageImages() (boot, error) {
-	err := os.WriteFile("pid", []byte(strconv.Itoa(os.Getpid())), privateFile)
+func writeBoot(dir string, plan boot) error {
+	//nolint:musttag // Private supervisor schema uses shared workload types.
+	data, err := json.Marshal(plan)
 	if err != nil {
-		return plan, errors.Join(err)
+		return errors.Join(err)
 	}
 
-	plan, err = plan.finished(".")
-	if err != nil {
-		return plan, err
-	}
-
-	data, err := os.ReadFile(imageSettings)
-	if err == nil {
-		err = errors.Join(json.Unmarshal(data, &plan.Image))
-	}
-
-	if err != nil || !plan.Managed {
-		return plan, err
-	}
-
-	// From here on machine setup may create the only copy of a managed disk.
-	return plan, errors.Join(os.WriteFile("managed", nil, privateFile))
+	return errors.Join(atomicfile.Replace(filepath.Join(dir, "spec"), data))
 }
 
 // Unmanaged digest fixtures supply their own complete offline assets.
@@ -348,4 +310,36 @@ func fetchVM(ctx context.Context, dir, reference string, fetcher vmimage.Fetcher
 	return errors.Join(
 		os.WriteFile(filepath.Join(dir, imagecache.UsesFile), []byte(uses), privateFile),
 	)
+}
+
+const publicImages = "ghcr.io/tbhb-dev/afakt"
+
+var errImageRef = errors.New("invalid image reference")
+
+// NormalizeImage turns a Docker-style image reference into a canonical registry
+// reference with a tag or digest. The error never repeats raw.
+func NormalizeImage(raw string) (string, error) {
+	ref, err := reference.ParseDockerRef(raw)
+	if err != nil {
+		return "", fmt.Errorf("%w; e.g. debian:stable: %w", errImageRef, os.ErrInvalid)
+	}
+
+	return ref.String(), nil
+}
+
+// baseReference names the newest published base image of a distribution. Unlike
+// the VM image, it's an ordinary container image that fits every afakt.
+func baseReference(prefix, base string) string { return prefix + "-base-" + base + ":latest" }
+
+// builtInBase says which published base image a workload's image name asks for,
+// if it asks for one.
+func builtInBase(image string) (string, bool) {
+	switch image {
+	case "", "alpine", "base-alpine", publicImages + "-base-alpine:latest":
+		return "alpine", true
+	case "ubuntu", "base-ubuntu", publicImages + "-base-ubuntu:latest":
+		return "ubuntu", true
+	}
+
+	return "", false
 }

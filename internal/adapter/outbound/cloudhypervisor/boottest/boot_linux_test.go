@@ -29,8 +29,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -322,7 +322,7 @@ func logConsole(t *testing.T, dir string) {
 	t.Logf("console (%v):\n%s", err, data)
 }
 
-func destroy(running port.VM) error {
+func destroy(running hypervisor.VM) error {
 	ctx, cancel := context.WithTimeout(context.Background(), endLimit)
 	defer cancel()
 
@@ -337,8 +337,8 @@ func destroy(running port.VM) error {
 // boot starts a VM in dir. A test that fails prints the guest's console. A VM that
 // lasts too long is destroyed, which fails whatever still waits for the guest.
 //
-//nolint:ireturn // The driver returns the VM port.
-func boot(t *testing.T, spec workload.Machine, dir string) port.VM {
+//nolint:ireturn // The test passes on the VM that Cloud Hypervisor started.
+func boot(t *testing.T, spec workload.Machine, dir string) hypervisor.VM {
 	t.Helper()
 
 	driver := cloudhypervisor.New(
@@ -374,8 +374,8 @@ func boot(t *testing.T, spec workload.Machine, dir string) port.VM {
 
 // start boots a VM in dir, signs its guest in, and has it make the container.
 //
-//nolint:ireturn // The driver returns the VM port.
-func start(t *testing.T, images guestImages, dir string) (port.VM, guest) {
+//nolint:ireturn // It returns the VM of boot and its connected guest.
+func start(t *testing.T, images guestImages, dir string) (hypervisor.VM, guest) {
 	t.Helper()
 
 	spec, config := machine(t, images, dir)
@@ -455,7 +455,7 @@ func ended(t *testing.T, held []unix.PollFd, limit time.Duration) {
 }
 
 // exit checks how the VM reports its end.
-func exit(t *testing.T, running port.VM, want workload.VMExitReason) {
+func exit(t *testing.T, running hypervisor.VM, want workload.VMExitReason) {
 	t.Helper()
 
 	select {

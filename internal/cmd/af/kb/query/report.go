@@ -28,22 +28,14 @@ type report struct {
 	Results         []kbquery.Result `json:"results"`
 }
 
-// newReport keeps the lines of the results only when the caller asks for them.
-func newReport(answer kbquery.Answer, lines bool) report {
-	results := append([]kbquery.Result{}, answer.Results...)
-	if !lines {
-		for index := range results {
-			results[index].Lines = nil
-		}
-	}
-
+func newReport(answer kbquery.Answer) report {
 	return report{
 		SchemaVersion: "v1", Read: answer.Read,
-		Total: len(results), Shown: len(results), Hint: "",
+		Total: len(answer.Results), Shown: len(answer.Results), Hint: "",
 		Unmatched:       append([]string{}, answer.Unmatched...),
 		UnreadableTotal: len(answer.Unreadable),
 		Unreadable:      append([]string{}, answer.Unreadable...),
-		Results:         results,
+		Results:         append([]kbquery.Result{}, answer.Results...),
 	}
 }
 
@@ -118,10 +110,6 @@ func (r report) text() []byte {
 
 		if item.Description != "" {
 			fmt.Fprintf(&out, "  %s\n", cmdutil.Escape(item.Description))
-		}
-
-		for _, line := range item.Lines {
-			fmt.Fprintf(&out, "    %s: %s\n", cmdutil.Escape(line.Key), cmdutil.Escape(line.Text))
 		}
 	}
 

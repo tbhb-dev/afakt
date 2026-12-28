@@ -101,7 +101,7 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
-# The Go packages whose lint and go fix findings the tests check.
+# The Go packages whose lint findings the tests check.
 lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
 
 lint_selection(name = "lint_selection")
@@ -123,7 +123,7 @@ http_archive(
     url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
 )
 
-# The oras that the publish jobs install, for //:push_built_test. Keep the
+# The oras that the publish jobs install, for //ci/release:push_built_test. Keep the
 # version equal to the one in .github/workflows/base-images.yml.
 [
     http_archive(
@@ -161,7 +161,7 @@ register_toolchains(
     "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
 )
 
-# Runs each rules e2e workspace as a Bazel test (//:rules_smoke_*).
+# Runs each rules e2e workspace as a Bazel test (//test/rules:rules_smoke_*).
 bazel_dep(name = "rules_bazel_integration_test", version = "0.37.1", dev_dependency = True)
 
 bazel_binaries = use_extension(

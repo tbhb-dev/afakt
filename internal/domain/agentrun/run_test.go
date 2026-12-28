@@ -4,7 +4,6 @@
 package agentrun_test
 
 import (
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -131,7 +130,7 @@ func plainName(id string) bool {
 func TestCheckID(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{rand.Text(), "a", strings.Repeat("Z", 64)} {
+	for _, id := range []string{"ABCDEFGHIJKLMNOPQRSTUVWXYZ", "a", strings.Repeat("Z", 64)} {
 		err := agentrun.CheckID(id)
 		if err != nil {
 			t.Errorf("CheckID(%q) = %v", id, err)
@@ -160,59 +159,6 @@ func TestCheckID(t *testing.T) {
 		id := rapid.OneOf(rapid.Just(valid), rapid.Just(spoiled), rapid.String()).Draw(run, "id")
 		if agentrun.CheckID(id) == nil && !plainName(id) {
 			run.Fatalf("CheckID accepts %q", id)
-		}
-	})
-}
-
-func TestParseCopy(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		size := rapid.SampledFrom([]int{40, 64}).Draw(run, "size")
-		digests := rapid.StringOfN(rapid.RuneFrom([]rune("0123456789abcdef")), size, size, -1)
-		base, source := digests.Draw(run, "base"), digests.Draw(run, "source")
-		line := base + " Copy of commit " + source
-
-		for _, whole := range []string{line, line + "\n"} {
-			gotBase, gotSource, err := agentrun.ParseCopy(whole)
-			if err != nil || gotBase != base || gotSource != source {
-				run.Fatalf("ParseCopy(%q) = %q, %q, %v", whole, gotBase, gotSource, err)
-			}
-		}
-
-		cut := rapid.IntRange(1, len(line)).Draw(run, "cut")
-		position := rapid.IntRange(0, size-1).Draw(run, "position")
-		other := strings.Repeat("a", 104-size) // The other length of a digest.
-
-		for _, bad := range []string{
-			line[:len(line)-cut], line[cut:], // Cut.
-			line + "a", "a" + line, line + " ", " " + line, line + "\r\n", line + "\n\n", // Longer.
-			line + "\n" + line,
-			base + "a Copy of commit " + source + "a",
-			base + " Copy of commit " + other, other + " Copy of commit " + source, // Mixed.
-			base[:position] + "A" + base[position+1:] + " Copy of commit " + source,
-			base + " Copy of commit " + source[:position] + "g" + source[position+1:],
-			base + " Copy of " + source,
-		} {
-			gotBase, gotSource, err := agentrun.ParseCopy(bad)
-			if !errors.Is(err, agentrun.ErrInvalidCopy) || gotBase != "" || gotSource != "" {
-				run.Fatalf("ParseCopy(%q) = %q, %q, %v", bad, gotBase, gotSource, err)
-			}
-		}
-	})
-}
-
-func FuzzParseCopy(f *testing.F) {
-	f.Fuzz(func(t *testing.T, line string) {
-		base, source, err := agentrun.ParseCopy(line)
-		if err != nil {
-			return
-		}
-
-		if len(base) != len(source) || (len(base) != 40 && len(base) != 64) ||
-			strings.Trim(base+source, "0123456789abcdef") != "" ||
-			strings.TrimSuffix(line, "\n") != base+" Copy of commit "+source {
-			t.Errorf("ParseCopy(%q) = %q, %q", line, base, source)
 		}
 	})
 }

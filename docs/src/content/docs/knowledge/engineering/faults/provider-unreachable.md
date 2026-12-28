@@ -21,9 +21,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/stream_test.go#TestForwardCuts"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestHostileProvider"
+  - test: "internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestSilentProvider"
+  - test: "internal/adapter/outbound/llmupstream/provider_test.go#TestSilentProvider"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -32,8 +32,10 @@ x-afakt-code:
     names: [Send, pieceTimeout]
   - file: internal/app/llmgateway/stream.go
     names: [forward, answerTimeout, unreachable, record]
-  - file: internal/bootstrap/server/models.go
-    names: [dialPublic, providerTimeout]
+  - file: internal/adapter/outbound/llmupstream/options.go
+    names: [Strict]
+  - file: internal/app/llmgateway/timeout.go
+    names: [Timeout]
 ---
 
 # The model provider is down or doesn't answer

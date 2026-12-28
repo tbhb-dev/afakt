@@ -8,19 +8,33 @@ repo_files()
 
 go_library(
     name = "afakt-watchdog",
-    srcs = ["afaktwatchdog.go"],
+    srcs = [
+        "afaktwatchdog.go",
+        "writer.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/afakt-watchdog",
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/bootstrap/watchdog",
-        "//internal/driver/service/host",
+        "//internal/cmd/afakt-watchdog/factory",
+        "//internal/cmd/afakt-watchdog/root",
+        "//internal/cmdutil",
         "//internal/support/program",
+        "//vendor/github.com/spf13/cobra",
     ],
 )
 
 go_test(
     name = "afakt-watchdog_test",
-    srcs = ["afaktwatchdog_test.go"],
+    srcs = [
+        "afaktwatchdog_test.go",
+        "check_internal_test.go",
+        "writer_internal_test.go",
+    ],
+    embed = [":afakt-watchdog"],
     visibility = ["//:__pkg__"],
-    deps = [":afakt-watchdog"],
+    deps = [
+        "//internal/bootstrap/watchdog",
+        "//internal/driver/service",
+    ],
 )

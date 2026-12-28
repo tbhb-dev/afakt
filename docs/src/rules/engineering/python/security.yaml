@@ -26,7 +26,7 @@ x-afakt-rules:
     reason: A loader that builds objects runs code from the input.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: "`ruff` refuses a `yaml.load` whose loader can build any object (`S506`) and each call that loads a pickle (`S301`), unless the line has a `noqa` comment."
       - method: inspection
         shows: The code reads YAML through `yaml.safe_load` and no other function, such as `yaml.full_load` or `yaml.unsafe_load`, and no `noqa` comment allows a pickle from outside the process.
@@ -57,7 +57,7 @@ x-afakt-rules:
     reason: An unverified connection accepts any peer.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: "`ruff` doesn't find `verify=False` in a call of `requests` or `httpx` (`S501`), or a use of `ssl._create_unverified_context` (`S323`)."
       - method: inspection
         shows: No session or `ssl` context turns the check of certificates off after its creation, for example with `ssl.CERT_NONE`, and no child process gets a flag such as `--insecure`.

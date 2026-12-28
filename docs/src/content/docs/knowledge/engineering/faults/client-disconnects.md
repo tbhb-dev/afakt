@@ -25,7 +25,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/runtime/signals_linux_test.go#TestSignalGroup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
+    shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLosesTerminal"
     shows: stand-in
   - test: "internal/adapter/outbound/agentstore/transcript_test.go#TestStoreLock"
     shows: stand-in
@@ -33,13 +35,13 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [command-input-cut.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/service.go
     names: [Exec]
-  - file: internal/bootstrap/localworkload/exec.go
+  - file: internal/app/workload/exec.go
     names: [begin, interrupt]
-  - file: internal/bootstrap/localworkload/shell.go
+  - file: internal/app/workload/shell.go
     names: [copyInput, killUnreachable]
-  - file: internal/bootstrap/localworkload/leave.go
+  - file: internal/app/workload/leave.go
     names: [keyWatch]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Start, abandon]

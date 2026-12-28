@@ -10,6 +10,7 @@ go_library(
     name = "vmprovidertest",
     testonly = True,
     srcs = [
+        "assets.go",
         "contract.go",
         "process.go",
         "vmprovider.go",
@@ -19,7 +20,7 @@ go_library(
     deps = [
         "//internal/domain/port",
         "//internal/domain/workload",
-        "//internal/support/process",
+        "//internal/driver/process/host",
     ],
 )
 

@@ -29,8 +29,7 @@ af-kb-check - find mistakes in knowledge base pages
 ## Synopsis
 
 ```text
-af kb check [--staged] [--all]
-            [--root DIR]
+af kb check [--all] [--root DIR]
             [--json | --plain | --format FORMAT] [PAGE...]
 af kb check --format hook <INPUT
 ```
@@ -39,9 +38,9 @@ af kb check --format hook <INPUT
 
 Run `bazel test //docs:kb_check_test` to check the knowledge base. Findings appear in the test log.
 
-Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. By default it reads the files on disk. In `.mdx` pages, it skips comments.
+Use the direct command to check the repository's knowledge base pages and records. It reports mistakes with their location, severity, rule name, and guidance for fixing them. It reads the files on disk. In `.mdx` pages, it skips comments.
 
-Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. To find links and relations to a deleted page in a Git checkout, pass its old path. The page must have existed where your branch split from `origin/main`. A path that matches no page is an error. With no paths, it reports findings on every page.
+Each `PAGE` is an absolute path or a path relative to the current folder. With `bazelisk run //cmd/af -- kb check`, a relative `PAGE` or `--root` starts at the folder where you typed the command. The command still reads every page, but compares only those pages with their schemas, and reports only the findings that concern them. A path that matches no page is an error. With no paths, it reports findings on every page, and those include links and relations to a deleted page.
 
 The command also reads the schemas of the knowledge base: the `.cue` files directly in `docs/cue`, and `docs.cue` and `frontmatter.schema.json` in `rules/docs/schemas`. They define the fields and sections of pages and records, and which field holds the status. The check fails if one of the two shared files is missing or if `af` can't compile the schemas. For a mistake in a schema, the diagnostic has the file, line, and column before the reason, unless CUE doesn't say where the mistake is.
 
@@ -49,11 +48,8 @@ The report goes to standard output, with the number of errors, advice, and check
 
 ## Options
 
-`--staged`
-: Check the files staged for the next commit instead of the files on disk.
-
 `--root DIR`
-: Check an unpacked source tree without Git. This mode also reads files that Git ignores. In a Git checkout, omit this option. Don't combine it with `--staged`.
+: Check an unpacked source tree without Git. This mode also reads files that Git ignores. In a Git checkout, omit this option.
 
 `--all`
 : Show every finding, without the output limit.
@@ -116,7 +112,7 @@ All rules give errors, with one exception. On a page whose status is `wip`, `pag
   The check reads rule IDs in inline code and in fragments of local links to Rules YAML files or rule topic pages, including their Markdown copies. In Rules text it also reads links to rule IDs in the same topic. It checks Markdown and `.mdx` bodies, titles and descriptions, and prose in Rules records. It doesn't check requirements, needs, constraints, or systems for citations. For inline code, if no rule file has the topic of an ID, it counts the ID as a citation only when its number starts with `0`. It skips ordinary text, path names in inline code, code blocks, raw HTML, hidden markup, declarations, retirement lists, and source comments. A syntax error in a rule file makes link citations of its rules fail, and inline code citations whose number starts with `0` or whose topic another readable rule file defines. Correct the rule file first.
 
 `page.unreadable`
-: `af` can't read the page, or the page has no frontmatter or invalid frontmatter, or the file is empty or exceeds 1 MiB, or a record isn't a YAML mapping. Make the page readable, add or correct the frontmatter, or split the page into smaller pages.
+: `af` can't read the file, or the page has no frontmatter or invalid frontmatter, or a record isn't a YAML mapping. Make the file readable, or add or correct the frontmatter.
 
 `section.missing`
 : The page lacks a section that its type needs. The finding says where the section belongs. Add it there.
@@ -241,12 +237,6 @@ Build `af` and check one page from `docs/src`.
 
 ```sh
 bazelisk run //cmd/af -- kb check content/docs/manual/explanation/workloads/index.md
-```
-
-Check what's staged for the next commit.
-
-```sh
-af kb check --staged
 ```
 
 Answer the hook of an edit that broke a link.

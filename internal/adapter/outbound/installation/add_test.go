@@ -16,13 +16,22 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
+	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
-const programMode, textMode = 0o755, 0o644
+const (
+	programMode, textMode = 0o755, 0o644
+
+	mainProgram = "afakt"
+)
 
 // afaktProgram is longer than the pieces that Add compares.
 func afaktProgram() string { return strings.Repeat("program ", 10_000) }
+
+// changedProgram differs only in the last byte, so nothing but the whole content tells.
+func changedProgram() string { return strings.TrimSuffix(afaktProgram(), " ") + "." }
 
 type member struct {
 	name, content string
@@ -35,7 +44,7 @@ type member struct {
 func bundle(more ...member) []member {
 	return append([]member{
 		{"LICENSE", "license", textMode, tar.TypeReg},
-		{"afakt", afaktProgram(), programMode, tar.TypeReg},
+		{mainProgram, afaktProgram(), programMode, tar.TypeReg},
 		{"afakt-later", strings.Repeat("\x00", 1000), programMode, tar.TypeReg},
 	}, more...)
 }
@@ -77,8 +86,17 @@ func compress(t *testing.T, content []byte) []byte {
 func add(t *testing.T, inst installation.Installation) error {
 	t.Helper()
 
+	archive := bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle())))
+
 	//nolint:wrapcheck // The test looks at the error itself.
-	return inst.Add("v1", bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle()))))
+	return inst.Add(t.Context(), "v1", archive)
+}
+
+// hasMode also accepts any mode on a system without Unix permissions.
+func hasMode(info os.FileInfo, mode os.FileMode) bool {
+	_, known := fileshost.Owner(info)
+
+	return !known || info.Mode() == mode
 }
 
 // addWhole adds the bundle and compares the version with it.
@@ -94,7 +112,7 @@ func addWhole(t *testing.T, inst installation.Installation) {
 
 		info, err := os.Lstat(filepath.Join(folder, item.name))
 		//nolint:gosec // The mode is a constant of this file.
-		if err != nil || info.Mode() != os.FileMode(item.mode) {
+		if err != nil || !hasMode(info, os.FileMode(item.mode)) {
 			t.Errorf("%s is %v: %v", item.name, info, err)
 		}
 	}
@@ -149,7 +167,7 @@ func TestRefusedArchives(t *testing.T) {
 			staging := filepath.Join(inst.Root, "staging")
 			write(t, filepath.Join(staging, "download"), "kept")
 
-			err := inst.Add("v1", bytes.NewReader(test.archive))
+			err := inst.Add(t.Context(), "v1", bytes.NewReader(test.archive))
 			if err == nil || !strings.Contains(err.Error(), test.reason) || has(t, inst, "v1") {
 				t.Errorf("added it, or failed for another reason: %v", err)
 			}
@@ -167,7 +185,7 @@ func TestAddChecksTheVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, name := range []string{"", "1", "..", "v/../../x", `v\x`, "v1."} {
-		err := install(t).Add(name, strings.NewReader(""))
+		err := install(t).Add(t.Context(), name, strings.NewReader(""))
 		if err == nil || !strings.Contains(err.Error(), "not the name of a version") {
 			t.Errorf("%q: %v", name, err)
 		}
@@ -181,7 +199,7 @@ func TestAddRepairs(t *testing.T) {
 	addWhole(t, inst)
 
 	private, err := os.Stat(filepath.Join(inst.Root, "staging"))
-	if err != nil || private.Mode().Perm() != folderMode {
+	if err != nil || !hasMode(private, os.ModeDir|folderMode) {
 		t.Errorf("staging is %v: %v", private, err)
 	}
 
@@ -196,25 +214,13 @@ func TestAddRepairs(t *testing.T) {
 		return info
 	}
 
-	// Only the last byte differs, so nothing but the whole content tells. A running
-	// program may hold the lock file, whatever its mode.
-	changed := strings.TrimSuffix(afaktProgram(), " ") + "."
-	check(t, errors.Join(os.Remove(license), os.WriteFile(afakt, []byte(changed), fileMode),
-		os.Chmod(inUse, 0o400)))
+	// A running program may hold the lock file, whatever its mode.
+	check(t, errors.Join(os.Remove(license),
+		os.WriteFile(afakt, []byte(changedProgram()), fileMode), os.Chmod(inUse, 0o400)))
 
 	equal, locked := stat(later), stat(inUse)
 
-	reader, err := os.Open(afakt) //nolint:gosec // The test's own file.
-	check(t, err)
-
-	defer func() { _ = reader.Close() }()
-
 	addWhole(t, inst)
-
-	old, err := io.ReadAll(reader)
-	if err != nil || string(old) != changed {
-		t.Errorf("who had the file open now reads %.200q: %v", old, err)
-	}
 
 	if !os.SameFile(equal, stat(later)) || !os.SameFile(locked, stat(inUse)) {
 		t.Error("replaced a file that was fine")
@@ -223,6 +229,34 @@ func TestAddRepairs(t *testing.T) {
 	check(t, errors.Join(os.Chmod(afakt, fileMode), os.Remove(inUse),
 		os.WriteFile(license, []byte("license, and more"), fileMode)))
 	addWhole(t, inst)
+}
+
+// Windows refuses to replace a file that a program has open. No afaktup repairs
+// anything there yet, because Use makes no links.
+func TestAddRepairsAnOpenFile(t *testing.T) {
+	t.Parallel()
+
+	if (host.Driver{}).Executable("x") != "x" {
+		t.Skip("this system doesn't replace an open file")
+	}
+
+	inst := install(t)
+	addWhole(t, inst)
+
+	path := filepath.Join(inst.Folder("v1"), mainProgram)
+	check(t, os.WriteFile(path, []byte(changedProgram()), fileMode))
+
+	reader, err := os.Open(path) //nolint:gosec // The test's own file.
+	check(t, err)
+
+	defer func() { _ = reader.Close() }()
+
+	addWhole(t, inst)
+
+	old, err := io.ReadAll(reader)
+	if err != nil || string(old) != changedProgram() {
+		t.Errorf("who had the file open now reads %.200q: %v", old, err)
+	}
 }
 
 func TestAddFinishesARepair(t *testing.T) {

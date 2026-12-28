@@ -19,9 +19,6 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
-// unixNet is the network of a control socket.
-const unixNet = "unix"
-
 func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 	path := cmp.Or(plan.Socket, "control")
 

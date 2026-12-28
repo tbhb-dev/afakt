@@ -27,7 +27,7 @@ func FuzzParseCheck(f *testing.F) {
 		err := parseCheck(out, status)
 
 		got, ok := errors.AsType[*port.SecretError](err)
-		if err != nil && (!ok || got.Granted ||
+		if err != nil && (!ok ||
 			got.Code != port.SecretValueRefused && got.Code != port.SecretCheckFailed) {
 			t.Fatalf("unexpected error: %v", err)
 		}

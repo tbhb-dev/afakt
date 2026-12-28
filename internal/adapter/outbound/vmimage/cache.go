@@ -19,10 +19,11 @@ import (
 
 	"oras.land/oras-go/v2/content"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/cow"
 )
 
 const (
@@ -227,7 +228,7 @@ func verify(ctx context.Context, path string, blob Blob) error {
 func download(ctx context.Context, blob Blob, partial, entry string, source Source) error {
 	name := partial + ".lock"
 
-	err := files.Create(name)
+	err := atomicfile.Create(name)
 	if err != nil {
 		return errors.Join(err)
 	}

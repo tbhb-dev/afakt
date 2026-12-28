@@ -10,7 +10,9 @@ go_library(
     name = "kb",
     srcs = [
         "page.go",
+        "place.go",
         "text.go",
+        "view.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/kb",
     visibility = ["//:__subpackages__"],

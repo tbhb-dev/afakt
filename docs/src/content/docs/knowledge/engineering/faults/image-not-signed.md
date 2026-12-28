@@ -18,7 +18,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageUnsigned"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/releasebundle/releasebundle_test.go#TestImageSignature"
     shows: stand-in
@@ -27,8 +27,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local.go
-    names: [PullImage, pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch, failure]
   - file: internal/adapter/outbound/vmimage/image.go
     names: [checkSigner, ErrSignatureGone, ErrTooManySignatures]
   - file: internal/adapter/outbound/releasebundle/releasebundle.go

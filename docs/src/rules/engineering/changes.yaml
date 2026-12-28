@@ -8,6 +8,7 @@ x-afakt-scope: Every change in this repository, without fallbacks for old data, 
 x-afakt-paths:
   - .github/
   - api/
+  - ci/
   - cmd/
   - deploy/
   - design/

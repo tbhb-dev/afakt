@@ -4,7 +4,6 @@
 package httpapi
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -12,31 +11,15 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const launchStartLimit = 5 * time.Second
-
-var (
-	errProfileNotReady     = errors.New("profile is not ready")
-	errTemporalUnavailable = errors.New("launch start was not acknowledged")
-)
-
-// AgentStarter is the handlers' way to Temporal, for starts and for reads.
-type AgentStarter interface {
-	Start(ctx context.Context, launch workload.AgentLaunch) error
-	// Result waits a short time for one launch to end, and changes nothing.
-	Result(ctx context.Context, launchID string) (workload.AgentResult, error)
-}
-
 // RegisterAgentLaunches accepts launches, and reads of their results, from the server's
 // own user on its Unix socket.
 func RegisterAgentLaunches(
-	mux *http.ServeMux, log *slog.Logger, projectID string,
-	profiles LLMProfileService, starter AgentStarter, uid int,
+	mux *http.ServeMux, log *slog.Logger, launches launch.Service, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	if err != nil {
@@ -44,97 +27,80 @@ func RegisterAgentLaunches(
 	}
 
 	handle := secretRoutes(mux, log, uid)
-	handle("GET /api/v1/agent-launches/{id}/result", readLaunch(starter))
-	handle("POST /api/v1/agent-launch-requests", func(
-		writer http.ResponseWriter, request *http.Request,
-	) (int, any, error) {
+	handle("GET /api/v1/agent-launches/{id}/result", readLaunch(launches))
+	handle("POST /api/v1/agent-launch-requests", submitLaunch(checker, log, launches))
+
+	return nil
+}
+
+func submitLaunch(
+	checker *wirecheck.Checker, log *slog.Logger, launches launch.Service,
+) secretHandler {
+	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
 		raw, err := readBody(writer, request, "")
 		if err != nil {
 			return 0, nil, err
 		}
 
-		launch, err := decodeLaunch(checker, raw)
+		asked, err := decodeLaunch(checker, raw)
 		if err != nil {
 			return 0, nil, err
 		}
 
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(maxView + launchStartLimit + timeout))
+			SetWriteDeadline(time.Now().Add(launch.SubmitLimit + timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the launch response deadline", "", err}
 		}
 
-		ref, _ := llmprofile.ParseRef(launch.LLMProfile) // Already validated.
-
-		viewCtx, cancelView := context.WithTimeout(request.Context(), maxView)
-		defer cancelView()
-
-		view, err := profiles.Get(viewCtx, projectID, llmprofile.Lookup{ID: "", Ref: ref})
-		if err != nil {
-			return 0, nil, &profileError{"read launch profile", "", err}
+		launchID, err := launches.Submit(request.Context(), asked)
+		if launchID == "" { // Nothing started, and the profile's store can put anything into err.
+			return 0, nil, &profileError{"submit agent launch", "", err}
 		}
 
-		if view.State != llmprofile.StateReady {
-			return 0, nil, errProfileNotReady
-		}
+		writer.Header().Set("Location", "/api/v1/agent-launches/"+launchID+"/result")
 
-		writer.Header().Set("Location", "/api/v1/agent-launches/"+launch.LaunchID+"/result")
-
-		startCtx, cancelStart := context.WithTimeout(request.Context(), launchStartLimit)
-		defer cancelStart()
-
-		err = starter.Start(startCtx, launch)
-		if err != nil {
-			// The failure log gets Temporal's own error. This adds no part of the prompt.
-			return 0, nil, fmt.Errorf("agent launch %s: %w: %w",
-				launch.LaunchID, errTemporalUnavailable, err)
+		if err != nil { // The failure log gets Temporal's own error, and no part of the prompt.
+			return 0, nil, errors.Join(err)
 		}
 
 		log.InfoContext(request.Context(), "agent launch accepted",
-			"launch_id", launch.LaunchID, "worker", launch.Worker)
+			"launch_id", launchID, "worker", asked.Worker)
 
-		return http.StatusAccepted, serverv1.AgentLaunchAccepted{LaunchId: launch.LaunchID}, nil
-	})
-
-	return nil
+		return http.StatusAccepted, serverv1.AgentLaunchAccepted{LaunchId: launchID}, nil
+	}
 }
 
 // readLaunch answers with the result of one launch, or says that it still runs.
-func readLaunch(starter AgentStarter) secretHandler {
+func readLaunch(launches launch.Service) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
 		launchID := request.PathValue("id")
 
-		parsed, err := typeid.Parse("agent_launch", launchID)
-		if err != nil || parsed != launchID {
-			return 0, nil, workload.ErrLaunchNotFound
-		}
-
-		result, err := starter.Result(request.Context(), launchID)
+		result, err := launches.Result(request.Context(), launchID)
 		if errors.Is(err, workload.ErrLaunchPending) {
 			return http.StatusAccepted, serverv1.AgentLaunchPending{
 				LaunchId: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
 			}, nil
 		}
 
-		return http.StatusOK, result, errors.Join(err)
+		return http.StatusOK, serverv1.AgentLaunchResult{
+			LaunchId: result.LaunchID, Worker: result.Worker, WorkloadId: result.WorkloadID,
+			Outcome:  serverv1.AgentLaunchResultOutcome(result.Outcome),
+			ExitCode: result.ExitCode, Stdout: result.Stdout, Stderr: result.Stderr,
+			Reason: result.Reason,
+		}, errors.Join(err)
 	}
 }
 
-// decodeLaunch returns only an error safe to share with the caller.
+// decodeLaunch returns only an error safe to share with the caller. The launch has no ID yet.
 func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch, error) {
 	asked, err := wirecheck.Decode[serverv1.AgentLaunchRequest](checker, "AgentLaunchRequest", raw)
 	if err != nil {
 		return workload.AgentLaunch{}, errInvalidRequest
 	}
 
-	launch := workload.AgentLaunch{
-		LaunchID: typeid.New("agent_launch", time.Now()), Worker: asked.Worker,
-		Harness: asked.Harness, LLMProfile: asked.LlmProfile,
+	return workload.AgentLaunch{
+		LaunchID: "", Worker: asked.Worker, Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt,
-	}
-	if launch.Validate() != nil {
-		return workload.AgentLaunch{}, errInvalidRequest
-	}
-
-	return launch, nil
+	}, nil
 }

@@ -27,7 +27,7 @@ func TestAgySignInThroughAPI(t *testing.T) {
 	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, nil, nil)
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 
 	var answers strings.Builder
 

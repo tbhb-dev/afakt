@@ -4,67 +4,11 @@
 package port
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"log/slog"
 	"time"
 )
-
-// SecretProvider creates and checks secrets of one type. It stores nothing.
-// Call it only through the secrets use case, which limits and guards each call.
-// A provider starts its goroutines with safego.Go.
-type SecretProvider interface {
-	// Create gets a new value from the person, or from the vendor with the
-	// person's help. home is an empty folder for the vendor's tool.
-	Create(
-		ctx context.Context, home string, person SecretPerson, options SecretOptions,
-	) (SecretResult, error)
-	// Check validates a value and returns metadata about its account or expiry.
-	Check(ctx context.Context, home string, value SecretValue) (SecretAccount, error)
-}
-
-// SecretPreparer is a SecretProvider that needs a local tool. Call it only through
-// the secrets use case, like SecretProvider.
-type SecretPreparer interface {
-	// Prepare says whether Check can work here, before a person signs in. It
-	// returns the absolute path of the program for that sign-in. home is an empty
-	// folder for the vendor's tool.
-	Prepare(ctx context.Context, home string) (tool string, err error)
-}
-
-// SecretRefresher is a SecretProvider whose values change in use. Call it only through
-// the secrets use case.
-type SecretRefresher interface {
-	// Refresh has the vendor's tool replace a value that's about to end. home is an empty
-	// folder that the caller removes after saving the replacement. It returns
-	// an error if the tool didn't replace the value.
-	Refresh(ctx context.Context, home string, value SecretValue) (SecretResult, error)
-}
-
-// SecretPerson is whoever runs the command that creates a secret.
-type SecretPerson interface {
-	Show(ctx context.Context, line string) error
-	// Open shows a link, with a code to type there if code isn't empty.
-	Open(ctx context.Context, url, code string) error
-	Ask(ctx context.Context, question SecretQuestion) (SecretValue, error)
-}
-
-// SecretQuestion asks a person for one answer.
-type SecretQuestion struct {
-	Prompt string
-	Hidden bool
-	// File asks for the whole content of a file, as from standard input.
-	File bool
-	// Choices are the only answers to pick from, if there are any.
-	Choices []string
-}
-
-// SecretOptions are what a person chose for a new secret.
-type SecretOptions struct {
-	// Browser says that the server's machine can open a browser.
-	Browser bool
-}
 
 // SecretResult is a new value and what the provider knows about it.
 type SecretResult struct {
@@ -141,9 +85,6 @@ type SecretError struct {
 	// Detail is in afakt's own words. It never holds a value, or text from a
 	// vendor or its tool.
 	Detail string
-	// Granted says that the vendor had already granted access, so it may still
-	// list a sign-in that afakt didn't keep.
-	Granted bool
 }
 
 func (e *SecretError) Error() string {

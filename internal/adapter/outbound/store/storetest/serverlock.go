@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 // holderEnv names the database whose lock a child process takes.
@@ -22,8 +23,8 @@ const holderEnv, holding = "AFAKT_TEST_SERVER_LOCK", "locked\n"
 // A database has noticedIn to see a death, and the next look comes after pause.
 const noticedIn, pause = 10 * time.Second, 10 * time.Millisecond
 
-// LockServer takes the server's lock on the named database.
-type LockServer func(ctx context.Context, database string) (port.ServerLock, error)
+// LockServer takes the server's lock on the named database, which can be a folder.
+type LockServer func(ctx context.Context, database string) (app.Lock, error)
 
 // HoldServerLock is the whole of a test named TestServerLockHolder, which
 // [ServerLock] runs in a child process. In a normal run it does nothing.
@@ -56,7 +57,7 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 	must(t, err)
 
 	_, err = lock(t.Context(), database)
-	wantError(t, err, port.ErrServerRunning)
+	wantError(t, err, ownership.ErrServerRunning)
 
 	stopped, stop := context.WithCancel(t.Context())
 	stop()
@@ -65,17 +66,17 @@ func ServerLock(t *testing.T, lock LockServer, database string) {
 
 	must(t, first.Release())
 	must(t, first.Release())
-	wantError(t, first.Held(t.Context()), port.ErrServerLockLost)
+	wantError(t, first.Held(t.Context()), ownership.ErrServerLockLost)
 
 	kill := holdInChild(t, database)
 
 	_, err = lock(t.Context(), database)
-	wantError(t, err, port.ErrServerRunning)
+	wantError(t, err, ownership.ErrServerRunning)
 	kill()
 
 	// A database learns of a death a moment after it happens.
 	next, err := lock(t.Context(), database)
-	for end := time.Now().Add(noticedIn); errors.Is(err, port.ErrServerRunning) && time.Now().Before(end); {
+	for end := time.Now().Add(noticedIn); errors.Is(err, ownership.ErrServerRunning) && time.Now().Before(end); {
 		time.Sleep(pause)
 
 		next, err = lock(t.Context(), database)

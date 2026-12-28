@@ -19,7 +19,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused"
     shows: stand-in
-  - test: "internal/bootstrap/workload/dial_internal_test.go#TestLocalEgress"
+  - test: "internal/bootstrap/workload/workload_test.go#TestLocalEgress"
+    shows: stand-in
+  - test: "internal/app/supervisor/dial_internal_test.go#TestDialPublic"
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/connect_test.go#TestStalledTunnels"
     shows: stand-in
@@ -37,9 +39,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/tunnel_test.go#TestTunnelCutOffResets"
     shows: stand-in
-  - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusalsKeepTheRule"
+  - test: "internal/app/supervisor/refusals_internal_test.go#TestRefusalsKeepTheRule"
     shows: stand-in
-  - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusedAtOnce"
+  - test: "internal/bootstrap/workload/workload_test.go#TestRefusedAtOnce"
     shows: stand-in
   - test: "internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse"
     shows: stand-in
@@ -64,8 +66,10 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, connectAny, defaultTimeout]
-  - file: internal/bootstrap/workload/dial.go
-    names: [ConnectPublic, publicDial]
+  - file: internal/bootstrap/workload/workload.go
+    names: [ConnectPublic]
+  - file: internal/app/supervisor/dial.go
+    names: [PublicDialer]
   - file: internal/adapter/inbound/guestconn/connect.go
     names: [connect, relay, maxTunnels, defaultWriteTimeout]
   - file: internal/guest/capture/capture.go
@@ -76,7 +80,7 @@ x-afakt-code:
     names: [Lookup, assign, maxNames]
   - file: internal/guest/dns/server.go
     names: [answer]
-  - file: internal/bootstrap/workload/refusals.go
+  - file: internal/app/supervisor/refusals.go
     names: [refusals, record, maxRefused]
   - file: internal/adapter/outbound/vmprovider/view.go
     names: [View]

@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/models_internal_test.go#TestModelSocketReadiness"
     shows: stand-in
-  - test: "internal/bootstrap/server/ownfiles_internal_test.go#TestWatchLogsLostFile"
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestCreateRefusesLink"
+  - test: "internal/adapter/outbound/llmlink/probe_internal_test.go#TestProbeRefuses"
     shows: stand-in
-  - test: "internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets"
+  - test: "internal/bootstrap/localworkload/localworkload_test.go#TestCreateRefusesLink"
+    shows: stand-in
+  - test: "internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets"
     shows: stand-in
   - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
     shows: stand-in
@@ -32,12 +34,14 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/bootstrap/server/models.go
     names: [startModels, listenModels]
-  - file: internal/bootstrap/server/ownfiles.go
-    names: [note, present, watch]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [checkLink]
-  - file: internal/bootstrap/workload/models.go
-    names: [connect, ConnectModel]
+  - file: internal/adapter/outbound/serverfiles/serverfiles.go
+    names: [note, Present, Watch]
+  - file: internal/adapter/outbound/llmlink/probe.go
+    names: [Check]
+  - file: internal/adapter/outbound/llmlink/local.go
+    names: [connect, NewLocal]
+  - file: internal/bootstrap/workload/workload.go
+    names: [ConnectModel]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
 ---

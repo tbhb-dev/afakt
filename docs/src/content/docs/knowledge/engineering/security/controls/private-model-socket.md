@@ -14,19 +14,19 @@ x-afakt-relations:
   mitigates:
     - ../threats/model-credential-misuse.md
 x-afakt-code:
-  - file: internal/bootstrap/workload/models.go
+  - file: internal/adapter/outbound/llmlink/local.go
     names: [connect]
-  - file: internal/bootstrap/server/models.go
-    names: [sameUser]
+  - file: internal/driver/sockets/sockets.go
+    names: [SameUser]
   - file: internal/adapter/inbound/supervisorlink/serve.go
     names: [Serve]
 x-afakt-requirements:
   - id: supervisor-checks
     text: The supervisor sends nothing to a socket or server of another user, or through a folder that others can open.
     evidence:
-      - test: internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets
+      - test: internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets
         shows: stand-in
-      - test: internal/bootstrap/workload/models_internal_test.go#TestModelProxy
+      - test: internal/bootstrap/workload/workload_test.go#TestModelProxy
         shows: stand-in
   - id: server-checks
     text: The server closes a connection that isn't from its own user.
@@ -60,4 +60,4 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 
 ## Source files
 
-`connect` in [`models.go`](../../../../../../../../internal/bootstrap/workload/models.go) has the supervisor's checks. `sameUser` in the server's [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) has the other one, and `Serve` in [`serve.go`](../../../../../../../../internal/adapter/inbound/supervisorlink/serve.go) applies it.
+`connect` in [`local.go`](../../../../../../../../internal/adapter/outbound/llmlink/local.go) has the supervisor's checks. `SameUser` in [`sockets.go`](../../../../../../../../internal/driver/sockets/sockets.go) has the other one, and `Serve` in [`serve.go`](../../../../../../../../internal/adapter/inbound/supervisorlink/serve.go) applies it.

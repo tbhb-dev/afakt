@@ -4,7 +4,7 @@ title: afakt-secret-create(1)
 sidebar:
   label: afakt secret create
   order: 7.1
-description: Create a secret by signing in to a service or giving afakt a key.
+description: Create a secret from a sign-in, a token, or a key that you already have.
 tags: [afakt, cli, secrets]
 status: draft
 updated: "2026-12-23"
@@ -26,27 +26,26 @@ This page is a draft of a command that nobody has built. Its name and options ca
 
 ## Name
 
-afakt-secret-create - create a secret by signing in to a service or giving afakt a key
+afakt-secret-create - create a secret from a sign-in, a token, or a key
 
 ## Synopsis
 
 ```text
 afakt secret create TYPE NAME [--description TEXT] [--expires DATE]
-                    [--stdin] [--no-browser] [--skip-check]
-                    [--timeout DURATION] [--dry-run] [--json]
+                    [--stdin] [--skip-check] [--dry-run] [--json]
 ```
 
 ## Description
 
 Creates a secret of the type `TYPE` with the name `NAME`. You can't change either later. A name has 1 to 63 lowercase letters, digits, and dashes, and starts with a letter.
 
-Your terminal shows links and questions, and never shows the value. The service has to accept a key or a Claude token before the server stores it. If any step fails, the server doesn't store anything, and the name is still free.
+First, sign in with the service's own tool, or create a key there. Then paste the value at the hidden prompt of this command. It's never on the screen. The service has to accept a key or a Claude token before the server stores it. If any step fails, the server doesn't store anything, and the name is still free.
 
 ## Types
 
 | Type | For | How |
 | --- | --- | --- |
-| `claude-code-oauth-token` | Claude Code with a Claude subscription | Sign-in in the browser of the server's machine, or a token that you paste |
+| `claude-code-oauth-token` | Claude Code with a Claude subscription | You paste the token that `claude setup-token` prints |
 | `codex-login` | Codex with a ChatGPT sign-in | Send the saved `auth.json` through the [server's Unix socket](#store-a-codex-sign-in-through-the-server) |
 | `agy-login` | Antigravity with a Google Account | Send `agy`'s file through the [server's Unix socket](#store-an-agy-sign-in-through-the-server), or sign in with [`afakt llm profile create`](afakt-llm-profile-create.1.md#sign-in-to-agy) |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | The vendor's API | You paste a key |
@@ -54,7 +53,7 @@ Your terminal shows links and questions, and never shows the value. The service 
 
 The server uses `claude` to check a Claude token and checks an imported Codex sign-in locally.
 
-**On a server without a browser,** run `claude setup-token` on your own computer, and paste the token that it prints. You get that prompt over SSH, on a machine without a desktop, or with `--no-browser`.
+**For a server without a browser,** run `claude setup-token` on your own computer. Then run this command on the server over SSH, and paste the token.
 
 ## Options
 
@@ -67,14 +66,8 @@ The server uses `claude` to check a Claude token and checks an imported Codex si
 `--stdin`
 : Read the key or token from standard input without a prompt. One line break at the end doesn't count.
 
-`--no-browser`
-: Print the link without opening it. For `claude-code-oauth-token`, ask for a token.
-
 `--skip-check`
 : Store a key or a Claude token in the `unchecked` state. The server requires a check for `codex-login` and `github-packages-token`, including on a dry run.
-
-`--timeout DURATION`
-: Give up after this time, such as `5m`. The default is `15m`.
 
 `--dry-run`
 : Check the name, the type, and the store, and stop there.
@@ -82,7 +75,7 @@ The server uses `claude` to check a Claude token and checks an imported Codex si
 `--json`
 : Write the new secret as JSON, in the form of [afakt-secret-view(1)](afakt-secret-view.1.md#json-output).
 
-Only the result goes to standard output. Links and questions go to standard error.
+Only the result goes to standard output. Prompts go to standard error.
 
 ## Exit status
 
@@ -94,18 +87,6 @@ Only the result goes to standard output. Links and questions go to standard erro
 ## Examples
 
 ```console
-$ afakt secret create codex-login codex-primary
-Open this link and type the code:
-
-  https://auth.openai.com/codex/device
-  Code: EXAMPLE-CODE
-
-Waiting for OpenAI. This stops in 15 minutes. Press Ctrl-C to cancel.
-Signed in as robin@example.com (pro).
-Created codex-primary (codex-login, version 1).
-```
-
-```console
 $ afakt secret create anthropic-api-key anthropic-ci --expires 2027-06-30
 Paste the API key (it stays hidden), then press Ctrl+D:
 Checking the key with one short request, which costs about 0.1 cents.
@@ -113,11 +94,10 @@ Created anthropic-ci (anthropic-api-key, version 1).
 It expires on 2027-06-30.
 ```
 
-Create a Claude token on a server without a browser:
+Store a Claude token on a server without a browser. Run `claude setup-token` on your own computer first:
 
 ```console
 $ ssh -t build.example.com afakt secret create claude-code-oauth-token claude-primary
-Run this on a computer with a browser: claude setup-token
 Paste the token (it stays hidden), then press Ctrl+D:
 Checking the token with one short request, which uses a little of your plan.
 Created claude-primary (claude-code-oauth-token, version 1).
@@ -183,8 +163,8 @@ The server can't check an `agy` sign-in yet, so the secret has the state `unchec
 `tool-missing`, `tool-untested`
 : Install the version of `claude`, `codex`, or `agy` that the message shows, on the server's machine.
 
-`timeout`, `sign-in-refused`, `tool-failed`
-: Run the command again. If the message has an address, look there for a sign-in that the service may still list, and remove it.
+`timeout`, `tool-failed`
+: Run the command again.
 
 `value-invalid`, `value-refused`
 : Check that you copied the whole key or token. For a GitHub packages token, check its account and scope, then confirm when it ends.
@@ -205,7 +185,7 @@ The server can't check an `agy` sign-in yet, so the secret has the state `unchec
 : The value doesn't fit in this store, such as a Codex sign-in on Windows. Choose another store in the server's configuration.
 
 `no-terminal`
-: The command needs a terminal for its question. Use `--stdin` for a key or a Claude token.
+: The command needs a terminal for its prompt. Use `--stdin` for a key or a Claude token.
 
 `usage`
 : An option is wrong.

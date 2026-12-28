@@ -19,7 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/kbquery"
 )
 
-var errOptions = errors.New("give --file, --package, or --id and use nonempty values")
+var errOptions = errors.New("give --file or --id and use nonempty values")
 
 // Run assembles context from a commit and the given starting points.
 type Run func(ctx context.Context, dir, rev string, code, ids []string) (kbquery.Context, error)
@@ -31,8 +31,7 @@ func NewCmdAssemble(
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "assemble", "List what a change needs to know from the knowledge base"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	files := cmd.Flags().StringArray("file", nil, "Start from a file (repeatable)")
-	packages := cmd.Flags().StringArray("package", nil, "Start from a folder (repeatable)")
+	files := cmd.Flags().StringArray("file", nil, "Start from a file or folder (repeatable)")
 	ids := cmd.Flags().StringArray("id", nil, "Start from a permanent ID (repeatable)")
 	rev := cmd.Flags().String("at", "HEAD", "Read the knowledge base at this commit")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
@@ -41,13 +40,12 @@ func NewCmdAssemble(
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		code := slices.Concat(*files, *packages)
-		if len(code)+len(*ids) == 0 || *rev == "" || slices.Contains(code, "") ||
+		if len(*files)+len(*ids) == 0 || *rev == "" || slices.Contains(*files, "") ||
 			slices.Contains(*ids, "") {
 			return cmdutil.FlagErrorFunc(command, errOptions)
 		}
 
-		answer, err := run(command.Context(), cmdutil.StartDir(deps.Getenv), *rev, code, *ids)
+		answer, err := run(command.Context(), cmdutil.StartDir(deps.Getenv), *rev, *files, *ids)
 		if err != nil {
 			return fmt.Errorf("assemble context: %w", err)
 		}

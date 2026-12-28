@@ -12,10 +12,10 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
-	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -27,11 +27,11 @@ const (
 		`"id_token":"e30.e30.made-up","access_token":"` + codexAccess + `",` +
 		`"refresh_token":"made-up","account_id":"` + codexAccount + `"},` +
 		`"last_refresh":"2026-12-25T00:00:00Z"}`
-	codexHead = " HTTP/1.1\r\nhost: " + llmproxy.Name + "\r\nauthorization: Bearer placeholder\r\n"
+	codexHead = " HTTP/1.1\r\nhost: " + network.ModelName + "\r\nauthorization: Bearer placeholder\r\n"
 )
 
 // createCodexProfile makes codex:try in the database that the server opens later.
-func createCodexProfile(t *testing.T, folder string, values port.SecretValueStore) {
+func createCodexProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
 	store, err := openStore(t.Context(), folder)
@@ -58,11 +58,11 @@ func TestCodexReachesChatGPT(t *testing.T) {
 	t.Parallel()
 
 	seen, replies := make(chan string, 1), make(chan string, 1)
-	dial, roots := recordProvider(t, chatGPT, seen, replies)
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "codex:try")
+	upstream := recordProvider(t, chatGPT, seen, replies)
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "codex:try")
 	atProvider := strings.NewReplacer("Bearer placeholder", "Bearer "+codexAccess,
 		"account-id: placeholder", "account-id: "+codexAccount,
-		"host: "+llmproxy.Name, "host: "+chatGPT)
+		"host: "+network.ModelName, "host: "+chatGPT)
 
 	const (
 		post = "POST /backend-api/codex/responses" + codexHead + "chatgpt-account-id: placeholder\r\n" +
@@ -109,8 +109,8 @@ func TestCodexStream(t *testing.T) {
 	t.Parallel()
 
 	next := make(chan bool)
-	dial, roots := serveTLS(t, chatGPT, events(next))
-	ask := harness(t, serveModels(t, dial, roots, new(httpapi.Requests)), "codex:try")
+	upstream := llmupstreamtest.ServeTLS(t, chatGPT, events(next))
+	ask := harness(t, serveModels(t, upstream, new(httpapi.Requests)), "codex:try")
 
 	const request = "POST /backend-api/codex/responses" + codexHead + "content-length: 2\r\n\r\n{}"
 

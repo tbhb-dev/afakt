@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestSilentWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_test.go#TestShellLeave"
+  - test: "internal/app/workload/exec_internal_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatch"
     shows: stand-in
@@ -45,9 +47,11 @@ x-afakt-code:
     names: [Watch]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Await]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [live, answerWait]
-  - file: internal/bootstrap/localworkload/shell.go
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [Enter]
+  - file: internal/app/workload/exec.go
+    names: [answerWait]
+  - file: internal/app/workload/shell.go
     names: [copyInput, killUnreachable]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]

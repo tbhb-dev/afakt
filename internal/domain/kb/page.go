@@ -10,20 +10,6 @@ import (
 	"strings"
 )
 
-// IsRecord reports whether a normalized repository-relative path identifies a record.
-func IsRecord(name string) bool {
-	relative, ok := strings.CutPrefix(name, "docs/src/")
-	if !ok || path.Ext(relative) != ".yaml" || path.Clean(name) != name {
-		return false
-	}
-
-	folder, _, nested := strings.Cut(relative, "/")
-
-	return nested && slices.Contains(
-		[]string{"constraints", "needs", "requirements", "rules", "systems"}, folder,
-	)
-}
-
 // Span identifies a half-open byte interval in the original document.
 type Span struct{ Start, End int }
 
@@ -100,7 +86,7 @@ const WIP = "wip"
 type Corpus struct {
 	Pages     []*Page
 	SitePages []string // Astro page paths relative to docs/src/pages.
-	Files     []string // Every file of the view, in order.
+	Files     []string // The files that the reader listed, in order.
 }
 
 // HasFile reports whether the view has the file or, for a name that ends in a

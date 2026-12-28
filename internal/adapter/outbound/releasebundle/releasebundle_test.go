@@ -24,7 +24,7 @@ import (
 	protorekor "github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 const (
@@ -134,7 +134,7 @@ type verifyCase struct {
 	strict    bool
 	signing   signing
 	signature []byte
-	release   func(*releaselist.Release)
+	release   func(*release.Release)
 }
 
 func run(t *testing.T, sigstore *ca.VirtualSigstore, test verifyCase) {
@@ -145,12 +145,12 @@ func run(t *testing.T, sigstore *ca.VirtualSigstore, test verifyCase) {
 		signature = test.signature
 	}
 
-	release := listed()
+	signed := listed()
 	if test.release != nil {
-		test.release(&release)
+		test.release(&signed)
 	}
 
-	err := releasebundle.VerifyWith(sigstore, test.strict, release, signature)
+	err := releasebundle.VerifyWith(sigstore, test.strict, signed, signature)
 	if (err == nil) != (test.want == "") ||
 		(err != nil && !strings.Contains(err.Error(), test.want)) {
 		t.Fatalf("got %v, want %q", err, test.want)
@@ -170,13 +170,13 @@ func TestVerify(t *testing.T) {
 	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for title, test := range map[string]verifyCase{
 		"no source commit": {want: wantCommit(commit, "")},
-		"no platform": {want: "no linux_amd64", release: func(r *releaselist.Release) {
+		"no platform": {want: "no linux_amd64", release: func(r *release.Release) {
 			delete(r.Platforms, "linux_amd64")
 		}},
-		"empty digest": {want: "no SHA-256 digest", release: func(r *releaselist.Release) {
-			r.Platforms["linux_amd64"] = releaselist.Platform{Address: "", Digest: "", Size: 1}
+		"empty digest": {want: "no SHA-256 digest", release: func(r *release.Release) {
+			r.Platforms["linux_amd64"] = release.Platform{Address: "", Digest: "", Size: 1}
 		}},
-		"digest without sha256:": {want: "no SHA-256 digest", release: func(r *releaselist.Release) {
+		"digest without sha256:": {want: "no SHA-256 digest", release: func(r *release.Release) {
 			platform := r.Platforms["linux_amd64"]
 			platform.Digest = strings.TrimPrefix(platform.Digest, "sha256:")
 			r.Platforms["linux_amd64"] = platform
@@ -205,7 +205,7 @@ func TestVerify(t *testing.T) {
 		"signer that the list names": {
 			signing: signing{identity: other},
 			want:    wantMismatch("SAN", workflow, other),
-			release: func(r *releaselist.Release) { r.Identity = other },
+			release: func(r *release.Release) { r.Identity = other },
 		},
 	} {
 		t.Run(title, func(t *testing.T) {
@@ -222,7 +222,7 @@ func TestVerifyWithoutTrustedRoot(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
-	err := releasebundle.Verify(ctx, listed(), "linux_amd64", nil, t.TempDir())
+	err := releasebundle.New(t.TempDir()).Verify(ctx, listed(), "linux_amd64", nil)
 	if err == nil || !strings.Contains(err.Error(), "get Sigstore's trusted root") {
 		t.Fatalf("got %v, want no trusted root", err)
 	}
@@ -236,12 +236,12 @@ func TestVerifyWithoutTrustedRoot(t *testing.T) {
 	}
 }
 
-func listed() releaselist.Release {
+func listed() release.Release {
 	sum := sha256.Sum256([]byte(archive))
 
-	return releaselist.Release{
+	return release.Release{
 		Version: "v1", Commit: strings.Repeat("a", 40), Sequence: 1, Identity: workflow,
-		Platforms: map[string]releaselist.Platform{"linux_amd64": {
+		Platforms: map[string]release.Platform{"linux_amd64": {
 			Address: "r/bundle@sha256:0", Digest: "sha256:" + hex.EncodeToString(sum[:]),
 			Size: int64(len(archive)),
 		}},

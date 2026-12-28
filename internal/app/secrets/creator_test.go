@@ -42,36 +42,20 @@ func (h *fakeHomes) Remove(string) error {
 type fakeProvider struct {
 	expires, exact time.Time
 	err, checkErr  error
-	askTwice, boom bool
+	boom           bool
 	onCheck        func()
 	checks         atomic.Int32
 }
 
-func (p *fakeProvider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
-) (port.SecretResult, error) {
+func (p *fakeProvider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	if p.boom {
 		panic(madeUpValue)
 	} else if p.err != nil {
 		return port.SecretResult{}, p.err
 	}
 
-	_ = person.Show(ctx, "line")
-	_ = person.Open(ctx, "https://example.invalid", "code")
-
-	var question port.SecretQuestion
-
-	val, err := person.Ask(ctx, question)
-	if err == nil && p.askTwice {
-		_, err = person.Ask(ctx, question)
-	}
-
-	if err != nil {
-		return port.SecretResult{}, err //nolint:wrapcheck // Forward error.
-	}
-
 	return port.SecretResult{
-		Value: val, Account: port.SecretAccount{Name: "", Expires: time.Time{}},
+		Value: value, Account: port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires: p.expires, AccessExpires: time.Time{},
 	}, nil
 }
@@ -108,9 +92,9 @@ type creatorFix struct {
 	cr    *secrets.Creator
 }
 
-func oneProv(prov port.SecretProvider) map[secret.Type]port.SecretProvider {
+func oneProv(prov secrets.Provider) map[secret.Type]secrets.Provider {
 	//nolint:exhaustive // The two providers that the server can create.
-	return map[secret.Type]port.SecretProvider{
+	return map[secret.Type]secrets.Provider{
 		secret.ClaudeCodeOAuthToken: prov, secret.GitHubPackagesToken: prov,
 	}
 }
@@ -118,7 +102,7 @@ func oneProv(prov port.SecretProvider) map[secret.Type]port.SecretProvider {
 func newCFix() creatorFix {
 	fix := newFixture()
 	homes, prov := &fakeHomes{nil, nil, atomic.Int32{}}, &fakeProvider{
-		time.Time{}, time.Time{}, nil, nil, false, false, nil, atomic.Int32{},
+		time.Time{}, time.Time{}, nil, nil, false, nil, atomic.Int32{},
 	}
 
 	return creatorFix{fix, homes, prov, secrets.NewCreator(fix.service, oneProv(prov), homes, nil)}
@@ -192,8 +176,8 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 func TestCreatorProviderFailures(t *testing.T) {
 	t.Parallel()
 
-	refused := &port.SecretError{Code: port.SecretValueRefused, Detail: "", Granted: false}
-	failed := &port.SecretError{Code: port.SecretCheckFailed, Detail: "", Granted: false}
+	refused := &port.SecretError{Code: port.SecretValueRefused, Detail: ""}
+	failed := &port.SecretError{Code: port.SecretCheckFailed, Detail: ""}
 
 	for _, test := range []struct {
 		code  port.SecretCode
@@ -202,7 +186,6 @@ func TestCreatorProviderFailures(t *testing.T) {
 		{port.SecretValueRefused, func(p *fakeProvider) { p.err = refused }},
 		{port.SecretCheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
 		{port.SecretInternal, func(p *fakeProvider) { p.boom = true }},
-		{port.SecretValueInvalid, func(p *fakeProvider) { p.askTwice = true }},
 	} {
 		fix := newCFix()
 		test.setup(fix.prov)
@@ -228,7 +211,7 @@ func TestCreatorPreconditions(t *testing.T) {
 	val := []byte(madeUpValue)
 
 	assertCreate(t, newCFix(), newReq(nil, false), secrets.ErrEmptyValue, 0)
-	assertCreate(t, newCFix(), newReq(make([]byte, limit+1), false), port.ErrSecretTooLarge, 0)
+	assertCreate(t, newCFix(), newReq(make([]byte, limit+1), false), secret.ErrSecretTooLarge, 0)
 	assertCreate(t, newCFix(), newReq(make([]byte, limit), false), nil, 1)
 
 	fix := newCFix()
@@ -251,10 +234,11 @@ func TestCreatorPreconditions(t *testing.T) {
 	fix = newCFix()
 	fix.homes.makeErr = errDown
 	assertCreate(t, fix, newReq(val, false), errDown, 0)
+	assertCreate(t, fix, newReq(val, true), nil, 1) // Without a check, nothing needs a folder.
 
 	fix = newCFix()
-	fix.prov.onCheck = func() { fix.values.Fail(port.ErrSecretStoreLocked) }
-	assertCreate(t, fix, newReq(val, false), port.ErrSecretStoreLocked, 0)
+	fix.prov.onCheck = func() { fix.values.Fail(secret.ErrSecretStoreLocked) }
+	assertCreate(t, fix, newReq(val, false), secret.ErrSecretStoreLocked, 0)
 
 	fix = newCFix()
 	old := newReq(val, false).Record
@@ -266,7 +250,7 @@ func TestCreatorPreconditions(t *testing.T) {
 func TestCreatorPrepare(t *testing.T) {
 	t.Parallel()
 
-	missing := &port.SecretError{Code: port.SecretToolMissing, Detail: "", Granted: false}
+	missing := &port.SecretError{Code: port.SecretToolMissing, Detail: ""}
 
 	for _, test := range []struct {
 		code  port.SecretCode
@@ -322,7 +306,7 @@ func TestCreatorPrepareStops(t *testing.T) {
 	stops(fix, rec, true, nil)
 
 	fix.cr = secrets.NewCreator(
-		fix.service, oneProv(struct{ port.SecretProvider }{fix.prov}), fix.homes, nil,
+		fix.service, oneProv(struct{ secrets.Provider }{fix.prov}), fix.homes, nil,
 	)
 	stops(fix, rec, false, nil)
 
@@ -344,18 +328,18 @@ func TestCreatorPrepareStops(t *testing.T) {
 func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
 	t.Helper()
 
-	fix.values.Fail(port.ErrSecretStoreLocked)
+	fix.values.Fail(secret.ErrSecretStoreLocked)
 
 	_, err := fix.cr.Prepare(t.Context(), rec, true)
 	if !errors.Is(err, secrets.ErrPostgres) {
 		t.Fatalf("refusal over locked = %v, want %v", err, secrets.ErrPostgres)
 	}
 
-	fix.values.Fail(port.ErrNoSecretStore)
+	fix.values.Fail(secret.ErrNoSecretStore)
 
 	_, err = fix.cr.Prepare(t.Context(), rec, true)
-	if !errors.Is(err, port.ErrNoSecretStore) {
-		t.Fatalf("no store over refusal = %v, want %v", err, port.ErrNoSecretStore)
+	if !errors.Is(err, secret.ErrNoSecretStore) {
+		t.Fatalf("no store over refusal = %v, want %v", err, secret.ErrNoSecretStore)
 	}
 
 	fix.values.Fail(nil)
@@ -390,21 +374,23 @@ func checkRefusalOrder(t *testing.T, fix creatorFix, rec secret.Secret) {
 }
 
 type blockingValues struct {
-	port.SecretValueStore
+	secrets.ValueStore
 
 	started, release chan struct{}
 }
 
-func (b *blockingValues) Put(ctx context.Context, key string, value []byte) error {
+func (b *blockingValues) Put(
+	ctx context.Context, key string, value []byte,
+) (<-chan struct{}, error) {
 	close(b.started)
 	<-b.release
 
 	err := ctx.Err()
 	if err != nil {
-		return fmt.Errorf("put cancelled: %w", err)
+		return nil, fmt.Errorf("put cancelled: %w", err)
 	}
 
-	return b.SecretValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.
+	return b.ValueStore.Put(ctx, key, value) //nolint:wrapcheck // Test wrapper.
 }
 
 func TestCreatorCancelAndShutdown(t *testing.T) {

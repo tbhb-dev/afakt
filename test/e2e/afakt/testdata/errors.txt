@@ -165,7 +165,7 @@ stderr '^error: usage: --local is required'
 
 ! afakt workload list --local -q --json
 ! stdout .
-stderr '^error: usage: --quiet prints only IDs'
+stderr '\A{"code":"usage","exit_code":1,"hint":"afakt workload list --help","message":"--quiet prints only IDs[^"]+","schema_version":"v1"}\n\z'
 
 ! afakt workload list --local --limit 0
 ! stdout .

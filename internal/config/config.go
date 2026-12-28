@@ -29,7 +29,7 @@ import (
 type Config struct {
 	Addresses
 
-	Folders Folders
+	Folders folders.Folders
 
 	Port       uint16
 	Source     string
@@ -52,7 +52,7 @@ var (
 )
 
 func defaults(defaultPort uint16) Config {
-	var paths Folders
+	var paths folders.Folders
 
 	return Config{
 		Folders:         paths,
@@ -190,7 +190,10 @@ func (l Loader) loadFolders(
 		return err
 	}
 
-	cfg.Folders, err = l.Folders.Resolve(lookup, cfg.Folders.Assets, false)
+	override, _ := lookup(assetsEnv)
+	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
+
+	cfg.Folders, err = l.Folders.Resolve(lookup, assets, false)
 	if err != nil {
 		return err //nolint:wrapcheck // The driver says which folder is missing.
 	}

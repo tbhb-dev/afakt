@@ -18,18 +18,18 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/workload/agent_test.go#TestAgentCapture"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/attend_test.go#TestAttachedCleanup"
+  - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestRunMain"
+  - test: "internal/bootstrap/localworkload/localworkload_test.go#TestRunMain"
     shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/app/workload/agent.go
     names: [Launch, conclude]
-  - file: internal/bootstrap/localworkload/attend.go
-    names: [attendHeadless]
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/attend.go
+    names: [AttendHeadless]
+  - file: internal/app/workload/start.go
     names: [RunMain]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]

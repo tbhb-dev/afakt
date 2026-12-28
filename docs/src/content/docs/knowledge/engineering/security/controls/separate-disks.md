@@ -27,7 +27,7 @@ x-afakt-requirements:
   - id: read-only-system-disk
     text: A guest can't write to the system disk.
     evidence:
-      - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
       - test: internal/driver/linux/cloudhypervisor/folder_linux_test.go#TestHypervisorArgs
         shows: stand-in
@@ -40,9 +40,9 @@ x-afakt-requirements:
   - id: removed-on-delete
     text: Deleting a workload removes its disks.
     evidence:
-      - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
-      - test: internal/bootstrap/localworkload/local_test.go#TestLostWorkload
+      - test: internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload
         shows: stand-in
       - test: internal/adapter/outbound/vmprovider/lost_test.go#TestDiscard
         shows: stand-in
@@ -81,4 +81,4 @@ x-afakt-requirements:
 
 ## Source files
 
-`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk on a Mac. On Linux, `link` and `hypervisorArgs` in [`folder_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux.go) do that. They put the read-only disks into a folder that the sandbox mounts read-only. `TestHypervisorArgs` in [`folder_linux_test.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux_test.go) checks the read-only option. `TestLocalControlKey` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in the same file deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.
+`storage` and `clone` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), and `storage` in [`configuration.go`](../../../../../../../../internal/driver/macos/vz/configuration.go), which attaches each disk on a Mac. On Linux, `link` and `hypervisorArgs` in [`folder_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux.go) do that. They put the read-only disks into a folder that the sandbox mounts read-only. `TestHypervisorArgs` in [`folder_linux_test.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/folder_linux_test.go) checks the read-only option. `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) boots a guest, which needs a read-only system disk, and checks that a delete leaves nothing in the state folder. Without a guest, `TestLostWorkload` in [`host_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/local/host_test.go) deletes a workload whose supervisor is gone, and `TestDiscard` in [`lost_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/lost_test.go) does so for one that has a disk.

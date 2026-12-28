@@ -235,3 +235,30 @@ func TestHasFile(t *testing.T) {
 		}
 	}
 }
+
+func TestIsCandidate(t *testing.T) {
+	t.Parallel()
+
+	const pages = "docs/src/content/docs/"
+
+	for name, want := range map[string]bool{
+		"docs/src/rules/a.yaml": true, pages + "a.md": true, pages + "deep/a.mdx": true,
+		pages + "_a.md": false, pages + "a.yaml": false, "docs/src/a.md": false,
+	} {
+		if got := kb.IsCandidate(name); got != want {
+			t.Errorf("%q: got %t", name, got)
+		}
+	}
+}
+
+func TestSitePage(t *testing.T) {
+	t.Parallel()
+
+	for name, want := range map[string]string{
+		"docs/src/pages/a/[id].astro": "a/[id].astro", "docs/src/pages/a.ts": "", "a.astro": "",
+	} {
+		if got, ok := kb.SitePage(name); ok != (want != "") || ok && got != want {
+			t.Errorf("%q: got %q, %t", name, got, ok)
+		}
+	}
+}

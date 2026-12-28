@@ -7,88 +7,19 @@ package localworkload
 
 import (
 	"context"
-	"errors"
-	"io"
-	"os"
+	"fmt"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/faults"
+	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
-
-var errUnsupported = errors.New("local workloads require macOS or Linux")
-
-// Workloads reports unsupported operations outside macOS and Linux.
-type Workloads struct {
-	Telemetry *faults.Telemetry //exhaustruct:optional // Nothing here makes a call to record.
-}
-
-// Create reports that local workloads are unavailable.
-func (Workloads) Create(
-	context.Context,
-	workload.LocalOptions,
-	[]string,
-	io.Writer,
-) (string, error) {
-	return "", errUnsupported
-}
-
-// Run reports that local workloads are unavailable.
-func (Workloads) Run(
-	context.Context, workload.LocalRun, io.Reader, io.Writer, io.Writer,
-) (int, error) {
-	return 0, errUnsupported
-}
-
-// RunMain reports that local workloads are unavailable.
-func (Workloads) RunMain(
-	context.Context, workload.LocalOptions, []string, io.Writer, io.Writer,
-) (string, int, error) {
-	return "", unknownStatus, errors.Join(workload.ErrNotStarted, errUnsupported)
-}
-
-// Exec reports that local workloads are unavailable.
-func (Workloads) Exec(
-	context.Context,
-	string,
-	[]string,
-	io.Reader,
-	io.Writer,
-	io.Writer,
-) (int, error) {
-	return 0, errUnsupported
-}
-
-// List reports that local workloads are unavailable.
-func (Workloads) List(context.Context) ([]workload.Local, error) { return nil, errUnsupported }
-
-// View reports that local workloads are unavailable.
-func (Workloads) View(context.Context, string) (workload.LocalView, error) {
-	return workload.LocalView{}, errUnsupported //nolint:exhaustruct // There's none to describe.
-}
-
-// Delete reports that local workloads are unavailable.
-func (Workloads) Delete(context.Context, string) error { return errUnsupported }
-
-// Shell reports that local workloads are unavailable.
-func (Workloads) Shell(
-	context.Context,
-	string,
-	string,
-	*os.File,
-	io.Writer,
-	io.Writer,
-) (int, error) {
-	return 0, errUnsupported
-}
-
-// WaitWorker reports that named workers are unavailable.
-func WaitWorker(context.Context, func(string, ...any), string) error { return errUnsupported }
 
 // ServerPuller returns nil outside macOS and Linux, so the server doesn't register the route.
 func ServerPuller() port.ImagePuller { return nil }
 
 // PullImage reports that local workloads are unavailable.
 func PullImage(context.Context, port.SecretValue, string, string) (string, error) {
-	return "", &port.ImageError{Kind: port.ErrImagePull, Reason: errUnsupported.Error()}
+	return "", &port.ImageError{
+		Kind:   port.ErrImagePull,
+		Reason: fmt.Sprint(host.Driver{}.CheckWorkloads()),
+	}
 }

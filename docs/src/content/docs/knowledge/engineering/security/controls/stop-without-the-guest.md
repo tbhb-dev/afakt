@@ -46,7 +46,7 @@ x-afakt-requirements:
   - id: delete-stops
     text: Deleting a running workload stops it.
     evidence:
-      - test: internal/bootstrap/localworkload/local_test.go#TestLocalControlKey
+      - test: internal/bootstrap/localworkload/localworkload_test.go#TestLocalControlKey
         shows: real-guest
   - id: silent-guest
     text: Deleting a workload stops it even if its guest doesn't answer.
@@ -86,4 +86,4 @@ Before `afakt` ends a supervisor, it compares the process ID and start time with
 
 ## Source files
 
-`supervise` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), `stop` in [`driver.go`](../../../../../../../../internal/driver/macos/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`local_test.go`](../../../../../../../../internal/bootstrap/localworkload/local_test.go) deletes a workload. That guest does answer. On Linux, `Destroy` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) kills the hypervisor. `launch` in the same file has the kernel do that when the supervisor ends, and `TestVMEndsWithItsStarter` in [`driver_linux_test.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux_test.go) checks it.
+`supervise` in [`serve.go`](../../../../../../../../internal/adapter/outbound/vmprovider/serve.go), `stop` in [`driver.go`](../../../../../../../../internal/driver/macos/vz/driver.go), and `end` and `signal` in [`stop.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop.go). `TestStopFallback` and `TestStopRunsToItsEnd` in [`stop_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/stop_test.go) check it. `TestStopSignalsNotListening` does too, in [`refusal_test.go`](../../../../../../../../internal/adapter/outbound/vmprovider/refusal_test.go), where `TestStopNeverSignals` covers the first limit. With a real guest, `TestLocalControlKey` in [`localworkload_test.go`](../../../../../../../../internal/bootstrap/localworkload/localworkload_test.go) deletes a workload. That guest does answer. On Linux, `Destroy` in [`driver_linux.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux.go) kills the hypervisor. `launch` in the same file has the kernel do that when the supervisor ends, and `TestVMEndsWithItsStarter` in [`driver_linux_test.go`](../../../../../../../../internal/driver/linux/cloudhypervisor/driver_linux_test.go) checks it.

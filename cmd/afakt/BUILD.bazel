@@ -23,6 +23,7 @@ go_binary(
     }),
     visibility = [
         "//:__pkg__",
+        "//ci/release:__pkg__",
         "//test/e2e/afakt:__pkg__",
         "//test/e2e/bundle:__pkg__",
         "//test/e2e/workload:__pkg__",

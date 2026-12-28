@@ -19,7 +19,7 @@ var _ error = syscall.Errno(0)
 
 // Local resolves the folders for local workloads.
 func (r Resolver) Local(
-	_ context.Context, lookup folders.Lookup, assets string,
+	_ context.Context, lookup folders.Lookup, assets folders.Assets,
 ) (folders.Folders, error) {
 	return folders.Local(r, lookup, assets) //nolint:wrapcheck // It says what failed.
 }
@@ -27,10 +27,10 @@ func (r Resolver) Local(
 // Resolve asks Windows for its folders if includeLocal is set. Windows has no
 // secret store yet, so the server has no default socket.
 func (Resolver) Resolve(
-	lookup folders.Lookup, assets string, includeLocal bool,
+	_ folders.Lookup, assets folders.Assets, includeLocal bool,
 ) (folders.Folders, error) {
-	paths := found(folders.Own(lookup, assets))
-	err := paths.platform(lookup, includeLocal)
+	paths := found(folders.Own(assets))
+	err := paths.platform(assets.Env, includeLocal)
 
 	return folders.Folders(paths), err
 }
@@ -38,8 +38,8 @@ func (Resolver) Resolve(
 // found has methods that fill in the folders of this system.
 type found folders.Folders
 
-func (f *found) platform(lookup folders.Lookup, includeLocal bool) error {
-	if override, _ := lookup(folders.AssetsEnv); override == "" {
+func (f *found) platform(override string, includeLocal bool) error {
+	if override == "" {
 		f.Store = ""
 	}
 
@@ -73,6 +73,7 @@ func (f *found) windowsFolders(
 	if f.Assets == "" {
 		f.Assets = root
 	}
+
 	f.State = filepath.Join(root, "state")
 	f.Cache = filepath.Join(root, "cache")
 	f.Logs = filepath.Join(root, "logs")

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package claudecode asks for a Claude Code OAuth token, and checks one.
+// Package claudecode cleans and checks a Claude Code OAuth token.
 package claudecode
 
 import (
@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
@@ -48,12 +49,12 @@ func Claude(personHome string) vendortool.Vendor {
 	}
 }
 
-// Provider creates and checks claude-code-oauth-token secrets.
+// Provider cleans and checks claude-code-oauth-token secrets.
 type Provider struct{ claude vendortool.Vendor }
 
 var (
-	_ port.SecretProvider = (*Provider)(nil)
-	_ port.SecretPreparer = (*Provider)(nil)
+	_ secrets.Provider = (*Provider)(nil)
+	_ secrets.Preparer = (*Provider)(nil)
 )
 
 // New returns a provider for claude-code-oauth-token secrets.
@@ -66,33 +67,16 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 	return tool.Path(), err
 }
 
-// Create prompts the person once for a Claude Code OAuth token.
-func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
-) (port.SecretResult, error) {
+// Clean refuses anything but a whole Claude Code OAuth token.
+func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
-	err := person.Show(ctx, "Run this on a computer with a browser: claude setup-token")
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
-
-	question := port.SecretQuestion{
-		Prompt: "Paste the token (it stays hidden), then press Ctrl+D:",
-		Hidden: true, File: false, Choices: nil,
-	}
-
-	answer, err := person.Ask(ctx, question)
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
-
-	raw := answer.Reveal()
+	raw := value.Reveal()
 	defer clear(raw)
 
 	trimmed := bytes.TrimSpace(raw)
 
-	err = validateToken(trimmed)
+	err := validateToken(trimmed)
 	if err != nil {
 		return result, err
 	}
@@ -132,5 +116,5 @@ func callFailure(ctx context.Context, code port.SecretCode) error {
 }
 
 func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+	return &port.SecretError{Code: code, Detail: detail}
 }

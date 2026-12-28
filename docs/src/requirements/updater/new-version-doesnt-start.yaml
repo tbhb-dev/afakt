@@ -20,7 +20,7 @@ x-afakt-verification:
   wrong-version:
     method: test
     level: part
-    shows: The installation also fails if a program prints another version than its release has.
+    shows: The installation also fails if `afakt`, `afakt-server`, `afakt-worker`, or `afakt-workload` prints another version than its release has.
   missing-program:
     method: test
     level: part

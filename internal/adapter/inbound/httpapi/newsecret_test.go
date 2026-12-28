@@ -154,7 +154,7 @@ func encode(value string) string { return base64.StdEncoding.EncodeToString([]by
 func withValue(value string) string { return newSecret + `,"value":"` + encode(value) + `"}` }
 
 func failure(code port.SecretCode) error {
-	return &port.SecretError{Code: code, Detail: "detail of " + string(code), Granted: false}
+	return &port.SecretError{Code: code, Detail: "detail of " + string(code)}
 }
 
 type answerTest struct {
@@ -184,7 +184,7 @@ func answerTests(good string) []answerTest {
 		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
 		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
-		{"", good, port.ErrSecretTooLarge, 413, large},
+		{"", good, secret.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
 		{"", good, secrets.ErrUnknownType, 422, "unknown-type"},
 		{"", good, secrets.ErrTypeUnavailable, 422, "type-unavailable"},
@@ -197,14 +197,14 @@ func answerTests(good string) []answerTest {
 		{"", good, io.ErrUnexpectedEOF, 500, "internal-error"},
 		{"", good, failure(port.SecretCheckFailed), 502, "check-failed"},
 		{"", good, failure(port.SecretTimeout), 504, "timeout"},
-		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
-		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
-		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{"", good, secret.ErrSecretStoreLocked, 503, "secret-store-locked"},
+		{"", good, secret.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
+		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
 		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
 		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
 		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
-		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
+		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
 }

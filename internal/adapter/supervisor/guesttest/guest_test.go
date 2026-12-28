@@ -11,11 +11,8 @@ import (
 	"io"
 	"net"
 	"net/netip"
-	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -26,38 +23,13 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor/supervisortest"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
-// testVM is a VM whose port is in memory. Its guest uses the real end of the
-// connection.
-type testVM struct {
-	net.Listener // none: nobody asks for the address
-
-	conns       chan net.Conn
-	gone        chan struct{} // closes with the port
-	once        sync.Once
-	credentials shared.Guest
-	config      supervisor.Config
-	signed      int
-	cancel      context.CancelFunc // ends the wait of Start
-	codes       []int
-
-	sequence string
-	calls    hostconn.Calls
-	flaky    bool                   // the guest loses its first connection
-	deaf     int                    // how many of the first requests it loses
-	session  chan *hostconn.Session // the guest's, once it has signed in
-	started  chan guestv1.RequestId // of each container.start
-
-	until atomic.Pointer[time.Time] // when the guest reads again
-	room  int                       // how much arrives until then
-}
-
-func answer[P, R any](result R) func(context.Context, P) (R, error) {
-	return func(context.Context, P) (R, error) { return result, nil }
-}
+// testVM is a VM with a guest, in memory.
+type testVM = supervisortest.Machine
 
 // hang answers only once nobody waits anymore.
 //
@@ -68,172 +40,6 @@ func hang[P, R any](ctx context.Context, _ P) (R, error) {
 	<-ctx.Done()
 
 	return none, context.Canceled
-}
-
-func newMachine(t *testing.T) *testVM {
-	t.Helper()
-
-	host, credentials, err := shared.New()
-	if err != nil {
-		panic(err)
-	}
-
-	machine := &testVM{ //nolint:exhaustruct_v5 // the rest starts at zero
-		room:  200_000,
-		conns: make(chan net.Conn), gone: make(chan struct{}), credentials: credentials,
-		sequence: filepath.Join(t.TempDir(), "sequence"),
-		session:  make(chan *hostconn.Session, 1), started: make(chan guestv1.RequestId, 1),
-	}
-	machine.until.Store(new(time.Time))
-
-	security := guestv1.Security{Exec: guestv1.TaskSecurity{Landlock: "none"}, Main: nil}
-	machine.calls = hostconn.Calls{ //nolint:exhaustruct_v5 // what Start calls
-		SyncClock: answer[guestv1.SyncClockParams](guestv1.SyncClockResult{}),
-		ContainerCreate: answer[guestv1.ContainerCreateParams](
-			guestv1.ContainerCreateResult{Applied: security},
-		),
-		ContainerStart: func(
-			ctx context.Context, _ guestv1.ContainerStartParams,
-		) (guestv1.ContainerStartResult, error) {
-			machine.started <- hostconn.RequestID(ctx)
-
-			return guestv1.ContainerStartResult{Started: true}, nil
-		},
-	}
-	machine.config = supervisor.Config{ //nolint:exhaustruct_v5 // no OnAttach
-		Host: host, SignedIn: func() { machine.signed++ },
-		Exited: func(code int) { machine.codes = append(machine.codes, code) },
-		Create: guestv1.ContainerCreateParams{ //nolint:exhaustruct_v5 // the required ones
-			Name: "main", Disk: "image", Digest: "sha256:" + strings.Repeat("0", 64),
-			User: "1000:1000", Hold: true, Security: security,
-		},
-	}
-
-	return machine
-}
-
-func (m *testVM) Accept() (net.Conn, error) {
-	select {
-	case conn := <-m.conns:
-		return conn, nil
-	case <-m.gone:
-		return nil, net.ErrClosed
-	}
-}
-
-// Close ends a blocked Accept at once, and gives its caller time to act before
-// Close returns.
-func (m *testVM) Close() error {
-	m.once.Do(func() { close(m.gone) })
-	time.Sleep(time.Millisecond)
-
-	return nil
-}
-
-func (m *testVM) dial(context.Context) (net.Conn, error) {
-	near, far := net.Pipe()
-
-	select {
-	case m.conns <- far:
-		if m.flaky {
-			m.flaky = false
-			_ = near.Close()
-		}
-
-		arrived := make(queue, m.room)
-
-		go func() { _, _ = io.Copy(arrived, near); close(arrived) }()
-
-		return pausing{near, m, arrived}, nil
-	case <-m.gone:
-		return nil, net.ErrClosed
-	}
-}
-
-// queue is a VM's buffer for what the guest hasn't read.
-type queue chan byte
-
-func (q queue) Write(data []byte) (int, error) {
-	for _, next := range data {
-		q <- next
-	}
-
-	return len(data), nil
-}
-
-// pausing is the guest's end of a connection, which reads nothing while the guest
-// is paused.
-type pausing struct {
-	net.Conn
-
-	machine *testVM
-	arrived queue
-}
-
-func (p pausing) Read(data []byte) (int, error) {
-	next, ok := <-p.arrived
-	time.Sleep(time.Until(*p.machine.until.Load()))
-
-	if !ok {
-		return 0, io.EOF
-	}
-
-	return copy(data, []byte{next}), nil
-}
-
-// raw connects as the guest does, and then sends data and nothing else.
-func (m *testVM) raw(ctx context.Context, data string) {
-	near, far := net.Pipe()
-	m.conns <- far
-
-	conn, err := m.credentials.Connect(ctx, near)
-	if err != nil {
-		panic(err)
-	}
-
-	go func() { _, _ = io.Copy(io.Discard, conn) }()
-
-	_, _ = io.WriteString(conn, data)
-	_ = conn.Close()
-}
-
-func (m *testVM) client(dial func(context.Context) (net.Conn, error)) hostconn.Config {
-	return hostconn.Config{Guest: m.credentials, Dial: dial, SequenceFile: m.sequence}
-}
-
-// boot signs the guest in, and answers the host until the session is over.
-func (m *testVM) boot(ctx context.Context) {
-	session, err := hostconn.Connect(ctx, m.client(m.dial))
-	if err != nil {
-		return // the test has ended
-	}
-
-	for range m.deaf {
-		_, _ = session.Receive()
-	}
-
-	m.session <- session
-
-	_ = session.Serve(ctx, m.calls)
-}
-
-// connect boots the guest, and ends the context of Start after that.
-func (m *testVM) connect(t *testing.T) (*supervisor.Guest, *hostconn.Session) {
-	t.Helper()
-
-	go m.boot(t.Context())
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	guest, err := supervisor.Start(ctx, m, m.config)
-	if err != nil || guest == nil || m.signed != 1 {
-		panic(fmt.Sprintf("signed in %d times: %v", m.signed, err))
-	}
-
-	t.Cleanup(guest.Close) // it also works after the end
-
-	return guest, <-m.session
 }
 
 func isOver(guest *supervisor.Guest) bool {
@@ -251,21 +57,21 @@ func TestOneSession(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		machine := newMachine(t)
+		machine := supervisortest.New(t)
 		spare, accepted := net.Pipe()
 
-		go func() { machine.conns <- accepted }()
+		go func() { machine.Conns <- accepted }()
 
 		synctest.Wait() // so that Start accepts it before the guest's own connection
 
-		guest, session := machine.connect(t)
-		_, late := machine.dial(t.Context())
+		guest, session := machine.Connect(t)
+		_, late := machine.Dial(t.Context())
 
 		// Another guest with this boot's certificates, and a newer number.
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
 
-		_, second := hostconn.Connect(ctx, machine.client(
+		_, second := hostconn.Connect(ctx, machine.Client(
 			func(context.Context) (net.Conn, error) { return spare, nil },
 		))
 
@@ -283,26 +89,21 @@ func TestOneSession(t *testing.T) {
 	})
 }
 
-// upstream is the other side of a tunnel.
-type upstream struct{ net.Conn }
-
-func (u upstream) CloseWrite() error { return u.Close() } //nolint:wrapcheck // as it is
-
 // Without a Dial, and with one that refuses, the guest gets the same status and
 // no reason, however often it asks. The session goes on.
 func TestTunnelsRefused(t *testing.T) {
 	t.Parallel()
 
-	for name, dial := range map[string]guestconn.Dial{
+	for name, dial := range map[string]guestconn.Dialer{
 		"no Dial": nil,
-		"denied": func(context.Context, string, uint16) (guestconn.Conn, error) {
+		"denied": supervisortest.DialFunc(func(context.Context, string, uint16) (guestconn.Conn, error) {
 			return nil, new(egress.Policy).Check(netip.MustParseAddrPort("10.0.0.1:443"))
-		},
+		}),
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			machine := newMachine(t)
-			machine.config.Dial = dial
-			guest, session := machine.connect(t)
+			machine := supervisortest.New(t)
+			machine.Config.Dial = dial
+			guest, session := machine.Connect(t)
 
 			for range 2 {
 				_, err := session.Dial(t.Context(), "intranet.test", 443)
@@ -319,15 +120,15 @@ func TestTunnel(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		near, far := net.Pipe()
-		machine, asked := newMachine(t), make(chan string, 1)
-		machine.config.Dial = func(
+		machine, asked := supervisortest.New(t), make(chan string, 1)
+		machine.Config.Dial = supervisortest.DialFunc(func(
 			_ context.Context, name string, port uint16,
 		) (guestconn.Conn, error) {
 			asked <- fmt.Sprint(name, " ", port)
 
-			return upstream{near}, nil
-		}
-		guest, session := machine.connect(t)
+			return supervisortest.Upstream{Conn: near}, nil
+		})
+		guest, session := machine.Connect(t)
 
 		tunnel, err := session.Dial(t.Context(), "LLM.Test.", 8443)
 		if err != nil || tunnel == nil {
@@ -379,7 +180,7 @@ func TestEndedSession(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				guest, session := newMachine(t).connect(t)
+				guest, session := supervisortest.New(t).Connect(t)
 				test.end(guest, session)
 				<-guest.Ended()
 				synctest.Wait()
@@ -411,12 +212,12 @@ func TestFailedSignIn(t *testing.T) {
 	}{
 		"no guest": {func(context.Context, *testVM) {}, time.Minute, late + "none)"},
 		"guest that gives up": {
-			func(ctx context.Context, machine *testVM) { machine.raw(ctx, "") },
+			func(ctx context.Context, machine *testVM) { machine.Raw(ctx, "") },
 			time.Minute, late + "guest connection lost)",
 		},
 		"broken protocol": {
 			func(ctx context.Context, machine *testVM) {
-				machine.raw(ctx, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\xff\xff\xff\x00\x00\x00\x00\x00\x00")
+				machine.Raw(ctx, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n\xff\xff\xff\x00\x00\x00\x00\x00\x00")
 			}, 0,
 			"the guest's sign-in failed: guest exceeded a connection limit: frame of 16777215 bytes",
 		},
@@ -425,7 +226,7 @@ func TestFailedSignIn(t *testing.T) {
 			0, "the VM ended before its guest signed in",
 		},
 		"canceled": {
-			func(_ context.Context, machine *testVM) { machine.cancel() },
+			func(_ context.Context, machine *testVM) { machine.Cancel() },
 			0, "stopped waiting for the guest's sign-in: context canceled",
 		},
 		"another protocol": {
@@ -434,7 +235,7 @@ func TestFailedSignIn(t *testing.T) {
 
 				config.MinVersion, config.ServerName = tls.VersionTLS13, "guest"
 				config.NextProtos = []string{"\x1b[2J"}
-				conn, _ := machine.dial(ctx)
+				conn, _ := machine.Dial(ctx)
 				_ = tls.Client(conn, &config).HandshakeContext(ctx)
 			}, 0, refused + `: "guest connection handshake: sign-in refused: TLS: tls: client ` +
 				`requested unsupported application protocols ([\"\\x1b[2J\"])"`,
@@ -454,16 +255,16 @@ func failed(
 	t.Helper()
 
 	synctest.Test(t, func(t *testing.T) {
-		machine, began := newMachine(t), time.Now()
+		machine, began := supervisortest.New(t), time.Now()
 
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
-		machine.cancel = cancel
+		machine.Cancel = cancel
 
 		go act(t.Context(), machine)
 
-		_, err := supervisor.Start(ctx, machine, machine.config)
+		_, err := supervisor.Start(ctx, machine, machine.Config)
 
 		// Closing the port takes a millisecond.
 		took := time.Since(began).Truncate(time.Second)
@@ -471,7 +272,7 @@ func failed(
 			t.Errorf("after %v: %v", took, err)
 		}
 
-		<-machine.gone
+		<-machine.Gone
 	})
 }
 
@@ -484,13 +285,13 @@ type failedCase struct {
 func testFailedCases() map[string]failedCase {
 	return map[string]failedCase{
 		"no clock": {
-			func(machine *testVM) { machine.calls.SyncClock = nil }, 0,
+			func(machine *testVM) { machine.Calls.SyncClock = nil }, 0,
 			`the guest's clock isn't set: guest error -32601 "unknown_method": "unknown method"`,
 		},
 		"canceled clock": {
 			func(machine *testVM) {
-				machine.calls.SyncClock = hang
-				time.AfterFunc(4500*time.Millisecond, machine.cancel)
+				machine.Calls.SyncClock = hang
+				time.AfterFunc(4500*time.Millisecond, machine.Cancel)
 			}, 4 * time.Second,
 			"the guest's clock isn't set: no answer from the guest: context canceled",
 		},
@@ -500,7 +301,7 @@ func testFailedCases() map[string]failedCase {
 				`guest error -32005 "late": "try 11"`,
 		},
 		"silent clock": {
-			func(machine *testVM) { machine.calls.SyncClock = hang }, 20 * time.Second,
+			func(machine *testVM) { machine.Calls.SyncClock = hang }, 20 * time.Second,
 			"the guest's clock isn't set: the computer may be busy: no answer from the guest: " +
 				"context deadline exceeded",
 		},
@@ -511,29 +312,29 @@ func testFailedCases() map[string]failedCase {
 		},
 		"refused": {
 			func(machine *testVM) {
-				machine.create(func() error {
+				machine.Create(func() error {
 					return errors.New("\x1b[2Jno\u009b disk") //nolint:err113 // any error
 				})
 			}, 0, notStarted + `guest error -32603 "internal": "\x1b[2Jno\u009b disk"`,
 		},
 		"canceled create": {func(machine *testVM) {
-			machine.calls.ContainerCreate = hang
-			time.AfterFunc(time.Second, machine.cancel)
+			machine.Calls.ContainerCreate = hang
+			time.AfterFunc(time.Second, machine.Cancel)
 		}, time.Second, notStarted + "no answer from the guest: context canceled"},
 		"canceled start": {func(machine *testVM) {
-			machine.calls.ContainerStart = hang
-			time.AfterFunc(time.Second, machine.cancel)
+			machine.Calls.ContainerStart = hang
+			time.AfterFunc(time.Second, machine.Cancel)
 		}, time.Second, notStarted + "no answer from the guest: context canceled"},
 		"slow": {func(machine *testVM) {
-			machine.create(func() error {
+			machine.Create(func() error {
 				time.Sleep(15 * time.Second)
 
 				return nil
 			})
-			machine.calls.ContainerStart = hang
+			machine.Calls.ContainerStart = hang
 		}, 20 * time.Second, notStarted + "no answer from the guest: context deadline exceeded"},
 		"lost session": {func(machine *testVM) {
-			machine.create(func() error { return (<-machine.session).Close() })
+			machine.Create(func() error { return (<-machine.Session).Close() })
 		}, 0, notStarted + "guest connection lost"},
 	}
 }
@@ -546,7 +347,7 @@ func TestFailedContainer(t *testing.T) {
 			t.Parallel()
 			failed(t, func(ctx context.Context, machine *testVM) {
 				test.change(machine)
-				machine.boot(ctx)
+				machine.Boot(ctx)
 			}, test.after, test.want)
 		})
 	}
@@ -565,13 +366,13 @@ func TestFailedNetwork(t *testing.T) {
 		"network_setup":    "the guest gave no known reason",
 	} {
 		failed(t, func(ctx context.Context, machine *testVM) {
-			machine.create(func() error {
+			machine.Create(func() error {
 				return &hostconn.CallError{
 					Code: guestv1.ErrorCodeInternal, Reason: reason,
 					Err: errors.New("nft: /private/path"), //nolint:err113 // any error
 				}
 			})
-			machine.boot(ctx)
+			machine.Boot(ctx)
 		}, 0, notStarted+"set up the network: "+want)
 	}
 }
@@ -584,7 +385,7 @@ const (
 // lateClock makes the guest say at once that it's late, each time, and cancels.
 func lateClock(machine *testVM) {
 	tries := 0
-	machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
+	machine.Calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
 		tries++
 
 		return struct{}{}, &hostconn.CallError{
@@ -593,14 +394,14 @@ func lateClock(machine *testVM) {
 		}
 	}
 
-	time.AfterFunc(1050*time.Millisecond, machine.cancel)
+	time.AfterFunc(1050*time.Millisecond, machine.Cancel)
 }
 
 // alwaysLateClock makes the guest report late after 5 ms, so the 20 s boot
 // deadline always lands inside clockDelay rather than on a boundary.
 func alwaysLateClock(machine *testVM) {
 	tries := 0
-	machine.calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
+	machine.Calls.SyncClock = func(context.Context, guestv1.SyncClockParams) (struct{}, error) {
 		time.Sleep(5 * time.Millisecond)
 
 		tries++
@@ -612,24 +413,12 @@ func alwaysLateClock(machine *testVM) {
 	}
 }
 
-// create makes the guest do work when it creates the container.
-func (m *testVM) create(work func() error) {
-	done := m.calls.ContainerCreate
-	m.calls.ContainerCreate = func(
-		ctx context.Context, params guestv1.ContainerCreateParams,
-	) (guestv1.ContainerCreateResult, error) {
-		result, _ := done(ctx, params)
-
-		return result, work()
-	}
-}
-
 // Each end refuses the other's certificate at once. On a pipe, the alert and the
 // guest's first write would block each other.
 func TestRefusedCertificates(t *testing.T) {
 	t.Parallel()
 
-	other := newMachine(t).credentials
+	other := supervisortest.New(t).Credentials
 
 	for cause, change := range map[string]func(*shared.Guest){
 		"TLS: tls: failed to verify certificate": func(g *shared.Guest) {
@@ -645,19 +434,19 @@ func TestRefusedCertificates(t *testing.T) {
 				panic(listenErr)
 			}
 
-			machine, began, failed := newMachine(t), time.Now(), make(chan error, 1)
-			change(&machine.credentials)
+			machine, began, failed := supervisortest.New(t), time.Now(), make(chan error, 1)
+			change(&machine.Credentials)
 
 			ctx, cancel := context.WithCancel(t.Context())
 
 			go func() {
 				defer cancel()
 
-				_, err := supervisor.Start(ctx, listener, machine.config)
+				_, err := supervisor.Start(ctx, listener, machine.Config)
 				failed <- err
 			}()
 
-			guest := machine.client(func(ctx context.Context) (net.Conn, error) {
+			guest := machine.Client(func(ctx context.Context) (net.Conn, error) {
 				return new(net.Dialer).DialContext(ctx, "tcp", listener.Addr().String())
 			})
 			_, _ = hostconn.Connect(ctx, guest) // until Start returns
@@ -665,7 +454,7 @@ func TestRefusedCertificates(t *testing.T) {
 			err := <-failed
 			_, port := listener.Accept()
 
-			if err == nil || machine.signed != 0 || !strings.Contains(err.Error(), cause) ||
+			if err == nil || machine.Signed != 0 || !strings.Contains(err.Error(), cause) ||
 				!strings.HasPrefix(err.Error(), refused+`: "`) ||
 				time.Since(began) > time.Minute/2 || !errors.Is(port, net.ErrClosed) {
 				t.Errorf("after %v: %v, port: %v", time.Since(began), err, port)
@@ -680,9 +469,9 @@ func TestSlowGuest(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		machine, began, times := newMachine(t), time.Now(), make(chan string, 2)
-		machine.flaky, machine.deaf = true, 1
-		machine.calls.SyncClock = func(
+		machine, began, times := supervisortest.New(t), time.Now(), make(chan string, 2)
+		machine.Flaky, machine.Deaf = true, 1
+		machine.Calls.SyncClock = func(
 			ctx context.Context, params guestv1.SyncClockParams,
 		) (guestv1.SyncClockResult, error) {
 			times <- params.Now
@@ -694,7 +483,7 @@ func TestSlowGuest(t *testing.T) {
 			return guestv1.SyncClockResult{}, ctx.Err()
 		}
 
-		machine.connect(t)
+		machine.Connect(t)
 
 		<-times
 
@@ -719,8 +508,8 @@ func startWithClock(
 	)
 
 	synctest.Test(t, func(t *testing.T) {
-		machine, began := newMachine(t), time.Now()
-		machine.calls.SyncClock = func(
+		machine, began := supervisortest.New(t), time.Now()
+		machine.Calls.SyncClock = func(
 			ctx context.Context, _ guestv1.SyncClockParams,
 		) (guestv1.SyncClockResult, error) {
 			select {
@@ -732,35 +521,35 @@ func startWithClock(
 		}
 
 		if createDelay > 0 {
-			machine.create(func() error {
+			machine.Create(func() error {
 				time.Sleep(createDelay)
 
 				return nil
 			})
-			machine.calls.ContainerStart = hang
+			machine.Calls.ContainerStart = hang
 		}
 
 		if pauseDelay > 0 {
-			signedIn := machine.config.SignedIn
-			machine.config.SignedIn = func() {
+			signedIn := machine.Config.SignedIn
+			machine.Config.SignedIn = func() {
 				signedIn()
-				machine.pause(pauseDelay)
+				machine.Pause(pauseDelay)
 			}
 		}
 
-		go machine.boot(t.Context())
+		go machine.Boot(t.Context())
 
-		guest, startErr := supervisor.Start(t.Context(), machine, machine.config)
+		guest, startErr := supervisor.Start(t.Context(), machine, machine.Config)
 		took, err = time.Since(began), startErr
 
 		if guest != nil {
 			guest.Close()
 		}
 
-		<-machine.gone
+		<-machine.Gone
 
 		if pauseDelay > 0 {
-			time.Sleep(time.Until(*machine.until.Load()))
+			time.Sleep(time.Until(*machine.Until.Load()))
 		}
 	})
 
@@ -847,14 +636,14 @@ func TestMainProcess(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				machine, closed := newMachine(t), make(chan struct{})
-				exited := machine.config.Exited
-				machine.config.Exited = func(code int) { <-closed; exited(code) }
-				guest, session := machine.connect(t)
+				machine, closed := supervisortest.New(t), make(chan struct{})
+				exited := machine.Config.Exited
+				machine.Config.Exited = func(code int) { <-closed; exited(code) }
+				guest, session := machine.Connect(t)
 
 				sent := session.Send([]byte(`{"jsonrpc":"2.0","method":"container.exited",` +
 					`"params":{"name":"main","finished_at_ms":1,"request_id":"` +
-					<-machine.started + `","reason":` + ending + `}}`))
+					<-machine.Started + `","reason":` + ending + `}}`))
 				// By now, the code is being delivered.
 				lost := isOver(guest)
 				_ = session.Close()
@@ -863,8 +652,8 @@ func TestMainProcess(t *testing.T) {
 				<-guest.Ended()
 
 				if sent != nil || lost != (test.codes == nil) || guest.Err().Error() != test.want ||
-					!slices.Equal(machine.codes, test.codes) {
-					t.Errorf("sent: %v, codes: %v, ended: %v", sent, machine.codes, guest.Err())
+					!slices.Equal(machine.Codes, test.codes) {
+					t.Errorf("sent: %v, codes: %v, ended: %v", sent, machine.Codes, guest.Err())
 				}
 			})
 		})
@@ -875,13 +664,13 @@ func TestOnAttach(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		machine := newMachine(t)
-		machine.config.OnAttach = func() bool { return true }
-		guest, _ := machine.connect(t)
+		machine := supervisortest.New(t)
+		machine.Config.OnAttach = func() bool { return true }
+		guest, _ := machine.Connect(t)
 
 		time.Sleep(time.Hour)
 
-		if len(machine.started) != 0 || isOver(guest) {
+		if len(machine.Started) != 0 || isOver(guest) {
 			t.Error("the main process started, or the guest ended:", guest.Err())
 		}
 	})

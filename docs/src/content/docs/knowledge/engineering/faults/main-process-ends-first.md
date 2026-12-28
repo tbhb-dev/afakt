@@ -15,17 +15,17 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/killed_test.go#TestWhyKilled"
+  - test: "internal/app/workload/killed_internal_test.go#TestWhyKilled"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestLostWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/killed.go
+  - file: internal/app/workload/killed.go
     names: [whyKilled]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [enter, hasEnded]
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [Enter, hasEnded]
   - file: internal/guest/runtime/workload_linux.go
     names: [follow, report]
   - file: internal/guest/runtime/process_linux.go

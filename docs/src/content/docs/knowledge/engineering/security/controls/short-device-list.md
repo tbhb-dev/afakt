@@ -6,10 +6,10 @@ sidebar:
 description: "The virtual machine has four disks and two other devices for sockets and random numbers. Linux adds a serial port for output only."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsjfmsavzp2ssb61qrj
 x-afakt-label: C2
-x-afakt-tested: partial
+x-afakt-tested: automated
 x-afakt-relations:
   satisfies:
     - ../guarantees/no-private-networks.md
@@ -31,7 +31,9 @@ x-afakt-values:
 x-afakt-requirements:
   - id: no-other-device
     text: On a Mac, the virtual machine has only four disks, a socket device, and a source of random numbers.
-    evidence: []
+    evidence:
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestTrial
+        shows: real-guest
   - id: linux-devices
     text: On Linux, afakt asks Cloud Hypervisor for only disks, a socket device, and a serial port.
     evidence:
@@ -43,13 +45,13 @@ x-afakt-requirements:
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | In part |
+| [G1](../guarantees/no-private-networks.md) | [R2](../threats/virtual-machine-process-takeover.md) | Yes |
 
 ## How it works
 
-The macOS guest has no console. Linux adds a serial port for guest output only, since the launcher doesn't receive standard input. That text goes to a console file in the workload's folder, capped at 1 MiB. If the hypervisor fails, the supervisor's log quotes the end of that file. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
+On a Mac, the guest has no console. On Linux, it has a serial port that only takes its output, since the launcher doesn't receive standard input. That text goes to a console file in the workload's folder, capped at 1 MiB. If the hypervisor fails, the supervisor's log quotes the end of that file. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
 
-Guests have no shared folder or display. With no network interface on either system, it reaches other computers through [the supervisor](one-kind-of-guest-request.md).
+On both systems, the guest has no shared folder, display, or network interface. It reaches other computers through [the supervisor](one-kind-of-guest-request.md).
 
 Each device is code on the host that reads what the guest sends. A short list leaves less to attack.
 
@@ -57,12 +59,13 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 | What must be true | Tests |
 | --- | --- |
-| On a Mac, the virtual machine has only four disks, a socket device, and a source of random numbers. | None |
+| On a Mac, the virtual machine has only four disks, a socket device, and a source of random numbers. | `TestTrial` |
 | On Linux, afakt asks Cloud Hypervisor for only disks, a socket device, and a serial port. | `TestHypervisorArgs` |
 
 ## Limits
 
-- On a Mac, CI doesn't check the device list. `TestTrial` reads it from a real guest, but expects three disks. CI doesn't run that test.
+- On Linux, the guest also has a source of random numbers. Cloud Hypervisor always adds it, so it isn't in the list of what afakt asks for. No test looks at the devices that a guest on Linux really has.
+- The guest can still interact with each attached device. On a Mac, `TestTrial` checks the devices listed in `/sys/bus/virtio/devices`. Platform devices outside that bus are beyond the test's scope.
 
 ## Source files
 

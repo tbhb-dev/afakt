@@ -49,7 +49,7 @@ x-afakt-requirements:
   - id: key-goes
     text: After the sign-in, the file with the guest's key doesn't exist.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestSignedInSupervisor
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestSignedInSupervisor
         shows: real-guest
       - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestBootKey
         shows: real-guest
@@ -71,7 +71,7 @@ x-afakt-requirements:
   - id: works-after-repeated-dials
     text: The supervisor keeps working when a guest tries to connect again.
     evidence:
-      - test: internal/bootstrap/worker/boottest/vz_darwin_test.go#TestRepeatedDial
+      - test: internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestRepeatedDial
         shows: real-guest
       - test: internal/adapter/outbound/vz/boottest/boot_test.go#TestStray
         shows: real-guest

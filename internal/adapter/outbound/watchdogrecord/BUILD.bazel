@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "watchdogrecord",
+    srcs = ["watchdogrecord.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/domain/watchdog",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
+        "//internal/support/atomicfile",
+    ],
+)
+
+go_test(
+    name = "watchdogrecord_test",
+    srcs = ["watchdogrecord_test.go"],
+    deps = [
+        ":watchdogrecord",
+        "//internal/domain/watchdog",
+        "//internal/driver/files",
+        "//internal/driver/files/host",
+        "//internal/support/atomicfile",
+    ],
+)

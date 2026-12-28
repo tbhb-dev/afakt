@@ -10,6 +10,9 @@ common --downloader_config=../../../../third_party/zig-downloader.cfg
 # and module versions in use unless told not to.
 common --repo_env=DO_NOT_TRACK=1
 
+# Go tries a download again after any proxy error, as in the root .bazelrc.
+common --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+
 # Dot-prefix the convenience symlinks (.bazel-bin, .bazel-out, .bazel-testlogs,
 # .bazel-<workspace>), so tools that skip dotfiles leave them alone instead of
 # following them into the output base.

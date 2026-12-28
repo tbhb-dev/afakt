@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexCheckExpiry"
+  - test: "internal/adapter/outbound/secretprovider/codexlogin/check_test.go#TestCheckExpiry"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -69,6 +69,10 @@ The agent's program shows the provider's own error. Claude Code 2.1.346 shows `F
 When a saved Codex access token expires, the profile shows `needs-rotation` with reason `secret-needs-rotation`.
 
 An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
+
+The server rejects an upload without `tokens.id_token` with HTTP 422 and `value-invalid`, saying `tokens.id_token must be a nonempty string`.
+
+The server rejects an upload with a disallowed `tokens.oauth_provenance` with HTTP 422 and `value-invalid`, saying `tokens.oauth_provenance must be absent, null, or an object with the OpenAI issuer and client ID`.
 
 ## Handling
 

@@ -6,19 +6,19 @@ sidebar:
 description: "Which connections the guest of a workload with an LLM profile asked the supervisor for."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01manwjcmafdmbjx04qbc67xd3
 x-afakt-label: AF10
 x-afakt-asset-class: internal
 x-afakt-values:
   - text: 10 MiB
-    file: internal/bootstrap/workload/log.go
+    file: internal/adapter/supervisor/modellog.go
     code: "maxModelLog = 10 << 20"
   - text: 10 minutes
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "linePeriod = 10 * time.Minute"
   - text: 100 lines
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "maxLines   = 100"
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -41,7 +41,7 @@ Which connections the guest of a workload with an LLM profile asked the supervis
 
 ## Location
 
-`~/Library/Logs/dev.afakt/ID.model.log` by default. If you set a custom data directory, it's next to the workload's folder there.
+`~/Library/Logs/dev.afakt/ID.model.log` on a Mac and `~/.local/state/afakt/ID.model.log` on Linux by default. If you set a custom data directory, it's next to the workload's folder there.
 
 ## When it's destroyed
 

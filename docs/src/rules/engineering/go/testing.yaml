@@ -100,11 +100,11 @@ x-afakt-rules:
         shows: A test starts a real child process and looks at the exit status, signal, timeout, or pipe that the change to the runner affects.
   go-testing-014:
     level: must
-    rule: Declare an interface that a test fakes in the package that uses it, or in `internal/domain/port` if it's a port. Include only methods its users call.
+    rule: Declare an interface that a test fakes in the package that calls it, or in `internal/driver/<concern>` if it describes a resource of the operating system. Include only methods its users call.
     reason: A narrow interface keeps the fake focused on the consumer's needs.
     verification:
       - method: inspection
-        shows: The consuming package or, for a port, `internal/domain/port` declares each interface that a test fakes, and each method has a caller in a consuming package.
+        shows: The consuming package or, for a resource of the operating system, `internal/driver/<concern>` declares each interface that a test fakes, and each method has a caller in a consuming package.
   go-testing-015:
     level: must
     rule: Keep a hand-written fake in the consumer's `_test.go` until another consumer needs it.
@@ -207,9 +207,17 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Each pair of separate interfaces that a consumer receives together gets different values in at least one case in production wiring or test setup, and the pull request gives a reason beyond lowering the method count for each new split.
+  go-testing-030:
+    level: must
+    rule: In the test of a composition root, show only what no other test can. The program starts, answers, refuses a wrong start, and stops its parts in order. Put every other test beside the code it tests.
+    reason: A test through the whole program is slow, and its failure doesn't say which part is wrong.
+    verification:
+      - method: inspection
+        shows: Each test in `internal/bootstrap` starts or stops the program that the package builds, and none checks a rule that a smaller package has.
 x-afakt-retired-rules:
   - go-testing-016
 x-afakt-exceptions:
+  - "`go-testing-014`: `internal/domain/port` still declares interfaces that tests fake. Don't add one there. They move to the packages that call them."
   - "`go-testing-024` allows a wall-clock sleep in an adapter test when an external process or real socket makes virtual time unsuitable and the test has no observable event to await. Put `// ast-grep-ignore: go-testing-024 -- REASON` beside the call with the actual reason and bound the test with a deadline."
   - "`go-testing-006` allows a native fuzz target in place of `rapid` for a property of a parser or decoder whose input is a sequence of bytes. The target checks the property itself, not only that nothing panics. The pull request that adds or changes the parser shows a fuzzing run of at least one minute without a finding, because a normal test run replays only the seeds. Sequences of events or states still need `rapid` or a test of every sequence."
   - "`go-testing-023` allows a test with a real terminal, pipe, socket, or child process to wait in real time without an injected clock, if it only shows that the code works across that boundary. A test in a `synctest` bubble covers each deadline and quiet period of the code. The test with the real boundary has a deadline and waits for an observable event where there is one. It says in a comment why it needs the boundary."

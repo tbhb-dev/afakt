@@ -14,6 +14,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const size = 10
@@ -64,6 +65,33 @@ func check(t *testing.T, dir string, present bool, names ...string) {
 	}
 }
 
+// While the server uses the cache, no cleanup removes anything. Its error names no path.
+func TestCacheUse(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	release, err := imagecache.Cache{}.Use(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, filepath.Join(dir, "blobs/one"), 1)
+	clean(t, dir, 0)
+	check(t, dir, true, "blobs/one")
+	release()
+	clean(t, dir, 0)
+	check(t, dir, false, "blobs/one")
+
+	file := filepath.Join(dir, "file")
+	write(t, file, 1)
+
+	_, err = imagecache.Cache{}.Use(t.Context(), file)
+	if err == nil || err.Error() != "image-pull-failed: the cache can't be used" {
+		t.Errorf("a file as the cache: %v", err)
+	}
+}
+
 func TestOldestGoesFirst(t *testing.T) {
 	t.Parallel()
 
@@ -91,7 +119,10 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 	for _, name := range []string{"running", "stopped", "lost", "deleted"} {
 		folder := filepath.Join(state, name)
 
-		err := errors.Join(os.Mkdir(folder, 0o700), files.Create(filepath.Join(folder, "owner")))
+		err := errors.Join(
+			os.Mkdir(folder, 0o700),
+			atomicfile.Create(filepath.Join(folder, "owner")),
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +180,7 @@ func TestUseHoldsOff(t *testing.T) {
 	write(t, filepath.Join(dir, "images/disk"), 1)
 	write(t, filepath.Join(dir, "partial/broken"), 1)
 
-	err := files.Create(filepath.Join(dir, "partial/broken.lock"))
+	err := atomicfile.Create(filepath.Join(dir, "partial/broken.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
