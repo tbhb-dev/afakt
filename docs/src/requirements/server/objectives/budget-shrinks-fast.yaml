@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mayvmqb0ee0v93k51c8pca4h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the budget of an objective shrinks fast, even without the failures that an active fault explains
+  system: server
+  shall: raise one alarm with the objective, the failures, and the time that the budget lasts at this rate
+x-afakt-reason: Detectors only find what somebody has thought of. Users notice everything else first.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  unknown-cause:
+    method: test
+    level: part
+    shows: One in five starts takes too long, and nothing reports a fault. One alarm comes, with the number of slow starts and the time that the budget lasts.
+  quiet-night:
+    method: test
+    level: part
+    shows: If two of three starts in an hour fail, that's too few for an alarm.
+  normal-rate:
+    method: test
+    level: part
+    shows: For a whole day, one in a hundred starts fails, as the target allows. There's still nothing in the list of alarms.

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mayvmqb0fds9d7y5saay2ngr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody loosens or removes an objective during its alarm or its hold
+  system: server
+  shall: keep the earlier definition for that alarm or hold until it ends
+x-afakt-reason: Whoever has trouble with an objective could define the trouble away otherwise.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  active-alarm:
+    method: test
+    level: part
+    shows: An alarm is active, and an agent loosens the target from 99% to 95%. The alarm goes on until it ends by the target of 99%.
+  no-trouble:
+    method: test
+    level: part
+    shows: An objective is within its budget. The server uses the looser target at once.

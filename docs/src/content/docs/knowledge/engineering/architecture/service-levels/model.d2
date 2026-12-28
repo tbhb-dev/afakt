@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  elsewhere: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+function: Function
+indicator: Indicator
+result: Results
+objective: Objective {
+  style.bold: true
+}
+budget: Budget
+
+detector: Detector {
+  class: elsewhere
+}
+fault: Fault {
+  class: elsewhere
+}
+alarm: Alarm {
+  class: elsewhere
+}
+incident: Incident {
+  class: elsewhere
+}
+problem: Problem {
+  class: elsewhere
+}
+hold: Hold on deployments {
+  class: elsewhere
+}
+
+function -> result: gives
+indicator -> result: "says which\nare good"
+objective -> result: "says what share\nhas to be good"
+objective -> budget: leaves
+result -> budget: "bad ones\nuse up"
+detector -> fault: finds
+fault -> result: "explains\nbad ones"
+fault -> alarm: "afakt can't fix it"
+budget -> alarm: "shrinks fast,\ncause unknown"
+alarm -> incident: "opens,\nor joins"
+budget -> problem: "shrinks slowly,\nor used up"
+budget -> hold: "used up"

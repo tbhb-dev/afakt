@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mayvmqb0fczbb0zaaajxe0aq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the results for an objective are missing
+  system: server
+  shall: show that time as unknown, and never as good
+x-afakt-reason: An outage of the measurement would look like the best day of the month otherwise.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  missing-hours:
+    method: test
+    level: part
+    shows: The server can't read the records of three hours. The objective shows them as unknown, and its budget is the same as before.
+  too-much:
+    method: test
+    level: part
+    shows: More than a tenth of the 28 days is unknown. The state of the objective is unknown, too.

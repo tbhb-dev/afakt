@@ -502,6 +502,7 @@ onepasswordconnectsdk
 oneshot
 onexc
 opam
+openslo
 opuser
 oras
 Ottosson
@@ -757,6 +758,7 @@ tfrc
 tfstate
 tfvars
 thеy
+timeslices
 timespec
 timestamptz
 TIOCSCTTY
