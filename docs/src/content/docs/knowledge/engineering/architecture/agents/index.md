@@ -140,6 +140,6 @@ The run's folders keep the names and the number of the ruling on `/output` and `
 
 This question changes the design, and has a recommendation.
 
-- **What's the subject of the launch token, and may the workload read it?** The token's design, which the operator approved, puts a token for each launch on the outer streams, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`, and the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
+- **What's the subject of the launch token?** The token's design, which the operator approved, puts a token for each launch on the outer streams, with the subject `workload/ID/launch/ID` under the workload. Recommendation: the subject `agent/ID/launch/ID`. With either subject, the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
   - **With a yes,** the token's subject has the agent and the launch, and no longer the workload. A claim binds it to the supervisor's certificate, and the server checks in its records that the launch runs in that certificate's workload.
   - **With a no,** the subject stays under the workload, and the workload's identities contain its launches. The supervisor still adds the token without reading it, and the agent comes only from the server's records.

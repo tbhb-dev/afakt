@@ -86,7 +86,7 @@ An agent may use more than one provider over its workloads, and stays the same a
 - **The list of providers is one of the rights fixed at creation.** It can only shrink. Another provider later means a new agent.
 - **Each workload has one provider.** afakt fixes the workload's LLM profile when it creates the workload, and the profile has to be on the agent's list. A switch is a new launch of the same agent, in a new workload, with the same files.
 - **Each launch records its harness and provider, with its model.** The agent's ID alone no longer says who wrote something. The API has no field for a model. The record takes the models from the requests that the LLM gateway sees (proposed).
-- **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it, which leaves the review without a provider. A change uses two at most.
+- **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it, which leaves the review without a provider. The rules that the operator accepted recommend two at most for each change.
 - **A conversation doesn't move between harnesses.** After a switch, the agent starts a new session from its files and its notes.
 
 ## One principal for each boot

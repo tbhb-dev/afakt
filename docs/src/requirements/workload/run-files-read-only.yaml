@@ -20,3 +20,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: In the same container, the run user can write to `/output`.
+  sidecar:
+    method: test
+    level: whole
+    shows: A sidecar whose spec lists only `/input` has it read-only, with files that belong to root, and has no `/context`. Without either in its spec, the sidecar gets neither folder.
