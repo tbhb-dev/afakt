@@ -52,7 +52,7 @@ type signInCase struct {
 func signInCases(root string) map[string]signInCase {
 	moved := filepath.Join(root, "moved")
 	open := func(folder string) error {
-		return os.Chmod(folder, 0o775) // #nosec G302 -- The test needs a folder that a group writes to.
+		return os.Chmod(folder, 0o775) // #nosec G302 -- A group writes to it.
 	}
 
 	fine := func(string) error { return nil }
