@@ -109,6 +109,11 @@ signature_rule() {
   git show "$1:ci/release/BUILD.bazel" 2>/dev/null | awk -v RS= '/name = "signature_test"/'
 }
 
+# A build rule changed that macOS can load: any but those of the design system.
+mac_rules() {
+  grep '\.bzl$' "$work/changed" | grep -vE '^(rules/)?design/' >/dev/null
+}
+
 # The change reaches what signs or packages a Mac program: the files that sign,
 # their rules and the programs' BUILD files. A failed query can't rule that out.
 mac_signing() {
@@ -124,13 +129,15 @@ mac_signing() {
 }
 
 # A changed file under rules/ that a build of mac, binary or agents can
-# read. Markdown files, docs rules, test data and lint tests can't.
+# read. Markdown files, docs and design rules, the agent use test, test data and
+# lint tests can't.
 rules_build() {
   local path
   while IFS= read -r path; do
     [[ $path == rules/* ]] || continue
     case $path in
-    *.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
+    *.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/* | \
+      rules/design/* | rules/agent_use/*) ;;
     *) return 0 ;;
     esac
   done <"$work/changed"
@@ -145,7 +152,7 @@ needs() {
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
         'ci/release/macos-sign*' ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh \
-        '*.bzl' go.mod go.sum \
+        go.mod go.sum \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
@@ -154,7 +161,7 @@ needs() {
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      rules_build || mac_driver || mac_code || mac_signing
+      rules_build || mac_rules || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. A change under rules/ can change how they build. No
   # job of another system builds Linux's drivers for their own sake.

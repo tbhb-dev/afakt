@@ -228,11 +228,19 @@ chosen binary
 perl -pi -e 's/"signature_test",/"signature_test", size = "large",/' ci/release/BUILD.bazel
 git commit -qam signature
 chosen binary mac
-# Under rules/, docs, docs rules and lint test data don't count, while build files do.
+# Under rules/, docs, docs and design rules, the agent use test and lint test data
+# don't count, while build files do.
 change rules/README.md
 change rules/docs/README.md
 change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
+change rules/design/defs.bzl
+change rules/design/layout.mjs
+change rules/agent_use/run.py
+change design/project.bzl
+# They don't hide what another file in the same change picks.
+echo changed >>rules/design/defs.bzl
+change cmd/afakt/BUILD.bazel binary mac
 change rules/go/BUILD.bazel binary mac agents
 change rules/go/defs.bzl binary mac agents
 change rules/go/go.mod binary mac agents
