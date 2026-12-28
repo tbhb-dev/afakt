@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfsts5fj3bpxn9361pv5s7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the shell in the workload ends
+  system: shell command
+  shall: return the exit status of the shell
+x-afakt-reason: A person or a script can tell how the last command in the shell ended.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  exit:
+    method: test
+    level: part
+    shows: After `exit 7`, `shell` returns 7.
+  failed-input:
+    method: test
+    level: part
+    shows: The status stays the same if the last write of input fails.
+  end-while-leaving:
+    method: test
+    level: part
+    shows: A shell that ends right before the person leaves still gives its status.
