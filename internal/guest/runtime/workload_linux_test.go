@@ -535,8 +535,6 @@ func TestHeldContainerStops(t *testing.T) {
 
 // Held has process 1 of a running held container, and the commands whose first
 // process runs, and nothing else.
-//
-//nolint:nilaway // The commands are there once Exec has started them.
 func TestHeld(t *testing.T) {
 	t.Parallel()
 
@@ -561,8 +559,12 @@ func TestHeld(t *testing.T) {
 			t.Fatal(started, live, over)
 		}
 
-		busy := subject.tasks["a"]
-		<-subject.tasks["b"].ended // Its output keeps it among the tasks.
+		busy, left := subject.tasks["a"], subject.tasks["b"]
+		if busy == nil || left == nil {
+			panic("a started command is missing") // nilaway doesn't see that t.Fatal ends the test.
+		}
+
+		<-left.ended // Its output keeps it among the tasks.
 
 		got := make([]Held, 0, 5)
 		got = append(got, before, alone, subject.Held())
@@ -570,9 +572,11 @@ func TestHeld(t *testing.T) {
 		stopped := subject.Stop(t.Context())
 
 		// A failed start whose process containerd still deletes.
+		failed := new(running)
+		failed.failed, failed.ended = io.EOF, make(chan struct{})
+
 		subject.mu.Lock()
-		//nolint:exhaustruct_v5 // It has no process.
-		subject.tasks["c"] = &running{failed: io.EOF, ended: make(chan struct{})}
+		subject.tasks["c"] = failed
 		subject.mu.Unlock()
 
 		got = append(got, subject.Held())

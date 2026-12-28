@@ -21,20 +21,20 @@ import (
 	"pgregory.net/rapid"
 )
 
-// container starts a process and lists it in a cgroup below a fake root. The
-// listing stays after the process ends, so a stop also reaches the kill.
-func container(t *testing.T, script string) (string, *exec.Cmd) {
+// runScript runs a script in a session of its own, and returns once it has printed a line.
+func runScript(ctx context.Context, t *testing.T, script, arg string) *exec.Cmd {
 	t.Helper()
 
 	//nolint:gosec // Fixed test scripts.
-	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", script)
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script, "sh", arg)
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.Setsid = true
 
 	ready, err := cmd.StdoutPipe()
-	if err != nil {
-		t.Fatal(err)
+	if err == nil {
+		err = cmd.Start()
 	}
 
-	err = cmd.Start()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +46,19 @@ func container(t *testing.T, script string) (string, *exec.Cmd) {
 		t.Fatal(err)
 	}
 
+	return cmd
+}
+
+// container starts a process and lists it in a cgroup below a fake root. The
+// listing stays after the process ends, so a stop also reaches the kill.
+func container(t *testing.T, script string) (string, *exec.Cmd) {
+	t.Helper()
+
+	cmd := runScript(t.Context(), t, script, "")
 	root := t.TempDir()
 	group := filepath.Join(root, "default", "job")
 
-	err = os.MkdirAll(group, 0o700)
+	err := os.MkdirAll(group, 0o700)
 	if err == nil {
 		pid := []byte(strconv.Itoa(cmd.Process.Pid) + "\n")
 		err = os.WriteFile(filepath.Join(group, "cgroup.procs"), pid, private)
@@ -133,6 +142,15 @@ type fake struct {
 	survives bool          // a KILL and the end of process 1
 	terms    []time.Duration
 	initial  bool // it got TERM before the container was listed again
+}
+
+// newFake is a process that runs when the stop begins, and ends after its TERM.
+func newFake(command bool, after time.Duration) fake {
+	var made fake
+
+	made.command, made.after = command, after
+
+	return made
 }
 
 // virtual is the processes of a made-up container, in a synctest bubble.
@@ -225,24 +243,26 @@ func (v *virtual) misordered(finished, deadline time.Duration) bool {
 	return finished >= 0 && (len(terms) == 0 || !withinPoll(terms[0], min(finished, deadline)))
 }
 
-// eachWrong checks every process, and returns when the last running command
-// ended, when the container was empty, and whether one could survive a KILL.
-//
-//nolint:nonamedreturns // The names tell the results apart.
-func (v *virtual) eachWrong(
-	hold bool, forbid func(bool, string, ...any),
-) (finished, empty time.Duration, survivor bool) {
-	finished = -1
+// endings is how the processes of a container ended.
+type endings struct {
+	finished time.Duration // the last running command, or -1 without one
+	empty    time.Duration // the last process
+	survivor bool          // one could survive a KILL
+}
+
+// eachWrong checks every process.
+func (v *virtual) eachWrong(hold bool, forbid func(bool, string, ...any)) endings {
+	all := endings{finished: -1, empty: 0, survivor: false}
 
 	for index, process := range v.all {
-		survivor = survivor || process.survives
+		all.survivor = all.survivor || process.survives
 
 		if process.born < never {
-			empty = max(empty, v.end(process))
+			all.empty = max(all.empty, v.end(process))
 		}
 
 		if process.command {
-			finished = max(finished, v.natural(process))
+			all.finished = max(all.finished, v.natural(process))
 		}
 
 		forbid(len(process.terms) > 1 || process.parent != 0 && len(process.terms) > 0,
@@ -253,7 +273,7 @@ func (v *virtual) eachWrong(
 			"process %d was cut off at %v", index+2, v.cut(process))
 	}
 
-	return finished, empty, survivor
+	return all
 }
 
 // wrongs is what a stop did that it must not do.
@@ -265,16 +285,16 @@ func (v *virtual) wrongs(hold bool, stopped error, took time.Duration) []string 
 			wrong = append(wrong, fmt.Sprintf(format, args...))
 		}
 	}
-	finished, empty, survivor := v.eachWrong(hold, forbid)
+	all := v.eachWrong(hold, forbid)
 	deadline, left := v.listed[1]+grace, len(v.list()) // The second list follows the first TERMs.
 
-	forbid(hold && v.misordered(finished, deadline),
-		"commands ended at %v, and process 1 got TERM at %v", finished, v.all[0].terms)
+	forbid(hold && v.misordered(all.finished, deadline),
+		"commands ended at %v, and process 1 got TERM at %v", all.finished, v.all[0].terms)
 	forbid(v.killed != never && !withinPoll(v.killed, deadline),
 		"killed at %v, with the deadline at %v", v.killed, deadline)
-	forbid(stopped == nil && (left > 0 || !withinPoll(took, empty)),
-		"saved at %v with %d left, empty at %v", took, left, empty)
-	forbid(stopped != nil && (left == 0 || !survivor || !errors.Is(stopped, errSurvived) ||
+	forbid(stopped == nil && (left > 0 || !withinPoll(took, all.empty)),
+		"saved at %v with %d left, empty at %v", took, left, all.empty)
+	forbid(stopped != nil && (left == 0 || !all.survivor || !errors.Is(stopped, errSurvived) ||
 		!withinPoll(took, v.killed+killWait)),
 		"%v at %v with %d left, killed at %v", stopped, took, left, v.killed)
 
@@ -315,8 +335,6 @@ func simulate(t *testing.T, hold bool, processes []fake) (*virtual, time.Duratio
 // Run a failed case again with the seed from its output:
 //
 //	bazelisk test //internal/guest/runtime:runtime_test --test_arg=-rapid.seed=SEED
-//
-//nolint:exhaustruct_v5 // The rest of a fake is zero.
 func TestStopGivesTime(t *testing.T) {
 	t.Parallel()
 
@@ -331,6 +349,10 @@ func TestStopGivesTime(t *testing.T) {
 		}
 	})
 
+	main, orphan := newFake(false, 0), newFake(false, never)
+	slow := newFake(true, 450*milli)
+	slow.slow = 60 * milli
+
 	// The first process is catatonit, in a held container.
 	for _, test := range []struct {
 		name   string
@@ -338,21 +360,17 @@ func TestStopGivesTime(t *testing.T) {
 		killed bool
 		by     time.Duration // when the stop has returned
 	}{
-		{
-			"slow delivery",
-			[]fake{{}, {command: true, after: 450 * milli, slow: 60 * milli}},
-			false, 520 * milli,
-		},
+		{"slow delivery", []fake{main, slow}, false, 520 * milli},
 		{
 			"ignores TERM", // such as an interactive shell
-			[]fake{{after: 30 * milli}, {command: true, after: never}},
+			[]fake{newFake(false, 30*milli), newFake(true, never)},
 			true, grace + eventPoll,
 		},
-		{"idle", []fake{{}}, false, 0},
-		{"idle with an orphan", []fake{{}, {after: never}}, false, 0},
+		{"idle", []fake{main}, false, 0},
+		{"idle with an orphan", []fake{main, orphan}, false, 0},
 		{
 			"command leaves an orphan",
-			[]fake{{}, {command: true, after: 100 * milli}, {after: never}},
+			[]fake{main, newFake(true, 100*milli), orphan},
 			false, 100*milli + eventPoll,
 		},
 	} {
@@ -364,31 +382,28 @@ func TestStopGivesTime(t *testing.T) {
 }
 
 // draw makes up the processes of a container.
-//
-//nolint:exhaustruct_v5 // The rest of a fake is zero.
 func draw(run *rapid.T) []fake {
 	const milli = time.Millisecond
 
 	delays := rapid.SampledFrom([]time.Duration{0, 200 * milli, 450 * milli, 700 * milli, never})
 	one := rapid.SampledFrom([]time.Duration{0, 30 * milli, never}).Draw(run, "process 1")
-	processes := []fake{{after: one}}
+	processes := []fake{newFake(false, one)}
 
 	for range rapid.IntRange(0, 3).Draw(run, "commands") {
-		processes = append(processes, fake{
-			command: true, after: delays.Draw(run, "after"),
-			survives: rapid.IntRange(0, 9).Draw(run, "survives") == 9,
-		})
+		command := newFake(true, delays.Draw(run, "after"))
+		command.survives = rapid.IntRange(0, 9).Draw(run, "survives") == 9
+		processes = append(processes, command)
 
 		if rapid.Bool().Draw(run, "helper") {
-			processes = append(processes, fake{
-				parent: len(processes) + 1, born: never, after: delays.Draw(run, "helper after"),
-			})
+			helper := newFake(false, delays.Draw(run, "helper after"))
+			helper.parent, helper.born = len(processes)+1, never
+			processes = append(processes, helper)
 		}
 	}
 
 	orphan := rapid.SampledFrom([]time.Duration{0, never})
 	for range rapid.IntRange(0, 2).Draw(run, "orphans") {
-		processes = append(processes, fake{after: orphan.Draw(run, "orphan after")})
+		processes = append(processes, newFake(false, orphan.Draw(run, "orphan after")))
 	}
 
 	return processes
@@ -403,25 +418,11 @@ func child(
 	t.Helper()
 
 	// A shell runs its trap only once the command in front has ended.
-	script += `echo ready; while :; do sleep 0.01; done`
-	//nolint:gosec // Fixed test scripts.
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", script, "sh", arg)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true} //nolint:exhaustruct_v5 // Only this.
-
-	ready, err := cmd.StdoutPipe()
-	if err == nil {
-		err = cmd.Start()
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, silent := bufio.NewReader(ready).ReadString('\n')
+	cmd := runScript(ctx, t, script+`echo ready; while :; do sleep 0.01; done`, arg)
 	group := filepath.Join(root, "default", strconv.Itoa(cmd.Process.Pid))
 	procs := filepath.Join(group, "cgroup.procs")
-	err = errors.Join(
-		silent, os.MkdirAll(group, 0o700),
+	err := errors.Join(
+		os.MkdirAll(group, 0o700),
 		os.WriteFile(procs, []byte(strconv.Itoa(cmd.Process.Pid)), private),
 	)
 
@@ -460,16 +461,16 @@ func TestStopContainersCompletesCommand(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	t.Cleanup(cancel)
 
-	root, mark := t.TempDir(), filepath.Join(t.TempDir(), "mark")
+	root, marks := t.TempDir(), t.TempDir()
 	works := `trap 'echo received >>"$1"; sleep 0.2; echo done >>"$1"; exit 0' TERM; `
-	job, jobEnded := child(ctx, t, root, works, mark)
+	job, jobEnded := child(ctx, t, root, works, filepath.Join(marks, "mark"))
 	ends := `trap 'kill -9 -"$1" "$1" 2>/dev/null; exit 0' TERM; `
 	holder, holderEnded := child(ctx, t, root, ends, strconv.Itoa(job))
 
 	// The long grace keeps a slow machine from failing the test.
 	stopped := StopContainers(root, 5*time.Second, Held{Holder: holder, Commands: []int{job}})
 	first, last := jobEnded(), holderEnded()
-	written, err := os.ReadFile(mark) //nolint:gosec // Inside the test's own folder.
+	written, err := fs.ReadFile(os.DirFS(marks), "mark")
 	_, killed := os.Stat(filepath.Join(root, "default", "cgroup.kill"))
 
 	if stopped != nil || err != nil || string(written) != "received\ndone\n" ||
