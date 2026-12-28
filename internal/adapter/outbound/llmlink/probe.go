@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -68,7 +67,7 @@ func (p Probe) Check(ctx context.Context, path string) error {
 // private refuses a path that isn't a socket of the user with this ID, in a folder
 // that only the current user can open.
 func private(path string, uid int) error {
-	err := host.New().CheckOwnedDir(filepath.Dir(path))
+	err := files.CheckOwnedDir(filepath.Dir(path))
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -77,7 +76,7 @@ func private(path string, uid int) error {
 		return errFolder
 	}
 
-	owner, err := files.SocketOwner(path, host.Owner)
+	owner, err := files.SocketOwner(path)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):

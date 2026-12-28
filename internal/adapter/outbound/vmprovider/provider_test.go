@@ -8,6 +8,7 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor proto
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -24,7 +25,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -64,7 +64,7 @@ func TestStartAdopts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := host.New().TryLock(lock, files.Exclusive)
+	held, err := files.TryLock(lock, files.Exclusive)
 	if err != nil || held == nil {
 		t.Fatal(err)
 
@@ -96,7 +96,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 
 	for name, use := range map[string]func(Provider, *guest){
 		"reap": func(_ Provider, handle *guest) {
-			lock, _ := host.New().TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
+			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
 			go handle.reap(new(exec.Cmd), handle.dir, lock, nil) // Its supervisor is gone.
 
 			<-handle.done
@@ -124,26 +124,50 @@ func TestOwnerLockIsReleased(t *testing.T) {
 			provider, end := localFolder(t)
 			end()
 
-			// These keep the folder, so that each round finds it as it was.
+			// A folder in place of the record stops each start before its fetch.
 			dir := provider.Folder("one")
+			record := filepath.Join(dir, "spec")
 
-			err := errors.Join(
-				os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile),
-				os.WriteFile(filepath.Join(dir, "spec"), []byte("unreadable"), privateFile),
-			)
+			err := errors.Join(os.Remove(record), os.Mkdir(record, privateDir))
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			if name == "discard" { // It fails, so that the next round finds the lock's file.
+				keepEntries(t, dir)
 			}
 
 			checkReleased(t, filepath.Join(dir, ownerLock), func() {
 				handle := new(guest)
 				handle.dir, handle.done = dir, make(chan struct{})
-				handle.owner.Generation = 1
+				handle.keep.Store(true) // Each round finds the folder.
 
 				use(provider, handle)
 			})
 		})
 	}
+}
+
+// keepEntries keeps what's in dir from being deleted until the test ends.
+func keepEntries(t *testing.T, dir string) {
+	t.Helper()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete any file")
+	}
+
+	//nolint:gosec // Without the write right, nobody can delete its entries.
+	err := os.Chmod(dir, 0o500)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { freeEntries(dir) })
+}
+
+// freeEntries ends what [keepEntries] does.
+func freeEntries(dir string) {
+	_ = os.Chmod(dir, privateDir) //nolint:gosec // A folder needs the execute bit.
 }
 
 // checkReleased calls use until 20 calls had their lock file copied while they
@@ -163,7 +187,7 @@ func checkReleased(t *testing.T, path string, use func()) {
 		use()
 		calls.Add(1)
 
-		lock, err := host.New().TryLock(path, files.Exclusive)
+		lock, err := files.TryLock(path, files.Exclusive)
 		if err != nil || lock == nil {
 			t.Fatalf("the lock isn't free after %d copies: %v", seen, err)
 
@@ -381,6 +405,51 @@ func TestFailedStartReportsLeftovers(t *testing.T) {
 	}
 }
 
+// The command of a create can end before the first answer of its supervisor. The
+// launch has worked all the same, and the workload's folder stays, with the status.
+func TestShortCommand(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		script   string
+		status   int
+		recorded bool
+		reason   error
+	}{
+		"recorded":   {"printf 7 >exited", 7, true, nil},
+		"no space":   {fmt.Sprint("exit ", Status(errUnrecorded)), 0, false, nil},
+		"unreadable": {"mkdir exited", 0, false, syscall.EISDIR},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkShortCommand(t, test.script, test.status, test.recorded, test.reason)
+		})
+	}
+}
+
+func checkShortCommand(t *testing.T, script string, want int, recorded bool, reason error) {
+	t.Helper()
+
+	provider := standInProvider(t, newFixtureRegistry(t), "touch work; "+script)
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "short"}
+
+	_, err := provider.Launch(t.Context(), spec)
+	status, ended, exitErr := provider.Exited("short")
+	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
+
+	_, workErr := os.Stat(filepath.Join(provider.Folder("short"), workDisk))
+
+	err = errors.Join(err, globErr, workErr)
+	if err != nil || status != want || ended != recorded || !errors.Is(exitErr, reason) ||
+		len(failed) != 0 {
+		t.Fatalf("status %d, ended %t, %v, logs of failed starts %q: %v",
+			status, ended, exitErr, failed, err)
+	}
+}
+
 // A create that can't write its first files leaves no folder.
 //
 //nolint:paralleltest // The limits hold for the whole process.
@@ -461,11 +530,6 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 			//nolint:gosec // The folder can't be written to.
 			return errors.Join(os.Remove(filepath.Join(dir, ownerLock)), os.Chmod(dir, 0o500))
 		},
-		"managed": func(dir string, end func()) error {
-			end()
-
-			return os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile)
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -481,7 +545,7 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 
 			_, err := provider.Launch(t.Context(), spec)
 			_, statErr := os.Stat(filepath.Join(dir, workDisk))
-			_ = os.Chmod(dir, privateDir) //nolint:gosec // A folder needs the execute bit.
+			freeEntries(dir)
 
 			if err == nil && os.Geteuid() != 0 || errors.Join(changed, statErr) != nil {
 				t.Fatalf("launch: %v, %v, disk: %v", err, changed, statErr)

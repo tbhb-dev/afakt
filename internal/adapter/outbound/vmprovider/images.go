@@ -40,7 +40,6 @@ const (
 )
 
 type boot struct {
-	Managed   bool
 	Assets    string
 	Templates string `json:"-"`
 	Cache     string `json:"-"`
@@ -76,9 +75,9 @@ func writeBoot(dir string, plan boot) error {
 	return errors.Join(atomicfile.Replace(filepath.Join(dir, "spec"), data))
 }
 
-// Unmanaged digest fixtures supply their own complete offline assets.
+// Digest fixtures supply their own complete offline assets.
 func (plan boot) offline() bool {
-	return !plan.Managed && strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
+	return strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.
@@ -117,7 +116,7 @@ func prepareAssets(ctx context.Context, dir string, plan boot, from source) erro
 }
 
 // finished returns the plan that boots from the workload directory dir. It
-// refuses an assets folder that lacks a file, or whose scratch disk holds data.
+// refuses an assets folder that lacks a file.
 func (plan boot) finished(dir string) (boot, error) {
 	plan.Templates = plan.Assets
 
@@ -157,16 +156,11 @@ func (plan boot) finished(dir string) (boot, error) {
 		}
 	}
 
-	err = checkScratch(filepath.Join(plan.Templates, scratchDisk))
-	if err != nil {
-		return plan, err
-	}
-
 	return plan, nil
 }
 
-// checkScratch refuses a disk with data on it, because every workload starts
-// with a copy of it.
+// checkScratch refuses a template with data on it, because every workload starts
+// with a copy of it. The supervisor checks that copy.
 func checkScratch(path string) error {
 	empty, err := blankDisk(path)
 	if err == nil && !empty {

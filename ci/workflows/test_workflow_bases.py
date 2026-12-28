@@ -83,6 +83,11 @@ KNOWN_BUILDERS = {
         '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
 }
+# Bytes a second, and for how many seconds, before Git ends a slow fetch.
+CHECKOUT_LIMIT = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "500000",
+    "GIT_HTTP_LOW_SPEED_TIME": "20",
+}
 # The whole job that tests the image with the agents, without the actions' pins.
 AGENT_JOB: dict[str, Any] = {
     "name": "Test the agents' image (${{ matrix.runner }})",
@@ -110,6 +115,7 @@ AGENT_JOB: dict[str, Any] = {
         {
             "name": "Check out the repository",
             "uses": "actions/checkout",
+            "env": CHECKOUT_LIMIT,
             "with": {"persist-credentials": False},
         },
         {
@@ -173,6 +179,17 @@ def conclude(event: str, change: dict[str, Any]) -> int:
     return bash(run, env)[0]
 
 
+def test_every_checkout_gives_up_on_a_slow_connection() -> None:
+    steps = [
+        (name, step)
+        for name, job in ci()["jobs"].items()
+        for step in job["steps"]
+        if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert steps
+    assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
+
+
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 def test_the_other_jobs_all_count(event: str) -> None:
     jobs = ci()["jobs"]
@@ -223,6 +240,7 @@ def run_bazel(
         "OUTPUTS": "--remote_download_outputs=all",
         "LINT_TARGETS": workflow_env["LINT_TARGETS"],
         "DOCS_TARGETS": workflow_env["DOCS_TARGETS"],
+        "VET_TARGETS": workflow_env["VET_TARGETS"],
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": str(tmp_path / "targets"),
     }
@@ -238,6 +256,7 @@ def run_bazel(
 TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
+VET = ("vet", "Vet the code for Arm and Windows")
 
 
 @pytest.mark.parametrize(
@@ -246,10 +265,12 @@ DOCS = ("docs", "Build and test the docs")
 def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
+    vet = run_bazel(tmp_path / "vet", VET, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
+    assert "//:nogo_windows_amd64_test" in vet[1]
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -257,11 +278,12 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
 def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
+    vet = run_bazel(tmp_path / "vet", VET, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
@@ -484,6 +506,8 @@ def test_only_main_and_the_merge_queue_upload_to_the_remote_cache(
     options = (tmp_path / ".bazelrc").read_text()
     assert "common --remote_cache=http://cache.example:1\n" in options
     assert ("--remote_upload_local_results" in options) == uploads
+    # Without this line, the preset of the rules' smoke tests turns uploads on.
+    assert ("common:ci --noremote_upload_local_results\n" in options) != uploads
     assert ("Bazel-Cache-Pull-Request=example/repo/7\n" in options) != uploads
 
 
@@ -513,7 +537,7 @@ def test_vz_inputs_are_signed_for_their_kernel() -> None:
         run.index(command)
         for command in (
             "sign-test-vm-base.sh key",
-            "with-btf-tools.sh arm64 build //images/vm-base:arm64 ",
+            "bazel build //images/vm-base:arm64 ",
             "sign-test-vm-base.sh sign",
         )
     )
@@ -568,6 +592,7 @@ def check_agent_image(name: str, text: str) -> None:
             "LINT_TARGETS",
             "OTHER_TARGETS",
             "OUTPUTS",
+            "VET_TARGETS",
         }
         assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"
         assert "defaults" not in workflow

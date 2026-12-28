@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,8 +55,30 @@ func (f fakeCreator) Prepare(
 
 type server struct {
 	network, address string
-	logs             strings.Builder // Read it after stop.
+	logs             serverLog
 	stop             func() error
+}
+
+// serverLog is a log that a test can read while the server still writes to it.
+type serverLog struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *serverLog) Write(line []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	_, _ = l.text.Write(line) // A strings.Builder never returns an error.
+
+	return len(line), nil
+}
+
+func (l *serverLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.text.String()
 }
 
 // start serves the route to the user uid.
@@ -73,11 +96,7 @@ type registerFunc func(context.Context, *http.ServeMux, *slog.Logger) error
 func serve(t *testing.T, network string, register registerFunc) *server {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
-	requireOK(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	address := map[string]string{unixNetwork: dir + "/s", tcpNetwork: "127.0.0.1:0"}[network]
+	address := map[string]string{unixNetwork: socketFolder(t) + "/s", tcpNetwork: "127.0.0.1:0"}[network]
 
 	var lc net.ListenConfig
 
@@ -245,7 +264,7 @@ func TestNewSecretAnswers(t *testing.T) {
 		shown.WriteString(body)
 
 		if status != test.status || !holds(body, test.want, said[test.want]) ||
-			header.Get("Cache-Control") != "no-store" ||
+			header.Get("Cache-Control") != noStore ||
 			(status == 201) != (header.Get("Location") == "/api/v1/secrets/secret_1") ||
 			(status < 300 || test.err != nil) != (created == 1) {
 			t.Errorf("%+v: got %d %v %s", test, status, header, body)

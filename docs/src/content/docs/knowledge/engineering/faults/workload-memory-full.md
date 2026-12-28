@@ -3,7 +3,7 @@ type: Fault
 title: A workload runs out of memory
 description: A command can return 137 when the workload runs out of memory.
 x-afakt-id: 01mamxm26gf4hr0ets4yb0xmnr
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T08:31:00Z"

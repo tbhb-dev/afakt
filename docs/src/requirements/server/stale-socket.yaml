@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - health
 x-afakt-id: 01make6jv7fz3r391b4dw768f9
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the file of the server's socket exists and no program answers on it
   system: server

@@ -11,8 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-
-	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const exitedRecord = "exited" // Holds the status of a main process that ended.
@@ -31,7 +29,11 @@ func (p Provider) Folder(workloadID string) string {
 // Exited reports whether the main process of a workload has ended, and if so
 // its exit status.
 func (p Provider) Exited(workloadID string) (int, bool, error) {
-	data, err := os.ReadFile(filepath.Join(p.Folder(workloadID), exitedRecord))
+	return readExit(p.Folder(workloadID))
+}
+
+func readExit(dir string) (int, bool, error) {
+	data, err := os.ReadFile(filepath.Clean(filepath.Join(dir, exitedRecord)))
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, false, nil
 	}
@@ -60,15 +62,4 @@ func readBoot(dir string) (boot, error) {
 	}
 
 	return record, nil
-}
-
-// refuseLost rejects a folder that keeps the disks of a lost workload.
-func refuseLost(dir string) error {
-	_, err := os.Lstat(filepath.Join(dir, "managed"))
-	if !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: the workload is lost and %s keeps its disks; "+
-			"remove that folder to discard them", workload.ErrStopped, dir)
-	}
-
-	return nil
 }

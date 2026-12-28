@@ -10,7 +10,7 @@ import (
 	"io"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -83,7 +83,7 @@ type guest struct {
 // Launch creates a guest whose lifetime is independent of the launch call.
 //
 //nolint:ireturn // VMProvider returns the guest port.
-func (d *VMProvider) Launch(ctx context.Context, _ workload.WorkloadSpec) (port.Guest, error) {
+func (d *VMProvider) Launch(ctx context.Context, _ workload.WorkloadSpec) (app.Guest, error) {
 	err := ctx.Err()
 	if err != nil {
 		return nil, fmt.Errorf("launch: %w", err)
@@ -117,7 +117,7 @@ func (g *guest) Start(
 	ctx context.Context,
 	command workload.Command,
 	out, stderr io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 

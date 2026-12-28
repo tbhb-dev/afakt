@@ -20,8 +20,8 @@ go_library(
     deps = [
         "//internal/app/secrets",
         "//internal/domain/secret",
-        "//internal/driver/files/host",
-        "//internal/driver/folders/host",
+        "//internal/driver/files",
+        "//internal/driver/folders",
         "//internal/driver/process",
         "//internal/support/capture",
         "//vendor/golang.org/x/mod/semver",

@@ -58,7 +58,7 @@ jobs:
           ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"
           # The kernel embeds that key's certificate, so only the rest is in the
           # cache, from ci.yml's build before the merge. Upload nothing.
-          ci/release/with-btf-tools.sh arm64 build //images/vm-base:arm64 \
+          bazel build //images/vm-base:arm64 \
             --config=ci --remote_download_outputs=toplevel --noremote_upload_local_results
           bash images/vm-base/boot.sh --inputs "$RUNNER_TEMP/vz-inputs"
           # All supervisor tests but one boot the image that people boot.

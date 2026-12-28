@@ -50,15 +50,13 @@ func TestBootConnect(t *testing.T) {
 
 		var modelErr error
 
-		plan.Managed = rapid.Bool().Draw(run, "managed")
-
 		plan.Spec.Egress = rapid.SampledFrom([]workload.EgressMode{
 			"", workload.EgressDenied, workload.EgressOpen, workload.EgressPolicy,
 		}).Draw(run, "egress")
 
 		calls, want := "", ""
 
-		if !plan.Managed && plan.Spec.Egress == "" {
+		if plan.Spec.Egress == "" {
 			want = "local "
 		}
 
@@ -170,7 +168,6 @@ func (reg *fixtureRegistry) publish(t *testing.T, arch string) {
 func (reg *fixtureRegistry) plan() boot {
 	var plan boot
 
-	plan.Managed = true
 	plan.Assets, plan.Cache = reg.assets, reg.cache
 	plan.Spec.ImageRef = fixtureImage
 
@@ -376,7 +373,7 @@ func TestHalfWrittenFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = plan.finished(workload)
+	err = plan.makeImage(t.Context(), workload)
 	if !errors.Is(err, errUsed) || !strings.Contains(err.Error(), "assets/"+scratchDisk) {
 		t.Fatalf("used scratch disk accepted: %v", err)
 	}
@@ -497,11 +494,6 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	_, err = plan.stageImages()
 	if err == nil || !strings.Contains(err.Error(), "is missing initrd") {
 		t.Fatalf("incomplete folder accepted: %v", err)
-	}
-
-	_, err = os.Stat("managed")
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("refused folder left marker: %v", err)
 	}
 }
 
@@ -692,7 +684,7 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
 	} {
 		plan := reg.plan()
-		plan.Managed, plan.Spec.ImageRef = false, ref
+		plan.Spec.ImageRef = ref
 		dir := t.TempDir()
 
 		err := prepareAssets(t.Context(), dir, plan, reg.from)
@@ -958,12 +950,13 @@ func TestPrivateImageRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, tc := range [][2]string{
+	for _, test := range [][2]string{
 		{":latest", "server-unreachable"},
 		{"@" + index, "image-not-signed"},
+		{"@" + index, "image-token-refused"}, // Refused, although the cache has the image.
 		{"@" + manifest, "server-unreachable"},
 	} {
-		ref, code := workload.PrivateImage+tc[0], tc[1]
+		ref, code := workload.PrivateImage+test[0], test[1]
 		pull := func(context.Context, string) (string, error) {
 			return "", &errs.CodeError{Code: code, Message: "Do this."}
 		}

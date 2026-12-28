@@ -16,24 +16,6 @@ internal/support/guestconn/credentials.go PrivateKey.MarshalText
 internal/support/guestconn/credentials.go PrivateKey.String
 
 # Agent runs on the local machine will call them: tbhb-dev/afakt#1666, tbhb-dev/afakt#1667.
-internal/adapter/outbound/agentstore/store.go New
-internal/adapter/outbound/agentstore/store.go Store.AppendTranscript
-internal/adapter/outbound/agentstore/store.go Store.Launch
-internal/adapter/outbound/agentstore/store.go Store.Launches
-internal/adapter/outbound/agentstore/store.go Store.Lock
-internal/adapter/outbound/agentstore/store.go Store.OpenTranscript
-internal/adapter/outbound/agentstore/store.go Store.Result
-internal/adapter/outbound/agentstore/store.go Store.SaveFile
-internal/adapter/outbound/agentstore/store.go Store.SaveLaunch
-internal/adapter/outbound/agentstore/store.go Store.SaveResult
-internal/adapter/outbound/agentstore/store.go Store.TranscriptSize
-internal/adapter/outbound/agentstore/store.go Store.readJSON
-internal/adapter/outbound/agentstore/store.go Store.runDir
-internal/adapter/outbound/agentstore/store.go transcriptErr
-internal/adapter/outbound/agentstore/store.go wrapErr
-internal/domain/agentrun/run.go CheckID
-internal/domain/agentrun/run.go Validate
-internal/domain/agentrun/run.go validText
 
 # afaktup will call them on Linux to set up its service: tbhb-dev/afakt#573.
 internal/driver/linux/service/systemd_linux.go Driver.Disable
@@ -58,11 +40,11 @@ internal/adapter/outbound/terminaltool/run.go observeChild
 internal/adapter/outbound/terminaltool/run.go restoreDisplay
 internal/adapter/outbound/terminaltool/run.go runResult
 internal/adapter/outbound/terminaltool/run.go sameTerminal
-internal/driver/linux/terminal/terminal_linux.go CheckChild
-internal/driver/linux/terminal/terminal_linux.go ChildSignal
-internal/driver/linux/terminal/terminal_linux.go continueChild
-internal/driver/terminal/host/host_linux.go CheckChild
-internal/driver/terminal/host/host_linux.go ChildSignal
+internal/driver/terminal/terminal.go CheckChild
+internal/driver/terminal/terminal.go ChildSignal
+internal/driver/terminal/terminal_linux.go checkChild
+internal/driver/terminal/terminal_linux.go continueChild
+internal/driver/terminal/terminal_unix.go childSignal
 
 # No program sends these messages: tbhb-dev/afakt#550.
 internal/guest/proxy/message.go Decoder.Read
