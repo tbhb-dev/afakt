@@ -29,7 +29,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatures
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_test.go#TestPullImageUnsigned
+      - test: internal/bootstrap/server/imagepulls_internal_test.go#TestImagePull
         shows: stand-in
   - id: every-pull
     text: The server checks the signature on every download, also for an image in the cache.
@@ -57,7 +57,7 @@ The workflow that publishes afakt's private image also signs it. The server turn
 | What must be true | Tests |
 | --- | --- |
 | A signature by another workflow, from another branch, or for another image doesn't count. | `TestImageSignature` |
-| An image without a good signature doesn't get into the cache, not even in part. | `TestImageSignatures`, `TestPullImageUnsigned` |
+| An image without a good signature doesn't get into the cache, not even in part. | `TestImageSignatures`, `TestImagePull` |
 | The server checks the signature on every download, also for an image in the cache. | `TestImageSignatureOfCachedDigest`, `TestPrivate` |
 
 ## Limits

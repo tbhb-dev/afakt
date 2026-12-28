@@ -18,8 +18,14 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
@@ -27,15 +33,17 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
@@ -43,20 +51,48 @@ const (
 	lockCheckInterval = 15 * time.Second
 )
 
-// Run returns what starts the server with its resolved configuration. With a pull
-// function and a cache folder, the server also pulls afakt's private image.
-func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Config) error {
+// Run returns what starts the server with its resolved configuration. The programs of vendors
+// can be in the folder home. If it's empty, they can only be in the system's folders.
+func Run(home string) func(context.Context, *slog.Logger, config.Config) error {
 	return func(ctx context.Context, log *slog.Logger, cfg config.Config) error {
-		return run(ctx, log, cfg, secretstore.New(), secretProviders(), provider(), pull)
+		var fetcher vmimage.Fetcher
+
+		fetcher.Reporter = faults.LogReporter{Log: log}
+
+		return run(ctx, log, cfg, secretstore.New(), secretProviders(home), provider(),
+			privateImage(fetcher))
+	}
+}
+
+// secretProviders returns the providers of the types that this server can create.
+func secretProviders(home string) map[secret.Type]secrets.Provider {
+	//nolint:exhaustive // The other types have no provider here yet.
+	return map[secret.Type]secrets.Provider{
+		secret.AgyLogin:             agylogin.New(agylogin.Agy(home)),
+		secret.ClaudeCodeOAuthToken: claudecode.New(claudecode.Claude(home)),
+		secret.CodexLogin:           codexlogin.New(codexlogin.Codex(home)),
+		secret.GitHubPackagesToken:  githubpackages.New(nil, nil),
+	}
+}
+
+// privateImage downloads afakt's private image with fetcher, and checks who signed it.
+func privateImage(fetcher vmimage.Fetcher) secrets.Pull {
+	return secrets.Pull{
+		Cache: imagecache.Cache{},
+		Images: vmimage.Private{
+			Fetcher: fetcher, Verify: releasebundle.VerifyImage,
+			Signature: releasebundle.ErrSignature, Root: releasebundle.ErrTrustedRoot,
+		},
+		Unsupported: local.Unavailable(),
 	}
 }
 
 // run is Run with the parts that a test replaces: the store of secret values, the
-// providers that check new ones, and the way to the model provider.
+// providers that check new ones, the way to the model provider, and the private image.
 func run(
 	ctx context.Context, log *slog.Logger, cfg config.Config,
 	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
-	upstream llmupstream.Options, pull port.ImagePuller,
+	upstream llmupstream.Options, images secrets.Pull,
 ) error {
 	err := cfg.Server.Validate()
 	if err != nil {
@@ -82,14 +118,14 @@ func run(
 	defer release()
 	defer catchDumps(ctx, log, cfg.Folders.Store)()
 
-	return runLocked(ctx, log, cfg, hold, values, providers, upstream, pull)
+	return runLocked(ctx, log, cfg, hold, values, providers, upstream, images)
 }
 
 // runLocked is the part of run that needs the lock. The caller releases it.
 func runLocked(
 	ctx context.Context, log *slog.Logger, cfg config.Config, hold ownership.Hold,
 	values secrets.ValueStore, providers map[secret.Type]secrets.Provider,
-	upstream llmupstream.Options, pull port.ImagePuller,
+	upstream llmupstream.Options, images secrets.Pull,
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
@@ -122,6 +158,7 @@ func runLocked(
 	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
+	pull := images.Route(service, defaultProject, cfg.Folders.Cache)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -197,6 +234,9 @@ func catchDumps(ctx context.Context, log *slog.Logger, folder string) func() {
 	}
 }
 
+// imagePull is the function behind the route for the private image. Without one, there's no route.
+type imagePull = func(ctx context.Context, reference string) (digest string, err error)
+
 // runServer takes no gateway from a server without a usable lock on its database.
 func runServer(
 	ctx context.Context,
@@ -209,7 +249,7 @@ func runServer(
 	profiles *llmprofiles.Service,
 	gateway *llmgateway.Gateway,
 	files *serverfiles.Files,
-	pull port.ImagePuller,
+	pull imagePull,
 ) error {
 	srv, err := temporalserver.Open(
 		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
@@ -262,7 +302,7 @@ func serve(
 	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks,
 	secret []byte, service *secrets.Service, creator *secrets.Creator,
 	profiles *llmprofiles.Service, requests *httpapi.Requests, files *serverfiles.Files,
-	pull port.ImagePuller, starter temporalserver.AgentStarter,
+	pull imagePull, starter temporalserver.AgentStarter,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -295,9 +335,8 @@ func serve(
 		return fmt.Errorf("serve: %w", err)
 	}
 
-	if pull != nil && cfg.Folders.Cache != "" {
-		err = httpapi.RegisterImagePulls(ctx, mux, log,
-			imagePullWithGrant(service, pull, cfg.Folders.Cache), os.Geteuid())
+	if pull != nil {
+		err = httpapi.RegisterImagePulls(ctx, mux, log, pull, os.Geteuid())
 		if err != nil {
 			return err //nolint:wrapcheck // As above.
 		}
@@ -339,19 +378,6 @@ func registerLaunchRoutes(
 		httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid()),
 		httpapi.RegisterAgentLaunches(mux, log, launches, os.Geteuid()),
 	)
-}
-
-func imagePullWithGrant(
-	service *secrets.Service, pull port.ImagePuller, cache string,
-) func(context.Context, string) (string, error) {
-	return func(ctx context.Context, ref string) (string, error) {
-		grant, err := service.GrantImagePull(ctx, defaultProject)
-		if err != nil {
-			return "", err //nolint:wrapcheck // httpapi maps the error and hides its text.
-		}
-
-		return pull(ctx, port.NewSecretValue(grant.Value()), cache, ref)
-	}
 }
 
 // addFileChecks adds the checks of the server's own files. They use the context of the
