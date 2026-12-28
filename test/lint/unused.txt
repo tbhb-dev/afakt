@@ -16,24 +16,6 @@ internal/support/guestconn/credentials.go PrivateKey.MarshalText
 internal/support/guestconn/credentials.go PrivateKey.String
 
 # Agent runs on the local machine will call them: tbhb-dev/afakt#1666, tbhb-dev/afakt#1667.
-internal/adapter/outbound/agentstore/store.go New
-internal/adapter/outbound/agentstore/store.go Store.AppendTranscript
-internal/adapter/outbound/agentstore/store.go Store.Launch
-internal/adapter/outbound/agentstore/store.go Store.Launches
-internal/adapter/outbound/agentstore/store.go Store.Lock
-internal/adapter/outbound/agentstore/store.go Store.OpenTranscript
-internal/adapter/outbound/agentstore/store.go Store.Result
-internal/adapter/outbound/agentstore/store.go Store.SaveFile
-internal/adapter/outbound/agentstore/store.go Store.SaveLaunch
-internal/adapter/outbound/agentstore/store.go Store.SaveResult
-internal/adapter/outbound/agentstore/store.go Store.TranscriptSize
-internal/adapter/outbound/agentstore/store.go Store.readJSON
-internal/adapter/outbound/agentstore/store.go Store.runDir
-internal/adapter/outbound/agentstore/store.go transcriptErr
-internal/adapter/outbound/agentstore/store.go wrapErr
-internal/domain/agentrun/run.go CheckID
-internal/domain/agentrun/run.go Validate
-internal/domain/agentrun/run.go validText
 
 # afaktup will call them on Linux to set up its service: tbhb-dev/afakt#573.
 internal/driver/linux/service/systemd_linux.go Driver.Disable
