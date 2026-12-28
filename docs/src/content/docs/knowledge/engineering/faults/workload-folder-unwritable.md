@@ -32,7 +32,7 @@ x-afakt-code:
     names: [Launch, start, spawn]
   - file: internal/adapter/outbound/vmprovider/socket.go
     names: [bind]
-  - file: internal/driver/macos/files/private_darwin.go
+  - file: internal/driver/files/files.go
     names: [MakePrivate, OwnedDir, CheckOwnedDir]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]

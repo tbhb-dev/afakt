@@ -20,7 +20,7 @@ go_library(
     deps = [
         "//internal/app/secrets",
         "//internal/domain/secret",
-        "//internal/driver/files/host",
+        "//internal/driver/files",
         "//internal/driver/folders/host",
         "//internal/driver/process",
         "//internal/support/capture",

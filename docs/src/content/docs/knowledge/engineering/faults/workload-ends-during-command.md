@@ -76,6 +76,8 @@ The supervisor writes the reason as the last line of its log. When a connection 
 
 A shutdown that saves the disks sends `TERM` to the commands and waits up to 500 ms before it sends `KILL`. A `delete` gives them no time. The pinned VM image doesn't have this yet for a held container, one without a main process. Until afakt pins a newer image, such a shutdown can still cut commands short there.
 
+If a process is still in its container a second after `KILL`, the guest doesn't confirm the save, because that process may still write. Its [answer](../architecture/workloads/vm-control-api.md#shutdown) is then `save_failed`, and the host ends the virtual machine anyway.
+
 ### What to do
 
 Look at standard error before you trust a status of 1 from `exec` or 125 from `run`. Check the workload state before repeating work.
