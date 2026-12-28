@@ -42,7 +42,7 @@ The Prometheus community knows this as a [watchdog alert](https://runbooks.prome
 
 ## Audit checkpoints
 
-For the audit log, the observer checks that it only grows (proposed). New records have numbers, and those have to go on from its last checkpoint. If they do, the observer adds their fingerprints to its [running hash](../audit/integrity.md#the-running-hash), and signs the new checkpoint.
+For the audit log, the observer checks that it only grows (proposed). New records have numbers, and those have to go on from its last checkpoint. If they do, the observer adds their fingerprints to its [running hash](../audit/integrity.md#the-running-hash), and signs the new checkpoint. A list that the server sends twice, after a lost answer, gets the same answer twice.
 
 It never sees the records themselves. A change to an old one only shows when somebody [checks the log](../audit/integrity.md#when-afakt-checks) against these checkpoints.
 

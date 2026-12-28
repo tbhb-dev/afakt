@@ -85,6 +85,7 @@ Everything else is a proposal.
 ## Requirements, faults, and alarms
 
 - **Its [requirements](/knowledge/engineering/requirements/) and [constraints](/knowledge/engineering/constraints/) are drafts.** The requirements have the tag `audit`. Each page of this design links to those that it explains.
+- **It adds two [systems](/knowledge/engineering/systems/), also as drafts:** the observer and the audit commands.
 - **It doesn't add a [need](/knowledge/product/needs/).** The existing ones cover it, above all the need to see what's going on without asking an agent.
 - **Its [faults](writing.md#when-something-fails) and [alarms](writing.md#alarms) are tables for now.** A fault page has to name the code that handles it, and that code doesn't exist yet.
 

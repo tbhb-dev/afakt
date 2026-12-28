@@ -17,8 +17,9 @@ sidebar: {label: Events, order: 3}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
-    - ../../../../../../requirements/server/audit-refusals.yaml
-    - ../../../../../../requirements/server/audit-repeated-refusals.yaml
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/audit-refusals.yaml
+    - ../../../../../../requirements/audit-repeated-refusals.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

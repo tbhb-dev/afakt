@@ -159,7 +159,7 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 
 - **The observer's public key is optional,** as `--observer-key`. Without it, such as with [one computer only](integrity.md#with-one-computer-only), an undamaged file is `unconfirmed`, and a damaged one still `changed`. The observer prints the key at its setup, so keep it. A key from the file wouldn't prove anything.
 - **The output has the number and time of the latest checkpoint in the file.** With the key, that confirms the log up to there, and what came later only fits by itself. If that time is much older than the export, somebody may have cut off the end.
-- **It treats the file as hostile.** It keeps the contents in memory and never writes them to the disk. Each line has a size limit, and so has the whole unpacked file.
+- **It treats the file as hostile.** It reads one line at a time and never writes any of it to the disk. Each line has a size limit, and so has the whole unpacked file.
 
 ## Results of verify
 

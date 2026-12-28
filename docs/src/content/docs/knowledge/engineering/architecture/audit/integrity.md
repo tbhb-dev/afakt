@@ -17,8 +17,9 @@ sidebar: {label: Integrity, order: 5}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
+    - ../../../../../../systems/supervisor.yaml
     - ../../../../../../systems/observer.yaml
-    - ../../../../../../requirements/server/audit-chain.yaml
+    - ../../../../../../requirements/audit-chain.yaml
     - ../../../../../../requirements/observer/sign-checkpoint.yaml
     - ../../../../../../requirements/observer/refuse-checkpoint.yaml
 ---
@@ -58,7 +59,7 @@ For the server's chain, this happens once a minute, if there's something new:
 
 1. The server takes its latest number, and the fingerprint of each record since the last checkpoint that the observer has confirmed.
 2. With its next heartbeat, the [watchdog](../fdir/watchdog.md) sends that. One message has at most 1,000 records, and the rest follows right after.
-3. The observer checks that the numbers go on from its own last checkpoint without a hole. If so, it calculates the new running hash, and otherwise it raises an alarm by itself. The server sends a list again if it didn't get an answer. For such a list, the observer calculates from its older checkpoint and expects the same result as before.
+3. The observer checks that the numbers go on from its own last checkpoint without a hole. If so, it calculates the new running hash, and otherwise it raises an alarm by itself. The server sends a list again if it didn't get an answer. For such a list, the observer calculates from its older checkpoint. If the result is the same as before, it answers again, without an alarm.
 4. Then it signs the new checkpoint with the time, and sends it back. After a day, it keeps only the last one of each day.
 
 ### The running hash
@@ -135,6 +136,7 @@ A running supervisor may have deleted records after a receipt that the restored 
 - Change a record, and make all later ones again. Let the server go on from there for two days, so that the observer keeps only one checkpoint for each. `verify` still fails.
 - Change an old record, and leave the fingerprints for the observer as they were. The observer signs the next checkpoint, and `verify` still finds the record.
 - Send the observer a lower number, another fingerprint for a number that it has, and a list that leaves out a record. It raises an alarm each time.
+- Send it the same list twice, as after a lost answer. It answers both times, and doesn't raise an alarm.
 - The observer is away for an hour. `verify` shows that age, and the first checkpoint afterward covers everything.
 - A proxy changes a record or leaves one out, and the server refuses the batch.
 - An old receipt arrives, and the supervisor doesn't delete anything because of it.

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayhfx6xfx29sq5y1bs44dpf
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: new audit records don't go on from its last checkpoint
+  if: audit records neither go on from its last checkpoint nor repeat what it already has
   system: observer
   shall: keep its checkpoint and raise an alarm
 x-afakt-reason: Somebody has then made the log again, or restored an old backup.
@@ -16,4 +16,4 @@ x-afakt-verification:
   wrong-numbers:
     method: test
     level: part
-    shows: The observer gets a lower number, a list with a hole, and another fingerprint for a number that it has. It raises an alarm each time, and signs nothing.
+    shows: The observer gets a lower number, a list with a hole, and another fingerprint for a number that it has. It raises an alarm each time, and signs nothing. The same list twice gives the same answer twice, without an alarm.

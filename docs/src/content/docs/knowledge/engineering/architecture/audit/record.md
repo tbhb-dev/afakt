@@ -17,9 +17,10 @@ sidebar: {label: The record, order: 1}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
-    - ../../../../../../requirements/server/audit-public-format.yaml
-    - ../../../../../../requirements/server/audit-guest-claims.yaml
-    - ../../../../../../requirements/server/audit-no-content.yaml
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/audit-public-format.yaml
+    - ../../../../../../requirements/audit-guest-claims.yaml
+    - ../../../../../../requirements/audit-no-content.yaml
     - ../../../../../../constraints/ocsf-no-intent.yaml
     - ../../../../../../constraints/json-numbers-in-hashes.yaml
 ---
@@ -29,7 +30,7 @@ x-afakt-relations:
 
 # The audit record
 
-An audit record is one event in the [Open Cybersecurity Schema Framework (OCSF)](https://schema.ocsf.io/), a public format for security events. It says who did what to which object, and whether a rule allowed that. Some of what afakt needs is missing there, such as a stage for an action that's about to happen, and a small extension by afakt adds it. This page is for people and agents who write records or read them. The choice of OCSF is a decision. The rest is a proposal.
+An audit record is one event in the [Open Cybersecurity Schema Framework (OCSF)](https://schema.ocsf.io/), a public format for security events. It says who did what to which object, and whether a rule allowed that. Some of what afakt needs is missing there, such as a place for what a guest says about itself, and a small extension by afakt adds it. This page is for people and agents who write records or read them. It's a proposal, except for [what's settled](index.md#whats-settled).
 
 ## An example
 
@@ -141,7 +142,7 @@ OCSF lets others [add fields to it](https://github.com/ocsf/ocsf-docs/blob/f9c89
 The extension also allows the OCSF profile `trace` in every class. Without that, only calls of an API could have a trace.
 
 - **It doesn't add a class.** Any tool that knows OCSF can sort afakt's records. It shows the extension's fields, or skips them.
-- **It has no registered number.** OCSF keeps a [public list](https://github.com/ocsf/ocsf-schema/blob/2d209039d9c476ab76e83fb58b6f99374d40a994/extensions.md) of those, so that two extensions don't collide. A number becomes part of the ID of each class that an extension adds, and afakt doesn't add any. In a record, it's [only recommended](https://schema.ocsf.io/1.10.0/objects/extension), so records have the name and the version. To load the extension into a tool next to others, somebody may have to register it first. The records stay the same.
+- **It doesn't have a registered number.** The compiler needs one, so the files have 900, which only counts inside afakt. OCSF keeps a [public list](https://github.com/ocsf/ocsf-schema/blob/2d209039d9c476ab76e83fb58b6f99374d40a994/extensions.md) of numbers, so that two extensions don't collide. A number becomes part of the ID of each class that an extension adds, and afakt doesn't add any. In a record, it's [only recommended](https://schema.ocsf.io/1.10.0/objects/extension), so records have the name and the version. To load the extension into a tool next to others, somebody may have to register it first. The records stay the same.
 - **The definition is part of the repository** (proposed), in `api/audit/v1/ocsf/`, as files in the form that OCSF uses. The OCSF compiler joins them with the pinned version, and [a test](adding-an-event.md#tests) checks an example of each event against the result.
 
 ## The actor
