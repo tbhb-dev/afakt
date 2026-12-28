@@ -82,15 +82,13 @@ Commands that already run wait. New ones wait for up to 60 seconds, and then the
 
 Agents run large builds and tests, so they [run out of memory](workload-memory-full.md#cause) from time to time. The VM image that afakt boots has the limit. With it, the guest answered in each test, even if late. Probability is 2, a guess, because a lack of memory alone didn't stop the guest in these tests, and nobody has measured the other two causes.
 
-In all these tests, `exec` still waited for a silent guest without an end. Today it gives up after 60 seconds.
-
-Tests at `34fcbfc18`, without the memory limit, reproduced the first cause with real workloads on a Mac. A second test at `857270600` repeated the last row:
+Tests at `34fcbfc18`, without the memory limit, reproduced the first cause with real workloads on a Mac. A second test at `857270600`, where `exec` already gave up on a silent guest after 60 seconds, repeated the last row:
 
 | Programs in the workload | What happened |
 | --- | --- |
 | One that takes all the memory | The kernel ended it. `exec` returned 137, and another command ran on |
 | 420 with 16 MiB each | The guest was silent for some seconds, then answered again. About 50 of the programs were gone, without a message |
-| 700 or 800 with 8 MiB each | For more than 3 minutes, the programs in the guest nearly stopped, until the test deleted the workload. No new `exec` got a result. One waited for more than 2 minutes, until an interrupt |
+| 700 or 800 with 8 MiB each | For more than 3 minutes, the programs in the guest nearly stopped, until the test deleted the workload. A new `exec` failed after 61 seconds. The guest answered the check of the next one, and then that one waited for more than 2 minutes, until an interrupt |
 
 Tests with the limit. Those at `c315abe06` used a VM image built for the test. Those at `0b246bfdc` used the image that afakt boots, on a Mac where other virtual machines ran too, so their times may be a bit off:
 
@@ -123,7 +121,7 @@ A guest with the limit answers when memory runs out, and a program ends with sta
 
 ### What afakt does
 
-`exec` and `shell` ask whether the guest answers before they start anything. If it's silent, the supervisor replies with a timeout error after 2 seconds, and they ask again. After 60 seconds they give up, and no command has started. If the guest stops answering right after that check, they have already sent the command, and it waits without a limit. That last part comes from reading the code. `run` waits for as long as the supervisor runs.
+`exec` and `shell` ask whether the guest answers before they start anything. If it's silent, the supervisor replies with a timeout error after 2 seconds, and they ask again. After 60 seconds they give up with status 1, and no command has started. If the guest stops answering right after that check, they have already sent the command, and it waits without a limit. That last part comes from reading the code. `run` waits for as long as the supervisor runs.
 
 The supervisor turns the virtual machine off only when someone asks, when [the main process has ended](main-process-ends-first.md), when the virtual machine ends, when [the guest's connection breaks](guest-connection-breaks.md), or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. At most 64 commands can wait at once. One more fails right away and says so.
 

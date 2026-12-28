@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: exec
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: none
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 4
-x-afakt-fault-criticality: 12
+x-afakt-fault-criticality: 16
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/supervise_test.go#TestKilledClient"
@@ -53,13 +53,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 3 | 4 | 12, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 4 | 4 | 16, critical | Reproduced | Stand in |
 
 A terminal closes, or `afakt` ends for another reason, after the guest has answered the request from `exec` or `shell`. The command keeps running in the workload. That's on purpose, but afakt has no way back to it. If the client leaves [before the answer arrives](guest-stops-answering.md#what-afakt-does), the supervisor queues a cancel notice for a sent `exec`. The main process of a [disconnected run](run-client-disconnects.md) stops instead.
 
 ## Effect
 
-Whoever started the command can't see the rest of its output or its exit status. It keeps using CPU and memory, and it can keep changing files. Someone who runs it again has two copies working on the same files. The guest discards its output. Severity is 3 because someone has to end the command and run it again to get its result.
+Whoever started the command can't see the rest of its output or its exit status. It keeps using CPU and memory, and it can keep changing files. Someone who runs it again has two copies working on the same files. The guest discards its output. Severity is 4 because people lose the command's result. To get it, someone has to end the command and run it again.
 
 ## Cause
 

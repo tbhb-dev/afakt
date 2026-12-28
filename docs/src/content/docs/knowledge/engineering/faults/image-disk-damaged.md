@@ -58,7 +58,7 @@ It uses the damaged disk for each new workload with that image.
 ### What to do
 
 1. Copy your files out of the workloads with that image. `delete` removes `/workspace`, and nothing brings it back. For an `exited` or `lost` workload, [copy its work disk](main-process-ends-first.md#what-to-do).
-2. Delete those workloads with `afakt workload delete`.
+2. Delete those workloads with `afakt workload delete --local ID`.
 3. Delete the files in the cache's `images` folder at a time when no workload is starting. On a Mac, that's `~/Library/Caches/dev.afakt/images/`. On Linux, it's `$XDG_CACHE_HOME/afakt/images/`, by default `~/.cache/afakt/images/`. The next `create` makes them again.
 
 ### Not built yet

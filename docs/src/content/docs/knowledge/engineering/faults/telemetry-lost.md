@@ -67,7 +67,7 @@ It sends each batch of spans once, and the durations once at the end of the comm
 
 ### What to do
 
-Check that the collector listens for gRPC at the address, and that the address includes the port, such as 4317. For new records, run the command again, because `afakt` doesn't keep the lost ones. Parts of an image that are already in the cache don't leave a record. If a download failed, the reason is also on standard error.
+Check that the collector listens for gRPC at the address, and that the address includes the port, such as 4317. `afakt` doesn't keep the lost records. Your next `create` or `run` sends new ones. Don't repeat a `run` only for its records, because its command then does everything a second time. Parts of an image that are already in the cache don't leave a record. If a download failed, the reason is also on standard error.
 
 ### Not built yet
 
