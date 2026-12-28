@@ -11,25 +11,23 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/rogpeppe/go-internal/testscript"
 	"go.yaml.in/yaml/v3"
+
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
-const (
-	chart = "deploy/helm/afakt-server"
-	data  = "test/e2e/chart/testdata/"
-	// pgURL is how Helm names the value postgres.url.
-	pgURL = "'/postgres/url'"
-)
+const data = "test/e2e/chart/testdata"
 
-// helm runs the pinned Helm program on the chart, with folders of its own.
-func helm(t *testing.T, command string, args ...string) (string, string, error) {
+// scripts runs one script of testdata. Its helm command is the pinned Helm
+// program, $CHART the chart, and $DATA the folder testdata.
+func scripts(t *testing.T, name string) {
 	t.Helper()
 
 	program := os.Getenv("HELM")
@@ -37,94 +35,47 @@ func helm(t *testing.T, command string, args ...string) (string, string, error) 
 		t.Skip("no Helm is pinned for this system")
 	}
 
-	args = append([]string{command, chart}, args...)
-	home := t.TempDir()
-
-	//nolint:gosec // The test runs the Helm program that Bazel pins.
-	cmd := exec.CommandContext(t.Context(), program, args...)
-	cmd.Env = []string{
-		"HOME=" + home,
-		"HELM_CACHE_HOME=" + home,
-		"HELM_CONFIG_HOME=" + home,
-		"HELM_DATA_HOME=" + home,
+	chart, err := filepath.Abs("deploy/helm/afakt-server")
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	var stdout, stderr bytes.Buffer
+	folder, err := filepath.Abs(data)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	err := cmd.Run()
+	var params testscript.Params
 
-	return stdout.String(), stderr.String(), err
+	params.Files = []string{filepath.Join(folder, name+".txt")}
+	params.Cmds = map[string]func(*testscript.TestScript, bool, []string){
+		"helm": testkit.Command("helm", testkit.Binary(t, program)),
+	}
+	params.Setup = func(env *testscript.Env) error {
+		env.Setenv("CHART", chart)
+		env.Setenv("DATA", folder)
+
+		// Helm writes to no folder of the person who runs the test.
+		for _, variable := range []string{"HELM_CACHE_HOME", "HELM_CONFIG_HOME", "HELM_DATA_HOME"} {
+			env.Setenv(variable, env.WorkDir)
+		}
+
+		return nil
+	}
+
+	testscript.Run(t, params)
 }
 
 func TestChartRefusesValues(t *testing.T) {
 	t.Parallel()
 
-	// Each case changes the small values. Helm has to name what it refuses.
-	for name, test := range map[string]struct{ values, want string }{
-		"no PostgreSQL":   {"postgres: {url: null}", "'/postgres': missing property 'url'"},
-		"empty address":   {"postgres: {url: ''}", pgURL},
-		"no Temporal":     {"temporal: {address: null}", "'/temporal': missing property 'address'"},
-		"no namespace":    {"temporal: {namespace: ''}", "'/temporal/namespace'"},
-		"no NATS":         {"nats: {url: null}", "'/nats': missing property 'url'"},
-		"no secret key":   {"postgres: {passwordSecret: {key: null}}", "missing property 'key'"},
-		"no secret name":  {"nats: {credentialsSecret: {name: ''}}", "'/nats/credentialsSecret/name'"},
-		"no digest":       {"image: {digest: ''}", "'/image/digest'"},
-		"short digest":    {"image: {digest: 'sha256:0123'}", "'/image/digest'"},
-		"tag":             {"image: {repository: 'example.com/a:latest'}", "'/image/repository'"},
-		"password":        {"postgres: {url: 'postgres://u:hunter2@db/a'}", pgURL},
-		"slash":           {"postgres: {url: 'postgres://u:hunter2/@db/a'}", pgURL},
-		"direct":          {"postgres: {directUrl: 'postgres://:hunter2@db'}", "'/postgres/directUrl'"},
-		"query":           {"postgres: {url: 'postgres://db/a?password=hunter2'}", pgURL},
-		"later query":     {"postgres: {url: 'postgres://db/a?x=1&PassWord=hunter2'}", pgURL},
-		"encoded key":     {"postgres: {url: 'postgres://db?%70assword=hunter2'}", pgURL},
-		"key password":    {"postgres: {url: 'postgres://db?sslpassword=hunter2'}", pgURL},
-		"not a URL":       {"postgres: {url: 'host=db password=hunter2'}", pgURL},
-		"NATS user":       {"nats: {url: 'nats://hunter2@nats:4222'}", "'/nats/url'"},
-		"NATS password":   {"nats: {url: 'nats://u:hunter2@nats:4222'}", "'/nats/url'"},
-		"unknown value":   {"replicas: 2", "'replicas' not allowed"},
-		"unknown setting": {"postgres: {password: hunter2}", "'password' not allowed"},
-		"unknown image":   {"image: {tag: latest}", "'tag' not allowed"},
-		"unknown address": {"temporal: {tls: true}", "'tls' not allowed"},
-		"unknown NATS":    {"nats: {token: hunter2}", "'token' not allowed"},
-		"unknown webhook": {"webhooks: {gitlab: {}}", "'gitlab' not allowed"},
-		"unknown secret": {
-			"webhooks: {github: {secret: {name: a, key: b, value: hunter2}}}", "'value' not allowed",
-		},
-		"unknown request": {"resources: {request: {}}", "'request' not allowed"},
-		"unknown rule":    {"tolerations: [{keys: a}]", "'keys' not allowed"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			values := filepath.Join(t.TempDir(), "values.yaml")
-
-			err := os.WriteFile(values, []byte(test.values), 0o600)
-			if err != nil {
-				t.Fatal(err)
-			}
-
-			out, message, err := helm(t, "template", "-f", data+"small.values.yaml", "-f", values)
-			if err == nil {
-				t.Fatalf("Helm renders %s:\n%s", test.values, out)
-			}
-
-			if !strings.Contains(message, test.want) || strings.Contains(message, "hunter2") {
-				t.Errorf("%s: want %s and no password in:\n%s", test.values, test.want, message)
-			}
-		})
-	}
+	scripts(t, "refuses")
 }
 
 func TestChartLint(t *testing.T) {
 	t.Parallel()
 
-	for _, values := range []string{"small", "full"} {
-		out, message, err := helm(t, "lint", "--strict", "-f", data+values+".values.yaml")
-		if err != nil {
-			t.Errorf("lint with the %s values: %v\n%s%s", values, err, out, message)
-		}
-	}
+	scripts(t, "lint")
 }
 
 func decode(t *testing.T, text []byte) []map[string]any {
@@ -177,23 +128,15 @@ type fields = map[string]any
 func TestChartObjects(t *testing.T) {
 	t.Parallel()
 
+	// The script proves that Helm renders the expected files, byte for byte.
+	scripts(t, "renders")
+
 	checksums := map[string]string{}
 
 	for _, name := range []string{"small", "full"} {
-		out, message, err := helm(t, "template", "--name-template", "afakt-server",
-			"-f", data+name+".values.yaml")
-		if err != nil {
-			t.Fatalf("%v\n%s", err, message)
-		}
-
 		want, err := fs.ReadFile(os.DirFS(data), name+".yaml")
 		if err != nil {
 			t.Fatal(err)
-		}
-
-		objects := decode(t, []byte(out))
-		if !reflect.DeepEqual(objects, decode(t, want)) {
-			t.Errorf("the %s values don't render %s.yaml, but:\n%s", name, name, out)
 		}
 
 		var values struct {
@@ -209,7 +152,7 @@ func TestChartObjects(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		checksums[checkObjects(t, objects, values.Config)] = name
+		checksums[checkObjects(t, decode(t, want), values.Config)] = name
 	}
 
 	if len(checksums) != 2 {

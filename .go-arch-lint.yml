@@ -385,7 +385,7 @@ deps:
   afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
-  chart_e2e: {mayDependOn: [chart_e2e], canUse: [yaml]}
+  chart_e2e: {mayDependOn: [s_testkit], canUse: [testscript, yaml]}
   bundle_e2e:
     mayDependOn: [domain_release, driver_process, driver_programs, driver_programs_host, drv_files,
                   out_installation, s_program, s_testkit]

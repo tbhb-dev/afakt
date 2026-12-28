@@ -30,5 +30,9 @@ go_test(
         {"//conditions:default": {"HELM": "none"}},
     ),
     rundir = ".",
-    deps = ["//vendor/go.yaml.in/yaml/v3:yaml"],
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
 )
