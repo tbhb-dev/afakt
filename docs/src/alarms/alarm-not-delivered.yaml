@@ -1,0 +1,15 @@
+---
+type: Alarm
+title: An alarm didn't arrive
+description: The service for texts and calls refused an alarm, or nobody answered the monthly test alarm.
+tags:
+  - security
+  - health
+x-afakt-id: 01mayj7w6ff12rh82nm49hz88k
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: now
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: observer
+x-afakt-alarm-ends-when: a test alarm arrives, and somebody has confirmed it
+x-afakt-consequence: Nobody hears about the next alarm, and nobody notices that.
+x-afakt-alarm-without-fault: The alarm system doesn't exist yet, so nobody has described how it can fail.

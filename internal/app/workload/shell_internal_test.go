@@ -61,12 +61,12 @@ type idle struct {
 	restored []error // What each Restore finds in its context.
 }
 
-func (*idle) Size(context.Context, int) (workload.TerminalSize, error) {
+func (*idle) Size(context.Context, io.Reader) (workload.TerminalSize, error) {
 	return workload.TerminalSize{Rows: 1, Columns: 1}, nil
 }
 
 //nolint:ireturn // Terminal.Raw returns the console.
-func (i *idle) Raw(context.Context, int) (Console, error) { return i, nil }
+func (i *idle) Raw(context.Context, io.Reader) (Console, error) { return i, nil }
 
 func (*idle) Read(context.Context, []byte) (int, error) {
 	time.Sleep(time.Millisecond)
@@ -91,9 +91,16 @@ func TestConsoleRestoresAfterEnd(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		terminal := new(idle)
 
-		restore, err := console(ctx, terminal, 0, newQuietProcess(false), nil, func(failed error) {
-			t.Errorf("the input ended: %v", failed)
-		})
+		restore, err := console(
+			ctx,
+			terminal,
+			nil,
+			newQuietProcess(false),
+			nil,
+			func(failed error) {
+				t.Errorf("the input ended: %v", failed)
+			},
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,7 +122,7 @@ type lateKeys struct {
 }
 
 //nolint:ireturn // Terminal.Raw returns the console.
-func (l *lateKeys) Raw(context.Context, int) (Console, error) { return l, nil }
+func (l *lateKeys) Raw(context.Context, io.Reader) (Console, error) { return l, nil }
 
 func (l *lateKeys) Read(ctx context.Context, buffer []byte) (int, error) {
 	select {

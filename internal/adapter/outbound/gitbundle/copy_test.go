@@ -117,7 +117,7 @@ type madeBundle struct {
 }
 
 func (m madeBundle) Bundle(
-	context.Context, string,
+	context.Context, string, string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	return m.info, io.NopCloser(m.data), nil
 }
@@ -189,7 +189,7 @@ func copyFixture(t *testing.T) (copyGuest, string) {
 func readBundle(t *testing.T, source string) (workload.BundleInfo, []byte) {
 	t.Helper()
 
-	info, bundle, err := gitbundle.Repository{}.Bundle(t.Context(), source)
+	info, bundle, err := gitbundle.Repository{}.Bundle(t.Context(), source, "")
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 

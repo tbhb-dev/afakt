@@ -17,6 +17,24 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-delete-used.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-list.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-prune.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/choose-vm-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-offline.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-signature.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-vm-image-that-fits.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/offline-flag.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/pinned-vm-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/stalled-download.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
+    - ../../../../../../constraints/linux-one-vsock-driver.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/windows-vm-file-access.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

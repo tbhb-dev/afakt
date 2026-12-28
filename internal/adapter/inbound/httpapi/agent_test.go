@@ -236,10 +236,10 @@ func TestLaunchAdmission(t *testing.T) {
 		{`"worker":"alpha",`, "", ready, nil, 400, invalid},
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
-		{"- Reply", strings.Repeat("é", 2049), ready, nil, 400, invalid},
+		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
 		{"sha256:", "sha512:", ready, nil, 400, invalid},
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
-		{"}", "}" + strings.Repeat(" ", 64<<10), ready, nil, 413, ""},
+		{"}", "}" + strings.Repeat(" ", 1600<<10), ready, nil, 413, ""},
 		{"", "", llmprofile.StateUnavailable, nil, 422, profileNotReady},
 		{"", "", "", llmprofile.ErrNotFound, 404, "profile-not-found"},
 		{"", "", "", errStorage, 500, internal},
@@ -307,7 +307,10 @@ func TestLaunchSubmission(t *testing.T) {
 
 	rapid.Check(t, func(trial *rapid.T) {
 		worker := rapid.SampledFrom([]string{"alpha", "beta", "alpha-1"}).Draw(trial, "worker")
-		prompt := "- \"quoted\"\n" + rapid.StringMatching("[a-z]{1,30}").Draw(trial, "prompt")
+		// A quotation mark takes two bytes in the request, so a long prompt needs 500 KiB.
+		quotes := rapid.SampledFrom([]int{0, 250 << 10}).Draw(trial, "quotes")
+		prompt := "- \"quoted\"\n" + rapid.StringMatching("[a-z]{1,30}").Draw(trial, "prompt") +
+			strings.Repeat(`"`, quotes)
 		peer := rapid.IntRange(0, 1).Draw(trial, "acknowledgement")
 		asked := strings.Replace(launchBody, "alpha", worker, 1)
 		asked = strings.Replace(asked, `"- Reply"`, strconv.Quote(prompt), 1)

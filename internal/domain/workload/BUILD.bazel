@@ -10,6 +10,7 @@ go_library(
     name = "workload",
     srcs = [
         "command.go",
+        "disks.go",
         "images.go",
         "local.go",
         "machine.go",
@@ -25,11 +26,13 @@ go_test(
     name = "workload_test",
     srcs = [
         "command_test.go",
+        "disks_test.go",
         "images_test.go",
         "private_test.go",
         "privateimage_test.go",
         "worker_test.go",
     ],
+    data = glob(["testdata/**"]),
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",

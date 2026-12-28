@@ -67,7 +67,7 @@ Only a verdict lets work go on. If a launch ends without one, the review is stil
 
 **A verdict counts only if the reviewer may judge work in this project.** On a public repository, anybody can write a review. For an approval from a forge, afakt also has to know which versions of the work items and the plan the reviewer saw.
 
-**A reviewer never judges their own work.** For an agent, that means another agent, and not only another launch or session of the same one. For a pull, its provider also can't be one that helped write the change. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
+**A reviewer never judges their own work.** For an agent, the reviewer is another agent, on a provider that didn't help write that version, as [Providers](../agents/identity.md#providers) says. Its launch and session differ too. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
 
 ### Findings
 

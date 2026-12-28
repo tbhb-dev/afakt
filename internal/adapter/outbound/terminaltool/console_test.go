@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,13 +50,13 @@ func TestConsole(t *testing.T) {
 	terminalFD := int(slave.Fd())
 	before, stateErr := term.GetState(terminalFD)
 
-	size, err := terminaltool.Terminal{}.Size(t.Context(), terminalFD)
+	size, err := terminaltool.Terminal{}.Size(t.Context(), slave)
 	if errors.Join(stateErr, err) != nil ||
 		size != (workload.TerminalSize{Rows: 32, Columns: 100}) {
 		t.Fatalf("size %v: %v", size, errors.Join(stateErr, err))
 	}
 
-	console, err := terminaltool.Terminal{}.Raw(t.Context(), terminalFD)
+	console, err := terminaltool.Terminal{}.Raw(t.Context(), slave)
 	if err != nil || console == nil {
 		t.Error(err)
 
@@ -69,6 +70,34 @@ func TestConsole(t *testing.T) {
 	after, stateErr := term.GetState(terminalFD)
 	if errors.Join(err, stateErr) != nil || !reflect.DeepEqual(before, after) {
 		t.Errorf("the terminal's mode changed: %v", errors.Join(err, stateErr))
+	}
+}
+
+// A standard input that isn't a terminal has no size and no raw mode.
+func TestNoTerminal(t *testing.T) {
+	t.Parallel()
+
+	file, err := os.CreateTemp(t.TempDir(), "input")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = file.Close() }()
+
+	const noFile = "the standard input isn't a terminal"
+
+	for _, test := range []struct {
+		stdin io.Reader
+		want  string
+	}{{nil, noFile}, {strings.NewReader("keys"), noFile}, {file, ""}} {
+		_, sizeErr := terminaltool.Terminal{}.Size(t.Context(), test.stdin)
+		console, rawErr := terminaltool.Terminal{}.Raw(t.Context(), test.stdin)
+
+		if sizeErr == nil || rawErr == nil || console != nil ||
+			!strings.Contains(sizeErr.Error(), test.want) ||
+			!strings.Contains(rawErr.Error(), test.want) {
+			t.Errorf("%T: size error %v, raw mode error %v", test.stdin, sizeErr, rawErr)
+		}
 	}
 }
 
