@@ -352,10 +352,10 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | --- | --- |
 | Grace period for the containers | `termination_grace` |
 | Between `TERM` and `KILL` for the guest's own processes | 1 second (proposed) |
-| The supervisor's timer, for a guest that answers | The grace period and 10 seconds (proposed) |
-| For a guest that doesn't answer | 5 seconds (proposed) |
+| The supervisor's timer | The grace period and 10 seconds (proposed) |
+| For a guest that doesn't answer after a `delete` | 5 seconds (proposed) |
 
-**A guest that doesn't answer gets no grace period.** After the request to shut down, the supervisor also calls [`health`](vm-control-api.md#clock-and-health). If no answer comes within 5 seconds, it destroys the virtual machine at once (proposed). An error counts as an answer. That way, a `delete` of a stuck workload takes less than 15 seconds.
+**After a `delete`, a guest that doesn't answer gets no grace period.** After the request to shut down, the supervisor also calls [`health`](vm-control-api.md#clock-and-health). If no answer comes within 5 seconds, it destroys the virtual machine at once (proposed). An error counts as an answer. That way, a `delete` of a stuck workload takes less than 15 seconds. When a limit of the lease runs out, nobody waits for the end, so the normal timer applies. On a busy computer, an honest guest can take longer than 5 seconds to answer, and would lose its workspace.
 
 **A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go, with or without `--discard`. A termination that keeps the workspace is a suspend (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
 
