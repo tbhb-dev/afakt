@@ -98,7 +98,7 @@ A workload that doesn't fit now stays in the list with the reason. The pass goes
 3. Before the worker boots anything, it claims the reservation with this number on `link.sock`. The server accepts only the current number, and only from that worker.
 4. When the workload has ended and its virtual machine is gone, the worker gives the room back with the same number. It repeats this until the server answers.
 
-The server ignores an old number, because a late message about one start could otherwise free the room of the next. A claim that arrives twice counts once, as long as its reservation still exists.
+The server ignores an old number, because a late message about one start could otherwise free the room of the next. A worker can repeat a claim as long as its reservation still exists, and the repetition doesn't take more room.
 
 ## Failures
 
@@ -109,7 +109,7 @@ The server ignores an old number, because a late message about one start could o
 | The worker refuses before the boot, for example because its disk is full | It gives the reservation back with a reason and a new report. The workload waits again with its old age |
 | The server restarts | The list, the reservations, and the workers are in the database. The scheduler makes a pass at the start |
 | The worker restarts | It first finds its workloads through their supervisors, and only then sends a report. Until that report, the server places nothing new on it |
-| The server never receives the message that gives room back | The server counts the claims that it accepts from a worker, and a repeated claim counts again. Each answer to a report has the current count, and the worker's next report repeats it. The server then frees the room of each claim up to that count whose workload isn't in the report |
+| The server never receives the message that gives room back | The server numbers the claims that it accepts from a worker, and a repeated claim gets a new number. Each answer to a report has the newest number, and the worker's next report repeats it. The server then frees the room of each claim up to that number whose workload isn't in the report |
 | No worker is there at all | Workloads wait, and [an alarm](../../../../../requirements/server/nothing-starts.yaml) says why |
 
 A workload with `--local` doesn't go through the server, so the scheduler doesn't know it. The comparison with free memory covers it later.
