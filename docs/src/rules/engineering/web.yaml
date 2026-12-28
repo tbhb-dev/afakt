@@ -26,7 +26,9 @@ x-afakt-rules:
     reason: The code and the design of a screen use the same words, and route files compose features instead of holding their logic. [React-Router](https://reactrouter.com/start/data/route-object)
     verification:
       - method: inspection
-        shows: Each folder in `src/features/` has the name of one object in the domain model. A file below `src/routes/` gets its components from there and its data from `src/data/`, and has no request, calculation, or state of its own.
+        shows: Each folder in `src/features/` has the name of one object in the domain model.
+      - method: inspection
+        shows: A file below `src/routes/` gets its components from `src/features/` and its data from `src/data/`, and has no request, calculation, or state of its own.
   web-004:
     level: should
     rule: Keep transient interaction state in the component that uses it.
@@ -54,7 +56,9 @@ x-afakt-rules:
     reason: Navigation, pending UI, and revalidation share one lifecycle. [React-Router](https://reactrouter.com/start/data/route-object)
     verification:
       - method: inspection
-        shows: The route's `loader` asks the shared cache for the server data that its components show. The components read the same entry of the cache. No component requests data in another way, for example in an effect.
+        shows: The route's `loader` asks the shared cache for the server data that its components show.
+      - method: inspection
+        shows: The components read the same entry of the cache, and never request data in another way, for example in an effect.
   web-008:
     level: must
     rule: Send route mutations through actions or fetchers.
@@ -199,7 +203,9 @@ x-afakt-rules:
     reason: Any host for static files can serve the project, and a page inside its server always has the server's version. A service with its own standard handles each request that needs code.
     verification:
       - method: inspection
-        shows: The deployment uploads the folder that the build writes, with at most a version file added, or the server's build embeds it. The project and the deployment's configuration don't have code that answers requests, such as a `main` script in a Wrangler file.
+        shows: The deployment uploads the folder that the build writes, with at most a version file added, or the server's build embeds it.
+      - method: inspection
+        shows: The project and the deployment's configuration don't have code that answers requests, such as a `main` script in a Wrangler file.
   web-035:
     level: should
     rule: Send content-hashed assets with a long `max-age` and `immutable`, and send HTML and version files with `no-cache`.
@@ -248,7 +254,9 @@ x-afakt-rules:
     reason: Nobody can test or reuse logic in the wiring without the whole app.
     verification:
       - method: inspection
-        shows: Only `src/main.tsx` creates the client, the cache, and the router. It passes them on, and has no condition, loop, component, or hook.
+        shows: Only `src/main.tsx` creates the client, the cache, and the router.
+      - method: inspection
+        shows: The entry file `src/main.tsx` has no condition, loop, component, or hook.
   web-043:
     level: must
     rule: Talk to the server only through the client in `src/api/`.

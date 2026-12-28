@@ -100,7 +100,9 @@ x-afakt-rules:
     reason: A new route of the API never becomes open to browsers by accident.
     verification:
       - method: inspection
-        shows: The `BFF` never passes a request on to the router of the API. A test sends it each route of the server, and it refuses each one that the design doesn't list.
+        shows: The `BFF` never passes a request on to the router of the API.
+      - method: inspection
+        shows: A test sends the `BFF` each route of the server, and gets a refusal or the app's page for each one that the design doesn't list.
   web-bff-015:
     level: must
     rule: Answer only for the app's one configured address, and refuse an API request that comes from any other origin.

@@ -107,7 +107,7 @@ A build with plain `go build`, such as the one that an editor or a lint check ru
 
 **These tests come with it:**
 
-- One goes through every route of the server, and expects a refusal from the web listener for each one that the table above doesn't name. A new API route is part of it without anyone thinking of it.
+- One goes through every route of the server, and expects a refusal or the page from the web listener for each one that the table above doesn't name, and never that route's own answer. A new API route is part of it without anyone thinking of it.
 - One sends wrong values of `Host`, `Origin`, and `Sec-Fetch-Site`, and none at all.
 - One opens the built page in a real browser and reads the server's version on it. It fails if the browser reports a violation of the page's policy (`Content-Security-Policy`).
 - One starts a page on another port, and expects that it can't read any answer.

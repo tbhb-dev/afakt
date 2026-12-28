@@ -64,7 +64,7 @@ x-afakt-rules:
     reason: A request from an unknown party must not change state.
     verification:
       - method: inspection
-        shows: Before the handler acts on a request, it refuses one without a valid signature, key, certificate, or user ID, and a route without this check only reports health, as `GET /healthz` does with its status and process ID. The design of a listener lists every other route without this check.
+        shows: Before the handler acts on a request, it refuses one without a valid signature, key, certificate, or user ID, except on a health route, such as `GET /healthz` with its status and process ID, and on a route that the design of its listener lists as open.
   security-008:
     level: must
     rule: Give every outbound network call an explicit timeout or deadline.

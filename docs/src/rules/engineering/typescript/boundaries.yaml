@@ -89,7 +89,9 @@ x-afakt-rules:
     reason: A check that comes after the code starts with exceptions, and a list of forbidden imports only catches the mistakes that somebody thought of.
     verification:
       - method: inspection
-        shows: The app's `depcruise_test` has an `allowed` list with one entry for each folder of its design, at `error` severity. A `depcruise_rules_test` has a wrong import for each entry, and one in a folder that the list doesn't have.
+        shows: The app's `depcruise_test` has an `allowed` list with one entry for each folder of its design, at `error` severity.
+      - method: inspection
+        shows: A `depcruise_rules_test` has a wrong import for each entry, and one in a folder that the list doesn't have.
   typescript-boundaries-012:
     level: must
     rule: Turn off a rule about the structure of a browser app nowhere, neither in a list nor in a comment.

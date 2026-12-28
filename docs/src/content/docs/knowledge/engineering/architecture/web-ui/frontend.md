@@ -61,7 +61,7 @@ The code has five layers. **Each one may import only what its row names.** Anyth
 
 **When a refresh fails, the screen keeps the old data** and shows its age. It never shows an empty list for a request that failed.
 
-**Each error has one meaning for all screens.** `api/` turns the server's answer into one of a few kinds, such as `unreachable`, `refused`, or `not found`. A screen chooses its words by the kind, and shows the request ID that the server sent. It never shows the raw answer.
+**Each error has one meaning for all screens.** `api/` turns the server's answer into one kind of error, such as `unreachable`, `refused`, or `not found`. A screen chooses its words by the kind, and shows the request ID that the server sent. It never shows the raw answer.
 
 **After an update of the server,** an open page can ask for a file that no longer exists. The route's error element then loads the page again, once.
 
