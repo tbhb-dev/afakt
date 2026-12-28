@@ -160,7 +160,10 @@ func runLocked(
 	api := newAPI(cfg, files)
 	api.Secrets, api.Creator, api.Profiles = service, creator, profiles
 	api.Launches.Profiles = profiles
-	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
+
+	if signed := images.Signed(service, defaultProject, cfg.Folders.Cache); signed != nil {
+		api.Pull, api.OpenPart = signed.Fetch, signed.Open
+	}
 
 	api.Checks.Enable("postgresql", cfg.PostgresURL != "", store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {

@@ -153,7 +153,7 @@ func TestGrantImagePull(t *testing.T) {
 			}
 
 			checkPull(run, values, grant, chosen)
-		} else if !errors.Is(err, secrets.ErrNoImageToken) || grant.ID != "" ||
+		} else if !errors.Is(err, workload.ErrNoImageToken) || grant.ID != "" ||
 			len(fix.database.entries)+len(values.reads) != 0 {
 			run.Fatalf("chosen %+v: err %v, entries %v", chosen, err, fix.database.entries)
 		}
@@ -207,7 +207,7 @@ func TestGrantImagePullExpiry(t *testing.T) {
 			)
 			grant, err := svc.GrantImagePull(t.Context(), "p1")
 
-			if want == "" && (!errors.Is(err, secrets.ErrNoImageToken) ||
+			if want == "" && (!errors.Is(err, workload.ErrNoImageToken) ||
 				len(fix.database.entries)+len(values.reads) != 0) {
 				t.Errorf("%s: (%q, %v) entries %+v reads %v",
 					name, grant.SecretID, err, fix.database.entries, values.reads)
@@ -243,7 +243,7 @@ func TestGrantImagePullFails(t *testing.T) {
 		"nothing": {func(fixture) {}, nil, 1, 1},
 		"no item": {
 			func(fix fixture) { _ = fix.values.Delete(context.Background(), keyOf(newer)) },
-			secrets.ErrNoImageToken, 1, 1,
+			workload.ErrNoImageToken, 1, 1,
 		},
 		"locked": {store(secret.ErrSecretStoreLocked), secret.ErrSecretStoreLocked, 1, 1},
 		"denied": {store(secret.ErrSecretStoreDenied), secret.ErrSecretStoreDenied, 1, 1},
@@ -271,7 +271,7 @@ func TestGrantImagePullFails(t *testing.T) {
 
 		grant, err := fix.service.GrantImagePull(t.Context(), "p1")
 		if !errors.Is(err, test.want) || (grant.ID == "") != (test.want != nil) ||
-			errors.Is(err, secrets.ErrNoImageToken) != (name == "no item") {
+			errors.Is(err, workload.ErrNoImageToken) != (name == "no item") {
 			t.Errorf("%s: grant %v, %v, want %v", name, grant, err, test.want)
 		}
 
@@ -291,9 +291,9 @@ func TestGrantImagePullFails(t *testing.T) {
 type pulls struct {
 	fixture
 
-	steps            []string
-	useErr, fetchErr error
-	during           func()
+	steps                      []string
+	useErr, fetchErr, cleanErr error
+	during                     func()
 }
 
 const signedDigest = "signed"
@@ -304,23 +304,41 @@ func (p *pulls) Use(_ context.Context, dir string) (func(), error) {
 	return func() { p.note("release") }, p.useErr
 }
 
+func (p *pulls) Clean(dir string) error {
+	p.note("clean " + dir)
+
+	return p.cleanErr
+}
+
 func (p *pulls) Fetch(
 	_ context.Context, token port.SecretValue, cache, reference string,
-) (string, error) {
+) (workload.SignedImage, error) {
 	p.note(fmt.Sprintf("fetch %s to %s with %s, %s", reference, cache, token, token.Reveal()))
 	p.during()
 
+	var image workload.SignedImage
+
 	if p.fetchErr != nil {
-		return "", p.fetchErr
+		return image, p.fetchErr
 	}
 
-	return signedDigest, nil
+	image.Digest, image.Parts = signedDigest, []string{signedDigest}
+
+	return image, nil
+}
+
+func (p *pulls) Open(string, string) (workload.ImagePart, error) {
+	var none workload.ImagePart
+
+	return none, errDown
+}
+
+func (p *pulls) signed() *secrets.SignedImages {
+	return mustSign(secrets.Pull{Cache: p, Images: p, Unsupported: nil}, p.service)
 }
 
 func (p *pulls) pull(ctx context.Context) (string, error) {
-	pull := secrets.Pull{Cache: p, Images: p, Unsupported: nil}
-
-	return pull.Route(p.service, "p1", "CACHE")(ctx, "latest")
+	return p.signed().Fetch(ctx, "latest")
 }
 
 func (p *pulls) note(step string) {
@@ -328,29 +346,33 @@ func (p *pulls) note(step string) {
 }
 
 // The audit entry comes before the cache's lock, and the lock lasts until the download is over.
-// The end of the caller wins over a failure, but not over a digest.
+// The end of the caller wins over a failure, but not over a digest. Only a pull that worked
+// cleans the cache, after the lock and before it returns, and a failed cleanup only warns.
 func TestPullRoute(t *testing.T) {
 	t.Parallel()
 
 	refused := &workload.ImageError{Kind: workload.ErrImageRefused, Reason: ""}
-	all := []string{
+	failed := []string{
 		"1 use CACHE", "1 fetch latest to CACHE with [secret], " + madeUpValue + "a", "1 release",
 	}
+	all := append(slices.Clone(failed), "1 clean CACHE")
 
+	//nolint:exhaustruct_v5 // A case names only what it changes.
 	for name, test := range map[string]struct {
-		ends                   bool
-		useErr, fetchErr, want error
-		steps                  []string
+		ends                             bool
+		useErr, fetchErr, cleanErr, want error
+		steps                            []string
 	}{
-		"works":     {ends: false, useErr: nil, fetchErr: nil, want: nil, steps: all},
-		"ends late": {ends: true, useErr: nil, fetchErr: nil, want: nil, steps: all},
-		"fails":     {ends: false, useErr: nil, fetchErr: refused, want: refused, steps: all},
-		"ends":      {ends: true, useErr: nil, fetchErr: refused, want: context.Canceled, steps: all},
-		"no cache":  {ends: false, useErr: refused, fetchErr: nil, want: refused, steps: all[:1]},
+		"works":         {steps: all},
+		"ends late":     {ends: true, steps: all},
+		"cleanup fails": {cleanErr: errDown, steps: all},
+		"fails":         {fetchErr: refused, want: refused, steps: failed},
+		"ends":          {ends: true, fetchErr: refused, want: context.Canceled, steps: failed},
+		"no cache":      {useErr: refused, want: refused, steps: failed[:1]},
 	} {
 		fix, _ := newImageFixture(imageToken("a", 1))
 		ctx, cancel := context.WithCancel(t.Context())
-		fake := &pulls{fix, nil, test.useErr, test.fetchErr, func() {
+		fake := &pulls{fix, nil, test.useErr, test.fetchErr, test.cleanErr, func() {
 			if test.ends {
 				cancel()
 			}
@@ -364,6 +386,11 @@ func TestPullRoute(t *testing.T) {
 			!slices.Equal(fake.steps, test.steps) {
 			t.Errorf("%s: %q, %v, %q", name, digest, err, fake.steps)
 		}
+
+		warned := strings.Contains(fix.output.String(), "image cache not cleaned")
+		if warned != (test.cleanErr != nil) {
+			t.Errorf("%s: warned %t: %s", name, warned, fix.output)
+		}
 	}
 }
 
@@ -372,12 +399,11 @@ func TestPullRouteAgain(t *testing.T) {
 	t.Parallel()
 
 	fix, _ := newImageFixture(imageToken("a", 1))
-	fake := &pulls{fix, nil, nil, nil, func() {}}
-	pull := secrets.Pull{Cache: fake, Images: fake, Unsupported: nil}
-	route := pull.Route(fix.service, "p1", "CACHE")
+	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
+	route := fake.signed()
 
-	_, first := route(t.Context(), "latest")
-	_, second := route(t.Context(), "latest")
+	_, first := route.Fetch(t.Context(), "latest")
+	_, second := route.Fetch(t.Context(), "latest")
 
 	entries := make([]string, len(fake.steps))
 	for i, step := range fake.steps {
@@ -385,7 +411,7 @@ func TestPullRouteAgain(t *testing.T) {
 	}
 
 	if errors.Join(first, second) != nil ||
-		!slices.Equal(entries, []string{"1", "1", "1", "2", "2", "2"}) {
+		!slices.Equal(entries, []string{"1", "1", "1", "1", "2", "2", "2", "2"}) {
 		t.Errorf("%v, %v, %q", first, second, fake.steps)
 	}
 }
@@ -394,10 +420,10 @@ func TestPullRouteRefuses(t *testing.T) {
 	t.Parallel()
 
 	fix, _ := newImageFixture()
-	fake := &pulls{fix, nil, nil, nil, func() {}}
+	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
 
 	digest, err := fake.pull(t.Context())
-	if digest != "" || !errors.Is(err, secrets.ErrNoImageToken) || fake.steps != nil {
+	if digest != "" || !errors.Is(err, workload.ErrNoImageToken) || fake.steps != nil {
 		t.Errorf("no token: %q, %v, %q", digest, err, fake.steps)
 	}
 
@@ -406,7 +432,7 @@ func TestPullRouteRefuses(t *testing.T) {
 	elsewhere := here
 	elsewhere.Unsupported = errDown
 
-	if here.Route(nil, "p1", "") != nil || elsewhere.Route(nil, "p1", "CACHE") != nil {
-		t.Error("a route without a cache, or without local workloads")
+	if here.Signed(nil, "p1", "") != nil || elsewhere.Signed(nil, "p1", "CACHE") != nil {
+		t.Error("pulls without a cache, or without local workloads")
 	}
 }

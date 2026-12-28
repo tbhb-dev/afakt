@@ -70,6 +70,7 @@ go_test(
         "//internal/adapter/outbound/registryhttp",
         "//internal/adapter/outbound/vmimage/vmimagetest",
         "//internal/domain/port",
+        "//internal/domain/workload",
         "//internal/support/faults",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",

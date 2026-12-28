@@ -194,3 +194,33 @@ func TestUseHoldsOff(t *testing.T) {
 	check(t, dir, false, "partial/broken", "partial/broken.lock")
 	check(t, dir, true, "images/disk")
 }
+
+// The cache of a server cleans up as Clean does, and its error names no path.
+func TestCacheClean(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	use(t, dir).Unlock()
+	write(t, filepath.Join(dir, "partial/half"), 1)
+	write(t, filepath.Join(dir, "blobs/whole"), 1)
+
+	err := imagecache.Cache{}.Clean(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	check(t, dir, false, "partial/half")
+	check(t, dir, true, "blobs/whole")
+
+	// A file where a folder belongs.
+	err = errors.Join(os.Remove(filepath.Join(dir, "partial")),
+		os.WriteFile(filepath.Join(dir, "partial"), nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = imagecache.Cache{}.Clean(dir)
+	if err == nil || err.Error() != "image-pull-failed: the cache can't be used" {
+		t.Errorf("a broken cache: %v", err)
+	}
+}

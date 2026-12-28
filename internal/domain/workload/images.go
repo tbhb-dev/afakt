@@ -3,6 +3,24 @@
 
 package workload
 
+import "io"
+
+// ErrNoImageToken means that no checked secret can read afakt's private image.
+const ErrNoImageToken Error = "image-token-missing"
+
+// SignedImage is an image whose signature somebody has just checked.
+type SignedImage struct {
+	Digest string   // What the signature covers.
+	Parts  []string // The digests of all its files, with the index and the manifest.
+}
+
+// ImagePart is an open file of an image. Its reader closes it.
+type ImagePart struct {
+	io.ReadSeekCloser
+
+	MediaType string // Of an index or a manifest, and else empty.
+}
+
 // The kinds of an ImageError.
 const (
 	ErrImageNotFound Error = "image-not-found"

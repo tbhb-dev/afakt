@@ -261,7 +261,7 @@ func checkRestart(
 	}
 
 	_, pulled := send("POST /api/v1/image-pulls", `{"reference":"latest"}`)
-	if !strings.Contains(pulled, secrets.ErrNoImageToken.Error()) {
+	if !strings.Contains(pulled, "image-token-missing") {
 		t.Errorf("a pull without a token for images: %s", pulled)
 	}
 

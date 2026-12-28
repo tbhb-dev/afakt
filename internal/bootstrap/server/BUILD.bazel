@@ -84,6 +84,7 @@ go_test(
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/llmupstream",
         "//internal/adapter/outbound/llmupstream/llmupstreamtest",
+        "//internal/adapter/outbound/releasebundle",
         "//internal/adapter/outbound/secretstore/secretstoretest",
         "//internal/adapter/outbound/serverfiles",
         "//internal/adapter/outbound/serverprocess",
