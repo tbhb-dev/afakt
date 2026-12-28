@@ -35,6 +35,8 @@ var (
 	errCA     = errors.New("ca_certificate isn't just one PEM certificate of an authority")
 )
 
+var errTtyStdin = errors.New("tty requires stdin")
+
 // Signal checks that params names one thing to signal. It returns
 // wire.ErrInvalid otherwise, as all the checks of this package do.
 func Signal(params guestv1.SignalParams) error {
@@ -98,6 +100,10 @@ func mainProcess(params guestv1.ContainerCreateParams) error {
 
 	if slices.Contains(parts, false) {
 		return invalid(errMain)
+	}
+
+	if params.Tty && !params.Stdin {
+		return invalid(errTtyStdin)
 	}
 
 	return nil

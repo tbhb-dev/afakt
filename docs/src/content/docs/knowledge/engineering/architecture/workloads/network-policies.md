@@ -38,7 +38,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
 - **Layer 1 only helps against mistakes.** A hostile guest can remove it. The layers on the host then still apply.
-- **Layer 2 always wins.** A rule that allows `10.0.0.5` has no effect.
+- **Layer 2 always wins over Cedar rules.** A Cedar rule that allows `10.0.0.5` has no effect. The only exception is a private IPv4 address (RFC 1918) and port that a person passes with `--allow-private` when launching a local workload, which still never opens the host's own addresses.
 - **The security preset of a container** doesn't change any of these layers.
 
 ## Rule table
@@ -116,7 +116,7 @@ While a launch runs, it's the principal for all traffic of the workload. Otherwi
 | `Net::Listener` | `workload`, `protocol`, `port`, `loopback_only`, `declared` (whether the spec has this port) |
 | `Net::PublishedPort` | `workload`, `port`, `protocol`, `kind`, `created_by_user` or `created_by_launch`, `viewers`, `viewer_groups`, `state` |
 
-`kind` is `preview`, `forward`, or `editor`. Later, there are also `service`, for another workload, and `mcp`, for a server that the gateway for the Model Context Protocol uses. Of the two attributes for the creator, exactly one is set, because Cedar has no attribute with a choice of two types. `viewers` and `viewer_groups` have the owner and everybody with a valid share. The server calculates them again when a share begins or ends.
+`kind` is `preview`, `forward`, or `editor`. Later, there are also `service`, for another workload, and `mcp`, for a server that the gateway for the Model Context Protocol uses. Each `Net::PublishedPort` has one of the two attributes for the creator, and never both, because Cedar has no attribute with a choice of two types. `viewers` and `viewer_groups` have the owner and everybody with a valid share. The server calculates them again when a share begins or ends.
 
 `internal` marks names under `afakt.internal`. A name and an endpoint are different types, so that a rule about a lookup can't ask for an address that nobody knows yet. The supervisor makes both for each request and doesn't store them.
 
@@ -160,7 +160,7 @@ forbid (principal, action == Net::Action::"associate", resource)
 unless { resource has name && resource.port == 443 };
 ```
 
-The first two rules belong together: without a report about the process, the second one refuses the API.
+You need the first two rules together: without a report about the process, the second one refuses the API.
 
 ## Default rules for ports
 
@@ -199,7 +199,7 @@ when { context has listener && context.listener.container like "*postgres*" };
 
 For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and a launch can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
 
-`external` and `public` shares have no rule here. A deployment that wants them adds a `permit`.
+`external` and `public` shares have no rule here. To allow them, a deployment adds a `permit`.
 
 Some checks for ports are in the code, like the built-in deny list, and no rule can change them. [Network ingress](network-ingress.md#decisions-and-records) lists them.
 
@@ -243,15 +243,13 @@ When the supervisor starts to use a new revision:
 2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses. The audit record of each closed connection has the reason and the version of the rules.
 3. Then it reports its revision to the server, where an operator can see which supervisors are behind the others.
 
-The end of a launch is such a change. The launch disappears from the data. From that moment, no new connection counts as the launch's, and its open ones close.
+The end of a launch is such a change. Once the launch has disappeared from the data, no new connection counts as the launch's, and its open ones close.
 
-**For ports, the server does the same with `open`.** It first closes the connections that a change no longer allows on its own side. The proxy closes the guest's side when the revision arrives.
+**For ports, the server does the same with `open`.** It first closes the connections that a change no longer allows on its own side. When the revision arrives, the proxy closes the guest's side.
 
 ### Age limit of the rules
 
-When an operator takes a right away, the news might not arrive, because the supervisor connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever.
-
-For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it. Each signed revision restarts the timer, as does a signed heartbeat from the server every minute (proposed).
+When an operator takes a right away, the news might not arrive, because the supervisor connection is down or the proxy doesn't pass it on. A connection that works but doesn't deliver revisions is as dangerous as a broken one. The workload must not keep the right forever. For this, rules have an age limit, as saved pages have in a web cache. It's 5 minutes (proposed), and the supervisor has a timer for it, which each signed revision restarts, as does a signed heartbeat from the server every minute (proposed).
 
 | Timer | External connections | Internal names |
 | --- | --- | --- |
@@ -264,7 +262,7 @@ The same limit applies to saved answers from name lookups, and to connections in
 
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
-**With `--local`, there's no timer.** A local workload doesn't get rules from a server. Only the built-in deny list applies, and it can't go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
+**With `--local`, there's no timer.** A local workload doesn't get rules from a server. It applies only the built-in deny list and any `--allow-private` exceptions set at launch, and neither can go out of date. If a local workload uses the LLM gateway, the rules for that are in the server.
 
 ## Traffic that afakt decrypts
 
@@ -320,10 +318,10 @@ There's one pair of records for each connection, at its start and at its end. Re
 
 ## In the first iteration
 
-- **A workload has no network,** so there's nothing to decide. [No network](../../security/guarantees/no-network.md) has the guarantee.
-- **When networking comes, the built-in deny list is its only rule.** All other addresses are open.
+- **A local workload connects to every public address over TCP and on any port.** That doesn't depend on an LLM profile. It gets to its model only if a person chose a profile for it.
+- **The built-in deny list is the only rule.** There's nothing else to decide, and no setting turns the access off.
 - **Rows, Cedar, revisions, and audit records follow later.**
-- **For `--local`, the built-in deny list alone is the final design.**
+- **For `--local`, the built-in deny list plus any `--allow-private` exceptions set at launch is the final design.**
 
 ## Open questions
 

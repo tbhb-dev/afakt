@@ -110,7 +110,7 @@ A [development container](https://containers.dev/) is an image with the tools of
 **Reading `devcontainer.json` is optional** (proposed). Without `--devcontainer[=PATH]`, `afakt` says that it found the file, and doesn't use it. With the option:
 
 1. A [builder](model.md) workload with Docker builds the image and its Features, with the [reference tool](https://github.com/devcontainers/cli).
-2. A list of known fields turns into fields of the spec: the environment, the user, the hooks, the ports, and the resources. A Feature for Docker turns into `addons: [docker]`.
+2. A list of known fields turns into fields of the spec: the user, environment, hooks, ports, and resources. A Feature for Docker turns into `addons: [docker]`.
 3. afakt refuses every other field, and the message names it. Files for Compose are among them, until workloads can have more than one container.
 
 **Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task, which runs through `exec` in a container that `catatonit` holds open. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. `agent` workloads don't run hooks.
@@ -182,7 +182,7 @@ A template can set the same fields. The command line and the request come after 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `privileged` one. The virtual machine and the network rules apply all the same.
 - **Nothing can raise the level of a running workload.** `afakt workload update` has no `security` field.
 - **The `max` of an agent belongs to the agent.** Later changes can only lower it.
-- **A launch may ask for a level,** up to the `max` of its agent's profile. Without a request, it gets the `default`.
+- **Whoever starts a launch may choose its level,** up to the `max` of its agent's profile. Without a choice, it gets the `default`.
 - **A launch as root,** with `run_as: root`, needs a `max` of `standard` or higher.
 
 ### Other rules for a workload

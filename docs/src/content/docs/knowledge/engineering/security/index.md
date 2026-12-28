@@ -6,12 +6,12 @@ sidebar:
 description: Which attacks on local workloads the threat model covers, and which controls answer them.
 tags: [afakt, security]
 status: draft
-updated: "2026-12-22"
+updated: "2026-12-26"
 ---
 
 # afakt security
 
-`afakt workload --local` runs commands in a Linux virtual machine on a Mac. afakt treats that guest as hostile, root included. Its guarantees rest on the host side of the virtual machine, whatever the guest does.
+`afakt workload --local` runs commands in a Linux virtual machine on a Mac or a Linux computer. afakt treats that guest as hostile, root included. Its guarantees rest on the host side of the virtual machine, whatever the guest does.
 
 - [Threat model](threat-model/): who attacks a local workload, and which threats the analysis found at each trust boundary. It follows the Open Worldwide Application Security Project (OWASP) MAESTRO playbook.
 - [Controls](controls/): the controls in the code, each linked to the threats it answers.

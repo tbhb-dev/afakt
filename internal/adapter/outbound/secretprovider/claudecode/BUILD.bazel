@@ -18,7 +18,9 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/vendortool",
+        "//internal/app/secrets",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )
 
@@ -28,13 +30,21 @@ go_test(
         "check_internal_test.go",
         "check_test.go",
         "claudecode_test.go",
+        "paste_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
     ],
     data = ["testdata/claude.sh"],
     embed = [":claudecode"],
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/support/safego",
+        "//vendor/pgregory.net/rapid",
     ],
 )
 
@@ -53,5 +63,6 @@ go_test(
     deps = [
         ":claudecode",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )

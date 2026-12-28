@@ -17,6 +17,10 @@ exports_files(
 js_library(
     name = "styles",
     srcs = glob(["*.css"]),
+    visibility = [
+        "//design/packages/ui:__subpackages__",
+        "//design/storybook:__pkg__",
+    ],
 )
 
 site_files()

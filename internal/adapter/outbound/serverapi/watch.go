@@ -13,6 +13,7 @@ import (
 // 3 seconds after the stop. One miss can also come from a computer that slept, or from
 // a server that somebody restarts.
 const (
+	healthPath = "/healthz"
 	probeEvery = time.Second
 	probeLimit = time.Second // At most probeEvery, so that probes never overlap.
 	maxMissed  = 2
@@ -37,7 +38,7 @@ func (c *Client) Watch(ctx context.Context) (context.Context, context.CancelFunc
 			case <-ticker.C:
 			}
 
-			ask := call{http.MethodGet, "/healthz", nil, probeLimit, maxStatus, false}
+			ask := call{http.MethodGet, healthPath, nil, probeLimit, maxStatus, false}
 
 			missed++
 			if c.do(ctx, ask, new(any)) == nil {

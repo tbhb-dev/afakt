@@ -26,11 +26,11 @@ The secret store keeps the values of [secrets](types.md) and of the server's own
 
 ## Interface
 
-Its port is in `internal/domain/port`, and each adapter is a package under `internal/adapter/outbound/secretstore`. Methods and errors (proposed):
+It's `ValueStore` in `internal/app/secrets`, and the adapter for the keychain is in `internal/adapter/outbound/secretstore`. Its methods and errors:
 
 | Method | Does |
 | --- | --- |
-| `Put(key, value)` | Writes a new item. Fails with `exists` if the key has one |
+| `Put(key, value)` | Writes a new item. Fails with `exists` if the key has one. If the write can still finish later, the caller can wait for its end |
 | `Get(key)` | Returns the value |
 | `Delete(key)` | Deletes the item. Deleting a missing item succeeds |
 | `List(prefix)` | Returns keys, never values |
@@ -43,16 +43,17 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 | `not-found`, `exists` | No such item, or the key already has one | No |
 | `locked` | A person has to open the store first | After that |
 | `denied` | The system or a person refused access | After a person changes it |
+| `unanswered` | The store didn't answer in time. The call may still finish later | After a person answers its window, if there's one |
 | `unavailable` | The store can't answer now | Yes |
 | `too-large` | The value is larger than the adapter allows | No |
 
 `Status()` also has these capabilities:
 
 - `guards_programs`: whether it keeps other programs of the same user out. If not, `afakt config check` says so.
-- `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, and run at start instead of in a request where possible.
+- `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, after which they fail with `unanswered`, and run at start instead of in a request where possible.
 - `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
 
-One test suite runs against every adapter. It covers each error and a value of the largest size.
+One test suite runs against every adapter. It covers `not-found`, `exists`, `locked`, `too-large`, and a value of the largest size.
 
 ## Adapters
 
@@ -71,10 +72,10 @@ One key in the keychain and all values in encrypted files would have no size lim
 
 The adapter uses the `SecItem` functions and the user's login keychain. Each item has an [access control list](https://developer.apple.com/documentation/security/access-control-lists) that contains only `afakt-server`. When another program asks for the item, macOS asks the person.
 
-- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use the System keychain, as [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains) says.
+- **The server has to run in the user's login session,** as a LaunchAgent. A daemon outside a session can only use a keychain in a file, which is the System keychain by default. See [Apple's technical note on keychains](https://developer.apple.com/documentation/technotes/tn3137-on-mac-keychains).
 - **Sign development builds too.** Otherwise macOS asks again after each build.
 - **Apple's newer keychain lost (proposed).** The one with data protection has no prompts, but it needs an app bundle with a provisioning profile.
-- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests ran only with an open keychain.
+- **A locked keychain** gives `locked`. Logging in opens the keychain and starts the server, so that happens only when a person or a setting locks it later. Tests lock a keychain of their own, but none covers the time before a login.
 
 ### Linux desktop
 
@@ -99,14 +100,15 @@ systemd credentials can't be the store itself, because a service can't change th
 
 ## Store and database
 
-The database is the record of which secrets exist, and which version counts. At start, the server compares it with the store. An answer of `locked` or `unavailable` never means that an item is missing. When the two disagree:
+The database is the record of which secrets exist, and which version counts. At start, the server compares it with the store. An answer of `locked`, `unanswered`, or `unavailable` never means that an item is missing. When the two disagree:
 
 | Found | Meaning | The server |
 | --- | --- | --- |
-| Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Deletes item 7 |
-| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Sets the state to `missing`. `rotate` repairs it |
-| An item for a deleted secret | An interrupted deletion | Deletes the item |
-| An item with an unknown secret ID and no lock | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
+| Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Keeps item 7 until the next renewal, which deletes it |
+| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Notices it when something needs the value. A model request gets `secret-missing`, and a pull of a private image gets `image-token-missing`. At start, it sets the state to `missing` (proposed) |
+| An item for a deleted secret | An interrupted deletion | Deletes the item (proposed) |
+| An item with an unknown secret ID, and an entry for its creation in the audit log | An interrupted [creation](access.md#creating-a-secret) | Deletes the item |
+| An item with an unknown secret ID and no such entry | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |
 | An item of another deployment | Another server uses the same store, or someone started with a new database | Ignores it |
 
 **A backup has no values.** After a restore on a new machine, every secret is `missing`, and a person rotates each one. If two servers had a copy of one Codex sign-in, the first refresh would end it for the other.

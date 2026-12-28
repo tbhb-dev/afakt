@@ -1,2 +1,0 @@
-go test fuzz v1
-[]byte("\x00\x00\x00#\x0a\x05error\x12\x18ctr: process not created\x18\x00")

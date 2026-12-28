@@ -5,16 +5,18 @@
 package secrets
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // Refusals of the service. Its other errors come from the ports.
@@ -30,15 +32,17 @@ var (
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.
 	ErrUnusable = errors.New("secret-unusable")
+	// ErrNoImageToken means that no checked secret can read afakt's private image.
+	ErrNoImageToken = errors.New("image-token-missing")
 )
 
 // Service is the only part of the server that reaches secret values. It makes one
 // call at a time, because a call to the store can wait for a person at a prompt.
 type Service struct {
-	records    port.SecretStore
-	values     port.SecretValueStore
-	audit      port.SecretAuditLog
-	lock       port.ServerLock
+	records    Records
+	values     ValueStore
+	audit      AuditLog
+	lock       Authority
 	log        *slog.Logger
 	deployment string
 	turn       chan struct{}
@@ -47,8 +51,8 @@ type Service struct {
 // New returns the service of the deployment with this ID. The lock is the
 // server's hold on the database, without which the service hands out no value.
 func New(
-	records port.SecretStore, values port.SecretValueStore, audit port.SecretAuditLog,
-	lock port.ServerLock, log *slog.Logger, deployment string,
+	records Records, values ValueStore, audit AuditLog,
+	lock Authority, log *slog.Logger, deployment string,
 ) *Service {
 	return &Service{records, values, audit, lock, log, deployment, make(chan struct{}, 1)}
 }
@@ -114,10 +118,10 @@ func (s *Service) Create(
 	}
 
 	if caps.MaxBytes > 0 && len(value) > caps.MaxBytes {
-		return secret.Secret{}, port.ErrSecretTooLarge
+		return secret.Secret{}, secret.ErrSecretTooLarge
 	}
 
-	record.ID, record.Version, record.Revision = secret.NewID(time.Now()), 1, 1
+	record.ID, record.Version, record.Revision = secret.NewID(time.Now(), idbytes.New()), 1, 1
 	if record.State != secret.Ready {
 		record.State = secret.Unchecked
 	}
@@ -131,9 +135,9 @@ func (s *Service) Create(
 		return secret.Secret{}, err
 	}
 
-	key := port.SecretKey(s.deployment, record.ID, record.Version)
+	key := secret.Key(s.deployment, record.ID, record.Version)
 
-	err = s.values.Put(ctx, key, value)
+	_, err = s.values.Put(ctx, key, value)
 	if err != nil {
 		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
 	}
@@ -163,6 +167,60 @@ func (s *Service) GrantModelRequests(
 // any launch uses it.
 func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, error) {
 	return s.grantGateway(ctx, secretID, secret.ProfileLoad, "")
+}
+
+// GrantImagePull grants one pull of afakt's private image using the project's
+// newest packages token that isn't deleted, unchecked or past an exact expiry;
+// if that one isn't ready, it returns ErrNoImageToken. Check the local user first.
+func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return Grant{}, err
+	}
+	defer done()
+
+	err = s.lock.Held(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	records, err := s.List(ctx)
+	if err != nil {
+		return Grant{}, fmt.Errorf("grant: %w", err)
+	}
+
+	now := time.Now()
+
+	tokens := slices.DeleteFunc(records, func(record secret.Secret) bool {
+		return imageTokenExcluded(record, projectID, now)
+	})
+	if len(tokens) == 0 {
+		return Grant{}, ErrNoImageToken
+	}
+
+	// SQLite's times have milliseconds, so two records can have the same one.
+	newest := slices.MaxFunc(tokens, func(a, b secret.Secret) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), strings.Compare(a.ID, b.ID))
+	})
+	if newest.State != secret.Ready {
+		// An older token could be one that a person meant to replace.
+		return Grant{}, ErrNoImageToken
+	}
+
+	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
+	if errors.Is(err, secret.ErrSecretNotFound) {
+		// An older token could be one that a person meant to replace.
+		return Grant{}, ErrNoImageToken
+	}
+
+	return grant, err
+}
+
+func imageTokenExcluded(record secret.Secret, projectID string, now time.Time) bool {
+	expired := record.Expiry == secret.ExpiryExact && !now.Before(record.ExpiresAt)
+
+	return record.Type != secret.GitHubPackagesToken || record.ProjectID != projectID ||
+		record.State == secret.Deleted || record.State == secret.Unchecked || expired
 }
 
 // Recover deletes the values that an interrupted Create left without a record.
@@ -221,18 +279,26 @@ func (s *Service) grantGateway(
 		return Grant{}, fmt.Errorf("%w: %s", ErrUnusable, record.State)
 	}
 
+	return s.grantHeld(ctx, record, secret.LLMGateway, purpose, launchID)
+}
+
+// grantHeld hands out the value of a record that the caller allowed for this use,
+// after the audit entry. The caller has the turn.
+func (s *Service) grantHeld(
+	ctx context.Context, record secret.Secret, part, purpose, launchID string,
+) (Grant, error) {
 	var entry secret.AuditEntry
 
 	entry.Event, entry.SecretID, entry.Version = secret.Granted, record.ID, record.Version
-	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now()), launchID
-	entry.Part, entry.Purpose = secret.LLMGateway, purpose
+	entry.GrantID, entry.LaunchID = secret.NewGrantID(time.Now(), idbytes.New()), launchID
+	entry.Part, entry.Purpose = part, purpose
 
-	err = s.record(ctx, entry)
+	err := s.record(ctx, entry)
 	if err != nil {
 		return Grant{}, err
 	}
 
-	value, err := s.values.Get(ctx, port.SecretKey(s.deployment, record.ID, record.Version))
+	value, err := s.values.Get(ctx, secret.Key(s.deployment, record.ID, record.Version))
 	if err != nil {
 		return Grant{}, fmt.Errorf("grant: %w", err)
 	}
@@ -309,11 +375,16 @@ func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 
 // wait blocks until it's the caller's turn, and returns what ends the turn.
 func (s *Service) wait(ctx context.Context) (func(), error) {
+	err := ctx.Err()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", secret.ErrSecretStoreUnavailable, err)
+	}
+
 	select {
 	case s.turn <- struct{}{}:
 		return func() { <-s.turn }, nil
 	case <-ctx.Done():
-		return nil, fmt.Errorf("%w: %w", port.ErrSecretStoreUnavailable, ctx.Err())
+		return nil, fmt.Errorf("%w: %w", secret.ErrSecretStoreUnavailable, ctx.Err())
 	}
 }
 
@@ -328,10 +399,10 @@ func (s *Service) readHeld(ctx context.Context, secretID string) (secret.Secret,
 	return s.records.ReadSecret(ctx, secretID) //nolint:wrapcheck // As above.
 }
 
-func (s *Service) storeStatus(ctx context.Context) (port.SecretValueStoreCapabilities, error) {
+func (s *Service) storeStatus(ctx context.Context) (secret.StoreCapabilities, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return port.SecretValueStoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
+		return secret.StoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
 	}
 
 	return s.values.Status(ctx) //nolint:wrapcheck // The caller adds the operation.
@@ -344,4 +415,111 @@ func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {
 	}
 
 	return nil
+}
+
+// replaceHeld saves the next version of a secret. If the store can still finish the write
+// after an error, the channel closes at its end. The caller waits for that without the turn.
+func (s *Service) replaceHeld(
+	ctx context.Context, record secret.Secret, value []byte,
+) (<-chan struct{}, error) {
+	next := record.Version + 1
+
+	late, err := s.values.Put(ctx, secret.Key(s.deployment, record.ID, next), value)
+	if err != nil {
+		return late, fmt.Errorf("save replacement: %w", err)
+	}
+
+	return nil, s.moveVersion(ctx, record.ID, record.Version, next)
+}
+
+func (s *Service) moveVersion(ctx context.Context, secretID string, from, next uint64) error {
+	err := s.lock.Held(ctx)
+	if err != nil {
+		return fmt.Errorf("move secret version: %w", err)
+	}
+
+	var value secret.Value
+
+	value.Version, value.State, value.Expiry = next, secret.Ready, secret.ExpiryUnknown
+
+	err = s.records.MoveSecretVersion(ctx, secretID, from, value)
+	if err != nil {
+		record, readErr := s.readHeld(ctx, secretID)
+		if readErr != nil || record.Version != next || record.State == secret.Deleted {
+			return fmt.Errorf("move secret version: %w", errors.Join(err, readErr))
+		}
+	}
+
+	return nil
+}
+
+// reconcileVersions promotes any saved replacement before a caller can spend the old
+// token. With from set, it can also save a replacement of that version, and returns the
+// channel of a write that may still finish.
+func (s *Service) reconcileVersions(
+	ctx context.Context, secretID string, from uint64, value []byte,
+) (secret.Secret, <-chan struct{}, error) {
+	done, err := s.wait(ctx)
+	if err != nil {
+		return secret.Secret{}, nil, err
+	}
+	defer done()
+
+	record, err := s.readHeld(ctx, secretID)
+	switch {
+	case err != nil:
+		return record, nil, fmt.Errorf("recover secret version: %w", err)
+	case record.State == secret.Deleted:
+		return record, nil, secret.ErrNotFound
+	}
+
+	prefix := strings.TrimSuffix(secret.Key(s.deployment, secretID, 0), "0")
+
+	keys, err := s.values.List(ctx, prefix)
+	if err != nil {
+		return record, nil, fmt.Errorf("list secret versions: %w", err)
+	}
+
+	var late <-chan struct{}
+
+	latest := record.Version
+	for _, key := range keys {
+		latest = max(latest, versionOf(key, prefix))
+	}
+
+	switch {
+	case latest > record.Version:
+		err = s.moveVersion(ctx, secretID, record.Version, latest)
+	case from == latest:
+		late, err = s.replaceHeld(ctx, record, value)
+
+		latest++
+	}
+
+	if err == nil {
+		s.deleteOlder(ctx, keys, prefix, latest)
+		record.Version = latest
+	}
+
+	return record, late, err
+}
+
+func versionOf(key, prefix string) uint64 {
+	number, err := strconv.ParseUint(strings.TrimPrefix(key, prefix), 10, 64)
+	if err != nil {
+		return 0
+	}
+
+	return number
+}
+
+func (s *Service) deleteOlder(ctx context.Context, keys []string, prefix string, latest uint64) {
+	for _, key := range keys {
+		if number := versionOf(key, prefix); number != 0 && number < latest {
+			err := s.values.Delete(ctx, key)
+			if err != nil {
+				s.log.WarnContext(ctx, "remove old secret version", "error", err)
+			}
+		}
+	}
 }

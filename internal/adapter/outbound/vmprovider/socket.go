@@ -16,20 +16,25 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
-
-// unixNet is the network of a control socket.
-const unixNet = "unix"
 
 func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 	path := cmp.Or(plan.Socket, "control")
 
 	if plan.Socket != "" {
 		dir := filepath.Dir(path)
+		runtime := filepath.Dir(dir)
+
+		// The Linux fallback can be under a state base that doesn't exist yet.
+		err := os.MkdirAll(filepath.Dir(runtime), privateDir)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
 		// Check each parent before creating anything inside it.
-		for _, folder := range []string{filepath.Dir(dir), dir} {
-			err := host.New().OwnedDir(folder)
+		for _, folder := range []string{runtime, dir} {
+			err := files.OwnedDir(folder)
 			if err != nil {
 				return nil, errors.Join(err)
 			}
@@ -60,6 +65,7 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 	go func() {
 		defer close(done)
 
+		// ast-grep-ignore: fault-handling-003 -- Restores a removed control socket while the supervisor runs.
 		for {
 			select {
 			case <-stop:
@@ -75,6 +81,7 @@ func (plan boot) listen(handle func(net.Conn, byte)) (func(), error) {
 				closeSocket()
 
 				replacement, bindErr := plan.bind(handle)
+				// ast-grep-ignore: fault-handling-002 -- The next check retries the repair of control-socket-removed.
 				if bindErr != nil {
 					slog.Error("restore control socket", "error", bindErr)
 

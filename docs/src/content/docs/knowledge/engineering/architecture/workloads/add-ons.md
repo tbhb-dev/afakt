@@ -184,7 +184,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 | Level | `privileged`, because the socket gives root in the virtual machine |
 
 - **Containers that Docker starts aren't containers of the workload.** `view` doesn't list them, restart policies and security presets don't apply to them, and they end with the virtual machine.
-- **Their traffic counts like any other of the workload.** While a launch runs, it's the launch's, because the host can't distinguish the programs in a guest. The process information that the guest reports shows Docker's program, and not the launch.
+- **Their traffic counts like any other of the workload.** While a launch runs, it's the launch's, because a connection doesn't show the host which program in the guest made it. The process information that the guest reports shows Docker's program, and not the launch.
 - **It fits development containers that expect Docker in Docker.** They find the socket at the usual place, and don't need to start a daemon of their own. afakt doesn't run the start script of the [Docker-in-Docker Feature](https://github.com/devcontainers/features/tree/0eba3ba986dfe43c13cf9adb780f8c9d74055bae/src/docker-in-docker), which would try that.
 - **Its images fill the scratch disk.** A full disk makes a pull fail. It doesn't stop the guest, whose own files are on another disk.
 - **Docker or Podman without root isn't an alternative.** Neither works in a launch, so the add-on only has the daemon that runs as root.
@@ -205,7 +205,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 - The socket works in the container that asked for it, and doesn't exist in the others.
 - A check that runs out of time fails the workload with `addon-not-ready` and the right name.
 - After a `stop` and a `start`, Docker still has its images and its stopped containers.
-- On a kernel with Landlock version 9 or later, a launch reaches the socket only with the grant.
+- On a kernel with Landlock version 9 or later, a launch can connect to the socket only with the grant.
 - The build fails for an unknown field, an unknown grant type, a missing name in `requires`, a circle, and a missing kernel module.
 
 ## In the first iteration
@@ -218,5 +218,5 @@ Add-ons come after network access and after s6, which runs their services.
 
 - **May anyone else publish add-ons?** Recommendation: only afakt, for now. Another publisher needs a second signature in the trust policy of the VM images.
 - **Do add-ons need versions of their own?** Recommendation: no. The VM image's version covers them, and other combinations have no tests.
-- **What does Bazel's sandbox need at least?** With the one change that works so far, root in the container can write to the network settings of the guest's kernel, and sees all of `/proc`. Recommendation: `privileged` until a narrower change passes the tests. Workloads that can't have that use `--spawn_strategy=processwrapper-sandbox`, which works without the add-on.
+- **What does Bazel's sandbox need at least?** With the one change that works so far, root in the container can write to the network settings of the guest's kernel, and sees the whole `/proc`. Recommendation: `privileged` until a narrower change passes the tests. Workloads that can't have that use `--spawn_strategy=processwrapper-sandbox`, which works without the add-on.
 - **How long does Docker take to start?** Nobody has measured it under s6. Recommendation: keep the timeout of 30 seconds until then.

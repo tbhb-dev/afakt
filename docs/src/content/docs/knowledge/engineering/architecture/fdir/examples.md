@@ -16,7 +16,7 @@ sidebar: {label: Examples, order: 9}
 
 # Good and bad fault handling
 
-These examples go with the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
+These examples go with the [fault handling standard](../../../../../../rules/engineering/fault-handling.yaml). They use the [shared code](reports.md#the-faults-package), which exists only in part. Once it's complete, each pair becomes a test case. The check has to refuse the bad one, and accept the good one. Today, only `//:fault_handling_test` and `workflowcheck` exist among the lint rules and shared tests below. Checks that need the most work, such as an analyzer that follows calls through the code, come only after simpler ones have missed a real case.
 
 ## In a subsystem of the server
 
@@ -29,16 +29,16 @@ for connect(ctx) != nil {
 }
 ```
 
-**Good:** the call has limits, and `Retry` reports each state. `connect` names the fault in its error, and `Fault` is for the limit.
+**Good:** the call has limits, and `Retry` reports each state. `connect` names the fault in its error. `Again` lists the faults that another try can fix, and `Fault` is for the limit.
 
 ```go
 return faults.Retry(ctx, faults.Options{
 	Operation: "nats.connect", Subject: subject, Limit: time.Minute, Tries: 3,
-	Fault: faults.NATSDown, Reporter: reporter,
+	Again: []faults.Fault{faults.NATSDown}, Fault: faults.NATSDown, Reporter: reporter,
 }, connect)
 ```
 
-**Rules:** 002 to 004, 007, and 008. A lint rule refuses a loop that sleeps.
+**Rules:** 002 to 004, 007, and 008. `//:fault_handling_test` refuses common loops that wait and try again after an error.
 
 ## In a call to another service
 
@@ -55,7 +55,7 @@ if err != nil {
 
 ```go
 return faults.Call(ctx, faults.Options{
-	Operation: "vmimage.resolve", Subject: registry, Limit: time.Minute,
+	Operation: "vmimage.resolve", Subject: registry, Limit: time.Minute, Tries: 1,
 	Fault: faults.ImageRegistryUnreachable, Reporter: reporter,
 }, fetch)
 ```
@@ -81,7 +81,7 @@ if err != nil {
 return provider.Launch(ctx, permit, spec)
 ```
 
-**Rule:** 013. The bad one doesn't compile.
+In the [permit design](responses.md#restrictions), the bad one doesn't compile.
 
 ## When something waits
 
@@ -117,7 +117,7 @@ if err := prepare(ctx, folder); err != nil {
 }
 ```
 
-**Rules:** 001 and 011. A lint rule refuses `os.RemoveAll` outside the code that deletes workloads.
+**Rules:** 001 and 011. The shared test looks for a marker file after each response. Only a reviewer sees whose files a path holds.
 
 ## In a workload supervisor
 
@@ -134,7 +134,7 @@ if guest.Ping(ctx) != nil {
 ```go
 err := faults.Retry(ctx, faults.Options{
 	Operation: "guest.ping", Subject: subject, Limit: time.Minute, Tries: 3,
-	Fault: faults.GuestStopsAnswering, Reporter: reporter,
+	Again: []faults.Fault{faults.GuestStopsAnswering}, Fault: faults.GuestStopsAnswering, Reporter: reporter,
 }, guest.Ping)
 if err != nil {
 	return err // Names the fault.
@@ -219,7 +219,34 @@ if free < limit {
 return []faults.Result{{Subject: computer, Status: status}}, nil
 ```
 
-**Rules:** 015 and 016. A shared test takes the data away from each detector, and expects `Unknown`.
+The [detector contract](detectors.md#the-contract) keeps the check read-only. A shared test takes the data away from each detector and expects `Unknown`, as `fault-handling-016` requires.
+
+## From an error to a result
+
+**Bad:** the caller gets a state and no error, so nobody can report the fault anymore.
+
+```go
+value, err := store.Load(ctx, id)
+if err != nil {
+	return View{State: Unavailable}, nil
+}
+```
+
+**Good:** `Call` reports the fault that `load` names. After that, a state is enough.
+
+```go
+err := faults.Call(ctx, faults.Options{
+	Operation: "secret.load", Subject: subject, Limit: time.Minute, Tries: 1,
+	Reporter: reporter,
+}, load)
+if fault, known := faults.Of(err); known {
+	return View{State: Unavailable, Reason: fault.String()}, nil
+}
+
+return view, errors.Join(err) // Any other error stays one.
+```
+
+**Rule:** 002. Only a reviewer sees that a result hides a fault.
 
 ## In the supervisor, from a workload
 

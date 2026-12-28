@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 func TestHidden(t *testing.T) {
 	t.Parallel()
 
 	inst, other, linked := install(t, "v1"), t.TempDir(), t.TempDir()
-	use(t, inst, installation.Current, "v1")
-	check(t, inst.LinkCommands())
+	use(t, inst, release.Current, "v1")
+	check(t, inst.Link(t.Context(), release.Current))
 
 	ours, theirs := filepath.Join(inst.Commands, "afakt"), filepath.Join(other, "afakt")
 	program := script{"", programMode}
@@ -45,7 +45,7 @@ func TestHidden(t *testing.T) {
 		"a link to ours":                {[]string{linked, other}, ""},
 		"a relative folder says little": {[]string{relative, inst.Commands}, ""},
 	} {
-		got := inst.Hidden(strings.Join(test.path, string(os.PathListSeparator)))
+		got := inst.Hidden(t.Context(), strings.Join(test.path, string(os.PathListSeparator)))
 		if got != test.want {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
 		}
@@ -61,7 +61,7 @@ func TestHidden(t *testing.T) {
 		broken: {inst.Commands, other},
 		first:  {other, inst.Commands},
 	} {
-		got := inst.Hidden(strings.Join(path, string(os.PathListSeparator)))
+		got := inst.Hidden(t.Context(), strings.Join(path, string(os.PathListSeparator)))
 		if got != want {
 			t.Errorf("with a broken link and %q: %q, want %q", path, got, want)
 		}

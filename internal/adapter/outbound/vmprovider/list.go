@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -46,7 +44,7 @@ func (p Provider) List() ([]workload.Local, []Stranded, error) {
 		case err == nil:
 			found = append(found, item)
 		case !errors.Is(err, os.ErrNotExist) && !errors.Is(err, errManaged):
-			skipped = append(skipped, Stranded{Dir: dir, Reason: err, Dead: false})
+			skipped = append(skipped, Stranded{Dir: dir, Reason: err})
 		}
 	}
 
@@ -97,8 +95,17 @@ func (p Provider) describe(dir string) (workload.Local, error) {
 
 	item.Image, _, _ = strings.Cut(record.Spec.ImageRef, "@")
 	item.CreatedAt = info.ModTime().UTC().Truncate(time.Second)
+	item.LLMProfile = savedProfile(record)
 
 	return item, nil
+}
+
+func savedProfile(record boot) string {
+	if record.Model == nil {
+		return ""
+	}
+
+	return record.Model.Profile
 }
 
 // state puts a saved exit status before a missing supervisor, so a workload stays

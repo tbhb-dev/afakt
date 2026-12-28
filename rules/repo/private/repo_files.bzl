@@ -20,8 +20,7 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
 
     It also declares `go_targets` in the same way: a `testonly`, `manual`
     target whose `deps` are the package's Go rules and the `go_targets` of its
-    direct subpackages. Give it to `golangci_lint_test`, `go_fix_test` (`srcs`
-    and `data`, which gets the files that rules embed or generate) or
+    direct subpackages. Give it to `golangci_lint_test` or
     `go_arch_lint_test`, and a new Go package needs no entry anywhere. It
     lists each go_test, each go_library that no listed rule embeds, and each
     go_binary that has its own sources or the tag `go-lint`, which lints it
@@ -31,7 +30,9 @@ def repo_files(name = "repo_files", exclude = [], exclude_subpackages = [], go_e
     `macos_only` or `windows_only` holds the sources of such rules on every
     platform. A rule tagged `no-go-lint` stays out, whatever its restriction,
     and its sources are in the output group `unlinted`. No other restriction is
-    supported.
+    supported. The output group `go_srcs` holds the Go files that any of these
+    rules lists, the restricted and the tagged ones included, on every platform.
+    Generated files aren't in it.
 
     Directories that hold no source (VCS metadata, virtualenvs, caches) are
     best kept out of every package with `ignore_directories` in REPO.bazel;

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmimage
 
 import (
@@ -14,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -25,27 +24,46 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
+
+// DownloadLimit is how long the download of one part of an image may take.
+const DownloadLimit = 6 * time.Hour // A slow download that still moves may go on.
 
 const (
 	silenceLimit  = 30 * time.Second
 	resolveLimit  = 2 * time.Minute // Enough for fetchTries silent tries, and the waits between them.
-	downloadLimit = 6 * time.Hour   // A slow download that still moves may go on.
 	fetchTries    = 3
 	manifestLimit = 4 << 20 // Manifests, indexes and image configurations.
 )
 
-// Fetcher fetches images from public registries. It signs in to none.
+var (
+	// ErrNoVerify means that a sign-in has no signature check: Credential was set
+	// without Verify, or for Archive.
+	ErrNoVerify = errors.New("a sign-in needs a signature check")
+	// ErrCredential means that Credential has a refresh or access token.
+	ErrCredential = errors.New("the sign-in accepts only a user name and a password")
+	// ErrNotCached means that a CacheOnly fetch found a part missing or damaged.
+	ErrNotCached = errors.New("the cache doesn't have the whole image")
+)
+
+// Fetcher fetches images from registries. Without a Credential, it signs in to none.
 type Fetcher struct {
 	Cache     string            // The folder that every image shares.
 	Progress  *Progress         // Shared by fetches at the same time. Nil shows none.
 	Transport http.RoundTripper // Nil uses the default one.
 	Silence   time.Duration     // How long no byte may arrive. Zero means 30 seconds.
 	Reporter  faults.Reporter   // Gets each fault. Fetches at the same time share it. Nil drops them.
+	Telemetry *faults.Telemetry // Records each call to the registry. Nil records nothing.
 	// Verify gets the digest that the reference stands for and the Sigstore bundles
 	// beside it, before any part of the image arrives. Nil checks no signature.
 	Verify func(ctx context.Context, digest string, bundles [][]byte) error
+	// Credential signs in to the registry of the reference, and nowhere else.
+	Credential auth.Credential
+	// CacheOnly takes every part from the cache and sends no request. The cache has
+	// no signatures, so with Verify there's nothing to take.
+	CacheOnly bool
 }
 
 // pull fetches from one repository.
@@ -73,6 +91,25 @@ func (f Fetcher) open(reference string) (*pull, error) {
 
 	client.Client = faults.NewHTTPClient(f.Transport, cmp.Or(f.Silence, silenceLimit))
 	client.Cache = auth.NewCache()
+
+	// oras-go would also sign in at another public host, or on another port. Every
+	// request goes through here, also those of a later try or after a redirect.
+	if f.Credential != auth.EmptyCredential {
+		if f.Verify == nil {
+			return nil, ErrNoVerify
+		}
+
+		// A user and a password travel in a header, which SignIn guards. oras-go would
+		// send a refresh token in a body, and nothing looks there.
+		if f.Credential.RefreshToken != "" || f.Credential.AccessToken != "" {
+			return nil, ErrCredential
+		}
+
+		client.Credential = auth.StaticCredential(repo.Reference.Host(), f.Credential)
+		web := client.Client
+		web.Transport = &registryhttp.SignIn{Base: web.Transport, Host: repo.Reference.Host()}
+	}
+
 	client.Header = http.Header{"User-Agent": {"afakt"}}
 	repo.Client = &client
 
@@ -100,7 +137,8 @@ func (f Fetcher) open(reference string) (*pull, error) {
 func (p *pull) limits(operation string, limit time.Duration, fault faults.Fault) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: p.repo.Reference.Registry, Limit: limit, Tries: fetchTries,
-		Fault: fault, Reporter: p.Reporter,
+		Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
+		Fault: fault, Reporter: p.Reporter, Telemetry: p.Telemetry,
 	}
 }
 
@@ -124,11 +162,11 @@ func (p *pull) resolve(ctx context.Context) (ocispec.Descriptor, error) {
 		err = check(desc, manifestLimit)
 	}
 
-	if err != nil {
-		return desc, errors.Join(err)
+	if err == nil {
+		err = atomicfile.Replace(path, []byte(desc.Digest.String()))
 	}
 
-	return desc, replace(path, []byte(desc.Digest.String()))
+	return desc, errors.Join(err)
 }
 
 // ask resolves the reference once. The file at path has the last answer.
@@ -139,8 +177,7 @@ func (p *pull) ask(ctx context.Context, path string) (ocispec.Descriptor, error)
 	}
 
 	failure := classify(ctx, err)
-	//nolint:gosec // A record in the private cache.
-	old, readErr := os.ReadFile(path)
+	old, readErr := atomicfile.Read(path)
 
 	switch {
 	case !registryhttp.Unreachable(ctx, err):
@@ -192,7 +229,7 @@ func (p *pull) place(
 
 	cache := Cache{Dir: p.Cache}
 	download := func() error {
-		limits := p.limits("vmimage.download", downloadLimit, faults.ImageDownloadSlow)
+		limits := p.limits("vmimage.download", DownloadLimit, faults.ImageDownloadSlow)
 
 		return errors.Join(faults.Retry(ctx, limits, func(ctx context.Context) error {
 			err := cache.Place(ctx, blob, dest, source)
@@ -208,7 +245,11 @@ func (p *pull) place(
 	entry := cache.entry(blob.Digest)
 
 	err := give(ctx, entry, dest, blob)
-	if err != nil {
+
+	switch {
+	case err != nil && p.CacheOnly:
+		err = notCached(ctx, entry, err)
+	case err != nil:
 		err = p.fetch(ctx, blob.Digest, err, download)
 	}
 
@@ -222,6 +263,21 @@ func (p *pull) place(
 	p.move(before+desc.Size, false)
 
 	return nil
+}
+
+// notCached says why the cache didn't give an entry: ErrNotCached if it's missing or
+// damaged, and else the error of the disk or of ctx.
+func notCached(ctx context.Context, entry string, why error) error {
+	_, err := os.Lstat(entry)
+
+	switch {
+	case ctx.Err() != nil:
+		return errors.Join(ctx.Err())
+	case errors.Is(err, fs.ErrNotExist), errors.Is(why, ErrMismatch):
+		return ErrNotCached
+	}
+
+	return why
 }
 
 // fetch downloads a part that the cache couldn't give. If the saved copy was
@@ -319,23 +375,4 @@ func check(desc ocispec.Descriptor, limit int64) error {
 	}
 
 	return nil
-}
-
-// replace writes a file that no reader ever sees partly written.
-func replace(path string, data []byte) error {
-	file, err := os.CreateTemp(filepath.Dir(path), "new-*")
-	if err != nil {
-		return errors.Join(err)
-	}
-	// After the rename there is nothing left here to remove.
-	defer func() { _ = os.Remove(file.Name()) }()
-
-	_, err = file.Write(data)
-
-	err = errors.Join(err, file.Close())
-	if err != nil {
-		return err
-	}
-
-	return errors.Join(os.Rename(file.Name(), path))
 }

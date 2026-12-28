@@ -229,13 +229,14 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 ## In the first iteration
 
 - **The limits on CPU, memory, and disks** are there, with fixed sizes.
-- **There's no network,** so traffic limits, breakers, and the block have nothing to do yet.
-- **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files.
+- **A workload can connect to every public address,** with at most 64 connections open and 64 new ones in any second. There's no limit on speed or on the number of bytes, and no circuit breaker.
+- **There's no egress block.** afakt can't take the network away from a running workload yet.
+- **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files. That's also how to cut off its connections.
 - **Time limits don't exist** for local workloads.
 
 ## Open questions
 
-- **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after collecting a few weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
+- **What are the default numbers for traffic and breakers?** Nobody has measured any. Recommendation: start with generous limits that only log. Set real ones after some weeks of data. For the breaker, start with five failures in a row and a pause of 30 seconds.
 - **Does a guest need a new key when an operator lifts its quarantine?** Recommendation: no. Nobody has found a safe way to deliver one, and the old one gives an attacker nothing new. The operator accepts the risk.
 - **How does afakt save the memory of a paused machine on Linux?** Freezing the hypervisor process from outside probably prevents it from answering its own API, which is what saves the memory. Recommendation: test it while keeping the freeze as step 2, because it needs nothing from a process that may be hostile. If the save doesn't work then, unfreeze the process after step 5, and have its API pause the machine and save the memory, with a time limit. The guest runs on for a moment, but it has no connection left. Until that's tested, a quarantine on Linux keeps the disks only.
 - **What does the watchdog do if its timer was running before a pause?** Recommendation: when its time is over, the guest agent tries to connect one last time before it shuts down. Nobody has tested a running timer across a pause. That has to happen on all three hypervisors before anyone can lift a quarantine.

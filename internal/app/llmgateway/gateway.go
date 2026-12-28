@@ -8,16 +8,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sync"
 
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // ProfileResolver finds the secret that an LLM profile names. A call can wait for a
-// person at a prompt.
+// person at a prompt, within the caller's context.
 type ProfileResolver interface {
 	Resolve(
 		ctx context.Context, projectID string, ref llmprofile.Ref,
@@ -27,17 +27,23 @@ type ProfileResolver interface {
 	NoteAnswer(secretID string, version uint64, refused bool)
 }
 
+// Renewer refreshes a sign-in only if the given version is still current and due.
+type Renewer func(ctx context.Context, secretID string, version uint64) error
+
 // Gateway answers the model requests of workloads through the LLM profiles of one
 // project.
 type Gateway struct {
 	profiles  ProfileResolver
 	forwarder *Forwarder
 	projectID string
+	renewer   Renewer
 }
 
 // NewGateway returns a gateway for the project's profiles.
-func NewGateway(profiles ProfileResolver, forwarder *Forwarder, projectID string) *Gateway {
-	return &Gateway{profiles, forwarder, projectID}
+func NewGateway(
+	profiles ProfileResolver, forwarder *Forwarder, projectID string, renewer Renewer,
+) *Gateway {
+	return &Gateway{profiles, forwarder, projectID, renewer}
 }
 
 // Serve reads the harness's request from message, and answers writer as
@@ -65,10 +71,17 @@ func (g *Gateway) Serve(
 			return reply
 		}
 
-		return g.forwarder.forward(ctx, out, message, func() (string, error) {
+		return g.forwarder.forward(ctx, out, message, sync.OnceValues(func() (string, error) {
 			resolved, err := g.profiles.Resolve(ctx, g.projectID, ref)
 			if err != nil {
 				return "", unresolved(ref, err)
+			}
+
+			if ref.Provider == llmprofile.Agy && g.renewer != nil {
+				resolved, err = g.renewAgy(ctx, out, resolved)
+				if err != nil {
+					return "", err
+				}
 			}
 
 			out.binding.Scope.SecretID = resolved.SecretID
@@ -78,7 +91,7 @@ func (g *Gateway) Serve(
 			}
 
 			return string(resolved.Value()), nil
-		})
+		}))
 	})
 }
 
@@ -127,7 +140,12 @@ var failures = []failure{ //nolint:gochecknoglobals // The table of refusals.
 	{secrets.ErrUnusable, forbidden, "secret-needs-rotation", "its secret is broken"},
 	{llmprofile.ErrSecretMissing, forbidden, "secret-missing", "its secret has no stored value"},
 	{secrets.ErrAuditUnavailable, down, "audit-unavailable", "the audit log can't be written"},
-	{port.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
-	{port.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
-	{port.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
+	{secret.ErrDatabaseUnavailable, down, "database-unavailable", "afakt can't read its database"},
+	{secret.ErrSecretStoreLocked, down, "secret-store-locked", "the secret store is locked"},
+	{
+		secret.ErrSecretStoreUnanswered, down, "secret-store-unanswered", "the keychain didn't " +
+			"answer in time. If the Mac shows a window about afakt, a person has to choose " +
+			"Always Allow there",
+	},
+	{secret.ErrSecretStoreDenied, down, "secret-store-denied", "the secret store refused access"},
 }

@@ -8,6 +8,7 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 
 | Family | Load from | Contents |
 | --- | --- | --- |
+| Agent use | `@afakt_rules//agent_use:run.py` | Have agents do a design task from its documentation, and check their answers with Bazel. |
 | docs | `@afakt_rules//docs:defs.bzl` | `arc42_docs` |
 | shell | `@afakt_rules//shell:defs.bzl` | Bash launchers and tool runfiles |
 | format | `@afakt_rules//format:defs.bzl` | `formatter`, `format` (fix and `.check` runners), `format_test`, and ready formatters `//format:shfmt`, `:buildifier`, `:tombi`, `:rumdl` and `:ryl` |
@@ -18,13 +19,14 @@ The shared rules provide whole-tree lint tests with pinned tools, formatters, qu
 | testing | `@afakt_rules//testing:defs.bzl` | `expect_failure_test` |
 | Astro | `@afakt_rules_astro//:defs.bzl` | Build static sites with `astro_build`, run diagnostics with `astro_check_test` and preview with `astro_dev`. |
 | D2 | `@afakt_rules_d2//:defs.bzl` | Use `d2_diagrams` to render SVG and PNG files and check them against the committed images and digests. |
+| Design | `@afakt_rules_design//:defs.bzl` | Use `elk_layout` to generate routes with the Eclipse Layout Kernel. |
 | Structurizr | `@afakt_rules_structurizr//:defs.bzl` | Export workspaces and check committed diagrams with `structurizr_workspace`. |
 | Go | `@afakt_rules_go//:defs.bzl` | Use `go_mod_tidy_test` for module consistency, `go_mod_scan_test` for dependency checks and `govulncheck_test` for reachable vulnerabilities. |
-| Playwright | `@afakt_rules_playwright//:defs.bzl` | Use `@afakt_rules_playwright//:chromium` for the pinned headless shell. |
+| Playwright | `@afakt_rules_playwright//:defs.bzl` | Test pages in the pinned Chromium with `playwright_js_test`. Rules can use `@afakt_rules_playwright//:chromium` directly. |
 | Python | `@afakt_rules_python//:defs.bzl` | Declare a project with the Python extension and its uv lock. |
 | Storybook | `@afakt_rules_storybook//:defs.bzl` | Use `storybook_build` for a static site, `storybook_dev` for previews and `storybook_test` for browser and accessibility checks in Chromium. |
-| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. |
-| TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. |
+| Design tokens | `@afakt_rules_tokens//:defs.bzl` | Check DTCG inputs and generate CSS, resolved values, and standalone resolvers. |
+| TypeScript | `@afakt_rules_typescript//:defs.bzl` | Check types with `tsc_test`, run unit tests with `vitest_test` and build with `vite_build`. Check import boundaries with `depcruise_test`, and that their rules still match with `depcruise_rules_test`. |
 
 Repositories in `tbhb-dev` use Bazel 9 or newer (`bazel_compatibility = [">=9.0.0"]`).
 
@@ -64,7 +66,7 @@ curl --fail --location \
 printf 'sha256-%s\n' "$(openssl dgst -sha256 -binary rules.tar.gz | openssl base64 -A)"
 ```
 
-Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_rules//...` or use the corresponding repository name for a nested module. Find the harness in `rules/smoke/`. Run `bazel test //:rules_smoke` for all consumer workspaces.
+Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_rules//...` or use the corresponding repository name for a nested module. Find the harness in `rules/smoke/`. Run `bazel test //test/rules:rules_smoke` for all consumer workspaces.
 
 ### Whole-tree checks
 
@@ -72,7 +74,7 @@ Run rules tests from the afakt root with `bazel test --build_tests_only @afakt_r
 
 List directories without source files, such as `.git`, `.bazel-*` (and the old `bazel-*` links), `.venv`, and tool caches, in `ignore_directories` in `REPO.bazel`, and no glob enters them. `repo_files` takes an `exclude` list for loose files such as `.DS_Store`.
 
-Each call also declares `go_targets`, which gathers the package's Go rules and the `go_targets` of its direct subpackages. Give `//:go_targets` to `golangci_lint_test`, `go_fix_test` or `go_arch_lint_test` in place of a list of packages, and a new Go package doesn't need an entry outside its own directory. Tag a `go_binary` with `go-lint` to lint it under its own `goos` or `pure`, and a rule that the checks can't load with `no-go-lint`. Tag a `go_test` with `no-go-lint-macos` if it reaches `cgo` code on macOS, which `golangci-lint` can't load. Then only the other systems lint the test and the library it embeds. The [`repo_files` docstring](repo/private/repo_files.bzl) says which rules it lists.
+Each call also declares `go_targets`, which gathers the package's Go rules and the `go_targets` of its direct subpackages. Give `//:go_targets` to `golangci_lint_test` or `go_arch_lint_test` in place of a list of packages, and a new Go package doesn't need an entry outside its own directory. Tag a `go_binary` with `go-lint` to lint it under its own `goos` or `pure`, and a rule that the checks can't load with `no-go-lint`. Tag a `go_test` with `no-go-lint-macos` if it reaches `cgo` code on macOS, which `golangci-lint` can't load. Then only the other systems lint the test and the library it embeds. The [`repo_files` docstring](repo/private/repo_files.bzl) says which rules it lists.
 
 ```starlark
 load("@afakt_rules//lint:defs.bzl", "gitleaks_test", "ryl_test")
@@ -123,7 +125,7 @@ For cspell outside Bazel, import `lint/vocabulary/cspell.config.cjs` from a loca
 
 Pages that already have alerts can go into a list of `COUNT PATH` lines, which `baseline` names. Such a page fails when it has more alerts than its number. With fewer, the test passes and says which line can change. The list only has numbers. A new alert passes when the same change fixes an old one on that page.
 
-`vale_test` gives Vale a folder with the files that `include` matches, because Vale reads only the files of a folder in parallel. It reads up to four at a time, so give a `vale_test` for a large tree the tag `cpu:4`. Vale leaves out some folders, such as `node_modules`. The test fails when that hides a matched file.
+`vale_test` gives Vale a folder with the files that `include` matches, because Vale reads only the files of a folder in parallel. The runner limits Vale to two processors, so give a `vale_test` for a large tree the tag `cpu:2`. Vale leaves out some folders, such as `node_modules`. The test fails when that hides a matched file.
 
 Vale skips a rule that takes too long on a file. `vale_test` fails then too, because it would miss alerts. Set `Style.Rule[timeout]` in the config to a higher number of seconds.
 
@@ -205,6 +207,8 @@ d2_diagrams(name = "diagrams")
 ```
 
 By default `d2_diagrams` renders every `*.d2` file in the package and its subdirectories, and `srcs` narrows the set. List the files a diagram reads in `data`: imported `.d2` files (`...@shared`, `x: @x`) and local images, which d2 finds relative to the source. Renders run offline, so a remote image (`icon: https://...`) fails the render. Save the image beside the source and list it in `data` instead. The PNG step fails on any font family in the SVG that it has no font for. `bazel run //docs:diagrams` writes the renders beside their sources and deletes renders that have lost their source. `//docs:diagrams_test` fails when a render is missing, when a committed SVG differs from a fresh render, when a manifest doesn't hold the hashes of the committed files, or when a render has no source. The test doesn't draw the bitmap again, because its pixels can differ across platforms. The manifest vouches for it instead. `:diagrams.renders` builds the renders into the output tree. Keep the renders byte for byte in Git: mark `*.d2.svg` and `*.d2.sha256` `eol=lf` and `*.d2.png` `binary` in `.gitattributes`. Keep fixers away from them too: add `.*\.d2\.(svg|png|sha256)$` to the `exclude` of any pre-commit or prek config with whitespace, line-ending or byte-order-mark fixers. In `.editorconfig`, set `trim_trailing_whitespace = false` for `[*.d2.{svg,png,sha256}]`.
+
+To draw D2 code while a site builds instead of committing the renders, put `@afakt_rules_d2//:renderer` into the npm package of the site's plugin. `design/packages/starlight-d2` does this for the docs site.
 
 ### Windows
 

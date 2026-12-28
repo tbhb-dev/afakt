@@ -11,7 +11,11 @@ go_library(
     srcs = ["cache.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagecache",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/support/files"],
+    deps = [
+        "//internal/domain/port",
+        "//internal/driver/files",
+        "//internal/support/atomicfile",
+    ],
 )
 
 go_test(
@@ -20,6 +24,7 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         ":imagecache",
-        "//internal/support/files",
+        "//internal/driver/files",
+        "//internal/support/atomicfile",
     ],
 )

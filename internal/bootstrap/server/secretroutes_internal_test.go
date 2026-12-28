@@ -12,15 +12,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/client"
+
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const routeValue = "made-up-value-5e02"
@@ -90,7 +97,7 @@ func taggedCaller(
 func TestSecretRoutes(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Keeps the socket path short.
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 
@@ -138,7 +145,9 @@ func TestSecretRoutes(t *testing.T) {
 	expect(unix, "/"+ids["first"], http.StatusOK,
 		`"name":"first"`, `"state":"unchecked"`, `"revision":1`)
 	expect(unix, "/nonsense", http.StatusNotFound, "secret-not-found")
-	expect(unix, "/"+secret.NewID(time.Now()), http.StatusNotFound, "secret-not-found")
+
+	unknown := secret.NewID(time.Now(), idbytes.New())
+	expect(unix, "/"+unknown, http.StatusNotFound, "secret-not-found")
 	expect(unix, "/"+ids["gone"], http.StatusNotFound, "secret-not-found")
 
 	requireOK(t, store.Close())
@@ -189,7 +198,7 @@ func serveOtherUser(t *testing.T, log *slog.Logger, service *secrets.Service) st
 }
 
 // serveSecrets runs the server's listeners until the test ends, and returns the
-// TCP address.
+// TCP address. The socket can be empty.
 func serveSecrets(
 	t *testing.T, log *slog.Logger, addresses <-chan string,
 	socket string, service *secrets.Service, profiles *llmprofiles.Service,
@@ -200,10 +209,11 @@ func serveSecrets(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	go func() {
-		done <- serve(ctx, log, cfg, nil, []byte("signing-key"), service,
-			new(secrets.Creator), profiles, new(httpapi.Requests))
-	}()
+	api := newAPI(cfg, serverfiles.New(nil))
+	api.Webhook = webhook.Handler(ctx, log, nil)
+	api.Secrets, api.Profiles = service, profiles
+
+	go func() { done <- api.Serve(ctx, log) }()
 
 	t.Cleanup(func() {
 		stop()
@@ -212,7 +222,7 @@ func serveSecrets(
 
 	var tcp string
 
-	for range 2 {
+	for range 1 + min(len(socket), 1) {
 		select {
 		case address := <-addresses:
 			if address != socket {
@@ -224,4 +234,63 @@ func serveSecrets(
 	}
 
 	return tcp
+}
+
+// The launch that the route accepts is in Temporal's history, without the provider's
+// credential, and its execution timeout cuts no limit of AgentLauncher.
+func TestLaunchHistory(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
+
+	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
+		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
+	status, body := send("POST /api/v1/agent-launch-requests", launch)
+
+	requireOK(t, stop())
+
+	// The server has stopped, but Temporal still holds its history.
+
+	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
+	fields := accepted.FindStringSubmatch(logs.String())
+
+	if status != http.StatusAccepted || len(fields) == 0 {
+		t.Fatal("no accepted launch with Temporal coordinates:", status, body)
+	}
+
+	var opts client.Options
+
+	opts.HostPort, opts.Namespace = fields[1], fields[2]
+
+	conn, err := client.DialContext(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer conn.Close()
+
+	events := conn.GetWorkflowHistory(t.Context(), "agent-launch/"+fields[3], "", false, 0)
+	if !events.HasNext() {
+		t.Fatal("the accepted workflow has no history")
+	}
+
+	event, err := events.Next()
+	requireOK(t, err)
+
+	start := event.GetWorkflowExecutionStartedEventAttributes()
+	if start.GetTaskQueue().GetName() != "agents/beta" ||
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil ||
+		start.GetWorkflowExecutionTimeout().AsDuration() != time.Hour+time.Minute {
+		t.Fatal("Temporal recorded different start options")
+	}
+
+	if strings.Contains(event.String()+logs.String(), routeValue) {
+		t.Error("the provider credential left the gateway")
+	}
 }

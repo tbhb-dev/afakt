@@ -1,32 +1,50 @@
 ---
 type: Fault
 title: The server runs without its socket for model requests
-description: Agents can't get to a server that runs and says that it's ready, because the socket for their requests is missing.
+description: Agents can't get to a running server, because the socket for their requests is missing or refused.
 x-afakt-id: 01mamyhpqmeyft348qzgd1yk34
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T02:16:24Z"
 x-afakt-fault-step: listen
-x-afakt-fault-dormant: true
-x-afakt-fault-leads-to: work-blocked
-x-afakt-fault-response: none
-x-afakt-fault-severity: 2
+x-afakt-fault-leads-to: work-lost
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/server/models_internal_test.go#TestNoModels"
     shows: stand-in
-  - test: "internal/bootstrap/workload/models_internal_test.go#TestRefusedSockets"
+  - test: "internal/bootstrap/server/models_internal_test.go#TestModelSocketReadiness"
+    shows: stand-in
+  - test: "internal/adapter/outbound/serverfiles/serverfiles_test.go#TestWatchLogsLostFile"
+    shows: stand-in
+  - test: "internal/adapter/outbound/llmlink/probe_internal_test.go#TestProbeRefuses"
+    shows: stand-in
+  - test: "internal/bootstrap/localworkload/localworkload_test.go#TestCreateRefusesLink"
+    shows: stand-in
+  - test: "internal/bootstrap/server/secrets_internal_test.go#TestPooledStart"
+    shows: real-service
+  - test: "internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets"
+    shows: stand-in
+  - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/server.yaml]
+  handled-by: [../../../../../systems/afakt.yaml]
+  can-cause: [agent-result-lost.md]
 x-afakt-code:
   - file: internal/bootstrap/server/models.go
     names: [startModels, listenModels]
-  - file: internal/bootstrap/workload/models.go
-    names: [connect]
+  - file: internal/adapter/outbound/serverfiles/serverfiles.go
+    names: [note, Present, Watch]
+  - file: internal/adapter/outbound/llmlink/probe.go
+    names: [Check]
+  - file: internal/adapter/outbound/llmlink/local.go
+    names: [connect, NewLocal]
+  - file: internal/bootstrap/workload/workload.go
+    names: [ConnectModel]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
 ---
@@ -35,50 +53,76 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 On a Mac, the server takes the model requests of workloads on a socket of its own, `link.sock`. The server can start without it, or lose the file while it runs.
 
 ## Effect
 
-Every agent fails as if [the server were away](server-away-during-request.md), while the API works. That hides the cause. Severity is 2, because work stops until a person finds out.
+New connections from supervisors to the server fail. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
 - **Something deletes the file,** such as a cleaning program. Reproduced at `00763aa28` with `afakt server start`.
-- **The path is too long.** Go refuses a socket's path of more than 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
+- **The path is too long.** A Mac allows at most 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
 - **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. This comes from reading the code.
-- **The server has no lock on its database,** as with PgBouncer. It then takes no model requests. This comes from reading the code too.
+- **The server has no lock on its database,** because it reaches PostgreSQL through a connection pool such as PgBouncer. It then takes no model requests. A test in the repository reproduces this.
+- **The server isn't allowed to use Unix sockets,** because [`unauthenticated_binds`](../../../manual/reference/commands/afakt/afakt.toml.5.md) doesn't have `unix`. A test in the repository reproduces this too.
+- **A remote worker has no forwarded `link.sock`.** Only a server creates the `run` folder, so a person has to create it on a worker without one. OpenSSH also leaves `link.sock` behind after a disconnect, and refuses the next forward until a person deletes that file.
 
-Nobody has seen any of these in use, so probability is a guess. No command starts a workload that sends model requests yet.
+Nobody has seen any of these in use, so probability is a guess.
 
 ## Prevention
 
-None.
+With `--llm-profile`, `afakt workload create` and `afakt workload run` check the local `run` folder and `link.sock` after they have asked the server for the profile. They refuse before they make a folder or boot anything if one is missing or isn't private to you. They can't tell whether a socket belongs to another server of yours.
 
 ## Detection
 
-The agent's program shows ``server-unavailable: the afakt server can't be reached. Start it with `afakt server start` ``. That's the wrong advice here. A second start fails with `server-already-running`.
+- **An agent's program** shows ``server-unavailable: the afakt server can't be reached. If it isn't running, start it with `afakt server start`. If it's running, restart it``.
+- **`create` and `run` with `--llm-profile`** ask the server for the profile first. If that works, they fail with `model-socket-missing` and `the server's socket for model requests is missing, or not private to you. Restart the server with the same AFAKT_STORAGE_ASSETS as this command. If that doesn't help, the server's log has the reason`. For an `AFAKT_STORAGE_ASSETS` that's too long, the error has the path and its length, and ends with `set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME`.
+- **Without `unix`, or if `HOME` makes the path too long,** the server has no `server.sock` either. `create` and `run` with `--llm-profile` then fail with `server-unreachable: No afakt server answers on this computer`, although the server runs.
+- **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
+- **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
+- **`/readyz`** answers 503 with `"model_socket":false` if the socket didn't open, is missing, or isn't the server's own. `/api/v1/health` has the same value with status 200.
+- **The server's log** has `no model requests from local workloads` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"model_socket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.
+- **The [log of the workload's connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files)** has `model requests don't reach the server`, with a reason such as `link.sock or its folder is missing` or `the folder of link.sock isn't this user's own with mode 0700`.
 
-`/readyz` and `/healthz` still answer 200. If the socket was missing from the start, the server's log has `no model requests from local workloads` with the reason. If somebody deletes it later, the server doesn't log anything. The supervisor's log has `model requests don't reach the server`, with a reason such as `there's no link.sock, so no server runs here`.
+The server doesn't notice every cause, and `/readyz` can stay at 200:
+
+- **Behind PgBouncer,** `/readyz` has no `model_socket`, and the log has `secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL`.
+- **Without `unix`,** `/readyz` has no `model_socket` either, and the log has nothing about it.
+- **If others can open the folder** of a running server, only `create`, `run`, and the workload's log show it.
+- **If the workload looks in another folder,** the server can't know that either.
 
 ## Handling
 
 ### What afakt does
 
-At the start, the server logs a warning and goes on without the socket. Later, it doesn't look at the file again. In a test, the socket was still missing after 40 seconds. A [workload's control socket](control-socket-removed.md) comes back by itself, but this one doesn't.
+The server goes on without the socket. It checks `link.sock` at each request to `/readyz` and every 15 seconds, and logs each change once. A [workload's control socket](control-socket-removed.md) comes back by itself, but this one doesn't.
 
 ### What to do
 
-Look for the socket:
+First, look for the server's process with `pgrep -x afakt-server`. If there's none, [start the server](server-crash.md#what-to-do), and leave the socket alone.
+
+If it runs, look at the folder and the socket:
 
 ```sh
-ls -l ~/Library/Application\ Support/dev.afakt/run/link.sock
+ls -la "${AFAKT_STORAGE_ASSETS:-$HOME/Library/Application Support/dev.afakt}/run"
 ```
 
-If it's missing, look for the warning in the server's log and fix its reason. Then stop the server and start it again. A restart breaks off running requests and ends the jobs in the built-in Temporal. Workloads keep running.
+Some causes don't need a restart of the server:
+
+- **You moved the socket:** move the original file back. A copy doesn't help.
+- **The server has another `AFAKT_STORAGE_ASSETS` than your command:** run the command with the server's value, or without the variable if the server has none.
+- **The folder is yours, but its mode isn't `0700`:** run `chmod 700` on it.
+- **The workload is on a remote worker without its own server:** create the folder there with mode `0700`, and delete an old `link.sock`. Then [connect the forward again](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
+
+Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the results that you need first. Workloads keep running, and their next model request works again.
+
+1. Fix the reason in the server's log. Shorten a path that's too long, and move away a file that isn't a socket. With PgBouncer, set `AFAKT_POSTGRES_DIRECT_URL` to the database's direct address. If `unauthenticated_binds` doesn't have `unix`, add it.
+2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. Its database is in the `run` folder too. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value.
 
 ### Not built yet
 
-Nobody has decided whether the server should make the socket again, or whether `/readyz` should report that it's missing.
+The server doesn't recreate a deleted `link.sock` automatically. Automatic repair has to keep open requests going and preserve the private socket checks.

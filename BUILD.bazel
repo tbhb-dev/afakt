@@ -3,22 +3,19 @@
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
 
 load("@afakt_rules//format:defs.bzl", "format_test")
-load("@afakt_rules//lint:defs.bzl", "actionlint_test", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test", "zizmor_test")
+load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
-load("@afakt_rules//smoke:defs.bzl", "rules_smoke_tests")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_fix_test")
-load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_nogo_test")
+load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
-load("@bazel_binaries//:defs.bzl", "bazel_binaries")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
 load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
-load("@rules_bazel_integration_test//bazel_integration_test:defs.bzl", "bazel_integration_test")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("@rules_smoke_workspaces//:workspaces.bzl", "WORKSPACES")
+load("//.vale:packages.bzl", "VALE_PACKAGES")
 load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
@@ -32,6 +29,15 @@ python_tool(
 stage_rules(
     name = "rule_files",
     srcs = RULE_FILES,
+    visibility = ["//ci/renovate:__pkg__"],
+)
+
+# The schemas that docs/cue shares with other repositories, where `af kb` reads them.
+filegroup(
+    name = "docs_schemas",
+    srcs = [":rule_files"],
+    output_group = "docs_schemas",
+    visibility = ["//docs:__pkg__"],
 )
 
 filegroup(
@@ -42,14 +48,7 @@ filegroup(
 )
 
 repo_files(
-    exclude = [
-        ".vale/Google/**",
-        ".vale/ai-tells/**",
-        ".vale/ai-tells-experimental/**",
-        ".vale/proselint/**",
-        ".vale/write-good/**",
-        "vendor/**",
-    ],
+    exclude = ["vendor/**"],
     exclude_subpackages = [
         "rules",
         "vendor",
@@ -66,12 +65,80 @@ filegroup(
         ":repo_files",
         ":rule_files",
     ],
+    visibility = [
+        "//ci/run:__pkg__",
+        "//ci/workflows:__pkg__",
+        "//docs:__pkg__",
+        "//test/lint:__pkg__",
+    ],
 )
 
 repo_layout_test(
     name = "repo_layout_test",
     srcs = [":all_files"],
+    # Only what a tool or this file reads in that place. Scripts and tests go beside
+    # what they're about: those of CI and releases into ci/.
+    closed_dirs = {
+        ".": [
+            ".bazelignore",
+            ".bazelrc",
+            ".bazelversion",
+            ".cspell-words.txt",
+            ".cspell.jsonc",
+            ".editorconfig",
+            ".editorconfig-checker.json",
+            ".git-blame-ignore-revs",
+            ".gitattributes",
+            ".gitignore",
+            ".gitleaks.toml",
+            ".go-arch-lint.yml",
+            ".golangci.yml",
+            ".mcp.json",
+            ".pre-commit-config.yaml",
+            ".python-version",
+            ".rumdl.toml",
+            ".ryl.toml",
+            ".rylignore",
+            ".vale.ini",
+            "AGENTS.md",
+            "BUILD.bazel",
+            "LICENSE",
+            "MODULE.bazel",
+            "MODULE.bazel.lock",
+            "README.md",
+            "REPO.bazel",
+            "REUSE.toml",
+            "SECURITY.md",
+            "files.bzl",
+            "go.mod",
+            "go.sum",
+            "lint.bzl",
+            "mise.lock",
+            "mise.toml",
+            "nogo_config.json",
+            "package.json",
+            "pnpm-lock.yaml",
+            "pnpm-workspace.yaml",
+            "pyproject.toml",
+            "renovate.json5",
+            "tombi.toml",
+            "uv.lock",
+            "vendor.bzl",
+        ],
+        ".github": [
+            "BUILD.bazel",
+            "PULL_REQUEST_TEMPLATE.md",
+            "actionlint.yaml",
+            "actions",
+            "agent-instruction-budgets.toml",
+            "pull-request-sections.toml",
+            "schemas",
+            "workflows",
+            "zizmor.yml",
+        ],
+    },
     top_level_dirs = [
+        ".afakt",
         ".agents",
         ".claude",
         ".codex",
@@ -79,13 +146,13 @@ repo_layout_test(
         ".vale",
         "LICENSES",
         "api",
+        "ci",
         "cmd",
         "deploy",
         "design",
         "docs",
         "images",
         "internal",
-        "proto",
         "rules",
         "test",
         "third_party",
@@ -101,6 +168,7 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "linux_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 # The architecture rules don't cover images, so only golangci-lint lists these.
@@ -112,6 +180,7 @@ filegroup(
         "//images/vm-base:go_targets",
     ],
     output_group = "linux_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -119,6 +188,7 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "macos_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -126,6 +196,7 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "windows_only",
+    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -133,359 +204,6 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "unlinted",
-)
-
-# Both tests check every package. CI passes pull requests' changed packages in
-# AFAKT_LINT_PACKAGES; see .github/lint-packages.sh.
-go_fix_test(
-    name = "go_fix_test",
-    timeout = "eternal",
-    srcs = [":go_targets"],
-    data = [
-        # The files that Go rules embed, and the Go files they generate.
-        ":go_targets",
-        "//vendor:modules.txt",
-        "//vendor/github.com/boyter/scc/v4/processor:embed_files",
-        "//vendor/github.com/go-openapi/spec:embed_files",
-        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
-        "//vendor/go.temporal.io/server/common/config:embed_files",
-        "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
-        "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
-    ] + [
-        "//vendor/cuelang.org/go/{}:embed_files".format(pkg)
-        for pkg in [
-            "encoding/jsonschema",
-            "encoding/openapi",
-            "internal/filetypes",
-            "pkg/crypto/ed25519",
-            "pkg/crypto/hmac",
-            "pkg/crypto/md5",
-            "pkg/crypto/sha1",
-            "pkg/crypto/sha256",
-            "pkg/crypto/sha512",
-            "pkg/encoding/base64",
-            "pkg/encoding/csv",
-            "pkg/encoding/hex",
-            "pkg/encoding/json",
-            "pkg/encoding/openapi",
-            "pkg/encoding/toml",
-            "pkg/encoding/yaml",
-            "pkg/html",
-            "pkg/list",
-            "pkg/math",
-            "pkg/math/bits",
-            "pkg/net",
-            "pkg/path",
-            "pkg/regexp",
-            "pkg/strconv",
-            "pkg/strings",
-            "pkg/struct",
-            "pkg/text/tabwriter",
-            "pkg/text/template",
-            "pkg/time",
-            "pkg/tool",
-            "pkg/tool/cli",
-            "pkg/tool/exec",
-            "pkg/tool/file",
-            "pkg/tool/http",
-            "pkg/tool/os",
-            "pkg/uuid",
-        ]
-    ],
-    go_mod = "go.mod",
-    go_sum = "go.sum",
-    packages = LINT_PACKAGES,
-)
-
-pytest_test(
-    name = "renovate_test",
-    srcs = [
-        ".github/workflows/ci.yml",
-        ".github/workflows/renovate.yml",
-        "MODULE.bazel",
-        "mise.lock",
-        "mise.toml",
-        "renovate.json5",
-        "renovate_validator_test.sh",
-        "test_renovate.py",
-        ":rule_files",
-    ],
-    args = ["test_renovate.py"],
-    coverage = ["test_renovate"],
-)
-
-sh_test(
-    name = "renovate_approval_test",
-    size = "small",
-    srcs = [".github/renovate-approval_test.sh"],
-    data = [
-        ".github/renovate-approval.jq",
-        ".github/renovate-approval.sh",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-# Hosted Linux runners provide Docker. Keep the daemon access local.
-sh_test(
-    name = "renovate_validator_test",
-    srcs = ["renovate_validator_test.sh"],
-    data = ["renovate.json5"],
-    tags = [
-        "no-remote",
-        "no-sandbox",
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "cancel_dropped_test",
-    srcs = [
-        ".github/workflows/ci.yml",
-        "test_cancel_dropped.py",
-    ],
-    args = ["test_cancel_dropped.py"],
-    coverage = ["test_cancel_dropped"],
-)
-
-pytest_test(
-    name = "crypto_imports_test",
-    srcs = [
-        ".golangci.yml",
-        "test_crypto_imports.py",
-        ":repo_files",
-    ],
-    args = ["test_crypto_imports.py"],
-    coverage = ["test_crypto_imports"],
-)
-
-pytest_test(
-    name = "watchdog_test",
-    srcs = [
-        ".github/workflows/ci.yml",
-        "test_watchdog.py",
-    ],
-    args = ["test_watchdog.py"],
-    coverage = ["test_watchdog"],
-)
-
-pytest_test(
-    name = "workflow_bases_test",
-    srcs = [
-        ".github/actions/affected-targets/action.yml",
-        ".github/release/bundle.py",
-        ".github/release/latest-build.sh",
-        ".github/release/push-built.sh",
-        ".github/release/push-tag.sh",
-        ".github/release/sign-image.sh",
-        ".github/release/version.sh",
-        "test_workflow_bases.py",
-    ] + glob(
-        [
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    args = ["test_workflow_bases.py"],
-    coverage = ["test_workflow_bases"],
-)
-
-genrule(
-    name = "oras",
-    testonly = True,
-    srcs = select({
-        "@platforms//cpu:arm64": ["@oras_linux_arm64//:oras"],
-        "//conditions:default": ["@oras_linux_amd64//:oras"],
-    }),
-    outs = ["third_party_tools/oras"],
-    cmd = "cp $< $@",
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "push_built_test",
-    srcs = [
-        ".github/release/push-built.sh",
-        "test_push_built.py",
-        ":oras",
-    ],
-    args = ["test_push_built.py"],
-    coverage = ["test_push_built"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "outside_bazel_test",
-    srcs = [
-        ".github/outside-bazel.yml",
-        "test_outside_bazel.py",
-    ] + glob(
-        [
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    args = ["test_outside_bazel.py"],
-    coverage = ["test_outside_bazel"],
-)
-
-pytest_test(
-    name = "release_bundle_test",
-    srcs = [
-        ".github/release/build.sh",
-        ".github/release/bundle.py",
-        ".github/release/macos-sign.sh",
-        ".github/workflows/prune.yml",
-        ".github/workflows/release.yml",
-        "LICENSE",
-        "test_release_bundles.py",
-        "//cmd/afakt-workload:sign.sh",
-    ],
-    args = ["test_release_bundles.py"],
-    coverage = ["test_release_bundles"],
-)
-
-sh_test(
-    name = "choose_jobs_test",
-    size = "small",
-    srcs = [".github/choose-jobs_test.sh"],
-    data = [".github/choose-jobs.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "merge_queue_test",
-    size = "small",
-    srcs = [".github/merge-queue_test.sh"],
-    data = [".github/merge-queue.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "affected_targets_test",
-    size = "small",
-    srcs = [".github/actions/affected-targets/select_test.sh"],
-    data = [".github/actions/affected-targets/select.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_images_test",
-    size = "small",
-    srcs = [".github/release/images_test.sh"],
-    args = ["$(rootpath //images/vm-base:program_packages)"],
-    data = [
-        ".github/release/latest-build.sh",
-        ".github/release/module_signatures.py",
-        ".github/release/prepare-vm-base.sh",
-        ".github/release/push-built.sh",
-        ".github/release/select-image.sh",
-        ".github/release/sign-image.sh",
-        ".github/release/verify_vm.py",
-        ".github/release/version.sh",
-        "//images/vm-base:program_packages",
-        "//images/vm-base:programs",  # So that CI selects the test when their packages change.
-    ],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_hold_test",
-    size = "small",
-    srcs = [".github/release/hold_test.sh"],
-    data = [".github/release/hold.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_push_tag_test",
-    size = "small",
-    srcs = [".github/release/push-tag_test.sh"],
-    data = [".github/release/push-tag.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-sh_test(
-    name = "release_version_test",
-    size = "small",
-    srcs = [".github/release/version_test.sh"],
-    data = [".github/release/version.sh"],
-    target_compatible_with = ["@platforms//os:linux"],
-)
-
-pytest_test(
-    name = "prune_bases_test",
-    srcs = [
-        ".github/release/prune.py",
-        ".github/release/prune_bases.py",
-        ".github/release/test_prune_bases.py",
-        "//internal/adapter/outbound/cloudhypervisor/boottest:images.txt",
-        "//internal/adapter/outbound/vmimage:images.txt",
-    ],
-    args = [".github/release/test_prune_bases.py"],
-    coverage = ["prune_bases"],
-)
-
-pytest_test(
-    name = "previews_test",
-    srcs = [
-        ".github/previews/comment.py",
-        ".github/previews/docs/wrangler.latest.json",
-        ".github/previews/resolve.py",
-        ".github/previews/storybook/wrangler.latest.json",
-        ".github/previews/test_previews.py",
-        ".github/workflows/docs-latest.yml",
-        ".github/workflows/storybook-latest.yml",
-    ] + glob([
-        ".github/previews/*/wrangler.json",
-        ".github/workflows/previews-*.yml",
-    ]),
-    args = [".github/previews/test_previews.py"],
-    # No floor yet: the tests reach 84% of resolve.py, and pytest_test wants 100%.
-    coverage = None,
-)
-
-pytest_test(
-    name = "release_prune_test",
-    srcs = [
-        ".github/release/prune.py",
-        "test_release_prune.py",
-    ],
-    args = ["test_release_prune.py"],
-    coverage = ["prune"],
-)
-
-python_tool(
-    name = "bundle",
-    main = ".github/release/bundle.py",
-    visibility = ["//test/e2e/bundle:__pkg__"],
-)
-
-actionlint_test(
-    name = "actionlint_test",
-    srcs = glob(
-        [
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    config = ".github/actionlint.yaml",
-)
-
-zizmor_test(
-    name = "zizmor_test",
-    srcs = glob(
-        [
-            ".github/actions/*/action.yml",
-            ".github/workflows/*.yml",
-            ".github/workflows/*.yaml",
-        ],
-        allow_empty = True,
-    ),
-    config = ".github/zizmor.yml",
-    persona = "regular",
 )
 
 editorconfig_checker_test(
@@ -591,14 +309,31 @@ format_test(
     ]],
 )
 
+# For the tests in ci, .afakt, .vale and test, which read these.
+exports_files(
+    [
+        ".go-arch-lint.yml",
+        ".golangci.yml",
+        ".vale.ini",
+        "LICENSE",
+        "go.sum",
+        "mise.lock",
+        "mise.toml",
+        "renovate.json5",
+    ],
+    visibility = [
+        "//.vale:__pkg__",
+        "//ci:__subpackages__",
+        "//test:__subpackages__",
+    ],
+)
+
 exports_files([
     ".bazelrc",
     ".gitignore",
     ".pre-commit-config.yaml",
     "third_party/zig-downloader.cfg",
 ])
-
-exports_files([".github/actions/ci-conclusion/action.yml"])
 
 # The harnesses' settings, for a test that runs their hooks.
 exports_files(
@@ -613,6 +348,7 @@ exports_files(
 exports_files(
     ["MODULE.bazel"],
     visibility = [
+        "//ci/renovate:__pkg__",
         "//images/vm-base:__pkg__",
         "@afakt_rules//repo/tests:__pkg__",
     ],
@@ -622,91 +358,12 @@ exports_files(
 exports_files(
     ["go.mod"],
     visibility = [
+        "//ci/run:__pkg__",
+        "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
+        "//test/lint:__pkg__",
     ],
-)
-
-test_suite(
-    name = "rules_tests",
-    tests = [
-        "@afakt_rules//:package_tests",
-        "@afakt_rules//docs:package_tests",
-        "@afakt_rules//format/tests:package_tests",
-        "@afakt_rules//lint:package_tests",
-        "@afakt_rules//lint/ast_grep:package_tests",
-        "@afakt_rules//lint/private/claude_settings:package_tests",
-        "@afakt_rules//lint/private/design_report:package_tests",
-        "@afakt_rules//lint/private/required_status_checks:package_tests",
-        "@afakt_rules//lint/tests:package_tests",
-        "@afakt_rules//lint/tests/claude_settings:package_tests",
-        "@afakt_rules//lint/tests/content:package_tests",
-        "@afakt_rules//lint/tests/decision_records:package_tests",
-        "@afakt_rules//lint/tests/gitleaks_guard:package_tests",
-        "@afakt_rules//lint/tests/job_timeouts:package_tests",
-        "@afakt_rules//lint/tests/mutation_oses:package_tests",
-        "@afakt_rules//lint/tests/okf_docs:package_tests",
-        "@afakt_rules//lint/tests/required_status_checks:package_tests",
-        "@afakt_rules//lint/tests/reuse:package_tests",
-        "@afakt_rules//lint/tests/runner_default:package_tests",
-        "@afakt_rules//pins/tests:package_tests",
-        "@afakt_rules//quality/tests:package_tests",
-        "@afakt_rules//repo/tests:package_tests",
-        "@afakt_rules//runtime/private:package_tests",
-        "@afakt_rules//smoke:package_tests",
-        "@afakt_rules//testing/tests:package_tests",
-        "@afakt_rules//tools:package_tests",
-        "@afakt_rules_astro//:package_tests",
-        "@afakt_rules_astro//tests:package_tests",
-        "@afakt_rules_d2//:package_tests",
-        "@afakt_rules_d2//tests:package_tests",
-        "@afakt_rules_go//:package_tests",
-        "@afakt_rules_go//private/driver:package_tests",
-        "@afakt_rules_go//private/gobco:package_tests",
-        "@afakt_rules_go//private/gomutants:package_tests",
-        "@afakt_rules_go//private/govulncheck:package_tests",
-        "@afakt_rules_go//private/report:package_tests",
-        "@afakt_rules_go//private/scratch:package_tests",
-        "@afakt_rules_go//tests/analysis:package_tests",
-        "@afakt_rules_go//tests/deadcode:package_tests",
-        "@afakt_rules_go//tests/deadcode/fixture/lib:package_tests",
-        "@afakt_rules_go//tests/fmt:package_tests",
-        "@afakt_rules_go//tests/gofix:package_tests",
-        "@afakt_rules_go//tests/golangci:package_tests",
-        "@afakt_rules_go//tests/gomod:package_tests",
-        "@afakt_rules_go//tests/self:package_tests",
-        "@afakt_rules_go//tests/siblings:package_tests",
-        "@afakt_rules_go//tools:package_tests",
-        "@afakt_rules_go//tools/sdkchecksums:package_tests",
-        "@afakt_rules_playwright//:package_tests",
-        "@afakt_rules_python//:package_tests",
-        "@afakt_rules_python//private:package_tests",
-        "@afakt_rules_python//tests/analysis:package_tests",
-        "@afakt_rules_storybook//:package_tests",
-        "@afakt_rules_storybook//tests:package_tests",
-        "@afakt_rules_structurizr//:package_tests",
-        "@afakt_rules_structurizr//tests:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/inspect:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/missing_png:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/missing_render:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/noisy:accepts_other_output",
-        "@afakt_rules_structurizr//tests/proofs/orphan:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/stale_json:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/stale_png:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/stale_svg:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/update:package_tests",
-        "@afakt_rules_structurizr//tests/proofs/validate:package_tests",
-        "@afakt_rules_tokens//:package_tests",
-        "@afakt_rules_tokens//tests:package_tests",
-        "@afakt_rules_typescript//:package_tests",
-    ],
-)
-
-rules_smoke_tests(
-    name = "rules_smoke",
-    bazel_binaries = bazel_binaries,
-    bazel_integration_test = bazel_integration_test,
-    workspaces = WORKSPACES,
 )
 
 nogo(
@@ -718,8 +375,57 @@ nogo(
         "//vendor/fillmore-labs.com/errortype/analyzer",
         "//vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/analyzer",
         "//vendor/go.uber.org/nilaway",
+        # The rest of go vet's analyzers, beside the five that `vet = True` turns on.
+        # cgocall is missing, because it can't find the sources of a cgo package here.
+        "@org_golang_x_tools//go/analysis/passes/appends",
+        "@org_golang_x_tools//go/analysis/passes/asmdecl",
+        "@org_golang_x_tools//go/analysis/passes/assign",
+        "@org_golang_x_tools//go/analysis/passes/composite",
+        "@org_golang_x_tools//go/analysis/passes/copylock",
+        "@org_golang_x_tools//go/analysis/passes/defers",
+        "@org_golang_x_tools//go/analysis/passes/directive",
+        "@org_golang_x_tools//go/analysis/passes/errorsas",
+        "@org_golang_x_tools//go/analysis/passes/framepointer",
+        "@org_golang_x_tools//go/analysis/passes/hostport",
+        "@org_golang_x_tools//go/analysis/passes/httpresponse",
+        "@org_golang_x_tools//go/analysis/passes/ifaceassert",
+        "@org_golang_x_tools//go/analysis/passes/loopclosure",
+        "@org_golang_x_tools//go/analysis/passes/lostcancel",
+        "@org_golang_x_tools//go/analysis/passes/shift",
+        "@org_golang_x_tools//go/analysis/passes/sigchanyzer",
+        "@org_golang_x_tools//go/analysis/passes/slog",
+        "@org_golang_x_tools//go/analysis/passes/stdmethods",
+        "@org_golang_x_tools//go/analysis/passes/stdversion",
+        "@org_golang_x_tools//go/analysis/passes/stringintconv",
+        "@org_golang_x_tools//go/analysis/passes/structtag",
+        "@org_golang_x_tools//go/analysis/passes/testinggoroutine",
+        "@org_golang_x_tools//go/analysis/passes/tests",
+        "@org_golang_x_tools//go/analysis/passes/timeformat",
+        "@org_golang_x_tools//go/analysis/passes/unmarshal",
+        "@org_golang_x_tools//go/analysis/passes/unreachable",
+        "@org_golang_x_tools//go/analysis/passes/unsafeptr",
+        "@org_golang_x_tools//go/analysis/passes/unusedresult",
+        "@org_golang_x_tools//go/analysis/passes/waitgroup",
     ],
 )
+
+# A build checks the code for its own system. No runner of ours tests the
+# packages on Arm Linux, and Windows runs only a few of the tests.
+[
+    go_nogo_test(
+        name = "nogo_{}_test".format(system),
+        srcs = [
+            ":go_targets",
+            "//images/kernel/erofstest:go_targets",
+            "//images/vm-base:go_targets",
+        ],
+        platform = "@rules_go//go/toolchain:" + system,
+    )
+    for system in [
+        "linux_arm64",
+        "windows_amd64",
+    ]
+]
 
 go_arch_lint_test(
     name = "go_arch_lint_test",
@@ -733,6 +439,18 @@ go_arch_lint_test(
         ":windows_only_go_srcs",
     ],
     go_mod = "go.mod",
+)
+
+# Finds functions, and whole packages, that no program reaches on Linux. A
+# function that only a test calls counts too. The driver can't load the macOS
+# packages that need cgo, and on Windows no program reaches the workloads yet.
+go_deadcode_test(
+    name = "deadcode_test",
+    srcs = [":go_targets"],
+    filter = "^go[.]tbhb[.]dev/afakt/",
+    known = "//test/lint:unused.txt",
+    target_compatible_with = ["@platforms//os:linux"],
+    test = False,
 )
 
 golangci_lint_test(
@@ -766,16 +484,32 @@ golangci_lint_test(
     packages = LINT_PACKAGES,
 )
 
-VALE_PACKAGES = {
-    "Google": "@vale_google//file",
-    "ai-tells": "@vale_ai_tells//file",
-    "ai-tells-experimental": "@vale_ai_tells_experimental//file",
-    "proselint": "@vale_proselint//file",
-    "write-good": "@vale_write_good//file",
-}
+# Refuses Go code that goes around internal/support/faults. It reads the files of
+# every system. Test files stay out: their exceptions are for go-testing-024.
+ast_grep_lint(
+    name = "fault_handling_scan",
+    srcs = [":repo_files"],
+    exclude_suffixes = ["_test.go"],
+    refuse_unused = True,
+    rule_dirs = ["@afakt_rules//lint/ast_grep:fault_handling_rules"],
+    suffixes = [".go"],
+)
+
+sh_test(
+    name = "fault_handling_test",
+    size = "small",
+    srcs = [":fault_handling_scan"],
+    # Tech debt: validate the ast-grep subprocess on Windows and remove this exclusion.
+    target_compatible_with = select({
+        "@platforms//os:windows": ["@platforms//:incompatible"],
+        "//conditions:default": [],
+    }),
+)
 
 vale_test(
     name = "vale_test",
+    # It reads every page.
+    timeout = "long",
     srcs = [":all_files"],
     include = [
         "*.md",
@@ -788,41 +522,14 @@ vale_test(
     # Pages with alerts from before the check could fail. The list only shrinks.
     baseline = ".vale/alerts.txt",
     packages = VALE_PACKAGES,
-    # Vale reads up to four files at a time.
-    tags = ["cpu:4"],
+    # Match the processor limit in the Vale runner.
+    tags = ["cpu:2"],
 )
 
 vale_sync(
     name = "vale_sync",
     config = ".vale.ini",
     packages = VALE_PACKAGES,
-)
-
-pytest_test(
-    name = "vale_sync_test",
-    srcs = [
-        ".gitignore",
-        ".vale.ini",
-        "test_vale_sync.py",
-    ],
-    args = ["test_vale_sync.py"],
-    coverage = ["test_vale_sync"],
-    path_tools = ["@afakt_rules_vale//:vale"],
-    vale_packages = VALE_PACKAGES,
-)
-
-sh_test(
-    name = "vale_rule_tests",
-    srcs = ["vale_rule_tests.sh"],
-    args = ["$(rootpath @afakt_rules_vale//:vale)"],
-    data = [
-        ".vale.ini",
-        "@afakt_rules_vale//:vale",
-    ] + glob([
-        ".vale/afakt/**/*.yml",
-        ".vale/config/views/**",
-        ".vale/project/**/*.yml",
-    ]),
 )
 
 cspell_test(
@@ -841,6 +548,7 @@ aspect_gazelle(
     name = "gazelle",
     extra_args = ["-exclude=vendor"],
     languages = ["js"],
+    visibility = ["//ci/run:__pkg__"],
     with_check = True,
 )
 
@@ -850,114 +558,5 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
-)
-
-sh_test(
-    name = "lint_packages_test",
-    size = "small",
-    srcs = [".github/lint-packages_test.sh"],
-    args = ["$(rootpath .github/lint-packages.sh)"],
-    data = [".github/lint-packages.sh"],
-    target_compatible_with = select({
-        "@platforms//os:windows": ["@platforms//:incompatible"],
-        "//conditions:default": [],
-    }),
-)
-
-sh_test(
-    name = "go_fetch_test",
-    size = "small",
-    srcs = [".github/go_fetch_test.sh"],
-    args = ["$(rootpath @rules_go//go)"],
-    data = [
-        ".github/workflows/ci.yml",
-        "go.mod",
-        "go.sum",
-        # The go command reads each go.mod that go_deps reads.
-        "//third_party/oapi-codegen:go.mod",
-        "//third_party/oapi-codegen:go.sum",
-        "@rules_go//go",
-    ],
-    tags = ["requires-network"],
-)
-
-# Signing requires a fresh OIDC token and the runner's native trust store.
-sh_test(
-    name = "signature_test",
-    size = "large",
-    timeout = "eternal",
-    srcs = [".github/sign.sh"],
-    args = ["$(rootpath //cmd/afakt)"],
-    data = ["//cmd/afakt"],
-    tags = [
-        "local",
-        "manual",
-        "no-cache",
-        "requires-network",
-    ],
-)
-
-# It makes keychains of its own, which the sandbox refuses, and asks Apple for
-# the time of each signature.
-sh_test(
-    name = "macos_sign_test",
-    srcs = [".github/release/macos-sign_test.sh"],
-    data = [
-        ".github/release/macos-sign.sh",
-        "//images/vm-base:vz.plist",
-    ],
-    tags = [
-        "local",
-        "requires-network",
-    ],
-    target_compatible_with = ["@platforms//os:macos"],
-)
-
-HOOK_TOOLS = select({
-    "@platforms//os:macos": [
-        "@prek_mac//:prek",
-        "@ruff_mac//:ruff",
-    ],
-    "//conditions:default": [
-        "@prek_linux//:prek",
-        "@ruff_linux//:ruff",
-    ],
-})
-
-sh_test(
-    name = "hooks_test",
-    srcs = [".github/hooks.sh"],
-    args = [
-        "$(rootpath @afakt_rules_cog//:cog)",
-        "$(rootpath @afakt_rules//lint/private:gitleaks)",
-    ] + select({
-        "@platforms//os:macos": [
-            "$(rootpath @prek_mac//:prek)",
-            "$(rootpath @ruff_mac//:ruff)",
-        ],
-        "//conditions:default": [
-            "$(rootpath @prek_linux//:prek)",
-            "$(rootpath @ruff_linux//:ruff)",
-        ],
-    }),
-    data = [
-        "@afakt_rules//lint/private:gitleaks",
-        "@afakt_rules_cog//:cog",
-    ] + HOOK_TOOLS,
-    tags = [
-        "manual",
-        "no-sandbox",
-    ],
-)
-
-sh_test(
-    name = "arch_violation_test",
-    srcs = ["arch_violation_test.sh"],
-    args = ["$(rootpath @afakt_rules_go_arch_lint//:go-arch-lint)"],
-    data = [
-        ".go-arch-lint.yml",
-        "go.mod",
-        ":repo_files",
-        "@afakt_rules_go_arch_lint//:go-arch-lint",
-    ],
+    visibility = ["//ci/run:__pkg__"],
 )

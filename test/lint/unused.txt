@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Functions that no program reaches on Linux, for //:deadcode_test. Whoever deletes
+# or uses one takes it off, and nobody adds one: code for later comes with the
+# change that calls it.
+
+# They keep a secret out of logs. Nothing should ever reach them, so they stay.
+internal/domain/secret/agysignin.go AgySignIn.Format
+internal/domain/secret/agysignin.go AgySignIn.LogValue
+internal/domain/secret/agysignin.go AgySignIn.MarshalText
+internal/support/guestconn/credentials.go PrivateKey.Format
+internal/support/guestconn/credentials.go PrivateKey.GoString
+internal/support/guestconn/credentials.go PrivateKey.LogValue
+internal/support/guestconn/credentials.go PrivateKey.MarshalText
+internal/support/guestconn/credentials.go PrivateKey.String
+
+# Agent runs on the local machine will call them: tbhb-dev/afakt#1666, tbhb-dev/afakt#1667.
+internal/adapter/outbound/agentstore/store.go New
+internal/adapter/outbound/agentstore/store.go Store.AppendTranscript
+internal/adapter/outbound/agentstore/store.go Store.Launch
+internal/adapter/outbound/agentstore/store.go Store.Launches
+internal/adapter/outbound/agentstore/store.go Store.Lock
+internal/adapter/outbound/agentstore/store.go Store.OpenTranscript
+internal/adapter/outbound/agentstore/store.go Store.Result
+internal/adapter/outbound/agentstore/store.go Store.SaveFile
+internal/adapter/outbound/agentstore/store.go Store.SaveLaunch
+internal/adapter/outbound/agentstore/store.go Store.SaveResult
+internal/adapter/outbound/agentstore/store.go Store.TranscriptSize
+internal/adapter/outbound/agentstore/store.go Store.readJSON
+internal/adapter/outbound/agentstore/store.go Store.runDir
+internal/adapter/outbound/agentstore/store.go transcriptErr
+internal/adapter/outbound/agentstore/store.go wrapErr
+internal/domain/agentrun/run.go CheckID
+internal/domain/agentrun/run.go Validate
+internal/domain/agentrun/run.go validText
+
+# afaktup will call them on Linux to set up its service: tbhb-dev/afakt#573.
+internal/driver/linux/service/systemd_linux.go Driver.Disable
+internal/driver/linux/service/systemd_linux.go Driver.Enable
+internal/driver/linux/service/systemd_linux.go Driver.Enabled
+internal/driver/linux/service/systemd_linux.go Driver.linger
+internal/driver/linux/service/systemd_linux.go Driver.paths
+internal/driver/linux/service/systemd_linux.go Driver.system
+internal/driver/linux/service/systemd_linux.go New
+internal/driver/linux/service/systemd_linux.go checkUnit
+internal/driver/linux/service/systemd_linux.go remove
+internal/driver/linux/service/systemd_linux.go render
+internal/driver/linux/service/systemd_linux.go run
+internal/driver/service/service.go Ours
+internal/driver/service/service.go Run
+
+# No program hands over its terminal this way: tbhb-dev/afakt#550.
+internal/adapter/outbound/terminaltool/run.go Run
+internal/adapter/outbound/terminaltool/run.go endedBySignal
+internal/adapter/outbound/terminaltool/run.go exitStatus
+internal/adapter/outbound/terminaltool/run.go observeChild
+internal/adapter/outbound/terminaltool/run.go restoreDisplay
+internal/adapter/outbound/terminaltool/run.go runResult
+internal/adapter/outbound/terminaltool/run.go sameTerminal
+internal/driver/linux/terminal/terminal_linux.go CheckChild
+internal/driver/linux/terminal/terminal_linux.go ChildSignal
+internal/driver/linux/terminal/terminal_linux.go continueChild
+internal/driver/terminal/host/host_linux.go CheckChild
+internal/driver/terminal/host/host_linux.go ChildSignal
+
+# No program sends these messages: tbhb-dev/afakt#550.
+internal/guest/proxy/message.go Decoder.Read
+internal/guest/proxy/message.go Message.valid
+internal/guest/proxy/message.go NewProxyDecoder
+internal/guest/proxy/message.go NewSupervisorDecoder
+internal/guest/proxy/message.go Write
+internal/guest/proxy/message.go allowed
+internal/guest/proxy/message.go decode
+internal/guest/proxy/message.go numericLabel
+internal/guest/proxy/message.go readFrame
+internal/guest/proxy/message.go validLabel
+internal/guest/proxy/message.go validName
+internal/guest/proxy/message.go validNameChar
+internal/guest/proxy/message.go validSize
+
+# Only tests call these: tbhb-dev/afakt#550.
+internal/adapter/inbound/guestconn/control.go abandonedSet.len
+internal/adapter/outbound/store/postgres/store.go Await
+internal/adapter/outbound/store/postgres/store.go await
+internal/adapter/outbound/store/postgres/store.go checkVersion
+internal/guest/dns/server.go Server.Addr

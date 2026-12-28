@@ -26,6 +26,7 @@ go_library(
         "//api/guest/v1",
         "//internal/domain/typeid",
         "//internal/support/guestconn",
+        "//internal/support/idbytes",
         "//internal/support/wire/guestrules",
         "//internal/support/wirecheck",
     ],
@@ -34,6 +35,7 @@ go_library(
 go_test(
     name = "guestconn_test",
     srcs = [
+        "cancel_test.go",
         "connect_test.go",
         "control_test.go",
         "exec_test.go",
@@ -53,7 +55,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//api/guest/v1",
-        "//internal/domain/workload",
         "//internal/support/guestconn",
         "//vendor/pgregory.net/rapid",
     ],

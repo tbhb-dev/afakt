@@ -15,6 +15,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/errs"
@@ -27,6 +28,7 @@ const (
 	profile    = `{"ref":"claude-code:primary","state":"unavailable","revision":7}`
 	unreached  = "server-unreachable: No afakt server answers on this computer. "
 	distrusted = "server-not-trusted: "
+	latestTag  = "latest"
 )
 
 var errStop = errors.New("the test ends the call")
@@ -52,7 +54,7 @@ func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
 	return at(dir + "/s"), dir + "/s"
 }
 
-func at(path string) *Client { return New(func() (string, error) { return path, nil }) }
+func at(path string) *Client { return New("dev", func() (string, error) { return path, nil }) }
 
 // reply answers one request, and returns its first line and its body.
 func reply(conn net.Conn, status int, body string) string {
@@ -146,6 +148,41 @@ func TestCalls(t *testing.T) {
 	}
 }
 
+// Only the digest that the server checked counts. For a digest, that's the same one.
+func TestPullImage(t *testing.T) {
+	t.Parallel()
+
+	signed, other := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+
+	for _, test := range []struct{ asked, answered, want string }{
+		{latestTag, signed, signed},
+		{signed, signed, signed},
+		{signed, other, ""},
+		{latestTag, latestTag, ""},
+		{latestTag, signed + "/..", ""},
+		{latestTag, "", ""},
+	} {
+		requests := make(chan string, 1)
+		client, _ := serve(t, func(conn net.Conn) {
+			requests <- reply(conn, http.StatusOK, fmt.Sprintf(`{"digest":%q}`, test.answered))
+		})
+
+		got, err := client.PullImage(t.Context(), test.asked)
+		if got != test.want || (err == nil) != (test.want != "") {
+			t.Errorf("%s: got %q for the answer %q: %v", test.asked, got, test.answered, err)
+		}
+
+		if err != nil {
+			requireCode(t, err, "server-error: ", "without the digest")
+		}
+
+		want := fmt.Sprintf("POST /api/v1/image-pulls {\"reference\":%q}", test.asked)
+		if request := <-requests; request != want {
+			t.Errorf("got the request %q, want %q", request, want)
+		}
+	}
+}
+
 func TestErrorAnswers(t *testing.T) {
 	t.Parallel()
 
@@ -199,7 +236,7 @@ func TestSocketPath(t *testing.T) {
 	client.uid++
 	requireCode(t, create(t, client), distrusted, "another user")
 
-	err = create(t, New(func() (string, error) { return "", errStop }))
+	err = create(t, New("dev", func() (string, error) { return "", errStop }))
 	if !errors.Is(err, errStop) || len(connected) > 0 {
 		t.Errorf("got %v and %d connections, want the configuration's error", err, len(connected))
 	}
@@ -280,4 +317,36 @@ func TestLostAnswer(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "saved") || len(received) != 3 {
 		t.Errorf("got %v after %d requests, want 3 and no word of saving", err, len(received))
 	}
+}
+
+// A server that never answers ends the request for a profile after 45 seconds, and the
+// one for a download a minute after the server's own 30.
+func TestSilentProfile(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		client, begin := at(""), time.Now()
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
+
+			go func() { _, _ = io.Copy(io.Discard, far) }()
+
+			return near, nil
+		}
+
+		_, err := client.ViewLLMProfile(t.Context(), "claude-code:primary")
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 45*time.Second {
+			t.Errorf("it took %s", took)
+		}
+
+		begin = time.Now()
+		_, err = client.PullImage(t.Context(), latestTag)
+		requireCode(t, err, "server-timeout: ", "")
+
+		if took := time.Since(begin); took != 31*time.Minute {
+			t.Errorf("the download took %s", took)
+		}
+	})
 }

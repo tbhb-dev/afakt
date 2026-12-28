@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-The [network egress design](../engineering/architecture/workloads/network-egress.md#decision-on-the-host) gives the mediator responsibility for destination name resolution and policy checks, including credential rules. The [egress floor](egress-floor.md) and its [built-in deny list](built-in-deny-list.md) limit its decisions, and the supervisor transfers data after the mediator allows a connection. Workloads have no network egress today.
+The [network egress design](../engineering/architecture/workloads/network-egress.md#decision-on-the-host) gives the mediator responsibility for destination name resolution and policy checks, including credential rules. The [egress floor](egress-floor.md) and its [built-in deny list](built-in-deny-list.md) limit its decisions, and the supervisor transfers data after the mediator allows a connection. Today, the supervisor of a local workload resolves each name and checks each address. Policies and credential rules don't exist yet.

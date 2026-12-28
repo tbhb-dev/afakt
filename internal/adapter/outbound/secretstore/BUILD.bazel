@@ -28,7 +28,8 @@ go_library(
     visibility = ["//:__subpackages__"],
     # Every build imports these, and no rule needs one list for each system.
     deps = [
-        "//internal/domain/port",
+        "//internal/app/secrets",
+        "//internal/domain/secret",
         "//internal/driver/secret",
         "//internal/support/safego",
     ],  # keep
@@ -41,6 +42,8 @@ go_test(
         "keychain_other_test.go",
         "store_test.go",
     ],
+    # A failure then prints its seed, and no file.
+    args = ["-rapid.nofailfile"],
     embed = [":secretstore"],
     # keep
     pure = select({
@@ -57,7 +60,8 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/adapter/outbound/secretstore/secretstoretest",
-        "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/driver/secret",
+        "//vendor/pgregory.net/rapid",
     ],  # keep
 )

@@ -28,6 +28,7 @@ import (
 	"github.com/theupdateframework/go-tuf/v2/metadata/updater"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
@@ -101,28 +102,33 @@ func (f *fixture) sign(root *metadata.Metadata[metadata.RootType]) {
 	f.root = data
 }
 
+// at signs at one moment.
+func at(now time.Time) releaselist.Signer {
+	return releaselist.Signer{Now: func() time.Time { return now }}
+}
+
 func (f *fixture) publish(now time.Time, sequence int64, digest string) error {
-	release := releaselist.Release{
+	next := release.Release{
 		Version: "v0.1.0-dev", Commit: testCommit, Sequence: sequence,
-		Identity: "https://example.test/release", Platforms: map[string]releaselist.Platform{},
+		Identity: "https://example.test/release", Platforms: map[string]release.Platform{},
 	}
 	// One artifact holds every platform's bundle.
 	address := "r.test/bundle@sha256:" + strings.Repeat("f", 64)
 
 	for index, name := range []string{"linux_amd64", "linux_arm64", "darwin_arm64", "windows_amd64"} {
 		sum := fmt.Sprintf("sha256:%s%d", strings.Repeat(digest, 63), index)
-		release.Platforms[name] = releaselist.Platform{Address: address, Digest: sum, Size: 1}
+		next.Platforms[name] = release.Platform{Address: address, Digest: sum, Size: 1}
 	}
 
 	var err error
 
-	_, f.left, err = releaselist.Publish(f.dir, f.root, f.key, release, now)
+	_, f.left, err = at(now).Publish(f.dir, f.root, f.key, next)
 
 	return err //nolint:wrapcheck // Tests read the refusal as it is.
 }
 
 func (f *fixture) renew(now time.Time) (bool, error) {
-	all, left, err := releaselist.Renew(f.dir, f.root, nil, f.key, now)
+	all, left, err := at(now).Renew(f.dir, f.root, nil, f.key)
 	f.left = left
 
 	return all, err //nolint:wrapcheck // As publish does.
@@ -693,8 +699,8 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 
 	list, now := newFixture(t), time.Now().UTC().Truncate(time.Second)
 	dir := t.TempDir()
-	check(t, releaselist.CreateRoot(dir+"/1.root.json", list.rootKey, list.key, now.Add(-500*day)))
-	_, err := releaselist.RenewRoot(dir+"/1.root.json", list.rootKey, nil, now)
+	check(t, at(now.Add(-500*day)).CreateRoot(dir+"/1.root.json", list.rootKey, list.key))
+	_, err := at(now).RenewRoot(dir+"/1.root.json", list.rootKey, nil)
 	check(t, err)
 
 	root, err := metadata.Root().FromFile(dir + "/2.root.json")
@@ -705,7 +711,7 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 		return
 	}
 
-	if releaselist.CreateRoot(dir+"/shared.root.json", list.key, list.key, now) == nil {
+	if at(now).CreateRoot(dir+"/shared.root.json", list.key, list.key) == nil {
 		t.Fatal("made a root whose key is the online key")
 	}
 
@@ -715,7 +721,7 @@ func TestRootLasts400DaysAndRenewsAfterItExpires(t *testing.T) {
 	list.sign(root)
 	check(t, os.WriteFile(dir+"/odd.json", list.root, 0o600))
 
-	_, err = releaselist.RenewRoot(dir+"/odd.json", list.rootKey, nil, now)
+	_, err = at(now).RenewRoot(dir+"/odd.json", list.rootKey, nil)
 	if err == nil || !strings.Contains(err.Error(), "the online roles need one key") {
 		t.Fatal("renewed a root that release-list can't use:", err)
 	}
@@ -731,7 +737,7 @@ func (f *fixture) next(data []byte) ([]byte, ed25519.PrivateKey) {
 	check(f.t, errors.Join(err, rootErr))
 	check(f.t, errors.Join(root.WriteFile("old.json", data, 0o600), root.Close()))
 
-	path, err := releaselist.RenewRoot(dir+"/old.json", f.rootKey, online, time.Now())
+	path, err := at(time.Now()).RenewRoot(dir+"/old.json", f.rootKey, online)
 	check(f.t, err)
 
 	next, err := fs.ReadFile(os.DirFS(dir), filepath.Base(path))
@@ -789,7 +795,7 @@ func TestClientRecoversFromAFastForwardWhenTheKeyIsReplaced(t *testing.T) {
 	first := list.root
 	second, online := list.next(first)
 	renew := func() error {
-		_, _, err := releaselist.Renew(list.dir, second, first, online, now)
+		_, _, err := at(now).Renew(list.dir, second, first, online)
 
 		return err //nolint:wrapcheck // Tests read the refusal as it is.
 	}
@@ -823,7 +829,7 @@ func TestRenewTakesOnlyThePreviousRootThatTheRootKeySigned(t *testing.T) {
 
 	// The first root expired long ago, which doesn't matter for a previous one.
 	list, now, dir := newFixture(t), time.Now(), t.TempDir()
-	check(t, releaselist.CreateRoot(dir+"/1.root.json", list.rootKey, list.key, now.Add(-500*day)))
+	check(t, at(now.Add(-500*day)).CreateRoot(dir+"/1.root.json", list.rootKey, list.key))
 
 	first, err := fs.ReadFile(os.DirFS(dir), "1.root.json")
 	check(t, err)
@@ -847,11 +853,11 @@ func TestRenewTakesOnlyThePreviousRootThatTheRootKeySigned(t *testing.T) {
 		"old key signs":        {second, first, list.key, "sign "},
 	} {
 		before := list.files(every)
-		_, _, err = releaselist.Renew(list.dir, refused.root, refused.previous, refused.key, now)
+		_, _, err = at(now).Renew(list.dir, refused.root, refused.previous, refused.key)
 		list.refused(name, err, refused.reason, before, every)
 	}
 
-	signed, _, err := releaselist.Renew(list.dir, second, first, online, now)
+	signed, _, err := at(now).Renew(list.dir, second, first, online)
 	check(t, err)
 
 	if !signed {
@@ -861,7 +867,7 @@ func TestRenewTakesOnlyThePreviousRootThatTheRootKeySigned(t *testing.T) {
 	// The list is signed again, so the previous root opens nothing.
 
 	before := list.files(every)
-	_, _, err = releaselist.Renew(list.dir, second, first, online, now)
+	_, _, err = at(now).Renew(list.dir, second, first, online)
 	list.refused("a second time", err, "Verifying timestamp failed", before, every)
 }
 

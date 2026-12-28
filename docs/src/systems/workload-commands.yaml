@@ -3,7 +3,7 @@ type: System
 title: workload commands
 description: The commands that create workloads and work with them.
 x-afakt-id: 01mafy08pmf10vvh9v77g6b2t7
-x-afakt-system-status: draft
+x-afakt-system-status: approved
 x-afakt-relations:
   part-of:
     - command-line-tool.yaml

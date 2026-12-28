@@ -1,7 +1,7 @@
 ---
 type: Guide
 title: How to check Go code
-description: Which checks read which Go code, how to lint only your changed packages, and how to count the lines of a package.
+description: Which checks read which Go code, how to lint only the packages your change affects, and how to count the lines of a package.
 x-afakt-id: 01makvv54ge0gbajmwvga5cvjz
 x-afakt-guide-status: approved
 generated:
@@ -24,29 +24,38 @@ The [rules for Go](../../../../../rules/engineering/go.yaml) name a program for 
 
 The repository has two Go modules of its own: the root module, and the rules module in `rules/go`.
 
-- **Root module:** this is the only one that the targets in the root `BUILD.bazel` read. Two of them are `//:golangci_lint_test` and `//:go_arch_lint_test`.
-- **Rules module:** it has its own checks, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`. They turn on fewer linters and formatters, and there's no architecture check. Where one of them checks a rule, the rule names it too. For the rest, the rule says what to look at.
+- **Root module:** the targets in the root `BUILD.bazel` check it, such as `//:golangci_lint_test` and `//:go_arch_lint_test`. Tests such as `//test/lint:crypto_imports_test` read `rules/go` too.
+- **Rules module:** it has its own test targets, `@afakt_rules_go//:format_test` and the ones in `rules/go/tests/self`, and a copy of the root's `.golangci.yml`. New packages join these targets by themselves. The [exception in the rules for Go](../../../../../rules/engineering/go.yaml) names the older files that may keep their present form.
 
-`//:nogo` isn't a test. Its analyzers run whenever Bazel compiles a package of the root module, and a finding fails the build.
+`//:nogo` isn't a test. A build from the root workspace runs its analyzers on each package of both modules that Bazel compiles. It leaves out `vendor/` and the fixtures. A finding fails the build.
 
-## Check the rules module by hand
-
-CI doesn't run these commands. Run them in `rules/go` after a change there. The first prints what's missing in a `BUILD.bazel` file. The last one runs linters from the root's `.golangci.yml`, so compare its list with the one on `main`:
+That build is for one system, so it skips the files of the others. `//:nogo_linux_arm64_test` and `//:nogo_windows_amd64_test` check the root module for these two systems, on any computer:
 
 ```sh
-bazelisk run //:gazelle -- -mode=diff
-bazelisk run @rules_go//go -- mod download
-bazelisk run --run_in_cwd //private:golangci_fmt_tool -- fmt --diff --no-config --enable goimports private tools
-bazelisk run --run_in_cwd //private:golangci_fmt_tool -- run --config ../../.golangci.yml \
-  --max-issues-per-linter 0 --max-same-issues 0 \
-  --enable-only bodyclose,cyclop,err113,errorlint,funlen,gocognit,gosec,noctx,wrapcheck ./...
+bazelisk test //:nogo_linux_arm64_test //:nogo_windows_amd64_test
 ```
 
-`tests/self/BUILD.bazel` lists the targets and files that the module's own checks read. Add each new package and test there, because no check notices a missing one.
+With an empty cache, they compile the module for both systems first, which takes minutes.
 
-## Lint only your changed packages
+## Change the rules module
 
-On `main` and on a developer's machine, `//:golangci_lint_test` and `//:go_fix_test` check every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it imports a module whose entry in `go.mod` changed. They skip vendored packages.
+In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//test/rules:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
+
+After a change to `.golangci.yml`, copy it to the rules module, or `//test/lint:rules_go_golangci_config_test` fails:
+
+```sh
+cp .golangci.yml rules/go/.golangci.yml
+```
+
+After a change to the imports or files of a package, run Gazelle on the rules module from the root:
+
+```sh
+bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules/go"
+```
+
+## Lint only the packages your change affects
+
+On `main` and on a developer's machine, `//:golangci_lint_test` checks every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
 
 A change to one of these checks every package again:
 
@@ -55,15 +64,21 @@ A change to one of these checks every package again:
 - The Go version
 - The lint rules
 
-To check only your changed packages, run this command:
+To check only your changed packages and the packages that import them, run this command:
 
 ```sh
-bazelisk test //:golangci_lint_test //:go_fix_test --repo_env=AFAKT_LINT_PACKAGES="$(bash .github/lint-packages.sh origin/main)"
+bazelisk test //:golangci_lint_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk run //cmd/lint-packages -- origin/main)"
 ```
 
 ## Count the size of a package
 
 [`go-010`](../../../../../rules/engineering/go.yaml#go-010) limits a package's lines and exported names. Count the lines that contain code, without tests, and the exported names at package level. A package that's already over a limit may not grow, so compare it with `main`: the same count or a lower one is fine.
+
+## Handle a lint exception
+
+Fix the code before you switch off a check. Because the repository total can't rise, a new exception replaces an old one and includes the rule identifier alongside a unique 5-to-12-word reason on the same line, while any rule that doesn't fit this repository belongs in a separate pull request that updates its setting.
+
+CI runs the check on each pull request and in the merge queue, with the copy from the merge base. It refuses a pull request that changes the settings of a linter and other files too. That applies to looser and stricter settings alike. To make a rule stricter, first fix the findings. Then change the setting in a pull request of its own. But a whole exclusion rule in `.golangci.yml` can go beside code. A change of `pyproject.toml` also passes there, unless it touches the settings of a linter. Lists of ignores and excludes can still get shorter there. Some files change beside code for good reasons and stay outside this rule: `.go-arch-lint.yml`, `.vale/alerts.txt`, the word lists (`.cspell-words.txt` and the Vale vocabularies `accept.txt` and `reject.txt`), the lists of excused files, and `outside-bazel.yml`. Reviewers read those changes, and the audit of each day goes through their history.
 
 ## Findings in a dependency
 

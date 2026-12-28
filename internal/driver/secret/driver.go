@@ -22,6 +22,8 @@ var (
 	ErrDenied = errors.New("secret store access denied")
 	// ErrUnavailable means that the store can't answer now.
 	ErrUnavailable = errors.New("secret store unavailable")
+	// ErrNoStore means that this system has no store for secrets.
+	ErrNoStore = errors.New("no secret store on this system")
 	// ErrTooLarge means that the value is larger than the store allows.
 	ErrTooLarge = errors.New("secret too large")
 )

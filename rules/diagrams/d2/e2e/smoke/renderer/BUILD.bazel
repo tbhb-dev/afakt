@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+
+repo_files()
+
+# The renderer with a stub for the PNG step, so sharp isn't needed here.
+js_test(
+    name = "renderer_test",
+    size = "small",
+    data = ["@afakt_rules_d2//:renderer"],
+    entry_point = "renderer_test.mjs",
+    env = {"RENDERER_FILES": "$(rlocationpaths @afakt_rules_d2//:renderer)"},
+    no_copy_to_bin = ["@afakt_rules_d2//:renderer"],
+)

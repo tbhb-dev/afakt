@@ -22,14 +22,17 @@ x-afakt-rules:
         shows: After a rename, the code syncs the folder of the file before anything that counts on the new content, such as an answer to the caller or a later write.
   data-formats-003:
     level: must
-    rule: Create a state file or ledger with mode `0600` unless a documented reader needs a wider mode.
+    rule: Create a state file or ledger with mode `0600` unless a documented reader needs a wider mode. Private state never gets a wider one, and on Windows, the access list of `security-010` replaces the mode.
     reason: Other accounts can't read run state by default.
     verification:
       - method: test
         program: //:golangci_lint_test
         shows: Apart from lines whose `nolint` comment gives the reason, `gosec` doesn't find a mode above `0600` in a call of `os.WriteFile`, `os.OpenFile`, or `os.Chmod` in the root module.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
       - method: inspection
-        shows: A state file or ledger that the code creates in another way, such as with `os.Create`, through an `os.Root`, in `rules/go`, or in another language, has the mode `0600`, and a comment beside each wider mode says which reader needs it.
+        shows: A state file or ledger that the code creates in another way, such as with `os.Create`, through an `os.Root`, or in another language, has the mode `0600`, and a comment beside each wider mode says which reader needs it.
   data-formats-004:
     level: must
     rule: "Write a ledger as UTF-8 JSON Lines: one JSON object per line, each ended by a newline. A line breaks only at its end."

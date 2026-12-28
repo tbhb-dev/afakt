@@ -9,14 +9,18 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	domain "go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/secret"
 )
 
@@ -106,7 +110,7 @@ func TestCorruptItem(t *testing.T) {
 		driver.items["key"] = []byte(item)
 
 		value, err := newStore(driver).Get(t.Context(), "key")
-		if !errors.Is(err, port.ErrSecretStoreDenied) || value != nil {
+		if !errors.Is(err, domain.ErrSecretStoreDenied) || value != nil {
 			t.Errorf("Get of %q = %d bytes, %v, want denied", item, len(value), err)
 		}
 	}
@@ -116,13 +120,14 @@ func TestErrors(t *testing.T) {
 	t.Parallel()
 
 	for cause, want := range map[error]error{
-		secret.ErrNotFound:    port.ErrSecretNotFound,
-		secret.ErrExists:      port.ErrSecretExists,
-		secret.ErrLocked:      port.ErrSecretStoreLocked,
-		secret.ErrDenied:      port.ErrSecretStoreDenied,
-		secret.ErrUnavailable: port.ErrSecretStoreUnavailable,
-		secret.ErrTooLarge:    port.ErrSecretTooLarge,
-		context.Canceled:      port.ErrSecretStoreUnavailable,
+		secret.ErrNotFound:    domain.ErrSecretNotFound,
+		secret.ErrExists:      domain.ErrSecretExists,
+		secret.ErrLocked:      domain.ErrSecretStoreLocked,
+		secret.ErrDenied:      domain.ErrSecretStoreDenied,
+		secret.ErrUnavailable: domain.ErrSecretStoreUnavailable,
+		secret.ErrNoStore:     domain.ErrNoSecretStore,
+		secret.ErrTooLarge:    domain.ErrSecretTooLarge,
+		context.Canceled:      domain.ErrSecretStoreUnavailable,
 	} {
 		driver := newMemory(0)
 		driver.failure = cause
@@ -131,7 +136,8 @@ func TestErrors(t *testing.T) {
 		_, get := values.Get(ctx, "key")
 		_, list := values.List(ctx, "")
 		_, status := values.Status(ctx)
-		calls := []error{values.Put(ctx, "key", nil), get, list, status}
+		_, put := values.Put(ctx, "key", nil)
+		calls := []error{put, get, list, status}
 
 		// A missing item counts as deleted, as the suite shows.
 		if !errors.Is(cause, secret.ErrNotFound) {
@@ -167,47 +173,195 @@ func TestCancellation(t *testing.T) {
 	_, after := values.List(ctx, "")
 
 	for _, err := range []error{during, after} {
-		if !errors.Is(err, port.ErrSecretStoreUnavailable) || !errors.Is(err, context.Canceled) {
+		if !errors.Is(err, domain.ErrSecretStoreUnavailable) || !errors.Is(err, context.Canceled) {
 			t.Errorf("List = %v, want unavailable and cancelled", err)
 		}
 	}
 }
 
-// slow holds a Put until the test takes the item from it.
-type slow struct {
+// late is a driver whose Get and Put answer after a while, whatever the caller does,
+// as a native call does. Its Status answers at once, so that a Put gets that far.
+type late struct {
 	*memory
 
-	wrote chan []byte
+	after   time.Duration
+	failure error
+	wrote   chan []byte
 }
 
-func (s slow) Put(_ context.Context, _ string, item []byte) error {
-	s.wrote <- item
+func (l late) Get(context.Context, string) ([]byte, error) {
+	time.Sleep(l.after)
 
-	return nil
+	if l.failure != nil {
+		return nil, l.failure
+	}
+
+	return []byte("key\x00made-up"), nil
 }
 
+func (l late) Put(_ context.Context, _ string, item []byte) error {
+	time.Sleep(l.after)
+
+	l.wrote <- bytes.Clone(item)
+
+	return l.failure
+}
+
+// pending is one call of the store: when the store answers and with what, when the
+// caller leaves, and whether it saves or reads.
+type pending struct {
+	answers, leaves time.Duration
+	failure         error
+	save            bool
+}
+
+// limit is what a call of the store gets, as the store's users know it.
+const limit = 30 * time.Second
+
+// play runs the call in a bubble, and says what's wrong with its end, or nothing.
+func (p pending) play(parent context.Context) string {
+	driver := late{newMemory(0), p.answers, p.failure, make(chan []byte, 1)}
+	start := time.Now()
+	got, settled, err := p.call(parent, newStore(driver))
+	took, early := time.Since(start), closed(settled)
+
+	// The driver's call goes on. It has to end before the bubble does.
+	time.Sleep(time.Until(start.Add(p.answers)))
+	synctest.Wait()
+
+	return cmp.Or(
+		p.judge(took, got, err), p.judgeWrite(driver.wrote),
+		p.judgeSettled(settled != nil, early, closed(settled)),
+	)
+}
+
+func closed(settled <-chan struct{}) bool {
+	select {
+	case <-settled:
+		return true
+	default:
+		return false
+	}
+}
+
+// judgeSettled says what's wrong with the channel of a save, or nothing: only a save that
+// goes on after its caller returns one, and it closes when the driver's call ends.
+func (p pending) judgeSettled(returned, early, end bool) string {
+	left := p.save && p.answers > min(p.leaves, limit)
+	if returned != left || early || end != left {
+		return fmt.Sprintf("channel returned %t, closed early %t, closed at the end %t, want %t",
+			returned, early, end, left)
+	}
+
+	return ""
+}
+
+// call saves or reads, for a caller that leaves in time.
+func (p pending) call(
+	parent context.Context, values *store,
+) ([]byte, <-chan struct{}, error) {
+	ctx, cancel := context.WithCancel(parent)
+
+	defer cancel()
+	defer time.AfterFunc(p.leaves, cancel).Stop()
+
+	if !p.save {
+		got, err := values.Get(ctx, "key")
+
+		return got, nil, err
+	}
+
+	value := []byte("made-up")
+	settled, err := values.Put(ctx, "key", value)
+	clear(value) // The caller has its buffer back.
+
+	return nil, settled, err
+}
+
+// wanted returns the kinds that the call's error has to have.
+func (p pending) wanted() []error {
+	switch {
+	case p.answers < min(p.leaves, limit):
+		return map[error][]error{
+			secret.ErrLocked: {domain.ErrSecretStoreLocked},
+			secret.ErrDenied: {domain.ErrSecretStoreDenied},
+		}[p.failure]
+	case limit < p.leaves:
+		return []error{domain.ErrSecretStoreUnanswered}
+	default:
+		return []error{domain.ErrSecretStoreUnavailable, context.Canceled}
+	}
+}
+
+// judge says what's wrong with the call's end, or nothing.
+func (p pending) judge(took time.Duration, got []byte, err error) string {
+	want := p.wanted()
+	kinds := slices.DeleteFunc([]error{
+		domain.ErrSecretStoreLocked, domain.ErrSecretStoreDenied, domain.ErrSecretStoreUnanswered,
+		domain.ErrSecretStoreUnavailable, context.Canceled,
+	}, func(kind error) bool { return !errors.Is(err, kind) })
+
+	value := ""
+	if !p.save && want == nil {
+		value = "made-up"
+	}
+
+	// Only a save that can still write says so.
+	_, late := errors.AsType[*domain.PutPendingError](err)
+	if took != min(p.answers, p.leaves, limit) || !slices.Equal(kinds, want) ||
+		(err == nil) != (want == nil) || string(got) != value ||
+		late != (p.save && took < p.answers) {
+		return fmt.Sprintf("after %s: %d bytes and %v, want %v", took, len(got), err, want)
+	}
+
+	return ""
+}
+
+// judgeWrite says what's wrong with what a save wrote, also a late one.
+func (p pending) judgeWrite(wrote <-chan []byte) string {
+	if !p.save {
+		return ""
+	}
+
+	select {
+	case item := <-wrote:
+		if string(item) != "key\x00made-up" {
+			return fmt.Sprintf("the late item has %d bytes, or other ones", len(item))
+		}
+
+		return ""
+	default:
+		return "nothing was written"
+	}
+}
+
+// A call ends with the store's answer, after 30 seconds, or when the caller leaves,
+// whichever comes first. Only a store that says it's locked is reported as locked,
+// and a late save still writes the value that it got.
 func TestUnanswered(t *testing.T) {
 	t.Parallel()
 
-	driver := slow{newMemory(0), make(chan []byte)}
-	// Nobody answers before the test ends.
-	driver.before = func(context.Context) { <-t.Context().Done() }
-	values := newStore(driver)
-	values.limit = 100 * time.Millisecond
-	value := []byte("made-up")
+	rapid.Check(t, func(run *rapid.T) {
+		// Half and quarter seconds keep the answer, the caller, and the limit apart.
+		seconds := rapid.Map(rapid.IntRange(0, 60), func(n int) time.Duration {
+			return time.Duration(n) * time.Second
+		})
+		call := pending{
+			answers: seconds.Draw(run, "answers") + time.Second/2,
+			leaves:  seconds.Draw(run, "leaves") + time.Second/4,
+			failure: rapid.SampledFrom([]error{nil, secret.ErrLocked, secret.ErrDenied}).
+				Draw(run, "failure"),
+			save: rapid.Bool().Draw(run, "save"),
+		}
+		wrong := ""
 
-	_, listed := values.List(t.Context(), "")
-	put := values.Put(t.Context(), "key", value)
-	clear(value) // The caller has its buffer back.
+		// The bubble's own test can't fail, or rapid wouldn't find a shorter case.
+		synctest.Test(t, func(t *testing.T) { wrong = call.play(t.Context()) })
 
-	if !errors.Is(listed, port.ErrSecretStoreLocked) || !errors.Is(put, port.ErrSecretStoreLocked) {
-		t.Errorf("List = %v, Put = %v, want locked", listed, put)
-	}
-
-	// The late Put still writes what it got.
-	if item := <-driver.wrote; string(item) != "key\x00made-up" {
-		t.Errorf("the late item has %d bytes", len(item))
-	}
+		if wrong != "" {
+			run.Fatal(wrong)
+		}
+	})
 }
 
 func TestPanic(t *testing.T) {
@@ -217,7 +371,8 @@ func TestPanic(t *testing.T) {
 	driver.before = func(context.Context) { panic("made-up value") }
 
 	_, err := newStore(driver).Get(t.Context(), "key")
-	if !errors.Is(err, port.ErrSecretStoreUnavailable) || strings.Contains(err.Error(), "made-up") {
+	if !errors.Is(err, domain.ErrSecretStoreUnavailable) ||
+		strings.Contains(err.Error(), "made-up") {
 		t.Fatalf("Get = %v, want unavailable without the panic's value", err)
 	}
 }

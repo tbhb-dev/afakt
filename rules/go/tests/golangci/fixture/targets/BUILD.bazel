@@ -7,11 +7,13 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 repo_files()
 
 # One rule of each shape that `go_targets` treats differently. Only analysis
-# tests read them, so they share a source file.
+# tests read them, so most share a source file. The Windows library and the
+# skipped one have their own, which would be missing from `go_srcs` if it left
+# such a rule out.
 [
     go_library(
         name = name,
-        srcs = ["targets.go"],
+        srcs = ["windows.go" if name == "windows" else "targets.go"],
         importpath = "example.com/fixture/targets/" + name,
         tags = ["manual"],
         target_compatible_with = ["@platforms//os:" + name] if name in ("linux", "macos", "windows") else [],
@@ -61,7 +63,7 @@ go_test(
 
 go_library(
     name = "skipped",
-    srcs = ["targets.go"],
+    srcs = ["skipped.go"],
     importpath = "example.com/fixture/targets/skipped",
     tags = [
         "manual",

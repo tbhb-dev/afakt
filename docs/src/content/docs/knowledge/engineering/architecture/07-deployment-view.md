@@ -18,7 +18,7 @@ sidebar: {order: 7}
 
 # 7. Deployment view
 
-afakt plans joining with a grant, so workers don't join a server today. Each release has the program `afakt-worker`, but `afakt worker start` still runs the worker inside `afakt`.
+afakt plans joining with a grant, so workers don't join a server today. `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`.
 
 ## Embedded mode
 

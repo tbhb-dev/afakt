@@ -31,12 +31,25 @@ func (deps Factory) ReadOutput(flags *cmdutil.OutputFlags, out io.Writer) (ReadO
 		result.Width, _, _ = term.GetSize(int(file.Fd()))
 	}
 
-	mode, err := flags.Mode(func(key string) string {
-		value, _ := deps.LookupEnv(key)
-
-		return value
-	}, terminal)
+	mode, err := flags.Mode(deps.Getenv, terminal)
 	result.OutputMode = mode
 
 	return result, errors.Join(err)
+}
+
+// Getenv returns a variable of the environment, and nothing if it isn't set.
+func (deps Factory) Getenv(key string) string {
+	value, _ := deps.LookupEnv(key)
+
+	return value
+}
+
+// Interactive reports whether a command may ask questions: a person sees them on stderr
+// and can answer on stdin, in human mode, and neither an agent nor CI runs the command.
+func Interactive(stdin *os.File, stderr io.Writer, getenv func(string) string) bool {
+	screen, ok := stderr.(*os.File)
+
+	return ok && term.IsTerminal(int(stdin.Fd())) && term.IsTerminal(int(screen.Fd())) &&
+		!cmdutil.IsAgent(getenv) && getenv("CI") == "" &&
+		(getenv("AFAKT_OUTPUT") == "" || getenv("AFAKT_OUTPUT") == cmdutil.ModeHuman)
 }

@@ -32,11 +32,15 @@ type Driver interface {
 	Disable(ctx context.Context, name string) error
 	// Enabled reports whether the service manager knows the job.
 	Enabled(ctx context.Context, name string) (bool, error)
-	// Process returns the ID of the job's process, or 0 if none runs.
+	// Process returns the ID of the job's process, or 0 if none runs. It fails if it can't
+	// tell.
 	Process(ctx context.Context, name string) (int, error)
 	// Restart ends the job's process, by force if it doesn't end by itself, and
 	// starts a new one. That can take as long as the job may take to end.
 	Restart(ctx context.Context, name string) error
+	// RequestDump asks the process with this ID for a dump of its stacks. It fails if that
+	// isn't the job's, because the request ends a process that doesn't expect it.
+	RequestDump(ctx context.Context, name string, pid int) error
 }
 
 // Unsupported is the driver of a system without one.
@@ -57,12 +61,15 @@ func (Unsupported) Process(context.Context, string) (int, error) { return 0, err
 // Restart implements [Driver].
 func (Unsupported) Restart(context.Context, string) error { return errControl }
 
+// RequestDump implements [Driver].
+func (Unsupported) RequestDump(context.Context, string, int) error { return errControl }
+
 var errSystem = fmt.Errorf(
 	"afaktup can't run by itself on this system yet: %w",
 	errors.ErrUnsupported,
 )
 
-var errControl = fmt.Errorf("afakt can't restart a service here yet: %w", errors.ErrUnsupported)
+var errControl = fmt.Errorf("afakt can't control a service here yet: %w", errors.ErrUnsupported)
 
 // Marker is a line in each definition. A file without it is somebody else's.
 const Marker = "Written by afaktup. Changes here are lost."

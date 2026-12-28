@@ -8,7 +8,12 @@ load("//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "path_dir", "shell_e
 
 visibility("//lint/...")
 
+def _ends_with(path, suffixes):
+    return any([path.endswith(suffix) for suffix in suffixes])
+
 def _ast_grep_impl(ctx):
+    if ctx.attr.refuse_unused and len(ctx.attr.rule_dirs) != 1:
+        fail("refuse_unused needs exactly one entry in rule_dirs, because each scan knows only its own rules")
     configs = []
     for target in ctx.attr.rule_dirs:
         files = target.files.to_list()
@@ -28,6 +33,10 @@ def _ast_grep_impl(ctx):
     sources = {}
     paths = []
     for f in ctx.files.srcs:
+        if ctx.attr.suffixes and not _ends_with(f.basename, ctx.attr.suffixes):
+            continue
+        if _ends_with(f.basename, ctx.attr.exclude_suffixes):
+            continue
         if not f.is_source or f.owner.repo_name != ctx.label.repo_name:
             fail("srcs must be source files in the target's repository: {}".format(f.short_path))
         path = f.short_path.removeprefix("../" + ctx.label.repo_name + "/")
@@ -48,6 +57,7 @@ def _ast_grep_impl(ctx):
             "@@MERGE_BASE@@": shell.quote(ctx.executable._merge_base.short_path),
             "@@SOURCES@@": shell.quote(source_dir),
             "@@TOOL@@": shell.quote(ctx.executable._tool.short_path),
+            "@@UNUSED@@": "error" if ctx.attr.refuse_unused else "off",
         },
         is_executable = True,
     )
@@ -67,8 +77,11 @@ ast_grep_lint = rule(
     toolchains = SHELL_TOOLCHAINS,
     attrs = SHELL_ATTRS | {
         "baseline": attr.label(allow_single_file = [".txt"], doc = "Repository-relative paths, one per line, that the scan skips. Entries may only be removed."),
+        "exclude_suffixes": attr.string_list(doc = "Ends of the names of files in `srcs` that the scan skips, such as `_test.go`."),
+        "refuse_unused": attr.bool(doc = "Refuse an `ast-grep-ignore` comment that nothing needs. It works with one entry in `rule_dirs`, because each scan knows only its own rules."),
         "rule_dirs": attr.label_list(allow_empty = False, mandatory = True, doc = "One filegroup per directory, containing sgconfig.yml and its rules."),
         "srcs": attr.label_list(allow_files = True, doc = "Source files in the target's repository."),
+        "suffixes": attr.string_list(doc = "Ends of the names of files in `srcs` that the scan reads, such as `.go`. An empty list reads all."),
         "_git": attr.label(default = "@afakt_rules_git//:git", executable = True, cfg = "target"),
         "_merge_base": attr.label(default = "//lint:pr_merge_base", executable = True, cfg = "target"),
         "_runner": attr.label(default = ":ast_grep.sh.tpl", allow_single_file = True),

@@ -6,6 +6,7 @@ package secrets_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -17,8 +18,9 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -30,12 +32,14 @@ var errDown = errors.New("database down")
 
 // database is the records and the audit log in memory.
 type database struct {
-	port.SecretStore
+	secrets.Records
 
 	records           map[string]secret.Secret
 	entries           []secret.AuditEntry
 	insertErr, logErr error
 	readErr, listErr  error
+	moveErr           error
+	afterMove         error
 	writes            bool // The insert happens even though it fails.
 	working           int  // How many more calls work before the errors count.
 }
@@ -48,6 +52,14 @@ func (d *database) InsertSecret(_ context.Context, record secret.Secret) error {
 	}
 
 	return err
+}
+
+func (d *database) MoveSecretVersion(_ context.Context, id string, _ uint64, v secret.Value) error {
+	record := d.records[id]
+	record.Version = v.Version
+	d.records[id], d.readErr = record, d.afterMove
+
+	return d.moveErr
 }
 
 func (d *database) ReadSecret(_ context.Context, secretID string) (secret.Secret, error) {
@@ -112,13 +124,11 @@ type lock struct {
 func (l *lock) Held(context.Context) error {
 	l.calls++
 	if l.after > 0 && l.calls > l.after {
-		return port.ErrServerLockLost
+		return ownership.ErrServerLockLost
 	}
 
 	return l.err
 }
-
-func (*lock) Release() error { return nil }
 
 type fixture struct {
 	database *database
@@ -188,8 +198,8 @@ func TestCheckNew(t *testing.T) {
 		{label: "freed by deletion", name: secretName, project: "p1", state: secret.Deleted},
 		{label: "unknown type", kind: "password", want: secrets.ErrUnknownType},
 		{label: "invalid name", name: madeUpValue + "?", want: secret.ErrInvalidName},
-		{label: "lost lock", name: secretName, lock: port.ErrServerLockLost, want: port.ErrServerLockLost},
-		{label: "locked store", name: secretName, store: port.ErrSecretStoreLocked, want: port.ErrSecretStoreLocked},
+		{label: "lost lock", name: secretName, lock: ownership.ErrServerLockLost, want: ownership.ErrServerLockLost},
+		{label: "locked store", name: secretName, store: secret.ErrSecretStoreLocked, want: secret.ErrSecretStoreLocked},
 		{label: "list failure", name: secretName, list: errDown, want: errDown},
 	} {
 		fix := newFixture()
@@ -198,7 +208,7 @@ func TestCheckNew(t *testing.T) {
 
 		var existing, record secret.Secret
 
-		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubAppKey
+		existing.ID, existing.Name, existing.ProjectID, existing.Type = "old", secretName, "p1", secret.GitHubPackagesToken
 		existing.State = test.state
 		fix.database.records[existing.ID] = existing
 
@@ -307,7 +317,7 @@ func TestCreateAndGrant(t *testing.T) {
 		grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -332,15 +342,15 @@ func TestFailures(t *testing.T) {
 			func(fix fixture) { fix.database.logErr = errDown }, secrets.ErrAuditUnavailable,
 		},
 		"store": {
-			func(fix fixture) { fix.values.Fail(port.ErrSecretStoreLocked) },
-			port.ErrSecretStoreLocked,
+			func(fix fixture) { fix.values.Fail(secret.ErrSecretStoreLocked) },
+			secret.ErrSecretStoreLocked,
 		},
 		"value": { // The store's status is fine, and then it refuses the value.
-			func(fix fixture) { fix.values.FailAfter(1, port.ErrSecretStoreLocked) },
-			port.ErrSecretStoreLocked,
+			func(fix fixture) { fix.values.FailAfter(1, secret.ErrSecretStoreLocked) },
+			secret.ErrSecretStoreLocked,
 		},
 		"late lock": { // The lock goes while the value is written.
-			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost,
+			func(fix fixture) { fix.lock.after = 1 }, ownership.ErrServerLockLost,
 		},
 		"record": {
 			func(fix fixture) { fix.database.insertErr = secret.ErrNameTaken },
@@ -372,10 +382,10 @@ func TestGrantNeedsAuditAndState(t *testing.T) {
 
 	fix.database.logErr = errDown
 	// A locked store would answer differently if the service reached it.
-	fix.values.Fail(port.ErrSecretStoreLocked)
+	fix.values.Fail(secret.ErrSecretStoreLocked)
 
 	_, err = fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
-	if !errors.Is(err, secrets.ErrAuditUnavailable) || errors.Is(err, port.ErrSecretStoreLocked) {
+	if !errors.Is(err, secrets.ErrAuditUnavailable) || errors.Is(err, secret.ErrSecretStoreLocked) {
 		t.Errorf("without audit: %v", err)
 	}
 
@@ -412,7 +422,7 @@ func TestGrantForProfile(t *testing.T) {
 		want.GrantID, want.Part, want.Purpose = grant.ID, secret.LLMGateway, secret.ProfileLoad
 
 		switch {
-		case kind == secret.GitHubAppKey:
+		case kind == secret.GitHubPackagesToken:
 			if !errors.Is(err, secrets.ErrNotAllowed) || len(fix.database.entries) != 1 {
 				t.Errorf("%s: %v", kind, err)
 			}
@@ -448,8 +458,8 @@ func TestGrantForProfileRefuses(t *testing.T) {
 			secrets.ErrAuditUnavailable,
 		},
 		"no lock": {
-			func(fix fixture, _ secret.Secret) { fix.lock.err = port.ErrServerLockLost },
-			port.ErrServerLockLost,
+			func(fix fixture, _ secret.Secret) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost,
 		},
 	} {
 		fix := newFixture()
@@ -461,10 +471,10 @@ func TestGrantForProfileRefuses(t *testing.T) {
 
 		test.breaks(fix, record)
 		// A read of the locked store would answer differently.
-		fix.values.Fail(port.ErrSecretStoreLocked)
+		fix.values.Fail(secret.ErrSecretStoreLocked)
 
 		grant, err := fix.service.GrantForProfile(t.Context(), record.ID)
-		if !errors.Is(err, test.want) || errors.Is(err, port.ErrSecretStoreLocked) ||
+		if !errors.Is(err, test.want) || errors.Is(err, secret.ErrSecretStoreLocked) ||
 			grant.ID != "" || len(fix.database.entries) != 1 {
 			t.Errorf("%s: %v, entries %+v", name, err, fix.database.entries)
 		}
@@ -494,15 +504,21 @@ func TestRecover(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	crashed, unexplained := secret.NewID(kept.CreatedAt), secret.NewID(kept.CreatedAt)
+	crashed, unexplained := secret.NewID(
+		kept.CreatedAt,
+		idbytes.New(),
+	), secret.NewID(
+		kept.CreatedAt,
+		idbytes.New(),
+	)
 	fix.database.entries = append(fix.database.entries,
-		created(crashed), created(secret.NewID(kept.CreatedAt)))
+		created(crashed), created(secret.NewID(kept.CreatedAt, idbytes.New())))
 
 	for _, key := range []string{
-		port.SecretKey("d1", crashed, 1), port.SecretKey("d1", unexplained, 1),
-		port.SecretKey("other", crashed, 1),
+		secret.Key("d1", crashed, 1), secret.Key("d1", unexplained, 1),
+		secret.Key("other", crashed, 1),
 	} {
-		err = fix.values.Put(t.Context(), key, []byte(madeUpValue))
+		_, err = fix.values.Put(t.Context(), key, []byte(madeUpValue))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -526,10 +542,10 @@ func TestLostLock(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	crashed := secret.NewID(record.CreatedAt)
+	crashed := secret.NewID(record.CreatedAt, idbytes.New())
 	fix.database.entries = append(fix.database.entries, created(crashed))
 
-	err = fix.values.Put(t.Context(), port.SecretKey("d1", crashed, 1), []byte(madeUpValue))
+	_, err = fix.values.Put(t.Context(), secret.Key("d1", crashed, 1), []byte(madeUpValue))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -540,10 +556,10 @@ func TestLostLock(t *testing.T) {
 	// Or while a person answers the prompt for a value.
 	fix.lock.after = fix.lock.calls + 1
 	late, lateGrantErr := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
-	fix.lock.err = port.ErrServerLockLost
+	fix.lock.err = ownership.ErrServerLockLost
 
 	grant, err := fix.service.GrantModelRequests(t.Context(), record.ID, "launch")
-	if !errors.Is(err, port.ErrServerLockLost) || grant.ID != "" {
+	if !errors.Is(err, ownership.ErrServerLockLost) || grant.ID != "" {
 		t.Errorf("grant: %v", err)
 	}
 
@@ -551,7 +567,7 @@ func TestLostLock(t *testing.T) {
 	recoverErr := fix.service.Recover(t.Context())
 
 	for _, err := range []error{lateErr, lateGrantErr, createErr, recoverErr} {
-		if !errors.Is(err, port.ErrServerLockLost) {
+		if !errors.Is(err, ownership.ErrServerLockLost) {
 			t.Error(err)
 		}
 	}
@@ -604,7 +620,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 			fix.database, prompt, fix.database, fix.lock, slog.New(slog.DiscardHandler), "d1",
 		)
 		fix.service = service
-		first, ended := make(chan error, 1), make(chan error, 4)
+		first, ended := make(chan error, 1), make(chan error, 5)
 
 		go func() { _, err := fix.add(t, secret.ClaudeCodeOAuthToken); first <- err }()
 
@@ -616,6 +632,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 		go func() { end("check", service.CheckNew(ctx, record)) }()
 		go func() { _, err := service.Create(ctx, "", record, []byte("a")); end("create", err) }()
 		go func() { _, err := service.GrantForProfile(ctx, record.ID); end("grant", err) }()
+		go func() { _, err := service.GrantImagePull(ctx, "p1"); end("image grant", err) }()
 		go func() { end("recover", service.Recover(ctx)) }()
 
 		synctest.Wait()
@@ -631,7 +648,7 @@ func TestCancelWhileWaiting(t *testing.T) {
 
 		for range cap(ended) {
 			err := <-ended
-			if !errors.Is(err, port.ErrSecretStoreUnavailable) ||
+			if !errors.Is(err, secret.ErrSecretStoreUnavailable) ||
 				!errors.Is(err, context.Canceled) {
 				t.Error(err)
 			}
@@ -667,7 +684,7 @@ func TestCreateRefusesItsInput(t *testing.T) {
 	_, sizeErr := fix.add(t, secret.ClaudeCodeOAuthToken)
 
 	if !errors.Is(emptyErr, secrets.ErrEmptyValue) || !errors.Is(typeErr, secrets.ErrUnknownType) ||
-		!errors.Is(sizeErr, port.ErrSecretTooLarge) {
+		!errors.Is(sizeErr, secret.ErrSecretTooLarge) {
 		t.Errorf("%v, %v, %v", emptyErr, typeErr, sizeErr)
 	}
 
@@ -691,4 +708,311 @@ func TestInsertFailsAfterItWrote(t *testing.T) {
 	}
 
 	fix.check(t, 1, err)
+}
+
+const oldSignIn = `{"token":{"access_token":"old-a","refresh_token":"old-r",` +
+	`"expiry":"2000-01-01T00:00:00Z"},"unified":true}`
+
+type renewalCase struct {
+	state                      secret.State
+	before, after, lockAt      int
+	atStop, version            uint64
+	move, read, refresh, again error
+}
+
+func TestRenewalRecovery(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range map[string]renewalCase{
+		"lost reply":    {secret.Ready, 1, 1, 0, 2, 2, errDown, nil, nil, nil},
+		"unreadable":    {secret.Ready, 1, 1, 0, 2, 2, errDown, errDown, errDown, nil},
+		"already saved": {secret.Ready, 2, 1, 0, 2, 2, nil, nil, nil, nil},
+		"tombstone":     {secret.Deleted, 2, 2, 0, 1, 1, nil, nil, secret.ErrNotFound, secret.ErrNotFound},
+		"lost lock":     {secret.Ready, 1, 1, 4, 1, 2, nil, nil, ownership.ErrServerLockLost, nil},
+	} {
+		synctest.Test(t, test.check)
+	}
+}
+
+func (test renewalCase) check(t *testing.T) {
+	t.Helper()
+
+	ctx, fix, homes := t.Context(), newFixture(), new(fakeHomes)
+	fix.database.moveErr, fix.database.afterMove, fix.lock.after = test.move, test.read, test.lockAt
+
+	var record secret.Secret
+
+	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, test.state, 1
+	fix.database.records[record.ID] = record
+
+	for i, value := range []string{oldSignIn, madeUp}[:test.before] {
+		_, _ = fix.values.Put(ctx, secret.Key("d1", record.ID, uint64(i+1)), []byte(value))
+	}
+
+	var calls int
+
+	vendor := provider(func(context.Context) error {
+		calls++
+
+		// The replacement arrives after the provider's 45 seconds.
+		time.Sleep(time.Minute)
+
+		return nil
+	})
+	providers := oneProv(vendor)
+	providers[secret.AgyLogin] = vendor
+	creator := secrets.NewCreator(fix.service, providers, homes, nil)
+
+	leaving, cancel := context.WithTimeout(ctx, time.Nanosecond)
+	defer cancel()
+
+	_ = creator.Refresh(leaving, record.ID, 1)
+
+	err := creator.Refresh(ctx, record.ID, 1)
+	if !errors.Is(err, test.refresh) || (homes.active.Load() != 0) != (test.read != nil) {
+		t.Fatalf("renewal error=%v, homes=%d", err, homes.active.Load())
+	}
+
+	stopping, stop := context.WithTimeout(ctx, time.Second)
+	defer stop()
+
+	stopErr := creator.Shutdown(stopping)
+	if stopErr != nil || fix.database.records[record.ID].Version != test.atStop {
+		t.Fatalf("shutdown=%v, version=%d", stopErr, fix.database.records[record.ID].Version)
+	}
+
+	fix.database.readErr, fix.lock.after = nil, 0
+	err = secrets.NewCreator(fix.service, providers, homes, nil).Refresh(ctx, record.ID, 1)
+	record.Version = test.version
+
+	if got := fix.database.records[record.ID]; got != record ||
+		!errors.Is(err, test.again) || calls != 2-test.before || homes.active.Load() != 0 {
+		t.Fatalf("version=%d, state=%s, renewals=%d, homes=%d, error=%v",
+			got.Version, got.State, calls, homes.active.Load(), err)
+	}
+
+	fix.check(t, test.after)
+}
+
+func TestCodexRenewalInactive(t *testing.T) {
+	t.Parallel()
+
+	ctx, fix, homes := t.Context(), newFixture(), new(fakeHomes)
+
+	var rec secret.Secret
+
+	rec.ID, rec.Type, rec.State, rec.Version = "codex", secret.CodexLogin, secret.Ready, 1
+	fix.database.records[rec.ID] = rec
+	exp := base64.RawURLEncoding.EncodeToString(
+		fmt.Appendf(nil, `{"exp":%d}`, time.Now().Add(time.Minute).Unix()),
+	)
+	auth := `{"auth_mode":"chatgpt","tokens":{"access_token":"e30.` + exp +
+		`.s","account_id":"a","refresh_token":"r","id_token":"i"}}`
+	_, err := fix.values.Put(ctx, secret.Key("d1", rec.ID, 1), []byte(auth))
+	vendor := provider(func(context.Context) error { return context.Canceled })
+	providers := make(map[secret.Type]secrets.Provider)
+	providers[secret.CodexLogin] = vendor
+	creator := secrets.NewCreator(fix.service, providers, homes, nil)
+	err = errors.Join(err, creator.Refresh(ctx, rec.ID, 1))
+
+	if err != nil || homes.active.Load() != 0 {
+		t.Fatalf("err=%v homes=%d", err, homes.active.Load())
+	}
+}
+
+// lateValues writes the second version of the agy sign-in 36 hours after its Put has failed.
+type lateValues struct {
+	secrets.ValueStore
+
+	writes int
+}
+
+func (v *lateValues) Put(ctx context.Context, key string, value []byte) (<-chan struct{}, error) {
+	if key != secret.Key("d1", "agy", 2) {
+		done, err := v.ValueStore.Put(ctx, key, value)
+
+		return done, errors.Join(err)
+	}
+
+	v.writes++
+
+	settled, item := make(chan struct{}), bytes.Clone(value)
+
+	go func() {
+		defer close(settled)
+
+		time.Sleep(36 * time.Hour)
+
+		_, _ = v.ValueStore.Put(context.WithoutCancel(ctx), key, item)
+	}()
+
+	return settled, &secret.PutPendingError{Err: errDown}
+}
+
+// addSignIn adds an agy sign-in that has expired.
+func (fix fixture) addSignIn(t *testing.T) secret.Secret {
+	t.Helper()
+
+	var record secret.Secret
+
+	record.ID, record.Type, record.State, record.Version = "agy", secret.AgyLogin, secret.Ready, 1
+	fix.database.records[record.ID] = record
+
+	_, err := fix.values.Put(t.Context(), secret.Key("d1", record.ID, 1), []byte(oldSignIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return record
+}
+
+// brokenValues fails its second List, which is the first one of a save.
+type brokenValues struct {
+	secrets.ValueStore
+
+	lists int
+}
+
+func (v *brokenValues) List(ctx context.Context, prefix string) ([]string, error) {
+	v.lists++
+	if v.lists == 2 {
+		return nil, errDown
+	}
+
+	keys, err := v.ValueStore.List(ctx, prefix)
+
+	return keys, errors.Join(err)
+}
+
+// renewing has the fixture's parts, but these values and this vendor of sign-ins.
+func (fix fixture) renewing(
+	values secrets.ValueStore, homes *fakeHomes, vendor provider,
+) (*secrets.Service, *secrets.Creator) {
+	log := slog.New(slog.NewTextHandler(fix.output, nil))
+	service := secrets.New(fix.database, values, fix.database, fix.lock, log, "d1")
+	providers := oneProv(vendor)
+	providers[secret.AgyLogin] = vendor
+
+	return service, secrets.NewCreator(service, providers, homes, nil)
+}
+
+// A save that fails is tried again after a minute, and not before. Without the lock, or
+// after a cancel, nothing writes anymore.
+func TestFailedSave(t *testing.T) {
+	t.Parallel()
+
+	for label, test := range map[string]struct {
+		breaks func(fixture, *secrets.Creator) // Right before the save.
+		want   error
+		later  uint64 // The version after a minute.
+	}{
+		"the store fails": {func(fixture, *secrets.Creator) {}, errDown, 2},
+		"the lock is lost": {
+			func(fix fixture, _ *secrets.Creator) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost, 1,
+		},
+		"the renewal is cancelled": {
+			func(_ fixture, creator *secrets.Creator) { creator.CancelRenewals() },
+			context.Canceled, 1,
+		},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			fix, homes := newFixture(), new(fakeHomes)
+			record := fix.addSignIn(t)
+
+			var creator *secrets.Creator
+
+			_, creator = fix.renewing(
+				&brokenValues{fix.values, 0},
+				homes,
+				func(context.Context) error {
+					test.breaks(fix, creator)
+
+					return nil
+				},
+			)
+			err := creator.Refresh(t.Context(), record.ID, 1)
+
+			time.Sleep(59 * time.Second)
+			synctest.Wait()
+
+			waits := homes.active.Load() == 1 // Its home stays for as long as the renewal runs.
+
+			time.Sleep(2 * time.Second)
+			synctest.Wait()
+
+			got := fix.database.records[record.ID].Version
+			if !errors.Is(err, test.want) || got != test.later || waits != (got == 2) ||
+				homes.active.Load() != 0 {
+				t.Errorf("%s: %v, version %d, waited: %t, homes %d",
+					label, err, got, waits, homes.active.Load())
+			}
+
+			fix.check(t, 1)
+		})
+	}
+}
+
+// While the write of a renewed sign-in hangs, the other secrets still work, the log says
+// so, and nothing writes over the only replacement. Once the write has ended, the
+// replacement is current, unless the renewal ended first.
+func TestPendingRenewal(t *testing.T) {
+	t.Parallel()
+
+	for label, test := range map[string]struct {
+		cancel  time.Duration
+		version uint64
+		items   int
+	}{
+		"the write ends first":   {48 * time.Hour, 2, 4},
+		"the renewal ends first": {13 * time.Hour, 1, 5},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			fix, homes := newFixture(), new(fakeHomes)
+			other, addErr := fix.add(t, secret.ClaudeCodeOAuthToken)
+
+			record, late := fix.addSignIn(t), &lateValues{fix.values, 0}
+			service, creator := fix.renewing(
+				late,
+				homes,
+				func(context.Context) error { return nil },
+			)
+
+			defer time.AfterFunc(test.cancel, creator.CancelRenewals).Stop()
+
+			for _, name := range []string{"at-once", "half-a-day-later"} {
+				request := newReq([]byte(madeUpValue), true)
+				request.Record.Name = name
+
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				renewErr := creator.Refresh(ctx, record.ID, 1)
+				_, grantErr := service.GrantForProfile(ctx, other.ID)
+				_, createErr := creator.Create(ctx, request)
+
+				cancel()
+
+				err := errors.Join(addErr, grantErr, createErr)
+				if err != nil || !errors.Is(renewErr, errDown) {
+					t.Errorf("%s, %s: other secrets: %v, renewal: %v", label, name, err, renewErr)
+				}
+
+				time.Sleep(12 * time.Hour)
+			}
+
+			// The replacement's temporary home stays for as long as the renewal runs.
+			runs := homes.active.Load() != 0
+
+			time.Sleep(12 * time.Hour)
+			synctest.Wait()
+
+			got := fix.database.records[record.ID].Version
+			if got != test.version || late.writes != 1 || runs != (got == 2) ||
+				!strings.Contains(fix.output.String(), "sign-in-not-renewed") {
+				t.Errorf("%s: version %d, %d writes, a day later the renewal runs: %t, log %q",
+					label, got, late.writes, runs, fix.output)
+			}
+
+			fix.check(t, test.items)
+		})
+	}
 }

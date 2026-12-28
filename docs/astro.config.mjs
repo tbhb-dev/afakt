@@ -43,7 +43,7 @@ export default {
     customCss: ["@afakt/tokens/tokens.css", "./src/diagram.css"],
     // Pages opt in to previous and next links with `prev` and `next` in frontmatter.
     pagination: false,
-    routeMiddleware: "./src/design-tabs.ts",
+    routeMiddleware: ["./src/design-tabs.ts", "./src/page-dates.ts"],
     plugins: [
       frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, sidebar, terms,
       asMarkdown({ registry }),

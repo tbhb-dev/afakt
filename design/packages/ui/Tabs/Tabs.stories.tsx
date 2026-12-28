@@ -1,6 +1,7 @@
 import { interaction } from '@afakt/fixtures'
 import { FixturesIssues as issues } from '@afakt/fixtures'
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Tabs } from './Tabs'
 
 export default {
@@ -44,4 +45,14 @@ export const Focus = {
 export const Hover = {
   render: () => <Example />,
   play: interaction('button', 'hover'),
+}
+export const SpacedLabel = {
+  tags: ['test-case'],
+  render: () => <Tabs label="Results" items={{ 'Attempt 2': 'Passed' }} />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    const tab = canvas.getByRole('tab')
+    await expect(tab.getAttribute('aria-controls')).toBe(canvas.getByRole('tabpanel').id)
+    await expect(tab.id).not.toMatch(/\s/)
+  },
 }

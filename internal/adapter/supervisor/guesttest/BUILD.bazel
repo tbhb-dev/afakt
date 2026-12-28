@@ -8,6 +8,7 @@ repo_files()
 
 go_library(
     name = "guesttest",
+    testonly = True,
     srcs = ["doc.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/supervisor/guesttest",
     visibility = ["//:__subpackages__"],
@@ -33,6 +34,7 @@ go_test(
         "//internal/adapter/inbound/guestconn",
         "//internal/adapter/outbound/egress",
         "//internal/adapter/supervisor",
+        "//internal/adapter/supervisor/supervisortest",
         "//internal/guest/hostconn",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Codex's background server would otherwise install newer releases. A new
+# version of Codex comes with a new image.
+[features]
+daemon_updates = false

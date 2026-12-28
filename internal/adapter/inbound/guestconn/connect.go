@@ -53,10 +53,15 @@ func writeLimit(upstream Conn) time.Duration {
 	return defaultWriteTimeout
 }
 
-// Dial connects a tunnel to the name and port that the guest asked for. The
+// Dialer connects a tunnel to the name and port that the guest asked for. The
 // name is as the guest sent it, checked for its form and length only, so Dial
 // decides whether the guest may reach it. Dial has to return when ctx ends.
-type Dial func(ctx context.Context, name string, port uint16) (Conn, error)
+type Dialer interface {
+	Dial(ctx context.Context, name string, port uint16) (interface {
+		net.Conn
+		CloseWrite() error
+	}, error)
+}
 
 // target splits the authority of a CONNECT.
 func target(authority string) (string, uint16, bool) {
@@ -91,7 +96,7 @@ func (s *session) connect(writer http.ResponseWriter, request *http.Request) {
 		return
 	}
 
-	upstream, err := s.server.config.Dial(request.Context(), name, port)
+	upstream, err := s.server.config.Dial.Dial(request.Context(), name, port)
 	if err != nil {
 		refuse(writer, http.StatusBadGateway)
 
@@ -116,6 +121,8 @@ func deadline(writer http.ResponseWriter, at time.Time) {
 // relay copies both ways until the answer of the other side ends, because
 // net/http can't end a response and go on reading the request. A failure on
 // either side resets the stream.
+//
+//nolint:funlen // existing relay plus half-close idle timer
 func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	var closing sync.Once
 
@@ -136,6 +143,11 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 	limit := writeLimit(upstream)
 
 	var broken, uploaded atomic.Bool
+
+	idle := time.AfterFunc(limit, func() { broken.Store(true); closeUpstream(true) })
+	idle.Stop()
+
+	defer idle.Stop()
 
 	var uploading sync.WaitGroup
 
@@ -158,10 +170,14 @@ func relay(writer http.ResponseWriter, request *http.Request, upstream Conn) {
 		if err != nil {
 			broken.Store(true)
 			closeUpstream(true)
+
+			return
 		}
+
+		idle.Reset(limit)
 	})
 
-	out := stream{writer, limit}
+	out := stream{writer, limit, &uploaded, idle}
 
 	_, err := out.Write(nil) // the status, so the guest knows that the tunnel is open
 	if err == nil {
@@ -206,10 +222,16 @@ func (t timed) Write(data []byte) (int, error) {
 type stream struct {
 	http.ResponseWriter
 
-	limit time.Duration
+	limit    time.Duration
+	uploaded *atomic.Bool
+	idle     *time.Timer
 }
 
 func (s stream) Write(data []byte) (int, error) {
+	if len(data) > 0 && s.uploaded.Load() {
+		s.idle.Reset(s.limit)
+	}
+
 	deadline(s.ResponseWriter, time.Now().Add(s.limit))
 	// A deadline that stays would reset an idle stream.
 	defer deadline(s.ResponseWriter, time.Time{})

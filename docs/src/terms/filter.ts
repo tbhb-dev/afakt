@@ -3,8 +3,9 @@
 
 export type Row = { names: string[]; text: string; areas: string[] }
 
+// A phone types curly apostrophes and quotation marks, and the pages have straight ones.
 export const fold = (value: string) =>
-  value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[\s-]+/g, " ").trim()
+  value.normalize("NFKD").replace(/\p{M}/gu, "").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').toLowerCase().replace(/[\s-]+/g, " ").trim()
 
 export function rank(row: Row, query: string, areas: string[]) {
   if (areas.length && !areas.some(area => row.areas.includes(area))) return -1

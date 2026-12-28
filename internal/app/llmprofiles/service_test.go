@@ -11,9 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -25,7 +26,7 @@ const (
 )
 
 type memoryStore struct {
-	port.SecretStore
+	secrets.Records
 
 	secrets  map[string]secret.Secret
 	profiles map[string]llmprofile.Profile
@@ -140,7 +141,10 @@ func (m *memoryStore) record(profile llmprofile.Profile) llmprofile.Record {
 func (m *memoryStore) addSecret(project, name string, typ secret.Type, state secret.State) string {
 	var rec secret.Secret
 
-	rec.ID, rec.ProjectID, rec.Name, rec.Type = secret.NewID(time.Now()), project, name, typ
+	rec.ID, rec.ProjectID, rec.Name, rec.Type = secret.NewID(
+		time.Now(),
+		idbytes.New(),
+	), project, name, typ
 	rec.Version, rec.State = 1, state
 	m.secrets[rec.ID] = rec
 
@@ -165,7 +169,7 @@ func badSecrets(store *memoryStore) []struct {
 	want     error
 } {
 	tok := secret.ClaudeCodeOAuthToken
-	wrong := store.addSecret(testProject, "app", secret.GitHubAppKey, secret.Ready)
+	wrong := store.addSecret(testProject, "app", secret.GitHubPackagesToken, secret.Ready)
 	gone := store.addSecret(testProject, "old", tok, secret.Deleted)
 	other := store.addSecret(otherProject, "theirs", tok, secret.Ready)
 

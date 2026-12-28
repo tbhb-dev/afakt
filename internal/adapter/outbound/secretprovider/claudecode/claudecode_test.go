@@ -5,7 +5,6 @@ package claudecode_test
 
 import (
 	"bytes"
-	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -16,38 +15,12 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/support/safego"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const testPrefix = "sk-ant-"
 
 func testToken() string { return testPrefix + "oat01-" + strings.Repeat("a", 40) }
-
-type fakePerson struct {
-	port.SecretPerson
-
-	shown    []string
-	question port.SecretQuestion
-	asks     int
-	answer   port.SecretValue
-	showErr  error
-	askErr   error
-}
-
-func (p *fakePerson) Show(_ context.Context, line string) error {
-	p.shown = append(p.shown, line)
-
-	return p.showErr
-}
-
-func (p *fakePerson) Ask(
-	_ context.Context, question port.SecretQuestion,
-) (port.SecretValue, error) {
-	p.asks++
-	p.question = question
-
-	return p.answer, p.askErr
-}
 
 func captureLogs(t *testing.T) *bytes.Buffer {
 	t.Helper()
@@ -62,7 +35,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func requireCode(t *testing.T, err error, code port.SecretCode, secrets ...string) {
+func requireCode(t *testing.T, err error, code secret.Code, secrets ...string) {
 	t.Helper()
 
 	if code == "" {
@@ -73,8 +46,8 @@ func requireCode(t *testing.T, err error, code port.SecretCode, secrets ...strin
 		return
 	}
 
-	got, ok := errors.AsType[*port.SecretError](err)
-	if !ok || got.Code != code || got.Granted {
+	got, ok := errors.AsType[*secret.Error](err)
+	if !ok || got.Code != code {
 		t.Fatalf("want %q, got %v", code, err)
 	}
 
@@ -108,110 +81,36 @@ func TestClaudeSpec(t *testing.T) {
 	}
 }
 
-type createCase struct {
-	name, answer string
-	cancel, hint bool
-	showFail     bool
-	timeout      bool
-	code         port.SecretCode
-}
-
 //nolint:paralleltest // Captures slog default logger.
-func TestCreate(t *testing.T) {
+func TestClean(t *testing.T) {
 	logs, token, apiKey := captureLogs(t), testToken(), testPrefix+"api03-not-a-real-key"
-	missing := claudecode.Claude(t.TempDir())
-	missing.Folders = []string{t.TempDir()}
-	provider := claudecode.New(missing)
+	provider := claudecode.New(claudecode.Claude(""))
 
-	for _, tc := range []createCase{ //nolint:varnamelen // Short table loop var.
-		{"good", token, false, false, false, false, ""},
-		{"whitespace", " \t" + token + "\n ", false, false, false, false, ""},
-		{"api key", apiKey, false, true, false, false, port.SecretValueInvalid},
-		{"empty", "", false, false, false, false, port.SecretValueInvalid},
-		{"cancel", "", true, false, false, false, port.SecretCancelled},
-		{"timeout", "", false, false, false, true, port.SecretTimeout},
-		{"show error", "", false, false, true, false, port.SecretInternal},
+	for name, test := range map[string]struct {
+		given string
+		code  secret.Code
+	}{
+		"good":       {token, ""},
+		"whitespace": {" \t" + token + "\n ", ""},
+		"api key":    {apiKey, secret.ValueInvalid},
+		"empty":      {"", secret.ValueInvalid},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			runCreateCase(t, provider, logs, token, apiKey, tc)
+		t.Run(name, func(t *testing.T) {
+			before := time.Now().UTC()
+			result, err := provider.Clean(port.NewSecretValue([]byte(test.given)))
+			after := time.Now().UTC()
+
+			requireCode(t, err, test.code, token, apiKey)
+			noLeak(t, fmt.Sprintf("%v %s", result.Value, logs.String()), token, apiKey)
+
+			if test.code == "" {
+				assertCleanToken(t, result, token, before, after)
+			}
 		})
 	}
 }
 
-func runCreateCase(
-	t *testing.T, provider *claudecode.Provider, logs *bytes.Buffer,
-	token, apiKey string, tc createCase, //nolint:varnamelen // Short case parameter.
-) {
-	t.Helper()
-
-	var person fakePerson
-
-	person.answer = port.NewSecretValue([]byte(tc.answer))
-
-	reqCtx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	if tc.cancel {
-		cancel()
-
-		person.askErr = context.Canceled
-	}
-
-	if tc.timeout {
-		var stop context.CancelFunc
-
-		reqCtx, stop = context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
-		defer stop()
-
-		person.askErr = context.DeadlineExceeded
-	}
-
-	if tc.showFail {
-		person.showErr = errors.New("show failed") //nolint:err113 // Test sentinel.
-	}
-
-	var opts port.SecretOptions
-
-	opts.Browser = true
-	before := time.Now().UTC()
-
-	res, err := safego.Run(t.Context(), func(_ context.Context) (port.SecretResult, error) {
-		return provider.Create(reqCtx, "", &person, opts)
-	})
-	after := time.Now().UTC()
-
-	requireCode(t, err, tc.code, token, apiKey)
-	noLeak(t, fmt.Sprintf("%v %s", res.Value, logs.String()), token, apiKey)
-	assertCreateOutcome(t, &person, res, err, tc, token, before, after)
-}
-
-func assertCreateOutcome(
-	t *testing.T, person *fakePerson, res port.SecretResult, err error,
-	tc createCase, token string, //nolint:varnamelen // Short case parameter.
-	before, after time.Time,
-) {
-	t.Helper()
-
-	if tc.showFail {
-		return
-	}
-
-	if person.asks != 1 || !person.question.Hidden || len(person.shown) != 1 ||
-		person.question.Prompt != "Paste the token (it stays hidden), then press Ctrl+D:" ||
-		person.shown[0] != "Run this on a computer with a browser: claude setup-token" {
-		t.Fatalf("bad interaction: %d %+v %v", person.asks, person.question, person.shown)
-	}
-
-	if tc.hint && !strings.Contains(err.Error(), "anthropic-api-key") {
-		t.Fatalf("missing hint: %v", err)
-	}
-
-	if tc.code == "" {
-		assertCreatedToken(t, res, token, before, after)
-	}
-}
-
-func assertCreatedToken(
+func assertCleanToken(
 	t *testing.T, res port.SecretResult, token string, before, after time.Time,
 ) {
 	t.Helper()

@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# It runs on Linux only, and `manual` keeps it out of every other run. Without a
+# system here, the nogo tests for the others check it too.
+go_test(
+    name = "workload_test",
+    size = "medium",
+    timeout = "long",
+    srcs = ["workload_test.go"],
+    data = [
+        "//cmd/afakt",  # keep: the script stages the release files
+        "//cmd/afakt-workload",  # keep
+        "@cloud_hypervisor//file",  # keep
+    ],
+    embedsrcs = ["testdata/local.txt"],
+    env = {
+        "AFAKT_TEST_CLI": "$(rootpath //cmd/afakt)",
+        "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
+        "AFAKT_TEST_SUPERVISOR": "$(rootpath //cmd/afakt-workload)",
+    },
+    rundir = ".",
+    tags = [
+        "local",
+        "manual",
+        "requires-network",
+    ],
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/creack/pty",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
+)

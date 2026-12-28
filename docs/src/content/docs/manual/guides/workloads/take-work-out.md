@@ -22,41 +22,41 @@ Take out a patch, and read it before you use it. Treat it like a pull request fr
 ## Before you start
 
 - **Turn off clipboard access** for programs in your terminal's settings. `afakt` passes on what a command prints without a filter, and some terminals let that text change your clipboard. In tmux, `set -s set-clipboard off` does this.
-- **Commit your own work.** The steps here copy your last commit into the workload, with every commit before it. A secret that you committed once and deleted later goes along. Ignored files and changes that you haven't committed stay on your Mac, and so does `.git/config`.
+- **Commit your own work.** [`create --repo`](../../reference/commands/afakt/afakt-workload-create.1.md#options) copies only the checked-out commit, without its history. Ignored files, uncommitted changes, and `.git/config` stay on your Mac. A secret that's in the checked-out commit itself still goes along.
 
 ## Copy a repository in
 
-Run all steps in one terminal, in your repository, with a workload's ID in `id`. The image needs Git, which afakt's own image has.
+Run all steps in one terminal, in your repository. The image needs `sh` and `git`. afakt's own image has both.
 
 ```sh
 cd "$(git rev-parse --show-toplevel)"
 out=$(mktemp -d)
 start=$(git rev-parse HEAD)
-git bundle create -q - HEAD |
-  afakt workload exec -i --local "$id" -- \
-    sh -c 'cat >/tmp/in.bundle && git clone -q /tmp/in.bundle /workspace/repo'
+tree=$(git rev-parse "$start^{tree}")
+id=$(afakt workload create --local --repo .)
 ```
 
-The first line goes to the top of the repository, because Git would later apply only a part of the patch in a subfolder, without an error. In `out` is a new folder for the patch and the clone.
+Check that the commit ID printed on standard error matches `$start`. The copy has a different commit ID, though its tree ID matches `$tree`. `out` holds the patch and the review clone.
 
 ## Get the patch
 
-1. Write everything that changed since `start` into a file, with the commits made in the workload:
+1. Write everything that changed since `$tree` into a file, with the commits made in the workload:
 
    ```sh
    afakt workload exec --local "$id" -- \
-     sh -c 'cd /workspace/repo && git add -A && git diff --cached --binary --ignore-submodules=none "$1"' \
-     sh "$start" >"$out/work.patch"
+     sh -c 'git add -A && git diff --cached --binary --ignore-submodules=none "$1"' \
+     sh "$tree" >"$out/work.patch"
    ```
 
-2. Apply it in a new clone. This runs nothing from the patch:
+2. Apply it in a new clone checked out at `$start`. This runs nothing from the patch:
 
    ```sh
-   git clone -q . "$out/review"
+   git clone -q --no-checkout . "$out/review"
+   git -C "$out/review" checkout -q --detach "$start"
    git -C "$out/review" apply --index "$out/work.patch"
    ```
 
-Don't go on after an error. The patch leaves out ignored files, and the change can add ignore rules of its own. Files in nested repositories and submodules are missing too.
+Stop on error. Ignored files, nested repositories, submodules, and any files matched by ignore rules that the change added stay out of the patch, so look out for them before you trust what remains.
 
 Don't fetch or clone from the workload's repository on your Mac, and don't copy its `.git` folder. Its settings can name programs that Git then starts.
 

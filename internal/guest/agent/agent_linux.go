@@ -82,7 +82,8 @@ func Run(ctx context.Context, config Config) error {
 		ContainerCreate: config.networkFirst(network, tunnels(session)),
 		ContainerStart:  workload.ContainerStart,
 		Exec:            workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
-		Attach: nil, // Each process gets its streams when it starts.
+		Attach:   nil, // Each process gets its streams when it starts.
+		Canceled: workload.Cancel,
 	})
 }
 

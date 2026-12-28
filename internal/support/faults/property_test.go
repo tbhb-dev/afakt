@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -42,17 +43,20 @@ type step struct {
 // plan is a call of Retry, and what happens during it.
 type plan struct {
 	allowed  int
+	again    []faults.Fault
 	limit    time.Duration
 	deadline bool // The limit is the caller's deadline.
 	cancel   time.Duration
 	steps    []step // The last one repeats.
+
+	telemetry *faults.Telemetry //exhaustruct:optional
 }
 
 // GoString is how rapid prints a plan of a failed case.
 func (p plan) GoString() string {
 	var text strings.Builder
 
-	fmt.Fprintf(&text, "%d tries in %s", p.allowed, p.limit)
+	fmt.Fprintf(&text, "%d tries in %s, again after %v", p.allowed, p.limit, p.again)
 
 	if p.deadline {
 		text.WriteString(" of the caller")
@@ -85,12 +89,18 @@ func moments(rests ...time.Duration) *rapid.Generator[time.Duration] {
 	return rapid.OneOf(later, later, later, rapid.Just(time.Duration(0)))
 }
 
-// steps draws what a try does. Half of the results name a fault, because only those get another try.
+// steps draws what a try does. Most of the results name a fault, because only those can get another try.
 func steps(deaf *rapid.Generator[bool]) *rapid.Generator[step] {
 	return rapid.Custom(func(run *rapid.T) step {
 		return step{
 			result: rapid.SampledFrom([]error{
-				nil, errDiskFull, os.ErrDeadlineExceeded, errUnreachable, errSlow, errElsewhere,
+				nil,
+				errDiskFull,
+				os.ErrDeadlineExceeded,
+				errUnreachable,
+				errSlow,
+				errElsewhere,
+				errFull,
 			}).Draw(run, "result"),
 			takes: time.Duration(rapid.IntRange(0, 2).Draw(run, "takes")) * time.Minute,
 			deaf:  deaf.Draw(run, "deaf"),
@@ -104,6 +114,12 @@ func plans(deaf *rapid.Generator[bool]) *rapid.Generator[plan] {
 		return plan{
 			allowed: rapid.OneOf(rapid.IntRange(2, mostTries), rapid.IntRange(-1, 1)).
 				Draw(run, "allowed"),
+			again: rapid.SliceOfDistinct(
+				rapid.SampledFrom(
+					[]faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
+				),
+				rapid.ID,
+			).Draw(run, "again"),
 			limit:    moments(30*time.Second, 100*time.Millisecond).Draw(run, "limit"),
 			deadline: rapid.Bool().Draw(run, "deadline"),
 			// It never comes together with the limit, unless both are there from the start.
@@ -181,6 +197,7 @@ func play(t *testing.T, run *rapid.T, called plan) *outcome {
 		defer cancel()
 
 		opts, start := options(done, called.allowed, called.limit), time.Now()
+		opts.Again, opts.Telemetry = called.again, called.telemetry
 
 		if called.deadline {
 			opts.Limit = hour
@@ -298,6 +315,32 @@ func TestTriesStayWithinLimits(t *testing.T) {
 		for _, now := range done.tries {
 			if now.over || now.began >= called.limit {
 				run.Fatalf("a try began after the limit or the cancel")
+			}
+		}
+	})
+}
+
+// Another try follows a fault in the caller's list, while there's time and a try left, and nothing else.
+func TestOnlyListedFaultsGetAnotherTry(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		called := plans(rapid.Bool()).Draw(run, "call")
+		done := play(t, run, called)
+
+		for number, now := range done.tries {
+			fault, named := faults.Of(now.result)
+			listed := named && slices.Contains(called.again, fault)
+			last := number == len(done.tries)-1
+			stopped := done.canceled || done.took >= called.limit ||
+				len(done.tries) >= called.allowed
+
+			if !last && !listed {
+				run.Fatalf("a try followed %v", now.result)
+			}
+
+			if last && listed && !stopped {
+				run.Fatalf("no try followed %v", now.result)
 			}
 		}
 	})

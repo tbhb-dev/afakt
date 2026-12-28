@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("//design:project.bzl", "design_project")
 
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
@@ -31,10 +32,7 @@ design_project(
 design_project(
     name = "AlarmList_tests",
     testonly = True,
-    srcs = [
-        "AlarmList.stories.tsx",
-        "AlarmList.test.tsx",
-    ],
+    srcs = ["AlarmList.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -43,11 +41,21 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":AlarmList",
-        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/vitest",
+        "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Time",
     ],
+)
+
+playwright_js_test(
+    name = "browser_test",
+    chdir = "design",
+    data = [
+        "//design:node_modules/playwright",
+        "//design:node_modules/vite",
+        "//design:storybook_dist",
+    ],
+    entry_point = "AlarmList.browser.test.mjs",
 )

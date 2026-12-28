@@ -7,7 +7,7 @@ sidebar:
 description: Compare the installed afakt with the newest release.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code
@@ -64,7 +64,7 @@ There's an update when `afakt` or `afaktup` is missing or older than the newest 
 
 One object with `schema_version`, which is `v1`, and these versions: `current` for the installed `afakt`, `updater` for the installed `afaktup`, and `newest`. A missing program has an empty string as its version. The last field, `update`, is `true` when there's an update.
 
-`check` also reports a failure as JSON, on standard error. A usage error is plain text.
+`check` also reports a failure as JSON, on standard error. That includes a wrong option or argument. Only output options that contradict each other, such as `--json --plain`, give an error in plain text.
 
 ## Exit status
 
@@ -93,4 +93,4 @@ newest   v0.1.0-dev.3685+d99436e
 
 ## See also
 
-[afaktup(1)](afaktup.1.md), [afaktup-version(1)](afaktup-version.1.md)
+[afaktup(1)](afaktup.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-version(1)](afaktup-version.1.md)

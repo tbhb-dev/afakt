@@ -24,6 +24,7 @@ const (
 
 var (
 	errDiskFull    = errors.New("no space left")
+	errFull        = faults.Wrap(faults.MacDiskFull, registry, errDiskFull)
 	errHang        = errors.New("wait for the limit")
 	errReset       = errors.New("connection reset")
 	errSlow        = faults.Wrap(faults.ImageDownloadSlow, registry, errReset)
@@ -76,6 +77,7 @@ func TestRetry(t *testing.T) {
 
 	const (
 		unreachable = "image-registry-unreachable: ghcr.io: connection refused"
+		full        = "mac-disk-full: ghcr.io: no space left"
 		late        = "wait: context deadline exceeded"
 		handling    = "handling image-registry-unreachable 1 connection refused"
 		ended       = "ended image-registry-unreachable 2 connection refused"
@@ -91,10 +93,14 @@ func TestRetry(t *testing.T) {
 		want    string
 		reports []string
 	}{
-		"works at once":  {3, []error{nil}, 1, "", nil},
-		"works later":    {3, []error{errUnreachable, nil}, 2, "", []string{handling, ended}},
-		"unnamed first":  {3, []error{errDiskFull}, 1, "no space left", nil},
-		"unnamed later":  {3, []error{errUnreachable, errDiskFull}, 2, "no space left", []string{handling, unknown}},
+		"works at once": {3, []error{nil}, 1, "", nil},
+		"works later":   {3, []error{errUnreachable, nil}, 2, "", []string{handling, ended}},
+		"unnamed first": {3, []error{errDiskFull}, 1, "no space left", nil},
+		"unnamed later": {3, []error{errUnreachable, errDiskFull}, 2, "no space left", []string{handling, unknown}},
+		"not listed":    {3, []error{errFull}, 1, full, []string{"unresolved mac-disk-full 1 no space left"}},
+		"not listed later": {3, []error{errUnreachable, errFull}, 2, full, []string{
+			handling, unknown, "unresolved mac-disk-full 2 no space left",
+		}},
 		"zero tries":     {0, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"negative tries": {-1, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"never works":    {3, []error{errUnreachable}, 3, unreachable, []string{handling, lost}},
@@ -130,6 +136,7 @@ func TestRetry(t *testing.T) {
 func options(reporter faults.Reporter, tries int, limit time.Duration) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: registry, Limit: limit, Tries: tries,
+		Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
 		Fault: faults.ImageDownloadSlow, Reporter: reporter,
 	}
 }
@@ -243,21 +250,22 @@ func TestLate(t *testing.T) {
 	}
 }
 
-// The caller cancels while the first of two faults gets reported as unresolved. The subject comes from the errors.
+// The caller cancels while the first of two faults gets reported as unresolved. That's too late: the reports, the
+// error, and the span all say that the call failed. The subject comes from the errors.
 func TestCancelInReport(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		seen, tries := &recorder{t: t, lines: nil, giveUp: cancel}, 0
-		opts := options(seen, 2, limit)
-		opts.Subject = "another host"
+		opts, recorded := options(seen, 2, limit), collect(t)
+		opts.Subject, opts.Telemetry = "another host", recorded.telemetry
 
 		err := faults.Retry(ctx, opts, replay([]error{errUnreachable, errSlow}, &tries))
-		if _, named := faults.Of(
-			err,
-		); named || !errors.Is(err, context.Canceled) ||
-			len(seen.lines) != 2 {
-			t.Errorf("got %v and the reports %q", err, seen.lines)
+		span, _, spanErr := recorded.only(t.Context())
+
+		if !errors.Is(err, errSlow) || len(seen.lines) != 3 || spanErr != nil ||
+			span.Status.Description != faults.ImageDownloadSlow.String() {
+			t.Errorf("got %v, %+v, %v, and the reports %q", err, span.Status, spanErr, seen.lines)
 		}
 	})
 }

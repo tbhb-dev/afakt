@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -71,7 +70,7 @@ func (s Store) scanSecret(row interface{ Scan(dest ...any) error }) (secret.Secr
 	}
 
 	if err != nil {
-		return record, fmt.Errorf("read secret: %w: %w", port.ErrDatabaseUnavailable, err)
+		return record, fmt.Errorf("read secret: %w: %w", secret.ErrDatabaseUnavailable, err)
 	}
 
 	var parsedErr error

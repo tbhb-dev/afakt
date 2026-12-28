@@ -96,28 +96,36 @@ func (h *history) meet(err error) *Report {
 
 // retry notes that another try follows err.
 func (h *history) retry(ctx context.Context, err error) {
-	if report := h.meet(err); report != nil {
+	if report := h.meet(err); report != nil && !errors.Is(ctx.Err(), context.Canceled) {
 		h.report(ctx, report, Handling)
 	}
 }
 
-// finish notes that err is the last result. Only a try that worked shows that the faults are over.
-func (h *history) finish(ctx context.Context, err error) {
+// finish notes that err is the last result, and returns what it means. It looks at ctx only once, so that the reports,
+// the span, and the caller's error agree. Only a try that worked shows that the faults are over.
+func (h *history) finish(ctx context.Context, err error) outcome {
 	h.meet(err)
 
-	state := Unresolved
-	if err == nil {
-		state = Ended
+	result, state := failed, Unresolved
+
+	switch {
+	case err == nil && h.tries > 1:
+		result, state = recovered, Ended
+	case err == nil:
+		result = worked
+	case errors.Is(ctx.Err(), context.Canceled):
+		return canceled // This caller wants no more news of a failure.
 	}
 
 	for _, report := range h.open {
 		h.report(ctx, report, state)
 	}
+
+	return result
 }
 
 func (h *history) report(ctx context.Context, report *Report, state State) {
-	// A caller that canceled wants no more news of a failure.
-	if h.opts.Reporter == nil || (state != Ended && errors.Is(ctx.Err(), context.Canceled)) {
+	if h.opts.Reporter == nil {
 		return
 	}
 

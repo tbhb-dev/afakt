@@ -20,8 +20,11 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
+
+const originalWork = "data"
 
 // localFolder makes the folder of the workload "one". The returned function
 // drops the owner lock, as a supervisor's end does. Only the test's own goroutine
@@ -47,7 +50,7 @@ func localFolder(t *testing.T) (Provider, func()) {
 	check(os.Mkdir(dir, privateDir))
 
 	path := filepath.Join(dir, ownerLock)
-	check(files.Create(path))
+	check(atomicfile.Create(path))
 	lock, err := files.TryLock(path, files.Exclusive)
 	check(err)
 
@@ -65,20 +68,28 @@ func localFolder(t *testing.T) (Provider, func()) {
 	record.Spec.Labels = map[string]string{idLabel: "one"}
 
 	check(writeBoot(dir, record))
-	check(os.WriteFile(filepath.Join(dir, workDisk), []byte("data"), privateFile))
+	check(os.WriteFile(filepath.Join(dir, workDisk), []byte(originalWork), privateFile))
 	check(os.MkdirAll(filepath.Join(dir, bootDir, "oci"), privateDir))
+	check(os.WriteFile(filepath.Join(dir, bootDir, signedInitrd), []byte("key"), privateFile))
+	check(os.Link(filepath.Join(dir, bootDir, signedInitrd), filepath.Join(state, "key")))
 	check(os.WriteFile(provider.supervisorLog(dir), nil, privateFile))
 
 	return provider, end
 }
 
-// checkBoot checks whether the workload "one" has boot files.
+// checkBoot checks whether the workload "one" has boot files, and whether the guest's
+// key is in any file.
 func checkBoot(t *testing.T, provider Provider, want bool) {
 	t.Helper()
 
 	_, err := os.Stat(filepath.Join(provider.Folder("one"), bootDir, "oci"))
 	if (err == nil) != want {
 		t.Errorf("boot files: %v, want %v", err, want)
+	}
+
+	key, err := os.ReadFile(filepath.Join(provider.State, "key"))
+	if err != nil || (len(key) > 0) != want {
+		t.Errorf("the key's other name: %q, %v, want %v", key, err, want)
 	}
 }
 
@@ -95,10 +106,9 @@ func TestDiscard(t *testing.T) {
 
 	running, err := provider.Lost("one")
 	held := provider.DiscardLost("one")
-	specs, _, listErr := provider.Running()
 
-	if running || errors.Join(err, listErr) != nil || !errors.Is(held, errHeld) || len(specs) != 1 {
-		t.Fatalf("running: %v, %v, %v, %v, %v", running, err, held, specs, listErr)
+	if running || err != nil || !errors.Is(held, errHeld) {
+		t.Fatalf("running: %v, %v, %v", running, err, held)
 	}
 
 	checkBoot(t, provider, true)
@@ -214,8 +224,7 @@ func acceptStop(listener *net.UnixListener, end func()) {
 	end()
 }
 
-// A VM that ended by itself is the reason, unless the guest gave its own or never
-// connected.
+// A VM that ended by itself is the reason.
 func TestUnasked(t *testing.T) {
 	t.Parallel()
 
@@ -224,16 +233,19 @@ func TestUnasked(t *testing.T) {
 		exit workload.VMExitReason
 		want error
 	}{
-		"VM ended":       {io.EOF, workload.VMStopped, errVMEnded},
-		"VM failed":      {io.EOF, workload.VMFailed, errVMFailed},
-		"VM destroyed":   {io.EOF, workload.VMDestroyed, io.EOF},
-		"VM runs":        {io.EOF, "", io.EOF},
-		"guest's reason": {errContainer, workload.VMStopped, errContainer},
-		"no guest":       {errNoGuest, workload.VMFailed, errNoGuest},
+		"VM ended":     {io.EOF, workload.VMStopped, errVMEnded},
+		"VM failed":    {io.EOF, workload.VMFailed, errVMFailed},
+		"VM destroyed": {io.EOF, workload.VMDestroyed, io.EOF},
+		"VM runs":      {io.EOF, "", io.EOF},
 	} {
 		err := unasked(test.why, workload.VMExit{Status: 0, Reason: test.exit})
 		if err.Error() != "the workload ended: "+test.want.Error() {
 			t.Errorf("%s: %v", name, err)
+		}
+
+		if test.exit == workload.VMFailed &&
+			!strings.Contains(err.Error(), "the guest's kernel may have crashed") {
+			t.Errorf("%s: missing kernel crash hint: %v", name, err)
 		}
 	}
 }
@@ -253,7 +265,7 @@ func TestEndReason(t *testing.T) {
 		"the newest":       {line + "old\n" + line + "new\n", ended + "new"},
 		"a guest's text":   {line + `"the workload ended: x"` + "\n", ended + `"the workload ended: x"`},
 		"after a long log": {strings.Repeat("x\n", reasonLog) + line + "late\n", ended + "late"},
-		"an asked end":     {"save: failed\nforcing vz stop\n", "<nil>"},
+		"an asked end":     {"save: failed\nforcing the VM to stop\n", "<nil>"},
 		"a kill":           {"", "<nil>"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -388,4 +400,78 @@ func controlSocket(dir string) (*net.UnixListener, error) {
 	listener, err := net.ListenUnix(address.Net, address)
 
 	return listener, errors.Join(err)
+}
+
+// Safety: a run removes what a dead caller left, if that caller wanted nothing of
+// its workload. A live caller's folder stays.
+func TestRunDiscardsAbandoned(t *testing.T) {
+	t.Parallel()
+
+	var refused workload.WorkloadSpec
+
+	refused.Egress = workload.EgressOpen // Its launch fails right after the cleanup.
+
+	for _, remove := range []bool{true, false} {
+		provider, end := localFolder(t)
+		dir := provider.Folder("one")
+		record, err := readBoot(dir)
+		record.Client = &Client{Remove: remove}
+
+		err = errors.Join(err, writeBoot(dir, record))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // Beside a live one.
+		_, live := os.Stat(dir)
+
+		end()
+
+		_, _ = provider.Run(t.Context(), refused, Client{Remove: true}) // After its death.
+		_, dead := os.Stat(dir)
+
+		if live != nil || errors.Is(dead, os.ErrNotExist) != remove {
+			t.Error(remove, live, dead)
+		}
+	}
+}
+
+func TestLostRemovesDriverFiles(t *testing.T) {
+	t.Parallel()
+
+	provider, end := localFolder(t)
+	dir := provider.Folder("one")
+	boot := filepath.Join(dir, bootDir)
+
+	for _, folder := range []string{"ro", "disks", "run"} {
+		err := os.Mkdir(filepath.Join(boot, folder), privateDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	listener, err := controlSocket(filepath.Join(boot, "run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = listener.Close() }()
+
+	template := filepath.Join(dir, workDisk)
+	link := filepath.Join(boot, "disks", "work")
+
+	err = os.Link(template, link)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	end()
+
+	lost, err := provider.Lost("one")
+	_, bootErr := os.Lstat(boot)
+	data, diskErr := os.ReadFile(filepath.Clean(template))
+
+	if !lost || err != nil || !errors.Is(bootErr, os.ErrNotExist) ||
+		diskErr != nil || string(data) != originalWork {
+		t.Fatalf("lost: %t, %v, boot: %v, work: %q, %v", lost, err, bootErr, data, diskErr)
+	}
 }

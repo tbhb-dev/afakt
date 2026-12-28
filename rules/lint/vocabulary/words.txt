@@ -8,6 +8,7 @@ Bubblewrap
 catatonit
 containerd
 GitHub
+gosec
 gVisor
 initrd
 Kata
@@ -19,5 +20,4 @@ runc
 Testcontainers
 virtio
 workerd
-yamux
 Zstandard

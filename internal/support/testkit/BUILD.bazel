@@ -13,6 +13,7 @@ go_library(
         "doc.go",
         "files.go",
         "scripts.go",
+        "server.go",
         "service.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/support/testkit",

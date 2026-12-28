@@ -27,7 +27,8 @@ export function proseLink(value: string, file: string, page: string) {
   throw new Error(`${file}: cannot resolve inline link ${value}`)
 }
 
-export function inline(text: string, file: string, page: string): InlinePart[] {
+/** Without a page, the text is an old one, whose links may be gone: their words stay, with the target behind them. */
+export function inline(text: string, file: string, page?: string): InlinePart[] {
   const { children } = parser.parse(text)
   const [paragraph] = children
   const unexpected = (type: string): never => { throw new Error(`${file}: unsupported inline markup ${type}`) }
@@ -37,9 +38,9 @@ export function inline(text: string, file: string, page: string): InlinePart[] {
     if (node.type === "inlineCode") return { kind: "code", value: node.value }
     return unexpected(node.type)
   }
-  return paragraph.children.map(node => node.type === "link"
-    ? { kind: "link", href: proseLink(node.url, file, page), label: node.children.map(phrase) }
-    : phrase(node))
+  return paragraph.children.flatMap((node): InlinePart[] => node.type !== "link" ? [phrase(node)]
+    : page === undefined ? [...node.children.map(phrase), { kind: "text", value: ` (${node.url})` }]
+    : [{ kind: "link", href: proseLink(node.url, file, page), label: node.children.map(phrase) }])
 }
 
 function phraseMarkdown({ kind, value }: Phrase) {

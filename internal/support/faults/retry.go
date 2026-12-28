@@ -6,6 +6,7 @@ package faults
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/failsafe-go/failsafe-go"
@@ -28,10 +29,14 @@ type Options struct {
 	Subject   string        // What has the fault, such as a registry's host.
 	Limit     time.Duration // The time for all tries and waits. Zero passes at once.
 	Tries     int           // How often Retry tries, at least once. Call ignores it.
+	// Again has the faults that another try can fix. Retry returns every other error at once.
+	Again []Fault //exhaustruct:optional
 	// Fault is what it means if Limit passes during a try. Zero names nothing.
 	Fault Fault //exhaustruct:optional
 	// Reporter gets each change. Nil drops the reports.
 	Reporter Reporter //exhaustruct:optional
+	// Telemetry records the call. Nil records nothing.
+	Telemetry *Telemetry //exhaustruct:optional
 }
 
 type insideKey struct{}
@@ -45,12 +50,14 @@ func Call(ctx context.Context, opts Options, try func(context.Context) error) er
 
 // Retry runs try until it works, within the limits, and reports each change. A second try has to be harmless.
 //
-// Only an error that names a fault (see Of) gets another try. Any other error comes back at once and unchanged, so a
-// full disk never gets the name of a fault. If Limit passes during a try, an unnamed error that says so gets the fault
-// in opts. A caller's earlier deadline counts as the limit. A fault has ended only if a later try works.
+// Only an error that names a fault in opts.Again gets another try. Any other error comes back at once and unchanged.
+// If that one names a fault, its report says unresolved. So a name alone never causes another try.
+//
+// If Limit passes during a try, an unnamed error that says so gets the fault in opts. A caller's earlier deadline
+// counts as the limit. A fault has ended only if a later try works.
 //
 // If the caller cancels ctx, a failure comes back as context.Canceled, and isn't reported. A try that still works
-// counts, because its effect is there.
+// counts, because its effect is there. A cancel that comes once Retry reports the result is too late to change it.
 //
 // Try has to pass its context on to everything that it calls. Retry can't stop a try that ignores the context, and
 // without it, it can't see that another Retry runs inside.
@@ -59,18 +66,34 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 		return ErrNested
 	}
 
+	ctx, end := opts.Telemetry.start(ctx, opts)
+	calls := &history{opts: opts}
+
+	var err error
+
+	result := failed // It stays that way if try panics.
+
+	defer func() { end(calls.tries, result, err) }()
+
+	result, err = retry(ctx, opts, calls, try)
+
+	return err
+}
+
+// retry does the work of Retry, and also says how the call ended.
+func retry(
+	ctx context.Context, opts Options, calls *history, try func(context.Context) error,
+) (outcome, error) {
 	limited, cancel := context.WithTimeout(context.WithValue(ctx, insideKey{}, true), opts.Limit)
 	defer cancel()
 
 	var err error
 
-	calls := &history{opts: opts}
-
 	policy := retrypolicy.NewBuilder[any]().
 		HandleIf(func(_ any, err error) bool {
-			_, named := Of(err)
+			fault, named := Of(err)
 
-			return named
+			return named && slices.Contains(opts.Again, fault)
 		}).
 		// Zero would mean no limit to the library.
 		WithMaxAttempts(max(opts.Tries, 1)).
@@ -97,16 +120,15 @@ func Retry(ctx context.Context, opts Options, try func(context.Context) error) e
 
 	// Nothing has failed yet, so there's no fault to name.
 	if calls.tries == 0 {
-		return limited.Err() //nolint:wrapcheck // The caller compares it with the context's errors.
+		err = limited.Err()
 	}
 
-	calls.finish(ctx, err)
-
-	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
-		return context.Canceled
+	result := calls.finish(ctx, err)
+	if result == canceled {
+		err = context.Canceled
 	}
 
-	return err
+	return result, err
 }
 
 // outOfTime says whether err comes from the deadline of ctx. A connection with the same deadline can notice it before

@@ -12,9 +12,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/afaktup/check",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/app/update",
         "//internal/cmd/afaktup/factory",
         "//internal/cmdutil",
+        "//internal/domain/release",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -24,8 +24,8 @@ go_test(
     srcs = ["check_test.go"],
     deps = [
         ":check",
-        "//internal/app/update",
         "//internal/cmd/afaktup/factory",
         "//internal/cmdutil",
+        "//internal/domain/release",
     ],
 )

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmimage_test
 
 import (
@@ -11,18 +9,25 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 )
 
-const content = "the content of a layer"
+const (
+	content = "the content of a layer"
+	link    = "link"
+)
 
 func blob() vmimage.Blob {
 	var want vmimage.Blob
@@ -119,6 +124,96 @@ func TestDamaged(t *testing.T) {
 	}
 }
 
+func TestDamagedReadOnlyPartial(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	partial := write(t, cache, "partial", strings.ToUpper(content))
+
+	err := os.Chmod(partial, 0o400)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = place(t.Context(), t, cache, serve(content, &calls))
+	if err != nil || calls.Load() != 1 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
+func TestReplaceEntryWithOpenReader(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	const damaged = "damaged"
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	entry := write(t, cache, "blobs", damaged)
+
+	err := os.Chmod(entry, 0o400)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reader, err := os.Open(filepath.Clean(entry))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	source := serve(content, &calls)
+	first := place(t.Context(), t, cache, source)
+
+	data, err := io.ReadAll(reader)
+	err = errors.Join(err, reader.Close())
+
+	if err != nil || string(data) != damaged {
+		t.Fatalf("reader holds %q: %v", data, err)
+	}
+
+	if first != nil {
+		t.Logf("replacement waited for the reader to close: %v", first)
+	}
+
+	err = place(t.Context(), t, cache, source)
+	if err != nil || calls.Load() != 1 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+
+	holdsContent(t, entry)
+}
+
+func TestPublishRetry(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+
+	cache := vmimage.Cache{Dir: t.TempDir()}
+	entry := filepath.Join(cache.Dir, "blobs", strings.TrimPrefix(blob().Digest, "sha256:"))
+	source := serve(content, &calls)
+
+	err := os.MkdirAll(filepath.Join(entry, "child"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = place(t.Context(), t, cache, source)
+	if err == nil || calls.Load() != 1 {
+		t.Fatalf("first attempt: %d fetches, %v", calls.Load(), err)
+	}
+
+	err = os.RemoveAll(entry)
+	if err == nil {
+		err = place(t.Context(), t, cache, source)
+	}
+
+	if err != nil || calls.Load() != 1 {
+		t.Fatalf("%d fetches: %v", calls.Load(), err)
+	}
+}
+
 func TestWrongContent(t *testing.T) {
 	t.Parallel()
 
@@ -133,35 +228,61 @@ func TestWrongContent(t *testing.T) {
 		}
 
 		kept, err := filepath.Glob(filepath.Join(cache.Dir, "*", "*"))
-		if err != nil || len(kept) != 0 {
-			t.Fatalf("kept %v: %v", kept, err)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for _, path := range kept {
+			if !strings.HasSuffix(path, ".lock") {
+				t.Errorf("kept %s after rejecting content", path)
+			}
 		}
 	}
 }
 
-// A link or a pipe in place of an entry is replaced by a fetch.
+func replaceFile(t *testing.T, path, kind, outside string) {
+	t.Helper()
+
+	err := os.Remove(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if kind == link {
+		err = os.Symlink(outside, path)
+		if err != nil {
+			t.Skipf("symlink: %v", err)
+		}
+
+		return
+	}
+
+	err = os.Mkdir(path, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A link or an empty folder in place of an entry is replaced by a fetch.
 func TestNotAFile(t *testing.T) {
 	t.Parallel()
 
 	outside := write(t, vmimage.Cache{Dir: t.TempDir()}, "outside", content)
 
-	for kind, replace := range map[string]func(string) error{
-		"link": func(entry string) error { return os.Symlink(outside, entry) },
-		"pipe": func(entry string) error { return syscall.Mkfifo(entry, 0o600) },
-	} {
-		var calls atomic.Int32
+	for _, kind := range []string{link, "folder"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 
-		cache := vmimage.Cache{Dir: t.TempDir()}
-		entry := write(t, cache, "blobs", "")
+			var calls atomic.Int32
 
-		err := errors.Join(os.Remove(entry), replace(entry))
-		if err == nil {
-			err = place(t.Context(), t, cache, serve(content, &calls))
-		}
+			cache := vmimage.Cache{Dir: t.TempDir()}
+			replaceFile(t, write(t, cache, "blobs", ""), kind, outside)
 
-		if err != nil || calls.Load() != 1 {
-			t.Fatalf("%s: %d fetches: %v", kind, calls.Load(), err)
-		}
+			err := place(t.Context(), t, cache, serve(content, &calls))
+			if err != nil || calls.Load() != 1 {
+				t.Fatalf("%d fetches: %v", calls.Load(), err)
+			}
+		})
 	}
 }
 
@@ -224,8 +345,9 @@ func TestWaitEnds(t *testing.T) {
 
 	close(release)
 
-	if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 0 || <-first != nil {
-		t.Fatalf("waiting caller: %v", err)
+	firstErr := <-first
+	if !errors.Is(err, context.DeadlineExceeded) || calls.Load() != 0 || firstErr != nil {
+		t.Fatalf("waiting caller: %v, first caller: %v", err, firstErr)
 	}
 }
 
@@ -266,7 +388,7 @@ func TestOwnFile(t *testing.T) {
 	holdsContent(t, entry, second)
 
 	info, err := os.Stat(entry)
-	if err != nil || info.Mode().Perm() != 0o400 {
+	if err != nil || info.Mode().Perm()&0o622 != 0o400 {
 		t.Fatalf("entry mode: %v %v", info, err)
 	}
 
@@ -381,32 +503,32 @@ func TestTakeOver(t *testing.T) {
 	}
 }
 
-// A link or a pipe in place of the partial file is refused and left alone.
+// A link or a folder in place of the partial file is refused and left alone.
 func TestPartialNotAFile(t *testing.T) {
 	t.Parallel()
 
 	outside := write(t, vmimage.Cache{Dir: t.TempDir()}, "outside", "outside")
 
-	for kind, replace := range map[string]func(string) error{
-		"link": func(partial string) error { return os.Symlink(outside, partial) },
-		"pipe": func(partial string) error { return syscall.Mkfifo(partial, 0o600) },
-	} {
-		var calls atomic.Int32
+	for _, kind := range []string{link, "folder"} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 
-		cache := vmimage.Cache{Dir: t.TempDir()}
-		partial := write(t, cache, "partial", "")
+			var calls atomic.Int32
 
-		err := errors.Join(os.Remove(partial), replace(partial))
-		if err != nil {
-			t.Fatal(err)
-		}
+			cache := vmimage.Cache{Dir: t.TempDir()}
+			partial := write(t, cache, "partial", "")
+			replaceFile(t, partial, kind, outside)
 
-		err = place(t.Context(), t, cache, serve(content, &calls))
+			err := place(t.Context(), t, cache, serve(content, &calls))
 
-		got, readErr := os.ReadFile(outside) //nolint:gosec // Inside the test directory.
-		if err == nil || calls.Load() != 0 || readErr != nil || string(got) != "outside" {
-			t.Fatalf("%s: %d fetches, outside %q: %v", kind, calls.Load(), got, err)
-		}
+			_, statErr := os.Lstat(partial)
+			got, readErr := os.ReadFile(outside) //nolint:gosec // Inside the test directory.
+
+			failure := errors.Join(statErr, readErr)
+			if err == nil || calls.Load() != 0 || failure != nil || string(got) != "outside" {
+				t.Fatalf("%d fetches, outside %q: %v", calls.Load(), got, errors.Join(err, failure))
+			}
+		})
 	}
 }
 
@@ -436,4 +558,75 @@ func TestInvalidDigest(t *testing.T) {
 	if err == nil {
 		t.Fatal("accepted")
 	}
+}
+
+// A cache-only fetch sends no request. It succeeds only by a digest, without a check
+// of signatures, and with each part that the digest leads to whole. A disk that fails
+// and an ended context keep their own errors.
+func TestImageCacheOnly(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		fix := newImageFixture(t)
+		index := fix.registry.Tagged(imageRepo, "latest").Digest
+		err := fix.image(t.Context(), t)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		const byTag = ":latest"
+
+		byIndex := "@" + index.String()
+		asked := rapid.SampledFrom([]string{byIndex, "@" + fix.manifest.Digest.String(), byTag}).
+			Draw(draw, "asked")
+		fix.reference = fix.registry.Host() + "/" + imageRepo + asked
+		fix.fetcher.CacheOnly = true
+		fix.registry.Close() // A request would fail, with another error than these.
+
+		// Root can read a file of any mode. Windows has no effective UID
+		// (Geteuid returns -1), and chmod doesn't remove read access there.
+		denied := map[bool]error{false: fs.ErrPermission}[os.Geteuid() <= 0]
+		harms := map[string]struct {
+			do   func(string) error
+			want error
+		}{
+			"none": {func(string) error { return nil }, nil},
+			"gone": {os.Remove, vmimage.ErrNotCached},
+			"emptied": {func(p string) error {
+				return errors.Join(os.Chmod(p, 0o600), os.WriteFile(p, nil, 0o600))
+			}, vmimage.ErrNotCached},
+			"unreadable": {func(p string) error { return os.Chmod(p, 0) }, denied},
+			"verified": {func(string) error {
+				fix.checked(nil)
+
+				return nil
+			}, vmimage.ErrNotCached},
+		}
+		// The folder of partial downloads only keeps lock files.
+		parts, globErr := filepath.Glob(filepath.Join(fix.fetcher.Cache, "blobs", "*"))
+		part := rapid.SampledFrom(parts).Draw(draw, "part")
+		harm := rapid.SampledFrom(slices.Sorted(maps.Keys(harms))).Draw(draw, "harm")
+		err = errors.Join(err, globErr, harms[harm].do(part))
+
+		want := harms[harm].want
+		if asked != byIndex && filepath.Base(part) == index.Encoded() {
+			want = nil // The manifest doesn't lead to the index.
+		}
+
+		if asked == byTag || harm == "verified" {
+			want = vmimage.ErrNotCached
+		}
+
+		// A tag never comes from the cache, so only a digest notices the end.
+		if rapid.Bool().Draw(draw, "canceled") && asked != byTag {
+			cancel()
+
+			want = context.Canceled
+		}
+
+		got := fix.image(ctx, t)
+		if err != nil || !errors.Is(got, want) {
+			draw.Fatalf("%s, %s %s: %v, want %v (%v)", asked, harm, part, got, want, err)
+		}
+	})
 }

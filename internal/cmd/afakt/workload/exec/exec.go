@@ -30,7 +30,7 @@ func NewCmdExec(deps factory.Factory, run Runner) *cobra.Command {
 		"and its arguments. The command returns the exit status of the guest command. " +
 		"The guest command reads an empty input unless -i passes standard input to it. " +
 		"An interrupt or terminate signal goes to the guest command, which is killed if it doesn't end soon, " +
-		"and the exit status is 2."
+		"and the exit status is 2. An interrupted command gets no end of its input."
 	cmd.Example = "  afakt workload exec --local ID -- uname -a\n" +
 		"  echo hello | afakt workload exec -i --local ID -- cat"
 	cmd.Args = cmdutil.WrapArgs(cobra.MinimumNArgs(minExecArgs))
@@ -66,8 +66,8 @@ func Run(
 	stdout, stderr io.Writer,
 ) error {
 	code, err := local.Exec(ctx, id, args, stdin, stdout, stderr)
-	if err == nil && code != 0 {
-		return &cmdutil.SilentError{Err: &cmdutil.ExitError{ExitCode: code}}
+	if code != 0 {
+		return errors.Join(cmdutil.ChildExit(code, err))
 	}
 
 	return errors.Join(err)

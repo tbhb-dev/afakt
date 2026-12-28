@@ -11,7 +11,44 @@
   "font": {
     "body": {
       "$type": "fontFamily",
-      "$value": ["Inter", "system-ui", "sans-serif"]
+      "$value": ["IBM Plex Sans", "system-ui", "sans-serif"]
+    },
+    "regular": { "$type": "fontWeight", "$value": 400 }
+  },
+  "text": {
+    "body": {
+      "$type": "typography",
+      "$value": {
+        "fontFamily": "{font.body}",
+        "fontSize": "{space.2}",
+        "fontWeight": "{font.regular}",
+        "letterSpacing": { "value": 0, "unit": "px" },
+        "lineHeight": 1.5
+      }
+    }
+  },
+  "z": {
+    "0": { "$type": "number", "$value": 0 },
+    "base": { "$value": "{z.0}" },
+    "content": { "$value": "{z.base}" }
+  },
+  "color": {
+    "$type": "color",
+    "white": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+    "veil": {
+      "$value": { "colorSpace": "srgb", "components": [0, 0, 0], "alpha": 0.2 }
+    }
+  },
+  "shadow": {
+    "low": {
+      "$type": "shadow",
+      "$value": {
+        "color": { "colorSpace": "srgb", "components": [0, 0, 0], "alpha": 0.2 },
+        "offsetX": { "value": 0, "unit": "px" },
+        "offsetY": { "value": 1, "unit": "px" },
+        "blur": { "value": 2, "unit": "px" },
+        "spread": { "value": 0, "unit": "px" }
+      }
     }
   },
   "duration": {

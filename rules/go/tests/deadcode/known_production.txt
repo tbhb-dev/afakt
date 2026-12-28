@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# No program imports this package.
+tests/deadcode/fixture/dead/dead.go Dead
+tests/deadcode/fixture/dead/dead.go Live
+
+# Only a test calls it.
+tests/deadcode/fixture/lib/lib.go OnlyTests

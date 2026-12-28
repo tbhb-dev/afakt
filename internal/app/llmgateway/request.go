@@ -11,7 +11,7 @@ import (
 	"net/http/httputil"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/support/httphead"
 )
 
@@ -23,22 +23,23 @@ const (
 
 // Rebuild reads a harness's request, sent as message/http, and returns the one
 // for the provider. In each Authorization line with the harness's placeholder, the
-// token takes its place. A request without one goes on without the token, and
-// Rebuild then never calls token. All else stays as it is, but for the lines about
-// the harness's own connection. The client that sends the request writes the value
-// of Host and the body's length.
+// token takes its place. With an account ID, each ChatGPT-Account-ID line of such a
+// request gets it, and a request without that line gets one. A request without the
+// placeholder goes on without either, and Rebuild then never calls credential. All
+// else stays as it is, but for the lines about the harness's own connection. The
+// client that sends the request writes the value of Host and the body's length.
 //
 // Before Rebuild allocates memory for the body, it asks reserve for that many bytes.
 // A negative number gives some back, and never fails. The caller gives back what's
 // left at the end, also after an error.
 //
-// Every error is a [*RefusalError], or one from token or reserve. Rebuild sets no
+// Every error is a [*RefusalError], or one from credential or reserve. Rebuild sets no
 // time limit, so the caller puts a read deadline on source, and finds its error in the
 // refusal.
 func Rebuild(
-	source io.Reader, token func() (string, error), reserve func(int64) error,
-) (port.ModelRequest, error) {
-	var none port.ModelRequest
+	source io.Reader, credential func() (Credential, error), reserve func(int64) error,
+) (llm.ModelRequest, error) {
+	var none llm.ModelRequest
 
 	reader := bufio.NewReader(source)
 
@@ -52,7 +53,7 @@ func Rebuild(
 		return none, invalidRequest(err)
 	}
 
-	header, err := swapPlaceholder(endToEnd(head.Fields), token)
+	header, err := swapPlaceholder(endToEnd(head.Fields), credential)
 	if err != nil {
 		return none, err
 	}
@@ -62,21 +63,21 @@ func Rebuild(
 		return none, err
 	}
 
-	return port.ModelRequest{
+	return llm.ModelRequest{
 		Method: head.Method, Target: head.Target, Header: header, Body: body,
 	}, nil
 }
 
 // endToEnd leaves out the fields that are about one connection. A server that obeyed
 // Connection could drop a line that it names, such as the body's length.
-func endToEnd(fields []httphead.Field) []port.HeaderField {
-	header := make([]port.HeaderField, 0, len(fields))
+func endToEnd(fields []httphead.Field) []llm.HeaderField {
+	header := make([]llm.HeaderField, 0, len(fields))
 
 	for _, field := range fields {
 		switch strings.ToLower(field.Name) {
 		case "connection", "upgrade":
 		default:
-			header = append(header, port.HeaderField{Name: field.Name, Value: field.Value})
+			header = append(header, llm.HeaderField{Name: field.Name, Value: field.Value})
 		}
 	}
 

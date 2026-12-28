@@ -35,7 +35,12 @@ func (s Server) Validate() error {
 		return fmt.Errorf("%w: API %q", ErrBind, s.API)
 	}
 
-	return CheckSocket(s.Socket)
+	err = CheckSocket(s.Socket)
+	if err != nil {
+		return fmt.Errorf("%w: set server.socket to a shorter path", err)
+	}
+
+	return nil
 }
 
 func (s Server) allowed(host netip.Addr) bool {

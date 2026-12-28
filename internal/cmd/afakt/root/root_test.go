@@ -4,25 +4,22 @@
 package root_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"log/slog"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
-	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -72,11 +69,67 @@ func TestStartServer(t *testing.T) {
 			"port": "65536", "temporal-address": "host", "nats-url": "",
 		},
 	} {
-		if root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args)) != 0 ||
+		if root.Execute(t.Context(), deps, strings.Fields(args)) != 0 ||
 			!maps.Equal(got, want) {
 			t.Errorf("%s: got %v, want %v", args, got, want)
 		}
 	}
+}
+
+func TestStartWorker(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		command := rapid.SampledFrom([]string{worker, "worker start"}).Draw(run, "command")
+		args := strings.Fields(command)
+		port := rapid.SampledFrom([]string{"0", "65536"}).Draw(run, "port")
+		options := []string{
+			"port=" + port, "no-user-config=false", "name=alpha", "temporal-address=host:7233",
+			"temporal-namespace=work", "postgres-url=postgres://db", "nats-url=",
+		}
+		order := rapid.Permutation(options).Draw(run, "order")
+		count := rapid.IntRange(0, len(order)).Draw(run, "option count")
+		want := make(map[string]string, count)
+
+		for _, option := range order[:count] {
+			name, value, _ := strings.Cut(option, "=")
+			want[name] = value
+
+			args = append(args, "--"+option)
+		}
+
+		var deps factory.Factory
+
+		calls, wantCalls := 0, 1
+		wantStatus := 0
+
+		if rapid.Bool().Draw(run, "invalid flag") {
+			args = append(args, "--unknown")
+			wantCalls, wantStatus = 0, 1
+		}
+
+		deps.Stderr = io.Discard
+		deps.LookupEnv = func(key string) (string, bool) {
+			run.Fatalf("afakt read %s", key)
+
+			return "", false
+		}
+		deps.StartWorker = func(_ *cobra.Command, options map[string]string) error {
+			calls++
+
+			if !maps.Equal(options, want) {
+				run.Fatalf("%v: got %v, want %v", args, options, want)
+			}
+
+			return nil
+		}
+
+		status := root.Execute(t.Context(), deps, args)
+		if calls != wantCalls || status != wantStatus {
+			run.Fatalf("%v: got %d calls and exit %d, want %d calls and exit %d",
+				args, calls, status, wantCalls, wantStatus)
+		}
+	})
 }
 
 func lookup(env map[string]string) func(string) (string, bool) {
@@ -105,9 +158,9 @@ func TestRedaction(t *testing.T) {
 		settings[env] = value
 		deps.LookupEnv = lookup(settings)
 		deps.StartServer = func(*cobra.Command, map[string]string) error { return nil }
-		deps.WorkerRun = func(context.Context, *slog.Logger, config.Config) error { return nil }
+		deps.StartWorker = deps.StartServer
 
-		status := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+		status := root.Execute(t.Context(), deps, strings.Fields(args))
 		if strings.Contains(stdout.String()+stderr.String(), marker) ||
 			(want != "" && (status != 1 || stdout.Len() != 0 ||
 				!strings.HasPrefix(stderr.String(), "error: usage: ") || !strings.Contains(stderr.String(), want))) {
@@ -148,7 +201,7 @@ func checkErrors(check func(string, string, string), marker, value string) {
 	}
 
 	for _, args := range []string{
-		"unknown", "worker stop", "worker --port=65536", "worker start --bad",
+		"unknown", "worker stop", "worker start --bad",
 		"--version extra", "--version=x", "--version=" + value,
 	} {
 		check(args, "", "usage:")
@@ -227,7 +280,7 @@ func TestCodedErrors(t *testing.T) {
 		deps.LookupEnv = lookup(map[string]string{noUserConfigEnv: "1"})
 		deps.StartServer = func(*cobra.Command, map[string]string) error { return item.err }
 
-		status := root.Execute(t.Context(), root.NewCmdRoot(deps), []string{server})
+		status := root.Execute(t.Context(), deps, []string{server})
 		got := stderr.String()
 
 		if status != 1 || got != item.want || strings.Contains(got, uncodedMarker) {
@@ -265,7 +318,7 @@ func TestHealthcheck(t *testing.T) {
 
 			args := []string{server, "healthcheck"}
 
-			got := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+			got := root.Execute(t.Context(), deps, args)
 			if got != want || out.Len() != 0 {
 				t.Fatalf("exit %d, want %d, output %q", got, want, out.String())
 			}
@@ -283,7 +336,7 @@ func TestHelp(t *testing.T) {
 
 		deps.Stdout, deps.Stderr, deps.Version = &stdout, &stderr, "dev"
 
-		code := root.Execute(t.Context(), root.NewCmdRoot(deps), strings.Fields(args))
+		code := root.Execute(t.Context(), deps, strings.Fields(args))
 		if code != 0 || stderr.Len() != 0 || !strings.Contains(stdout.String(), "Usage:") ||
 			strings.Contains(stdout.String(), "healthcheck") {
 			t.Fatalf("%q: %s %s", args, &stdout, &stderr)
@@ -304,73 +357,4 @@ func TestHelp(t *testing.T) {
 			}
 		}
 	}
-}
-
-func TestPrecedence(t *testing.T) {
-	t.Parallel()
-
-	path := filepath.Join(t.TempDir(), "config.toml")
-
-	const file = `port=42
-temporal_address="file"
-temporal_namespace="file"
-postgres_url="postgres://file"
-nats_url="nats://file"`
-
-	err := os.WriteFile(path, []byte(file), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for _, service := range []string{worker, "worker start"} {
-		checkPrecedence(t, service, path)
-	}
-}
-
-func checkPrecedence(t *testing.T, service, path string) {
-	t.Helper()
-
-	env := map[string]string{noUserConfigEnv: "true"}
-
-	var deps factory.Factory
-
-	deps.LookupEnv = lookup(env)
-
-	var got config.Config
-
-	deps.WorkerRun = func(_ context.Context, _ *slog.Logger, cfg config.Config) error {
-		got = cfg
-
-		return nil
-	}
-
-	check := func(flags, source string, want uint16) {
-		t.Helper()
-
-		args := strings.Fields(service + " " + flags)
-
-		var addresses config.Addresses
-
-		if source != "" {
-			addresses.TemporalAddress, addresses.TemporalNamespace = source, source
-			addresses.PostgresURL, addresses.NATSURL = "postgres://"+source, "nats://"+source
-		}
-
-		if root.Execute(t.Context(), root.NewCmdRoot(deps), args) != 0 || got.Port != want ||
-			got.Addresses != addresses {
-			t.Fatalf("%v: got %+v, want %s port %d", args, got, source, want)
-		}
-	}
-	check("", "", 8081)
-
-	env["AFAKT_CONFIG"] = path
-
-	check("", "file", 42)
-
-	env[serverPortEnv], env["AFAKT_TEMPORAL_ADDRESS"], env["AFAKT_TEMPORAL_NAMESPACE"] = "43", "env", "env"
-	env["AFAKT_POSTGRES_URL"], env["AFAKT_NATS_URL"] = "postgres://env", "nats://env"
-
-	check("", "env", 43)
-	check("--port=0 --temporal-address=flag --temporal-namespace=flag "+
-		"--postgres-url=postgres://flag --nats-url=nats://flag", "flag", 0)
 }

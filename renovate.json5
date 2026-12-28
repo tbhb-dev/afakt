@@ -22,7 +22,7 @@
   ],
   platformCommit: "enabled",
   // Renovate's App turns on GitHub's automatic merge for the updates below.
-  // Each waits for an approval, which .github/renovate-approval.sh withholds
+  // Each waits for an approval, which ci/renovate/renovate-approval.sh withholds
   // from anything else, and for CI. Then GitHub adds it to the merge queue.
   automerge: false,
   platformAutomerge: true,
@@ -54,6 +54,7 @@
       "/\\.WORKSPACE\\.bazel$/",
       "/\\.bzl$/",
       "/(^|/)MODULE\\.bazel$/",
+      "/\\.MODULE\\.bazel$/",
     ],
   },
   customDatasources: {
@@ -110,6 +111,16 @@
     },
     {
       customType: "regex",
+      description: "cosign in MODULE.bazel: version and checksum of each release file",
+      managerFilePatterns: ["/(^|/)MODULE\\.bazel$/"],
+      matchStrings: [
+        "sha256\\s*=\\s*\"(?<currentDigest>[0-9a-f]{64})\",\\s*url\\s*=\\s*\"https://github\\.com/sigstore/cosign/releases/download/(?<currentValue>v[0-9.]+)/cosign-linux-(?:amd64|arm64)\"",
+      ],
+      depNameTemplate: "sigstore/cosign",
+      datasourceTemplate: "github-release-attachments",
+    },
+    {
+      customType: "regex",
       description: "uv required-version, pinned exactly",
       managerFilePatterns: ["/(^|/)pyproject\\.toml$/"],
       matchStrings: ["required-version = \"==(?<currentValue>[^\"]+)\""],
@@ -120,9 +131,21 @@
     {
       customType: "regex",
       description: "Renovate image in the validator test and the Renovate workflow",
-      managerFilePatterns: ["/^renovate_validator_test\\.sh$/", "/^\\.github/workflows/renovate\\.yml$/"],
+      managerFilePatterns: ["/^ci/renovate/renovate_validator_test\\.sh$/", "/^\\.github/workflows/renovate\\.yml$/"],
       matchStrings: ["(?<depName>ghcr.io/renovatebot/renovate):(?<currentValue>[0-9.]+)@(?<currentDigest>sha256:[a-f0-9]+)"],
       datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      description: "The two VM images that afakt boots",
+      managerFilePatterns: ["/^internal/adapter/outbound/vmimage/images\\.txt$/"],
+      matchStrings: [
+        "# version: (?<currentValue>v[0-9]+\\.[0-9]+\\.0-dev\\.[0-9]+_[0-9a-f]{7,40})\\n(?<amd64Name>ghcr\\.io/tbhb-dev/afakt-vm-base-amd64)@(?<amd64Digest>sha256:[0-9a-f]{64})\\n(?<arm64Name>ghcr\\.io/tbhb-dev/afakt-vm-base-arm64)@(?<arm64Digest>sha256:[0-9a-f]{64})",
+      ],
+      depNameTemplate: "ghcr.io/tbhb-dev/afakt-vm-base-amd64",
+      datasourceTemplate: "docker",
+      versioningTemplate: "regex:^v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>0)-dev\\.(?<build>\\d+)_[0-9a-f]{7,40}$",
+      autoReplaceStringTemplate: "# version: {{{newValue}}}\nghcr.io/tbhb-dev/afakt-vm-base-amd64@{{{env.VM_IMAGE_AMD64_DIGEST}}}\nghcr.io/tbhb-dev/afakt-vm-base-arm64@{{{env.VM_IMAGE_ARM64_DIGEST}}}",
     },
   ],
   // Only vendor.sh should produce vendor artifacts. Renovate can retain raw
@@ -154,7 +177,7 @@
       matchManagers: ["github-actions", "mise"],
       matchUpdateTypes: ["minor", "patch", "digest", "pin", "pinDigest"],
       groupName: "pins",
-      schedule: ["* 5-7 * * *"],
+      schedule: ["* 0-11 * * *"],
       rebaseWhen: "behind-base-branch",
     },
     {
@@ -214,6 +237,12 @@
       enabled: false,
     },
     {
+      description: "Both cosign files in one PR",
+      matchDepNames: ["sigstore/cosign"],
+      groupName: "sigstore/cosign",
+      rebaseWhen: "conflicted",
+    },
+    {
       description: "One PR per upstream across platforms",
       matchManagers: ["bazel"],
       groupName: "{{{packageName}}}",
@@ -224,6 +253,13 @@
       matchManagers: ["bazel"],
       matchDepNames: ["afakt_rules_ast_grep_*"],
       groupName: "ast-grep",
+      rebaseWhen: "conflicted",
+    },
+    {
+      description: "Cloud Hypervisor binaries and licenses move together",
+      matchManagers: ["bazel"],
+      matchDepNames: ["cloud_hypervisor*"],
+      groupName: "Cloud Hypervisor",
       rebaseWhen: "conflicted",
     },
     {
@@ -248,7 +284,7 @@
       matchPackageNames: ["bazelbuild/bazel", "bazelrc-preset.bzl"],
       groupName: "bazel version",
       rebaseWhen: "conflicted",
-      schedule: ["* 5-7 * * *"],
+      schedule: ["* 0-11 * * *"],
     },
     {
       description: "Regenerate preset.bazelrc on Bazel and preset generator updates",
@@ -345,6 +381,37 @@
       matchPackageNames: ["ruff"],
       groupName: "astral-sh/ruff",
       rebaseWhen: "conflicted",
+    },
+    {
+      description: "VM images: only the verified pair that renovate.yml selected, both at once",
+      matchFileNames: ["internal/adapter/outbound/vmimage/images.txt"],
+      // Without a complete verified selection, this allows no version.
+      allowedVersions: "/^{{#if (and env.VM_IMAGE_VERSION env.VM_IMAGE_AMD64_DIGEST env.VM_IMAGE_ARM64_DIGEST)}}{{{env.VM_IMAGE_VERSION}}}{{/if}}$/",
+      groupName: "VM images",
+      // The repo's daily window. GitHub starts only about four of the hourly runs
+      // a day, so a shorter window misses whole days.
+      schedule: ["* 0-11 * * *"],
+      updateNotScheduled: false,
+      separateMajorMinor: false,
+      pinDigests: false,
+      rebaseWhen: "conflicted",
+      minimumReleaseAge: null,
+      automerge: false,
+      prConcurrentLimit: 0,
+      prHourlyLimit: 0,
+      semanticCommitType: "fix",
+      semanticCommitScope: "vm",
+      commitMessageTopic: "VM images",
+      commitMessageExtra: "to {{{newValue}}}",
+      prBodyNotes: [
+        "[Changes on main between the two builds](https://github.com/tbhb-dev/afakt/compare/{{{replace '^.*_' '' currentValue}}}...{{{replace '^.*_' '' newValue}}}). CI boots the amd64 image before the merge; the arm64 image boots on a Mac only after it in `vz boot test`, and if that fails, revert this pull request.",
+      ],
+    },
+    {
+      description: "VM images: a moved tag is no newer image",
+      matchFileNames: ["internal/adapter/outbound/vmimage/images.txt"],
+      matchUpdateTypes: ["digest"],
+      enabled: false,
     },
   ],
 }

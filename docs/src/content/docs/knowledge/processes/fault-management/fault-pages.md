@@ -121,7 +121,7 @@ The scores follow the space industry's standard for failure analysis, ECSS-Q-ST-
 | 2 | Remote | It could happen, but nobody has seen it in use |
 | 1 | Extremely remote | Only after something unusual, such as a failing disk, or a guard with a test prevents it |
 
-- **Severity** comes from the harm alone. A guard doesn't lower it.
+- **Severity** comes from the harm alone. A guard doesn't lower it. Lost files or lost running work is 4. A result that someone gets again by repeating one run or one command is 3.
 - **Probability** is the same on each page with the same cause, so look for one first. It's 2 when nobody knows. Say on the page that it's a guess. Causing a fault on purpose shows that it can happen, not how often.
 
 **Criticality** is severity times probability, from 1 to 16. A fault is critical if its severity is 4 or its criticality is 6 or more. After the number, the tables say so.
@@ -135,7 +135,7 @@ The first paragraph says what the condition is. These sections follow, in this o
 1. **Effect:** the harm, and the reason for the severity.
 2. **Cause:** how it happens, and the reason for the probability.
 3. **Prevention:** what stops it from happening today.
-4. **Detection:** what shows that it happened, today. What afakt does next belongs under Handling.
+4. **Detection:** what shows that it happened, today. What afakt does next belongs under Handling. The search on [the index](/knowledge/engineering/faults/) reads Effect and Detection, so that someone can find the fault by its error message. Quote the fixed part of the message here word for word, in code marks inside a sentence, because the search skips blocks of code and the other sections. Leave out what changes, such as names and paths. If a wrapped error becomes one line, quote the part that's typical for this fault. A line that someone pastes finds the page by the longest quoted message in it, so quote the most specific fixed part of each one. Code marks count as a message if the text has a space, a colon, or a hyphen, or is `Killed` or `timeout`. A name that starts with `afakt-`, an option, and a command with an option don't count. If there's no message, start with “None”, and say what a person notices.
 5. **Handling,** with three parts:
    - **What afakt does** today.
    - **What to do:** the steps for a person or an agent, today. If a step stops or deletes something, say so before the step.
@@ -148,6 +148,19 @@ A test that you wrote only to trigger the fault doesn't go in `x-afakt-tests`, b
 ## The table
 
 The table at the top of each page repeats the fields. When you change a field, change the table too. `//docs:faults_test` fails if they differ, and prints the row that it wants. The site makes [the index](/knowledge/engineering/faults/) and the lists on the system pages from the fields, so you don't edit those.
+
+## Approve a page
+
+**Approved means that the page is right about what afakt does today.** It doesn't mean that the handling is good enough, or built. If afakt doesn't notice a fault, a page that says so is right. A probability can be a guess if the page calls it one, and a missing test isn't a reason to refuse.
+
+An agent that didn't write or correct the page does this. The maintainer can do it too.
+
+1. Follow the condition through the code on `main`, starting from `x-afakt-code`.
+2. Compare what someone would act on: the messages, commands, limits, tests, the system, the response, and the steps under What to do. You don't have to repeat a trial that the page records.
+3. Leave the page a `draft` if someone who follows it would do the wrong thing or miss it in a search, or if a field is wrong. Otherwise, set the status to `approved`.
+4. In the pull request, say which commit you compared the page with.
+
+If a later change only moves code or a test, correct the path or the name, and keep the status. If a change alters what the page says about afakt, set the page back to `draft` in the same pull request. A fix to spelling doesn't need that.
 
 ## Sources
 

@@ -4,7 +4,10 @@
 //nolint:tagliatelle // The CLI output uses snake case JSON fields.
 package workload
 
-import "time"
+import (
+	"net/netip"
+	"time"
+)
 
 // MinFreeSpace is how many bytes the disk for workloads needs before one starts.
 // A worker will use the same limit: docs/src/requirements/space-for-the-computer.yaml.
@@ -15,24 +18,51 @@ type LocalState string
 
 // States of a local workload.
 const (
-	LocalRunning LocalState = "running"          // A process holds the workload, even while it boots.
-	LocalExited  LocalState = LocalState(Exited) // Its main process has ended.
-	LocalLost    LocalState = "lost"             // The supervisor ended first. The disks remain.
-	LocalUnknown LocalState = "unknown"          // The records don't say.
+	LocalRunning LocalState = "running" // A process holds the workload, even while it boots.
+	LocalExited  LocalState = "exited"  // Its main process has ended.
+	LocalLost    LocalState = "lost"    // The supervisor ended first. The disks remain.
+	LocalUnknown LocalState = "unknown" // The records don't say.
 )
 
 // LocalOptions are the settings of a new workload on this machine.
 type LocalOptions struct {
 	Image string // Empty means the default image.
+	//exhaustruct:optional
+	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
+	//exhaustruct:optional
+	Repository string // Path to a repository to copy into /workspace. Empty means none.
+	//exhaustruct:optional
+	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
+
+	//exhaustruct:optional
+	Worker string // The worker requesting an agent workload.
+}
+
+// BundleInfo describes a bundle with the files of one commit of a repository.
+type BundleInfo struct {
+	Size       int64
+	Source     string   // The commit in the person's repository.
+	Commit     string   // The commit in the bundle, which has no parent.
+	Format     string   // sha1 or sha256
+	Submodules []string // Their paths. The bundle doesn't have their files.
+}
+
+// LocalRun describes a workload launched for a foreground run.
+type LocalRun struct {
+	Options LocalOptions
+	Command []string
+	Remove  bool
+	Streams Streams
 }
 
 // Local describes a workload on this machine.
 type Local struct {
-	ID        string     `json:"id"`
-	State     LocalState `json:"state"`
-	ExitCode  *int       `json:"exit_code,omitempty"` // Unset while it runs, or if nobody knows it.
-	Image     string     `json:"image,omitempty"`     // Empty only when a record is damaged.
-	CreatedAt time.Time  `json:"created_at,omitzero"` // Zero only when a record is damaged.
+	ID         string     `json:"id"`
+	State      LocalState `json:"state"`
+	ExitCode   *int       `json:"exit_code,omitempty"`   // Unset while it runs, or if nobody knows it.
+	Image      string     `json:"image,omitempty"`       // Empty only when a record is damaged.
+	CreatedAt  time.Time  `json:"created_at,omitzero"`   // Zero only when a record is damaged.
+	LLMProfile string     `json:"llm_profile,omitempty"` // The saved PROVIDER:NAME reference.
 }
 
 // LocalView describes one workload on this machine in detail. A field that no
@@ -46,6 +76,7 @@ type LocalView struct {
 	Command     []string    `json:"command,omitempty"` // May hold something private.
 	Disks       []LocalDisk `json:"disks"`
 	Folder      string      `json:"folder"`
+	Log         string      `json:"log"`
 	Damaged     []Damage    `json:"damaged,omitempty"`
 }
 
@@ -54,6 +85,22 @@ type LocalDisk struct {
 	Name      string `json:"name"`
 	SizeBytes int64  `json:"size_bytes"`
 	UsedBytes int64  `json:"used_bytes"` // The blocks that it has on this machine.
+}
+
+// ErrPrivateTarget reports a value that isn't a plain private IPv4 address
+// and nonzero port.
+const ErrPrivateTarget Error = "needs a private IPv4 address (10.0.0.0/8, 172.16.0.0/12, " +
+	"or 192.168.0.0/16) and a port, such as 10.0.0.5:5432"
+
+// ParsePrivateTarget parses a plain private IPv4 address (RFC 1918) and a
+// nonzero port.
+func ParsePrivateTarget(text string) (netip.AddrPort, error) {
+	target, err := netip.ParseAddrPort(text)
+	if err != nil || !target.Addr().Is4() || !target.Addr().IsPrivate() || target.Port() == 0 {
+		return netip.AddrPort{}, ErrPrivateTarget
+	}
+
+	return target, nil
 }
 
 // Damage names a record that couldn't be read.

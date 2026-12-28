@@ -6,26 +6,26 @@ package secret
 import "context"
 
 // Unavailable is the Driver of a build that has no store. Every call fails with
-// ErrUnavailable.
+// ErrNoStore.
 type Unavailable struct{}
 
 var _ Driver = Unavailable{}
 
 // Put fails.
-func (Unavailable) Put(context.Context, string, []byte) error { return ErrUnavailable }
+func (Unavailable) Put(context.Context, string, []byte) error { return ErrNoStore }
 
 // Get fails.
-func (Unavailable) Get(context.Context, string) ([]byte, error) { return nil, ErrUnavailable }
+func (Unavailable) Get(context.Context, string) ([]byte, error) { return nil, ErrNoStore }
 
 // Delete fails.
-func (Unavailable) Delete(context.Context, string) error { return ErrUnavailable }
+func (Unavailable) Delete(context.Context, string) error { return ErrNoStore }
 
 // List fails.
-func (Unavailable) List(context.Context) ([]string, error) { return nil, ErrUnavailable }
+func (Unavailable) List(context.Context) ([]string, error) { return nil, ErrNoStore }
 
 // Status fails, without capabilities.
 func (Unavailable) Status(context.Context) (Capabilities, error) {
 	var none Capabilities
 
-	return none, ErrUnavailable
+	return none, ErrNoStore
 }

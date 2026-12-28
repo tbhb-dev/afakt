@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01man9fhsff7fawsp4tq0f5pj6
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the connection to a workload breaks and the virtual machine still runs
   system: supervisor
@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: whole
     shows: The new connection comes only after 25 seconds, and the build still runs.
+  sleep:
+    method: test
+    level: whole
+    shows: The connection breaks 15 seconds before the computer sleeps for ten minutes. A new one comes 10 seconds after it wakes up, the build still runs, and `exec` works again. In a second try, no connection comes, and the workload ends 15 seconds after the computer wakes up.

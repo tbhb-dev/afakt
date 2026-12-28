@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package llmupstream sends model requests to Anthropic over its own HTTP/1.1
+// Package llmupstream sends model requests to their provider over its own HTTP/1.1
 // client, which keeps the order and case of the header lines. Connections are
-// scoped to one workload and secret version.
+// scoped to one workload, secret version and provider's host.
 package llmupstream
 
 import (
@@ -14,21 +14,19 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
-	host = "api.anthropic.com"
-
-	// headerTimeout runs from the start of a request to the head of its answer.
-	headerTimeout = 10 * time.Minute
-	// pieceTimeout is the longest gap between two pieces of an answer.
+	// pieceTimeout bounds gaps in an answer so the gateway can log a cut
+	// upstream before the harness's own timeout cancels the request.
 	pieceTimeout = 5 * time.Minute
 	maxHeadBytes = 1 << 20
 )
@@ -47,18 +45,20 @@ var _ error = (*tls.CertificateVerificationError)(nil)
 // Dial opens the network connection to an address.
 type Dial func(ctx context.Context, network, address string) (net.Conn, error)
 
-// Client sends model requests to Anthropic.
+// Client sends model requests to providers.
 type Client struct {
 	dial  Dial
 	roots *x509.CertPool
 	mu    sync.Mutex
-	idle  map[port.ModelScope]*idleConn
+	idle  map[llm.ModelScope]*idleConn
 }
 
 // New returns a client. A nil pool of roots means the system's.
-func New(dial Dial, roots *x509.CertPool) *Client {
+func New(options Options) *Client {
 	//nolint:exhaustruct_v5 // The mutex starts unlocked.
-	return &Client{dial: dial, roots: roots, idle: make(map[port.ModelScope]*idleConn)}
+	return &Client{
+		dial: options.Dial, roots: options.Roots, idle: make(map[llm.ModelScope]*idleConn),
+	}
 }
 
 // source limits the size of a response head, and then the gaps in its body.
@@ -91,44 +91,40 @@ func (s *source) Read(into []byte) (int, error) {
 // Send writes the request and reads the head of the answer. It never sends a
 // request twice, because the provider may have acted on the first one.
 func (c *Client) Send(
-	ctx context.Context, scope port.ModelScope, request port.ModelRequest,
-) (port.ModelResponse, error) {
-	var none port.ModelResponse
+	ctx context.Context, scope llm.ModelScope, request llm.ModelRequest,
+) (llm.ModelResponse, io.ReadCloser, error) {
+	var none llm.ModelResponse
 
-	if scope.WorkloadID == "" || (scope.SecretID == "") != (scope.SecretVersion == 0) {
-		return none, errRequest
+	if scope.WorkloadID == "" || scope.Host == "" ||
+		(scope.SecretID == "") != (scope.SecretVersion == 0) {
+		return none, nil, errRequest
 	}
 
-	head, err := encodeHead(request)
+	head, err := encodeHead(scope.Host, request)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
-
-	deadline := time.Now().Add(headerTimeout)
 
 	conn := c.take(ctx, scope)
 	if conn != nil {
-		response, retry, err := c.exchange(ctx, scope, conn, deadline, head, request)
+		response, answer, retry, err := c.exchange(ctx, scope, conn, head, request)
 		if !retry {
-			return response, err
+			return response, answer, err
 		}
 	}
 
-	conn, err = c.connect(ctx, deadline)
+	conn, err = c.connect(ctx, scope.Host)
 	if err != nil {
-		return none, err
+		return none, nil, err
 	}
 
-	response, _, err := c.exchange(ctx, scope, conn, deadline, head, request)
+	response, answer, _, err := c.exchange(ctx, scope, conn, head, request)
 
-	return response, err
+	return response, answer, err
 }
 
-func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, error) {
-	dialing, cancel := context.WithDeadline(ctx, deadline)
-	defer cancel()
-
-	raw, err := c.dial(dialing, "tcp", host+":443")
+func (c *Client) connect(ctx context.Context, host string) (*connection, error) {
+	raw, err := c.dial(ctx, "tcp", host+":443")
 	if err != nil {
 		return nil, fmt.Errorf("connect to the model provider: %w", err)
 	}
@@ -142,13 +138,13 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 		NextProtos: []string{"http/1.1"},
 	})
 
-	err = secured.HandshakeContext(dialing)
+	err = secured.HandshakeContext(ctx)
 	if err != nil {
 		_ = raw.Close()
 
 		// The text of this error quotes the certificate, so it ends here.
 		if _, refused := errors.AsType[*tls.CertificateVerificationError](err); refused {
-			err = port.ErrModelCertificate
+			err = llm.ErrModelCertificate
 		}
 
 		return nil, fmt.Errorf("handshake with the model provider: %w", err)
@@ -162,16 +158,17 @@ func (c *Client) connect(ctx context.Context, deadline time.Time) (*connection, 
 }
 
 func (c *Client) exchange(
-	ctx context.Context, scope port.ModelScope, conn *connection, deadline time.Time,
-	head []byte, request port.ModelRequest,
-) (port.ModelResponse, bool, error) {
-	var none port.ModelResponse
+	ctx context.Context, scope llm.ModelScope, conn *connection,
+	head []byte, request llm.ModelRequest,
+) (llm.ModelResponse, io.ReadCloser, bool, error) {
+	var none llm.ModelResponse
 
 	finish := conn.watch(ctx)
 
 	before := conn.raw.written
 
-	err := conn.raw.SetDeadline(deadline)
+	// Taking a pooled connection leaves a deadline from its idle probe.
+	err := conn.raw.SetDeadline(time.Time{})
 	if err == nil {
 		_, err = (&net.Buffers{head, request.Body}).WriteTo(conn.tls)
 	}
@@ -181,7 +178,7 @@ func (c *Client) exchange(
 
 		_ = conn.raw.Close()
 
-		return none, ctx.Err() == nil && conn.raw.written == before,
+		return none, nil, ctx.Err() == nil && conn.raw.written == before,
 			fmt.Errorf("write the request: %w", errors.Join(ctx.Err(), err))
 	}
 
@@ -196,7 +193,10 @@ func (c *Client) exchange(
 
 		_ = conn.raw.Close()
 
-		return none, false, fmt.Errorf("read the model provider: %w", errors.Join(ctx.Err(), err))
+		return none, nil, false, fmt.Errorf(
+			"read the model provider: %w",
+			errors.Join(ctx.Err(), err),
+		)
 	}
 
 	answer := &body{Reader: response.Body, release: func(whole bool) {
@@ -215,9 +215,10 @@ func (c *Client) exchange(
 		response.Header.Del(name)
 	}
 
-	return port.ModelResponse{
-		Status: response.StatusCode, Header: response.Header, Body: answer,
-	}, false, nil
+	return llm.ModelResponse{
+		Status: response.StatusCode,
+		Header: response.Header,
+	}, answer, false, nil
 }
 
 func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
@@ -241,11 +242,11 @@ func readHead(reader *bufio.Reader, method string) (*http.Response, error) {
 	}
 }
 
-// encodeHead writes the request head. The value of Host and the body's length are the
-// client's own.
+// encodeHead writes the request head. The value of Host, which is host, and the body's
+// length are the client's own.
 //
 //nolint:cyclop // One switch decides what becomes of each header line.
-func encodeHead(request port.ModelRequest) ([]byte, error) {
+func encodeHead(host string, request llm.ModelRequest) ([]byte, error) {
 	if !token(request.Method) || !token(request.Target) || !strings.HasPrefix(request.Target, "/") {
 		return nil, errRequest
 	}

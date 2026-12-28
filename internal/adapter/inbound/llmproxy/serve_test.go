@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
@@ -25,22 +25,27 @@ const (
 	plain = line + "Content-Length: 2\r\n\r\nhi"
 )
 
-// link is a fake of the link to the server.
-type link func(ctx context.Context, message io.Reader) (port.ModelResponse, error)
+// link is a fake of the link to the server. It returns the body of an answer.
+type link func(ctx context.Context, message io.Reader) (io.Reader, error)
 
-func (l link) Send(ctx context.Context, _ string, message io.Reader) (port.ModelResponse, error) {
-	return l(ctx, message)
-}
+func (l link) Send(
+	ctx context.Context, _ string, message io.Reader,
+) (llm.ModelResponse, io.ReadCloser, error) {
+	body, err := l(ctx, message)
+	if err != nil {
+		return llm.ModelResponse{}, nil, err
+	}
 
-func ok(body io.Reader) port.ModelResponse {
-	return port.ModelResponse{Status: 200, Header: map[string][]string{}, Body: io.NopCloser(body)}
+	response := llm.ModelResponse{Status: http.StatusOK, Header: map[string][]string{}}
+
+	return response, io.NopCloser(body), nil
 }
 
 // echo answers with the request as the server got it.
-func echo(_ context.Context, message io.Reader) (port.ModelResponse, error) {
+func echo(_ context.Context, message io.Reader) (io.Reader, error) {
 	all, err := io.ReadAll(message)
 
-	return ok(strings.NewReader(string(all))), err
+	return strings.NewReader(string(all)), err
 }
 
 type agent struct {
@@ -80,9 +85,26 @@ func (a agent) receive(t *testing.T) string {
 	defer func() { _ = response.Body.Close() }()
 
 	body, err := io.ReadAll(response.Body)
+	code := response.Header.Get("Afakt-Llm-Gateway-Error")
 
-	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode,
-		response.Header.Get("Afakt-Llm-Gateway-Error"), response.Close, body, err)
+	if code == "server-hung" {
+		checkHungResponse(t, a.answers, response.Header, string(body))
+	}
+
+	return fmt.Sprintf("%d %s %t %s%v", response.StatusCode, code, response.Close, body, err)
+}
+
+func checkHungResponse(t *testing.T, reader *bufio.Reader, headers http.Header, body string) {
+	t.Helper()
+
+	const want = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: server-hung: ` +
+		`the afakt server isn't answering model requests. Check whether it is paused or needs a restart"}}` + "\n"
+
+	_, err := reader.ReadByte()
+	if body != want || err != io.EOF || headers.Get("Content-Type") != "application/json" ||
+		headers.Get("X-Should-Retry") != "" || headers.Get("Retry-After") != "" {
+		t.Errorf("hung refusal: %q, %v, read after body: %v", body, headers, err)
+	}
 }
 
 func TestRequest(t *testing.T) {
@@ -129,10 +151,10 @@ func TestStream(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, end := range []error{nil, io.ErrClosedPipe} {
 			body, server := io.Pipe()
-			slow := func(_ context.Context, sent io.Reader) (port.ModelResponse, error) {
+			slow := func(_ context.Context, sent io.Reader) (io.Reader, error) {
 				_, _ = io.Copy(io.Discard, sent)
 
-				return ok(body), nil
+				return body, nil
 			}
 			client := connect(t, slow)
 
@@ -175,7 +197,7 @@ func TestAgentGone(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, answered := range []bool{false, true} {
 			ended := make(chan struct{})
-			server := func(ctx context.Context, message io.Reader) (port.ModelResponse, error) {
+			server := func(ctx context.Context, message io.Reader) (io.Reader, error) {
 				_, _ = io.Copy(io.Discard, message)
 				body, sink := io.Pipe()
 
@@ -188,10 +210,10 @@ func TestAgentGone(t *testing.T) {
 				if !answered {
 					<-ctx.Done()
 
-					return port.ModelResponse{}, ctx.Err()
+					return nil, ctx.Err()
 				}
 
-				return ok(body), nil
+				return body, nil
 			}
 
 			client := connect(t, server)
@@ -213,28 +235,42 @@ func TestAgentGone(t *testing.T) {
 func TestRefusals(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		down := func(context.Context, io.Reader) (port.ModelResponse, error) {
-			return port.ModelResponse{}, port.ErrModelServerUnreachable
+		down := func(context.Context, io.Reader) (io.Reader, error) {
+			return nil, llm.ErrModelServerUnreachable
+		}
+
+		hung := func(context.Context, io.Reader) (io.Reader, error) {
+			return nil, llm.ErrModelServerHung
 		}
 
 		for _, test := range []struct {
-			request, code string
-			status        int
-			server        link
+			request, code, detail string
+			status                int
+			server                link
 		}{
-			{plain, "server-unavailable", 503, down},
-			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", 426, echo},
-			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", 400, echo},
-			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", 400, echo},
-			{line + "Transfer-Encoding: chunked\r\n\r\nzz\r\n", "invalid-request", 400, echo},
-			{line + "X: " + strings.Repeat("a", 64<<10), "head-too-large", 431, echo},
+			{
+				plain, "server-unavailable",
+				"the afakt server can't be reached. If it isn't running, start it with " +
+					"`afakt server start`. If it's running, restart it",
+				503, down,
+			},
+			{plain, "server-hung", "", 504, hung},
+			{line + "Upgrade: websocket\r\n\r\n", "upgrade-refused", "", 426, echo},
+			{"GET / HTTP/1.1\r\nHost: example.com\r\n\r\n", "ambiguous-authority", "", 400, echo},
+			{"GET http://x/ HTTP/1.1\r\n\r\n", "invalid-request", "", 400, echo},
+			{line + "Transfer-Encoding: chunked\r\n\r\nzz\r\n", "invalid-request", "", 400, echo},
+			{line + "X: " + strings.Repeat("a", 64<<10), "head-too-large", "", 431, echo},
 		} {
 			client := connect(t, test.server)
 			client.send(test.request)
 
 			got := client.receive(t)
 			head := fmt.Sprintf("%d %s true ", test.status, test.code)
-			message := `"message":"afakt LLM gateway: ` + test.code + ": "
+			message := `"message":"afakt LLM gateway: ` + test.code + ": " + test.detail
+
+			if test.detail != "" {
+				message += `"}`
+			}
 
 			if !strings.HasPrefix(got, head) || !strings.Contains(got, message) {
 				t.Errorf("%s: %s", test.code, got)

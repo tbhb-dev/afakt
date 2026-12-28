@@ -10,47 +10,72 @@ import (
 	"io"
 	"os"
 	"runtime"
-	"sync"
 
 	"golang.org/x/term"
+
+	"go.tbhb.dev/afakt/internal/driver/terminal/host"
 )
 
-// ErrInteractiveRequired reports that there's no terminal to ask at, or that the
-// caller doesn't allow questions.
+// ErrInteractiveRequired reports that there's no terminal to ask at.
 var ErrInteractiveRequired = errors.New("interactive terminal required")
 
 const (
 	ctrlD = 0x04
 
-	// These tell the terminal to put marks around a paste, and to stop that. Raw
-	// mode needs the carriage return to get back to the left edge.
+	// These tell the terminal to put marks around a paste, and to stop that.
 	marksOn  = "\x1b[?2004h"
-	marksOff = "\x1b[?2004l\r\n"
+	marksOff = "\x1b[?2004l"
 
-	cutOff = "The paste was cut off. If the rest of it shows up here, delete it and don't press Enter.\r\n" +
-		"Your shell runs any line of it that ends in a line break.\r\n"
+	cutOff = "The paste was cut off. If the rest of it shows up here, delete it and don't press Enter.\n" +
+		"Your shell runs any line of it that ends in a line break.\n"
 )
 
-// Session asks a person questions at a terminal.
+// Session asks a person questions at a terminal. From its first question until Close,
+// the terminal shows nothing that they type or paste, and the session drops whatever
+// answers no question.
 type Session struct {
-	in          io.Reader
-	stderr      io.Writer
-	interactive bool
+	in        io.Reader
+	stderr    io.Writer
+	interrupt func()
+	restore   func() error // It's nil while the terminal is as before.
+	// pause ends the reading between questions, after which nothing reads the
+	// terminal. It reports whether a paste or an escape sequence is unfinished.
+	pause func() bool
 }
 
 // New returns a session that reads from in and writes to stderr. Its questions
-// return [ErrInteractiveRequired] unless both are terminals and interactive is
-// true.
+// return [ErrInteractiveRequired] unless both are terminals. Ctrl+C outside a
+// question calls interrupt, because the terminal sends no signal for it then.
+func New(in io.Reader, stderr io.Writer, interrupt func()) *Session {
+	return &Session{in, stderr, interrupt, nil, func() bool { return false }}
+}
+
+// Close puts the terminal back as it was before the first question. Defer it where the
+// program ends, so that it also runs after a panic, and so that no output comes later.
 //
-// After a question ends, the session discards input until 50 ms have passed
-// without input and no paste or escape sequence is unfinished. It stops after one
-// second even if input is still arriving, or sooner on a read error. Later input
-// can reach the next program and appear on the screen. A shell can run a line
-// that already ends in a line break without another Enter. An unfinished paste or
-// escape sequence produces a warning on stderr. Late unmarked input can arrive
-// without a warning.
-func New(in io.Reader, stderr io.Writer, interactive bool) *Session {
-	return &Session{in: in, stderr: stderr, interactive: interactive}
+// It first drops input until 300 ms have passed without any and no paste or escape
+// sequence is unfinished, for at most one second. Later input can reach the next
+// program and appear on the screen. A shell can run a line that already ends in a line
+// break without another Enter. An unfinished paste or escape sequence produces a
+// warning on stderr. Late unmarked input can arrive without a warning.
+//
+// It returns no error: a terminal that it can't restore is gone.
+func (s *Session) Close() {
+	if s.restore == nil {
+		return
+	}
+
+	// The code below has only the descriptor, and a file that Go collects closes it.
+	defer runtime.KeepAlive(s.in)
+
+	text := marksOff
+	if s.pause() {
+		text += cutOff
+	}
+
+	_ = s.restore()
+	s.restore = nil
+	_, _ = io.WriteString(s.stderr, text)
 }
 
 // Confirm asks a yes-or-no question. Enter takes the default, and a paste never
@@ -106,7 +131,7 @@ func (s *Session) open() (reader, error) {
 	input, isFile := s.in.(*os.File)
 	output, isOutputFile := s.stderr.(*os.File)
 
-	if !s.interactive || !isFile || !isOutputFile ||
+	if !isFile || !isOutputFile ||
 		!term.IsTerminal(int(input.Fd())) || !term.IsTerminal(int(output.Fd())) {
 		return reader{}, ErrInteractiveRequired
 	}
@@ -120,7 +145,6 @@ func (s *Session) open() (reader, error) {
 }
 
 // run shows prompt and gives handle one key at a time until the prompt is done.
-// It then discards the input that is left and restores the terminal.
 func (s *Session) run(ctx context.Context, prompt string, handle handler) error {
 	terminal, err := s.open()
 	if err != nil {
@@ -131,32 +155,65 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 		return context.Cause(ctx) //nolint:wrapcheck // The caller compares it.
 	}
 
-	// The code below has only the descriptor, and a file that Go collects closes it.
-	defer runtime.KeepAlive(s.in)
-
-	before, err := term.MakeRaw(terminal.fd)
+	err = s.hide(terminal.fd)
 	if err != nil {
-		return fmt.Errorf("prepare the terminal: %w", err)
+		return err
 	}
 
-	restore := sync.OnceValue(func() error {
-		text := marksOff
-		if terminal.decoder.unfinished() {
-			text += cutOff
-		}
+	defer s.ignore(ctx, &terminal) // Also after a panic.
 
-		_, writeErr := io.WriteString(s.stderr, text)
-
-		return errors.Join(writeErr, term.Restore(terminal.fd, before))
-	})
-	defer func() { _ = restore() }() // For a panic.
-
-	_, err = io.WriteString(s.stderr, marksOn+prompt)
+	_, err = io.WriteString(s.stderr, prompt)
 	if err == nil {
 		err = terminal.answer(ctx, handle)
 	}
 
-	terminal.discard()
+	_, writeErr := io.WriteString(s.stderr, "\n")
 
-	return errors.Join(err, restore())
+	return errors.Join(err, writeErr)
+}
+
+// hide changes the terminal for the first question. For a later one, it ends what
+// ignore started.
+func (s *Session) hide(terminal int) error {
+	if s.restore != nil {
+		s.pause()
+
+		return nil
+	}
+
+	before, err := term.MakeRaw(terminal)
+	if err == nil {
+		s.restore = func() error { return term.Restore(terminal, before) }
+		err = host.KeepLines(terminal)
+	}
+
+	if err != nil {
+		return fmt.Errorf("prepare the terminal: %w", err)
+	}
+
+	_, err = io.WriteString(s.stderr, marksOn)
+
+	return err //nolint:wrapcheck // It says which file it couldn't write.
+}
+
+// ignore drops all input until pause.
+func (s *Session) ignore(ctx context.Context, terminal *reader) {
+	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	unfinished := make(chan bool, 1)
+	s.pause = func() bool {
+		stop()
+
+		return <-unfinished
+	}
+
+	go func() {
+		none := func(key) (bool, error) { return false, nil }
+		for errors.Is(terminal.answer(ctx, none), ErrCanceled) {
+			s.interrupt()
+		}
+
+		terminal.discard()
+
+		unfinished <- terminal.decoder.unfinished()
+	}()
 }

@@ -140,7 +140,7 @@ def _module_files(ctx, prefix, entries, verb):
         placed.append((role, f, rel))
     return placed
 
-def _proxy_root(ctx):
+def proxy_root(ctx):
     """The go_mod_proxy directory of the rule's proxy, or None."""
     if not ctx.attr.proxy:
         return None
@@ -201,7 +201,7 @@ def go_unit(ctx, verb):
     args.add("-manifest", manifest)
     args.add("-prefix", prefix)
     args.add("-pkg", pkg)
-    proxy = _proxy_root(ctx)
+    proxy = proxy_root(ctx)
     if proxy:
         args.add("-proxy", proxy.dirname)
     return struct(
@@ -212,6 +212,24 @@ def go_unit(ctx, verb):
         manifest = manifest,
         args = args,
     )
+
+def go_module_entries(ctx, verb):
+    """Collects the sources and data laid out relative to go.mod."""
+    prefix = ctx.file.go_mod.short_path[:-len("go.mod")]
+    entries = [
+        ("test" if f.basename.endswith("_test.go") else "src", f)
+        for f in depset(transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs]).to_list()
+    ]
+    return _module_files(ctx, prefix, entries, verb)
+
+def scratch_tree(ctx, files, subdir = "mod/"):
+    """Lays out the scratch files as runfiles links for one recursive copy."""
+    path = "/".join([p for p in [ctx.label.package, ctx.label.name + ".inputs"] if p])
+    symlinks = {
+        path + "/" + (rel[3:] if rel.startswith("../") else subdir + rel): f
+        for f, rel in files
+    }
+    return struct(path = path, runfiles = ctx.runfiles(symlinks = symlinks))
 
 def go_module(ctx, verb):
     """Collects the module of a rule with MODULE_ATTRS and `srcs`, for a test.
@@ -231,11 +249,7 @@ def go_module(ctx, verb):
         strings).
     """
     prefix = ctx.file.go_mod.short_path[:-len("go.mod")]
-    entries = [
-        ("test" if f.basename.endswith("_test.go") else "src", f)
-        for f in depset(transitive = [t[GoSrcsInfo].srcs for t in ctx.attr.srcs]).to_list()
-    ]
-    entries = _module_files(ctx, prefix, entries, verb)
+    entries = go_module_entries(ctx, verb)
 
     manifest = ctx.actions.declare_file(ctx.label.name + ".manifest")
     ctx.actions.write(manifest, "".join([
@@ -251,7 +265,7 @@ def go_module(ctx, verb):
         "-prefix",
         prefix,
     ]
-    proxy = _proxy_root(ctx)
+    proxy = proxy_root(ctx)
     if proxy:
         flags += ["-proxy", proxy.short_path.rpartition("/")[0]]
     return struct(

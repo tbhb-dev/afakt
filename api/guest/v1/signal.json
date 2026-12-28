@@ -4,7 +4,7 @@
   "title": "signal, a request from the host",
   "$defs": {
     "SignalParams": {
-      "description": "Sends a signal to the first process of a container or of a command. It names exactly one of them.",
+      "description": "Sends a signal to a container or to a command. It names exactly one of them. A command gets it with the programs that it started, unless they left its process group, and WINCH goes to its first process alone. A container's first process gets it alone, but INT goes to its whole process group. Once the first process has ended, nothing gets the signal.",
       "type": "object",
       "additionalProperties": false,
       "required": ["signal"],

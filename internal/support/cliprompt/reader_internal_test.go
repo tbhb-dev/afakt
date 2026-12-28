@@ -115,7 +115,7 @@ func TestContextEndsAfterRead(t *testing.T) {
 			terminal.discard()
 
 			took := time.Since(began)
-			if took != 450*time.Millisecond || terminal.decoder.unfinished() {
+			if took != 400*time.Millisecond+quiet || terminal.decoder.unfinished() {
 				t.Errorf("%q: took %v, unfinished %t", first, took, terminal.decoder.unfinished())
 			}
 		})
@@ -129,9 +129,9 @@ func TestDiscardTimes(t *testing.T) {
 		before, input string // The input comes in bytes, 40 ms apart.
 		want          time.Duration
 	}{
-		{"", "", 50 * time.Millisecond},
-		{"", "abc", 170 * time.Millisecond},
-		{start, end, 290 * time.Millisecond},
+		{"", "", quiet},
+		{"", "abc", 120*time.Millisecond + quiet},
+		{start, end, 240*time.Millisecond + quiet},
 		{start, "", time.Second},
 		{"\x1b[20", "", time.Second},
 		{"", strings.Repeat("a", 30), time.Second},

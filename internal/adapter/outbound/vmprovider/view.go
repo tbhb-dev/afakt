@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 var errEmpty = errors.New("it's empty")
@@ -32,6 +32,7 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 	}
 
 	view.ID, view.Folder, view.State = workloadID, dir, workload.LocalUnknown
+	view.Log = p.supervisorLog(dir)
 
 	lost, err := p.Lost(workloadID)
 
@@ -90,14 +91,48 @@ func viewBoot(view *workload.LocalView, dir string) {
 		damage(view, "spec", err)
 	} else {
 		ref = record.Spec.ImageRef
-		given := len(record.Spec.Command) > 0
-		view.HasCommand, view.Command = &given, record.Spec.Command
+		view.LLMProfile = savedProfile(record)
+		viewCommand(view, dir, record.Spec)
 	}
 
 	// The fetched reference has the digest, which the boot record may lack.
 	ref = viewRef(view, dir, imageFile, ref)
 	view.Image, view.ImageDigest, _ = strings.Cut(ref, "@")
 	view.VMImage = viewRef(view, dir, vmImageFile, "")
+}
+
+// viewCommand fills the command of the main process: the person's words, or the
+// image's own command. Until the image's disk is made, nobody knows the latter.
+func viewCommand(view *workload.LocalView, dir string, spec workload.WorkloadSpec) {
+	if !spec.ImageCommand {
+		given := len(spec.Command) > 0
+		view.HasCommand, view.Command = &given, spec.Command
+
+		return
+	}
+
+	var image imagedisk.Image
+
+	//nolint:gosec // The record lives in the private workload directory.
+	data, err := os.ReadFile(filepath.Join(dir, imageSettings))
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+
+	if err == nil {
+		err = json.Unmarshal(data, &image)
+	}
+
+	if err != nil {
+		damage(view, imageSettings, err)
+
+		return
+	}
+
+	command := image.Command(nil)
+	if len(command) > 0 {
+		view.HasCommand, view.Command = new(true), command
+	}
 }
 
 // viewRef reads an image record from the workload folder. Without one, it
@@ -142,7 +177,8 @@ func viewDisks(view *workload.LocalView, dir string) {
 			continue
 		}
 
+		used := files.Used(info)
 		view.Disks = append(view.Disks,
-			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: files.Used(info)})
+			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: used})
 	}
 }

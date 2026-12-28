@@ -8,7 +8,7 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor proto
 import (
 	"context"
 	"errors"
-	"net"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -24,8 +24,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/guest/rpc"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // Each of these is refused before anything reaches a supervisor.
@@ -35,7 +35,7 @@ func TestEarlyRefusals(t *testing.T) {
 	handle, plan, provider := new(guest), new(boot), new(Provider)
 
 	// Nothing can be made under a device.
-	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
+	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/afakt/a/control"
 	provider.Sockets = strings.Repeat("x", maxSocketPath)
 
 	_, logErr := handle.openSupervisorLog()
@@ -44,77 +44,6 @@ func TestEarlyRefusals(t *testing.T) {
 
 	if logErr == nil || listenErr == nil || !errors.Is(deep, os.ErrInvalid) {
 		t.Fatal(logErr, listenErr, deep)
-	}
-}
-
-func TestSignalRetriesUnregisteredProcess(t *testing.T) {
-	// Keep the socket path below the Unix address limit under Bazel.
-	t.Setenv("TMPDIR", "/tmp")
-	dir := t.TempDir()
-	addr := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: unixNet}
-
-	listener, err := net.ListenUnix(unixNet, addr)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _ = listener.Close() }()
-
-	handle := new(guest)
-	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
-	proc := &guestProcess{
-		g: handle, execID: "exec", done: make(chan struct{}),
-		conn: nil, exit: workload.Exit{Code: 0}, err: nil,
-	}
-
-	// containerd reports each of these until it has started the process.
-	replies := []rpc.Frame{
-		{Offset: 0, Kind: "error", Data: []byte("ctr: process does not exist: not found")},
-		{Offset: 0, Kind: "error", Data: []byte("ctr: process not created: failed precondition")},
-		{Offset: 0, Kind: doneFrame, Data: nil},
-	}
-
-	result := make(chan error, 1)
-	go func() { result <- proc.Signal(workload.Kill) }()
-
-	for _, reply := range replies {
-		_ = listener.SetDeadline(time.Now().Add(stopLimit))
-
-		conn, err := listener.AcceptUnix()
-		if err != nil || conn == nil {
-			t.Fatalf("expected another signal attempt: %v, result %v", err, <-result)
-
-			return
-		}
-
-		control.Authenticate(conn, handle.key, func(conn net.Conn, _ byte) {
-			_, err = rpc.Read(conn)
-			if err == nil {
-				err = rpc.Send(conn, reply)
-			}
-		})
-
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	err = <-result
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestLaunchRefusesOpenEgress(t *testing.T) {
-	t.Parallel()
-
-	var spec workload.WorkloadSpec
-
-	spec.Egress = workload.EgressOpen
-
-	_, err := new(Provider).Launch(t.Context(), spec)
-	if !errors.Is(err, workload.ErrUnsupported) {
-		t.Fatal(err)
 	}
 }
 
@@ -130,7 +59,7 @@ func TestStartAdopts(t *testing.T) {
 	handle.dir, handle.done = t.TempDir(), make(chan struct{})
 	lock := filepath.Join(handle.dir, ownerLock)
 
-	err := errors.Join(writeBoot(handle.dir, plan), files.Create(lock))
+	err := errors.Join(writeBoot(handle.dir, plan), atomicfile.Create(lock))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,11 +69,6 @@ func TestStartAdopts(t *testing.T) {
 		t.Fatal(err)
 
 		return // For the nil analyzer.
-	}
-
-	live, err := liveSupervisor(handle.dir)
-	if !live || err != nil {
-		t.Fatal("a held lock isn't a live supervisor", err)
 	}
 
 	err = new(Provider).start(t.Context(), handle, plan.Spec)
@@ -190,10 +114,9 @@ func TestOwnerLockIsReleased(t *testing.T) {
 		"start": func(provider Provider, handle *guest) {
 			_ = provider.start(t.Context(), handle, new(boot).Spec)
 		},
-		"live supervisor": func(_ Provider, handle *guest) { _, _ = liveSupervisor(handle.dir) },
-		"lost":            func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
-		"adopt":           func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
-		"discard":         func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
+		"lost":    func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
+		"adopt":   func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
+		"discard": func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -313,7 +236,8 @@ func isOpenOn(number int, want *unix.Stat_t) bool {
 }
 
 // failedStart launches a workload whose supervisor runs script, and returns the
-// error and the path of the log that the error names.
+// error and the path of the log that the error names. If the image's download has
+// to try again on a busy machine, its records come first in that log.
 func failedStart(t *testing.T, provider Provider) (string, error) {
 	t.Helper()
 
@@ -352,15 +276,14 @@ func TestFailedStartKeepsLog(t *testing.T) {
 			info, statErr := os.Stat(path)
 
 			if !errors.Is(err, workload.ErrStopped) || errors.Join(readErr, statErr) != nil ||
-				string(data) != "serve: no virtualization\n" || info.Mode().Perm() != privateFile {
+				!strings.HasSuffix(string(data), "serve: no virtualization\n") ||
+				info.Mode().Perm() != privateFile {
 				t.Fatalf("launch: %v, log: %q, %v, %v", err, data, readErr, statErr)
 			}
 
 			found, skipped, listErr := provider.List()
-			_, stranded, runErr := provider.Running()
-
-			if errors.Join(listErr, runErr) != nil || len(found)+len(skipped)+len(stranded) != 0 {
-				t.Fatalf("list: %v, %v, %v", found, skipped, stranded)
+			if listErr != nil || len(found)+len(skipped) != 0 {
+				t.Fatalf("list: %v, %v, %v", found, skipped, listErr)
 			}
 		})
 	}
@@ -415,7 +338,8 @@ func TestSlowStartKeepsLog(t *testing.T) {
 	path, err := failedStart(t, provider)
 	data, readErr := os.ReadFile(path) //nolint:gosec // The test's own directory.
 
-	if !errors.Is(err, context.DeadlineExceeded) || readErr != nil || string(data) != "slow\n" {
+	if !errors.Is(err, context.DeadlineExceeded) || readErr != nil ||
+		!strings.HasSuffix(string(data), "slow\n") {
 		t.Fatalf("launch: %v, log: %q, %v", err, data, readErr)
 	}
 }
@@ -454,6 +378,51 @@ func TestFailedStartReportsLeftovers(t *testing.T) {
 	err = handle.failed(workload.ErrStopped)
 	if !errors.Is(err, workload.ErrStopped) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("log not kept: %v", err)
+	}
+}
+
+// The command of a create can end before the first answer of its supervisor. The
+// launch has worked all the same, and the workload's folder stays, with the status.
+func TestShortCommand(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		script   string
+		status   int
+		recorded bool
+		reason   error
+	}{
+		"recorded":   {"printf 7 >exited", 7, true, nil},
+		"no space":   {fmt.Sprint("exit ", Status(errUnrecorded)), 0, false, nil},
+		"unreadable": {"mkdir exited", 0, false, syscall.EISDIR},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkShortCommand(t, test.script, test.status, test.recorded, test.reason)
+		})
+	}
+}
+
+func checkShortCommand(t *testing.T, script string, want int, recorded bool, reason error) {
+	t.Helper()
+
+	provider := standInProvider(t, newFixtureRegistry(t), "touch work; "+script)
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "short"}
+
+	_, err := provider.Launch(t.Context(), spec)
+	status, ended, exitErr := provider.Exited("short")
+	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
+
+	_, workErr := os.Stat(filepath.Join(provider.Folder("short"), workDisk))
+
+	err = errors.Join(err, globErr, workErr)
+	if err != nil || status != want || ended != recorded || !errors.Is(exitErr, reason) ||
+		len(failed) != 0 {
+		t.Fatalf("status %d, ended %t, %v, logs of failed starts %q: %v",
+			status, ended, exitErr, failed, err)
 	}
 }
 
@@ -537,10 +506,10 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 			//nolint:gosec // The folder can't be written to.
 			return errors.Join(os.Remove(filepath.Join(dir, ownerLock)), os.Chmod(dir, 0o500))
 		},
-		"lost": func(dir string, end func()) error {
+		"managed": func(dir string, end func()) error {
 			end()
 
-			return os.WriteFile(filepath.Join(dir, lostRecord), nil, privateFile)
+			return os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

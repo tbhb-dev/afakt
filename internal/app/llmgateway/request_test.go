@@ -15,17 +15,20 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 const (
 	messages    = "/v1/messages?beta=true"
 	host        = "Host: llm.afakt.internal\r\n"
-	credential  = "Authorization: Bearer placeholder\r\n"
+	placeholder = "Bearer placeholder"
+	credential  = "Authorization: " + placeholder + "\r\n"
 	beta        = "anthropic-beta: oauth-2025-04-20\r\n"
-	lengthOfTwo = "Content-Length: 2\r\n"
+	lengthName  = "Content-Length"
+	lengthOfTwo = lengthName + ": 2\r\n"
 )
 
 // inner builds a harness's request.
@@ -33,8 +36,10 @@ func inner(method, target, fields, body string) string {
 	return method + " " + target + " HTTP/1.1\r\n" + host + fields + "\r\n" + body
 }
 
-// given is the token of a request that needs one.
-func given() (string, error) { return token, nil }
+// given is the credential of a request that needs one.
+func given() (llmgateway.Credential, error) {
+	return llmgateway.Credential{Token: token, AccountID: "", ExpiresAt: time.Time{}}, nil
+}
 
 // unlimited has room for every body.
 func unlimited(int64) error { return nil }
@@ -60,16 +65,16 @@ func TestRebuildKeepsTheHarnessLines(t *testing.T) {
 			"traceparent: 00-1-2-01\r\n", "{}",
 	)), given, unlimited)
 
-	want := port.ModelRequest{
+	want := llm.ModelRequest{
 		Method: http.MethodPost, Target: messages, Body: []byte("{}"),
-		Header: []port.HeaderField{
+		Header: []llm.HeaderField{
 			{Name: "Host", Value: "llm.afakt.internal"},
 			{Name: "User-Agent", Value: "claude-cli"},
 			{Name: "x-Repeated", Value: "one"},
 			{Name: "AUTHORIZATION", Value: "Bearer " + token},
 			{Name: "X-REPEATED", Value: "two"},
 			{Name: "Afakt-Anything", Value: "x"},
-			{Name: "X-Api-Key", Value: "Bearer placeholder"},
+			{Name: "X-Api-Key", Value: placeholder},
 			{Name: "authorization", Value: "Bearer placeholder-own"},
 			{Name: "anthropic-beta", Value: "first, oauth-2025-04-20"},
 			{Name: "content-LENGTH", Value: "2"},
@@ -89,7 +94,7 @@ func TestRebuildReadsChunks(t *testing.T) {
 		credential+beta+"Transfer-Encoding: chunked\r\n", "1\r\n{\r\n1\r\n}\r\n0\r\n\r\n",
 	)), given, unlimited)
 
-	last := port.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
+	last := llm.HeaderField{Name: "Transfer-Encoding", Value: "chunked"}
 	if err != nil || string(got.Body) != "{}" || got.Header[len(got.Header)-1] != last {
 		t.Fatalf("got %+v, error %v", got, err)
 	}
@@ -181,7 +186,7 @@ func TestRefusalKeepsTheReadError(t *testing.T) {
 	}
 }
 
-func tokenOnlyInItsField(t *testing.T, got port.ModelRequest, calls int) {
+func tokenOnlyInItsField(t *testing.T, got llm.ModelRequest, calls int) {
 	t.Helper()
 
 	var rest strings.Builder
@@ -218,7 +223,7 @@ func FuzzRebuild(f *testing.F) {
 		}
 
 		calls := 0
-		counted := func() (string, error) {
+		counted := func() (llmgateway.Credential, error) {
 			calls++
 
 			return given()
@@ -236,4 +241,111 @@ func FuzzRebuild(f *testing.F) {
 			t.Fatalf("a refusal without a status: %v", err)
 		}
 	})
+}
+
+// rebuilt returns what Rebuild should make of a harness's request: its lines in their
+// order and case, with the placeholder of each credential line swapped for the token.
+func rebuilt(method, target, body string, lines ...string) llm.ModelRequest {
+	want := llm.ModelRequest{Method: method, Target: target, Header: nil, Body: []byte(body)}
+
+	for _, line := range lines {
+		name, value, _ := strings.Cut(line, ": ")
+		if value == placeholder {
+			value = "Bearer " + token
+		}
+
+		want.Header = append(want.Header, llm.HeaderField{Name: name, Value: value})
+	}
+
+	return want
+}
+
+// recorded returns what Rebuild should make of the request in file.
+func recorded(file []byte, method, target, body string) llm.ModelRequest {
+	text := strings.ReplaceAll(strings.TrimSuffix(string(file), "\n"), "\n", "\r\n")
+	text = strings.ReplaceAll(text, "\r\r\n", "\r\n")
+	head, _, _ := strings.Cut(text, "\r\n\r\n")
+	_, lines, _ := strings.Cut(head, "\r\n")
+
+	// A harness's own connection is not the provider's, so its line goes.
+	lines = strings.ReplaceAll(lines, "Connection: keep-alive\r\n", "")
+	lines = strings.ReplaceAll(lines, "\r\nConnection: keep-alive", "")
+
+	return rebuilt(method, target, body, strings.Split(lines, "\r\n")...)
+}
+
+// The requests that real harnesses sent, and the shapes that they can take, come out as
+// their lines say: no line, value, or byte of the body changes, except for the placeholder
+// of the credential. The first one is from Claude Code 2.1.346 and the second one from
+// agy 1.6.4, each with a made-up session and folder.
+func TestRebuildRecordedRequests(t *testing.T) {
+	t.Parallel()
+
+	claude, err := os.ReadFile("testdata/claude-code.http")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	agy, err := os.ReadFile("testdata/agy.http")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	claudeText := strings.ReplaceAll(string(claude), "\r\n", "\n")
+	_, claudeBody, _ := strings.Cut(claudeText, "\n\n")
+	_, agyBody, _ := strings.Cut(string(agy), "\n\n")
+
+	const lowerHost = "x-B: 2\r\nHost: llm.afakt.internal\r\nX-a: 1\r\n"
+
+	for name, test := range map[string]struct {
+		message string
+		want    llm.ModelRequest
+	}{
+		"claude code": {string(claude), recorded(claude, "POST", "/v1/messages?beta=true", claudeBody)},
+		"agy": {
+			strings.ReplaceAll(strings.TrimSuffix(string(agy), "\n"), "\n", "\r\n"),
+			recorded(agy, "POST", "/v1internal:streamGenerateContent?alt=sse", strings.TrimSuffix(agyBody, "\n")),
+		},
+		"no body": {
+			"HEAD / HTTP/1.1\r\n" + lowerHost + "\r\n",
+			rebuilt("HEAD", "/", "", "x-B: 2", "Host: llm.afakt.internal", "X-a: 1"),
+		},
+		"escaped get": {
+			"GET //v1/any%2Froute?x=1 HTTP/1.1\r\n" + lowerHost + "Authorization: Bearer placeholder\r\n\r\n",
+			rebuilt("GET", "//v1/any%2Froute?x=1", "", "x-B: 2", "Host: llm.afakt.internal", "X-a: 1",
+				"Authorization: Bearer placeholder"),
+		},
+		"delete with a body": {
+			"DELETE /v1/files/a HTTP/1.1\r\n" + lowerHost + "X-Api-Key: their-own\r\ncontent-length: 2\r\n\r\n{}",
+			rebuilt("DELETE", "/v1/files/a", "{}", "x-B: 2", "Host: llm.afakt.internal", "X-a: 1",
+				"X-Api-Key: their-own", "content-length: 2"),
+		},
+		"accept encoding": {
+			"POST /v1/messages HTTP/1.1\r\nHost: llm.afakt.internal\r\nAccept-Encoding: gzip, br\r\n" +
+				"Accept-Encoding: zstd\r\nContent-Length: 2\r\n\r\n{}",
+			rebuilt("POST", "/v1/messages", "{}", "Host: llm.afakt.internal", "Accept-Encoding: gzip, br",
+				"Accept-Encoding: zstd", "Content-Length: 2"),
+		},
+	} {
+		got, err := llmgateway.Rebuild(strings.NewReader(test.message), given, unlimited)
+		if err != nil || !requestsEqual(got, test.want) {
+			t.Errorf("%s: got %+v, %v\nwant %+v", name, got.Header, err, test.want.Header)
+		}
+	}
+}
+
+func requestsEqual(got, want llm.ModelRequest) bool {
+	if got.Method != want.Method || got.Target != want.Target ||
+		string(got.Body) != string(want.Body) ||
+		len(got.Header) != len(want.Header) {
+		return false
+	}
+
+	for index := range got.Header {
+		if got.Header[index] != want.Header[index] {
+			return false
+		}
+	}
+
+	return true
 }

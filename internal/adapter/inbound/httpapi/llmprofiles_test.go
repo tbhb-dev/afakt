@@ -166,7 +166,8 @@ func profileTests() []profileTest {
 		unavailable--secret-store-denied unavailable--secret-store-unavailable
 		unavailable--audit-unavailable needs-rotation--secret-needs-rotation
 		needs-rotation--secret-missing secret-deleted--secret-deleted
-		ready--secret-refused not-loaded--secret-refused`) {
+		ready--secret-refused not-loaded--secret-refused
+		unavailable--secret-store-unanswered`) {
 		want := strings.ReplaceAll(`"state":"`+name+`"`, "--", `","state_reason":"`)
 		tests = append(tests, profileTest{
 			viewProfile + "codex:" + name, "", nil, 200, want, viewed + "codex:" + name,

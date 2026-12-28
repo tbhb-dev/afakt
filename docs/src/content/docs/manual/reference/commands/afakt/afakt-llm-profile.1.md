@@ -36,12 +36,12 @@ An LLM profile is a name for one secret of an LLM provider, such as `claude-code
 
 The server keeps profiles in its database, and the secrets in your keychain. On a Mac, both are still there after a restart of the server, and you don't sign in again. A profile never contains the secret itself.
 
-`afakt workload` doesn't use profiles yet.
+To use one, start a workload [with `--llm-profile`](afakt-workload-create.1.md#options).
 
 ## Commands
 
 [`afakt llm profile create`](afakt-llm-profile-create.1.md)
-: Create an LLM profile from a saved secret.
+: Create an LLM profile from a saved secret or a new Claude sign-in.
 
 No command lists, changes, or deletes a profile yet.
 

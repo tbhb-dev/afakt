@@ -274,11 +274,13 @@ function Destination({
                       {open &&
                         items.map((item, j) => {
                           const path = area + ' / ' + item
+                          const code = area[0] + area[1] + (j + 1)
                           return (
                             <span className="reticle" key={path}>
                               <Tooltip text={item}>
                                 <a
                                   href="#workspace"
+                                  aria-label={`${code} ${item}`}
                                   aria-current={
                                     path === route ? 'page' : undefined
                                   }
@@ -288,8 +290,8 @@ function Destination({
                                   }}
                                 >
                                   <b aria-hidden>
-                                    <RecordText>{area[0] + area[1] + (j + 1)}</RecordText>
-                                  </b>
+                                    <RecordText>{code}</RecordText>
+                                  </b>{' '}
                                   <span>{item}</span>
                                 </a>
                               </Tooltip>

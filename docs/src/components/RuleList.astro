@@ -4,8 +4,8 @@
 
 import Prose from "./Prose.astro"
 import "./filter.css"
-import { filterStatus } from "../records/count"
-import { verificationLabel, type topic } from "../records/rules"
+import { filterStatus, verificationLabel } from "../records/count"
+import type { topic } from "../records/rules"
 
 interface Props {
   topics: Awaited<ReturnType<typeof topic>>[]

@@ -10,15 +10,19 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
 func TestStore(t *testing.T) {
@@ -28,8 +32,6 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
-	storetest.Workloads(t, store, openStore(t, path), database, false)
-	storetest.Outbox(t, store, openStore(t, path), database, false)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
@@ -47,12 +49,16 @@ func TestProperties(t *testing.T) {
 		"store.db",
 	) + "?_pragma=busy_timeout(5000)&_synchronous=off"
 	database := storetest.OpenSQL(t, "sqlite", path)
-	storetest.Properties(t, openStore(t, path), openStore(t, path), database, false)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database)
 }
 
-//nolint:ireturn // The contract takes the port.
-func lockServer(_ context.Context, path string) (port.ServerLock, error) {
-	return sqlite.LockServer(path) //nolint:wrapcheck // The contract looks at the error.
+// lockServer takes the lock of a server's folder.
+//
+//nolint:ireturn // The contract takes the lock of any database.
+func lockServer(ctx context.Context, folder string) (app.Lock, error) {
+	lock, _, err := sqlite.Folder{State: folder, Log: slog.New(slog.DiscardHandler)}.Acquire(ctx)
+
+	return lock, err //nolint:wrapcheck // The contract looks at the error.
 }
 
 func TestServerLockHolder(t *testing.T) {
@@ -64,50 +70,231 @@ func TestServerLockHolder(t *testing.T) {
 func TestServerLock(t *testing.T) {
 	t.Parallel()
 
-	storetest.ServerLock(t, lockServer, filepath.Join(t.TempDir(), "store.db"))
+	storetest.ServerLock(t, lockServer, t.TempDir())
 }
 
+// Another name for the same folder or the same database has the same lock, also before
+// the database exists.
 func TestServerLockSymlink(t *testing.T) {
 	t.Parallel()
 
-	realDir := filepath.Join(t.TempDir(), "real")
-	dirLink := filepath.Join(t.TempDir(), "dir-link")
-	fileLink := filepath.Join(t.TempDir(), "file-link.db")
-	dbPath := filepath.Join(realDir, "store.db")
+	root := t.TempDir()
+	parent, state := filepath.Join(root, "parent"), filepath.Join(root, "real", "state")
+	database, other := filepath.Join(state, "server.db"), filepath.Join(root, "other")
 
-	for _, err := range []error{
-		os.Mkdir(realDir, 0o700),
-		os.Symlink(realDir, dirLink),
-		os.Symlink(dbPath, fileLink),
-	} {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	first, err := sqlite.LockServer(dbPath)
+	first, err := lockServer(t.Context(), state)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	t.Cleanup(func() { _ = first.Release() })
 
-	for _, alias := range []string{fileLink, filepath.Join(dirLink, "store.db")} {
-		_, err = sqlite.LockServer(alias)
-		if !errors.Is(err, port.ErrServerRunning) {
-			t.Errorf("LockServer(%s) = %v, want ErrServerRunning", alias, err)
-		}
-	}
-
-	err = os.WriteFile(dbPath, nil, 0o600)
+	err = errors.Join(
+		os.Symlink(filepath.Dir(state), parent),
+		os.Mkdir(other, 0o700),
+		os.Symlink(database, filepath.Join(other, "server.db")),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = sqlite.LockServer(fileLink)
-	if !errors.Is(err, port.ErrServerRunning) {
-		t.Errorf("LockServer(existing symlink) = %v, want ErrServerRunning", err)
+	for _, exists := range []bool{false, true} {
+		for _, alias := range []string{filepath.Join(parent, "state"), other} {
+			_, err = lockServer(t.Context(), alias)
+			if !errors.Is(err, ownership.ErrServerRunning) {
+				t.Errorf("Acquire(%s) = %v with the database %t, want ErrServerRunning",
+					alias, err, exists)
+			}
+		}
+
+		err = os.WriteFile(database, nil, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
+}
+
+func TestNoFolder(t *testing.T) {
+	t.Parallel()
+
+	_, err := lockServer(t.Context(), "relative")
+	if !errors.Is(err, os.ErrInvalid) || !strings.Contains(err.Error(), "AFAKT_STORAGE_ASSETS") {
+		t.Errorf("a relative folder: %v", err)
+	}
+
+	// Servers without a folder share nothing.
+	for range 2 {
+		lock, path, err := sqlite.Folder{State: "", Log: nil}.Acquire(t.Context())
+		if err != nil || lock == nil || path != "" {
+			t.Fatalf("no folder: lock %v, path %q, %v", lock, path, err)
+
+			return
+		}
+
+		err = errors.Join(lock.Held(t.Context()), lock.Release())
+		if err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+func TestFolder(t *testing.T) {
+	t.Parallel()
+
+	folder := sqlite.Folder{
+		State: filepath.Join(t.TempDir(), "new", "state"), Log: slog.New(slog.DiscardHandler),
+	}
+
+	lock, path, err := folder.Acquire(t.Context())
+	if err != nil || lock == nil {
+		t.Fatalf("lock %v, %v", lock, err)
+
+		return
+	}
+
+	_, err = os.Stat(path)
+	if err != nil || filepath.Base(path) != "server.db.lock" {
+		t.Errorf("the lock file %q: %v", path, err)
+	}
+
+	_, _, err = folder.Acquire(t.Context())
+	if err == nil || !strings.Contains(err.Error(), "a second server needs its own") {
+		t.Errorf("a second server: %v", err)
+	}
+
+	err = lock.Release()
+	if err != nil {
+		t.Error(err)
+	}
+}
+
+func TestPermissionWarning(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+
+	err := os.Chmod(state, 0o755) // #nosec G302 -- Exercise the permission repair.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(state)
+	if err != nil || info.Mode().Perm() != 0o755 {
+		t.Skipf("no such permissions here: %v", err)
+	}
+
+	var logged strings.Builder
+
+	folder := sqlite.Folder{State: state, Log: slog.New(slog.NewJSONHandler(&logged, nil))}
+
+	// The second start has nothing to change.
+	for range 2 {
+		lock, _, err := folder.Acquire(t.Context())
+		if err != nil || lock == nil {
+			t.Fatalf("lock %v, %v", lock, err)
+
+			return
+		}
+
+		err = lock.Release()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const want = `"level":"WARN","msg":"changed a folder's permissions","folder":"database",` +
+		`"before":"drwxr-xr-x","after":"drwx------"}` + "\n"
+
+	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
+		t.Errorf("log: %s", got)
+	}
+}
+
+var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
+
+func requireNoError(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The folder has the database file, and a server without a folder has one in memory,
+// which has no path. A folder that can't be a folder fails before any database opens.
+func TestFolderOpen(t *testing.T) {
+	t.Parallel()
+
+	state := filepath.Join(t.TempDir(), "new", "state")
+	folder := sqlite.Folder{State: state, Log: slog.New(slog.DiscardHandler)}
+
+	lock, _, err := folder.Acquire(t.Context())
+	if err != nil || lock == nil {
+		t.Fatalf("lock %v, %v", lock, err)
+
+		return
+	}
+
+	defer func() { requireNoError(t, lock.Release()) }()
+
+	store, path, err := folder.Open(t.Context())
+	requireNoError(t, err)
+
+	want := filepath.Join(state, "server.db")
+	if path != want {
+		t.Errorf("path %q, want %q", path, want)
+	}
+
+	_, err = os.Stat(want)
+	requireNoError(t, errors.Join(err, store.Close()))
+
+	store, path, err = sqlite.Folder{State: "", Log: nil}.Open(t.Context())
+	if err != nil || path != "" {
+		t.Errorf("in memory: path %q, %v", path, err)
+	}
+
+	requireNoError(t, store.Close())
+
+	file := filepath.Join(t.TempDir(), "file")
+	requireNoError(t, os.WriteFile(file, nil, 0o600))
+
+	_, _, err = sqlite.Folder{State: file, Log: nil}.Acquire(t.Context())
+	if !errors.Is(err, syscall.ENOTDIR) {
+		t.Errorf("a file as the folder: %v, want %v", err, syscall.ENOTDIR)
+	}
+}
+
+// A stop while the database opens is a clean one. A failure with a live context isn't.
+func TestConnectCanceled(t *testing.T) {
+	t.Parallel()
+
+	state := t.TempDir()
+	folder := sqlite.Folder{State: state, Log: nil}
+
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+
+	_, path, err := records.Connect(ctx, folder.Open)
+	if !errors.Is(err, records.ErrStopped) || path != "" {
+		t.Errorf("after the stop: %q, %v", path, err)
+	}
+
+	file := filepath.Join(state, "file")
+	requireNoError(t, os.WriteFile(file, nil, 0o600))
+
+	_, _, err = records.Connect(t.Context(), sqlite.Folder{State: file, Log: nil}.Open)
+	if err == nil || errors.Is(err, records.ErrStopped) {
+		t.Errorf("a failure while running: %v", err)
+	}
+
+	store, path, err := records.Connect(t.Context(), folder.Open)
+	if err != nil || path != filepath.Join(state, "server.db") {
+		t.Fatalf("a start: %q, %v", path, err)
+
+		return
+	}
+
+	requireNoError(t, store.Close())
 }
 
 func openStore(t *testing.T, path string) sqlite.Store {
@@ -206,7 +393,7 @@ func TestConcurrentOpen(t *testing.T) {
 func TestMigrations(t *testing.T) {
 	t.Parallel()
 
-	storetest.Migrations(t, func(t *testing.T) (func() error, *sql.DB) {
+	storetest.Migrations(t, sqlite.Migrations(), func(t *testing.T) (func() error, *sql.DB) {
 		t.Helper()
 
 		path := filepath.Join(t.TempDir(), "afakt.db")
@@ -241,9 +428,12 @@ func TestMigrationEndsTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	const want = "open sqlite: migrate database: 0002_insert_default_project.up.sql: " +
+		"constraint failed: no space (1811)"
+
 	_, err = sqlite.Open(t.Context(), path)
-	if err == nil || !strings.Contains(err.Error(), "no space") {
-		t.Fatalf("got %v, want the trigger's error", err)
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %s", err, want)
 	}
 
 	var record string

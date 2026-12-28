@@ -1,299 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package watchdog looks at the server on this computer once, keeps what it saw, and
-// has a server that hangs restarted.
+// Package watchdog connects the parts of one check by afakt-watchdog.
 package watchdog
 
 import (
-	"bytes"
-	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
-	"flag"
-	"fmt"
-	"io"
 	"log/slog"
-	"net/http"
 	"net/netip"
-	"os"
-	"os/exec"
-	"path/filepath"
-	"strconv"
-	"syscall"
-	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/watchdog"
-	"go.tbhb.dev/afakt/internal/support/files"
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
+	"go.tbhb.dev/afakt/internal/app/watchdog"
+	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
-// The server has this long to answer /healthz, with at most this many bytes.
-const timeout, maxAnswer = 5 * time.Second, 4 << 10
-
-// The service manager gives a server some seconds to end, and then ends it by force. A
-// check has a minute in all.
-const restartLimit = 40 * time.Second
-
-var (
-	errUsage = errors.New("it needs --service, --address and --folder, and nothing else")
-	errOther = errors.New("the process that hangs isn't the service's")
-)
-
-// Tells the errortype analyzer that syscall.Errno is compared by value.
-var _ error = syscall.Errno(0)
-
-// Services is what a check needs from the system's service manager.
-type Services interface {
-	// Process returns the ID of the service's process, or 0 if none runs.
-	Process(ctx context.Context, name string) (int, error)
-	// Restart ends the service's process, and starts a new one.
-	Restart(ctx context.Context, name string) error
+// Options say which server to check.
+type Options struct {
+	Service string         // Its name in the service manager.
+	Server  netip.AddrPort // Where it answers.
+	Folder  string         // Has the record, and the server's stack dumps.
 }
 
-// Run does one check. It compares the server with the record that the last check
-// left in the folder, and leaves a new one. If the server hangs, it has services
-// restart it, at most once an hour. Its log goes to stderr. While another check
-// runs, it does nothing.
-func Run(ctx context.Context, args []string, stderr io.Writer, services Services) error {
-	flags := flag.NewFlagSet("afakt-watchdog", flag.ContinueOnError)
-	flags.SetOutput(io.Discard) // The caller reports the error.
-
-	service := flags.String("service", "", "the server's name in the service manager")
-	folder := flags.String("folder", "", "the folder of the record")
-
-	var server netip.AddrPort
-
-	flags.TextVar(&server, "address", server, "the server's IP address and port")
-
-	err := flags.Parse(args)
-	if err != nil {
-		return fmt.Errorf("read the options: %w", err)
-	}
-
-	if *service == "" || *folder == "" || !server.IsValid() || flags.NArg() > 0 {
-		return errUsage
-	}
-
-	log := slog.New(slog.NewJSONHandler(stderr, nil)).With("service", "watchdog")
-
-	path := filepath.Join(*folder, "watchdog.json")
-
-	err = files.Create(path + ".lock")
-	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
-	}
-
-	lock, err := files.TryLock(path+".lock", files.Exclusive)
-	if err != nil {
-		if errors.Is(err, files.ErrLocked) {
-			return nil
-		}
-
-		return err //nolint:wrapcheck // Has the path.
-	}
-
-	defer func() { _ = lock.Unlock() }()
-
-	removeLeftovers(*folder)
-
-	return check(ctx, log, server, path, services, *service)
+// Run does one check with this system's service manager.
+func Run(ctx context.Context, options Options, log *slog.Logger) error {
+	return WithService(ctx, options, log, host.New())
 }
 
-// removeLeftovers deletes the new records of checks that ended halfway. Another
-// program, such as the server, may still write a file that's less than an hour old.
-func removeLeftovers(folder string) {
-	paths, _ := filepath.Glob(filepath.Join(folder, ".new-*"))
-	for _, path := range paths {
-		info, err := os.Lstat(path)
-		if err == nil && time.Since(info.ModTime()) > time.Hour {
-			_ = os.Remove(path)
-		}
-	}
-}
-
-func check(
-	ctx context.Context, log *slog.Logger, server netip.AddrPort, path string,
-	services Services, service string,
+// WithService does one check, and has services restart a server that hangs.
+func WithService(
+	ctx context.Context, options Options, log *slog.Logger, services service.Driver,
 ) error {
-	var last watchdog.Record
-
-	data, err := os.ReadFile(path) //nolint:gosec // The caller chose the folder.
-
-	switch {
-	case errors.Is(err, os.ErrNotExist): // The first check finds no record.
-	case err != nil:
-		return fmt.Errorf("read the record: %w", err)
-	default:
-		var record watchdog.Record
-
-		err = json.Unmarshal(data, &record)
-		if err != nil {
-			log.WarnContext(ctx, "the record is damaged, so this check starts a new one",
-				"event", "record-damaged", "error", err)
-
-			// The record can have some of the fields. The last restart may be a moment ago.
-			last.RestartedAt = time.Now().UTC()
-
-			break
-		}
-
-		last = record
-	}
-
-	next := look(ctx, server, last)
-
-	// A check that a signal cut short says nothing about the server.
-	err = ctx.Err()
-	if err != nil {
-		return fmt.Errorf("check the server: %w", err)
-	}
-
-	// Before the restart, so that no failure can lead to a second one within the hour.
-	err = write(path, next)
-	if err != nil {
-		return err
-	}
-
-	if next.State == watchdog.Restarted {
-		log.WarnContext(ctx, "the server hangs", "event", "server-hung",
-			"process.pid", next.PID, "afakt.server.answered_at", next.AnsweredAt)
-
-		next, err = restart(ctx, services, service, path, last, next)
-	}
-
-	// After a restart that failed, nobody knows what the server does.
-	if err == nil || next.State != watchdog.Restarted {
-		report(ctx, log, last, next)
-	}
-
-	return err
-}
-
-func report(ctx context.Context, log *slog.Logger, last, next watchdog.Record) {
-	if next.State != last.State {
-		level := slog.LevelWarn
-		if next.State == watchdog.Answers {
-			level = slog.LevelInfo
-		}
-
-		log.Log(ctx, level, "the server's state changed",
-			"event", "server-"+string(next.State),
-			"afakt.server.previous_state", string(last.State),
-			"process.pid", next.PID,
-			"afakt.server.answered_at", next.AnsweredAt)
-	}
-}
-
-func write(path string, record watchdog.Record) error {
-	data, _ := json.Marshal(record) //nolint:errchkjson // Only strings, numbers and times.
-
-	err := files.Replace(path, data)
-	if err != nil {
-		return fmt.Errorf("write the record: %w", err)
-	}
-
-	return nil
-}
-
-// restart restarts the service, but only if its process is the one that hangs: that
-// one may have ended since, and the service manager may have started another. It
-// returns the record that it leaves.
-func restart(
-	ctx context.Context, services Services, service, path string, last, next watchdog.Record,
-) (watchdog.Record, error) {
-	ctx, cancel := context.WithTimeout(ctx, restartLimit)
-	defer cancel()
-
-	pid, err := services.Process(ctx, service)
-	if err == nil && pid != next.PID {
-		err = fmt.Errorf("%w: %d, and not %d", errOther, next.PID, pid)
-	}
-
-	if err != nil {
-		next = next.NotRestarted(last)
-		err = errors.Join(err, write(path, next))
-	} else {
-		err = services.Restart(ctx, service)
-	}
-
-	if err != nil {
-		return next, fmt.Errorf("restart the server: %w", err)
-	}
-
-	return next, nil
-}
-
-func look(ctx context.Context, server netip.AddrPort, record watchdog.Record) watchdog.Record {
-	seen := watchdog.Silent
-
-	answered, closed := ask(ctx, server)
-	pid := cmp.Or(answered, record.PID)
-
-	identity, err := process.Identity(pid)
-
-	switch {
-	case err != nil, answered == 0 && (closed || identity != record.Process):
-		// It ended, and a new one may be starting. A server that never answered is
-		// down too, because its record has no process. One that has closed its port is
-		// about to end. It may still save something, so it mustn't count as silent.
-		seen = watchdog.Down
-	case answered > 0:
-		record.PID, record.Process = pid, identity
-		seen = watchdog.Answers
-	case paused(ctx, pid):
-		seen = watchdog.Paused
-	}
-
-	return record.Next(seen, time.Now().UTC())
-}
-
-// ask returns the ID of the process that answers for the server, or 0. It also reports
-// whether the port is closed. The port of a server that hangs is still open, because the
-// system takes its connections. With too many of them, it resets new ones.
-//
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
-func ask(ctx context.Context, server netip.AddrPort) (int, bool) {
-	//nolint:exhaustruct_v5 // Go's defaults for the rest.
-	client := http.Client{
-		Timeout:   timeout,
-		Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true},
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
-		},
-	}
-
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		"http://"+server.String()+"/healthz", nil)
-	if err != nil {
-		return 0, false
-	}
-
-	response, err := client.Do(request)
-	if err != nil {
-		return 0, errors.Is(err, syscall.ECONNREFUSED)
-	}
-	defer func() { _ = response.Body.Close() }()
-
-	// A newer server can send more fields, and it doesn't hang.
-	var answer struct {
-		PID int `json:"pid"`
-	}
-
-	err = json.NewDecoder(io.LimitReader(response.Body, maxAnswer)).Decode(&answer)
-	if err != nil || response.StatusCode != http.StatusOK {
-		return 0, false
-	}
-
-	return max(answer.PID, 0), false
-}
-
-// paused reports whether a signal or a debugger has stopped the process. Without
-// ps, as on Windows, none counts as stopped.
-func paused(ctx context.Context, pid int) bool {
-	//nolint:gosec // A fixed program and a number.
-	state, err := exec.CommandContext(ctx, "ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
-
-	return err == nil && bytes.ContainsAny(state, "TtX")
+	return errors.Join(watchdog.Check{
+		Name:    options.Service,
+		Server:  serverprocess.New(options.Server),
+		Service: services,
+		Record:  watchdogrecord.New(options.Folder),
+		Dumps:   stackdump.Folder(options.Folder),
+		Log:     log,
+	}.Run(ctx))
 }

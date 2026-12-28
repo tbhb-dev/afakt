@@ -41,6 +41,7 @@ for (const [given, want] of [
   [[one, two, alias], null],
   [[one, distinct], null],
   [[term("index")], /nonreserved slug/],
+  [[term("drafts")], /nonreserved slug/],
   [[{ ...one, file: folder + "more/one.md" }], /matching filename/],
   [[{ ...one, file: "docs/src/content/docs/one.md" }], /only Term/],
   [[{ ...one, data: { ...one.data, "x-afakt-id": "" } }], /set x-afakt-id/],
@@ -76,3 +77,4 @@ for (const [query, areas, want] of [
   ["gateway", [], -1], ["", ["sessions", "agents"], 0], ["acp", ["agents"], -1],
 ]) assert.equal(rank(row, query, areas), want)
 assert.equal(fold("  Café-Bar "), "cafe bar")
+assert.equal(fold("Didn’t ‘start’ “now”"), `didn't 'start' "now"`)

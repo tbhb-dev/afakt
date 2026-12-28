@@ -19,8 +19,10 @@ ENV = Path(".env")
 PIN = Path("pin")
 SIGNERS = Path("allowed_signers")
 FAILED = Path("failed-tag")
+PENDING = Path("pending-update")
 ROLLBACK = Path("rollback-image")
 REGISTRY_TAG = re.compile(r"[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}")
+VERSION_LINE = re.compile(r"^AFAKT_VERSION=(.*)$", re.MULTILINE)
 
 
 def run(*args: str, timeout: int = 45) -> str:
@@ -116,7 +118,24 @@ def rotate_images(previous: str, target: str, directory: Path) -> None:
         LOG.exception("Could not rotate local server images")
 
 
-def check_healthy(container: str, previous: str) -> bool:
+def stage_env(directory: Path, config: str, target: str) -> Path:
+    staged = directory / ENV
+    staged.write_text(VERSION_LINE.sub(f"AFAKT_VERSION={target}", config))
+    staged.chmod(0o600)
+    return staged
+
+
+def read_pending() -> str:
+    if PENDING.is_symlink() or not PENDING.exists():
+        return ""
+    tag = PENDING.read_text().strip()
+    return tag if REGISTRY_TAG.fullmatch(tag) else ""
+
+
+def check_server(previous: str, pending: str, config: str) -> tuple[str, bool] | None:
+    container = run("docker", "compose", "ps", "-q", "server")
+    if not container:
+        return "", False
     status = run(
         "docker",
         "inspect",
@@ -126,11 +145,20 @@ def check_healthy(container: str, previous: str) -> bool:
     )
     image, health = status.split()
     if health != "healthy":
-        return False
-    if image != IMAGE + previous:
-        msg = "Healthy server's image differs from .env"
-        raise RuntimeError(msg)
-    return True
+        return container, False
+    if image == IMAGE + previous:
+        PENDING.unlink(missing_ok=True)
+        return container, True
+    if pending and image == IMAGE + pending:
+        with TemporaryDirectory(dir=".") as directory:
+            root = Path(directory)
+            stage_env(root, config, pending).replace(ENV)
+            rotate_images(previous, pending, root)
+        PENDING.unlink(missing_ok=True)
+        LOG.info("Finished interrupted update to %s", pending)
+        return None
+    msg = "Healthy server's image differs from .env"
+    raise RuntimeError(msg)
 
 
 def check_rollback(container: str, previous: str) -> None:
@@ -143,18 +171,23 @@ def check_rollback(container: str, previous: str) -> None:
 
 
 def update() -> None:
-    tag, source = desired()
-    target = tag.replace("+", "_")
     config = ENV.read_text()
-    line = re.compile(r"^AFAKT_VERSION=(.*)$", re.MULTILINE)
-    [previous] = line.findall(config)
+    [previous] = VERSION_LINE.findall(config)
     if not REGISTRY_TAG.fullmatch(previous):
         msg = "Expected one unquoted registry tag in .env"
         raise ValueError(msg)
-    container = run("docker", "compose", "ps", "-q", "server")
-    healthy = container != "" and check_healthy(container, previous)
+    pending = read_pending()
+    state = check_server(previous, pending, config)
+    if state is None:
+        return
+    container, healthy = state
+    tag, source = desired()
+    target = tag.replace("+", "_")
     skip = blocked(tag, source) or target == previous
-    if not healthy and (skip or version(tag) <= version(previous.replace("_", "+"))):
+    if not healthy and (
+        skip
+        or (version(tag) <= version(previous.replace("_", "+")) and pending != target)
+    ):
         msg = "Server isn't healthy, and there's no newer release to try"
         raise RuntimeError(msg)
     if skip:
@@ -167,11 +200,13 @@ def update() -> None:
     os.environ["AFAKT_VERSION"] = target
     run("docker", "compose", "pull", "server", timeout=150)
     with TemporaryDirectory(dir=".") as directory:
-        staged = Path(directory) / ".env"
-        staged.write_text(line.sub(f"AFAKT_VERSION={target}", config))
-        staged.chmod(0o600)
-        marker = Path(directory) / FAILED
+        root = Path(directory)
+        staged = stage_env(root, config, target)
+        marker = root / FAILED
         marker.write_text(f"{source} {tag}\n")
+        record = root / PENDING
+        record.write_text(target + "\n")
+        record.replace(PENDING)
         try:
             start(target)
             staged.replace(ENV)
@@ -184,8 +219,10 @@ def update() -> None:
                 raise RuntimeError(msg) from error
             finally:
                 marker.replace(FAILED)
+                PENDING.unlink(missing_ok=True)
             raise
-        rotate_images(previous, target, Path(directory))
+        rotate_images(previous, target, root)
+        PENDING.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

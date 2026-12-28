@@ -3,24 +3,24 @@ type: Fault
 title: A workload's container service stops
 description: The program that starts each command in the guest ends, and no command can run after that.
 x-afakt-id: 01mafncxjne5jaz9xkb7c5mjk4
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T22:25:00Z"
+  at: "2026-12-25T08:31:00Z"
 x-afakt-fault-step: exec
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
-x-afakt-fault-evidence: assumed
+x-afakt-fault-criticality: 8
+x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/guest/runtime/process_linux_test.go#TestMainProcess"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/guest_test.go#TestMainProcess"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/workload.yaml]
+  handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
   - file: internal/guest/pid1/init_linux.go
     names: [daemon, serve]
@@ -32,50 +32,61 @@ x-afakt-code:
     names: [startExec, Signal]
   - file: internal/adapter/supervisor/guest.go
     names: [exited]
+  - file: internal/adapter/outbound/vmprovider/serve.go
+    names: [supervise]
 ---
 
 # A workload's container service stops
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload](../../../../../systems/workload.yaml) | Fail | 3 | 2 | 6, critical | Assumed | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 In the guest, a program called containerd starts each command. The guest starts containerd once, at boot. If it ends, nothing starts it again. If it hangs, nothing notices.
 
 ## Effect
 
-Every new `exec` and `shell` fails until someone deletes the workload. An `exec` that was running returns 255 after about a second. Its command may still run. When the main process of `run` ends later, `run` returns 255 and not the real status. A new `run` needs the service during boot and signal delivery to a running main process needs it too. `/workspace` is intact, but commands can't read it. Severity is 3 because the workload needs repair, and there's no way in to repair it.
+If containerd goes away, the guest reports the main process as lost, because only containerd says when it ends. The supervisor then turns the virtual machine off, although all commands may still run. Severity is 4 because people lose that running work.
 
-With the [new kind of connection](guest-connection-breaks.md), which no command uses yet, it's worse. The guest asks containerd when the main process ends, and reports that process as lost if containerd goes away. The supervisor then gives up on the workload, although all its commands may still run.
+This workload can't start again. Unless `run --rm` has deleted it, its disk with `/workspace` stays, but like after a power cut, the newest writes can be missing, and files that a program was writing can be incomplete.
+
+If containerd only hangs, the workload goes on. Nobody can start a command in it then. Commands that already run go on too, but afakt doesn't notice when they end.
 
 ## Cause
 
-A crash, or the guest running out of memory and ending containerd to free some. Nobody has seen either one, so probability is a guess. At `34fcbfc18`, two tests filled the memory of a real guest. The guest ended other programs, and containerd still started commands afterward. In two more tests, the guest [stopped answering](guest-stops-answering.md), so nobody knows what happened to containerd. From reading the code, afakt doesn't restart containerd. The run cases also come from reading the code. For the new connection, one test with a stand-in for containerd breaks the wait for the main process, and another one checks what the supervisor does with a lost process.
+- **containerd crashes.** Reproduced at `c56d8790b` in a real guest on Linux, where a test ended containerd with `SIGKILL`. The supervisor reported the main process as lost, while the container and its command ran on.
+- **The guest runs out of memory** and ends containerd to free some. The [memory limit of the container](guest-stops-answering.md#prevention) makes this unlikely, because the kernel then ends programs in the container. Even without that limit, at `34fcbfc18`, containerd still started commands after two tests had filled the memory of a real guest.
+- **The helper process that containerd runs for the container ends.** The effect is the same. Reproduced at `a637f8b83` in a real virtual machine, where only that process ended.
+
+Nobody has seen any of these happen by itself, so probability is 2, a guess. What this page says about a hang comes from reading the code.
 
 ## Prevention
 
-None.
+The memory limit of the container keeps some memory free for containerd. A crash can still happen.
 
 ## Detection
 
-Each new command fails with an error from the guest, and `exec` and `shell` exit with status 1. A command that was already running gets status 255, without an error. The health check still passes, because it doesn't ask containerd. If containerd hangs, new commands wait without a message. The 60 seconds that `exec` gives a [silent guest](guest-stops-answering.md) don't help, because the guest itself still answers. This comes from reading the code.
+An `exec` that runs ends with the reason `the guest lost track of the workload's main process`, and each later command says the same. After that, the workload is `lost`.
 
-With the new connection, the supervisor's reason is `the guest lost track of the workload's main process`.
+`run`, or an `exec` whose helper process ended, can instead say `the workload lost the command's exit status, and maybe some of its output: its system disk may be full, and the command may still be running`, although the disk isn't full. A later `exec` gives the real reason, unless `run --rm` has deleted the workload. This comes from reading the code.
+
+If containerd hangs, new commands wait without a message, and `list` still shows the workload as `running`. The 60 seconds that `exec` gives a [silent guest](guest-stops-answering.md) don't help, because the guest itself still answers.
 
 ## Handling
 
 ### What afakt does
 
-The command fails, and afakt doesn't do more than that. `run` fails to start if containerd is unavailable during boot. If the service stops afterward, the signal call can fail and the wait ignores that error.
+The supervisor turns the virtual machine off and keeps the disks, unless `run --rm` deletes them. It doesn't ask the guest to save them first, although the guest still could.
 
-With the new connection, a command that containerd doesn't start has no time limit. After 16 of these, a signal has to wait too. A shutdown still gets through.
+If containerd hangs, a command that it doesn't start has no time limit. After 16 of these, a signal has to wait too. A shutdown still gets through. Only the start of a workload has a limit: the supervisor gives up after 20 seconds, which for `run` covers the creation of the container and not the start of its command.
 
 ### What to do
 
-Copy the workload's folder if you need its files, then run `delete`.
+You can't undo `delete`: it removes the workload's files, and ends commands that still run.
+
+- **If the workload is `lost`,** [copy its files](main-process-ends-first.md#what-to-do) if you need them, then run `delete`.
+- **If containerd hangs,** let the running commands finish first. Only their output shows when they're done, because `exec` doesn't return. Then copy the files and run `delete`. A copy that you make while the workload runs is like a disk after a power cut.
 
 ### Not built yet
 
-Nobody has decided whether the guest should restart containerd, or whether the health check should cover it.
-
-Only the guest on `main` has the new connection, and it doesn't restart containerd either. In a test with a real virtual machine at `a637f8b83`, something killed containerd's helper process for the container, and not containerd itself. The running command got an error, the guest refused the next one with `container_not_running`, and the supervisor reported the main process as lost. It could still save the workspace. The commands still run [an older guest](../architecture/workloads/vm-images.md#in-the-first-iteration).
+In the plan, the guest [starts containerd again](../architecture/workloads/vm-init.md#restarts) after a crash, and the containers run on meanwhile. Whether containerd is ready is then part of the [health check](../architecture/workloads/vm-control-api.md#clock-and-health). A hang is different: containerd doesn't restart, and starting a command [has no time limit](../architecture/workloads/vm-control-api.md#cancel-and-time-limits) in the plan either.

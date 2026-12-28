@@ -32,14 +32,18 @@ go_test(
     name = "hostconn_test",
     srcs = [
         "calls_test.go",
+        "cancel_test.go",
         "input_test.go",
         "session_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     visibility = ["//:__pkg__"],
     deps = [
         ":hostconn",
         "//api/guest/v1",
         "//internal/guest/tasklog",
         "//internal/support/guestconn",
+        "//vendor/pgregory.net/rapid",
     ],
 )

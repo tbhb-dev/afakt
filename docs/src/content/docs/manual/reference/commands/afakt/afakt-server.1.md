@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-23"
+updated: "2026-12-25"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -34,7 +34,7 @@ afakt server start [OPTION...]
 
 ## Description
 
-`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options.
+`afakt server` on its own does the same as [`afakt server start`](afakt-server-start.1.md) and takes the same options. On `SIGHUP`, the server stops at the first moment without a request.
 
 ## Commands
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package secret describes the record that afakt keeps about a credential. The
-// value stays in the secret store, and nothing here holds any part of it.
+// Package secret describes the records afakt keeps about credentials and the
+// format of a saved Codex sign-in.
 package secret
 
 import (
@@ -16,8 +16,8 @@ import (
 
 const idPrefix = "secret"
 
-// NewID creates a secret TypeID over UUIDv7 at the supplied time.
-func NewID(now time.Time) string { return typeid.New(idPrefix, now) }
+// NewID creates a secret TypeID over a UUIDv7 of the supplied time and random bytes.
+func NewID(now time.Time, random [10]byte) string { return typeid.New(idPrefix, now, random) }
 
 // State says whether a secret's value can be used.
 type State string

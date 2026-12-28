@@ -11,6 +11,8 @@ x-afakt-relations:
   part-of: [index.md]
 sidebar:
   order: 3
+x-afakt-paths:
+  - internal/cmd/af/kb/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -130,9 +132,7 @@ A draft can leave the list out. An approved requirement needs at least one check
 Each record has its own ID, and it never changes. This prints a new one:
 
 ```sh
-python3 -c 'import os, time
-n = int(time.time() * 1000) << 80 | 7 << 76 | int.from_bytes(os.urandom(10), "big") & ~(15 << 76 | 3 << 62) | 2 << 62
-print("".join("0123456789abcdefghjkmnpqrstvwxyz"[n >> i * 5 & 31] for i in range(25, -1, -1)))'
+bazelisk run //cmd/af -- kb generate-id
 ```
 
 ## Add a part of afakt
@@ -140,3 +140,11 @@ print("".join("0123456789abcdefghjkmnpqrstvwxyz"[n >> i * 5 & 31] for i in range
 1. Create `docs/src/systems/<name>.yaml`, and copy the form of another part.
 2. In `title`, write the name that requirements use. Leave out `the`, `a`, or `an` at the start.
 3. In `part-of`, link the one part that contains it.
+4. Set `x-afakt-system-status` to `draft`.
+
+An agent that didn't write the part approves it, and the maintainer can do it too. Before that, they check both of these points:
+
+- `description` says what the part does in the finished product.
+- Nobody can take it for another part.
+
+Whoever changes `description` sets the status back to `draft`.

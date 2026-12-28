@@ -1,10 +1,12 @@
 // Fail on a literal value where a token belongs. A declaration is exempt with a comment on its
 // line, or alone on the line above it, reading "token-check: allow <reason>".
+// Answers in agent-use cannot grant exemptions.
 // Scanned: CSS files; TSX style props; style attributes and css fences in Markdown, MDX and HTML;
 // style blocks and style attributes in Astro components; and in .mjs modules, string values of
 // properties named for a CSS property (Expressive Code's styleOverrides, for one) and of
 // assignments to element.style. A number in an .mjs object is data, such as a measured layout,
 // so only strings count there, and template literals don't. HTML comments in Astro components are skipped.
+// The arguments name the folders to scan, relative to design/.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,8 +19,6 @@ import { cases } from './raw-values.fixtures.mjs'
 
 // Paths are relative to the repository root. Generated outputs are untracked and not listed.
 const allowedPaths = [
-  'design/packages/tokens/tokens.json', // base tokens
-  'design/packages/tokens/generate.mjs',
   'rules/tokens/e2e/', // the token rule's test palettes
 ]
 const allowedSuffixes = ['.svg'] // rendered D2 diagrams
@@ -298,6 +298,13 @@ function scan(files, breakpoints) {
   for (const [path, source] of files) {
     const file = { path, lines: source.split('\n'), problems: [], exemptions: [] }
     results.set(path, file)
+    if (path.startsWith('design/agent-use/')) {
+      const line = file.lines.findIndex((line) => line.includes(mark))
+      if (line !== -1) {
+        file.problems.push(`${path}:${line + 1}: token-check exemptions are not allowed in agent answers`)
+        continue
+      }
+    }
     if (allowedPaths.some((allowed) => path.startsWith(allowed)) || allowedSuffixes.some((suffix) => path.endsWith(suffix))) continue
     if (path.endsWith('.css')) css(file, source, 1, breakpoints)
     else if (path.endsWith('.tsx') || path.endsWith('.mjs')) jsx.push({ file, path, source, firstLine: 1 })
@@ -331,15 +338,15 @@ function walk(dir, files) {
 }
 
 // The generated tokens carry the breakpoints, since a media query cannot read a custom property.
-const breakpoints = []
-postcss.parse(readFileSync('packages/tokens/tokens.css', 'utf8')).walkDecls(/^--afakt-layout-breakpoint-/, (decl) => {
-  breakpoints.push(remValue(decl.value))
-})
-assert(breakpoints.length > 0, 'packages/tokens/tokens.css has no --afakt-layout-breakpoint-* tokens')
+const { light } = JSON.parse(readFileSync('packages/tokens/values.json', 'utf8'))
+const breakpoints = Object.keys(light).filter((name) => name.startsWith('layout.breakpoint.')).map((name) => remValue(light[name]))
+assert(breakpoints.length > 0, 'packages/tokens/values.json has no layout.breakpoint.* tokens')
 
 const files = []
-for (const dir of ['docs', 'packages', 'storybook']) walk(dir, files)
-assert(files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
+const dirs = process.argv.slice(2)
+for (const dir of dirs.length ? dirs : ['docs', 'packages', 'storybook']) walk(dir, files)
+assert(files.length > 0, 'no file was scanned')
+assert(dirs.length || files.some(([path]) => path.endsWith('.astro')), 'no .astro file was scanned; check the site_files glob')
 const results = scan(files, breakpoints)
 const problems = [...results.values()].flatMap((file) => file.problems)
 const exemptions = [...results.values()].flatMap((file) => file.exemptions)

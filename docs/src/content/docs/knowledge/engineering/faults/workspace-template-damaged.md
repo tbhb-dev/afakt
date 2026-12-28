@@ -3,7 +3,7 @@ type: Fault
 title: Something damages the blank workspace disk
 description: The file that every new workspace is copied from holds something that isn't a file system.
 x-afakt-id: 01maff46vaem9vg0mewrh69dvn
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: codex/gpt-6.2-sol
   at: "2026-12-24T03:25:38Z"
@@ -46,7 +46,7 @@ afakt creates the file whole, or not at all.
 
 ## Detection
 
-`create` checks the file each time and names it in the error.
+`create` checks the file each time. The error names it and says `it holds data but no ext4 superblock. afakt will not format it: move it aside to get an empty disk`.
 
 ## Handling
 

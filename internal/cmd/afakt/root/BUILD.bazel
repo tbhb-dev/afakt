@@ -29,8 +29,14 @@ go_test(
     name = "root_test",
     srcs = [
         "errors_test.go",
+        "llmprofile_test.go",
         "root_test.go",
         "workload_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=1000",
+        "-rapid.nofailfile",
     ],
     data = ["//docs:command_pages"],
     visibility = ["//:__pkg__"],
@@ -39,9 +45,10 @@ go_test(
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
         "//internal/cmdutil/cmdutiltest",
-        "//internal/config",
+        "//internal/domain/llmprofile",
         "//internal/domain/workload",
         "//internal/support/faults",
         "//vendor/github.com/spf13/cobra",
+        "//vendor/pgregory.net/rapid",
     ],
 )

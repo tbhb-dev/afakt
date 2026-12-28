@@ -66,7 +66,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
                 s6 = component "s6" "PID 1. Orders and supervises containerd, afakt-guest-agent and the services of add-ons, and shuts down." "s6"
                 guestAgent = component "afakt-guest-agent" "Dials the proxy, mounts disks attached after boot, captures guest traffic, answers DNS and drives containerd." "Go"
                 containerd = component "containerd" "Creates the containers and starts each main process and each exec." "containerd"
-                launcher = component "afakt-launch" "Proposed. Applies Landlock in the container, then becomes the command." "Go"
+                launcher = component "afakt-launch" "Applies Landlock in the container, then becomes the command." "Go"
                 harness = component "Agent harness" "Claude Code, Codex or Antigravity, run headless or through its ACP adapter." "Untrusted"
                 af = component "af" "The command for agents inside a launch. Calls the REST API through api.afakt.internal once API authentication is available." "Go"
             }

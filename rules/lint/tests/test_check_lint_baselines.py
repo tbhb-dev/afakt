@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-import os
-import shutil
-import subprocess
+import re
 import sys
-lazy from collections.abc import Callable
 lazy from pathlib import Path
 
 import pytest
-lazy from pytest_mock import MockerFixture
 
 from lint.check_lint_baselines import (
+    ACTIVE_COPIES,
+    SETTING_NAMES,
+    SETTING_PATHS,
     check,
-    classify_go_source,
-    go_ceilings,
-    go_source_metrics,
     main,
-    source_metrics,
+    scan_suppressions,
 )
 from lint.private.git_read import git_output
 
-CLI = "factory/cli"
-CONFIG = f"{CLI}/pyproject.toml"
-GO_PROJECT = "factory/example"
-GO_CONFIG = f"{GO_PROJECT}/go-lint-baselines.toml"
-GO_LIMITS = "max-module-lines = 400\nmax-test-lines = 800\n"
+MAX_LINES = 5
+GOOD_REASON = "matches upstream protocol field name exactly"
 
 
 @pytest.fixture
@@ -45,523 +38,672 @@ def write(repo: Path, name: str, content: str) -> None:
 
 def commit(repo: Path) -> str:
     git_output(repo, "add", ".")
-    git_output(repo, "commit", "-qm", "lint fixture")
+    git_output(repo, "commit", "-qm", "fixture")
     return git_output(repo, "rev-parse", "HEAD").decode().strip()
 
 
-def configure(
-    repo: Path, edge: str, module_limit: int = 400, test_limit: int = 800
-) -> None:
-    write(
-        repo,
-        CONFIG,
-        f"""
-[[tool.importlinter.contracts]]
-id = "example"
-ignore_imports = ["{edge}"]
-
-[tool.lint-baselines]
-max-module-lines = {module_limit}
-max-test-lines = {test_limit}
-""",
-    )
-
-
-def test_lint_baseline_growth(repo: Path) -> None:
-    configure(repo, "a -> b")
-    base = commit(repo)
-    configure(repo, "a -> c", 401, 801)
-    head = commit(repo)
-    assert check(repo, base, head) == [
-        f"{CONFIG}: example / a -> c grew from 0 to 1",
-        f"{CONFIG}: lint-baselines / max-module-lines grew from 400 to 401",
-        f"{CONFIG}: lint-baselines / max-test-lines grew from 800 to 801",
-    ]
-
-
-def configure_layers(repo: Path, layers: str, edge: str) -> None:
-    write(
-        repo,
-        CONFIG,
-        f"""
-[[tool.importlinter.contracts]]
-id = "example"
-layers = ["{layers}"]
-ignore_imports = ["{edge}"]
-
-[tool.lint-baselines]
-max-module-lines = 400
-max-test-lines = 800
-""",
-    )
-
-
-def test_tightened_layers_may_record_new_imports(repo: Path) -> None:
-    configure_layers(repo, "a : b", "a -> b")
-    base = commit(repo)
-    configure_layers(repo, "a | b", "a -> c")
-    tightened = commit(repo)
-    configure_layers(repo, "a | b", "a -> d")
-    regrown = commit(repo)
-    assert check(repo, base, tightened) == []
-    assert check(repo, tightened, regrown) == [
-        f"{CONFIG}: example / a -> d grew from 0 to 1"
-    ]
-
-
-def test_lint_baseline_shrink_passes_and_regrowth_fails(repo: Path) -> None:
-    configure(repo, "a -> b")
-    full = commit(repo)
-    path = repo / CONFIG
-    path.write_text(path.read_text().replace('["a -> b"]', "[]"), encoding="utf-8")
-    shrunk = commit(repo)
-    configure(repo, "a -> b")
-    regrown = commit(repo)
-    assert check(repo, full, shrunk) == []
-    assert check(repo, shrunk, regrown) == [
-        f"{CONFIG}: example / a -> b grew from 0 to 1"
-    ]
-
-
-def test_lint_baselines_with_legacy_config(repo: Path) -> None:
-    write(
-        repo,
-        CONFIG,
-        """
-[[tool.importlinter.contracts]]
-id = "example"
-ignore_imports = ["a -> b"]
-
-[tool.pylint.format]
-max-module-lines = 400
-""",
-    )
-    base = commit(repo)
-    configure(repo, "a -> b")
-    assert check(repo, base, commit(repo)) == []
-
-
-@pytest.mark.parametrize(("directory", "limit"), [("src", 400), ("tests", 800)])
-def test_code_line_limits(repo: Path, directory: str, limit: int) -> None:
-    configure(repo, "a -> b")
-    base = commit(repo)
-    path = f"{CLI}/{directory}/new.py"
-    content = (
-        '''# Module comment
-"""A module docstring.
-
-Its second paragraph.
-"""
-
-class Example:
-    """A class docstring."""
-
-    async def method(self):
-        # Method comment
-        """A method docstring."""
-        pass  # Inline comment
-'''
-        + "pass\n" * (limit - 3)
-    )
-    write(repo, path, content)
-    assert check(repo, base, commit(repo)) == []
-
-    write(repo, path, content + "pass\n")
-    assert check(repo, base, commit(repo)) == [
-        f"{path}: {limit + 1} code lines (ceiling {limit})",
-    ]
-
-
-@pytest.mark.parametrize(("directory", "limit"), [("src", 400), ("tests", 800)])
-def test_oversized_file_cannot_grow(repo: Path, directory: str, limit: int) -> None:
-    configure(repo, "a -> b")
-    path = f"{CLI}/{directory}/existing.py"
-    oversized = "pass\n" * (limit + 1)
-    write(repo, path, oversized)
-    base = commit(repo)
-
-    write(repo, path, '"""Added documentation."""\n# Added comment\n\n' + oversized)
-    assert check(repo, base, commit(repo)) == []
-
-    write(repo, path, oversized + "pass\n")
-    assert check(repo, base, commit(repo)) == [
-        f"{path}: {limit + 2} code lines (ceiling {limit + 1})",
-    ]
-
-    write(repo, path, "pass\n" * limit)
-    assert check(repo, base, commit(repo)) == []
-
-
-def test_count_strings_with_code() -> None:
-    content = '''# coding: latin-1
-"""Module docstring
-"""; pass
-def été(): ("First" " sentence."); pass
-def other():
-    ("docstring"
-     " continuation")
-    text = """A multiline value.
-
-# This is part of the value.
-"""
-    "A string after the first statement."
-if True:
-    "A string in an if block."
-def formatted():
-    f"A string with {1}."
-'''
-    assert source_metrics(content.encode("latin-1")) == (11, {})
-
-
-def test_count_with_bom_and_crlf() -> None:
-    content = '"""Docstring.\r\n""";  # noqa: S105\r\n\r\npass\r\n'
-    assert source_metrics(content.encode("utf-8-sig")) == (1, {"S105": 1})
-
-
-def test_suppressions_follow_git_base(repo: Path) -> None:
-    existing = f"{CLI}/src/existing.py"
-    added = f"{CLI}/tests/new.py"
-    write(repo, existing, "pass  # noqa: S105\n")
-    old_base = commit(repo)
-
-    write(repo, existing, "pass  # noqa: S105, S106\n")
-    base = commit(repo)
-
-    configure(repo, "a -> b")
-    write(repo, added, 'text = "# noqa: S106"\n')
-    head = commit(repo)
-    assert check(repo, base, head) == []
-    assert check(repo, old_base, head) == [
-        f"{CLI}: S106 has 1 noqa suppressions (ceiling 0)",
-    ]
-
-    write(repo, existing, "pass  # noqa: S105\n")
-    write(repo, added, "pass  # noqa: S105\n# ruff: noqa\n")
-    head = commit(repo)
-    assert check(repo, base, head) == [
-        f"{CLI}: S105 has 2 noqa suppressions (ceiling 1)",
-        f"{CLI}: all has 1 noqa suppressions (ceiling 0)",
-    ]
-
-    write(repo, existing, "pass\n")
-    (repo / added).unlink()
-    assert check(repo, base, commit(repo)) == []
-
-
-def test_classify_go_source_preserves_literal_and_block_comment_lines() -> None:
-    literal = "var raw = `// literal\n/* literal */`"
-    assert classify_go_source(
-        f"/* block\n*/package example // trailing\n{literal}"
-    ) == (
-        f"\npackage example \n{literal}",
-        ["// trailing"],
-    )
-
-
-def test_classify_go_source_requires_generated_marker_at_start_of_line() -> None:
-    marker = "// Code generated by a tool. DO NOT EDIT."
-    assert classify_go_source(f"/* header */\n{marker}") is None
-    assert classify_go_source(f"/* header */ {marker}") == (" ", [marker])
-
-
-def test_go_count_comments_and_literals() -> None:
-    content = r"""//go:build linux
-
-/* Header
-//nolint:ignored
-*/
-package example /* trailing comment */
-var text = "before // after \"//nolint:ignored"
-var slash = '/' //nolint:errcheck, revive // explanation
-var raw = `literal
-//nolint:ignored
-// Code generated example. DO NOT EDIT.
-`
-/* comment */ var value = 1 + /* starts
-comment */ 2 // trailing comment
-//nolint // explanation
-//nolint:errcheck,errcheck
-//nolint:all
-//nolint-ignore is ordinary prose
-"""
-    assert go_source_metrics(content.encode("utf-8-sig").replace(b"\n", b"\r\n")) == (
-        9,
-        {"errcheck": 2, "revive": 1, "(bare)": 1, "all": 1},
-    )
-
-
-def test_go_generated_header() -> None:
-    assert (
-        go_source_metrics(
-            b"//go:build linux\n\n// Code generated by a tool. DO NOT EDIT.\n"
-            b"package example //nolint\n"
-        )
-        is None
-    )
-    assert go_source_metrics(
-        b"/*\n// Code generated by a tool. DO NOT EDIT.\n*/\n"
-        b"package example\n// Code generated by a tool. DO NOT EDIT.\n"
-    ) == (1, {})
+def assert_helpful(errors: list[str]) -> None:
+    assert 0 < len(errors) <= MAX_LINES
+    joined = "\n".join(errors).lower()
+    assert "new:" in joined
+    assert "fix the code first" in joined
+    assert "remove an old exception" in joined
+    assert "its own pr" in joined
 
 
 @pytest.mark.parametrize(
-    ("filename", "limit"), [("file_linux.go", 400), ("file_test.go", 800)]
+    ("path", "line", "expected_count", "expected_bare"),
+    [
+        ("a.go", f"//nolint:gosec,mnd // {GOOD_REASON}\n", 2, False),
+        ("a.go", f"///nolint:gosec,mnd // {GOOD_REASON}\n", 2, False),
+        ("a.go", f"//exhaustive:ignore // {GOOD_REASON}\n", 1, False),
+        (
+            "a.go",
+            f"//revive:disable-line:unchecked-type-assertion // {GOOD_REASON}\n",
+            1,
+            False,
+        ),
+        ("a.go", f"//revive:disable:cyclomatic,defer // {GOOD_REASON}\n", 2, False),
+        (
+            "a.go",
+            f"//revive:disable-next-line:function-result-limit // {GOOD_REASON}\n",
+            1,
+            False,
+        ),
+        ("a.go", f"//lint:ignore U1000 {GOOD_REASON}\n", 1, False),
+        ("a.go", f"//coverage:ignore {GOOD_REASON}\n", 1, False),
+        ("a.go", f"// ast-grep-ignore: r-1 -- {GOOD_REASON}\n", 1, False),
+        ("a.go", f"// #nosec G204 G304 -- {GOOD_REASON}\n", 2, False),
+        ("a.go", f"//gosec:disable G204 -- {GOOD_REASON}\n", 1, False),
+        ("a.py", f"x = 1  # noqa: S603, S607  # {GOOD_REASON}\n", 2, False),
+        ("a.py", f"x = 1  #nosec B603, B607  # {GOOD_REASON}\n", 2, False),
+        ("a.py", f"x = 1  # nosec: assert_used  # {GOOD_REASON}\n", 1, False),
+        ("a.py", f"x = 1  # type: ignore[arg-type]  # {GOOD_REASON}\n", 1, False),
+        ("a.py", f"x = 1  # pyright: ignore[reportAny]  # {GOOD_REASON}\n", 1, False),
+        ("a.py", "# pyrefly: ignore[bad-call, bad-return]\n", 2, False),
+        ("a.py", "# pyrefly: ignore-errors[bad-return]\n", 1, False),
+        ("a.py", "# pyre-ignore[bad-return]\n", 1, False),
+        ("a.py", "# ruff: disable[S404, S603]\n", 2, False),
+        ("a.py", "# ruff: file-ignore[S404]\n", 1, False),
+        ("a.py", "# ruff: ignore[S404]\n", 1, False),
+        ("a.py", "import a  # deptry: ignore[DEP001,DEP003]\n", 2, False),
+        ("a.py", "# pylint: disable-next=no-member,unused-import\n", 2, False),
+        ("a.py", "# pylint: skip-file\n", 1, True),
+        ("a.py", "# complexipy: ignore\n", 1, False),
+        ("a.py", "# fmt: off\n", 1, False),
+        ("a.py", "# yapf: disable\n", 1, False),
+        ("a.sh", f"# shellcheck disable=SC2016  # {GOOD_REASON}\n", 1, False),
+        (
+            "a.ts",
+            f"// eslint-disable-next-line no-console -- {GOOD_REASON}\n",
+            1,
+            False,
+        ),
+        ("a.ts", f"// @ts-ignore {GOOD_REASON}\n", 1, False),
+        ("a.ts", f"/// @ts-ignore {GOOD_REASON}\n", 1, False),
+        ("a.ts", f"// @ts-expect-error {GOOD_REASON}\n", 1, False),
+        ("a.ts", f"// @ts-nocheck {GOOD_REASON}\n", 1, False),
+        ("a.ts", f"/** @alias {GOOD_REASON} */\n", 1, False),
+        ("a.ts", f"// biome-ignore lint/style/useConst: {GOOD_REASON}\n", 1, False),
+        (
+            "a.ts",
+            "// biome-ignore-all lint/style/useConst: owned elsewhere\n",
+            1,
+            False,
+        ),
+        (
+            "a.ts",
+            "// biome-ignore-start lint/style/useConst: owned elsewhere\n",
+            1,
+            False,
+        ),
+        ("a.ts", "// cSpell:disable-next-line\n", 1, False),
+        ("a.md", "<!-- spell-checker:disable -->\n", 1, False),
+        ("a.md", "<!-- cspell:ignore usefulword anotherword -->\n", 2, False),
+        ("a.py", "# cspell:ignoreRegExp /prefix_.*/\n", 1, False),
+        ("a.py", "# cspell:enableCompoundWords\n", 1, False),
+        (
+            "a.css",
+            f"/* stylelint-disable-next-line color-hex -- {GOOD_REASON} */\n",
+            1,
+            False,
+        ),
+        ("a.md", f"<!-- vale off -- {GOOD_REASON} -->\n", 1, True),
+        ("a.md", f"<!-- vale Google.Quotes = NO -- {GOOD_REASON} -->\n", 1, False),
+        ("a.md", '<!-- vale Google.Quotes["test"] = NO -->\n', 1, False),
+        ("a.md", "<!-- vale styles = Google -->\n", 1, True),
+        ("a.css", f"/* token-check: allow {GOOD_REASON} */\n", 1, False),
+        (
+            "BUILD.bazel",
+            f"# buildifier: disable=bzl-visibility  # {GOOD_REASON}\n",
+            1,
+            False,
+        ),
+        ("a.sh", f"# gitleaks:allow  # {GOOD_REASON}\n", 1, False),
+        (
+            "a.md",
+            f"<!-- rumdl-disable-line MD013 MD033 -- {GOOD_REASON} -->\n",
+            2,
+            False,
+        ),
+        ("a.md", f"<!-- markdownlint-disable MD013 -- {GOOD_REASON} -->\n", 1, False),
+        ("a.md", "<!-- prettier-ignore -->\n", 1, False),
+        (
+            "a.yml",
+            f"# yamllint disable-line rule:line-length  # {GOOD_REASON}\n",
+            1,
+            False,
+        ),
+        ("a.yml", "# ryl disable-line rule:line-length\n", 1, False),
+        ("a.yml", "# ryl format-ignore\n", 1, False),
+        ("a.yml", "# ryl format-disable\n", 1, False),
+        ("a.yml", "on: push  # zizmor: ignore[audit-one, audit-two]\n", 2, False),
+        ("a.toml", f"#:tombi schema.strict = false  # {GOOD_REASON}\n", 1, False),
+        (
+            "a.toml",
+            f"# tombi: lint.rules.key-empty.disabled = true  # {GOOD_REASON}\n",
+            1,
+            False,
+        ),
+        ("a.toml", f"# tombi: format.disabled = true  # {GOOD_REASON}\n", 1, False),
+        ("a.toml", "#:tombi lint.disabled = true\n", 1, False),
+        ("a.sh", f"# editorconfig-checker-disable-line  # {GOOD_REASON}\n", 1, False),
+    ],
 )
-def test_go_code_line_limits(repo: Path, filename: str, limit: int) -> None:
-    path = f"{GO_PROJECT}/internal/{filename}"
-    header = "//go:build linux\n\npackage example\n"
-    regular = header + "var _ = 0\n" * (limit - 1)
-    write(repo, path, regular + "var _ = 1\n")
+def test_every_directive_kind(
+    repo: Path, path: str, line: str, expected_count: int, *, expected_bare: bool
+) -> None:
+    write(repo, "README.md", "base\n")
     base = commit(repo)
+    write(repo, path, line)
+    head = commit(repo)
+    items = scan_suppressions(repo, head)
+    assert sum(item.count for item in items) == expected_count
+    assert items[0].bare is expected_bare
+    assert_helpful(check(repo, base, head))
 
-    write(repo, GO_CONFIG, GO_LIMITS)
-    write(repo, path, regular + "var _ = 1 // comment\n")
+
+@pytest.mark.parametrize(
+    ("path", "line"),
+    [
+        ("a.go", f"//nolint // {GOOD_REASON}\n"),
+        ("a.go", f"///nolint // {GOOD_REASON}\n"),
+        ("a.go", f"//revive:disable // {GOOD_REASON}\n"),
+        ("a.go", f"//revive:disable-line // {GOOD_REASON}\n"),
+        ("a.go", f"//revive:disable-next-line // {GOOD_REASON}\n"),
+        ("a.go", f"//lint:ignore // {GOOD_REASON}\n"),
+        ("a.go", f"// ast-grep-ignore -- {GOOD_REASON}\n"),
+        ("a.py", f"x = 1  # ruff: noqa  # {GOOD_REASON}\n"),
+        ("a.py", f"x = 1  # type: ignore  # {GOOD_REASON}\n"),
+        ("a.py", f"x = 1  # pyright: ignore[]  # {GOOD_REASON}\n"),
+        ("a.ts", f"// eslint-disable-next-line -- {GOOD_REASON}\n"),
+        ("a.css", f"/* stylelint-disable -- {GOOD_REASON} */\n"),
+        ("BUILD.bazel", f"# buildifier: disable  # {GOOD_REASON}\n"),
+        ("a.md", f"<!-- rumdl-disable -- {GOOD_REASON} -->\n"),
+        ("a.yml", f"# ryl disable-line  # {GOOD_REASON}\n"),
+    ],
+)
+def test_bare_directive_fails_even_with_one_out(
+    repo: Path, path: str, line: str
+) -> None:
+    write(repo, "old.go", "package p //nolint:errcheck // old\n")
+    base = commit(repo)
+    (repo / "old.go").unlink()
+    write(repo, path, line)
+    errors = check(repo, base, commit(repo))
+    assert_helpful(errors)
+    assert "missing linter name" in "\n".join(errors)
+
+
+def test_all_directives_in_comments_count(repo: Path) -> None:
+    write(repo, "a.py", "import a  # nosec B404  # noqa: S404\n")
+    write(repo, "b.py", f"import b  # {GOOD_REASON}  # noqa: S404\n")
+    write(repo, "a.ts", f"/*\n * eslint-disable no-console -- {GOOD_REASON}\n */\n")
+    write(repo, "b.ts", "// biome-ignore-end lint/style/useConst: end of range\n")
+    items = scan_suppressions(repo, commit(repo))
+    assert [(s.path, s.line, s.kind, s.rules, s.reason) for s in items] == [
+        ("a.py", 1, "nosec", ("b404",), ""),
+        ("a.py", 1, "noqa", ("s404",), ""),
+        ("a.ts", 2, "eslint-disable", ("no-console",), GOOD_REASON),
+        ("b.py", 1, "noqa", ("s404",), ""),
+    ]
+
+
+def test_second_directive_grows_total(repo: Path) -> None:
+    original = f"import a  # nosec B404 -- {GOOD_REASON}"
+    write(repo, "a.py", f"{original}\n")
+    base = commit(repo)
+    write(
+        repo, "a.py", f"{original} # noqa: S404 # fixed command takes no user input\n"
+    )
+    errors = check(repo, base, commit(repo))
+    assert errors[:2] == [
+        "suppressions grew from 1 to 2 (one in, one out)",
+        "new: a.py:1 noqa",
+    ]
+
+
+def test_inline_rule_configuration(repo: Path) -> None:
     write(
         repo,
-        f"{GO_PROJECT}/generated.go",
-        "// Code generated by a tool. DO NOT EDIT.\n" + regular * 3 + "//nolint\n",
+        "a.ts",
+        f"// {GOOD_REASON}\n"
+        '/* eslint no-console: "off",\n'
+        "   eqeqeq: 0, max-lines: [2, {max: 200}] */\n",
     )
-    assert check(repo, base, commit(repo)) == []
-
-    write(repo, path, regular + "var _ = 1\nvar _ = 2\n")
-    new_path = f"{GO_PROJECT}/new_{filename}"
-    write(repo, new_path, regular + "var _ = 1\n")
-    assert check(repo, base, commit(repo)) == [
-        f"{path}: {limit + 2} code lines (ceiling {limit + 1})",
-        f"{new_path}: {limit + 1} code lines (ceiling {limit})",
-    ]
-
-
-def test_go_suppressions_are_per_linter_and_project(repo: Path) -> None:
-    path = f"{GO_PROJECT}/file.go"
-    other = "factory/other"
-    write(repo, f"{other}/go-lint-baselines.toml", GO_LIMITS)
-    write(repo, path, "package example //nolint:errcheck\n")
-    write(repo, f"{other}/file.go", "package other //nolint:revive\n")
-    base = commit(repo)
-
-    write(repo, GO_CONFIG, GO_LIMITS)
-    write(repo, path, "package example //nolint:errcheck,revive\n//nolint\n")
-    write(repo, f"{other}/file.go", "package other\n")
-    assert check(repo, base, commit(repo)) == [
-        f"{GO_PROJECT}: (bare) has 1 nolint suppressions (ceiling 0)",
-        f"{GO_PROJECT}: revive has 1 nolint suppressions (ceiling 0)",
-    ]
-
-
-@pytest.mark.parametrize("invalid_limit", [None, True, "400", 0, -1])
-def test_go_ceilings_require_positive_integers(invalid_limit: object) -> None:
-    with pytest.raises(ValueError, match="max-module-lines must be a positive integer"):
-        go_ceilings(
-            {"max-module-lines": invalid_limit, "max-test-lines": 800}, GO_CONFIG
-        )
-
-
-def test_go_limits_cannot_increase_or_disappear(repo: Path) -> None:
-    write(repo, GO_CONFIG, GO_LIMITS)
-    base = commit(repo)
-    write(repo, GO_CONFIG, GO_LIMITS.replace("400", "401"))
-    assert check(repo, base, commit(repo)) == [
-        f"{GO_CONFIG}: lint-baselines / max-module-lines grew from 400 to 401",
-    ]
-
-    write(repo, f"{GO_PROJECT}/file.go", "package example\n")
-    (repo / GO_CONFIG).unlink()
-    head = commit(repo)
-    assert check(repo, base, head) == [f"{GO_CONFIG}: missing from {head}"]
-
-    # Deleting the whole project is not a missing config.
-    shutil.rmtree(repo / GO_PROJECT)
-    assert check(repo, base, commit(repo)) == []
-
-
-def test_go_suppressions_use_merge_base(repo: Path) -> None:
-    path = f"{GO_PROJECT}/file.go"
-    write(repo, GO_CONFIG, GO_LIMITS)
-    write(repo, path, "package example\n")
-    fork = commit(repo)
-    write(repo, path, "package example //nolint:revive\n")
-    base = commit(repo)
-    git_output(repo, "checkout", "--detach", fork)
-    write(repo, path, "package example\n//nolint:revive\n")
-    assert check(repo, base, commit(repo)) == [
-        f"{GO_PROJECT}: revive has 1 nolint suppressions (ceiling 0)",
-    ]
-
-
-def test_renamed_go_project_keeps_its_ceilings(repo: Path) -> None:
-    write(repo, GO_CONFIG, GO_LIMITS)
-    write(repo, f"{GO_PROJECT}/file.go", "package example //nolint:revive\n")
-    base = commit(repo)
-    git_output(repo, "mv", GO_PROJECT, "factory/renamed")
-    assert check(repo, base, commit(repo)) == []
-
-    write(repo, "factory/renamed/file.go", "package x //nolint:revive,errcheck\n")
-    assert check(repo, base, commit(repo)) == [
-        "factory/renamed: errcheck has 1 nolint suppressions (ceiling 0)",
-    ]
-
-
-def test_moving_only_the_config_reports_the_original_project(repo: Path) -> None:
-    write(repo, GO_CONFIG, GO_LIMITS)
-    write(repo, f"{GO_PROJECT}/file.go", "package example\n")
-    base = commit(repo)
-    (repo / "factory/renamed").mkdir()
-    git_output(repo, "mv", GO_CONFIG, "factory/renamed/go-lint-baselines.toml")
-    head = commit(repo)
-    assert check(repo, base, head) == [f"{GO_CONFIG}: missing from {head}"]
-
-
-def test_force_added_pr_draft_fails(repo: Path) -> None:
-    draft = ".github/PULL_REQUEST_DRAFT.md"
-    write(repo, ".gitignore", f"{draft}\n")
-    base = commit(repo)
-    write(repo, draft, "Draft body\n")
-    git_output(repo, "add", "-f", draft)
-    git_output(repo, "commit", "-qm", "force-add the draft")
-    head = git_output(repo, "rev-parse", "HEAD").decode().strip()
-    assert check(repo, base, head) == [f"{draft}: ignored draft file added"]
-
-
-def test_pr_draft_already_in_base_is_not_new(repo: Path) -> None:
-    draft = ".github/PULL_REQUEST_DRAFT.md"
-    write(repo, draft, "Draft body\n")
-    base = commit(repo)
-    write(repo, draft, "Edited body\n")
-    assert check(repo, base, commit(repo)) == []
-
-
-def run_queue(
-    repo: Path, mocker: MockerFixture, event: str, listing: str
-) -> tuple[int, list[list[str]]]:
-    """Run main() over a module that grew to 403 lines; return the `gh` calls."""
-    configure(repo, "a -> b")
-    path = f"{CLI}/src/issue.py"
-    write(repo, path, "pass\n" * 398)
-    base = commit(repo)
-    write(repo, path, "pass\n" * 403)
-    head = commit(repo)
-    gh_calls: list[list[str]] = []
-    git_run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
-
-    # Git runs for real; `gh` calls are recorded and list the given issues.
-    def fake_run(
-        args: list[str], **kwargs: object
-    ) -> subprocess.CompletedProcess[bytes] | subprocess.CompletedProcess[str]:
-        if args[0] != "gh":
-            return git_run(args, **kwargs)
-        gh_calls.append(args)
-        return subprocess.CompletedProcess(args, 0, listing, "")
-
-    mocker.patch.object(subprocess, "run", autospec=True, side_effect=fake_run)
-    mocker.patch.dict(
-        os.environ, BUILD_WORKSPACE_DIRECTORY=str(repo), GITHUB_EVENT_NAME=event
-    )
-    mocker.patch.dict(vars(sys), argv=["lint_baselines", base, head])
-    return main(), gh_calls
-
-
-def test_pull_request_over_ceiling_fails_without_filing(
-    repo: Path, mocker: MockerFixture
-) -> None:
-    status, gh_calls = run_queue(repo, mocker, "pull_request", "[]")
-    assert status == 1
-    assert gh_calls == []
-
-
-def test_queue_over_ceiling_passes_and_files_once(
-    repo: Path, mocker: MockerFixture
-) -> None:
-    status, gh_calls = run_queue(repo, mocker, "merge_group", "[]")
-    assert status == 0
-    created = [call for call in gh_calls if "create" in call]
-    assert len(created) == 1
-    assert "chore: split factory/cli/src/issue.py" in created[0]
-    body = created[0][created[0].index("--body") + 1]
-    assert "403 code lines" in body
-    assert "ceiling of 400" in body
-
-
-def test_queue_over_ceiling_skips_an_open_issue(
-    repo: Path, mocker: MockerFixture
-) -> None:
-    listing = '[{"title": "chore: split factory/cli/src/issue.py"}]'
-    status, gh_calls = run_queue(repo, mocker, "merge_group", listing)
-    assert status == 0
-    assert not any("create" in call for call in gh_calls)
-
-
-def test_queue_still_fails_on_other_growth(
-    repo: Path, monkeypatch: pytest.MonkeyPatch, mocker: MockerFixture
-) -> None:
-    configure(repo, "a -> b")
-    base = commit(repo)
-    configure(repo, "a -> c")
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
-    monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
-    mocker.patch.dict(vars(sys), argv=["lint_baselines", base, commit(repo)])
-    assert main() == 1
-
-
-DOUBLES = f"{CLI}/test_doubles_baseline.txt"
-
-
-def test_ops_test_tree_baseline_rejects_new_imports(repo: Path) -> None:
-    path = "ops/packages/tbhbops/test_tree_imports_baseline.txt"
-    test = "ops/packages/tbhbops/tests/test_a.py"
-    write(repo, test, "from .helper import old\n")
-    write(repo, path, f"{test}: from .helper import old\n")
-    base = commit(repo)
-    write(repo, path, f"{test}: from .helper import new\n")
-    assert check(repo, base, commit(repo)) == [
-        f"{path}: new entry {test}: from .helper import new"
-    ]
-
-
-def test_doubles_baseline_refuses_new_and_stale_entries(repo: Path) -> None:
-    write(repo, f"{CLI}/tests/test_old.py", "")
-    write(repo, f"{CLI}/tests/test_gone.py", "")
-    write(repo, DOUBLES, f"{CLI}/tests/test_old.py\n{CLI}/tests/test_gone.py\n")
-    base = commit(repo)
-    (repo / CLI / "tests/test_gone.py").unlink()
-    write(repo, f"{CLI}/tests/test_new.py", "")
     write(
         repo,
-        DOUBLES,
-        f"{CLI}/tests/test_old.py\n{CLI}/tests/test_gone.py\n{CLI}/tests/test_new.py\n",
+        "a.md",
+        "<!-- rumdl-configure-file\n"
+        '{"MD007": false, "MD012": true, "MD013": {"code_blocks": false}}\n'
+        "-->\n",
     )
-    head = commit(repo)
-    assert check(repo, base, head) == [
-        f"{DOUBLES}: stale entry {CLI}/tests/test_gone.py",
-        f"{DOUBLES}: new entry {CLI}/tests/test_new.py",
+    items = scan_suppressions(repo, commit(repo))
+    assert [(s.path, s.line, s.rules, s.reason) for s in items] == [
+        ("a.md", 1, ("md007",), ""),
+        ("a.ts", 2, ("eqeqeq", "no-console"), GOOD_REASON),
     ]
 
 
-def test_doubles_baseline_may_shrink_and_start_empty(repo: Path) -> None:
-    write(repo, f"{CLI}/tests/test_old.py", "")
-    write(repo, DOUBLES, f"{CLI}/tests/test_old.py\n")
+@pytest.mark.parametrize(
+    ("path", "reason_comment", "directive"),
+    [
+        ("a.md", "<!-- {} -->", "<!-- vale Google.Quotes = NO -->"),
+        ("a.mdx", "{{/* {} */}}", "{/* vale Google.Quotes = NO */}"),
+        ("a.yml", "# {}", "key: value  # yamllint disable-line rule:line-length"),
+        ("a.yaml", "# {}", "# ryl disable-line rule:line-length"),
+        ("a.yaml", "# {}", "# ryl format-ignore"),
+        ("a.toml", "# {}", "#:tombi format.disabled = true"),
+        ("a.sh", "# {}", "# cspell:ignore validword"),
+    ],
+)
+def test_reason_on_previous_line(
+    repo: Path, path: str, reason_comment: str, directive: str
+) -> None:
+    write(repo, "old.go", "package p //nolint:errcheck // old\n")
     base = commit(repo)
-    write(repo, DOUBLES, "")
+    (repo / "old.go").unlink()
+    reason = reason_comment.format(GOOD_REASON)
+    for prefix in ("", f"{reason}\n\n", f"key: value  {reason}\n"):
+        write(repo, path, f"{prefix}{directive}\n")
+        assert "reason has 0 words" in "\n".join(check(repo, base, commit(repo)))
+    write(repo, path, f"{reason}\n{directive}\n")
     assert check(repo, base, commit(repo)) == []
 
 
-def test_instruction_budgets_integrated_with_lint_baselines(
+def test_move_and_one_in_one_out_pass_without_factory(repo: Path) -> None:
+    assert not (repo / "factory").exists()
+    write(repo, "a.go", "package p //nolint:gosec // old\n")
+    base = commit(repo)
+    git_output(repo, "mv", "a.go", "b.go")
+    assert check(repo, base, commit(repo)) == []
+    (repo / "b.go").unlink()
+    write(repo, "c.py", "x = 1  # noqa: S603  # fixed command takes no user input\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        ("too short", "2 words"),
+        (
+            "one two three four five six seven eight nine ten eleven twelve thirteen",
+            "13 words",
+        ),
+        ("as above for the same path", "points elsewhere"),
+        ("see below for full explanation", "points elsewhere"),
+        ("same as the earlier check here", "points elsewhere"),
+        ("existing old reason stays unique here", "duplicate reason"),
+    ],
+)
+def test_bad_reason_fails(repo: Path, reason: str, expected: str) -> None:
+    keep = "//nolint:gosec // existing old reason stays unique here\n"
+    write(repo, "old.go", f"package p\n{keep}//nolint:mnd // spare\n")
+    base = commit(repo)
+    write(repo, "old.go", f"package p\n{keep}//nolint:errcheck // {reason}\n")
+    errors = check(repo, base, commit(repo))
+    assert_helpful(errors)
+    assert expected in "\n".join(errors)
+
+
+def test_exclusions_and_prose_do_not_count(repo: Path) -> None:
+    write(repo, "a.md", "base\n")
+    base = commit(repo)
+    write(repo, "vendor/v.go", "package v //nolint:gosec\n")
+    write(repo, "third_party/t.py", "x = 1  # noqa: S603\n")
+    write(repo, "pkg/testdata/d.go", "package d //nolint:mnd\n")
+    write(
+        repo,
+        "gen.go",
+        "// Code generated by tool. DO NOT EDIT.\npackage g //nolint:gosec\n",
+    )
+    write(
+        repo,
+        "doc.md",
+        "Talks about `//nolint:gosec` and\n```\n<!-- vale off -->\n```\n",
+    )
+    write(repo, "note.py", 'TEXT = "# noqa: S603"\n')
+    write(repo, "rule.yaml", 'msg: "use ast-grep-ignore: r-1 -- reason"\n')
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_go_length_limits(repo: Path) -> None:
+    over = "package p\n" + "var _ = 0\n" * 400
+    write(repo, "old.go", over)
+    base = commit(repo)
+    write(repo, "old.go", over + "// comment\n")
+    assert check(repo, base, commit(repo)) == []
+    write(repo, "old.go", over + "var _ = 1\n")
+    write(repo, "new_test.go", "package p\n" + "var _ = 0\n" * 800)
+    assert check(repo, base, commit(repo)) == [
+        "new_test.go: 801 code lines (ceiling 800)",
+        "old.go: 402 code lines (ceiling 401)",
+    ]
+
+
+def test_draft_and_instruction_budget_kept(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    budget_cfg = ".github/agent-instruction-budgets.toml"
-    write(repo, budget_cfg, 'default_bytes = 20\n\n[files]\n"AGENTS.md" = 10\n')
+    draft = ".github/PULL_REQUEST_DRAFT.md"
+    write(repo, ".gitignore", f"{draft}\n")
+    write(
+        repo,
+        ".github/agent-instruction-budgets.toml",
+        'default_bytes = 20\n\n[files]\n"AGENTS.md" = 10\n',
+    )
     write(repo, "AGENTS.md", "a" * 15)
     base = commit(repo)
-
-    # Shrinking an over-budget instruction file passes.
-    write(repo, "AGENTS.md", "a" * 14)
-    assert check(repo, base, commit(repo)) == []
-
-    # Growing past budget fails even under merge_group (not treated as split issue).
+    write(repo, draft, "draft\n")
+    git_output(repo, "add", "-f", draft)
     write(repo, "AGENTS.md", "a" * 16)
     head = commit(repo)
-    assert check(repo, base, head) == ["AGENTS.md: 16 bytes (budget 10 bytes)"]
-    monkeypatch.setenv("GITHUB_EVENT_NAME", "merge_group")
+    assert check(repo, base, head) == [
+        f"{draft}: ignored draft file added",
+        "AGENTS.md: 16 bytes (budget 10 bytes)",
+    ]
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
     monkeypatch.setattr(sys, "argv", ["lint_baselines", base, head])
     assert main() == 1
+
+
+# One path for each pattern, so that a pattern with no case here fails the test below.
+SETTING_SAMPLES = {
+    r"\.golangci[\w.-]*\.ya?ml": "rules/go/.golangci.yml",
+    r"nogo_config\.json": "nogo_config.json",
+    r"[._]?vale\.ini": "rules/repo/baseline/kinds/go/vale.ini",
+    r"\.editorconfig": ".editorconfig",
+    r"\.?ruff\.toml": "rules/python/ruff.toml",
+    r"\.?rumdl\.toml": ".rumdl.toml",
+    r"\.ryl\.toml": ".ryl.toml",
+    r"\.?tombi\.toml": "tombi.toml",
+    r"\.cspell\.jsonc": ".cspell.jsonc",
+    r"cspell\.config\.[cm]?js": "rules/lint/vocabulary/cspell.config.cjs",
+    r"\.gitleaks\.toml": ".gitleaks.toml",
+    r"\.editorconfig-checker\.json": ".editorconfig-checker.json",
+    r"zizmor\.yml": ".github/zizmor.yml",
+    r"actionlint\.yaml": ".github/actionlint.yaml",
+    r"\.?biome\.jsonc?": "design/biome.json",
+    r"tsconfig[\w.-]*\.json": "design/tsconfig.json",
+    r"sgconfig\.ya?ml": "rules/lint/ast_grep/rules/efficiency/sgconfig.yml",
+    r"\.dependency-cruiser\.[cm]?js": "design/.dependency-cruiser.cjs",
+    r"REUSE\.toml": "REUSE.toml",
+    r"\.?pre-commit-config\.yaml": ".pre-commit-config.yaml",
+    r"\.markdown-links\.toml": "rules/.markdown-links.toml",
+    r"agent-instruction-budgets\.toml": "agent-instruction-budgets.toml",
+    r"(?:^|/)\.vale/.+\.ya?ml$": ".vale/afakt/Acronyms.yml",
+    r"^rules/lint/gitleaks/[^/]+\.toml$": "rules/lint/gitleaks/base.toml",
+    r"^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$": (
+        "rules/lint/ast_grep/rules/efficiency/rules/efficiency-001-go.yml"
+    ),
+    r"^rules/typescript/tsconfig/[^/]+\.json$": "rules/typescript/tsconfig/base.json",
+    r"^api/lint\.json$": "api/lint.json",
+}
+# Settings that Bazel stages from a folder of test data into the checks that run.
+ACTIVE_SAMPLES = [
+    "rules/testdata/.cspell.jsonc",
+    "rules/testdata/.vale.ini",
+    "rules/testdata/.vale/project/Adverbs.yml",
+]
+CHECK_SAMPLES = [
+    "rules/check_lint_baselines.py",
+    "rules/lint/check_lint_baselines.py",
+    "rules/lint/private/git_read.py",
+    "rules/lint/private/instruction_budgets.py",
+    "rules/lint/tests/test_check_lint_baselines.py",
+    "ci/run/lint_baselines.sh",
+]
+# These change beside code for good reasons, so the rule leaves them out.
+FREE_FILES = [
+    "pyproject.toml",
+    "rules/go/.go-arch-lint.yml",
+    ".go-arch-lint.yml",
+    ".rylignore",
+    ".bazelignore",
+    "test/layers/exceptions.yaml",
+    "test/systems/exceptions.yaml",
+    "test/lint/unused.txt",
+    "ci/workflows/outside-bazel.yml",
+    ".vale/alerts.txt",
+    # Word lists change along with the text that uses a new word.
+    ".cspell-words.txt",
+    ".vale/config/vocabularies/project/accept.txt",
+    ".vale/config/vocabularies/project/reject.txt",
+    "rules/testdata/.vale/config/vocabularies/project/accept.txt",
+]
+
+
+def test_every_active_copy_sample_matches() -> None:
+    assert all(ACTIVE_COPIES.search(path) for path in ACTIVE_SAMPLES)
+
+
+def test_every_pattern_has_a_sample() -> None:
+    assert set(SETTING_SAMPLES) == set(SETTING_NAMES) | set(SETTING_PATHS)
+    for pattern, path in SETTING_SAMPLES.items():
+        own = pattern if pattern in SETTING_PATHS else f"(?:^|/)(?:{pattern})$"
+        assert re.search(own, path), (pattern, path)
+
+
+@pytest.mark.parametrize(
+    "setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES, *ACTIVE_SAMPLES]
+)
+def test_settings_go_alone(repo: Path, setting: str) -> None:
+    """A change of a setting refuses code beside it."""
+    write(repo, setting, "x = 1\n")
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, setting, "x = 2\n")
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == f"settings go alone: {setting}"
+    assert len(errors) <= MAX_LINES
+
+
+@pytest.mark.parametrize("path", FREE_FILES)
+def test_files_that_change_with_code_pass(repo: Path, path: str) -> None:
+    write(repo, path, "x = 1\n")
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, path, "x = 2\ny = 3\n")
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_settings_in_a_fixture_folder_pass_beside_code(repo: Path) -> None:
+    path = "rules/go/e2e/fixture/.golangci.yml"
+    write(repo, path, "x = 1\n")
+    base = commit(repo)
+    write(repo, path, "x = 2\n")
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
+    for name in (
+        ".golangci.yml",
+        ".vale.ini",
+        "rules/lint/tests/test_check_lint_baselines.py",
+    ):
+        write(repo, name, "a: 1\n")
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, ".golangci.yml", "a: 2\n")
+    write(repo, ".vale.ini", "a: 2\n")
+    write(repo, "rules/lint/tests/test_check_lint_baselines.py", "a: 2\n")
+    settings_only = commit(repo)
+    assert check(repo, base, settings_only) == []
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    assert check(repo, settings_only, commit(repo)) == []
+
+
+GOLANGCI = (
+    "version: \"2\"\nlinters:\n  exclusions:\n    paths: ['^vendor/']\n    rules:\n"
+    "      # Reason: a\n      - path: '^a/'\n        linters: [forbidigo]\n"
+    "      - path: '^b/'\n        linters: [depguard]\n"
+    "      # Reason: c\n      - path: '^c/'\n        linters: [gosmopolitan]\n"
+)
+SECOND = "      - path: '^b/'\n        linters: [depguard]\n"
+FIRST = "      # Reason: a\n      - path: '^a/'\n        linters: [forbidigo]\n"
+THIRD = "      # Reason: c\n      - path: '^c/'\n        linters: [gosmopolitan]\n"
+NEW_RULE = "      - path: '^d/'\n        linters: [errcheck]\n"
+
+
+@pytest.mark.parametrize("path", [".golangci.yml", "rules/go/.golangci.yml"])
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (GOLANGCI.replace(SECOND, ""), False),
+        (GOLANGCI.replace(FIRST, ""), False),
+        (GOLANGCI.replace(THIRD, "").replace(SECOND, ""), False),
+        (GOLANGCI + NEW_RULE, True),
+        (GOLANGCI.replace("'^b/'", "'^bb/'"), True),
+        (GOLANGCI.replace("[depguard]", "[depguard, errcheck]"), True),
+        (
+            GOLANGCI.replace(SECOND, "").replace("['^vendor/']", "['^vendor/', '^x/']"),
+            True,
+        ),
+        (GOLANGCI.replace('version: "2"', 'version: "2"\n# new'), True),
+        # A rule with a line that moved, even one that is only indented.
+        (GOLANGCI.replace(SECOND, SECOND + "  # x\n"), True),
+        # The comment of a deleted rule stays behind and joins the next rule.
+        (GOLANGCI.replace(FIRST, "      # Reason: a\n"), True),
+    ],
+)
+def test_exclusion_rules_may_shrink_beside_code(
+    repo: Path, path: str, after: str, refused: bool
+) -> None:
+    """A rule can go with its code, but nothing else in the file may change."""
+    write(repo, path, GOLANGCI)
+    base = commit(repo)
+    write(repo, path, after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == f"settings go alone: {path}"
+
+
+PYPROJECT_IGNORES = (
+    '[tool.ruff.lint.per-file-ignores]\n"a.py" = ["S101"]\n'
+    '[[tool.importlinter.contracts]]\nignore_imports = ["a -> b"]\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (PYPROJECT_IGNORES.replace('["S101"]', '["S101", "T201"]'), True),
+        (
+            PYPROJECT_IGNORES.replace(
+                '"a.py" = ["S101"]', '"a.py" = ["S101"]\n"b.py" = ["T201"]'
+            ),
+            True,
+        ),
+        (PYPROJECT_IGNORES.replace('["a -> b"]', '["a -> b", "c -> d"]'), True),
+        # Swapping one entry for another, or one list shrinking while another grows.
+        (PYPROJECT_IGNORES.replace('"S101"', '"T201"'), True),
+        (
+            PYPROJECT_IGNORES.replace('["S101"]', "[]").replace(
+                '["a -> b"]', '["a -> b", "c -> d"]'
+            ),
+            True,
+        ),
+        (PYPROJECT_IGNORES.replace('["S101"]', "[]"), False),
+        (PYPROJECT_IGNORES.replace('["a -> b"]', "[]"), False),
+        (PYPROJECT_IGNORES + '[project]\nname = "x"\n', False),
+    ],
+)
+def test_ignores_of_a_pyproject_may_shrink_beside_code(
+    repo: Path, after: str, refused: bool
+) -> None:
+    write(repo, "pyproject.toml", PYPROJECT_IGNORES)
+    base = commit(repo)
+    write(repo, "pyproject.toml", after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: pyproject.toml"
+
+
+def test_rules_at_other_indents_may_not_change_beside_code(repo: Path) -> None:
+    before = GOLANGCI.replace("\n      ", "\n        ")
+    write(repo, ".golangci.yml", before)
+    base = commit(repo)
+    write(repo, ".golangci.yml", before + NEW_RULE.replace("      ", "        "))
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo))[0] == "settings go alone: .golangci.yml"
+
+
+def test_a_shrunk_golangci_file_and_another_setting_pass_alone(repo: Path) -> None:
+    write(repo, ".golangci.yml", GOLANGCI)
+    write(repo, ".vale.ini", "a: 1\n")
+    base = commit(repo)
+    write(repo, ".golangci.yml", GOLANGCI.replace(SECOND, ""))
+    write(repo, ".vale.ini", "a: 2\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_a_new_pyproject_with_ignores_goes_alone(repo: Path) -> None:
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, "pyproject.toml", PYPROJECT_IGNORES)
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == "settings go alone: pyproject.toml"
+
+
+RUFF = (
+    '[project]\nname = "x"\n'
+    '[tool.ruff.lint]\nselect = ["E", "F"]\nignore = ["E501"]\n'
+    "[tool.ruff.lint.mccabe]\nmax-complexity = 10\n"
+    '[tool.ruff.lint.extend-per-file-ignores]\n"a.py" = ["S101"]\n'
+    '[[tool.importlinter.contracts]]\nid = "api"\nname = "api"\n'
+    'ignore_imports = ["a -> b"]\n'
+    '[[tool.importlinter.contracts]]\nname = "api"\nignore_imports = []\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        # Reviewer's examples: a global ignore, and the extend- spelling.
+        (RUFF.replace('ignore = ["E501"]', 'ignore = ["E501", "F401"]'), True),
+        (RUFF.replace('"a.py" = ["S101"]', '"a.py" = ["S101", "F401"]'), True),
+        (
+            RUFF.replace('"a.py" = ["S101"]', '"a.py" = ["S101"]\n"b.py" = ["F401"]'),
+            True,
+        ),
+        # Two contracts with the same name don't hide each other.
+        (RUFF.replace("ignore_imports = []", 'ignore_imports = ["c -> d"]'), True),
+        (RUFF.replace('["a -> b"]', '["a -> b", "c -> d"]'), True),
+        # Other ways to switch a rule off.
+        (RUFF.replace('["E", "F"]', '["E"]'), True),
+        (RUFF.replace("max-complexity = 10", "max-complexity = 11"), True),
+        (RUFF.replace("max-complexity = 10\n", ""), True),
+        (RUFF + '[[tool.importlinter.contracts]]\nname = "new"\n', True),
+        (RUFF.replace("[tool.ruff.lint.mccabe]\nmax-complexity = 10\n", ""), True),
+        (RUFF.replace('ignore = ["E501"]', 'extend-ignore = ["E501"]'), True),
+        # Fewer ignores, and changes outside the linters, pass.
+        (RUFF.replace('ignore = ["E501"]', "ignore = []"), False),
+        (RUFF.replace('["a -> b"]', "[]"), False),
+        (RUFF.replace('name = "x"', 'name = "y"'), False),
+        (RUFF + "[tool.uv]\nx = 1\n", False),
+    ],
+)
+def test_every_way_to_switch_a_rule_off_in_a_pyproject_goes_alone(
+    repo: Path, after: str, refused: bool
+) -> None:
+    write(repo, "pyproject.toml", RUFF)
+    base = commit(repo)
+    write(repo, "pyproject.toml", after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: pyproject.toml"
+
+
+def test_a_rule_may_go_at_any_indent_but_only_under_exclusions(repo: Path) -> None:
+    nested = (
+        "linters:\n  settings:\n    revive:\n      rules:\n"
+        "        - name: a\n        - name: b\n"
+    )
+    write(repo, ".golangci.yml", nested)
+    base = commit(repo)
+    write(repo, ".golangci.yml", nested.replace("        - name: b\n", ""))
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo))[0] == "settings go alone: .golangci.yml"
+
+
+def test_deleting_a_rule_passes_at_a_deeper_indent(repo: Path) -> None:
+    text = (
+        "linters:\n  exclusions:\n        rules:\n"
+        "            - path: a\n              linters: [x]\n"
+        "            - path: b\n              linters: [y]\n"
+    )
+    write(repo, ".golangci.yml", text)
+    base = commit(repo)
+    write(
+        repo,
+        ".golangci.yml",
+        text.replace("            - path: b\n              linters: [y]\n", ""),
+    )
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo)) == []

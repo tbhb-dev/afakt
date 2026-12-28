@@ -107,7 +107,7 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `CODEX_THREAD_ID` | `CODEX_THREAD_ID` | Command override | `af` client | Agent output mode | No |
 | `BUILD_WORKING_DIRECTORY` | `BUILD_WORKING_DIRECTORY` | Command override | `af` client | Folder where somebody typed `bazelisk run` | No |
 | `TERM` | `TERM` | Command override | Workload shell command | Terminal type | No |
-| None | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`) | No |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `OTEL_EXPORTER_OTLP_ENDPOINT` | Command override | Client, server, and worker | Collector that gets all telemetry instead (`observability-004`). Today only the client's local launches use it | No |
 | None | `AFAKT_OUTPUT_DIR` | Run environment | Workload runner | Output directory | No |
 | None | `AFAKT_COMMIT` | Run environment | Build runner | Source revision | No |
 

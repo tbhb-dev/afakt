@@ -7,11 +7,6 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 exports_files(
-    glob(["*.go"]),
-    visibility = ["//tests:__subpackages__"],
-)
-
-exports_files(
     ["testdata/releases.json"],
     visibility = ["//tools:__pkg__"],
 )

@@ -24,6 +24,10 @@ bazel_dep(name = "platforms", version = "1.1.0")
 # output tree.
 bazel_dep(name = "bazel_lib", version = "3.7.0")
 
+# js_test, behind playwright_js_test. The root module registers the Node
+# toolchain.
+bazel_dep(name = "aspect_rules_js", version = "3.5.2")
+
 browsers = use_extension("//private:browsers.bzl", "browsers")
 use_repo(
     browsers,

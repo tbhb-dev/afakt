@@ -28,6 +28,24 @@ genrule(
     ],
 )
 
+# pahole writes the kernel's BTF data. These select on the execution CPU too.
+filegroup(
+    name = "btf_packages",
+    srcs = select({
+        "@platforms//cpu:aarch64": [
+            "@libdwarves_arm64//file",
+            "@libelf_dev_arm64//file",
+            "@pahole_arm64//file",
+        ],
+        "@platforms//cpu:x86_64": [
+            "@libdwarves_amd64//file",
+            "@libelf_dev_amd64//file",
+            "@pahole_amd64//file",
+        ],
+    }),
+    tags = ["manual"],
+)
+
 genrule(
     name = "verified_source",
     srcs = [
@@ -80,11 +98,13 @@ sh_test(
     srcs = ["boot_test.sh"],
     args = [
         "$(location virtio-amd64/kernel)",
-        "$(rootpath //internal/adapter/outbound/vmsandbox/testdata/guestprobe)",
+        "$(rootpath //internal/driver/linux/vmsandbox/testdata/guestprobe)",
+        "$(rootpath @busybox_amd64//file)",
     ],
     data = [
         "virtio-amd64/kernel",
-        "//internal/adapter/outbound/vmsandbox/testdata/guestprobe",
+        "//internal/driver/linux/vmsandbox/testdata/guestprobe",
+        "@busybox_amd64//file",
     ],
     tags = [
         "local",

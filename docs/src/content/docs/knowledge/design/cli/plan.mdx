@@ -13,7 +13,7 @@ The sign-in plan builds the first prompts for `afakt llm profile create` and `af
 
 ## What sign-in supplies
 
-Use the session from `internal/support/cliprompt` with its existing constructor and errors. The caller resolves [interaction rules](/knowledge/design/cli/plain-mode/) before passing `interactive`. The session refuses a prompt before reading when that flag is false or the input or error stream lacks a terminal.
+Use the session from `internal/support/cliprompt` with its existing constructor and errors. The caller resolves [interaction rules](/knowledge/design/cli/plain-mode/), and makes a session only when they allow questions. The session refuses a prompt before reading when the input or error stream lacks a terminal.
 
 ```go
 package cliprompt
@@ -30,7 +30,11 @@ var (
 	ErrTooLong             = errors.New("input too long")
 )
 
-func New(in io.Reader, stderr io.Writer, interactive bool) *Session
+// Ctrl+C outside a question calls interrupt.
+func New(in io.Reader, stderr io.Writer, interrupt func()) *Session
+
+// Close restores the terminal. Defer it where the program ends.
+func (s *Session) Close()
 
 // SecretValue shows a fixed mask in fmt, slog and JSON.
 type SecretValue []byte
@@ -39,7 +43,7 @@ func (s *Session) Secret(ctx context.Context, prompt string) (SecretValue, error
 func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool) (bool, error)
 ```
 
-`Confirm` uses the supplied default on Enter. For a destructive action, pass `false` and stop on refusal. `Secret` uses afakt's raw reader on `golang.org/x/term`. It joins lines inside a bracketed paste and offers a finish key when the terminal lacks that feature. It caps input at 32 KiB, interrupts a pending read on `Ctrl+C` and returns `context.Cause(ctx)` on cancellation. On every exit it discards pending input, within [these limits](/knowledge/design/cli/prompts/#reading-a-wrapped-token), before restoring terminal settings. The value that `Secret` returns belongs to the caller, who must clear its backing storage after use. Keep this reader for [hidden input](/knowledge/design/cli/prompts/) throughout.
+`Confirm` uses the supplied default on Enter. For a destructive action, pass `false` and stop on refusal. `Secret` uses afakt's raw reader on `golang.org/x/term`. It joins lines inside a bracketed paste and offers a finish key when the terminal lacks that feature. It caps input at 32 KiB, interrupts a pending read on `Ctrl+C` and returns `context.Cause(ctx)` on cancellation. From the first question until `Close`, the terminal hides the input, and the session drops whatever answers no question. `Close` discards pending input, within [these limits](/knowledge/design/cli/prompts/#reading-a-wrapped-token), before restoring terminal settings. The value that `Secret` returns belongs to the caller, who must clear its backing storage after use. Keep this reader for [hidden input](/knowledge/design/cli/prompts/) throughout.
 
 For unattended runs, `afakt secret create claude-code-oauth-token primary --stdin` reads the token directly. A profile can select it with `--secret primary`. Replace the value with `afakt secret rotate primary`.
 
@@ -51,7 +55,7 @@ Packages under `internal/support/` separate generated token data, pure output re
 direction: down
 cmd: "Commands and factory"
 cmdutil: "internal/cmdutil\nExit and output modes"
-tokens_json: "tokens.json\ndesign/packages/tokens"
+values_json: "values.json\nBazel token export"
 cliprompt: "internal/support/cliprompt\nPrompts & spinners"
 cliout: "internal/support/cliout\nProfiles, styles, tables, errors"
 clitokens: "internal/support/clitokens\nPalette and marks\n(stdlib only)"
@@ -63,7 +67,7 @@ cmdutil -> cliout: "diagnostics"
 cmd -> cliprompt: "prompt & wait"
 cmd -> cliout: "render"
 cliprompt -> cliout: "progress style"
-tokens_json -> clitokens: "generate"
+values_json -> clitokens: "generate"
 cliout -> clitokens: "palette & marks"
 cliprompt -> xterm: "reads keys"
 cliout -> charm_style: "wraps"
@@ -77,7 +81,7 @@ Callers supply streams and environment lookups so nothing reads `os.Stdin`, `os.
 
 ### `internal/support/clitokens`
 
-- **Wraps.** Nothing (Go standard library only, generated from `design/packages/tokens/tokens.json`).
+- **Wraps.** Nothing (Go standard library only, generated from Bazel's `values.json`).
 - **Exports.** Light and dark hex constants, 16-color `ANSI` attribute constants, and Unicode and plain-text symbol pairs. Generate the colors and define the symbol pairs alongside them.
 
 ```go
@@ -209,7 +213,7 @@ func (s *Session) Spin(
 ) error
 ```
 
-`WaitEnter` checks the same interaction flag as `Confirm`, writes to `stderr` and waits for Enter or cancellation. For [progress](/knowledge/design/cli/waiting-and-progress/), draw the spinner with the session's own reader on `golang.org/x/term`, as `Secret` does. The comparison of prompt libraries kept that reader, because Bubble Tea would save 35 of about 280 lines and add 13 modules with about 51,000 lines. Run the work once. Disable terminal input for the spinner. Clear it before reporting the outcome.
+`WaitEnter` needs the same terminals as `Confirm`, writes to `stderr` and waits for Enter or cancellation. For [progress](/knowledge/design/cli/waiting-and-progress/), draw the spinner with the session's own reader on `golang.org/x/term`, as `Secret` does. The comparison of prompt libraries kept that reader, because Bubble Tea would save 35 of about 280 lines and add 13 modules with about 51,000 lines. Run the work once. Disable terminal input for the spinner. Clear it before reporting the outcome.
 
 - Suppress progress in quiet and JSON modes by calling `fn(ctx)` directly.
 - After 200 ms, if work continues and `caps.Animate` is false, print one static line.
@@ -256,16 +260,16 @@ Add two guards alongside `.go-arch-lint.yml`.
 1. **`.golangci.yml` `depguard` (`all files`).** Deny `charm.land/lipgloss/v2/compat` everywhere with a message explaining its `init()` side effects.
 2. **`arch_violation_test.sh`.** Add negative fixtures confirming that importing `charm.land/lipgloss/v2` from `internal/cmd/afakt/workload/list` or from `internal/support/cliprompt` fails `go_arch_lint_test`.
 
-## Token generation from `tokens.json`
+## Token generation from resolved values
 
-Generate `internal/support/clitokens/tokens_gen.go` from `design/packages/tokens/tokens.json` in Bazel.
+Generate `internal/support/clitokens/tokens_gen.go` from `//design/packages/tokens:values.json` in Bazel.
 
-`design/packages/tokens/BUILD.bazel` already runs `generate.mjs` (verifying the SHA-256 digests of the light and dark Radix palettes) to produce `values.json`, and then runs `editor.mjs` against `values.json` to emit the editor themes. Adding `design/packages/tokens/terminal.mjs` follows the same pipeline:
+The shared `tokens_values` rule resolves the DTCG source for light and dark. The editor theme build already reads that export. The terminal generator follows the same pipeline:
 
 - Reads Bazel's `values.json` and emits `internal/support/clitokens/tokens_gen.go` with the Apache-2.0 header, `// Code generated ... DO NOT EDIT.`, and resolved light and dark hex constants for each terminal role.
 - Marks `internal/support/clitokens/tokens_gen.go` as `linguist-generated` in `.gitattributes`.
-- Adds a Bazel diff test (`clitokens_sync_test`) so any change to `tokens.json` that affects terminal roles fails CI until `tokens_gen.go` regenerates.
-- Extends `//design/packages/tokens:contrast` to check generated foregrounds on light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) canvases. Check selected text on its own fill. Compare the unrounded result against 4.5:1.
+- Adds a Bazel diff test (`clitokens_sync_test`) so any token change that affects terminal roles fails CI until `tokens_gen.go` regenerates.
+- Extends `//design/packages/tokens:tokens_test` to check generated foregrounds on light (`#ffffff`, `#fcfcfd`) and dark (`#000000`, `#111113`, `#1e1e1e`) canvases. Check selected text on its own fill. Compare the unrounded result against 4.5:1.
 - Uses neutral `color.state.ended.fg` for completion. For warnings, the [light warning color](/knowledge/design/cli/tokens-and-color/) uses step 12 because step 11 misses 4.5:1. Keep step 11 for dark terminals.
 
 The executable uses compiled constants without parsing a token file at startup.
@@ -328,7 +332,7 @@ The sign-in plan includes the initial session and its callers. They can run befo
 
 | Pull request | Scope | Verification |
 | --- | --- | --- |
-| 1. Tokens and rules | Generate `clitokens`, add marks, and check contrast. In this first code change, amend [Human command-line experience](/knowledge/design/rules/ux-cli-human/) to cover color alone under `NO_COLOR`, plain unattended runs in `CI` and linear output with terminal prompts under `ACCESSIBLE`. | `//design/packages/tokens:contrast`, `clitokens_sync_test`, docs, and architecture tests |
+| 1. Tokens and rules | Generate `clitokens`, add marks, and check contrast. In this first code change, amend [Human command-line experience](/knowledge/design/rules/ux-cli-human/) to cover color alone under `NO_COLOR`, plain unattended runs in `CI` and linear output with terminal prompts under `ACCESSIBLE`. | `//design/packages/tokens:tokens_test`, `clitokens_sync_test`, docs, and architecture tests |
 | 2. Output for sign-in | Add `cliout.Detect` and `Printer` for styles, marks, hints, and errors. Restrict Lip Gloss and color profiles to `cliout`. | Unit tests, golden output, architecture, and import violation tests |
 | 3. Pauses and progress | Extend the sign-in session with `WaitEnter` and `Spin`, on the session's own reader. `cliprompt` imports nothing from Charm. | Idle pipe, pseudo-terminal and static progress tests |
 | 4. Sign-in output | Wire the factory, `cmdutil.Exit` and sign-in commands to the printers and progress methods. Add each caller's import grant with its first import. | Command tests for interactive sign-in, `--secret`, `--stdin`, automation, and hints. Measure startup against `tbhb-dev/afakt#969`. |

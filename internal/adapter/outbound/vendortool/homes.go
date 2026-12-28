@@ -6,6 +6,7 @@
 package vendortool
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -14,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -45,6 +46,7 @@ func (h Homes) Make() (string, error) {
 
 // Remove deletes home, retrying briefly if a dying process still writes inside it.
 func (h Homes) Remove(home string) error {
+	// ast-grep-ignore: fault-handling-003 -- Waits for a process that's ending, with a last try after about 2 seconds.
 	for deadline := time.Now().Add(removeTimeout); ; time.Sleep(removeRetry) {
 		err := os.RemoveAll(home)
 		if err == nil {
@@ -59,7 +61,7 @@ func (h Homes) Remove(home string) error {
 
 // Sweep ends recorded running tool groups under Root and removes all homes.
 // A missing Root is not an error.
-func (h Homes) Sweep() error {
+func (h Homes) Sweep(ctx context.Context) error {
 	entries, err := os.ReadDir(h.Root)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -77,7 +79,7 @@ func (h Homes) Sweep() error {
 		}
 
 		home := filepath.Join(h.Root, entry.Name())
-		sweepProcess(filepath.Join(home, processFile))
+		sweepProcess(ctx, filepath.Join(home, processFile))
 
 		err := h.Remove(home)
 		if err != nil {
@@ -88,7 +90,7 @@ func (h Homes) Sweep() error {
 	return errors.Join(errs...)
 }
 
-func sweepProcess(path string) {
+func sweepProcess(ctx context.Context, path string) {
 	//nolint:gosec // Reads the process identity record inside a managed home.
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -107,8 +109,8 @@ func sweepProcess(path string) {
 		return
 	}
 
-	current, err := process.Identity(pid)
+	current, err := process.Identity(ctx, pid)
 	if err == nil && current == recorded {
-		_ = process.KillGroup(pid)
+		_ = process.KillGroup(ctx, pid)
 	}
 }

@@ -32,6 +32,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -65,7 +66,7 @@ func main() {
 	if strings.TrimSuffix(filepath.Base(os.Args[0]), ".exe") == "git" {
 		mainExit(fakeGit(os.Args[1:]))
 	}
-	mainExit(runMain(os.Args[1:]))
+	mainExit(scratch.UntilStopped(func(ctx context.Context) int { return runMain(ctx, os.Args[1:]) }))
 }
 
 // span is an inclusive range of lines.
@@ -221,7 +222,7 @@ var (
 	runnerWriteFile = os.WriteFile
 )
 
-func runMain(args []string) int {
+func runMain(ctx context.Context, args []string) int {
 	var c runConfig
 	fs := flag.NewFlagSet("gomutants", flag.ContinueOnError)
 	fs.StringVar(&c.gomutants, "gomutants", "", "the gomutants binary")
@@ -247,12 +248,9 @@ func runMain(args []string) int {
 		fmt.Fprintf(os.Stderr, "gomutants: %s must be an integer from 0 to 100\n", maxTimeoutEnv)
 		return 2
 	}
-	r, log, err := run(c)
+	r, log, err := run(ctx, c)
 	if err == nil {
-		err = runnerWriteFile(c.log, log, 0o644)
-	}
-	if err == nil {
-		err = runnerWriteFile(c.report, []byte(r.format()), 0o644)
+		err = publish(ctx, c, r, log)
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "gomutants: %v\n", err)
@@ -329,7 +327,7 @@ func (r result) unmapped() int {
 	return n
 }
 
-func run(c runConfig) (result, []byte, error) {
+func run(ctx context.Context, c runConfig) (result, []byte, error) {
 	var log bytes.Buffer
 	entries, err := scratch.ReadManifest(c.manifest)
 	if err != nil {
@@ -356,7 +354,7 @@ func run(c runConfig) (result, []byte, error) {
 	// The fake git answers with this exact root, and gomutants compares
 	// it with the paths of the files it mutates.
 	work, mod := w.Dir, w.Mod
-	if err := runnerMkdir(filepath.Join(work, "bin"), 0o755); err != nil {
+	if err := runnerMkdir(filepath.Join(work, "bin"), 0o700); err != nil {
 		return result{}, nil, err
 	}
 	pattern := "./" + c.pkg
@@ -364,7 +362,7 @@ func run(c runConfig) (result, []byte, error) {
 		pattern = "."
 	}
 	common := []string{"--cache=off", "--config", filepath.Join(work, "gomutants.yml")}
-	if err := runnerWriteFile(filepath.Join(work, "gomutants.yml"), nil, 0o644); err != nil {
+	if err := runnerWriteFile(filepath.Join(work, "gomutants.yml"), nil, 0o600); err != nil {
 		return result{}, nil, err
 	}
 	if c.workers > 0 {
@@ -377,7 +375,7 @@ func run(c runConfig) (result, []byte, error) {
 	if s.Scope == "diff" {
 		// Every mutant of the package, to check the selection against.
 		var out bytes.Buffer
-		cmd := scratch.Command(c.gomutants, append(append([]string{}, common...), "--dry-run", pattern), mod, env, &out)
+		cmd := scratch.Command(ctx, c.gomutants, append(append([]string{}, common...), "--dry-run", pattern), mod, env, &out)
 		fmt.Fprintf(&log, "$ gomutants %s\n", strings.Join(cmd.Args[1:], " "))
 		err := cmd.Run()
 		log.Write(out.Bytes())
@@ -405,7 +403,7 @@ func run(c runConfig) (result, []byte, error) {
 
 	report := filepath.Join(work, "report.json")
 	args := append(append(common, "--output", report), pattern)
-	cmd := scratch.Command(c.gomutants, args, mod, env, &log)
+	cmd := scratch.Command(ctx, c.gomutants, args, mod, env, &log)
 	fmt.Fprintf(&log, "$ gomutants %s\n", strings.Join(args, " "))
 	if err := cmd.Run(); err != nil {
 		fmt.Fprintf(&log, "gomutants: run failed: %v\n", err)
@@ -453,7 +451,7 @@ func setUpFakeGit(work string, s slice) error {
 			b.WriteString(strings.Repeat("-\n", n) + strings.Repeat("+\n", n))
 		}
 	}
-	if err := fakeGitWriteFile(filepath.Join(work, "changes.diff"), []byte(b.String()), 0o644); err != nil {
+	if err := fakeGitWriteFile(filepath.Join(work, "changes.diff"), []byte(b.String()), 0o600); err != nil {
 		return err
 	}
 	self, err := fakeGitExecutable()
@@ -468,7 +466,7 @@ func setUpFakeGit(work string, s slice) error {
 	if fakeGitGOOS == "windows" {
 		name += ".exe"
 	}
-	return fakeGitWriteFile(filepath.Join(work, "bin", name), data, 0o755)
+	return fakeGitWriteFile(filepath.Join(work, "bin", name), data, 0o700)
 }
 
 func fakeGit(args []string) int {

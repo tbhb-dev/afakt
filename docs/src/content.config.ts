@@ -15,7 +15,11 @@ import { alias, term } from "./terms/schema"
 import { withDiagrams } from "@afakt/starlight-d2/loader"
 
 const validate = formats(new Ajv2020({ strict: false })).compile(schema)
-const extend = fields.superRefine((data, ctx) => {
+const extend = fields.extend({
+  "x-afakt-values": z.array(z.strictObject({ text: z.string(), file: z.string(), code: z.string() })).optional(),
+  "x-afakt-paths": z.array(z.string()).optional(),
+  header: z.object({ note: z.string().optional(), lead: z.string().optional() }).optional(),
+}).superRefine((data, ctx) => {
   const repo = Object.fromEntries(
     Object.entries(data).filter(([key]) => Object.hasOwn(schema.properties, key))
   )
@@ -28,10 +32,6 @@ const extend = fields.superRefine((data, ctx) => {
       })
     }
   }
-  // Every docs page shows its last-updated date, and CI checks that a changed page bumps it.
-  if (!("updated" in data) || !data.updated) {
-    ctx.addIssue({ code: "custom", path: ["updated"], message: 'Set updated: "YYYY-MM-DD" to the date of this change.' })
-  }
 })
 
 // The CUE schemas in docs/cue hold every rule for these types. The site checks only what it reads.
@@ -41,7 +41,6 @@ const security = z.looseObject({
     "Trust Boundary", "Threat Actor", "Security Assumption", "Asset",
   ]),
   status: z.enum(["draft", "stable", "deprecated"]),
-  updated: z.string(),
 })
 
 // These have the shared fields of docs/cue/common.cue, and a status key of their own.

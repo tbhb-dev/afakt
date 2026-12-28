@@ -19,11 +19,11 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/lock.go
-    names: [LockServer]
+    names: [Acquire, lockServer]
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect]
-  - file: internal/bootstrap/server/temporal.go
-    names: [startTemporal]
+  - file: internal/adapter/outbound/temporalserver/running.go
+    names: [Open]
   - file: internal/bootstrap/server/run.go
     names: [Run, runServer]
 ---
@@ -50,7 +50,13 @@ None. Services that aren't named in the settings run inside the server.
 
 ## Detection
 
-With a closed port, the command fails within seconds and names the service. If the port is open but nothing answers, it takes about 2 seconds for NATS and 5 seconds for Temporal. It doesn't give the reason for PostgreSQL or NATS. Someone can't tell a wrong password from a closed port by reading it.
+With a closed port, the command fails within seconds and names the service:
+
+- **PostgreSQL:** `AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: cannot open PostgreSQL database`
+- **NATS:** `cannot connect to NATS, check URL and AFAKT_NATS_CREDENTIALS_FILE`
+- **Temporal:** `dial Temporal: failed reaching server`, with the reason
+
+If the port is open but nothing answers, it takes about 2 seconds for NATS and 5 seconds for Temporal. It doesn't give the reason for PostgreSQL or NATS. Someone can't tell a wrong password from a closed port by reading it.
 
 ## Handling
 

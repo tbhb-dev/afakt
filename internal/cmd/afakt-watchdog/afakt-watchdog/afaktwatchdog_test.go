@@ -4,7 +4,6 @@
 package afaktwatchdog_test
 
 import (
-	"bytes"
 	"context"
 	"io"
 	"os"
@@ -17,10 +16,13 @@ import (
 	afaktwatchdog "go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/afakt-watchdog"
 )
 
+// Options that a check accepts.
+const service, address, here = "--service=afakt", "--address=127.0.0.1:1", "--folder=here"
+
 func TestMain(t *testing.T) {
 	t.Parallel()
 
-	const usage = "error: it needs --service, --address and --folder, and nothing else\n"
+	const usage = "error: usage: it needs --service, --address and --folder\n"
 
 	for _, test := range []struct {
 		args           []string
@@ -28,7 +30,24 @@ func TestMain(t *testing.T) {
 		stdout, stderr string
 	}{
 		{[]string{"--version"}, 0, "v1.2.3\n", ""},
-		{[]string{"--service=afakt"}, 1, "", usage},
+		{[]string{service, address}, 1, "", usage},
+		{[]string{address, here}, 1, "", usage},
+		{[]string{service, here}, 1, "", usage},
+		{
+			[]string{service, address, here, "more"},
+			1, "",
+			"error: usage: unknown command \"more\" for \"afakt-watchdog\"\n",
+		},
+		{
+			[]string{"--unknown"},
+			1, "",
+			"error: usage: unknown flag: --unknown\n",
+		},
+		{
+			[]string{"--address=localhost"},
+			1, "",
+			"error: usage: invalid argument \"localhost\" for \"--address\" flag: not an ip:port\n",
+		},
 	} {
 		var stdout, stderr strings.Builder
 
@@ -40,54 +59,62 @@ func TestMain(t *testing.T) {
 	}
 }
 
-// stuckLog takes no entry of the log until it's closed, like a disk that hangs. It
-// does take the line that says why the program ends.
-type stuckLog struct {
-	closed chan struct{}
-	last   string
-}
-
-func (l *stuckLog) Write(data []byte) (int, error) {
-	if bytes.HasPrefix(data, []byte("{")) {
-		<-l.closed
-
-		return 0, os.ErrClosed
-	}
-
-	l.last = string(data)
-
-	return len(data), nil
-}
-
-// The check hangs at its first entry, about a damaged record, before it asks a server.
+// Nothing takes the version, which stands for a check that hangs.
 func TestTimeLimit(t *testing.T) {
 	t.Parallel()
 
-	folder := t.TempDir()
-	record := filepath.Join(folder, "watchdog.json")
+	synctest.Test(t, func(t *testing.T) {
+		var stderr strings.Builder
 
-	err := os.WriteFile(record, []byte("{"), 0o600)
+		start := time.Now()
+		reader, stdout := io.Pipe()
+
+		status := afaktwatchdog.Main(t.Context(), "dev", []string{"--version"}, stdout, &stderr)
+		if took := time.Since(start); status != 1 || took != time.Minute ||
+			stderr.String() != "error: failure: the check didn't end within 1m0s\n" {
+			t.Errorf("status %d after %v: %q", status, took, &stderr)
+		}
+
+		_ = reader.Close()
+	})
+}
+
+// stuck takes nothing until it's closed. An io.Pipe would let the error wait for the log in
+// a way that stops the test's clock.
+type stuck chan struct{}
+
+func (s stuck) Write([]byte) (int, error) {
+	<-s
+
+	return 0, os.ErrClosed
+}
+
+// The log and the error each wait a second for a reader. The record is damaged, so the
+// check has something to log. A signal ended it, so it asks no server.
+func TestLogAndErrorWithoutReader(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+
+	err := os.WriteFile(filepath.Join(folder, "watchdog.json"), []byte("{"), 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	synctest.Test(t, func(t *testing.T) {
-		start, stderr := time.Now(), &stuckLog{closed: make(chan struct{}), last: ""}
-
-		// The check ends as soon as its log does, so that it asks no server.
 		ctx, cancel := context.WithCancel(t.Context())
-		status := afaktwatchdog.Main(ctx, "dev", []string{
-			"--service=afakt", "--address=127.0.0.1:1", "--folder=" + folder,
-		}, stderr, stderr)
-		took := time.Since(start)
-
 		cancel()
-		close(stderr.closed)
 
-		if status != 1 || took != time.Minute ||
-			stderr.last != "error: the check didn't end within 1m0s\n" {
-			t.Errorf("status %d after %v: %q", status, took, stderr.last)
+		start, stderr := time.Now(), make(stuck)
+
+		status := afaktwatchdog.Main(ctx, "dev", []string{
+			service, address, "--folder=" + folder,
+		}, io.Discard, stderr)
+		if took := time.Since(start); status != 2 || took != 2*time.Second {
+			t.Errorf("status %d after %v", status, took)
 		}
+
+		close(stderr)
 	})
 }
 
@@ -98,7 +125,7 @@ func TestNobodyReadsTheError(t *testing.T) {
 		start := time.Now()
 		reader, stderr := io.Pipe()
 
-		status := afaktwatchdog.Main(t.Context(), "dev", nil, io.Discard, stderr)
+		status := afaktwatchdog.Main(t.Context(), "dev", []string{}, io.Discard, stderr)
 		if took := time.Since(start); status != 1 || took != time.Second {
 			t.Errorf("status %d after %v", status, took)
 		}

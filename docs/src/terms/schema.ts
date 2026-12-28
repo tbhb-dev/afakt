@@ -4,13 +4,12 @@
 import { z } from "astro/zod"
 
 // The site checks only the keys its own components read. docs/cue/term.cue is the
-// full, closed schema, and //docs:cue_test runs it on every term.
+// full, closed schema, and //docs:kb_check_test runs it on every term.
 const targets = z.array(z.string())
 const state = z.enum(["draft", "approved", "retired"])
 const page = {
   title: z.string(),
   description: z.string(),
-  updated: z.string(),
 }
 
 export const term = z.object({

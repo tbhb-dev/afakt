@@ -61,20 +61,30 @@ func TestModule(t *testing.T) {
 			if err != nil || len(pins) != tc.count {
 				t.Fatalf("pins = %v, error = %v", pins, err)
 			}
-			if tc.count == 1 && (pins[0].Filename != filename || pins[0].Version != "1.27.3" || pins[0].SHA256 != digest || pins[0].Platform != "linux_amd64" || pins[0].Source != "MODULE.bazel:2") {
+			if tc.count == 1 &&
+				(pins[0].Filename != filename || pins[0].Version != "1.27.3" || pins[0].SHA256 != digest || pins[0].Platform != "linux_amd64" || pins[0].Source != "MODULE.bazel:2") {
 				t.Fatalf("pin = %+v", pins[0])
 			}
 		})
 	}
 }
 
-func lockJSON(t *testing.T, facts string, repos string) []byte {
+func lockJSON(t *testing.T, facts, repos string) []byte {
 	t.Helper()
-	factData, err := json.Marshal(map[string]map[string]string{extension: {"1.27.3": facts}, "unrelated": {"ignored": "not json"}})
+	factData, err := json.Marshal(
+		map[string]map[string]string{
+			extension:   {"1.27.3": facts},
+			"unrelated": {"ignored": "not json"},
+		},
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return []byte(`{"facts": ` + string(factData) + `, "moduleExtensions": {"` + extension + `": {"general": {"generatedRepoSpecs": ` + repos + `}}, "unrelated": {}}}`)
+	return []byte(
+		`{"facts": ` + string(
+			factData,
+		) + `, "moduleExtensions": {"` + extension + `": {"general": {"generatedRepoSpecs": ` + repos + `}}, "unrelated": {}}}`,
+	)
 }
 
 func TestLock(t *testing.T) {
@@ -85,15 +95,22 @@ func TestLock(t *testing.T) {
 		t.Fatalf("pins = %v, error = %v", pins, err)
 	}
 	for _, pin := range pins {
-		if pin.Version != "1.27.3" || pin.Platform != "linux_amd64" || pin.Filename != filename || pin.SHA256 != digest {
+		if pin.Version != "1.27.3" || pin.Platform != "linux_amd64" || pin.Filename != filename ||
+			pin.SHA256 != digest {
 			t.Fatalf("pin = %+v", pin)
 		}
 	}
-	structured := []byte(`{"facts": {"` + extension + `": {"1.27.3": ` + sdks + `}, "unrelated": {"ignored": {"key": "value"}}}}`)
+	structured := []byte(
+		`{"facts": {"` + extension + `": {"1.27.3": ` + sdks + `}, "unrelated": {"ignored": {"key": "value"}}}}`,
+	)
 	if pins, err := Lock(structured); err != nil || len(pins) != 1 || pins[0].SHA256 != digest {
 		t.Fatalf("structured fact pins = %v, error = %v", pins, err)
 	}
-	legacy := strings.ReplaceAll(string(data), `"repoRuleId": "@@rules_go+//go/private:sdk.bzl%go_download_sdk_rule"`, `"ruleClassName": "go_download_sdk"`)
+	legacy := strings.ReplaceAll(
+		string(data),
+		`"repoRuleId": "@@rules_go+//go/private:sdk.bzl%go_download_sdk_rule"`,
+		`"ruleClassName": "go_download_sdk"`,
+	)
 	if pins, err := Lock([]byte(legacy)); err != nil || len(pins) != 2 {
 		t.Fatalf("legacy pins = %v, error = %v", pins, err)
 	}
@@ -150,7 +167,8 @@ func TestCompare(t *testing.T) {
 	bad2 := bad
 	bad2.Source = "a"
 	_, err = Compare([]Pin{bad, bad2}, data)
-	if err == nil || !strings.HasPrefix(err.Error(), "a:") || !strings.Contains(err.Error(), "\nz:") {
+	if err == nil || !strings.HasPrefix(err.Error(), "a:") ||
+		!strings.Contains(err.Error(), "\nz:") {
 		t.Fatalf("missing or unsorted diagnostics: %v", err)
 	}
 }

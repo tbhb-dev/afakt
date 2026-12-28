@@ -13,5 +13,6 @@ bzl_library(
     deps = [
         "@afakt_rules//lint:defs",
         "@aspect_rules_js//js:defs",
+        "@aspect_rules_js//js:providers",
     ],
 )

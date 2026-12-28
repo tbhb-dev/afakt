@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_binary", "go_library")
+
+repo_files()
+
+go_library(
+    name = "standin_lib",
+    testonly = True,
+    srcs = ["main.go"],
+    importpath = "go.tbhb.dev/afakt/test/e2e/afaktup/standin",
+    visibility = ["//visibility:private"],
+    deps = [
+        "//internal/adapter/outbound/releasetest",
+        "//internal/bootstrap/afaktup",
+        "//internal/cmd/afaktup/afaktup",
+        "//internal/support/program",
+    ],
+)
+
+go_binary(
+    name = "standin",
+    testonly = True,
+    embed = [":standin_lib"],
+    pure = "on",
+    visibility = ["//test/e2e/afaktup:__pkg__"],
+)

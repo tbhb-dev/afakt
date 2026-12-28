@@ -21,8 +21,8 @@ func TestUnavailable(t *testing.T) {
 	for i, err := range []error{
 		driver.Put(ctx, "key", nil), get, driver.Delete(ctx, "key"), list, status,
 	} {
-		if !errors.Is(err, secret.ErrUnavailable) {
-			t.Errorf("call %d = %v, want unavailable", i, err)
+		if !errors.Is(err, secret.ErrNoStore) || errors.Is(err, secret.ErrUnavailable) {
+			t.Errorf("call %d = %v, want no store", i, err)
 		}
 	}
 }

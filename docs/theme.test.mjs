@@ -104,11 +104,7 @@ try {
   assert.ok(await open(), "Space opens the explanation")
   await page.locator(".page-title-band h1").click()
   assert.ok(!(await open()), "Clicking elsewhere closes the explanation")
-  // The row shows the page's updated date before its status.
-  const time = page.locator(".page-attributes time")
-  assert.match(await time.getAttribute("datetime"), /^\d{4}-\d{2}-\d{2}$/)
-  assert.ok((await time.textContent()).trim(), "The updated date has visible text")
-  assert.deepEqual(await page.locator(".page-attributes dt").allTextContents(), ["Updated", "Status"])
+  assert.equal(await page.locator(".page-attributes dt").last().textContent(), "Status")
   assert.equal(await nav.locator("[aria-current]").count(), 1)
   assert.equal(await items.last().getAttribute("aria-current"), "page")
   assert.equal(await items.last().locator("a").count(), 0)
@@ -141,7 +137,16 @@ try {
     }), `Breadcrumbs fit above the title at ${width}px`)
     await checkAccessibility()
     // Site search sits in the header at every width.
-    const search = page.locator("header site-search").getByRole("button", { name: /^Search\s*(Ctrl|⌘)\s*K$/i })
+    const searchButton = page.locator("header site-search button[data-open-modal]")
+    assert.equal(await searchButton.count(), 1, `Search button exists at ${width}px`)
+    const searchNames = new Map([
+      ["Control+K", "Search, Ctrl K"],
+      ["Meta+K", "Search, ⌘ K"],
+    ])
+    const shortcut = await searchButton.getAttribute("aria-keyshortcuts")
+    const expectedName = searchNames.get(shortcut)
+    assert.ok(expectedName, `Unexpected search aria-keyshortcuts at ${width}px: ${shortcut}`)
+    const search = page.locator("header site-search").getByRole("button", { name: expectedName, exact: true })
     assert.equal(await search.count(), 1, `Search label and shortcut at ${width}px`)
     assert.ok(await search.isVisible(), `Search button is visible at ${width}px`)
     assert.equal(await page.locator(".sidebar-content site-search").count(), 0, `No search in the sidebar at ${width}px`)

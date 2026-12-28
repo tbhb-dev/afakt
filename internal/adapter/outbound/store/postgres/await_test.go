@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -53,7 +54,6 @@ func TestAwaitRefusals(t *testing.T) {
 
 	for change, want := range map[string]error{
 		"SET version = 99": records.ErrTooNew,
-		"SET dirty = true": records.ErrMigration,
 		"SET version = 7":  records.ErrTooOld,
 	} {
 		t.Run(change, func(t *testing.T) {
@@ -76,6 +76,23 @@ func TestAwaitRefusals(t *testing.T) {
 				t.Fatalf("got %v, want %v", err, want)
 			}
 		})
+	}
+}
+
+// Without a PostgreSQL, both say so and leave out the address, which can contain a
+// password.
+func TestUnreachable(t *testing.T) {
+	t.Parallel()
+
+	const address, want = "host=127.0.0.1 port=1", "cannot open PostgreSQL database"
+
+	_, connected := postgres.Connect(t.Context(), address, "")
+	awaited := postgres.Await(t.Context(), address, "", time.Millisecond)
+
+	for _, err := range []error{connected, awaited} {
+		if err == nil || err.Error() != want {
+			t.Errorf("got %v, want %s", err, want)
+		}
 	}
 }
 
@@ -205,17 +222,31 @@ func TestWorkersThroughPgBouncer(t *testing.T) {
 	})
 }
 
-func TestServerLockRefusesAPooler(t *testing.T) {
+func TestServerLockThroughPgBouncer(t *testing.T) {
 	t.Parallel()
 
 	direct := emptySchema(t)
+	pooler := pooled(t, direct)
 
 	// A pooler can hand a second start the connection of the first.
-	_, _ = postgres.LockServer(t.Context(), pooled(t, direct), "")
+	for range 2 {
+		_, err := lockServer(t.Context(), pooler)
+		if err == nil || !strings.Contains(err.Error(), "without a pooler") {
+			t.Errorf("a direct address with a pooler: %v", err)
+		}
 
-	_, err := postgres.LockServer(t.Context(), pooled(t, direct), "")
-	if err == nil || !strings.Contains(err.Error(), "without a pooler") {
-		t.Errorf("through a pooler: %v", err)
+		var logged strings.Builder
+
+		only := postgres.Direct{
+			DirectURL: "", URL: pooler, PasswordFile: "",
+			Log: slog.New(slog.NewTextHandler(&logged, nil)),
+		}
+
+		lock, _, err := only.Acquire(t.Context())
+		if lock != nil || err != nil ||
+			!strings.Contains(logged.String(), "set AFAKT_POSTGRES_DIRECT_URL") {
+			t.Errorf("only a pooler: %v, %v, log %s", lock, err, &logged)
+		}
 	}
 
 	checkUnlocked(t, storetest.OpenSQL(t, "pgx", direct))

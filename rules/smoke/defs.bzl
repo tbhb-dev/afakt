@@ -15,6 +15,12 @@ _EXTRA_COMMANDS = {
     "rules/go/e2e/smoke": ["test //:govulncheck_proofs"],
 }
 
+# With a cold cache on a busy machine, this one needs more than the 300 seconds
+# that afakt's .bazelrc allows for "long". Its retry then starts from zero.
+_TIMEOUTS = {
+    "rules/go/e2e/smoke": "eternal",
+}
+
 def rules_smoke_tests(name, workspaces, bazel_binaries, bazel_integration_test):
     """Defines `rules_smoke_<workspace>` for each e2e workspace, and the `rules_smoke` suite.
 
@@ -41,7 +47,7 @@ def rules_smoke_tests(name, workspaces, bazel_binaries, bazel_integration_test):
             },
             # The workspace fetches its modules from the network.
             tags = ["rules-smoke", "requires-network", "cpu:2"],
-            timeout = "long",
+            timeout = _TIMEOUTS.get(workspace.path, "long"),
             size = "large",
         )
 

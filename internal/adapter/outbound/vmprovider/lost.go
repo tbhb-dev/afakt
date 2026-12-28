@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 // These serve unmanaged workloads by ID. Unlike worker discovery, they never
@@ -10,22 +8,29 @@ package vmprovider
 
 import (
 	"cmp"
+	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
 const (
 	idLabel = "afakt.workload"
 	// A new folder gets its boot record well within this.
 	recordGrace  = time.Second
+	workerWait   = 2 * time.Minute
 	lockAttempts = 20 // A reader holds the lock only for an instant.
 )
 
@@ -35,6 +40,28 @@ var (
 	errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
 		"wait a moment and run the command again")
 )
+
+// WaitWorker waits for a previous supervisor before this worker polls Temporal.
+func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
+	path := p.workerLock(name)
+
+	workloadID, err := fs.ReadFile(os.DirFS(p.State), filepath.Base(path))
+	if errors.Is(err, os.ErrNotExist) {
+		return errors.Join(os.MkdirAll(p.State, privateDir), atomicfile.Create(path))
+	}
+
+	log("worker slot check", "workload", string(workloadID))
+
+	wait, cancel := context.WithTimeout(ctx, workerWait)
+	defer cancel()
+
+	lock, err := files.WaitLock(wait, path, files.Exclusive)
+	if err != nil {
+		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)
+	}
+
+	return errors.Join(lock.Unlock())
+}
 
 // Lost reports whether an unmanaged workload's supervisor is gone, and then
 // deletes the boot files that a killed one leaves behind. It changes nothing else.
@@ -82,10 +109,20 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 // If some stay, the workload is still as usable as before, and the next call tries
 // again.
 func removeBoot(dir string) {
-	err := os.RemoveAll(filepath.Join(dir, bootDir))
+	err := discardBoot(dir)
+	// ast-grep-ignore: fault-handling-002 -- The workload stays usable, and the next call tries again.
 	if err != nil {
 		slog.Warn("boot files not deleted", "folder", dir, "reason", err)
 	}
+}
+
+// discardBoot empties the file with the guest's key, and deletes the boot files.
+func discardBoot(dir string) error {
+	boot := filepath.Join(dir, bootDir)
+
+	return errors.Join(
+		guestconn.DiscardInitrd(filepath.Join(boot, signedInitrd)), os.RemoveAll(boot),
+	)
 }
 
 // Adopt returns the guest of a running unmanaged workload. It never boots one.
@@ -157,7 +194,8 @@ func (p Provider) Booting(workloadID string) bool {
 // watch waits for the supervisor to drop its lock. Only a kill that this handle
 // asked for removes the folder: otherwise, its disks may be the only copy.
 func (handle *guest) watch(dir string, log *os.File) {
-	lock, err := files.WaitLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	path := filepath.Join(dir, ownerLock)
+	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
 
 	handle.failure = endReason(log)
 	_ = log.Close()
@@ -189,7 +227,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 	path := filepath.Join(dir, ownerLock)
 
-	err = files.Create(path)
+	err = atomicfile.Create(path)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -223,6 +261,26 @@ func (p Provider) DiscardLost(workloadID string) error {
 	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
 }
 
+// discardAbandoned removes the lost workloads whose callers wanted none of them,
+// such as one of a caller that died while it fetched the images.
+func (p Provider) discardAbandoned() {
+	entries, _ := os.ReadDir(p.State) // Without the folder, there's nothing to remove.
+	for _, entry := range entries {
+		dir := filepath.Join(p.State, entry.Name())
+
+		record, err := readBoot(dir)
+		if err != nil || record.Client == nil || !record.Client.Remove {
+			continue
+		}
+
+		err = p.DiscardLost(record.Spec.Labels[idLabel]) // It refuses a held lock.
+		// ast-grep-ignore: fault-handling-002 -- The workload stays listed, and the next run tries again.
+		if err != nil && !errors.Is(err, errHeld) {
+			slog.Warn("abandoned workload not removed", "folder", dir, "reason", err)
+		}
+	}
+}
+
 // removeLocal removes the log after the other files, so that a supervisor can
 // still log which of those stayed. The folder goes last: while anything stays,
 // the workload's ID still finds it, and the next deletion removes the rest.
@@ -231,6 +289,8 @@ func removeLocal(dir, log, socket string) error {
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
+
+	err = cmp.Or(err, discardBoot(dir))
 
 	for _, entry := range entries {
 		if entry.Name() != filepath.Base(log) {
@@ -253,4 +313,34 @@ func removeLocal(dir, log, socket string) error {
 	}
 
 	return errors.Join(os.RemoveAll(dir))
+}
+
+func (p Provider) workerLock(name string) string { return filepath.Join(p.State, ".worker-"+name) }
+
+// startSupervisor keeps the named worker's slot locked across a worker crash.
+// The supervisor inherits the slot after the owner lock and attachment pipe.
+func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID string) error {
+	lock.ShareWith(cmd)
+
+	if p.client != nil {
+		cmd.ExtraFiles = append(cmd.ExtraFiles, p.life)
+	}
+
+	if p.client != nil && p.client.Worker != "" {
+		slot, err := files.TryLock(p.workerLock(p.client.Worker), files.Exclusive)
+		if err != nil {
+			return fmt.Errorf("reserve worker slot: %w", err)
+		}
+
+		defer func() { _ = slot.Close() }()
+
+		err = os.WriteFile(p.workerLock(p.client.Worker), []byte(workloadID), privateFile)
+		if err != nil {
+			return fmt.Errorf("record worker workload: %w", err)
+		}
+
+		slot.ShareWith(cmd)
+	}
+
+	return errors.Join(cmd.Start())
 }

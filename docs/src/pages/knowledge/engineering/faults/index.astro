@@ -17,9 +17,10 @@ const filters = [
   { name: "criticality", label: "Criticality", text: word },
   { name: "tested", label: "Tested", text: word },
 ]
-const rows = (faults: Fault[]) => faults.map(({ href, title, description, seen, dormant, leadsTo, response, criticality, values }) => ({
+const rows = (faults: Fault[]) => faults.map(({ href, title, description, seen, messages, dormant, leadsTo, response, criticality, values }) => ({
   href, title, values,
   search: `${description} ${seen}`,
+  messages,
   note: dormant ? " (not in use yet)" : undefined,
   facts: [`Leads to: ${leadsTo}`, `Response: ${response}`, `Criticality: ${criticality}`, `Tested: ${word(values.tested[0]!)}`],
 }))
@@ -33,5 +34,5 @@ const sections = [
   {FAULTS_INTRODUCTION.map(parts => (
     <p>{parts.map(part => typeof part === "string" ? part : <a href={part[1]}>{part[0]}</a>)}</p>
   ))}
-  <Catalog things="faults" groups={filters} {sections} />
+  <Catalog things="faults" privateSearch groups={filters} {sections} />
 </StarlightPage>

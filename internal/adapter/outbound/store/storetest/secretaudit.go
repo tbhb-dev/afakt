@@ -4,6 +4,7 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"reflect"
@@ -11,14 +12,21 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
+// AuditReader reads the audit log of secrets.
+type AuditReader interface {
+	// ReadSecretAudit returns the entries in the order in which they were written.
+	ReadSecretAudit(ctx context.Context, query secret.AuditQuery) ([]secret.AuditRecord, error)
+}
+
 type auditLog interface {
-	port.SecretAuditLog
-	port.SecretAuditReader
+	secrets.AuditLog
+	AuditReader
 }
 
 // SecretAudit checks that entries only get added, hold no value, and come back
@@ -28,36 +36,41 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 
 	var created secret.AuditEntry
 
-	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now())
+	created.Event, created.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
 	created.Version, created.Actor = 1, "first"
 
 	granted := created
 	granted.Event, granted.Actor = secret.Granted, ""
-	granted.GrantID = secret.NewGrantID(time.Now())
+	granted.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	granted.Part, granted.Purpose = secret.LLMGateway, secret.ModelRequests
-	granted.LaunchID = typeid.New("agent_launch", time.Now())
+	granted.LaunchID = typeid.New("agent_launch", time.Now(), idbytes.New())
 
 	loaded := granted // A load for an LLM profile, which has no launch.
-	loaded.GrantID = secret.NewGrantID(time.Now())
+	loaded.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
 	loaded.Purpose, loaded.LaunchID = secret.ProfileLoad, ""
 
+	pulled := loaded // A pull of the private image, which has no launch either.
+	pulled.GrantID = secret.NewGrantID(time.Now(), idbytes.New())
+	pulled.Part, pulled.Purpose = secret.ImageRegistry, secret.ImagePull
+
 	other := created
-	other.SecretID, other.Actor = secret.NewID(time.Now()), "second"
+	other.SecretID, other.Actor = secret.NewID(time.Now(), idbytes.New()), "second"
 
 	var everything secret.AuditQuery
 
-	refuseValues(t, log, created, granted, loaded)
-	refuseLaunches(t, log, created, granted, loaded)
+	refuseValues(t, log, created, granted, loaded, pulled)
+	refuseLaunches(t, log, granted, created, loaded, pulled)
+	refuseMismatchedParts(t, log, loaded, pulled)
 	checkEntries(t, log, everything)
 	checkCreation(t, log, created.SecretID, false)
 
-	for _, entry := range []secret.AuditEntry{created, other, granted, loaded} {
+	for _, entry := range []secret.AuditEntry{created, other, granted, loaded, pulled} {
 		must(t, log.AppendSecretAudit(t.Context(), entry))
 	}
 
 	checkCreation(t, log, created.SecretID, true)
 	// The entries of other secrets don't explain this one.
-	checkCreation(t, log, secret.NewID(time.Now()), false)
+	checkCreation(t, log, secret.NewID(time.Now(), idbytes.New()), false)
 
 	// An entry with the same time as the first one, written last.
 	execute(t, database, `INSERT INTO secret_audit_events
@@ -68,11 +81,12 @@ func SecretAudit(t *testing.T, log auditLog, database *sql.DB) {
 	last := created
 	last.Actor = "last"
 
-	records := checkEntries(t, log, everything, created, other, granted, loaded, last)
-	checkQueries(t, log, created.SecretID, sharedTime(t, records), created, granted, loaded, last)
+	records := checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
+	checkQueries(t, log, created.SecretID, sharedTime(t, records),
+		created, granted, loaded, pulled, last)
 	checkNoColumnHolds(t, database, madeUp)
 	refuseChanges(t, database)
-	checkEntries(t, log, everything, created, other, granted, loaded, last)
+	checkEntries(t, log, everything, created, other, granted, loaded, pulled, last)
 }
 
 // sharedTime returns the time of the first and the last entry, which is one.
@@ -98,7 +112,7 @@ func sharedTime(t *testing.T, records []secret.AuditRecord) time.Time {
 
 // checkQueries expects one secret's entries, which start at start.
 func checkQueries(
-	t *testing.T, log port.SecretAuditReader, secretID string, start time.Time,
+	t *testing.T, log AuditReader, secretID string, start time.Time,
 	want ...secret.AuditEntry,
 ) {
 	t.Helper()
@@ -122,7 +136,7 @@ const madeUp = "sk-made-up-value-7f3a9c51d2e84b60a1c5"
 
 // refuseValues puts a made-up value into each string of an entry. The log takes
 // none of them.
-func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.AuditEntry) {
+func refuseValues(t *testing.T, log secrets.AuditLog, entries ...secret.AuditEntry) {
 	t.Helper()
 
 	for _, entry := range entries {
@@ -148,13 +162,31 @@ func refuseValues(t *testing.T, log port.SecretAuditLog, entries ...secret.Audit
 // refuseLaunches expects the database to take a launch only from, and always
 // from, a grant for model requests.
 func refuseLaunches(
-	t *testing.T, log port.SecretAuditLog, created, granted, loaded secret.AuditEntry,
+	t *testing.T, log secrets.AuditLog, granted secret.AuditEntry, others ...secret.AuditEntry,
 ) {
 	t.Helper()
 
-	created.LaunchID, loaded.LaunchID, granted.LaunchID = granted.LaunchID, granted.LaunchID, ""
+	for index := range others {
+		others[index].LaunchID = granted.LaunchID
+	}
 
-	for _, entry := range []secret.AuditEntry{created, granted, loaded} {
+	granted.LaunchID = ""
+
+	for _, entry := range append(others, granted) {
+		err := log.AppendSecretAudit(t.Context(), entry)
+		checkRefusal(t, err, "secret_audit_events_event_grant_check")
+	}
+}
+
+// refuseMismatchedParts expects image-registry and image-pull to appear only together.
+func refuseMismatchedParts(
+	t *testing.T, log secrets.AuditLog, loaded, pulled secret.AuditEntry,
+) {
+	t.Helper()
+
+	loaded.Purpose, pulled.Purpose = secret.ImagePull, secret.ProfileLoad
+
+	for _, entry := range []secret.AuditEntry{loaded, pulled} {
 		err := log.AppendSecretAudit(t.Context(), entry)
 		checkRefusal(t, err, "secret_audit_events_event_grant_check")
 	}
@@ -211,7 +243,7 @@ func refuseChanges(t *testing.T, database *sql.DB) {
 	}
 }
 
-func checkCreation(t *testing.T, log port.SecretAuditLog, secretID string, want bool) {
+func checkCreation(t *testing.T, log secrets.AuditLog, secretID string, want bool) {
 	t.Helper()
 
 	got, err := log.HasSecretCreation(t.Context(), secretID)
@@ -223,7 +255,7 @@ func checkCreation(t *testing.T, log port.SecretAuditLog, secretID string, want 
 }
 
 func checkEntries(
-	t *testing.T, log port.SecretAuditReader, query secret.AuditQuery, want ...secret.AuditEntry,
+	t *testing.T, log AuditReader, query secret.AuditQuery, want ...secret.AuditEntry,
 ) []secret.AuditRecord {
 	t.Helper()
 

@@ -15,6 +15,16 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 9}
+x-afakt-paths:
+  - internal/support/cow/
+  - internal/driver/files/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
+    - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -91,26 +101,26 @@ A scratch volume starts in the same way, with the files that the image has at it
 
 ## Sizes
 
-A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final. The rest of this section has the status of a proposal, in [RFC 0001](../../../rfcs/0001-workload-storage/index.md).
+A container's `/tmp` and `/var/tmp` don't share a disk with the guest, and people can set the sizes of the other disks. Those decisions are final, as are the system disk, the default sizes, `resources.disks` with its flag, the rounding, and the limit of 10 GiB for the host. [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons and the alternatives. Everything else here is a proposal.
 
 | Disk | Size | Who can change it |
 | --- | --- | --- |
 | System | 2 GiB | Nobody |
 | Workspace | 32 GiB by default | The spec |
 | Home | 16 GiB by default | The spec |
-| Scratch | 16 GiB by default | The spec |
+| Scratch | 64 GiB by default | The spec |
 
 The defaults are estimates until somebody [measures real projects](#measurements-for-the-defaults).
 
 ```json
 {
   "resources": {
-    "disks": {"workspace": "64GiB", "scratch": "32GiB", "home": "16GiB"}
+    "disks": {"workspace": "64GiB", "scratch": "128GiB", "home": "16GiB"}
   }
 }
 ```
 
-- **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=32GiB`.
+- **`create` and `run` take a flag for each:** `--disk workspace=64GiB --disk scratch=128GiB`.
 - **The order is** the flag, the spec, the configuration, and the default of afakt. Use the first source with a value.
 - **The worker's configuration has an upper limit** for each disk. A larger request fails, and the message gives the limit.
 - **Sizes are powers of two, from 2 GiB.** Another value rounds up, and `view` shows the result. Each size needs a template, as the next section explains.
@@ -137,7 +147,7 @@ Scratch needs the same measurement, because it also holds the changes to writabl
 
 ### Space on the host
 
-A size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 66 GiB of disks takes almost no space. That has two consequences:
+A size is a limit and not a cost. The host stores only the parts of a disk that have data, so a new workload with 114 GiB of disks takes almost no space. That has two consequences:
 
 - **The limits can add up to more than the host has.** `create` refuses when the host has less than 10 GiB free, and a worker takes no new workloads below that. Both look at the real free space.
 - **Deleting a file in the guest doesn't always free space on the host.** The guest has to tell the disk which blocks are unused, with a [discard](https://man7.org/linux/man-pages/man8/fstrim.8.html). The hypervisor then has to pass that on:
@@ -207,12 +217,12 @@ That check protects against mistakes, such as a disk that another workload has a
 A **workspace image** has a ready-to-use clone of the repository along with the files from its setup script, such as installed packages. Each workload can skip cloning and running the script again.
 
 1. Somebody pushes to the forge, and the server queues a build for that commit.
-2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the setup script, if there is one.
+2. A [builder](model.md), a workload without an agent, clones the repository through the [forge proxy](network-credentials.md#git). Then it runs the repository's setup script, `.afakt/setup.sh`, if there is one.
 3. It makes an ext4 file system from the result and compresses it. The worker publishes that as an OCI artifact with one file, `workspace.ext4.zst`.
 4. A workload for this repository gets the newest image. If there's none, the worker runs the same build first.
-5. The supervisor attaches the image to the virtual machine. The guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
+5. The supervisor attaches the image to the virtual machine. Then the guest fetches, and checks out the commit. If the image is from an older commit, it runs the setup script again. For that reason, the script has to work when its own results are already there.
 
-The artifact records its sources, which are the commit, toolchain, and setup script hash. It also records the container image digest, CPU architecture, and disk size.
+The artifact records its sources, which are the commit, toolchain, and setup script hash, along with the container image digest, CPU architecture, and disk size.
 
 - **A new container image or a new toolchain needs a new workspace image** (proposed). A new VM image doesn't. All that it shares with the workspace image is ext4.
 - **It saves time if the worker already has it.** In tests, the first package of a project passed its tests after 12.7 instead of 24.7 seconds on macOS, and after 12.5 instead of 22.9 seconds on Windows. On Linux, a worker that first had to get an image of 8 GiB was 4.8 seconds slower than without an image. For that reason, workers fetch new images before a launch needs them. That happens in the background, and the record of a launch says whether the image was there (proposed).
@@ -234,7 +244,7 @@ When a program calls `fsync`, the guest tells the disk to flush. The hypervisor 
 | Hypervisor | Setting |
 | --- | --- |
 | Cloud Hypervisor | Passes flushes on by default. 100 calls of `fsync` in a guest led to 200 on the host |
-| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full` (proposed). The mode `fsync` is faster, but leaves data in the cache of the drive |
+| Apple's Virtualization framework | The [synchronization mode](https://developer.apple.com/documentation/virtualization/vzdiskimagesynchronizationmode) `full`. The mode `fsync` is faster, but leaves data in the cache of the drive |
 | Hyper-V | Not checked |
 
 **For a clean save, each writer has to end.** Also, the guest has to unmount the file systems. The answer to a `shutdown` means that both happened. [VM init](vm-init.md) has the order.
@@ -310,7 +320,7 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 | Attaching fails | The same |
 | An unmount fails when the workload ends | The save isn't confirmed. The workload is `exited`, and afakt doesn't suspend it by itself. The next `start` repairs the disk from its journal |
 | The worker stops while packing | The plain files are still there, and the next worker continues |
-| The host's disk breaks while the workspace is suspended, and no registry has a copy | The workspace is `lost` |
+| The host's disk breaks after a suspend and before any resume, and no registry has a copy | The workspace is `lost` |
 | The virtual machine loses its power | ext4 repairs itself from its journal at the next mount. Files without a completed sync can be missing |
 
 ## Tests
@@ -329,18 +339,12 @@ Before the system disk and larger sizes come out:
 A local workload has four disks: base, scratch, work, and the image. [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes them.
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
-- **Both writable disks have 2 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
+- **The work disk has 32 GiB and the scratch disk 64 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
 - **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 
 ## Open questions
 
-The first four come from the proposal for [workload storage](../../../rfcs/0001-workload-storage/index.md), which also explains the alternatives. This page assumes a yes answer to each.
-
-- **Does the guest get a system disk of its own?** Recommendation: yes. It's the only option that covers each way in which a container can fill a disk. A disk for `/tmp` alone doesn't, and the guest's own files in memory would use up the memory of the workload.
-- **Do all sizes go into `resources.disks`, with `--disk NAME=SIZE`?** Recommendation: yes.
-- **Do sizes round up to powers of two?** Recommendation: yes. Otherwise, each odd size needs a template of its own.
-- **Are 32, 16, and 16 GiB good defaults for workspace, home, and scratch?** Recommendation: yes, until there are measurements. The number that counts is the largest home folder of a real project, doubled.
 - **Does the encrypted form of a chunk stay the same when its content does?** Recommendation: yes, as described. With random nonces, nobody could see which parts changed, but afakt would send the whole disk each time.
 - **Does a worker refuse to start with unencrypted swap?** Recommendation: yes, with a setting to accept it. A warning would come too late, because the key could already be on the disk.
 - **Do warm machines get their scratch disk at boot?** containerd and the services of add-ons start then, and need their folders on it. Recommendation: yes, in the default size, as described. The other way is to start them late, after the disk has arrived. A machine from the pool would then be less ready, and the guest agent would have to hold back services.

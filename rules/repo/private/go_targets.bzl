@@ -28,6 +28,7 @@ _GoTargetsInfo = provider(
     doc = "What a `go_targets` target and those below it gather.",
     fields = {
         "data": "depset of the files the Go rules embed and the Go files they generate.",
+        "go_srcs": "depset of the Go files in the source tree that any of the Go rules lists.",
         "linux_srcs": "depset of the sources of the rules that only Linux builds.",
         "macos_srcs": "depset of the sources of the rules that only macOS builds.",
         "windows_srcs": "depset of the sources of the rules that only Windows builds.",
@@ -41,14 +42,18 @@ def _impl(ctx):
         ctx.files.data + [f for f in ctx.files.srcs if not f.is_source and f.extension == "go"],
         transitive = [i.data for i in infos],
     )
+    go_srcs = depset(
+        [f for f in ctx.files.srcs + ctx.files.unlinted_srcs if f.is_source and f.extension == "go"],
+        transitive = [i.go_srcs for i in infos],
+    )
     linux_srcs = depset(ctx.files.linux_srcs, transitive = [i.linux_srcs for i in infos])
     macos_srcs = depset(ctx.files.macos_srcs, transitive = [i.macos_srcs for i in infos])
     windows_srcs = depset(ctx.files.windows_srcs, transitive = [i.windows_srcs for i in infos])
     unlinted_srcs = depset(ctx.files.unlinted_srcs, transitive = [i.unlinted_srcs for i in infos])
     return [
         DefaultInfo(files = data),
-        OutputGroupInfo(linux_only = linux_srcs, macos_only = macos_srcs, unlinted = unlinted_srcs, windows_only = windows_srcs),
-        _GoTargetsInfo(data = data, linux_srcs = linux_srcs, macos_srcs = macos_srcs, unlinted_srcs = unlinted_srcs, windows_srcs = windows_srcs),
+        OutputGroupInfo(go_srcs = go_srcs, linux_only = linux_srcs, macos_only = macos_srcs, unlinted = unlinted_srcs, windows_only = windows_srcs),
+        _GoTargetsInfo(data = data, go_srcs = go_srcs, linux_srcs = linux_srcs, macos_srcs = macos_srcs, unlinted_srcs = unlinted_srcs, windows_srcs = windows_srcs),
     ]
 
 _go_targets = rule(

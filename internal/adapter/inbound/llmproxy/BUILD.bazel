@@ -14,12 +14,14 @@ go_library(
         "errors.go",
         "proxy.go",
         "serve.go",
+        "token.go",
         "tunnel.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/domain/llm",
+        "//internal/domain/network",
         "//internal/support/httphead",
     ],
 )
@@ -31,8 +33,13 @@ go_test(
         "export_test.go",
         "proxy_test.go",
         "serve_test.go",
+        "token_test.go",
     ],
     embed = [":llmproxy"],
     visibility = ["//:__pkg__"],
-    deps = ["//internal/domain/port"],
+    deps = [
+        "//internal/domain/llm",
+        "//internal/domain/network",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

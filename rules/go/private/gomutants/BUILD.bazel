@@ -6,14 +6,12 @@ load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 
 repo_files()
 
-exports_files(
-    glob(["*.go"]),
-    visibility = ["//tests:__subpackages__"],
-)
-
 go_library(
     name = "gomutants_lib",
-    srcs = ["main.go"],
+    srcs = [
+        "main.go",
+        "publish.go",
+    ],
     importpath = "go.tbhb.dev/afakt/rules/go/private/gomutants",
     visibility = ["//visibility:private"],
     deps = ["//private/scratch"],
@@ -27,7 +25,10 @@ go_binary(
 
 go_test(
     name = "gomutants_test",
-    srcs = ["main_test.go"],
+    srcs = [
+        "main_test.go",
+        "publish_test.go",
+    ],
     embed = [":gomutants_lib"],
     visibility = ["//tests:__subpackages__"],
     deps = ["//private/scratch"],

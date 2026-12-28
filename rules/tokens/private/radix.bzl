@@ -7,7 +7,7 @@
 visibility("//...")
 
 # The solid scales of the pinned @radix-ui/colors: each export that has
-# Dark, P3 and DarkP3 partners. //tests:scales_test fails when this list and
+# Dark, A and DarkA partners. //tests:scales_test fails when this list and
 # the package disagree, as after a Radix Colors bump.
 RADIX_SCALES = [
     "amber",

@@ -4,78 +4,78 @@
 package config
 
 import (
+	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
-// Folders separates workload data from history, logs and disposable files.
-// An empty path means that no absolute base was available.
-type Folders struct {
-	SystemConfig, UserConfig            string
-	ServiceState, ServiceLogs           string
-	Assets, State, Logs, Cache, Runtime string
-	Store                               string // Empty keeps the embedded database in memory.
-	Link                                string // The socket for supervisors. Empty means none.
+// assetsEnv names the variable with the operator's own folder for the assets.
+const assetsEnv = "AFAKT_STORAGE_ASSETS"
+
+// LocalFolders resolves the folders for local workloads with the driver of this
+// system.
+func LocalFolders(
+	ctx context.Context, lookup func(string) (string, bool),
+) (folders.Folders, error) {
+	return Loader{Folders: host.New()}.Local(ctx, lookup)
 }
 
-// ResolveFolders applies environment overrides to the configured assets path.
-func ResolveFolders(lookup func(string) (string, bool), assets string) (Folders, error) {
-	return resolveFolders(lookup, assets, true)
-}
+// Local loads workload settings without applying server flags or addresses. It
+// reads no config file if the environment names the folder for the assets.
+func (l Loader) Local(
+	ctx context.Context, lookup func(string) (string, bool),
+) (folders.Folders, error) {
+	var cfg Config
 
-func resolveFolders(
-	lookup func(string) (string, bool),
-	assets string,
-	includeLocal bool,
-) (Folders, error) {
-	var folders Folders
+	override, _ := lookup(assetsEnv)
+	if override == "" {
+		skip, err := skipUserConfig(nil, lookup)
+		if err != nil {
+			return folders.Folders{}, err
+		}
 
-	if override, _ := lookup("AFAKT_STORAGE_ASSETS"); override != "" {
-		assets = override
+		err = l.files(&cfg, lookup, skip)
+		if err != nil {
+			return folders.Folders{}, err
+		}
 	}
 
-	if assets != "" {
-		folders.Assets, folders.Store = assets, filepath.Join(assets, "run")
-	}
+	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
 
-	err := folders.platform(lookup, includeLocal)
-
-	return folders, err
-}
-
-// setSocket names the server's socket where the system has a default one. The
-// name stays empty if ServerSocket fails.
-func (c *Config) setSocket() {
-	if defaultSocket && c.Server.Socket == "" &&
-		slices.Contains(c.Server.UnauthenticatedBinds, "unix") {
-		c.Server.Socket, _ = c.Folders.ServerSocket()
-	}
-}
-
-// ServerSocket returns the path of the server's default socket. It's an error if
-// there's no folder for it, or if the path is too long.
-func (f *Folders) ServerSocket() (string, error) {
-	if f.Runtime == "" {
-		return "", fmt.Errorf("no folder for the server's socket: %w", os.ErrInvalid)
-	}
-
-	path := filepath.Join(f.Runtime, "server.sock")
-
-	err := CheckSocket(path)
-	if err != nil {
-		return "", err
-	}
-
-	return path, nil
+	//nolint:wrapcheck // The driver says which folder is missing.
+	return l.Folders.Local(ctx, lookup, assets)
 }
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.
 func CheckSocket(path string) error {
 	return host.New().CheckSocket(path) //nolint:wrapcheck // The driver names the path.
+}
+
+// CheckModelSocket refuses a path that can't be the server's socket for model
+// requests. It only looks at the path, and creates nothing.
+func CheckModelSocket(path string) error {
+	if path == "" {
+		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
+			os.ErrInvalid)
+	}
+
+	err := CheckSocket(path)
+	if err != nil {
+		return fmt.Errorf("%w: set AFAKT_STORAGE_ASSETS to a shorter absolute path, "+
+			"or use a shorter HOME", err)
+	}
+
+	return nil
+}
+
+// ModelsEnabled reports whether the server takes model requests from local
+// workloads. They need a path for the socket, and leave to use Unix sockets.
+func (c *Config) ModelsEnabled() bool {
+	return c.Folders.Link != "" && slices.Contains(c.Server.UnauthenticatedBinds, "unix")
 }
 
 // PrepareDirectory creates a private directory. On Unix it also refuses a

@@ -89,7 +89,7 @@
       "pattern": "\\S"
     },
     "updated": {
-      "description": "The date of the latest update as a quoted YYYY-MM-DD string. Required on Design Draft.",
+      "description": "The date when someone wrote the document, as a quoted YYYY-MM-DD string. An edit leaves it alone. Required on Design Draft.",
       "type": "string",
       "format": "date",
       "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"

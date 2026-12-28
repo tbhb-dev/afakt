@@ -1,5 +1,5 @@
 import { FixturesIssues, TimesSample, SbC24ComponentGapsBacklog, interaction } from '@afakt/fixtures'
-import { userEvent } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import React from 'react'
 import { DataTable } from './DataTable'
 import { Time } from '../Time/Time'
@@ -29,7 +29,12 @@ function Queue({ records = queue, stale = false } = {}) {
 
 export const Default = () => <Queue />
 export const Stale = () => <Queue stale />
-export const Empty = () => <Queue records={[]} />
+export const Empty = {
+  render: () => <Queue records={[]} />,
+  play: async ({ canvasElement }: Context) => {
+    await expect(within(canvasElement).getByRole('status')).toHaveTextContent('No matching issues')
+  },
+}
 export const LongText = () => <Queue records={issues(SbC24ComponentGapsBacklog)} />
 type Context = { canvasElement: HTMLElement }
 export const Sortable = { render: Default, play: async ({ canvasElement }: Context) => {

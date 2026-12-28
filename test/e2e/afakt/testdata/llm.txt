@@ -19,15 +19,70 @@ stderr '^error: server-unreachable: No afakt server answers .*: afakt server sta
 
 [windows] stop 'the server has no socket there'
 
+# An older server, without the routes that this needs.
+env AFAKT_CONFIG=$OLDER_SERVER
+! afakt llm profile create claude-code primary
+! stdout .
+stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ Stop the server, which is process 4711, and start it again: afakt server start\n\z'
+
+! afakt workload create --local --llm-profile primary
+! stdout .
+stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ start it again: afakt server start\n\z'
+
+exec sh -c '"$PROGRAM" workload run --local --llm-profile primary -- id; echo $?'
+stdout '\A125\n\z'
+stderr '\Aerror: version-mismatch: The running afakt server \(v0\.0\.1\) .+ start it again: afakt server start\n\z'
+
 # A server without secrets. Only a Mac can keep one.
 exec printf '[server]\nsocket = "%s/s"\n' $WORK
 cp stdout config.toml
 env AFAKT_CONFIG=$WORK/config.toml
 healthy afakt-server
 
+# Without a terminal, there's no question.
 ! afakt llm profile create claude-code primary
 ! stdout .
-stderr '\Aerror: secret-required: .+: afakt llm profile create claude-code primary --secret SECRET\. [^\n]+\n\z'
+stderr '\Aerror: no-terminal: [^\n]+: afakt llm profile create claude-code primary --secret SECRET\n\z'
+
+! afakt llm profile create codex primary
+! stdout .
+stderr '\Aerror: secret-required: [^\n]+ --secret SECRET\. [^\n]+\n\z'
+
+# At a terminal, the command first asks the server, which can't check or keep a token here.
+ttyin -stdin yes
+! exec sh -c '"$PROGRAM" llm profile create claude-code primary 2>/dev/tty'
+! stdout .
+ttyout 'error: (secret-store|tool)-[a-z]+: '
+! ttyout 'Paste the token'
+
+# Not even at a terminal does anyone but a person in human mode get a question.
+env AI_AGENT=1
+ttyin -stdin yes
+! exec sh -c '"$PROGRAM" llm profile create claude-code primary 2>/dev/tty'
+! stdout .
+ttyout 'error: no-terminal: '
+env AI_AGENT=
+
+env CI=1
+ttyin -stdin yes
+! exec sh -c '"$PROGRAM" llm profile create claude-code primary 2>/dev/tty'
+! stdout .
+ttyout 'error: no-terminal: '
+env CI=
+
+env AFAKT_OUTPUT=plain
+ttyin -stdin yes
+! exec sh -c '"$PROGRAM" llm profile create claude-code primary 2>/dev/tty'
+! stdout .
+ttyout 'error: no-terminal: '
+env AFAKT_OUTPUT=
+
+env AFAKT_OUTPUT=json
+ttyin -stdin yes
+! exec sh -c '"$PROGRAM" llm profile create claude-code primary 2>/dev/tty'
+! stdout .
+ttyout 'error: no-terminal: '
+env AFAKT_OUTPUT=
 
 ! afakt llm profile create claude-code primary --secret work
 ! stdout .
@@ -38,3 +93,6 @@ stopservice
 ! afakt llm profile create claude-code primary --secret work
 ! stdout .
 stderr '^error: server-unreachable: '
+
+-- yes --
+y

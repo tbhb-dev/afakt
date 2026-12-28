@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mak76yageaystrh25nvrf4k0
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a supervisor doesn't confirm within one second that it has the request to end its workload
   system: worker

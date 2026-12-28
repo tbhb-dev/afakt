@@ -20,6 +20,10 @@ import (
 
 const idPrefix = "llm_profile"
 
+// LoadLimit is how long a view of a profile may take, because loading its secret can wait
+// for a person, who has 30 seconds to answer a prompt.
+const LoadLimit = 35 * time.Second
+
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // Provider names an LLM provider that profiles can target.
@@ -72,6 +76,9 @@ const (
 	StateSecretDeleted State = "secret-deleted"
 )
 
+// Ready says whether an agent can start with the profile now.
+func (s State) Ready() bool { return s == StateReady }
+
 // Reason explains a profile's state, or what's wrong with a secret that's still in use.
 type Reason string
 
@@ -79,6 +86,7 @@ type Reason string
 const (
 	ReasonSecretStoreLocked      Reason = "secret-store-locked"
 	ReasonSecretStoreDenied      Reason = "secret-store-denied"
+	ReasonSecretStoreUnanswered  Reason = "secret-store-unanswered"
 	ReasonSecretStoreUnavailable Reason = "secret-store-unavailable"
 	ReasonAuditUnavailable       Reason = "audit-unavailable"
 	ReasonSecretNeedsRotation    Reason = "secret-needs-rotation"
@@ -92,6 +100,7 @@ const (
 var (
 	ErrNotFound            = errors.New("LLM profile not found")
 	ErrExists              = errors.New("LLM profile already exists in the project")
+	ErrNotReady            = errors.New("LLM profile is not ready")
 	ErrStale               = errors.New("the LLM profile changed or was deleted")
 	ErrUnknownProvider     = errors.New("unknown LLM provider")
 	ErrInvalidName         = errors.New("invalid LLM profile name")
@@ -103,8 +112,8 @@ var (
 	ErrSecretMissing       = errors.New("profile secret value is missing")
 )
 
-// NewID creates an LLM profile TypeID over UUIDv7 at the supplied time.
-func NewID(now time.Time) string { return typeid.New(idPrefix, now) }
+// NewID creates an LLM profile TypeID over a UUIDv7 of the supplied time and random bytes.
+func NewID(now time.Time, random [10]byte) string { return typeid.New(idPrefix, now, random) }
 
 // CheckName validates a profile name against the secret naming rule.
 func CheckName(name string) error {

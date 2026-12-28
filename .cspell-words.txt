@@ -7,6 +7,8 @@ afakt
 afaktup
 afenc
 afixture
+agentrun
+agentstore
 ahosts
 AIAA
 AIVM
@@ -22,6 +24,7 @@ ascm
 askpass
 asname
 astrojs
+atomicfile
 attisdropped
 attname
 attnum
@@ -258,6 +261,7 @@ gettime
 getuid
 ghclient
 ghrunner
+gitbundle
 gitdir
 gitdirs
 githubapp
@@ -330,7 +334,6 @@ journalctl
 jsonlog
 jsonproto
 junitxml
-kbcheck
 kbcue
 kbdinteractiveauthentication
 kblint
@@ -864,3 +867,4 @@ zqxw
 ziglang
 svid
 vulnscan
+Sparkline

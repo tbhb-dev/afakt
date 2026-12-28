@@ -450,13 +450,6 @@ starlight-theme-select select {
     position: static;
     justify-content: end;
   }
-
-  .search-sr-only {
-    position: absolute;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
 }
 
 /* Starlight's own type, set from the docs type roles. */

@@ -10,7 +10,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Get returns the profile, and loads its secret unless memory has it. The call can
@@ -24,7 +25,7 @@ func (s *Service) Get(
 	reason := err
 	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		// Only this caller stopped waiting. The load goes on, and can still succeed.
-		reason = port.ErrSecretStoreUnavailable
+		reason = secret.ErrSecretStoreUnavailable
 	}
 
 	view, known := viewAfter(record, reason)
@@ -86,6 +87,8 @@ func (s *Service) withRefusal(view llmprofile.View) llmprofile.View {
 
 // viewAfter returns the view of a profile after a load that ended with err. It
 // reports false for an error that isn't a state.
+//
+//nolint:cyclop // One case for each error that's a state.
 func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
 	view := llmprofile.View{Record: record, State: llmprofile.StateUnavailable, Reason: ""}
 
@@ -101,11 +104,14 @@ func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
 		view.State, view.Reason = llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing
 	case errors.Is(err, secrets.ErrAuditUnavailable):
 		view.Reason = llmprofile.ReasonAuditUnavailable
-	case errors.Is(err, port.ErrSecretStoreLocked):
+	case errors.Is(err, secret.ErrSecretStoreLocked):
 		view.Reason = llmprofile.ReasonSecretStoreLocked
-	case errors.Is(err, port.ErrSecretStoreDenied):
+	case errors.Is(err, secret.ErrSecretStoreUnanswered):
+		view.Reason = llmprofile.ReasonSecretStoreUnanswered
+	case errors.Is(err, secret.ErrSecretStoreDenied):
 		view.Reason = llmprofile.ReasonSecretStoreDenied
-	case errors.Is(err, port.ErrSecretStoreUnavailable), errors.Is(err, port.ErrServerLockLost):
+	case errors.Is(err, secret.ErrSecretStoreUnavailable),
+		errors.Is(err, ownership.ErrServerLockLost):
 		view.Reason = llmprofile.ReasonSecretStoreUnavailable
 	default:
 		return view, false

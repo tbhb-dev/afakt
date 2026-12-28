@@ -6,7 +6,10 @@ version: "2"
 
 formatters:
   exclusions:
-    paths: ['^vendor/']
+    paths:
+      - '^vendor/'
+      # Reason: golines would add 200 code lines to two files over go-009's limit.
+      - '^(rules/go/)?private/gomutants/main(_test)?\.go$'
   enable:
     - gci
     - gofumpt
@@ -62,6 +65,12 @@ linters:
       forbid:
         - pattern: "^time\\.Now$"
           msg: "Pass the clock into domain code"
+        - pattern: '^fmt\.Print(f|ln)?$'
+          pkg: '^fmt$'
+          msg: "Return the text from domain code"
+        - pattern: '^os\.(Args|Stdin|Getenv|LookupEnv)$'
+          pkg: '^os$'
+          msg: "Take it from the command's factory"
         - pattern: '^http\.(Client|Transport|DefaultClient|DefaultTransport|Get|Head|Post|PostForm)$'
           pkg: '^net/http$'
           msg: "use faults.NewHTTPClient inside faults.Call or faults.Retry"
@@ -80,10 +89,37 @@ linters:
             - pkg: database/sql
             - pkg: os$
             - pkg: os/exec
+            - pkg: flag$
+            - pkg: crypto/rand$
+        # This leaves out the code that still needs the import. Whoever moves
+        # that code deletes its line here.
+        "domain i/o":
+          files: ["**/internal/domain/**/*.go", "!**/internal/domain/port/*.go"]
+          deny:
+            - pkg: context$
+            - pkg: net$
+        "application":
+          list-mode: lax
+          files: ["**/internal/app/**/*.go"]
+          allow:
+            - go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest
+          deny:
+            - pkg: go.tbhb.dev/afakt/internal/adapter
+              desc: "declare the interface that the use case needs beside it"
+            - pkg: go.tbhb.dev/afakt/internal/driver
+              desc: "declare the interface that the use case needs beside it"
+            - pkg: go.tbhb.dev/afakt/internal/config
+              desc: "take the values that the use case needs"
+            - pkg: go.tbhb.dev/afakt/internal/cmd
+              desc: "a command calls the use case"
+            - pkg: go.tbhb.dev/afakt/internal/bootstrap
+              desc: "a composition root wires the use case"
         "all files":
           deny:
             - pkg: go.tbhb.dev/tbhbdev
             - pkg: github.com/tbhb-dev/tbhbdev
+            - pkg: oras.land/oras-go/v2/registry/remote/retry
+              desc: "use faults.Retry (fault-handling-005)"
         "non-test files":
           files:
             - "!$test"
@@ -143,19 +179,101 @@ linters:
               desc: "use a maintained library, or add this package to the list with a reason"
             - pkg: unsafe$
               desc: "use a maintained library, or add this package to the list with a reason"
+    # Rule go-002: an error from outside afakt needs context, but only if it doesn't say enough already.
+    wrapcheck:
+      ignore-package-globs:
+        # afakt's own errors have their context.
+        - go.tbhb.dev/afakt
+        - go.tbhb.dev/afakt/*
+      ignore-sig-regexps:
+        # The caller compares the error itself, such as io.EOF, net.ErrClosed, or context.Canceled.
+        - '\(io\.[A-Z][A-Za-z]*\)\.(Close|Read|ReadAt|ReadByte|ReadRune|Seek|UnreadByte|UnreadRune)\('
+        - '\(io\.[A-Z][A-Za-z]*\)\.(Write|WriteAt|WriteByte|WriteString)\('
+        - '\(\*io\.PipeWriter\)\.Close'
+        - '\(net\.(Conn|Listener)\)\.'
+        - '\(context\.Context\)\.Err\('
+        # A failed write to the output, a client, or an archive says it all.
+        - ' fmt\.(Fp|P)rint(f|ln)?\('
+        - ' io\.WriteString\('
+        - '\(net/http\.ResponseWriter\)\.'
+        - 'net/http\.ResponseController\)\.'
+        # The error names the file or the address.
+        - '\(\*os\.Root\)\.'
+        - '\(\*os\.File\)\.(Chdir|Chmod|Chown|Close|Read|ReadAt|ReadDir|Readdir|Readdirnames|Seek|Stat)\('
+        - '\(\*os\.File\)\.(Sync|Truncate|Write|WriteString)\('
+        - ' os\.(Chmod|Chown|Chtimes|Create|CreateTemp|Link|Lstat|Mkdir|MkdirAll|MkdirTemp|Open|OpenFile|OpenRoot)\('
+        - ' os\.(ReadDir|ReadFile|Readlink|Remove|RemoveAll|Rename|Stat|Symlink|Truncate|WriteFile)\('
+        - 'net\.ListenConfig\)\.Listen'
   exclusions:
     paths: ['^vendor/']
     rules:
+      # Reason: the new wrapcheck setting needs fewer comments. The change that removes them ends this.
+      - linters: [nolintlint]
+        text: 'is unused for linter "wrapcheck"'
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
-        text: 'Pass the clock into domain code'
+        text: '(Pass the clock into|Return the text from) domain code'
+      # Only a command's entry package reads these, and passes them on.
+      - path-except: '^internal/cmd/'
+        linters: [forbidigo]
+        text: "Take it from the command's factory"
+      - path: '(_test\.go$|^internal/cmd/(af/af|afakt/afakt|afaktup/afaktup)/[^/]+\.go$)'
+        linters: [forbidigo]
+        text: "Take it from the command's factory"
       # Tests can connect as they like, and the guest never reports faults.
-      - path: '(_test\.go$|(^|/)vmimagetest/|(^|/)internal/guest/)'
+      - path: '(_test\.go$|^internal/adapter/outbound/vmimage/vmimagetest/[^/]+\.go$|(^|/)internal/guest/)'
         linters: [forbidigo]
         text: 'inside faults\.Call'
+      # Its server stands in for a model provider in tests.
+      - path: '^internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
+        linters: [forbidigo]
+        text: 'inside faults\.Call'
+      # Reason: prints a failed update's retry time for a person (time-007).
+      - path: '^internal/app/update/update\.go$'
+        linters: [gosmopolitan]
+        text: '^usage of time\.Local$'
+      # The tools in rules/go, which has a copy of this file. Each entry names its
+      # files, so a new file there gets every linter.
+      # Reason: only style, and a person would have to edit each finding.
+      - path: '^(rules/go/)?private/(gobco/main|govulncheck/main|report/main|scratch/scratch)(_test)?\.go$'
+        linters: [exhaustruct_v5, noinlineerr, tagliatelle, varnamelen]
+      # Reason: a test's expected text is easier to read in place.
+      - path: '^(rules/go/)?private/(gobco/main|govulncheck/main|report/main|scratch/scratch)_test\.go$'
+        linters: [goconst]
+      # Reason: Bazel or a test names each path on the command line.
+      - path: '^(rules/go/)?(tools|private/(driver|gobco|gomutants|govulncheck|report))/main(_test)?\.go$'
+        linters: [gosec]
+        text: '^G(304|703):'
+      - path: '^(rules/go/)?private/scratch/scratch(_test)?\.go$'
+        linters: [gosec]
+        text: '^G(304|703):'
+      # Reason for the next four: older code that nobody is changing, and each
+      # linter reports something in it. The next change to how one of these files
+      # behaves deletes its entry, or takes linters off it.
+      - path: '^(rules/go/)?private/driver/main(_test)?\.go$'
+        linters: [cyclop, err113, exhaustruct_v5, funlen, gochecknoglobals, gocognit, goconst, lll, mnd, musttag,
+                  nlreturn, noinlineerr, nonamedreturns, paralleltest, tagliatelle, varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?private/gomutants/main(_test)?\.go$'
+        linters: [cyclop, dupword, err113, exhaustruct_v5, funlen, gochecknoglobals, gocognit, goconst, lll, mnd,
+                  nestif, nlreturn, noinlineerr, nonamedreturns, paralleltest, prealloc, recvcheck, tagliatelle,
+                  varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?tools/main(_test)?\.go$'
+        linters: [cyclop, err113, exhaustruct_v5, funlen, gocognit, lll, mnd, nlreturn, noinlineerr, paralleltest,
+                  varnamelen, wrapcheck, wsl_v5]
+      - path: '^(rules/go/)?tools/sdkchecksums/checksums(_test)?\.go$'
+        linters: [cyclop, err113, funlen, gocognit, goconst, lll, mnd, nlreturn, noinlineerr, paralleltest,
+                  testpackage, varnamelen, wrapcheck, wsl_v5]
+      # Reason: this module can't import faults.NewHTTPClient.
+      - path: '^(rules/go/)?tools/main\.go$'
+        linters: [forbidigo]
+        text: '^use of `(http\.)?(Client|Transport)` forbidden'
       # Exceptions to "crypto building blocks", one entry per package.
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
       - path: '(^|/)internal/adapter/inbound/llmproxy/[^/]+\.go$'
+        linters: [depguard]
+        text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
+      # Reason: makes the key of a test's own model provider, whose certificate crypto/x509 signs
+      - path: '(^|/)internal/adapter/outbound/llmupstream/llmupstreamtest/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(crypto/ecdsa|crypto/elliptic)' is not allowed from list 'crypto building blocks'"
       # Reason: makes ECDSA keys for certificates that crypto/x509 signs
@@ -187,18 +305,14 @@ linters:
         linters: [depguard]
         text: "^import '(C|unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Windows computecore.dll HCS APIs with syscall pointers
-      - path: '(^|/)internal/adapter/outbound/hcs/[^/]+\.go$'
+      - path: '(^|/)internal/driver/windows/hcs/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux seccomp and Landlock syscalls with struct pointers
-      - path: '(^|/)internal/adapter/outbound/vmsandbox/[^/]+\.go$'
+      - path: '(^|/)internal/driver/linux/vmsandbox/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux Landlock syscalls with struct pointers
       - path: '(^|/)internal/guest/launch/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
-      # Reason: calls Windows DeviceIoControl for sparse file ranges with struct pointers
-      - path: '(^|/)internal/support/files/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

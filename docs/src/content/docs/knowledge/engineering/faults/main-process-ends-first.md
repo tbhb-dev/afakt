@@ -3,7 +3,7 @@ type: Fault
 title: A main process ends while people use the workload
 description: Every other command in the workload is killed, and nobody can read the files through afakt anymore.
 x-afakt-id: 01mamxm26nebqban0wdw9hpjb1
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:10:00Z"
@@ -15,13 +15,21 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestLostWorkload"
+  - test: "internal/app/workload/killed_internal_test.go#TestWhyKilled"
     shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestLostWorkload"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestEndedWorkload"
+    shows: stand-in
+  - test: "test/e2e/workload/workload_test.go#TestLocalRun"
+    shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [enter, hasEnded]
+  - file: internal/app/workload/killed.go
+    names: [whyKilled]
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [Enter, checkExit]
   - file: internal/guest/runtime/workload_linux.go
     names: [follow, report]
   - file: internal/guest/runtime/process_linux.go
@@ -32,7 +40,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Real guest, Stand in |
 
 The command that someone gives `create` or `run` is the main process of the workload. When it ends, for whatever reason, the container ends with it.
 
@@ -54,20 +62,35 @@ None. Without a main command, `create` starts a process that never ends.
 
 ## Detection
 
-The killed command returns 137 without an error. That looks the same as [a lack of memory](workload-memory-full.md). The next `exec` says `its main process has ended with status 0`, or another status, and `list` shows the workload as `exited`.
+`exec` and `shell` return 137. When afakt has the main process's exit record, standard error says `main-process-ends-first: the workload's main process ended with status`, the number, and `and that ends every command in the workload`.
+
+The next `exec` says `its main process has ended with status` and the number, and `list` shows the workload as `exited`.
 
 ## Handling
 
 ### What afakt does
 
-It refuses new commands with that message, and keeps the disks until someone runs `delete`. The virtual machine stays on, and keeps its memory. afakt can't start the main process again.
+After status 137, afakt checks for the main process's exit record for up to one second. Tests exercise late, missing, and unreadable records. On macOS, the supervisor test checks the message and status with a real guest.
+
+The supervisor records the exit status, then asks the guest to save its disks and stops the virtual machine. New commands fail as soon as they read the exit record. The disks and record stay until someone runs `delete`. afakt can't start the main process again.
 
 ### What to do
 
 **Before:** start the workload without a main command if you want to run more than one. Each of them then goes through `exec`. To get files out of a `run`, let its command wait at the end, such as with `sleep 600`. Copy them out in that time.
 
-**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself, so use a Linux computer.
+**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. At the end, the guest saves that disk before the virtual machine stops. The save can fail or take too long, and then the newest files can be missing or incomplete. In that case, the supervisor's log, whose path `view` shows too, has a line that starts with `save:`.
+
+Wait about 15 seconds after the end, so that the virtual machine has stopped. If the command came from `run`, count from the moment when `run` returned. Then copy `work` to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
+
+```sh
+mkdir files
+debugfs -R 'rdump /workspace files' work
+```
+
+Check the files before you run `delete`.
+
+Don't mount the image on a computer that you need. Programs in the workload wrote it, and a crafted file system [can attack the kernel that mounts it](../architecture/workloads/vm-hardening.md#virtual-machine). `debugfs` doesn't mount anything, and works without root. If you have to mount it, use a virtual machine that you can throw away.
 
 ### Not built yet
 
-The plan has a second start for a workload, also without its command. People can then read its files. The plan also has a folder for results, which the host keeps after the end. Nobody has decided whether `exec` should give the reason for a 137.
+The plan has a second start for a workload, also without its command. People can then read its files. The plan also has a folder for results, which the host keeps after the end.

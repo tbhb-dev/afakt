@@ -41,7 +41,7 @@ func NewCmdHealthcheck(deps factory.Factory, run Probe) *cobra.Command {
 
 // Run checks the readiness endpoint without printing diagnostics.
 //
-//nolint:forbidigo // Older than the check. See tbhb-dev/afakt#918.
+//nolint:forbidigo // A probe with a limit of 4 seconds. Its exit status is the answer.
 func Run(ctx context.Context, cfg config.Config) error {
 	const timeout = 4 * time.Second
 

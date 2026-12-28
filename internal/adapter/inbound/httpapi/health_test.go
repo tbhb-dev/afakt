@@ -5,8 +5,10 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -93,6 +95,21 @@ func TestFailedCheck(t *testing.T) {
 	}
 }
 
+// A service without a setting isn't asked, and the answer doesn't name it.
+func TestEnable(t *testing.T) {
+	t.Parallel()
+
+	up := func(context.Context) bool { return true }
+	checks := httpapi.Checks{}
+	checks.Enable("configured", true, up)
+	checks.Enable("absent", false, nil)
+
+	status, _, body := probe(t, "GET /readyz", checks)
+	if status != http.StatusOK || !strings.HasPrefix(body, `{"configured":true}`) {
+		t.Errorf("got %d %s", status, body)
+	}
+}
+
 func TestNotReadyWhileStopping(t *testing.T) {
 	t.Parallel()
 
@@ -106,5 +123,37 @@ func TestNotReadyWhileStopping(t *testing.T) {
 
 	if response.Code != http.StatusServiceUnavailable {
 		t.Errorf("got %d %s", response.Code, response.Body)
+	}
+}
+
+func TestReadiness(t *testing.T) {
+	t.Parallel()
+
+	for _, down := range []string{"temporal", "postgresql", "nats", ""} {
+		checks := httpapi.Checks{}
+		want := map[string]bool{}
+
+		for _, name := range []string{"temporal", "postgresql", "nats"} {
+			want[name] = name != down
+			checks[name] = func(context.Context) bool { return name != down }
+		}
+
+		status := http.StatusOK
+		if down != "" {
+			status = http.StatusServiceUnavailable
+		}
+
+		response := httptest.NewRecorder()
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/readyz", nil)
+		checks.Health(t.Context(), http.StatusServiceUnavailable)(response, request)
+
+		var states map[string]bool
+
+		err := json.Unmarshal(response.Body.Bytes(), &states)
+		requireOK(t, err)
+
+		if response.Code != status || !maps.Equal(states, want) {
+			t.Fatalf("down %q: %d %v", down, response.Code, states)
+		}
 	}
 }

@@ -28,7 +28,7 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 
 [Workload model](model.md) defines the volumes and the other terms. [VM disks](vm-disks.md) describes how the host makes and attaches the disks, and which folders they have in the guest.
 
-![The paths of a container, grouped by what's behind them. The image disk is read-only and gives the root. The scratch disk has the writable layer of the root, /tmp, /var/tmp, and scratch volumes. The workspace disk has /workspace and /output. The home disk has the home folder. The system disk has /input and /context, which are read-only for the container. Memory has /run and /dev/shm.](./container-filesystem.d2)
+![The paths of a container, grouped by what's behind them. The image disk is read-only and gives the root. On the scratch disk are the writable layer of the root, /tmp, /var/tmp, and scratch volumes. The workspace disk has /workspace and /output, and the home disk has the home folder. On the system disk are /input and /context, which are read-only for the container. Memory has /run and /dev/shm.](./container-filesystem.d2)
 
 ## Disks
 
@@ -42,7 +42,7 @@ Every writable path belongs to a known disk. That way, it's clear what afakt sav
 
 After a `stop` and a `start`, all these disks are as before (proposed).
 
-**A container's `/tmp` and `/var/tmp` never share a disk with the guest's own system, and people can configure the sizes of disks.** The rest is still a proposal, in [RFC 0001](../../../rfcs/0001-workload-storage/index.md). By default, the workspace has 32 GiB, and home and scratch have 16 GiB each. The system disk always has 2 GiB. A spec sets the other sizes in `resources.disks`, as [Workload model](model.md) describes. [VM disks](vm-disks.md#folders-on-the-disks) has the folder of each path on its disk.
+**A container's `/tmp` and `/var/tmp` never share a disk with the guest's own system, and people can configure the sizes of disks.** [RFC 0001](../../../rfcs/0001-workload-storage/index.md) has the reasons. By default, the workspace has 32 GiB, home has 16 GiB, and scratch has 64 GiB. The system disk always has 2 GiB (proposed). A spec sets the other sizes in `resources.disks`, as [Workload model](model.md) describes. [VM disks](vm-disks.md#folders-on-the-disks) has the folder of each path on its disk.
 
 ## Paths
 
@@ -115,7 +115,7 @@ A read-only root means that afakt can't change files there either. The guest age
 - Containers don't share them, but the main process and all commands in one container do. They run as the same user, so [Landlock](container-hardening.md) can't separate them. To share files between containers, use a scratch volume.
 - `/var/tmp` lasts as long as `/tmp`. On other systems, its files are still there after a reboot, but a container has nothing like that.
 
-`/dev/shm` is in memory, for programs that share memory through files. Its default size in Docker and containerd is 64 MiB, and [browsers run out of that](https://playwright.dev/docs/docker). A quarter of the guest's memory is a provisional size. It only takes up what's in it, and that counts as the workload's memory. In a test with simple pages, 64 MiB was enough for Chrome, Playwright, and Puppeteer.
+`/dev/shm` is in memory, for programs that share memory through files. Its default size in Docker and containerd is 64 MiB, and [browsers run out of that](https://playwright.dev/docs/docker). A quarter of the guest's memory is a provisional size, but it only takes up what's in it, and that counts as the workload's memory. In a test with simple pages, 64 MiB was enough for Chrome, Playwright, and Puppeteer.
 
 The variable `XDG_RUNTIME_DIR` points to `/run/user/1000` (proposed). Tools put sockets and locks there, as its [specification](https://specifications.freedesktop.org/basedir-spec/latest/) says. Without it, they would use the home folder, and a suspend would save those files. afakt doesn't set the other variables of that specification, such as `XDG_CACHE_HOME`, so tools use their usual paths.
 
@@ -174,7 +174,7 @@ A scratch volume is a folder on the scratch disk at a path of your choice. It ha
 - **After a resume, it starts again** from the image's files.
 - **It's a separate file system.** A tool that links files between the home folder and a volume in it has to copy them. Most do that by themselves.
 
-**Bazel** is the first case for one. Its output folder is `~/.cache/bazel` [by default](https://bazel.build/remote/output-directories), and it's large and easy to build again. A template for a Bazel project puts a scratch volume there. That doesn't take a flag for Bazel, and a project's `.bazelrc` works unchanged. Bazel also runs programs from that folder, which is one more reason against `noexec`. Without the volume, everything works, and a suspend takes longer. Bazel's own sandbox is [a separate question](add-ons.md#open-questions).
+**Bazel** is the first case for one. Its output folder is `~/.cache/bazel` [by default](https://bazel.build/remote/output-directories), and it's large and easy to build again. A template for a Bazel project puts a scratch volume there, which doesn't take a flag for Bazel, and a project's `.bazelrc` works unchanged. Bazel also runs programs from that folder, which is one more reason against `noexec`. Without the volume, everything works, and a suspend takes longer. Bazel's own sandbox is [a separate question](add-ons.md#open-questions).
 
 ## Image volumes
 
@@ -245,7 +245,7 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 
 ## In the first iteration
 
-- **A workload has two writable disks,** a work disk and a scratch disk, with 2 GiB each. The guest's own files are on scratch too.
+- **A workload has two writable disks,** a work disk with 32 GiB and a scratch disk with 64 GiB. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
 - **`/workspace` is empty at the start.** Keep results there, because `/output` doesn't exist yet and commands can't open `/result`.
@@ -256,7 +256,6 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 
 ## Open questions
 
-- **Does the guest get its own disk, and are the default sizes right?** RFC 0001 is still a draft. The recommendation is yes, with 32, 16, and 16 GiB as first guesses for the workspace, home, and scratch. Nobody has measured how large home folders get.
 - **Does scratch need a limit for each folder?** The recommendation is to start without one, and to show the usage of each folder. A limit makes sense once one container has stopped another that way.
 - **How large should `/dev/shm` be?** The recommendation is a quarter of the memory. Half would leave some workloads close to running out. A test with a heavy web page should decide.
 - **Do Landlock's rules for the home folder also cover an overlay in it?** Recommendation: rely on it only after a test. The [kernel's documentation](https://docs.kernel.org/userspace-api/landlock.html#bind-mounts-and-overlayfs) suggests that they do. Otherwise, each toolchain snapshot needs a rule of its own.

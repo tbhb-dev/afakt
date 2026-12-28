@@ -28,6 +28,8 @@ const (
 	WorkerPort = 8081
 )
 
+const nameOption = "name" // Only the worker has it.
+
 // Runner runs a service with its configuration until ctx ends.
 type Runner func(context.Context, *slog.Logger, config.Config) error
 
@@ -58,11 +60,17 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 		names = append(names, "postgres-direct-url")
 	}
 
+	if name == Worker {
+		flags.String(
+			nameOption, "", "Worker name (requires --temporal-address and --temporal-namespace)",
+		)
+	}
+
 	for _, option := range names {
 		env := "AFAKT_" + strings.ToUpper(strings.ReplaceAll(option, "-", "_"))
 		usage := "--" + option + " (" + env + ")"
 
-		if name == Worker {
+		if name == Worker && !strings.HasPrefix(option, "temporal-") {
 			usage += ", ignored by the worker"
 		}
 
@@ -74,7 +82,7 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		for _, option := range []string{"port", "no-user-config"} {
+		for _, option := range []string{"port", "no-user-config", nameOption} {
 			if flags.Changed(option) {
 				options[option] = flags.Lookup(option).Value.String()
 			}

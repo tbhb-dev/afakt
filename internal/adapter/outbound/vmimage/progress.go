@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmimage
 
 import (
@@ -45,6 +43,22 @@ func (p *Progress) Finish() {
 		p.draw()
 		_, _ = fmt.Fprintln(p.Out)
 	}
+}
+
+// Say writes text on a line of its own. The line that gets redrawn goes on below it.
+func (p *Progress) Say(text string) {
+	if p == nil || p.Out == nil {
+		return
+	}
+
+	p.mu.Lock()
+	defer p.mu.Unlock()
+
+	if !p.drawn.IsZero() {
+		_, _ = fmt.Fprintln(p.Out)
+	}
+
+	_, _ = fmt.Fprintln(p.Out, text)
 }
 
 // count moves the line. Only bytes that arrive redraw it.

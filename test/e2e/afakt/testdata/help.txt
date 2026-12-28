@@ -39,6 +39,14 @@ stdout '^  list +List '
 stdout '^  view +Show '
 ! stderr .
 
+afakt workload create --help
+stdout '--allow-private'
+! stderr .
+
+afakt workload run --help
+stdout '--allow-private'
+! stderr .
+
 afakt workload list --help
 stdout 'Print only the IDs'
 stdout 'Exit status'
@@ -54,5 +62,6 @@ stdout 'This deletes the data'
 ! stderr .
 
 afakt workload shell --help
-stdout 'Window resizing is not supported'
+stdout 'exit status'
+! stdout 'not supported'
 ! stderr .

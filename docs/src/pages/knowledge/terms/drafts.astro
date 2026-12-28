@@ -1,0 +1,25 @@
+---
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
+import { getCollection, render } from "astro:content"
+import TermDrafts from "../../../components/TermDrafts.astro"
+import { dates } from "../../../page-dates"
+import { draftsDescription, draftsNote, draftsTitle } from "../../../terms/drafts"
+import { load } from "../../../terms/model"
+
+const { terms } = await load()
+const entries = new Map((await getCollection("docs")).map(entry => ["/" + entry.id + "/", entry]))
+const drafts = terms.filter(term => term.data["x-afakt-term-status"] === "draft")
+const items = await Promise.all(drafts.map(async term => {
+  const entry = entries.get(term.href)
+  if (!entry) throw new Error("Missing term entry " + term.href)
+  const { Content } = await render(entry)
+  const updated = dates[entry.filePath?.replace(/^src\/content\/docs\//, "") ?? ""]
+  return { term, updated, Content }
+}))
+---
+<StarlightPage frontmatter={{ title: draftsTitle, description: draftsDescription, type: "Index", status: "stable", tags: ["terms"], header: { note: draftsNote(items.length) }, tableOfContents: false }}>
+  <TermDrafts {items} />
+</StarlightPage>

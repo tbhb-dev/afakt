@@ -3,7 +3,7 @@ type: Fault
 title: The Mac runs short of memory
 description: Running workloads need more memory than the Mac has, so everything on it slows down.
 x-afakt-id: 01maff46v6fsa8dw6fymcwfcmp
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T07:31:20Z"
@@ -16,10 +16,12 @@ x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: assumed
 x-afakt-tests: []
 x-afakt-relations:
-  handled-by: [../../../../../systems/workload-commands.yaml]
+  handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [guest-stops-answering.md, guest-boot-fails.md, supervisor-crash.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/app/workload/start.go
+    names: [create]
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [machine, defaultMemory]
 ---
 
@@ -27,9 +29,9 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Assumed | No |
+| [afakt](../../../../../systems/afakt.yaml) | None | 2 | 2 | 4 | Assumed | No |
 
-Every workload can use up to 6 GiB of memory and 4 CPUs. `create` and `run` start another one without counting those that already run. The run path comes from reading the code.
+Every workload can use up to 6 GiB of memory and 4 CPUs. `create`, `run`, and a [named worker](../../../manual/reference/commands/afakt/afakt-worker-start.1.md) start another one without counting those that already run. A worker runs only one of its own at a time. This comes from reading the code.
 
 ## Effect
 
@@ -45,7 +47,7 @@ None.
 
 ## Detection
 
-None from afakt.
+None from afakt. Someone notices that the Mac is slow. macOS can show a window that says `Your system has run out of application memory`.
 
 ## Handling
 
@@ -55,8 +57,10 @@ Nothing.
 
 ### What to do
 
-Delete some workloads.
+Close other programs that use a lot of memory first. If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them. Only a `running` one uses memory.
+
+`afakt workload delete --local ID` ends everything that runs in a workload and deletes its files, including `/workspace`. It doesn't ask first, and you can't undo it. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. From an `exited` one, [copy its disk](main-process-ends-first.md#what-to-do).
 
 ### Not built yet
 
-Nobody has decided whether `create` should refuse when memory is short, or what a workload's default size should be.
+The plan has a detector for short memory. When it finds a shortage, afakt [refuses new workloads on that Mac](../architecture/fdir/responses.md#restrictions) until it's over. Running workloads go on. The plan also lets people [set a workload's memory](../architecture/workloads/model.md#fields-of-the-workload).

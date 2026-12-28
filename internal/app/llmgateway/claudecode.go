@@ -8,31 +8,39 @@ import (
 	"net/http"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 )
 
 // swapPlaceholder puts the token where the harness's placeholder stands. Any other
-// credential stays, and the provider decides about it.
+// credential stays, and the provider decides about it. With the token goes the
+// credential's account ID, if it has one.
 func swapPlaceholder(
-	header []port.HeaderField, token func() (string, error),
-) ([]port.HeaderField, error) {
+	header []llm.HeaderField, credential func() (Credential, error),
+) ([]llm.HeaderField, error) {
 	const bearer = "Bearer "
+
+	account := ""
 
 	for index, field := range header {
 		if !strings.EqualFold(field.Name, "Authorization") ||
-			field.Value != bearer+port.ModelPlaceholder {
+			field.Value != bearer+llm.ModelPlaceholder {
 			continue
 		}
 
-		value, err := token()
+		value, err := credential()
 		if err != nil {
 			return nil, err
 		}
 
-		header[index].Value = bearer + value
+		header[index].Value = bearer + value.Token
+		account = value.AccountID
 	}
 
-	return header, nil
+	if account == "" {
+		return header, nil
+	}
+
+	return setAccount(header, account), nil
 }
 
 type errorBody struct {
@@ -72,7 +80,7 @@ func (r *RefusalError) Error() string { return r.Code + ": " + r.message }
 func (r *RefusalError) Unwrap() error { return r.cause }
 
 // Write answers in the shape of Anthropic's errors, so that the harness shows
-// the message.
+// the message. Codex shows the same error.message.
 func (r *RefusalError) Write(writer http.ResponseWriter) {
 	kind := "invalid_request_error"
 
