@@ -40,6 +40,16 @@ exec ls -A a/local
 exec ls -A .local/state/afakt/run
 ! stdout .
 
+# A new workload gets a copy of a repository, and a pipe feeds a command there.
+exec git init -q --template= repo
+cp hello repo/hello
+exec git -C repo add hello
+exec git -C repo -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
+exec sh copy
+cmp stdout copied
+exec ls -A a/local
+! stdout .
+
 -- hello --
 hi
 -- runs --
@@ -50,6 +60,15 @@ status=0
 timeout -k 5s 1m lose-terminal ./afakt workload shell --local "$workload" || status=$?
 timeout -k 5s 1m ./afakt workload exec --local "$workload" -- \
     sh -c 'id=$(cat shell) && kill -0 "${id:?}" && echo the shell runs' || status=$?
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
+exit "$status"
+-- copied --
+hi
+piped
+-- copy --
+workload=$(timeout -k 5s 2m ./afakt workload create --local --repo repo) || exit
+status=0
+echo piped | timeout -k 5s 1m ./afakt workload exec -i --local "$workload" -- cat hello - || status=$?
 timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
 exit "$status"
 -- empty.json --

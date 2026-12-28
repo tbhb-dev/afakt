@@ -625,6 +625,7 @@ jobs:
           //internal/support/cow:cow_test
           //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test
           //internal/app/watchdog:watchdog_test
+          //internal/bootstrap/localworkload:localworkload_test
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
@@ -638,7 +639,6 @@ jobs:
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider:vmprovider_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vmprovider/local:local_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/app/workload:workload_test' || '' }}
-          ${{ runner.os == 'macOS' && '//internal/bootstrap/localworkload:localworkload_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/serverprocess:serverprocess_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/vendortool:vendortool_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/watchdogrecord:watchdogrecord_test' || '' }}

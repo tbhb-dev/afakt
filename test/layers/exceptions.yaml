@@ -6,18 +6,11 @@
 ---
 - reason: Its use cases and adapters still have to move out.
   files:
-    internal/bootstrap/localworkload/doc.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
-      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.View, has the method Workloads.List, has the method Workloads.Exec,
-      has the method Workloads.Shell, uses os.File, has the method Workloads.Delete, is one file too many,
-      has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp, uses os.RemoveAll,
-      uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
-      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC, uses os.LookupEnv]
-    internal/bootstrap/localworkload/local_other.go: [
-      has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      has the method Workloads.Exec, is one file too many, has the method Workloads.List,
-      has the method Workloads.View, has the method Workloads.Delete, has the method Workloads.Shell, uses os.File]
+      is one file too many, has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp,
+      uses os.RemoveAll, uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
+      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC]
+    internal/bootstrap/localworkload/local_other.go: [is one file too many]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
 - reason: Gateway, sign-ins, sockets and files still have to move to their layers.
