@@ -30,7 +30,6 @@ ci.yml:
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
-  Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
   Check vendored Go sources and BUILD files: "part 2 of #894"

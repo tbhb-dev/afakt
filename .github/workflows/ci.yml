@@ -224,14 +224,10 @@ jobs:
       # The tests above wrote go.cover files into their outputs.
       - name: Check coverage of the changed lines
         if: github.event_name != 'push'
-        run: |
-          ! git diff --quiet "$BASE_SHA" HEAD -- '*.go' ':!vendor' || exit 0
-          # Building af repoints the bazel-testlogs link, so ask for the path.
-          logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
-          mkdir -p "$logs" # No affected test leaves no directory to read.
-          find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
-          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
-          .bazel-bin/cmd/af/af_/af pr coverage "${BASE_SHA:?}" "$RUNNER_TEMP/go.cover"
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:coverage_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: ./.github/actions/save-disk-cache
