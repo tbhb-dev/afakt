@@ -431,7 +431,7 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("job", ["checks", "lint", "files", "choose"])
+@pytest.mark.parametrize("job", ["checks", "lint", "choose"])
 def test_ci_base(job: str) -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
@@ -488,7 +488,7 @@ def test_new_commits_are_scanned() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     steps = [
         step
-        for step in workflow["jobs"]["files"]["steps"]
+        for step in workflow["jobs"]["lint"]["steps"]
         if "//:gitleaks_history_test" in step.get("run", "")
     ]
     assert len(steps) == 1
