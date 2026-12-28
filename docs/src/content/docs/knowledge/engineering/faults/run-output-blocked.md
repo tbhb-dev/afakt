@@ -81,7 +81,7 @@ Let the output destination accept bytes again. If it won't, you lose the rest of
 
 How to save the files before you leave `run` depends on what `afakt workload list --local` shows:
 
-- **`running`:** [take them out](../../../manual/guides/workloads/take-work-out.md) with `exec`. If `exec` refuses because the main process has ended, go on as with `exited`.
+- **`running`:** [take them out](../../../manual/guides/workloads/take-work-out.md) with `exec`. If `exec` refuses with `container_not_running`, the main process has already ended. Then go on as with `exited`.
 - **`exited`, without `--rm`:** leave `run` first. The files stay, so [copy the disk](main-process-ends-first.md#what-to-do) after that.
 - **`exited`, with `--rm`:** [copy the disk](main-process-ends-first.md#what-to-do) now, because leaving `run` deletes it. The virtual machine still runs then, so the newest files can be missing or incomplete.
 
