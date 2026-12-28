@@ -176,6 +176,7 @@ func TestAbandonedRun(t *testing.T) {
 					_ = lifeEnd.Close()
 
 					took := awaitTestStop(stopping.stopped, began, never)
+
 					close(over)
 
 					synctest.Wait()

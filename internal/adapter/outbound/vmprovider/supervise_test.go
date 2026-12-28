@@ -158,26 +158,14 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 
 	const runs = time.Hour
 
-	dir, machine, stopping := t.TempDir(), newEndingVM(), newHalt()
+	dir, want := exitFolder(t, recorded)
+	machine, stopping := newEndingVM(), newHalt()
 	exit, over, began := newMainExit(), make(chan struct{}), time.Now()
-
-	if !recorded { // A folder is in the way of the new file.
-		err := os.Mkdir(filepath.Join(dir, exitedRecord+".new"), privateDir)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	var output chan struct{}
-	if drain != 0 {
-		output = make(chan struct{})
-		time.AfterFunc(runs+drain, func() { close(output) })
-	}
 
 	guest := guestThat(func(context.Context) error {
 		code, ended, err := readExit(dir)
-		if took := time.Since(began); took != runs+drain || ended != recorded || err != nil ||
-			ended && code != 7 || machine.destroyed.Load() {
+		if took := time.Since(began); took != runs+drain || ended != recorded || code != want ||
+			err != nil || machine.destroyed.Load() {
 			t.Errorf("save after %v: status %d, recorded %t, %v", took, code, ended, err)
 		}
 
@@ -187,7 +175,7 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 	})
 
 	go exit.keep(over, dir)
-	go stopAfterExit(exit.tried, over, output, stopping.stop)
+	go stopAfterExit(exit.tried, over, outputUntil(runs, drain), stopping.stop)
 
 	time.AfterFunc(runs, func() { exit.report(7) })
 
@@ -197,6 +185,37 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 	}
 
 	close(over)
+}
+
+// exitFolder is where the supervisor records the status 7, and the status that it then
+// has. Without recorded, another folder is in the way of the new file.
+func exitFolder(t *testing.T, recorded bool) (string, int) {
+	t.Helper()
+
+	dir := t.TempDir()
+	if recorded {
+		return dir, 7
+	}
+
+	err := os.Mkdir(filepath.Join(dir, exitedRecord+".new"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dir, 0
+}
+
+// outputUntil closes once a client has the output, or is nil without a client.
+func outputUntil(runs, drain time.Duration) chan struct{} {
+	if drain == 0 {
+		return nil
+	}
+
+	output := make(chan struct{})
+
+	time.AfterFunc(runs+drain, func() { close(output) })
+
+	return output
 }
 
 func checkSuperviseEnd(

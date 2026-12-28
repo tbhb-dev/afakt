@@ -23,12 +23,13 @@ if workflow.count("--action_env=GOPROXY=") != 1:
 steps = [
     "GO_ACTION_ENV: --action_env=GOPROXY=off",
     'bazel fetch --config=ci "$GO_ACTION_ENV" //...',
-    'bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off ',
     "bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}",
     'bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short',
 ]
 if workflow.count(steps[-1]) != 2:
     sys.exit("use the shared Go action environment for affected and full tests")
+if not re.search(re.escape(steps[-1]) + r"\s+--repo_env=GOPROXY=off ", workflow):
+    sys.exit("run main's tests without downloads of Go modules")
 positions = [workflow.index(step) for step in steps]
 if positions != sorted(positions):
     sys.exit("fetch Go tools before the offline build")

@@ -6,7 +6,7 @@ sidebar:
 description: "Records of the calls to an image registry, if the user chose a collector."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01map2p80heaz8q4zfq2sp4wpf
 x-afakt-label: TB11
 x-afakt-relations:
@@ -24,7 +24,7 @@ From [Z3](../zones/user-account.md) to [Z8](../zones/telemetry-collector.md).
 
 ## What crosses
 
-Local `create` and `run` on a Mac send a record of each call to an image registry. They do that only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. A record has:
+Local `create` and `run` send a record of each call to an image registry. They do that only with `OTEL_EXPORTER_OTLP_ENDPOINT` in their environment. A record has:
 
 - the host name of the registry and its port, also of a private one
 - the operation, the number of tries, and the times
