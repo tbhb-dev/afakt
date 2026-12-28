@@ -142,6 +142,50 @@ func run(
 	return tcp, stop, ended
 }
 
+// The web UI's addresses get its handler and no route of the API. A server that can't open
+// each of them ends, and leaves none open.
+func TestServeWeb(t *testing.T) {
+	t.Parallel()
+
+	var listening net.ListenConfig
+
+	free, err := listening.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	address := free.Addr().String()
+	requireOK(t, free.Close())
+
+	api, _, _ := newAPI("127.0.0.1", "")
+	api.Web, api.WebAddresses = http.NotFoundHandler(), []string{address}
+	_, stop, _ := run(t, api, new(strings.Builder))
+
+	if status, _ := ask(t, "tcp", address, "GET /api/v1/health"); status != http.StatusNotFound {
+		t.Error("the web UI's address answered", status)
+	}
+
+	stop()
+
+	api, _, _ = newAPI("127.0.0.1", "")
+	// The second one finds the port in use.
+	api.Web, api.WebAddresses = http.NotFoundHandler(), []string{address, address}
+
+	err = api.Serve(t.Context(), slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), address+" of server.web_addresses") {
+		t.Fatal("want an error that names the setting and the address:", err)
+	}
+
+	var dialer net.Dialer
+
+	_, err = dialer.DialContext(t.Context(), "tcp", address)
+	if err == nil {
+		t.Error("the first listener is still open")
+	}
+}
+
 // ask sends a request without a body, and returns the answer's status and body.
 func ask(t *testing.T, network, address, target string) (int, string) {
 	t.Helper()
