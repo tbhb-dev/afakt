@@ -9,7 +9,6 @@ import (
 	"io"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -22,7 +21,7 @@ const (
 
 // Attached is a new workload whose main process the caller waits for.
 type Attached interface {
-	port.Process
+	Process
 
 	// Follow starts the main process, and copies its output until Wait returns.
 	Follow(ctx context.Context, size *workload.TerminalSize, stdout, stderr io.Writer) error

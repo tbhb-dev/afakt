@@ -18,16 +18,15 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const badBundle = "unreadable bundle"
 
 type copyTestGuest struct {
-	port.Guest
+	Guest
 
-	start func(context.Context, workload.Command, io.Writer, io.Writer) (port.Process, error)
+	start func(context.Context, workload.Command, io.Writer, io.Writer) (Process, error)
 }
 
 //nolint:ireturn // A fake guest has to match the interface of a real one.
@@ -35,12 +34,12 @@ func (g copyTestGuest) Start(
 	ctx context.Context,
 	cmd workload.Command,
 	out, stderr io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	return g.start(ctx, cmd, out, stderr)
 }
 
 type copyTestProcess struct {
-	port.Process
+	Process
 
 	done   <-chan struct{}
 	blocks bool
@@ -117,7 +116,7 @@ func checkCopyLimit(t *testing.T, mode string) {
 
 	guest := copyTestGuest{
 		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, _, _ io.Writer) (port.Process, error) {
+		start: func(ctx context.Context, _ workload.Command, _, _ io.Writer) (Process, error) {
 			if mode == "start" {
 				<-ctx.Done()
 
@@ -211,7 +210,7 @@ func (c *closing) Close() error {
 
 // unpacking is a shell that reads the bundle to its end and exits with status 0.
 type unpacking struct {
-	port.Process
+	Process
 
 	got   bytes.Buffer
 	ended chan struct{}
@@ -295,7 +294,7 @@ func (tc *repoCase) Bundle(
 //nolint:ireturn // A fake target has to match the interface that the copy calls.
 func (tc *repoCase) Launch(
 	_ context.Context, before func() error,
-) (string, port.Guest, error) {
+) (string, Guest, error) {
 	err := before()
 	if err != nil {
 		return "", nil, err
@@ -352,7 +351,7 @@ func checkCreateRepository(run *rapid.T) {
 	fix.guest.err = killErrFor(fix.killMode)
 	fix.guest.start = func(
 		ctx context.Context, cmd workload.Command, _, _ io.Writer,
-	) (port.Process, error) {
+	) (Process, error) {
 		return fix.shell, fix.started(ctx, cmd)
 	}
 

@@ -58,11 +58,11 @@ internal/adapter/outbound/terminaltool/run.go observeChild
 internal/adapter/outbound/terminaltool/run.go restoreDisplay
 internal/adapter/outbound/terminaltool/run.go runResult
 internal/adapter/outbound/terminaltool/run.go sameTerminal
-internal/driver/linux/terminal/terminal_linux.go CheckChild
-internal/driver/linux/terminal/terminal_linux.go ChildSignal
-internal/driver/linux/terminal/terminal_linux.go continueChild
-internal/driver/terminal/host/host_linux.go CheckChild
-internal/driver/terminal/host/host_linux.go ChildSignal
+internal/driver/terminal/terminal.go CheckChild
+internal/driver/terminal/terminal.go ChildSignal
+internal/driver/terminal/terminal_linux.go checkChild
+internal/driver/terminal/terminal_linux.go continueChild
+internal/driver/terminal/terminal_unix.go childSignal
 
 # No program sends these messages: tbhb-dev/afakt#550.
 internal/guest/proxy/message.go Decoder.Read

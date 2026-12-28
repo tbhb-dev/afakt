@@ -74,7 +74,7 @@ func main() {
 		os.Exit(0)
 	case "kill":
 		if ppid := os.Getppid(); ppid > 1 && parent == strconv.Itoa(ppid) {
-			kill(ppid)
+			killParent(ppid)
 		}
 
 		os.Exit(1)
@@ -83,8 +83,11 @@ func main() {
 	os.Exit(play(folder, list, version))
 }
 
-// kill ends the process with this number at once.
-func kill(number int) {
+// killParent ends the parent, which has this number, and returns once it's gone.
+// An answer before that could still send it on to its next step.
+func killParent(number int) {
+	const poll = 10 * time.Millisecond
+
 	process, err := os.FindProcess(number)
 	if err == nil {
 		err = process.Kill()
@@ -92,6 +95,12 @@ func kill(number int) {
 
 	if err != nil {
 		_, _ = fmt.Fprintln(os.Stderr, "standin:", err)
+
+		return
+	}
+
+	for os.Getppid() == number {
+		time.Sleep(poll)
 	}
 }
 
