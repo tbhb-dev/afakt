@@ -33,8 +33,7 @@ rest() {
   diff -u <(printf '%s\n' "$@") "$GITHUB_OUTPUT"
 }
 # A skipped matrix job keeps the unexpanded name.
-# shellcheck disable=SC2016 # GitHub's expression, not a variable.
-skipped='completed skipped afakt (${{ matrix.os }})'
+skipped="completed skipped afakt (\${{ matrix.os }})"
 export JOB='completed success afakt (macos-latest)'
 rest 'os=["ubuntu-26.04","windows-latest"]'
 grep -Fxq 'main leaves out "afakt (macos-latest)": the merge queue passed it on this commit' "$scratch/log"
