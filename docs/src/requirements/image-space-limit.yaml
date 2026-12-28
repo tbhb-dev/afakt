@@ -6,7 +6,7 @@ x-afakt-id: 01maz9d10nfaba2kfkcqdk9f1q
 x-afakt-requirement-status: draft
 x-afakt-ears:
   system: afakt
-  shall: keep the images that it stores on a computer within 50 GB of disk space, and remove unused images, the ones used longest ago first, to stay there
+  shall: keep the images that it stores on a computer within 50 GB, and remove the unused ones used longest ago first
 x-afakt-reason: New images keep arriving, so a limit on their age alone doesn't bound the disk space that they take.
 x-afakt-relations:
   derived-from:
