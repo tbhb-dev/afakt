@@ -220,6 +220,23 @@ use_repo(tools, "afakt_rules_cog", "afakt_rules_vale")
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 
+# The verifier of the pinned VM images, ci/release:vm_pins_test.
+http_file(
+    name = "cosign_linux_amd64",
+    downloaded_file_path = "cosign",
+    executable = True,
+    sha256 = "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe",
+    url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64",
+)
+
+http_file(
+    name = "cosign_linux_arm64",
+    downloaded_file_path = "cosign",
+    executable = True,
+    sha256 = "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977",
+    url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-arm64",
+)
+
 http_file(
     name = "vale_google",
     downloaded_file_path = "Google.zip",

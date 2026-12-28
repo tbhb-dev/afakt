@@ -57,8 +57,7 @@ bazel() {
 }
 export -f bazel
 
-checks=(binary mac kernel amd64_image arm_image hostile boot agents
-  vm_pins)
+checks=(binary mac kernel amd64_image arm_image hostile boot agents)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
 git config user.name Test
@@ -120,9 +119,9 @@ change internal/driver/linux/vmsandbox/launcher.go hostile boot
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change test/e2e/workload/workload_test.go boot
 change cmd/afakt-workload/main.go binary boot
-change internal/adapter/outbound/vmimage/images.txt boot vm_pins
-change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
-change ci/release/vm-images.sh binary vm_pins
+change internal/adapter/outbound/vmimage/images.txt boot
+change internal/adapter/outbound/vmimage/hyperv/images.txt boot
+change ci/release/vm-images.sh binary
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents
 change design/a.tsx
 change ci/release/prune.py binary
@@ -136,7 +135,7 @@ change cmd/af/main.go binary agents
 change .github/workflows/ci.yml "${checks[@]}"
 change README.md
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
-  chosen binary mac kernel hostile boot agents vm_pins
+  chosen binary mac kernel hostile boot agents
 # A push of another branch chooses by its diff and still picks mac.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 
@@ -275,8 +274,7 @@ echo changed >>internal/app/app.go
 git commit -qam mixed
 chosen split_lint
 BASE_SHA=missing chosen 2>/dev/null
-checks=(binary mac kernel amd64_image arm_image hostile boot agents
-  vm_pins)
+checks=(binary mac kernel amd64_image arm_image hostile boot agents)
 
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go
