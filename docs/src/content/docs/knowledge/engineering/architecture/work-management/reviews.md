@@ -29,6 +29,9 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Work item](work-items.md) | Would this fulfill the [intent](work-items.md#intent)? | The version of its text |
 | [Plan](work-items.md#plan) | Does it reach the criteria, and is there a simpler way? | The versions of the plan and the item |
 | [Pull](pulls.md) | Does the change do what the work item and the plan say? | The [head](pulls.md#heads), and the versions of the items and the plan |
+| [Change](../change-management/changes.md) | Does it do what it's for, and would each way back work? | The version of its [steps](../change-management/changes.md#steps) |
+| [Explanation of a problem](../problem-management/causes.md#the-review) | Can the data of the cases refute it? | The version of the explanation |
+| [Release](../release-management/releases.md) | Do its version and its notes fit what's in it? | Its commits and its notes |
 
 A review exists before anybody has judged anything. afakt opens one as soon as a version needs it, and the subject then waits for the verdict.
 

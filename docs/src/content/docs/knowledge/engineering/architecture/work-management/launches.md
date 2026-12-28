@@ -31,9 +31,11 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | `research` | A work item of the type `research` | A report |
 | `build` | A work item | A [head](pulls.md#heads), and a pull for the first one |
 | `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
-| `review` | A [review](reviews.md) of a work item, a plan, or a head | Its [verdict](reviews.md#verdicts) |
+| `review` | A [review](reviews.md), whatever its [subject](reviews.md#reviews) | Its [verdict](reviews.md#verdicts) |
 | `verify` | A [criterion](work-items.md#criteria), or one of the verifications that a requirement expects | A [verification](requirements.md#verifications) |
 | `validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
+
+Work outside the code has more kinds, for [incidents](../incident-management/response.md#launches), [problems](../problem-management/causes.md#launches), [changes](../change-management/index.md#launches), and [releases](../release-management/publishing.md#launches).
 
 A [question](questions.md) or a comment can come from every kind, and so can a new work item. An agent that builds one thing often finds a defect in another.
 

@@ -83,7 +83,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 | Part | Meaning |
 | --- | --- |
 | Subject | A criterion, or one of the verifications that a requirement expects. In both cases, it's one version of the text |
-| Object | What it looked at, such as a commit, or the product in use over some time |
+| Object | What it looked at, such as a commit, a release, or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
 | Evidence | The check, the measurement, or the text that shows it |

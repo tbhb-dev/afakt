@@ -43,6 +43,8 @@ For each kind of record, the integration says which way it goes and which side h
 | GitHub | Questions as issues, and answers as comments there | Both | afakt |
 | A second forge | Repositories, pulls, merges, and checks | Both | That forge |
 | An issue tracker | Work items | Both | afakt |
+| A package registry or a store | [Publications](../release-management/publishing.md#publications) | Both | The registry or the store, on what it has |
+| An incident tool | [Incidents](../incident-management/incidents.md) | Both | afakt |
 
 **For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 

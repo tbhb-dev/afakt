@@ -140,9 +140,8 @@ Decisions exist only for the points in this list. Treat everything else on these
 - **Head** is the commit that a pull proposes. It isn't called a revision, because `revision` counts the changes to a record in afakt's API.
 - **Plan** describes how to do one work item, and never the order of the items in a project.
 - **System** means one part of how a product works inside. GitHub and other services that an integration connects to are always outside systems.
-- **Change** has only its ordinary meaning.
+- **Change** is a [record of its own](../change-management/index.md), for work that alters something outside a repository. For code, it's called a pull.
 
 ## Later
 
-- **Releases and deployments.** The model ends with the merge for now. Until then, a criterion can say that something runs, and a person or an agent verifies it. The server already has a [requirement](/knowledge/engineering/requirements/server/proof-that-it-runs/) for such proof.
 - **Faults that lead to work.** A [fault](../fdir/index.md) could open a `defect` by itself.

@@ -1,0 +1,129 @@
+---
+type: Architecture
+title: Environments, deployments, and targets
+description: What a change can alter, and what runs where. Covers targets, environments, deployments, configuration files, and how changes stay out of each other's way.
+x-afakt-id: 01mayqehy6fg7sf4k7xjb5e5zq
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T16:50:00Z"
+tags: [afakt, change-management, deployments, architecture]
+sidebar: {order: 2}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Environments, deployments, and targets
+
+A **target** is anything outside a repository that a [change](changes.md) can alter. If products run there, the target is an **environment**, and has a **deployment** for each release.
+
+This page is a proposal, except for the [settled points](index.md#settled-points).
+
+## Targets
+
+| Part | Meaning | Number |
+| --- | --- | --- |
+| Name | What people call it | 1 |
+| Kind | `environment`, `account`, `computer`, `dns-zone`, or `data` | 1 |
+| [Integration](../project-management/integrations.md) | How afakt reaches and reads it | 0 or 1. Without one, only a person can alter it |
+| Address | What the integration calls it | 1 |
+| Uses | Other targets that it depends on, such as the computer below an environment | Any |
+
+Nobody has to fill in an inventory first. afakt adds a target when a change names it, and from then on, the target shows everything that has happened to it.
+
+## Environments
+
+An environment is a place where a product runs, and where the project picks the release. If other people pick it, there's no environment, because afakt neither reaches nor sees their computers.
+
+Besides the parts of every target, it has these:
+
+| Part | Meaning | Number |
+| --- | --- | --- |
+| [Products](../project-management/products.md) | What runs there | 1 or more |
+| Follows | For each product, the [channel](../release-management/publishing.md#channels) whose newest release belongs here. Without one, somebody picks each release | 0 or 1 for each |
+| Disposable | Nobody depends on it, and afakt can make it again. A preview of a pull is an example | Yes or no |
+
+**When a new release arrives in the channel, afakt opens a change.** Whoever decides what an environment follows has decided that for every later release too.
+
+**The order between environments belongs to the channel.** It can accept only releases that have worked in the test environment, for example. Production follows that channel, and doesn't have to know about the test environment.
+
+## Deployments
+
+A change is what somebody does, and a deployment is what's there afterward.
+
+| Part | Meaning | Number |
+| --- | --- | --- |
+| Release | The version of the product | 1 |
+| Environment | Where it runs | 1 |
+| Change | What brought it there | 1 |
+| State | One of the next four | 1 |
+
+| State | Meaning |
+| --- | --- |
+| `starting` | An attempt is bringing it in. The one before it can still be `running` |
+| `running` | Its checks passed. In one environment, that's true for at most one deployment of a product |
+| `failed` | A check failed. The one before it stays, or comes back |
+| `ended` | Another one took its place, or somebody removed the product |
+
+Later, going back to an earlier release makes another deployment, with a change of its own.
+
+## Fit for different products
+
+| Product | Environments | Who carries out a deployment |
+| --- | --- | --- |
+| A hosted service | A test environment and production | A program, such as Argo CD |
+| An app on the operator's own computer | That computer, if afakt manages it | The updater of the app. afakt [records it afterward](changes.md#changes-from-outside) |
+| A service with a copy for each customer | One for each customer, and most follow the same channel | A program, with one change for each copy |
+| A library, or an app that strangers install | None | Nobody, because its users pick the version |
+
+A library can still have changes. When the credential for its package registry expires, the target is the account there.
+
+## A release that fails
+
+1. The merge of a pull leads to a release. The test environment follows a channel with every release, so afakt opens a change. It's [routine](permission.md#routine-procedures), and starts at once.
+2. Argo CD brings the release in, and the check passes. This deployment is `running`, and the one before it has `ended`.
+3. Because it worked there, the release also gets into the channel that production follows. That starts a second change.
+4. In production, one request in twenty fails. The attempt puts the earlier release back, whose checks pass. The new deployment is `failed`, and the attempt is `undone`.
+5. A `prepare` launch reads the results. Another try would fail too, so it writes a `defect` and drops the change. The next release has the fix, and gets a change of its own.
+
+**A failed release doesn't go anywhere else.** If other environments wait for it, such as those of other customers, their changes don't start. Environments that follow the same channel get a release one after the other. A bad one stops at the first.
+
+## Configuration files
+
+Often, files in a repository say how an environment should look, and a program such as Argo CD applies them.
+
+- **The pull is the decision, and the change is its effect.** After the merge, the integration opens a change. Its only step is to apply that commit.
+- **Nobody has to look twice.** The verdict on the head counts for the change too. For that, the reviewer has to see the effect and not only the lines. A check on the head lists what the program would add, replace, and delete.
+- **A question to the operator comes before the merge,** because the program doesn't wait for one afterward.
+- **For a new release, the change comes first.** One of its steps is a pull that edits the version. It needs a verdict, like any other pull.
+- **A hold on the target also keeps new pulls from merging.** Only the pull of a way back can still merge, or one for an incident.
+- **The way back doesn't wait for a pull.** The program stops applying the files, and the earlier state comes back at once. A pull with its verdict then corrects the files, and the attempt isn't over before that.
+
+## Changes to the same target
+
+- **One attempt at a time.** It takes all its targets at the start, or waits. After its last step at a target has passed its check, that target is free again. If the attempt has to go back later, it takes the target again and reads it first. When the way back no longer fits, the attempt is `halfway`.
+- **Right before the start, afakt reads the targets again.** If they no longer look as they did for the reviewer, the steps need a new version.
+- **The oldest change goes first,** unless one belongs to an incident.
+- **A newer release replaces an older one that still waits.** afakt drops the change of the older one, or of a withdrawn release. Going back to an earlier one isn't affected.
+
+## Holds
+
+A **hold** keeps new attempts away from a target. It has a reason, an author, and a condition for its end.
+
+| Reason | Holds back | Ends |
+| --- | --- | --- |
+| An [incident](../incident-management/incidents.md) | Changes to the environments that it affects, except for its own | When the product works again |
+| A failed release | The changes that would bring it into other environments | When somebody finds that the release wasn't the cause, or with the next one |
+| A defect needs a repair first | One environment | With the first release that contains the repair |
+| The operator says so | What they choose, up to the whole project | Only when they say so |
+| [Safe mode](../fdir/responses.md#safe-mode) | Everything | With safe mode |
+
+**A hold never stops an attempt that's running,** because halfway is worse than either end. Somebody can also still finish or undo a [halfway](changes.md#failed-attempts) change. Stopping an attempt is a decision of its own, by the operator or by an agent that contains damage.
+
+## Open questions
+
+1. **Does a pull that only edits a version need a verdict?** For now it does, and even a routine deployment waits for it. The proposal is no. The release had its reviews already, and a program proves that nothing else is different.
+2. **Does a change to an account also keep changes away from the environments that use it?** The proposal is no. afakt shows them to the reviewer, who can add them as targets.
+3. **Can two projects share a target,** such as one computer? The proposal is no, because both could alter it at once.
+4. **Do actions for a fault or an alarm wait for a running attempt?** The proposal is yes, at the same target, unless they stop damage.
