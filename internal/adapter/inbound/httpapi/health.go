@@ -80,18 +80,23 @@ func ServeListener(
 
 	log.InfoContext(ctx, "listening", "address", listener.Addr().String())
 
+	var serveErr error
+
 	select {
-	case err := <-done:
-		return fmt.Errorf("serve HTTP: %w", err)
+	case serveErr = <-done:
 	case <-ctx.Done():
 	}
 
+	// Running requests can still end, also when the listener has failed.
 	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
 	err := srv.Shutdown(drain)
 
-	serveErr := <-done
+	if serveErr == nil {
+		serveErr = <-done
+	}
+
 	if !errors.Is(serveErr, http.ErrServerClosed) {
 		return fmt.Errorf("serve HTTP: %w", serveErr)
 	}

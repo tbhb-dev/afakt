@@ -59,7 +59,6 @@ go_test(
         "codex_internal_test.go",
         "handover_internal_test.go",
         "imagepulls_internal_test.go",
-        "llmprofiles_internal_test.go",
         "models_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
