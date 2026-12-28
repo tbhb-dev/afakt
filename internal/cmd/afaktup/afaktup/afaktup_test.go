@@ -16,7 +16,8 @@ func usageObject(message string) string {
 }
 
 func TestMain(t *testing.T) {
-	t.Parallel()
+	// An agent that runs this test has a variable that chooses JSON.
+	t.Setenv("AFAKT_OUTPUT", "plain")
 
 	for _, testCase := range []struct {
 		args     []string

@@ -78,7 +78,7 @@ func Execute(ctx context.Context, deps factory.Factory, args []string) int {
 
 	_, usage := errors.AsType[*cmdutil.FlagError](err)
 	if usage {
-		mode = cmdutil.UsageMode(ran, args, deps.Getenv)
+		mode = cmdutil.UsageMode(ran, err, args, deps.Getenv)
 	}
 
 	if usage || runsService(ran) {

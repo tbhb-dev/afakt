@@ -6,6 +6,7 @@ package cmdutil
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -54,24 +55,46 @@ func (opts *OutputFlags) Mode(getenv func(string) string, stdoutTTY bool) (Outpu
 	return OutputMode{Format: format, Agent: agent}, err
 }
 
-// UsageMode returns the output format for a usage error of the command ran. Cobra stops
-// at the first wrong flag, so UsageMode reads args again without the flags that it
-// doesn't know. A command without output flags reports its errors as text.
-func UsageMode(ran *cobra.Command, args []string, getenv func(string) string) OutputMode {
-	if ran.Flag(ModeJSON) == nil {
+// UsageMode returns the output format for err, a usage error of the command ran. A
+// command without output flags reports its errors as text.
+func UsageMode(
+	ran *cobra.Command, err error, args []string, getenv func(string) string,
+) OutputMode {
+	// If the error is about the output flags themselves, the command chose no format.
+	if ran.Flag(ModeJSON) == nil || errors.Is(err, errConflict) || errors.Is(err, errFormat) {
 		return OutputMode{Format: "", Agent: false}
 	}
 
-	again := new(cobra.Command)
-	again.FParseErrWhitelist.UnknownFlags = true
-	flags := RegisterOutputFlags(again)
-	_ = again.ParseFlags(args)
-
 	// A terminal makes no difference, because human and plain errors are the same. Flags
 	// that contradict each other choose no format, so their error is text.
-	mode, _ := flags.Mode(getenv, false)
+	mode, _ := readOutputFlags(ran, args).Mode(getenv, false)
 
 	return mode
+}
+
+// readOutputFlags finds the output flags in args and skips what's wrong with the rest,
+// because Cobra stops at the first wrong flag of the command ran.
+func readOutputFlags(ran *cobra.Command, args []string) *OutputFlags {
+	cmd := new(cobra.Command)
+	flags := RegisterOutputFlags(cmd)
+
+	for len(args) > 0 && args[0] != "--" {
+		word, long := strings.CutPrefix(args[0], "--")
+		name, _, attached := strings.Cut(word, "=")
+		flag := ran.Flag(name)
+		used := 1
+
+		// The next word is this flag's value, even if it looks like a flag.
+		if long && flag != nil && !attached && flag.NoOptDefVal == "" && len(args) > used {
+			used++
+		}
+
+		// This only succeeds for an output flag.
+		_ = cmd.ParseFlags(args[:used])
+		args = args[used:]
+	}
+
+	return flags
 }
 
 // IsAgent reports whether the environment has a variable that agents set.

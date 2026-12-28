@@ -74,7 +74,7 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 
 	ran, err := cmd.ExecuteContextC(ctx)
 	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage {
-		mode = cmdutil.UsageMode(ran, args, os.Getenv)
+		mode = cmdutil.UsageMode(ran, err, args, os.Getenv)
 	}
 
 	// Only the limit ends ctx this way. After an interruption, it says canceled.
