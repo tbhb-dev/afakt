@@ -123,7 +123,7 @@ x-afakt-exceptions:
   - "`go-cli-007`: `afakt server` and `afakt worker` with no verb run `server start` and `worker start`. Installed service units call `afakt worker`, so both forms stay as aliases."
   - "`go-cli-007`: `afakt-server` and `afakt-worker` are one service each. The root command starts the service without a verb. It prints the version with `--version`, and there's no `version` command."
   - "`go-cli-010`: `afakt-server` and `afakt-worker` each have only their entry package, such as `internal/cmd/afakt-server/afakt-server/`. One constructor in `internal/cmdutil/service` builds their root commands, `afakt server start`, and `afakt worker start`, so a program and its command have the same options and help."
-  - "`go-cli-001` to `go-cli-008` and `go-cli-010` don't apply to `faultgen`, `lint-packages`, and `vulnscan`. They're tools for Bazel with one job each and without subcommands, so a Cobra tree would have only its root. The entry point calls one package below `internal/cmd/<binary>/` instead."
+  - "`go-cli-001` to `go-cli-008` and `go-cli-010` don't apply to `faultgen` and `vulnscan`. They're tools for Bazel with one job each and without subcommands, so a Cobra tree would have only its root. The entry point calls one package below `internal/cmd/<binary>/` instead."
 x-afakt-relations:
   see-also:
     - ../standards.yaml
