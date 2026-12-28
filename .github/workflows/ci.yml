@@ -269,6 +269,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
@@ -280,9 +281,15 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       # The same settings as Build and test, so that both share the cache.
       - name: Lint Go code
-        run: >-
-          timeout -k 30s 80m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32
-          --test_summary=short "$OUTPUTS" -- ${{ env.LINT_TARGETS }}
+        run: |
+          read -ra targets <<<"$LINT_TARGETS"
+          lint=all # Main checks every package, because its run saves the disk cache.
+          if [[ $GITHUB_EVENT_NAME != push ]]; then
+            # golangci-lint checks the packages that the diff changes, and their importers.
+            lint=$(bazel run --config=ci --config=cover "$GO_ACTION_ENV" //cmd/lint-packages -- "$BASE_SHA")
+          fi
+          timeout -k 30s 80m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32 \
+            --test_summary=short "$OUTPUTS" --repo_env=AFAKT_LINT_PACKAGES="$lint" -- "${targets[@]}"
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: ./.github/actions/save-disk-cache

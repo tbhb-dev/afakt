@@ -366,7 +366,7 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("job", ["checks", "files", "choose"])
+@pytest.mark.parametrize("job", ["checks", "lint", "files", "choose"])
 def test_ci_base(job: str) -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"

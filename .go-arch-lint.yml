@@ -96,6 +96,8 @@ components:
   cmd_apigen: {in: cmd/apigen}
   faultgen: {in: internal/cmd/faultgen/faultgen}
   cmd_faultgen: {in: cmd/faultgen}
+  lintpackages_command: {in: internal/cmd/lint-packages/lint-packages}
+  cmd_lint_packages: {in: cmd/lint-packages}
   vulnscan: {in: internal/cmd/vulnscan/vulnscan}
   cmd_vulnscan: {in: cmd/vulnscan}
   vulnscan_e2e: {in: test/e2e/vulnscan}
@@ -130,6 +132,7 @@ components:
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
   apigen: {in: internal/apigen}
+  lintpackages: {in: internal/lintpackages}
   prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
@@ -329,6 +332,7 @@ vendors:
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
+  modfile: {in: golang.org/x/mod/modfile}
   semver: {in: golang.org/x/mod/semver}
   failsafe: {in: [github.com/failsafe-go/failsafe-go, github.com/failsafe-go/failsafe-go/**]}
   rapid: {in: pgregory.net/rapid}
@@ -386,7 +390,7 @@ deps:
     canUse: [cobra, rapid]
   af_kb_query: {mayDependOn: [af_factory, af_kb_query, cmdutil, domain_kbquery], canUse: [cobra]}
   af_pr:
-    mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, prsize]
+    mayDependOn: [af_factory, af_pr_check, af_pr_size, af_pr_coverage, cmdutil, lintpackages, prsize]
     canUse: [cobra]
   af_pr_check: {mayDependOn: [af_factory, af_pr_check, cmdutil], canUse: [cobra]}
   af_pr_coverage: {mayDependOn: [af_factory, af_pr_coverage, cmdutil], canUse: [cobra]}
@@ -441,6 +445,7 @@ deps:
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
+  lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
   control: {mayDependOn: [control, in_guestconn, api_guest, s_guestconn, s_guestrules, s_wire, s_wirecheck]}
@@ -704,6 +709,8 @@ deps:
   cmd_apigen: {mayDependOn: [apigen_command]}
   faultgen: {mayDependOn: [faultgen], canUse: [yaml]}
   cmd_faultgen: {mayDependOn: [faultgen]}
+  lintpackages_command: {mayDependOn: [lintpackages, lintpackages_command]}
+  cmd_lint_packages: {mayDependOn: [lintpackages_command]}
   vulnscan: {mayDependOn: [vulnscan]}
   cmd_vulnscan: {mayDependOn: [vulnscan]}
   vulnscan_e2e: {mayDependOn: [s_testkit], canUse: [testscript]}

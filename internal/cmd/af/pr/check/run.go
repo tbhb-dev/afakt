@@ -80,6 +80,7 @@ func (r *report) text() string {
 // checker runs the checks in the current folder.
 type checker struct {
 	size, coverage Part
+	lint           Lint
 	run            Exec
 	stderr         io.Writer
 	hook           bool
@@ -170,7 +171,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 		c.report.add("Go formatting", "", c.bazel(ctx, "run", slices.Concat(format, c.files)...))
 	}
 
-	c.report.add("linters and formatting", "", c.checkLint(ctx))
+	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
 
 	c.checkDocs(ctx, base)
 	c.checkBuildFiles(ctx)
@@ -226,14 +227,15 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 
 // checkLint runs the fault handling, architecture and format tests, and the Go linter
 // outside the hook.
-func (c *checker) checkLint(ctx context.Context) error {
+func (c *checker) checkLint(ctx context.Context, base string) error {
 	args := []string{
 		"--keep_going", "--skip_incompatible_explicit_targets",
 		"//:fault_handling_test", "//:go_arch_lint_test", "//:format_test",
 	}
 
 	if !c.hook {
-		args = append(args, "//:golangci_lint_test")
+		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+c.lint(ctx, base),
+			"//:golangci_lint_test")
 	}
 
 	return c.bazel(ctx, "test", args...)

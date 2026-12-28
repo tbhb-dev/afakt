@@ -97,11 +97,13 @@ func run(t *testing.T, test scenario) (string, error) {
 		Stderr: cmp.Or(test.stderr, io.Discard),
 		Getenv: os.Getenv,
 	}
+	lint := func(_ context.Context, base string) string { return "only:p-since-" + base }
 	cmd := check.NewCmdCheck(
 		deps,
 		mode,
 		test.part(sizePart),
 		test.part(coveragePart),
+		lint,
 		test.exec,
 	)
 	cmd.SetArgs(test.args)
@@ -144,7 +146,7 @@ func TestCheck(t *testing.T) {
 			want: []string{
 				"git merge-base topic HEAD", "set(//p:all)", "/test.outputs/go.cover", "set(//p:p_test //q:q_test)\n",
 				"--skip_incompatible_explicit_targets -- //p:p_test //q:q_test",
-				lintTests + " //:golangci_lint_test",
+				lintTests + " --repo_env=AFAKT_LINT_PACKAGES=only:p-since-base //:golangci_lint_test",
 				"bazelisk run --config=cover //:gazelle_go -- -mode=diff",
 				"server/a.go:1.1,2.2 1 1\nm/internal/bootstrap/a.go:1.1,2.2 1 0\ncoverage-part base ",
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",

@@ -276,8 +276,8 @@ def _in_module(label, config, go_mod):
         return not label.package.startswith("vendor/")
     return label.package == go_mod.package or label.package.startswith(go_mod.package + "/")
 
-def _runs(lints):
-    """Shares the targets among the runs, one for each build, so that no file gets checked twice.
+def _runs(lints, packages):
+    """Shares the targets of these packages among the runs, one for each build, so that no file gets checked twice.
 
     golangci-lint itself checks a package with tests only together with them:
     a function that only tests use isn't unused. So a test takes its library's
@@ -290,7 +290,7 @@ def _runs(lints):
     tested_anywhere = {f: True for l in lints if l.test for f in l.files}
     linted, runs = {}, {}
     for l in [l for l in lints if l.cgo] + [l for l in lints if not l.cgo]:
-        if l.skipped:
+        if l.skipped or not ("*" in packages or l.label.package in packages):
             continue
         run = runs.setdefault((l.build, l.cgo), struct(whole = [], rest = []))
 
@@ -309,8 +309,8 @@ def _runs(lints):
             run.whole.append(l)
     return [run for run in runs.values() if run.whole or run.rest]
 
-def _lint(ctx, name, run):
-    """Runs golangci-lint for one of `_runs`. The report has one finding for each line."""
+def _lint(ctx, name, run, many):
+    """Runs golangci-lint for one of `_runs`, with four threads if the module has `many` targets."""
     lints = run.whole + run.rest
     first = lints[0]
     pkg_info = merge_pkg_info([l.pkg_info for l in lints])
@@ -328,7 +328,6 @@ def _lint(ctx, name, run):
     paths = {f.path: True for l in lints for f in l.sources} | {f.path: True for f in files}
     ctx.actions.write(mirror, "".join([path + "\n" for path in paths]))
 
-    many = len(lints) > _FEW_TARGETS
     golangci_lint = action_binary(ctx)
     report = ctx.actions.declare_file(name + ".txt")
     args = ctx.actions.args()
@@ -370,8 +369,8 @@ def _golangci_lint_test_impl(ctx):
             fail("{} reaches no Go target of the main repository to lint".format(t.label))
         lints.update({(l.build, l.cgo, l.id): l for l in reached})
     lints = lints.values()
-    runs = _runs(lints)
-    reports = [_lint(ctx, "{}.{}".format(ctx.label.name, i), run) for i, run in enumerate(runs)]
+    runs = _runs(lints, ctx.attr.packages)
+    reports = [_lint(ctx, "{}.{}".format(ctx.label.name, i), run, len(lints) > _FEW_TARGETS) for i, run in enumerate(runs)]
 
     unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}
     expected = ctx.actions.declare_file(ctx.label.name + ".expected")
@@ -458,6 +457,10 @@ def golangci_lint_test_factory(
             ),
             "expect_linted_exclude": attr.string_list(
                 doc = "Bash glob patterns of `.go` files in `expect_linted` that need not be linted (fixtures, testdata). `*` also matches `/`.",
+            ),
+            "packages": attr.string_list(
+                default = ["*"],
+                doc = "Bazel packages whose findings the test checks, or `*` for every one. Every file in `expect_linted` must be linted either way.",
             ),
             "srcs": attr.label_list(
                 aspects = [_lint_aspect],
