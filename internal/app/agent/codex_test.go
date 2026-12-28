@@ -27,7 +27,7 @@ func runCodex(stdout, stderr string, cuts []int, code int) (domain.Result, []str
 	var argv []string
 
 	result := agent.Runner{Run: func(
-		_ context.Context, _ workload.LocalOptions, command []string,
+		_ context.Context, _ workload.LocalOptions, _ *workload.Bundle, command []string,
 		_ io.Reader, out, errOut io.Writer,
 	) (string, int, error) {
 		argv = command
