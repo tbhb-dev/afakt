@@ -94,7 +94,7 @@ A user reports in the tracker that the newest version of a library deletes files
 | What's left | Record |
 | --- | --- |
 | Nobody knows the cause, or it happened before | A [problem](../problem-management/problems.md) |
-| The cause is clear, and another agent agrees | A `defect`, under the [standing intent](../work-management/work-items.md#intent) for repairs |
+| The cause is clear, and another agent agrees | A `defect`, with the incident as the [source of its intent](../work-management/work-items.md#intent) |
 | Something temporary is still in place, such as a hold on an environment | A change or a work item that ends it |
 | afakt noticed it late, or a step was missing | A work item for the alarm, the check, or the step |
 | None of these | Nothing new. An example is an outage outside that a problem already covers |

@@ -26,7 +26,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from what a person said | Work items, or a new version of one |
+| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from another source, such as what a person said | Work items, or a new version of one |
 | `plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
 | `research` | A work item of the type `research` | A report |
 | `build` | A work item | A [head](pulls.md#heads), and a pull for the first one |

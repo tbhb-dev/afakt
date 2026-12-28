@@ -16,7 +16,7 @@ sidebar: {order: 1}
 
 # Work items
 
-A **work item** is something that somebody wants done. It belongs to one [project](../project-management/index.md). It doesn't belong to a repository, because an item can need changes in two of them or in none.
+A **work item** describes one result that a project should deliver, and why. It belongs to one [project](../project-management/index.md). It doesn't belong to a repository, because an item can need changes in two of them or in none.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -27,7 +27,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Type](#types) | The kind of result | 1 |
 | Title | What's different at the end | 1 |
 | Description | The facts that somebody needs for the work | 1 |
-| [Intent](#intent) | What a person wants and why | 1, or the parent's |
+| [Intent](#intent) | What should be different, why, and where that comes from | 1, or the parent's |
 | [Criteria](#criteria) | Statements that show when the item is `done` | 1 or more |
 | [Parent](#parents-and-children) | The bigger item that this one is part of | 0 or 1 |
 | [Products](../project-management/products.md) | What it's about. None if the work is only for the project itself | Any |
@@ -63,13 +63,29 @@ Milestones and cycles aren't goals, because they group work by time and across t
 
 ## Intent
 
-The intent is what a person wants and why, in their own words, with a link to where they said it. Every approved work item leads back to one: its own, or the one of its nearest parent that has any.
+The intent says what should be different, and why. Every approved work item leads back to one, which is either its own or the one of its nearest parent that has any. It isn't a record of its own.
 
-A reviewer needs the intent. It lets them ask whether the result is what the person wanted. The description can't answer that, because an agent may have written it.
+**Intent can come from anywhere:** people, agents, incidents, a loop that looks for improvements, and other automations. It links to its source, such as a message or a measurement. An item can have two or more sources, for example when users report what a check has already found.
 
-Intent is a part of the work item, without a record of its own. Some intents take more than one piece of work. Then the item at the top has the intent, and its children are the pieces.
+A reviewer compares the item with that source and not only with its description, which an agent may have written. If no person asked for the work, the reviewer also judges whether the product needs it. The item then has to name the [need](requirements.md) or the target that it serves.
 
-**Repairs have a standing intent:** what worked before has to work again. The operator gave it once, for every product. It covers a `defect` from an incident, a problem, or a failed check on a target branch, a patch of a dependency, and a security fix. Another agent still has to approve the item. Anything new needs an intent of its own, and so does a major update.
+### Rights of each source
+
+Another agent approves every item before work on it starts. For some sources, that's enough. For the others, the item [also waits for the operator](../../../../../../requirements/server/work-service/source-needs-a-yes.yaml):
+
+| Source | Example | Needs a yes from the operator |
+| --- | --- | --- |
+| A person with access | Somebody asks for faster tests | No |
+| An agent that works with that person | While they talk, it notices a second cause | No |
+| A goal or an approved plan | The plan splits a goal into three items | No |
+| An incident, a problem, or a failed check on a target branch | A release deletes files | No, if the work makes the product do again what it did before |
+| A missed target | Half of all requests take longer than promised | No, unless the target itself should change |
+| Work that got stuck | The same step has failed in five launches | No, unless an agent would get more rights |
+| A new version of a dependency | A library has a security fix | Only for a major update |
+| A program or an agent that looks for improvements | A daily run finds the same code in three places | Yes, until this source has proved itself |
+| A stranger | An issue in a public repository | A person with access [accepts it](../project-management/integrations.md#edits-from-outside) |
+
+**A new source starts with “yes”.** The operator can change that for each source in a project, and take it back at any time. For each source, afakt counts the items that reviewers approved, and those that were `done` in the end.
 
 ## Criteria
 
@@ -129,7 +145,7 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 
 | State | Meaning |
 | --- | --- |
-| `open` | Somebody wants it, and it isn't over |
+| `open` | The project should deliver it, and it isn't over |
 | `done` | The item meets [the conditions](#conditions-for-done) |
 | `dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
 

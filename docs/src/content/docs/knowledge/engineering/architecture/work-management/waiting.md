@@ -28,6 +28,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | --- | --- | --- | --- |
 | The answer to a [question](questions.md) | The person it's addressed to | The agent asks | 1 day |
 | Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days, or 1 day for a report about a release |
+| A yes to work that [no person asked for](work-items.md#rights-of-each-source) | The operator | Another agent has approved the item | 7 days |
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
 | A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
@@ -86,6 +87,7 @@ One list shows a person everything that waits for them, across projects:
 - incidents and alarms that an agent has handed over to them, and those that only they can close,
 - questions that they have to answer, with the [sign-offs](questions.md#sign-offs) among them,
 - text from strangers that somebody has to accept,
+- work that no person asked for, with one yes or no for each source or item,
 - reviews that wait for their verdict,
 - fixes and drafts of their own pulls,
 - their own pauses that are past the limit.

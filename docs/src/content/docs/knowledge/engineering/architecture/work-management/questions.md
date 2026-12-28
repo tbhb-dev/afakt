@@ -47,7 +47,7 @@ An answer is a record of its own, because it can come from somewhere else than t
 
 | Part | Meaning | Number |
 | --- | --- | --- |
-| Text | The person's own words | 1, or none if a choice says it all |
+| Text | What the person wrote or said | 1, or none if a choice says it all |
 | Choice | The one that they picked | 0 or 1 |
 | Author | The person who answered. Never an agent | 1 |
 | Time | When they answered | 1 |
@@ -55,7 +55,7 @@ An answer is a record of its own, because it can come from somewhere else than t
 
 **The newest answer counts.** People change their minds, and afakt keeps every answer. Work may have started from an earlier one by then, so everything that waited for it shows the change.
 
-**An agent reads the answer and not a summary of it.** The launch that goes on with the work gets the question and the person's own words.
+**An agent reads the answer and not a summary of it.** The launch that goes on with the work gets the question and the answer as the person gave it.
 
 **The subject can change while a question is open.** If the asker still runs, it checks whether the question makes sense, and withdraws it if not. An agent's launch has often ended by then. afakt then withdraws the question itself, and the next launch asks again if it has to. The same happens when everything that waits for the answer is over.
 
@@ -67,7 +67,7 @@ A person finds their open questions in [one list](waiting.md#the-list-for-one-pe
 
 ## Sign-offs
 
-A goal without a parent needs a [validation](requirements.md#validations) from a person. afakt asks for it with a question. The agent that looked at the evidence writes the recommendation, and the person's answer becomes the validation, with their own words as the reason. If the person says no later, that's a new validation, and the goal opens again.
+A goal without a parent needs a [validation](requirements.md#validations) from a person. afakt asks for it with a question. The agent that looked at the evidence writes the recommendation, and the person's answer becomes the validation, with its text as the reason. If the person says no later, that's a new validation, and the goal opens again.
 
 An agent that validates a goal further down can ask in the same way.
 
