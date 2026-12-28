@@ -31,7 +31,8 @@ func NewCmdAssemble(
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "assemble", "List what a change needs to know from the knowledge base"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	files := cmd.Flags().StringArray("file", nil, "Start from a file or folder (repeatable)")
+	files := cmd.Flags().
+		StringArray("file", nil, "Start from a file, or a folder and all below it (repeatable)")
 	ids := cmd.Flags().StringArray("id", nil, "Start from a permanent ID (repeatable)")
 	rev := cmd.Flags().String("at", "HEAD", "Read the knowledge base at this commit")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {

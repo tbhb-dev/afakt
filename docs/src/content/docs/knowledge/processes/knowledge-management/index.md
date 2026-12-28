@@ -28,10 +28,10 @@ People and agents build afakt from these docs. A program puts the pages about a 
 | Event | What to do |
 | --- | --- |
 | A change alters something that a page describes | Correct the page in the same pull request |
-| A new page describes code | Name the code in `x-afakt-paths`, as the [relations guide](../../engineering/guides/relations.md) explains |
+| A new page describes code | Name the code in `x-afakt-paths`, or in `x-afakt-code` for a fault, as the [relations guide](../../engineering/guides/relations.md) explains |
 | Every day | Audit the pages whose code changed most since the last check, and look through one area for repeated or needless pages |
 | Someone finds a wrong sentence | Correct it, or open an issue when the right answer isn't clear |
-| Something else replaces a page | Retire the page if other pages or people still refer to it. Otherwise delete it, and correct the links. |
+| Something else replaces a page | Retire the page if other pages or people still refer to it. Otherwise delete it, and correct the links. A [requirement always stays](../requirements-management/manage-requirements.md#retire-a-requirement), with the status `retired`. |
 
 ## Who does what
 

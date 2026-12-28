@@ -30,6 +30,14 @@ type Direct struct {
 	Log                          *slog.Logger
 }
 
+// Open connects to the database over URL for all other work. It returns no path, because
+// the database isn't a file of the server. It's what [records.Connect] takes.
+func (d Direct) Open(ctx context.Context) (Store, string, error) {
+	store, err := Connect(ctx, d.URL, d.PasswordFile)
+
+	return store, "", err
+}
+
 // Acquire takes the lock that keeps a second server off the database. It returns none if
 // the operator named only a URL, and that one reaches a pooler. It's an [app.Acquire].
 //

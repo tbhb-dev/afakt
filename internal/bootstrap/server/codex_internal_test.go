@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/network"
@@ -29,7 +30,7 @@ const (
 func createCodexProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
-	store, err := openStore(t.Context(), folder)
+	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(),

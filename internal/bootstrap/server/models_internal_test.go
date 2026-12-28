@@ -32,6 +32,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
@@ -157,7 +158,7 @@ func finish(t *testing.T, next chan<- struct{}, answers ...io.Reader) {
 func createProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
-	store, err := openStore(t.Context(), folder)
+	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	deployment := deploymentOf(t, store)
@@ -284,7 +285,7 @@ func serveModels(
 	createCodexProfile(t, state, values)
 	createAgyProfile(t, state, values)
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, store.Close()) })
 
@@ -331,7 +332,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	state, values := stateFolder(t), newSlowStore(secretstoretest.NewFake(0))
 	ctx, log, link := t.Context(), slog.Default(), filepath.Join(state, "link.sock")
-	store, err := openStore(ctx, state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(ctx)
 	requireOK(t, err)
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "taken"))

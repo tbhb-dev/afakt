@@ -224,6 +224,24 @@ func TestAssemble(t *testing.T) {
 	}
 }
 
+// The answer names the code that a page is about, and not only the folder above it.
+func TestAssembleBelowFolder(t *testing.T) {
+	t.Parallel()
+
+	const stone = "deep/low/stone.go"
+
+	page := file(tree, "Guide", "", "", "")
+	page.Data["x-afakt-paths"] = []any{stone}
+	corpus := &kb.Corpus{Pages: []*kb.Page{page}, SitePages: nil, Files: nil}
+
+	for _, start := range []string{".", "deep", "deep/", "deep/low", stone} {
+		answer := kbquery.Assemble(corpus, nil, []string{start})
+		if len(answer.Index) != 1 || answer.Index[0].Step.From != stone {
+			t.Errorf("%s: got %+v", start, answer)
+		}
+	}
+}
+
 func TestAssembleAnyGraph(t *testing.T) {
 	t.Parallel()
 
