@@ -75,15 +75,18 @@ The policy has no hash and no `unsafe-inline`, because all scripts and styles ar
 
 ### Workloads
 
-**By itself, a workload can't connect to the web UI.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its own computer. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address of another computer.
+**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its own computer. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the computer's own.
 
 | Address of the web UI | Can a workload connect to it? |
 | --- | --- |
-| On the workload's own computer | No, not even with the exception |
+| An address of the workload's own computer | No, not even with the exception |
 | On the tailnet | No, not even with the exception |
-| A private IPv4 address of another computer, such as the one of an ingress gateway | Only if a person allowed this address and port for the workload |
+| Any other private IPv4 address, such as one of an ingress gateway, or of a container on the same computer | Only if a person allowed this address and port for the workload |
+| A public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the workload's computer |
 
-In the last case, the workload can read the [open routes](#routes) like any other device in that network, and it can't change anything. Once there's a sign-in, it also needs a session.
+**For that reason, an ingress gateway offers the web UI only at a tailnet address or a private one,** and its name leads only there. A check of the sender's address isn't enough, because the workload's computer is in the private network itself.
+
+A workload that can connect reads the [open routes](#routes) like any other device in that network. It can't change anything. Once there's a sign-in, it also needs a session.
 
 ## Settings
 
