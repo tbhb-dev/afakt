@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamaged"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmimage/cache_test.go#TestReadOnlyEntry"
+  - test: "internal/adapter/outbound/vmimage/cache_test.go#TestDamagedReadOnlyPartial"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/cache_test.go#TestPublishRetry"
     shows: stand-in
