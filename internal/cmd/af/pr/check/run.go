@@ -40,7 +40,10 @@ var needsPostgres = regexp.MustCompile(
 	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server)/\S+ \d+) 0$`,
 )
 
-var errEdits = errors.New("the checks also saw edits that aren't in the push")
+var (
+	errEdits   = errors.New("the checks also saw edits that aren't in the push")
+	errImports = errors.New("bazelisk mod tidy corrects the imports in MODULE.bazel")
+)
 
 type result struct {
 	Name   string `json:"name"`
@@ -176,6 +179,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	if !c.hook {
 		exceptions := []string{"@afakt_rules//lint:lint_baselines", "--", base, "HEAD"}
 		c.report.add("linter exceptions", "", c.bazel(ctx, "run", exceptions...))
+		c.report.add("module files", "", c.checkModules(ctx))
 	}
 
 	c.checkDocs(ctx, base)
@@ -186,6 +190,28 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	}
 
 	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
+}
+
+// checkModules checks the lock file, and that MODULE.bazel imports the repositories
+// that its extensions name. Bazel only warns about a wrong import, and each server only
+// once. So this starts another one in a folder of its own, which ends with the command.
+func (c *checker) checkModules(ctx context.Context) error {
+	folder, err := os.MkdirTemp("", "af-modules-*")
+	if err != nil {
+		return fmt.Errorf("create a folder for Bazel: %w", err)
+	}
+
+	defer func() { _ = os.RemoveAll(folder) }()
+
+	var warnings strings.Builder
+
+	err = c.run(ctx, io.Discard, io.MultiWriter(c.stderr, &warnings), "bazelisk",
+		"--batch", "--output_base="+folder, "mod", "deps", "--lockfile_mode=error")
+	if err == nil && strings.Contains(warnings.String(), "incorrect imports of repositories") {
+		return errImports
+	}
+
+	return err
 }
 
 // checkDocs checks the knowledge base if the branch changes a page or its schema.
