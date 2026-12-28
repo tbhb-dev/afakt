@@ -28,7 +28,7 @@ x-afakt-requirements:
   - id: every-workload
     text: Each local workload gets these checks, also one that has an LLM profile.
     evidence:
-      - test: internal/bootstrap/workload/dial_internal_test.go#TestLocalEgress
+      - test: internal/bootstrap/workload/workload_test.go#TestLocalEgress
         shows: stand-in
       - test: internal/adapter/outbound/vmprovider/images_test.go#TestBootConnect
         shows: stand-in
@@ -65,7 +65,7 @@ x-afakt-requirements:
   - id: one-workload
     text: An exception for one workload doesn't open anything for another one.
     evidence:
-      - test: internal/bootstrap/workload/refusals_internal_test.go#TestTwoWorkloadsAllowed
+      - test: internal/bootstrap/workload/workload_test.go#TestTwoWorkloadsAllowed
         shows: stand-in
   - id: whole-answer
     text: One refused address in the answer for a name refuses the name.

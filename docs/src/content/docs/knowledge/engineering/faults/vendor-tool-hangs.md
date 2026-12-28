@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vendortool/tool_test.go#TestOutputEndsChildren"
     shows: stand-in
-  - test: "internal/app/secrets/secrets_test.go#TestCheckTimeLimit"
+  - test: "internal/app/secrets/secrets_test.go#TestCheck"
     shows: stand-in
   - test: "internal/app/secrets/service_test.go#TestRenewalRecovery"
     shows: stand-in

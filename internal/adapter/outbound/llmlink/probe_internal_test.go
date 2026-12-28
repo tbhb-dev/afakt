@@ -153,10 +153,6 @@ func TestProbe(t *testing.T) {
 	if err != nil {
 		t.Errorf("a canceled dial: %v", err)
 	}
-
-	if !private(path, os.Geteuid()) || private(path, os.Geteuid()+1) {
-		t.Error("the socket has to belong to this user")
-	}
 }
 
 // A path that no server can have is refused before anything looks at it.

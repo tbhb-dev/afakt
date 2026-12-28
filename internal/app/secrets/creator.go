@@ -134,13 +134,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 		return secret.Secret{}, err
 	}
 
-	home, err := c.homes.Make()
-	if err != nil {
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-	defer c.removeHome(ctx, home)
-
-	result, state, err := validateNew(ctx, provider, home, request.Value, request.SkipCheck)
+	result, state, err := c.validateNew(ctx, provider, request.Value, request.SkipCheck)
 	if err != nil {
 		return secret.Secret{}, err
 	}
@@ -267,19 +261,19 @@ func passesRefusal(err error) bool {
 		errors.Is(err, context.DeadlineExceeded)
 }
 
-func validateNew(
-	ctx context.Context, prov Provider, home string, val port.SecretValue, skip bool,
+func (c *Creator) validateNew(
+	ctx context.Context, prov Provider, val port.SecretValue, skip bool,
 ) (port.SecretResult, secret.State, error) {
-	person := &givenPerson{sync.Mutex{}, val, false}
-	opts := port.SecretOptions{Browser: false}
-	res, err := Create(ctx, prov, 0, home, person, opts)
-
-	switch {
-	case err != nil:
-		return port.SecretResult{}, "", err
-	case skip:
-		return res, secret.Unchecked, nil
+	res, err := Clean(ctx, prov, val)
+	if err != nil || skip {
+		return res, secret.Unchecked, err
 	}
+
+	home, err := c.homes.Make()
+	if err != nil {
+		return port.SecretResult{}, "", fmt.Errorf("create secret: %w", err)
+	}
+	defer c.removeHome(ctx, home)
 
 	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
@@ -324,36 +318,13 @@ func (c *Creator) save(
 
 func errCheckRequired() error {
 	return &port.SecretError{
-		Code:    port.SecretValueInvalid,
-		Detail:  "this type requires a check before it can be stored",
-		Granted: false,
+		Code:   port.SecretValueInvalid,
+		Detail: "this type requires a check before it can be stored",
 	}
 }
 
 func errCancelled() error {
-	return &port.SecretError{Code: port.SecretCancelled, Detail: "", Granted: false}
-}
-
-type givenPerson struct {
-	mu    sync.Mutex
-	value port.SecretValue
-	asked bool
-}
-
-func (*givenPerson) Show(context.Context, string) error { return nil }
-func (p *givenPerson) Ask(context.Context, port.SecretQuestion) (port.SecretValue, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.asked {
-		return port.SecretValue{}, &port.SecretError{
-			Code: port.SecretValueInvalid, Detail: "", Granted: false,
-		}
-	}
-
-	p.asked = true
-
-	return p.value, nil
+	return &port.SecretError{Code: port.SecretCancelled, Detail: ""}
 }
 
 // report publishes the first result for callers. Only the renewal worker calls it.
@@ -371,7 +342,7 @@ func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err
 }
 
 func (c *Creator) renew(ctx context.Context, secretID string, version uint64, run *renewal) error {
-	current, err := c.service.reconcileVersions(ctx, secretID, 0, nil)
+	current, _, err := c.service.reconcileVersions(ctx, secretID, 0, nil)
 	if err != nil || current.Version != version || current.Type != secret.AgyLogin {
 		return err
 	}
@@ -413,9 +384,9 @@ func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) e
 }
 
 func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {
-	// ast-grep-ignore: fault-handling-003 -- The replacement may contain the only usable refresh token.
+	// The replacement may contain the only usable refresh token.
 	for {
-		_, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
+		_, late, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
 		switch {
 		case err == nil || errors.Is(err, secret.ErrNotFound):
 			return nil
@@ -425,13 +396,31 @@ func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, ru
 
 		c.report(context.WithoutCancel(ctx), grant.SecretID, run, err)
 
-		select {
-		case <-time.After(time.Minute):
-			continue
-		case <-ctx.Done():
-		case <-c.stopped:
+		if !c.retrySave(ctx, late) {
+			return err
 		}
-
-		return err
 	}
+}
+
+// retrySave waits until the next attempt to save a replacement, and reports whether there
+// is one. Nothing else writes the secret meanwhile, because its renewal still runs. While
+// the last write can still finish, only its end leads to the next one.
+func (c *Creator) retrySave(ctx context.Context, late <-chan struct{}) bool {
+	if late != nil {
+		select {
+		case <-late:
+			return true
+		case <-ctx.Done():
+			return false
+		}
+	}
+
+	select {
+	case <-time.After(time.Minute):
+		return true
+	case <-ctx.Done():
+	case <-c.stopped:
+	}
+
+	return false
 }

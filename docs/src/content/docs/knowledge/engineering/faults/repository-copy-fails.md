@@ -46,7 +46,7 @@ x-afakt-code:
     names: [Bundle, makeBundle, bundle, pack]
   - file: internal/app/workload/repository.go
     names: [sendRepository, CreateWithRepository, killFailedCopy, writeRepositoryMessage]
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/start.go
     names: [Create, createWithRepository]
 ---
 

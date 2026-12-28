@@ -21,7 +21,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/stream_test.go#TestForwardCuts"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestHostileProvider"
+  - test: "internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider"
     shows: stand-in
   - test: "internal/adapter/outbound/llmupstream/provider_test.go#TestSilentProvider"
     shows: stand-in

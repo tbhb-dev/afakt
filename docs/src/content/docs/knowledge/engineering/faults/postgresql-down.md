@@ -17,16 +17,18 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/store/postgres/store_test.go#TestServerLockLost"
     shows: real-service
-  - test: "internal/bootstrap/server/secrets_internal_test.go#TestWatchLockStopsIdleServer"
+  - test: "internal/app/ownership/ownership_test.go#TestWatchLockStopsIdleServer"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [restart-during-create.md, server-away-during-request.md]
 x-afakt-code:
   - file: internal/adapter/outbound/store/postgres/lock.go
-    names: [LockServer, Held]
+    names: [Acquire, lockServer, Held]
+  - file: internal/app/ownership/ownership.go
+    names: [Watch]
   - file: internal/bootstrap/server/secrets.go
-    names: [watchLock, lockCheckInterval]
+    names: [lockCheckInterval]
 ---
 
 # PostgreSQL goes away while the server runs

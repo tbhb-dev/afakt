@@ -54,15 +54,12 @@ func signIn() string {
 // fakeClaude keeps the value that it gets, and hands the home of a check to the test.
 type fakeClaude func(home string)
 
-func (fakeClaude) Create(
-	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
+func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
-	value, err := person.Ask(ctx, port.SecretQuestion{}) //nolint:exhaustruct_v5 // A fake.
 	result.Value = value
 
-	return result, err //nolint:wrapcheck // A fake.
+	return result, nil
 }
 
 func (f fakeClaude) Check(
@@ -623,7 +620,7 @@ func TestServersShareFolder(t *testing.T) {
 
 	requireOK(t, stop())
 
-	lock, err := lockFolder(t.Context(), log, cfg)
+	lock, err := folderLock(t.Context(), cfg)
 	requireOK(t, err)
 
 	if lock != nil {

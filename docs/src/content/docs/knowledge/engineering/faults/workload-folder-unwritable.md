@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedStartReportsLeftovers"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestCreateReportsFilesLeft"
+  - test: "internal/app/workload/start_internal_test.go#TestCreateReportsFilesLeft"
     shows: stand-in
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local.go
-    names: [prepare, create]
+  - file: internal/app/workload/start.go
+    names: [create]
+  - file: internal/adapter/outbound/vmprovider/local/boot.go
+    names: [storage]
   - file: internal/adapter/outbound/vmprovider/local/host.go
     names: [Open]
   - file: internal/adapter/outbound/vmprovider/provider.go

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload //nolint:testpackage // The check is private to the launch.
+package workload
 
 import (
-	"errors"
-	"os"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -14,18 +12,6 @@ import (
 
 func TestCheckSpace(t *testing.T) {
 	t.Parallel()
-
-	const folder = "/workloads"
-
-	check := func(free uint64, err error) error {
-		return checkSpace(folder, func(asked string) (uint64, error) {
-			if asked != folder {
-				t.Errorf("asked for the disk of %q", asked)
-			}
-
-			return free, err
-		})
-	}
 
 	const rest = " GiB free, and starting one needs 10 GiB. Free some space first. " +
 		"To see your workloads, run afakt workload list --local"
@@ -41,7 +27,7 @@ func TestCheckSpace(t *testing.T) {
 		{0, "0.0"},
 		{workload.MinFreeSpace + 1, ""},
 	} {
-		err := check(row.free, nil)
+		err := checkSpace(row.free)
 		if row.want == "" {
 			if err != nil {
 				t.Errorf("%d bytes: %v", row.free, err)
@@ -56,11 +42,5 @@ func TestCheckSpace(t *testing.T) {
 		if fault != faults.MacDiskFull || err == nil || err.Error() != want {
 			t.Errorf("%d bytes: got the fault %q and %v, want %s", row.free, fault, err, want)
 		}
-	}
-
-	// Without a number, the disk isn't known to have space, or to be full.
-	err := check(workload.MinFreeSpace, os.ErrPermission)
-	if _, named := faults.Of(err); !errors.Is(err, os.ErrPermission) || named {
-		t.Errorf("unreadable space: %v", err)
 	}
 }

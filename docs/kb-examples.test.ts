@@ -10,7 +10,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 const af = resolve(process.env.RUNFILES_DIR!, process.env.AF_BIN!)
-const schemas = [...globSync("docs/cue/*.cue"), "docs/frontmatter.schema.json"]
+const schemas = [...globSync("docs/cue/*.cue"), ...globSync("rules/docs/schemas/*")]
 const batchSize = 50
 
 // A pattern stands for a value that doesn't fit, and matches its key. Text names the rule too.

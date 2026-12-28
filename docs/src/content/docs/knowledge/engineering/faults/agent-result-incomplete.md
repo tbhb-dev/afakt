@@ -29,7 +29,7 @@ x-afakt-code:
     names: [Launch, conclude]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/start.go
     names: [RunMain]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]

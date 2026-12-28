@@ -141,12 +141,12 @@ tokens_bundle(
 )
 
 SURFACES = [
-    "color.surface.canvas",
+    "color.surface.canvas*",
     "color.surface.level-*",
     "color.surface.field-*",
     "color.surface.control*",
     "color.surface.selected*",
-    "color.surface.overlay",
+    "color.surface.overlay*",
     "color.state.decision.subtle",
     "color.accent.subtle",
     "color.highlight.bg",
@@ -299,6 +299,32 @@ tokens_test(
             "large_text": True,
         }
         for kind in CALLOUTS
+    ],
+    # Text and outlines, by their names. A new one has to join an entry above.
+    contrast_covers = [
+        "color.fg.*",
+        "color.link.*",
+        "color.syntax.*",
+        "color.border.*",
+        "*.fg",
+        "*.fg-on-subtle",
+        "*.icon",
+        "*.on-solid",
+        "*.placeholder",
+        "*.helper",
+        "*.invalid-text",
+        "*.mark",
+        "*.border",
+        "*.border-*",
+        "*.ring",
+        "*.focus-inset",
+        "*.track-on",
+        "*.track-off",
+        "!docs.*",
+    ],
+    raw_values = [
+        "base.tokens.json",
+        "radix/*",
     ],
     resolver = "tokens.resolver.json",
 )

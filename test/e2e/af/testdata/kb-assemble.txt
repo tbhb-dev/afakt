@@ -89,6 +89,13 @@ stderr 'path outside the repository'
 stderr 'resolve commit "unknown"'
 ! stdout .
 
+# A commit from before the knowledge base covers nothing, and that's an answer.
+exec git rm -rq --cached .
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm empty
+af kb assemble --plain --file README.md
+stdout '^Binding\nnone\nNot covered\n- README\.md has no matching page or record\.$'
+! stderr .
+
 -- docs/cue/schema.cue --
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
