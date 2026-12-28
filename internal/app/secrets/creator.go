@@ -406,8 +406,7 @@ func (c *Creator) refreshGrant(
 		return err
 	}
 
-	renewed := result.Value.Reveal()
-	return c.saveRenewal(ctx, grant, renewed, run)
+	return c.saveRenewal(ctx, grant, result.Value.Reveal(), run)
 }
 
 func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {

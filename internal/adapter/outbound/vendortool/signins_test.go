@@ -52,7 +52,7 @@ type signInCase struct {
 func signInCases(root string) map[string]signInCase {
 	moved := filepath.Join(root, "moved")
 	open := func(folder string) error {
-		return os.Chmod(folder, 0o775) // #nosec G302 -- A group can write.
+		return os.Chmod(folder, 0o775) // #nosec G302 -- The test needs a folder that a group writes to.
 	}
 
 	fine := func(string) error { return nil }
@@ -155,6 +155,7 @@ func TestSignInsLinkStays(t *testing.T) {
 
 		_, folderErr := os.Stat(folder)
 		_, fileErr := os.Stat(file)
+
 		info, err := os.Stat(target)
 		if err != nil || info.Mode().Perm() != 0o750 || errors.Join(folderErr, fileErr) != nil ||
 			!strings.Contains(logs.String(), "isn't a folder") ||

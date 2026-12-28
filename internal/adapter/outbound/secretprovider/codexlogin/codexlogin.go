@@ -25,7 +25,7 @@ const (
 	folderPerm, filePerm   = 0o700, 0o600
 	signInLimit, readTime  = 32 << 10, 2 * time.Second
 	configDir, errNotRenew = ".codex", "Codex didn't renew the sign-in"
-	codexConfig = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
+	codexConfig            = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
 )
 
 var versionRe = regexp.MustCompile(`^codex-cli ([0-9]+\.[0-9]+\.[0-9]+)$`)

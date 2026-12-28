@@ -362,6 +362,7 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	}
 
 	s.asked = true
+
 	typed, err := s.Prompter.Secret(ctx, s.text.question)
 	if err != nil {
 		return none, errors.Join(err)
