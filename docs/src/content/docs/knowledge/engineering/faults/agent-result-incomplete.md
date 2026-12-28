@@ -3,12 +3,11 @@ type: Fault
 title: An agent run's result is incomplete
 description: A headless agent run exceeds an output limit or ends without an exit status.
 x-afakt-id: 01maq0403se46tp5dh91e07w21
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T16:21:36Z"
 x-afakt-fault-step: run
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 3
@@ -33,6 +32,8 @@ x-afakt-code:
     names: [RunMain]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
+  - file: internal/workflow/activities/agent.go
+    names: [RunHarness, checkRemoval]
 ---
 
 # An agent run's result is incomplete
@@ -50,7 +51,7 @@ After afakt removes the workload, its files and any missing output are gone. Wit
 ## Cause
 
 - The capture test uses a stand-in runner to exceed the 256 KiB standard output limit and the 16 KiB standard error limit. In each case, afakt keeps only the bytes within the limit.
-- **The caller cancels the run or its time limit passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
+- **The caller cancels the run or its time limit of 5 minutes passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
 - **The output stream ends without an exit status,** for example because [it breaks](main-output-stream-breaks.md) or [the workload ends](workload-ends-during-command.md).
 
 Probability is 2, a guess.
@@ -67,12 +68,14 @@ If the exit status arrives and either output exceeds its limit, the result keeps
 
 ### What afakt does
 
-afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md). A `timed-out` or `lost` run without a confirmed removal gets `-workload-may-still-run` at the end of its reason. Callers read the result from the server's result route.
+afakt attempts removal and closes the pipe that the supervisor watches. If removal is unconfirmed, the outcome is `failed` even after exit status 0, and [the workload may still run](workload-left-running.md). A `timed-out` or `lost` run without a confirmed removal gets `-workload-may-still-run` at the end of its reason. A result with `output-too-large` doesn't say whether the removal worked. Callers read the result from the server's result route.
 
 ### What to do
 
-For excess output, ask for a shorter answer or a smaller task before starting a new run. A new run repeats the work and its model requests.
+If the reason is `output-too-large` or ends in `-workload-may-still-run`, look for the result's workload ID on the worker's computer, as for [a workload left running](workload-left-running.md#what-to-do). You can't undo `delete`, and the files go too, so [copy what you need](main-process-ends-first.md#what-to-do) first.
+
+Then start a new run, which repeats the work and its model requests. After excess output or a timeout, give it a smaller task or ask for a shorter answer.
 
 ### Not built yet
 
-Retrieving a full transcript would require keeping it outside the workload.
+The plan is to keep the agent's transcript outside the workload, so that it's still there after the run.
