@@ -31,6 +31,18 @@ var ErrBind = errors.New("unauthenticated-bind")
 var errWebOrigin = errors.New("must be http or https, a host, and an optional port that " +
 	"isn't the default one, in lowercase and nothing else")
 
+// overrideServer applies the variables that beat the files, since a pod learns its
+// address only when it starts. An empty variable counts as unset.
+func overrideServer(s *Server, lookup func(string) (string, bool)) {
+	if address, ok := lookup("AFAKT_SERVER_API_ADDRESS"); ok && address != "" {
+		s.API = address
+	}
+
+	if binds, ok := lookup("AFAKT_SERVER_UNAUTHENTICATED_BINDS"); ok && binds != "" {
+		s.UnauthenticatedBinds = strings.Split(binds, ",")
+	}
+}
+
 // Validate checks every listener before starting any service.
 func (s Server) Validate() error {
 	if s.Socket != "" &&

@@ -98,7 +98,7 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 
 ## The server table
 
-The `[server]` table sets where the server listens. With `web_origin`, the server also has a [web UI](#the-web-ui) on a listener of its own.
+The `[server]` table sets where the server listens. With `web_origin`, the server also has a [web UI](#the-web-ui) on a listener of its own. The variables [`AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`](afakt-server-start.1.md#environment) replace `api_address` and `unauthenticated_binds`.
 
 `api_address`
 : An IP address for the API, `127.0.0.1` by default.

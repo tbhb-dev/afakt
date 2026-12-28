@@ -479,6 +479,64 @@ func TestServerSocket(t *testing.T) {
 	}
 }
 
+func TestServerEnvironment(t *testing.T) {
+	t.Parallel()
+
+	const (
+		first, second = "10.0.0.1", "10.0.0.2"
+		file          = "api_address='10.0.0.1'\nunauthenticated_binds=['10.0.0.1']"
+	)
+
+	path := filepath.Join(t.TempDir(), "config.toml")
+
+	for _, test := range []struct {
+		name, file, address, binds, wantAPI, wantSocket string
+		refused                                         bool
+	}{
+		{"both replace the file", file, second, second, second, "", false},
+		{"empty leaves the file", file, "", "", first, "", false},
+		{"address outside the file's list", file, second, "", second, "", true},
+		{"address outside the variable's list", file, "", second, first, "", true},
+		{"commas separate", file, second, "loopback," + second, second, "", false},
+		{"unspecified IPv4", file, "0.0.0.0", "0.0.0.0", "0.0.0.0", "", true},
+		{"unspecified IPv6", file, "::", "::", "::", "", true},
+		{"public IPv4", file, publicIP, publicIP, publicIP, "", true},
+		{"public IPv6", file, "2606:4700::1111", "2606:4700::1111", "2606:4700::1111", "", true},
+		{"list without unix", "unauthenticated_binds=['unix']", first, first, first, "", false},
+		{"list with unix", file, "", first + ",unix", first, defaultSocket, false},
+		{"socket without unix", "socket='/s'", first, first, first, "/s", true},
+	} {
+		env := map[string]string{
+			configEnv:                            path,
+			"AFAKT_SERVER_API_ADDRESS":           test.address,
+			"AFAKT_SERVER_UNAUTHENTICATED_BINDS": test.binds,
+		}
+		lookup := func(key string) (string, bool) {
+			value, ok := env[key]
+
+			return value, ok
+		}
+		written := os.WriteFile(path, []byte("[server]\n"+test.file), 0o600)
+
+		cfg, err := loader(nil, nil, false).LoadFlags(nil, lookup, 8080)
+
+		err = errors.Join(written, err)
+		if err != nil || cfg.Server.API != test.wantAPI || cfg.Server.Socket != test.wantSocket {
+			t.Errorf("%s: got %+v, %v", test.name, cfg.Server, err)
+		}
+
+		// The default socket has no volume, which Windows needs.
+		if cfg.Server.Socket == defaultSocket {
+			cfg.Server.Socket = ""
+		}
+
+		err = cfg.Server.Validate()
+		if errors.Is(err, config.ErrBind) != test.refused || (err != nil) != test.refused {
+			t.Errorf("%s: refused %t, got %v", test.name, test.refused, err)
+		}
+	}
+}
+
 func TestLocal(t *testing.T) {
 	t.Parallel()
 
