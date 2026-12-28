@@ -4,7 +4,6 @@
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:files.bzl", "files_ending_in")
 
 repo_files()
 
@@ -206,25 +205,10 @@ sh_test(
     ],
 )
 
-# What third_party/vendor.sh, Go and Gazelle read in the repository, besides vendor/.
-files_ending_in(
-    name = "vendor_inputs",
-    srcs = ["//:repo_files"],
-    ends = [
-        ".bazelignore",
-        ".go",
-        "MODULE.bazel",
-        "REPO.bazel",
-        "go.mod",
-        "go.sum",
-        "third_party/vendor.sh",
-    ],
-)
-
-# Renovate regenerates vendor/. The test runs the same script on a copy of its inputs and
-# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the test
-# again when one changes. It needs the network to download Go modules, which takes up to three
-# minutes on a busy runner.
+# Renovate regenerates vendor/. The test runs the same script on a copy of its inputs, and
+# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the
+# test again when one changes. It needs the network to download Go modules, which takes up to
+# three minutes on a busy runner.
 sh_test(
     name = "vendor_test",
     size = "medium",
@@ -237,8 +221,7 @@ sh_test(
     ],
     data = [
         "vendor-lib.sh",
-        ":vendor_inputs",
-        "//:BUILD.bazel",
+        "//:vendor_inputs",
         "@afakt_rules_go//:go.mod",
         "@gazelle//cmd/gazelle",
         "@rules_go//go",
