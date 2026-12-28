@@ -487,6 +487,64 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 	}
 }
 
+// Only a slot that stays busy for the whole wait gets the advice to delete its
+// workload. A worker that's stopped during the wait doesn't.
+func TestWaitWorkerBusySlot(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		stop, took time.Duration
+		want       error
+		advised    bool
+	}{
+		"worker stopped": {time.Second, time.Second, context.Canceled, false},
+		"wait ran out":   {time.Hour, workerWait, context.DeadlineExceeded, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var provider Provider
+
+			provider.State = t.TempDir()
+			path := provider.workerLock("alpha")
+
+			lock := createExclusiveLock(t, path)
+			if lock == nil {
+				return // Unreachable after createExclusiveLock.
+			}
+
+			t.Cleanup(func() { _ = lock.Unlock() })
+
+			err := os.WriteFile(path, []byte("first"), privateFile)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+
+				time.AfterFunc(test.stop, cancel)
+
+				start := time.Now()
+				err := provider.WaitWorker(ctx, func(string, ...any) {}, "alpha")
+				took := time.Since(start)
+
+				if !errors.Is(err, test.want) || took != test.took {
+					t.Fatalf("after %v: %v, want %v after %v", took, err, test.want, test.took)
+				}
+
+				const advice = "afakt workload delete --local first"
+
+				if strings.Contains(err.Error(), advice) != test.advised ||
+					strings.Contains(err.Error(), "afakt workload delete") != test.advised {
+					t.Fatalf("advised %t: %v", test.advised, err)
+				}
+			})
+		})
+	}
+}
+
 // Shutdown keeps the disk of a guest that nobody manages, also after a save
 // that nobody confirmed. Kill deletes it.
 func TestTerminateKeepsWork(t *testing.T) {
