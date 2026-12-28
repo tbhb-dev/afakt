@@ -30,7 +30,7 @@ go_library(
     ],
     embedsrcs = [
         "page.html",
-        ":page",
+        "page.tar",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/web",
     visibility = ["//:__subpackages__"],
@@ -38,9 +38,12 @@ go_library(
 
 go_test(
     name = "web_test",
-    srcs = ["web_test.go"],
+    srcs = [
+        "files_internal_test.go",
+        "web_test.go",
+    ],
     # The API's routes, which the test sends to this listener.
     data = ["//internal/adapter/inbound/httpapi:go_files"],
+    embed = [":web"],
     visibility = ["//:__pkg__"],
-    deps = [":web"],
 )

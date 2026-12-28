@@ -157,15 +157,12 @@ func runLocked(
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
-	api := newAPI(cfg, files)
-
-	api.Web, err = web.New(cfg.Server.WebOrigin)
+	api, err := newAPI(cfg, files)
 	if err != nil {
-		return fmt.Errorf("web UI: %w", err)
+		return err
 	}
 
-	api.Secrets, api.Creator, api.Profiles = service, creator, profiles
-	api.Launches.Profiles = profiles
+	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
 
 	api.Checks.Enable("postgresql", cfg.PostgresURL != "", store.Connected)
@@ -191,7 +188,7 @@ func runLocked(
 }
 
 // newAPI returns the API with its settings and without the services behind it.
-func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
+func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error) {
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
@@ -200,7 +197,14 @@ func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
 
-	return api
+	var err error
+
+	api.Web, err = web.New(cfg.Server.WebOrigin)
+	if err != nil {
+		return api, fmt.Errorf("server: %w", err)
+	}
+
+	return api, nil
 }
 
 // runServer takes no gateway from a server without a usable lock on its database. It
