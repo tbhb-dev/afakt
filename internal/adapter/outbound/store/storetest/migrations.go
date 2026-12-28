@@ -97,31 +97,16 @@ func checkUnusedTables(
 ) {
 	t.Helper()
 
-	const before = 18
+	const before, id = 18, "01980000-0000-7000-8000-000000000001"
 
-	files, err := fs.Glob(migrations, "migrations/*")
-	must(t, err)
-
-	for index, file := range files {
-		if index == before {
-			break
-		}
-
-		data, err := fs.ReadFile(migrations, file)
-		must(t, err)
-		execute(t, database, string(data))
-	}
-
+	MigrateTo(t, migrations, before, database)
 	execute(t, database, fmt.Sprintf(`
-		CREATE TABLE schema_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL);
-		INSERT INTO schema_migrations VALUES (%[1]d, false);
 		INSERT INTO workspaces (id, project_id, disk_key_id, spec_document)
-		SELECT '%[2]s', id, 'key', '{}' FROM projects;
+		SELECT '%[1]s', id, 'key', '{}' FROM projects;
 		INSERT INTO workloads (id, project_id, type, workspace_id, spec_document, status_document)
-		SELECT '%[2]s', id, 'job', '%[2]s', '{}', '{}' FROM projects;
+		SELECT '%[1]s', id, 'job', '%[1]s', '{}', '{}' FROM projects;
 		INSERT INTO workload_execs (id, workload_id, container, state, spec_document)
-		VALUES ('%[2]s', '%[2]s', 'workload', 'running', '{}');`,
-		before, "01980000-0000-7000-8000-000000000001"))
+		VALUES ('%[1]s', '%[1]s', 'workload', 'running', '{}');`, id))
 
 	must(t, open())
 	checkRecord(t, database)
@@ -132,6 +117,28 @@ func checkUnusedTables(
 	} {
 		checkAbsent(t, database, table)
 	}
+}
+
+// MigrateTo gives an empty database only the first migrations, as an earlier afakt did.
+func MigrateTo(t *testing.T, migrations fs.FS, version int, database *sql.DB) {
+	t.Helper()
+
+	files, err := fs.Glob(migrations, "migrations/*")
+	must(t, err)
+
+	for index, file := range files {
+		if index == version {
+			break
+		}
+
+		data, err := fs.ReadFile(migrations, file)
+		must(t, err)
+		execute(t, database, string(data))
+	}
+
+	execute(t, database, fmt.Sprintf(`
+		CREATE TABLE schema_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL);
+		INSERT INTO schema_migrations VALUES (%d, false);`, version))
 }
 
 type connection interface {
