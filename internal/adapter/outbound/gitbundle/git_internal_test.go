@@ -156,6 +156,9 @@ func repository(t *testing.T, format string) string {
 
 	root := t.TempDir()
 	do(t, root, "init", "-q", "--object-format="+format)
+	// A commit starts maintenance in the background, and its lock file comes and goes
+	// while a test copies the repository.
+	do(t, root, "config", "maintenance.auto", "false")
 	do(t, root, "commit", "-q", "--allow-empty", "-m", "first")
 
 	return root
