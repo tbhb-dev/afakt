@@ -97,7 +97,7 @@ func checkUnusedTables(
 ) {
 	t.Helper()
 
-	const before, id = 18, "01980000-0000-7000-8000-000000000001"
+	const before, record = 18, "01980000-0000-7000-8000-000000000001"
 
 	MigrateTo(t, migrations, before, database)
 	execute(t, database, fmt.Sprintf(`
@@ -106,7 +106,7 @@ func checkUnusedTables(
 		INSERT INTO workloads (id, project_id, type, workspace_id, spec_document, status_document)
 		SELECT '%[1]s', id, 'job', '%[1]s', '{}', '{}' FROM projects;
 		INSERT INTO workload_execs (id, workload_id, container, state, spec_document)
-		VALUES ('%[1]s', '%[1]s', 'workload', 'running', '{}');`, id))
+		VALUES ('%[1]s', '%[1]s', 'workload', 'running', '{}');`, record))
 
 	must(t, open())
 	checkRecord(t, database)
