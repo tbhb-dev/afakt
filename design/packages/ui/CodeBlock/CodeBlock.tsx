@@ -64,8 +64,8 @@ export function CodeBlock({ code, language }: {
       <pre tabIndex={0}><code>{lines ? lines.map((line, i) => (
         <React.Fragment key={i}>
           {i > 0 && '\n'}
-          {line.map(({ content, variants }, j) => (
-            <span key={j} style={{ color: `light-dark(${variants.light.color}, ${variants.dark.color})` }}>{content}</span>
+          {line.map(({ content, variants: { light, dark } }, j) => (
+            <span key={j} style={{ color: `light-dark(${light?.color}, ${dark?.color})` }}>{content}</span>
           ))}
         </React.Fragment>
       )) : code}</code></pre>
