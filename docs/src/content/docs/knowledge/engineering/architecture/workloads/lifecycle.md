@@ -527,8 +527,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
-- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The `workloads` table already allows the states of this page, except `quarantined`, but no code writes to it.
-- **The `workspaces` table has older names for some states:** `parking`, `parked`, and `released`. It refuses `suspending`, `suspended`, and `deleted`.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The database has no tables for workloads and workspaces yet.
 
 ## Open questions
 

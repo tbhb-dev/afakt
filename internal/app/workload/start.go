@@ -17,7 +17,7 @@ import (
 // workloadLabel holds the ID of a workload among its labels.
 const workloadLabel = "afakt.workload"
 
-// Create boots a new unmanaged workload and returns its ID. A command becomes
+// Create boots a new workload and returns its ID. A command becomes
 // its main process. Repository copy messages go to stderr.
 func (s Service) Create(
 	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
@@ -176,9 +176,9 @@ func (t repositoryTarget) Launch(
 func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(Boot, Start) error,
 ) (string, error) {
-	err := CheckCommand(command)
+	err := workload.CheckCommand(command)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	boot, link, err := s.Host.Open(ctx)

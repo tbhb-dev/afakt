@@ -62,7 +62,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 `Enter` in `vmprovider/local` first looks for the `exited` file. If it exists, the main process has ended, and the error has its status. `Enter` looks again after the other checks, because the process can end meanwhile. It refuses the command in three more cases:
 
-1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
+1. **No such workload,** because the folder doesn't exist or its record has another ID.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`.
 3. **Still booting.** The `control` socket doesn't exist yet.
 
@@ -81,7 +81,6 @@ First, the client connects to `control` and sends 33 bytes: the 32-byte key, the
 | `R` | One request: `exec`, `attach`, `signal`, or `health` |
 | `S` | Shut down, and let the guest save its disks first |
 | `K` | Kill the virtual machine at once. `delete` uses this |
-| `F` | A command from a worker, for managed workloads only |
 
 - **The key** is 32 random bytes, made by `create` for this workload. The supervisor gets it on standard input, so it isn't in the arguments or the environment. The comparison takes constant time.
 - **After a wrong key,** the supervisor closes the connection without an answer.
