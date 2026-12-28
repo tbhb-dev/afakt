@@ -84,7 +84,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	ctx context.Context, _ string,
+	ctx context.Context, _, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
