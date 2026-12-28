@@ -110,7 +110,8 @@ sh_test(
     ],
 )
 
-# Gazelle in diff mode reads a clone of GITHUB_SHA and exits 1 when a BUILD file would change.
+# Gazelle in diff mode reads the repository's files, which the test declares, so Bazel reuses a
+# result until one of them changes. It exits 1 when a BUILD file would change.
 sh_test(
     name = "gazelle_go_test",
     size = "small",
@@ -120,12 +121,11 @@ sh_test(
         "$(rootpath @afakt_rules_go//:gazelle)",
     ],
     data = [
+        "//:all_files",
         "//:gazelle_go",
+        "//:go.mod",
+        "//:go.sum",
         "@afakt_rules_go//:gazelle",
-    ],
-    tags = [
-        "manual",
-        "no-sandbox",
     ],
 )
 
@@ -134,9 +134,8 @@ sh_test(
     size = "small",
     srcs = ["gazelle_js.sh"],
     args = ["$(rootpath //:gazelle.check)"],
-    data = ["//:gazelle.check"],
-    tags = [
-        "manual",
-        "no-sandbox",
+    data = [
+        "//:all_files",
+        "//:gazelle.check",
     ],
 )

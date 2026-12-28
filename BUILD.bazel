@@ -66,6 +66,7 @@ filegroup(
         ":rule_files",
     ],
     visibility = [
+        "//ci/run:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
     ],
@@ -414,6 +415,7 @@ exports_files(
 exports_files(
     ["go.mod"],
     visibility = [
+        "//ci/run:__pkg__",
         "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",

@@ -361,14 +361,16 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: bash ci/select/choose-jobs.sh vendor gazelle gazelle_js vm_pins
+        run: bash ci/select/choose-jobs.sh vendor vm_pins
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
+        timeout-minutes: 20
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //ci/run:hooks_test //docs:vale_alerts_check
       # In this job, it doesn't delay the long tests. The log is redacted.
       - name: Scan the new commits for secrets
+        timeout-minutes: 20
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
           --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
@@ -393,18 +395,6 @@ jobs:
           bash third_party/vendor.sh
           git add --force --all -- vendor
           git diff --cached --exit-code --stat -- vendor
-      - name: Check Go BUILD files
-        if: steps.choose.outputs.gazelle == 'true'
-        timeout-minutes: 10
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          //ci/run:gazelle_go_test
-      - name: Check JS BUILD files
-        if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
-        timeout-minutes: 10
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          //ci/run:gazelle_js_test
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.

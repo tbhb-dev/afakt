@@ -36,8 +36,6 @@ if positions != sorted(positions):
 for step in (
     "bash third_party/vendor.sh",
     "git diff --cached --exit-code --stat -- vendor",
-    "//ci/run:gazelle_go_test",
-    "//ci/run:gazelle_js_test",
 ):
     if step not in workflow:
         sys.exit(f"CI must run {step}")
