@@ -96,11 +96,7 @@ type registerFunc func(context.Context, *http.ServeMux, *slog.Logger) error
 func serve(t *testing.T, network string, register registerFunc) *server {
 	t.Helper()
 
-	dir, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
-	requireOK(t, err)
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-
-	address := map[string]string{unixNetwork: dir + "/s", tcpNetwork: "127.0.0.1:0"}[network]
+	address := map[string]string{unixNetwork: socketFolder(t) + "/s", tcpNetwork: "127.0.0.1:0"}[network]
 
 	var lc net.ListenConfig
 
