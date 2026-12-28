@@ -21,6 +21,7 @@ path = [
   "third_party/oapi-codegen/go.sum",
   "mise.lock",
   ".rylignore",
+  "docs/src/alarms/*.yaml",
   "docs/src/constraints/*.yaml",
   "docs/src/needs/*.yaml",
   "docs/src/requirements/**/*.yaml",

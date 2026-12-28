@@ -20,42 +20,68 @@ Each alarm has a record in this repository, and a page with its procedure. The s
 
 ## The record
 
-The record is a YAML file. Like every record, it has a type, an ID, and a title. The other fields are a proposal:
+The record is a YAML file in `docs/src/alarms/`. Like every record, it has a type, an ID, and a status. `docs/cue/alarm.cue` has the exact rules, and `//docs:records_test` checks them.
 
 | Field | Says |
 | --- | --- |
-| `level` | Now or today |
-| `faults` | Which [faults](../fdir/responses.md#the-fault-catalog) can lead to it |
-| `after` | How long the fault manager may try to repair it first. Zero means at once. |
-| `agent-time` | How long the agent has before the operator hears about it |
-| `agent-tries` | How often the agent may try |
-| `actions` | What the agent may do without asking |
-| `ends-when` | Which check shows that the condition is over |
-| `procedure` | Which page says what to do |
+| `title` | What's wrong, in at most 60 characters. A text message starts with it. |
+| `description` | The condition in a sentence or two |
+| `x-afakt-alarm-level` | `now` or `today` |
+| `x-afakt-alarm-needs-person` | Why only a person can end it, such as with a new sign-in. The operator then hears about it at the same moment as the agent. The field is optional. |
+| `x-afakt-alarm-raised-by` | Which program raises it: `server`, `watchdog`, or `observer` |
+| `x-afakt-alarm-ends-when` | What a check has to find before the alarm ends |
+| `x-afakt-consequence` | What happens if nobody acts |
+| `x-afakt-code` | Where the code raises it. Without this field, nothing raises it yet. |
+| `detects` | Which [faults](../fdir/responses.md#the-fault-catalog) can lead to it. An alarm without a fault page gives the reason in `x-afakt-alarm-without-fault`. |
+| `handled-by` | Which procedure says what to do |
+
+**A draft doesn't need its procedure yet,** so a design can bring its alarms before anybody has written what to do. An approved alarm needs one.
+
+**Some settings are still missing,** because nothing would read them yet. Whoever builds the part that needs one adds its field:
+
+- the time that the fault manager has for repairs before the alarm
+- the time and the number of tries that an agent has
+- the actions that an agent may take without asking
+
+The proposal is one value for each level. An alarm needs a reason for a value of its own.
 
 ## The procedure
 
-The procedure is a page in the knowledge base, next to the [fault pages](/knowledge/engineering/faults/). Alarms with the same procedure share one page. It has these parts:
+The procedure is a page in [fault management](../../../processes/fault-management/index.md). Alarms with the same procedure share one page. It has these parts:
 
-1. **What's wrong, and what happens if nobody acts.** Nobody needs an alarm without an answer to the second question.
-2. **What to do,** step by step, starting with how to confirm it.
-3. **Which recovery actions the fault manager has,** so nobody repeats what it already tried. The alarm itself says which ones ran.
+1. **When to use it.** This says what's wrong, and what happens if nobody acts. Nobody needs an alarm without an answer to the second question.
+2. **Steps,** starting with how to confirm it. If a fault page already has the steps, the procedure links to them.
+3. **When to hand over.** An agent needs to know what it can't decide.
+4. **Which recovery actions the fault manager has,** so nobody repeats what it already tried. The alarm itself says which ones ran. There aren't any yet.
 
 ## An example
 
 ```yaml
 type: Alarm
-x-afakt-id: 01ma5t0c5ze1hr1n5ga6m2d8yk
-title: A worker's disk is full
-level: today
-faults: [mac-disk-full]
-after: 15m
-agent-time: 2h
-agent-tries: 3
-actions: [delete-unused-images, pause-worker]
-ends-when: mac-disk-full
-procedure: free-disk-space
+title: A computer's disk is almost full
+description: The disk with the workloads has so little space left that afakt refuses new ones there.
+x-afakt-id: 01mayftj73e14tnxgcty9t524f
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the computer has enough free space for a new workload again
+x-afakt-consequence: No workload starts on that computer. If the disk fills up, running workloads can lose files.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/mac-disk-full.md"
+  handled-by:
+    - "../content/docs/knowledge/processes/fault-management/alarms/free-disk-space.md"
 ```
+
+## Which faults get an alarm
+
+Most don't. A fault gets one under three conditions:
+
+- **Nobody would notice in time.** Whoever ran a command sees its error, and doesn't need an alarm too.
+- **It doesn't end by itself.** A usage limit starts over at a known time, and a provider comes back without anyone's help.
+- **Somebody can do something about it,** and waiting makes it worse or stops more work.
+
+**Faults with the same first step share one alarm.** Its procedure tells them apart.
 
 ## Alarm overload
 
@@ -92,6 +118,6 @@ Once a month, the summary answers these questions for each alarm:
 
 ## Checks
 
-- Every alarm that the code raises has a record, and the code can raise every alarm that has one.
-- Each fault in a record is in the catalog, and each action and procedure exists.
+- Every alarm that the code raises has an approved record.
+- Each fault and each procedure in a record exists. `//docs:records_test` checks this today.
 - Each alarm has a test that causes its fault.
