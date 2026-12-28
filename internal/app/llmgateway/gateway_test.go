@@ -57,8 +57,8 @@ type backing struct {
 	service                         *secrets.Service
 	profiles                        *llmprofiles.Service
 	moved                           atomic.Uint64 // How far the secret's version has moved.
-	kind                            secret.Type  // The secret's.
-	atProfile, atSecret             secret.State // As the read of each record finds it.
+	kind                            secret.Type   // The secret's.
+	atProfile, atSecret             secret.State  // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
 	grants                          int // The audit entries.
 	stallProfile, stallOnRenewal    bool

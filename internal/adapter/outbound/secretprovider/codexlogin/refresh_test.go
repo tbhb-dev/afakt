@@ -56,16 +56,16 @@ func TestRefresh(t *testing.T) {
 		st := strconv.Itoa(rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "e"))
 		spent := rapid.Bool().Draw(gen, "a new refresh token")
 		mustWrite(gen, home, "status", st)
-		want, exp := stage(gen, home, kind, acct, delta, size, spent)
-		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
 
-		// A sign-in that afakt doesn't take is its own failure if it's too large, or has
-		// another refresh token, which means that Codex has spent the saved one.
-		written := kind == newVal || kind == tempVal
-		code := secret.ToolFailed
-		if written && (size > limit || spent) {
-			code = secret.SignInUnusable
+		content := authJSON(newVal, acct, oldUnix+delta, size)
+		if spent {
+			content = strings.Replace(content, marker+"-r", marker+"-2", 1) // As long as before.
 		}
+
+		taken := acct == oldAcct && delta > 0 && size <= limit
+		want, exp := stage(gen, home, kind, content, taken, delta)
+		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
+		code := failureOf(kind, size > limit || spent)
 
 		if !okResult(want, code, exp, res, err) ||
 			strings.Contains(fmt.Sprintf("%v %+v %#v", err, res, res), marker) ||
@@ -76,19 +76,25 @@ func TestRefresh(t *testing.T) {
 	})
 }
 
-func stage(
-	gen *rapid.T, home, kind, acct string, delta int64, size int, spent bool,
-) (string, time.Time) {
-	content := authJSON(newVal, acct, oldUnix+delta, size)
-	if spent {
-		content = strings.Replace(content, marker+"-r", marker+"-2", 1) // As long as before.
+// failureOf is the code of a Refresh that takes nothing. A sign-in that Codex wrote is its
+// own failure if it's too large, or has another refresh token, which means that Codex has
+// spent the saved one.
+func failureOf(kind string, spent bool) secret.Code {
+	if spent && (kind == newVal || kind == tempVal) {
+		return secret.SignInUnusable
 	}
 
+	return secret.ToolFailed
+}
+
+func stage(
+	gen *rapid.T, home, kind, content string, taken bool, delta int64,
+) (string, time.Time) {
 	switch kind {
 	case newVal, tempVal:
 		mustWrite(gen, home, map[string]string{newVal: "after", tempVal: tempVal}[kind], content)
 
-		if acct == oldAcct && delta > 0 && size <= limit {
+		if taken {
 			return content, time.Unix(oldUnix+delta, 0).UTC()
 		}
 	case "both":

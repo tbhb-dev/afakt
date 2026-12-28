@@ -13,20 +13,25 @@ import (
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
-const checkLimit = 2 * time.Minute
+const (
+	checkLimit      = 2 * time.Minute
+	agyRenewalLimit = 45 * time.Second
+	// Codex waits 20 seconds for an answer and then tries again.
+	codexRenewalLimit = 5 * time.Minute
+)
 
 // refreshLimit is how long a renewal of a sign-in of this type can take, and zero for a
-// type that the server doesn't renew. Codex waits 20 seconds for an answer and then tries
-// again.
+// type that the server doesn't renew.
 func refreshLimit(kind secret.Type) time.Duration {
-	switch {
-	case kind == secret.AgyLogin:
-		return 45 * time.Second
-	case kind == secret.CodexLogin:
-		return 5 * time.Minute
-	default:
-		return 0
+	if kind == secret.AgyLogin {
+		return agyRenewalLimit
 	}
+
+	if kind == secret.CodexLogin {
+		return codexRenewalLimit
+	}
+
+	return 0
 }
 
 // Clean has the provider clean a value that a person supplied. Every error is a

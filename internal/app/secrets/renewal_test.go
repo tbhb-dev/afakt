@@ -49,7 +49,8 @@ func signedIn(
 		out.Fatal(err)
 	}
 
-	providers := map[secret.Type]secrets.Provider{kind: vendor}
+	providers := make(map[secret.Type]secrets.Provider)
+	providers[kind] = vendor
 
 	return fix, secrets.NewCreator(fix.service, providers, new(fakeHomes), nil)
 }
@@ -70,7 +71,11 @@ func TestCodexRenewalDue(t *testing.T) {
 		rapid.SyncTest(run, func(run *rapid.T) {
 			calls := 0
 			fix, creator := signedIn(run.Context(), run, secret.CodexLogin, left,
-				func(context.Context) error { calls++; return nil })
+				func(context.Context) error {
+					calls++
+
+					return nil
+				})
 			err := creator.Refresh(run.Context(), "due", 1)
 			due := left < 4*time.Minute
 
@@ -129,10 +134,14 @@ func TestRenewalLimit(t *testing.T) {
 func TestRenewalWarning(t *testing.T) {
 	t.Parallel()
 
-	for code, message := range map[secret.Code]string{
-		secret.SignInUnusable: "msg=new-sign-in-probably-needed secret_id=due ",
-		secret.ToolFailed:     "msg=sign-in-not-renewed secret_id=due ",
+	for _, test := range []struct {
+		code    secret.Code
+		message string
+	}{
+		{secret.SignInUnusable, "msg=new-sign-in-probably-needed secret_id=due "},
+		{secret.ToolFailed, "msg=sign-in-not-renewed secret_id=due "},
 	} {
+		code, message := test.code, test.message
 		fix, creator := signedIn(t.Context(), t, secret.CodexLogin, 0,
 			func(context.Context) error { return &secret.Error{Code: code, Detail: ""} })
 		failed := creator.Refresh(t.Context(), "due", 1)

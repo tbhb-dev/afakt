@@ -59,6 +59,17 @@ func codexEnding(left time.Duration) (string, string) {
 	return strings.Replace(authFile, access, token, 1), token
 }
 
+// renewalCase is one saved sign-in and what requests with it get.
+type renewalCase struct {
+	left     time.Duration // Of the saved access token.
+	requests int32
+	err      error // Of the renewal.
+	renewals int32
+	sends    string // The token: the new one, the saved one, or none.
+}
+
+const newToken, savedToken = "new", "saved"
+
 // Requests with a Codex sign-in that's due share one renewal, also after its access token
 // has ended. After a failed one, the old token goes out only while it's still valid.
 func TestGatewayCodexRenewal(t *testing.T) {
@@ -66,71 +77,72 @@ func TestGatewayCodexRenewal(t *testing.T) {
 
 	failed := &secret.Error{Code: secret.ToolFailed, Detail: ""}
 
-	for name, test := range map[string]struct {
-		left     time.Duration // Of the saved access token.
-		requests int
-		err      error
-		renewals int32
-		sends    string // The token: "new", "old", or none.
-	}{
-		"ended two weeks ago":     {-14 * 24 * time.Hour, 50, nil, 1, "new"},
-		"failed, still valid":     {2 * time.Minute, 1, failed, 1, "old"},
-		"failed, ended meanwhile": {10 * time.Second, 1, failed, 1, ""},
-		"a day left":              {24 * time.Hour, 1, nil, 0, "old"},
+	for _, test := range []renewalCase{
+		{-14 * 24 * time.Hour, 50, nil, 1, newToken},
+		{2 * time.Minute, 1, failed, 1, savedToken},
+		{10 * time.Second, 1, failed, 1, ""}, // It ends during the renewal.
+		{24 * time.Hour, 1, nil, 0, savedToken},
 	} {
-		synctest.Test(t, func(t *testing.T) {
-			saved, oldToken := codexEnding(test.left)
-			renewed, newToken := codexEnding(240 * time.Hour)
-			back := codexBacking(t, saved)
-			vendor := &codexVendor{renewed: renewed, err: test.err}
-			providers := map[secret.Type]secrets.Provider{secret.CodexLogin: vendor}
-			creator := secrets.NewCreator(back.service, providers, noHomes{}, nil)
-			want := map[string]string{"new": newToken, "old": oldToken}[test.sends]
+		synctest.Test(t, test.check)
+	}
+}
 
-			var sent, wanted atomic.Int32
+func (test renewalCase) check(t *testing.T) {
+	t.Helper()
 
-			upstream := provider(func(
-				ctx context.Context, request llm.ModelRequest,
-			) (llm.ModelResponse, io.ReadCloser, error) {
-				sent.Add(1)
+	saved, old := codexEnding(test.left)
+	renewed, fresh := codexEnding(240 * time.Hour)
+	back := codexBacking(t, saved)
 
-				if request.Header[1].Value == "Bearer "+want {
-					wanted.Add(1)
-				}
+	var vendor codexVendor
 
-				return full(ctx, request)
-			})
-			forwarder := llmgateway.NewForwarder(upstream,
-				slog.New(slog.DiscardHandler), ignoreTimeout)
-			gateway := llmgateway.NewGateway(back.profiles, forwarder, project, creator.Refresh)
+	vendor.renewed, vendor.err = renewed, test.err
+	providers := make(map[secret.Type]secrets.Provider)
+	providers[secret.CodexLogin] = &vendor
+	creator := secrets.NewCreator(back.service, providers, noHomes{}, nil)
+	want := map[string]string{newToken: fresh, savedToken: old}[test.sends]
 
-			var group sync.WaitGroup
+	var sent, wanted atomic.Int32
 
-			for range test.requests {
-				group.Go(func() {
-					answer := httptest.NewRecorder()
-					message := strings.NewReader(post(credential, ""))
-					gateway.Serve(t.Context(), answer, message, "workload", codexName)
+	upstream := provider(func(
+		ctx context.Context, request llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error) {
+		sent.Add(1)
 
-					code := answer.Header().Get("Afakt-Llm-Gateway-Error")
-					if (test.sends == "") != (code == "sign-in-not-renewed") {
-						t.Errorf("%s: %d %q", name, answer.Code, code)
-					}
-				})
-			}
+		if request.Header[1].Value == "Bearer "+want {
+			wanted.Add(1)
+		}
 
-			group.Wait()
+		return full(ctx, request)
+	})
+	forwarder := llmgateway.NewForwarder(upstream, slog.New(slog.DiscardHandler), ignoreTimeout)
+	gateway := llmgateway.NewGateway(back.profiles, forwarder, project, creator.Refresh)
 
-			requests := int32(test.requests)
-			if test.sends == "" {
-				requests = 0
-			}
+	var group sync.WaitGroup
 
-			if vendor.calls.Load() != test.renewals || sent.Load() != requests ||
-				wanted.Load() != requests {
-				t.Errorf("%s: %d renewals, %d sent, %d with the %s token",
-					name, vendor.calls.Load(), sent.Load(), wanted.Load(), test.sends)
+	for range test.requests {
+		group.Go(func() {
+			answer := httptest.NewRecorder()
+			message := strings.NewReader(post(credential, ""))
+			gateway.Serve(t.Context(), answer, message, "workload", codexName)
+
+			code := answer.Header().Get("Afakt-Llm-Gateway-Error")
+			if (test.sends == "") != (code == "sign-in-not-renewed") {
+				t.Errorf("%+v: %d %q", test, answer.Code, code)
 			}
 		})
+	}
+
+	group.Wait()
+
+	requests := test.requests
+	if test.sends == "" {
+		requests = 0
+	}
+
+	if vendor.calls.Load() != test.renewals || sent.Load() != requests ||
+		wanted.Load() != requests {
+		t.Errorf("%+v: %d renewals, %d sent, %d with that token",
+			test, vendor.calls.Load(), sent.Load(), wanted.Load())
 	}
 }

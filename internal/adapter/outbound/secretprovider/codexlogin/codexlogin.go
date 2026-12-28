@@ -60,7 +60,7 @@ func (p *Provider) Refresh(
 	raw := value.Reveal()
 	defer clear(raw)
 
-	_, account, expiry, err := secret.ParseCodexLogin(raw)
+	old, err := readSignIn(raw)
 	if err != nil {
 		return port.SecretResult{}, fail(secret.ValueInvalid, "saved Codex sign-in unreadable")
 	}
@@ -88,7 +88,7 @@ func (p *Provider) Refresh(
 
 	_ = runErr
 
-	return renewed(home, signIn{account, refreshToken(raw), expiry})
+	return renewed(home, old)
 }
 
 func writePrivate(dir, name string, value []byte) bool {
@@ -135,6 +135,28 @@ func renewed(home string, old signIn) (port.SecretResult, error) {
 		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 
+	best, bestExp, unusable := newest(dir, entries, old)
+	defer clear(best)
+
+	switch {
+	case best != nil:
+	case unusable:
+		return port.SecretResult{}, fail(secret.SignInUnusable,
+			"Codex saved a new sign-in that afakt can't use")
+	default:
+		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
+	}
+
+	var res port.SecretResult
+
+	res.Value, res.AccessExpires = port.NewSecretValue(best), bestExp
+
+	return res, nil
+}
+
+// newest returns the sign-in in entries that replaces old and ends last, if there is one.
+// unusable says that Codex wrote a new sign-in that can't replace old.
+func newest(dir *os.Root, entries []os.DirEntry, old signIn) ([]byte, time.Time, bool) {
 	best, bestExp, unusable := []byte(nil), time.Time{}, false
 
 	for _, entry := range entries {
@@ -152,21 +174,7 @@ func renewed(home string, old signIn) (port.SecretResult, error) {
 		clear(data)
 	}
 
-	switch {
-	case best != nil:
-	case unusable:
-		return port.SecretResult{}, fail(secret.SignInUnusable,
-			"Codex saved a new sign-in that afakt can't use")
-	default:
-		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
-	}
-	defer clear(best)
-
-	var res port.SecretResult
-
-	res.Value, res.AccessExpires = port.NewSecretValue(best), bestExp
-
-	return res, nil
+	return best, bestExp, unusable
 }
 
 func readRenewed(dir *os.Root, name string, old signIn) ([]byte, time.Time) {
@@ -186,6 +194,13 @@ func readRenewed(dir *os.Root, name string, old signIn) ([]byte, time.Time) {
 	defer func() { _ = file.Close() }()
 
 	return parseRenewed(file, old)
+}
+
+// readSignIn returns what tells a sign-in from the one that replaces it.
+func readSignIn(raw []byte) (signIn, error) {
+	_, account, expiry, err := secret.ParseCodexLogin(raw)
+
+	return signIn{account, refreshToken(raw), expiry}, err //nolint:wrapcheck // Names a field.
 }
 
 // refreshToken returns the refresh token in an auth.json, or "" if there's none to read.
@@ -245,7 +260,7 @@ func (*Provider) Check(
 	raw := value.Reveal()
 	defer clear(raw)
 
-	_, _, _, err := secret.ParseCodexLogin(raw)
+	_, err := readSignIn(raw)
 	if err != nil {
 		return account, fail(secret.ValueInvalid, err.Error())
 	}
