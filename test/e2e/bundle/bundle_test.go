@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 // macOS is the platform whose programs carry a code signature.
@@ -129,7 +129,7 @@ func stage(t *testing.T, source, platform string) map[string]string {
 func signs(t *testing.T) bool {
 	t.Helper()
 
-	_, err := processhost.Signed(t.Context(), "", "") // Every file meets an empty requirement.
+	_, err := process.Signed(t.Context(), "", "") // Every file meets an empty requirement.
 
 	return !errors.Is(err, errors.ErrUnsupported)
 }

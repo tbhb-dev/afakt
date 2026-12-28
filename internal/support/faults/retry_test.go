@@ -24,6 +24,7 @@ const (
 
 var (
 	errDiskFull    = errors.New("no space left")
+	errFull        = faults.Wrap(faults.MacDiskFull, registry, errDiskFull)
 	errHang        = errors.New("wait for the limit")
 	errReset       = errors.New("connection reset")
 	errSlow        = faults.Wrap(faults.ImageDownloadSlow, registry, errReset)
@@ -76,6 +77,7 @@ func TestRetry(t *testing.T) {
 
 	const (
 		unreachable = "image-registry-unreachable: ghcr.io: connection refused"
+		full        = "mac-disk-full: ghcr.io: no space left"
 		late        = "wait: context deadline exceeded"
 		handling    = "handling image-registry-unreachable 1 connection refused"
 		ended       = "ended image-registry-unreachable 2 connection refused"
@@ -91,10 +93,14 @@ func TestRetry(t *testing.T) {
 		want    string
 		reports []string
 	}{
-		"works at once":  {3, []error{nil}, 1, "", nil},
-		"works later":    {3, []error{errUnreachable, nil}, 2, "", []string{handling, ended}},
-		"unnamed first":  {3, []error{errDiskFull}, 1, "no space left", nil},
-		"unnamed later":  {3, []error{errUnreachable, errDiskFull}, 2, "no space left", []string{handling, unknown}},
+		"works at once": {3, []error{nil}, 1, "", nil},
+		"works later":   {3, []error{errUnreachable, nil}, 2, "", []string{handling, ended}},
+		"unnamed first": {3, []error{errDiskFull}, 1, "no space left", nil},
+		"unnamed later": {3, []error{errUnreachable, errDiskFull}, 2, "no space left", []string{handling, unknown}},
+		"not listed":    {3, []error{errFull}, 1, full, []string{"unresolved mac-disk-full 1 no space left"}},
+		"not listed later": {3, []error{errUnreachable, errFull}, 2, full, []string{
+			handling, unknown, "unresolved mac-disk-full 2 no space left",
+		}},
 		"zero tries":     {0, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"negative tries": {-1, []error{errUnreachable}, 1, unreachable, []string{gaveUp}},
 		"never works":    {3, []error{errUnreachable}, 3, unreachable, []string{handling, lost}},
@@ -130,6 +136,7 @@ func TestRetry(t *testing.T) {
 func options(reporter faults.Reporter, tries int, limit time.Duration) faults.Options {
 	return faults.Options{
 		Operation: operation, Subject: registry, Limit: limit, Tries: tries,
+		Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
 		Fault: faults.ImageDownloadSlow, Reporter: reporter,
 	}
 }

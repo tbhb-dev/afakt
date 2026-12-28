@@ -11,7 +11,7 @@ go_library(
     srcs = ["serverprocess.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/driver/process/host"],
+    deps = ["//internal/driver/process"],
 )
 
 go_test(

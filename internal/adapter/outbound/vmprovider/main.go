@@ -23,7 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/hypervisor"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -282,7 +282,7 @@ func unasked(why error, exit workload.VMExit) error {
 }
 
 func recordProcess(dir string, pid int) error {
-	record, err := host.Identity(context.Background(), pid)
+	record, err := process.Identity(context.Background(), pid)
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, processRecord), []byte(record), privateFile)
 	}
