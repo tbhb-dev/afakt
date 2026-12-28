@@ -52,12 +52,12 @@ push() {
 }
 
 ago() { date -u -d "$1 minutes ago" +%Y-%m-%dT%H:%M:%SZ; }
-# ran COMMIT JOB [CONCLUSION] [END]: adds a job of WORKFLOW to GitHub's answer. END is
-# in minutes before now, or anything else.
+# ran COMMIT JOB [CONCLUSION] [END]: adds a job of WORKFLOW to GitHub's answer, from a
+# run that EVENT started. END is in minutes before now, or anything else.
 ran() {
   local end=${4-1439}
   [[ ! $end =~ ^[0-9]+$ ]] || end=$(ago "$end")
-  printf '%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3-SUCCESS}" "$end" "${WORKFLOW:-CI}" >>"$scratch/ran"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$1" "$2" "${3-SUCCESS}" "$end" "${WORKFLOW:-CI}" "${EVENT:-push}" >>"$scratch/ran"
 }
 nothing() { : >"$scratch/ran"; }
 # rest WANT...: the lines that a push writes to GITHUB_OUTPUT.
@@ -68,7 +68,7 @@ rest() {
   git -C "$repo" log --format=%H | jq -Rn --rawfile ran "$scratch/ran" '
     [$ran | splits("\n") | select(. != "") / "\t"] as $ran
     | [inputs | . as $commit | {key: "c\($commit)", value: {checkSuites: {nodes: [$ran[] | select(.[0] == $commit)
-      | {workflowRun: {workflow: {name: .[4]}}, checkRuns: {nodes: [{name: .[1], conclusion: .[2], completedAt: .[3], detailsUrl: "https://run/\($commit)"}]}}]}}}]
+      | {workflowRun: {event: .[5], workflow: {name: .[4]}}, checkRuns: {nodes: [{name: .[1], conclusion: .[2], completedAt: .[3], detailsUrl: "https://run/\($commit)"}]}}]}}}]
     | {data: {repository: from_entries}}' >"$HISTORY"
   (cd "$repo" && bash "$script" rest) >"$scratch/log"
   diff -u <(printf '%s\n' "$@") "$GITHUB_OUTPUT"
@@ -108,6 +108,11 @@ FAIL_CHOICE=1 rest "$all"
 nothing
 WORKFLOW=Other ran "$before" "$kernel"
 rest "$all"
+# A pull request's run belongs to its head commit, but tests a merge with it.
+EVENT=pull_request ran "$before" "$kernel"
+rest "$all"
+EVENT=merge_group ran "$before" "$kernel"
+rest "$all" kernel=false
 
 # The agents' image counts only when both systems passed.
 nothing
@@ -165,6 +170,16 @@ for file in .github/workflows/other.yml .github/actions/a/action.yml ci/select/b
   ran "$before" "$kernel"
   rest "$all"
 done
+# So does one that moves away, or whose name Git would quote.
+git -C "$repo" mv ci/run/c.sh c.sh
+push page.md
+nothing
+ran "$before" "$kernel"
+rest "$all"
+push ci/run/ö.sh
+nothing
+ran "$before" "$kernel"
+rest "$all"
 for file in internal/clock.go locks.md; do
   push "$file"
   nothing

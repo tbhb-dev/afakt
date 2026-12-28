@@ -43,7 +43,7 @@ history() {
   gh api graphql -f query="
     { repository(owner: \"${GITHUB_REPOSITORY%/*}\", name: \"${GITHUB_REPOSITORY#*/}\") {$parts } }
     fragment jobs on Commit { checkSuites(first: 20, filterBy: {appId: 15368}) { nodes {
-      workflowRun { workflow { name } }
+      workflowRun { event workflow { name } }
       checkRuns(first: 50, filterBy: {checkType: LATEST, status: COMPLETED}) { nodes {
         name conclusion completedAt detailsUrl } } } } }"
 }
@@ -54,7 +54,8 @@ last() {
   jq -enr --arg job "$1" '
     ([inputs.data.repository] | add) as $on
     | [$ARGS.positional[] as $commit
-      | [$on["c" + $commit].checkSuites.nodes[]? | select(.workflowRun.workflow.name == "CI")
+      | [$on["c" + $commit].checkSuites.nodes[]? | select(.workflowRun
+          | .workflow.name == "CI" and (.event == "push" or .event == "merge_group"))
         | .checkRuns.nodes[] | select(.name == $job and .conclusion != "SKIPPED")]
       | select(length > 0) | max_by(.completedAt) + {$commit}][0]
     | select(.conclusion == "SUCCESS" and (.completedAt | fromdate) > now - 86400)
@@ -66,7 +67,7 @@ last() {
 unchanged() {
   local changed
   [[ $2 != "$GITHUB_SHA" ]] || return 0
-  changed=$(git diff --name-only "$2" "$GITHUB_SHA") || return 1
+  changed=$(git -c core.quotePath=false diff --no-renames --name-only "$2" "$GITHUB_SHA") || return 1
   ! grep -Eq '^(\.github|ci/run|ci/select)/|(^|/)(go\.(mod|sum)|mise\.toml|\.bazel(rc|version)|[^/]*MODULE\.bazel)$|(\.lock|lock\.(json|yaml))$' \
     <<<"$changed" || return 1
   : >"$work/chosen"
