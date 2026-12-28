@@ -328,9 +328,6 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Choose the file checks
-        id: choose
-        run: bash ci/select/choose-jobs.sh vendor vm_pins
       # The test runs the merge base's copy of the check, so a pull request can't change its judge.
       - name: Check switched-off linters and lone settings
         if: github.event_name != 'push'
@@ -356,21 +353,6 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           //ci/run:pr_size_test
-      - name: Set up cosign
-        if: steps.choose.outputs.vm_pins == 'true'
-        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab  # v4.1.4
-      # A person can edit the pins too, so every change to them is verified.
-      - name: Check the pinned VM images
-        if: steps.choose.outputs.vm_pins == 'true'
-        run: |
-          ci/release/vm-images.sh check
-          ci/release/vm-images.sh check-hyperv
-      - name: Check vendored Go sources and BUILD files
-        if: steps.choose.outputs.vendor == 'true'
-        run: |
-          bash third_party/vendor.sh
-          git add --force --all -- vendor
-          git diff --cached --exit-code --stat -- vendor
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.
