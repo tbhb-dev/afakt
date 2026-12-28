@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx7vf9j8xtxm8xszrg1e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody reads the audit log
+  system: audit commands
+  shall: say for each writer until when its records are there
+x-afakt-reason: The records of a workload can arrive late, and an empty answer would look like proof that nothing happened.
+x-afakt-relations:
+  derived-from:
+    - ../../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  lost-network:
+    method: test
+    level: whole
+    shows: A workload's computer loses its network. An empty answer says since when this workload's records are missing.
