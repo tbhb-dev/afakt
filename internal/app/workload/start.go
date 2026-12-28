@@ -217,6 +217,7 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 	start.Spec.ImageRef = image
 	start.Spec.Command = command
 	start.Spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
+	start.Spec.Resources.Disks = opts.Disks
 
 	err = DeletionAdvice(workloadID, launch(boot, start))
 	if errors.Is(err, workload.ErrStopped) {

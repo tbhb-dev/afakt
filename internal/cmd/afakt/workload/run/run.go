@@ -37,7 +37,7 @@ type Runner func(
 // commandWithHelp returns a command that has the usage and help text of run.
 func commandWithHelp() *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "run [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... " +
+	cmd.Use = "run [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... " +
 		"[--rm] [-i [-t]] [-- COMMAND [ARG...]]"
 	cmd.Short = "Run a command in a new workload"
 	cmd.Long = "Run COMMAND as the main process of a new local workload and wait for it. " +
@@ -57,6 +57,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 	cmd := commandWithHelp()
 	factory.RequireLocal(cmd)
 	profile := factory.AddLLMProfile(cmd)
+	disks := factory.AddDisks(cmd)
 
 	var (
 		opts workload.LocalRun
@@ -89,7 +90,7 @@ func NewCmdRun(deps factory.Factory, run Runner) *cobra.Command {
 			return tool(err)
 		}
 
-		opts.Command = args
+		opts.Options.Disks, opts.Command = *disks, args
 
 		if tty {
 			terminalType, _ := deps.LookupEnv("TERM")

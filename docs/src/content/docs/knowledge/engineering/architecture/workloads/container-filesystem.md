@@ -251,7 +251,7 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 
 ## In the first iteration
 
-- **A workload has two writable disks,** a work disk with 32 GiB and a scratch disk with 64 GiB. The guest's own files are on scratch too.
+- **A workload has two writable disks,** a workspace disk with 32 GiB by default and a scratch disk with 64 GiB. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
 - **`/workspace` is empty at the start.** Keep results there, because `/output` doesn't exist yet and commands can't open `/result`.

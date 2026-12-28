@@ -65,7 +65,7 @@ It shows these fields:
   Because a command may hold something private, such as a password, `view` hides it unless you add `--show-command`.
 
 `Disks`
-: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `work` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its size. Disks that started as copies can share space with their originals, so deleting the workload can free less.
+: The disks in the workload's folder: `base` holds the guest system, `scratch` holds temporary files and the container, and `workspace` is `/workspace`. A `lost` workload has no `base` anymore. Each shows the space that it uses on your Mac, then its logical size. With `--json`, `size_bytes` gives the exact logical size in bytes. Disks that started as copies can share space with their originals, so deleting the workload can free less.
 
 `Folder`
 : The folder with the workload's files.

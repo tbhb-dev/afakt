@@ -229,7 +229,7 @@ func startOf(workloadID string) Start {
 	var want Start
 
 	want.Profile, want.Spec.ImageRef = tryProfile, "resolved alpine"
-	want.Spec.Command = []string{startCommand}
+	want.Spec.Command, want.Spec.Resources.Disks = []string{startCommand}, startOptions().Disks
 	want.Spec.Labels = map[string]string{workloadLabel: workloadID}
 
 	return want
@@ -239,6 +239,7 @@ func startOptions() workload.LocalOptions {
 	var opts workload.LocalOptions
 
 	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, workerName
+	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	return opts
 }
