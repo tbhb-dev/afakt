@@ -101,8 +101,11 @@ func (w *world) publish(faults ...string) string {
 		case slices.Contains(faults, name+" broken"):
 			end = "exit 1"
 		case slices.Contains(faults, name+" kill"):
-			// Only a stand-in that tries this script, and never another parent.
-			end = `[ "$PPID" = "$STANDIN_PID" ] && kill -9 "$PPID"; exit 1`
+			// Only a stand-in that tries this script, and never another parent. An
+			// answer before its end could still send it on to the next step.
+			end = `[ "$PPID" = "$STANDIN_PID" ] && kill -9 "$PPID" &&
+while kill -0 "$PPID" 2>/dev/null; do sleep 0.1; done
+exit 1`
 		}
 
 		files[name] = "#!/bin/sh\n: >\"$STANDIN_FOLDER/starts/" + name + ".$$\"\n" + end + "\n"
