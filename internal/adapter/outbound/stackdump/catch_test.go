@@ -37,7 +37,9 @@ func (b *lockedBuffer) Write(p []byte) (int, error) {
 	b.mutex.Lock()
 	defer b.mutex.Unlock()
 
-	return b.buffer.Write(p) //nolint:wrapcheck // Never fails.
+	n, _ := b.buffer.Write(p) // It never fails.
+
+	return n, nil
 }
 
 func (b *lockedBuffer) String() string {
