@@ -38,7 +38,17 @@ Programs in the new workload can connect to any public address on the internet o
 
 Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, or [afakt's private image](#afakts-private-image), using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing images, other private images, and images without a build for this Mac's CPU. It also refuses an image whose `USER` is something other than `1000`, `1000:1000`, `root`, `0`, `root:root`, or `0:0`. An image without a `USER` works too. Commands run as user 1000 in each case, also in an image that names root. An image can have up to 256 variables, and its settings can take up to 31 KiB.
 
-The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only the parts that changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image, except for [afakt's private image](#afakts-private-image). It downloads the VM image and the container image together. If one download fails, the other stops too. When standard error is a terminal, one line there shows the progress of both.
+The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and checks it again on each use. A later workload downloads only the parts that changed. For a container image given by digest, when the cache already stores its manifest and layers, the command doesn't use the network for that image, except for [afakt's private image](#afakts-private-image). It downloads the VM image and the container image together. If one download fails, the other stops too.
+
+When standard error is a terminal or a file, a line there that starts with `Fetching images:` shows the progress of both. For a person at a terminal, it overwrites itself. Otherwise `create` writes one whole line when the first bytes arrive and one at the end. That's so in a file, and in these cases:
+
+- Standard input isn't a terminal.
+- `CI`, `AI_AGENT`, `CLAUDECODE`, or `CODEX_THREAD_ID` isn't empty.
+- `ACCESSIBLE`, `REDUCED_MOTION`, or `PREFERS_REDUCED_MOTION` isn't empty.
+- `TERM` is `dumb`, empty, or not set.
+- `AFAKT_OUTPUT` isn't empty, and isn't `human`.
+
+Through a pipe, `create` writes nothing about the downloads.
 
 The virtual machine's image belongs to the installed `afakt`: each version boots the one that its tests used, and a newer one comes with an update of `afakt`. It's one part of about 82 MB, so the first workload after such an update downloads the whole image. If neither the cache nor the registry has that image anymore, `create` fails and says to install a newer `afakt`.
 
@@ -66,7 +76,7 @@ afakt workload create --local --image ghcr.io/tbhb-dev/afakt-workload-agents
 
 Before the first use, [store a token in the server](afakt-secret-create.1.md#store-a-github-packages-token-through-the-server). The server has to run for each start, also by digest and also when the whole image is in the cache, because the server checks the signature of afakt's publishing workflow each time. It downloads only the parts that the cache doesn't have yet. `create` then takes the image with the digest in the server's answer, and no other, from its own cache, so run both with the same `HOME`. Starting this image without the server, or offline, doesn't work yet. On Linux, it doesn't start at all yet, because the server can't store the token there.
 
-When standard error is a terminal, a line there says `The afakt server is downloading the image.`, also when the cache has the whole image. The server's download doesn't show progress.
+When standard error is a terminal or a file, a line there says `The afakt server is downloading the image.`, also when the cache has the whole image. The server's download doesn't show progress.
 
 Each error about this image starts with its name and says what to do:
 
