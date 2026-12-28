@@ -157,7 +157,7 @@ They can't learn the content, or compare chunks of two workspaces or of two plac
 ### The key
 
 - **Each workspace has a data key of 256 bits.** The server makes it with the workspace. Both disks use that one key throughout their generations.
-- **The server keeps it encrypted,** with a key of its own that's in the keychain of the operating system.
+- **The server keeps it encrypted,** with a key of its own in its [secret store](../secrets/stores.md): the system's keychain, or encrypted files on a Linux server.
 - **A worker requests it for packing or unpacking.** It keeps the key in memory for that job only, and never puts it in a file, an argument, or the environment.
 - **Deleting a workspace deletes the key.** All copies of its disks are then unreadable, also those that a registry still has.
 

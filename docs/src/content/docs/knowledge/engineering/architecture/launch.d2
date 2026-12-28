@@ -18,7 +18,7 @@ dispatcher -> launcher: start on the chosen worker's task queue
 launcher -> worker: PrepareWorkspace
 launcher -> worker: ProvisionWorkload
 worker -> supervisor: claim a warm guest, attach disks
-supervisor -> guest: workspace.hydrate
+supervisor -> guest: workspace.populate
 launcher -> worker: RunHarness
 worker -> supervisor: start the harness
 supervisor -> guest: run in a workload container
