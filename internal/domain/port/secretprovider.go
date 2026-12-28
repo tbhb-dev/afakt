@@ -62,35 +62,3 @@ func (SecretValue) MarshalText() ([]byte, error) { return []byte(redacted), nil 
 
 // LogValue implements slog.LogValuer.
 func (SecretValue) LogValue() slog.Value { return slog.StringValue(redacted) }
-
-// SecretCode names why a call of a provider failed.
-type SecretCode string
-
-// The codes that a command shows.
-const (
-	SecretValueInvalid SecretCode = "value-invalid"
-	SecretValueRefused SecretCode = "value-refused"
-	SecretCheckFailed  SecretCode = "check-failed"
-	SecretToolMissing  SecretCode = "tool-missing"
-	SecretToolUntested SecretCode = "tool-untested"
-	SecretToolFailed   SecretCode = "tool-failed"
-	SecretTimeout      SecretCode = "timeout"
-	SecretCancelled    SecretCode = "cancelled"
-	SecretInternal     SecretCode = "internal-error"
-)
-
-// SecretError is the only error of a call of a provider.
-type SecretError struct {
-	Code SecretCode
-	// Detail is in afakt's own words. It never holds a value, or text from a
-	// vendor or its tool.
-	Detail string
-}
-
-func (e *SecretError) Error() string {
-	if e.Detail == "" {
-		return string(e.Code)
-	}
-
-	return string(e.Code) + ": " + e.Detail
-}

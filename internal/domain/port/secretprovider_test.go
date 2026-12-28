@@ -9,7 +9,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
-func TestSecretValueAndErrorText(t *testing.T) {
+func TestSecretValue(t *testing.T) {
 	t.Parallel()
 
 	data := []byte("made-up")
@@ -20,12 +20,5 @@ func TestSecretValueAndErrorText(t *testing.T) {
 
 	if got := string(value.Reveal()); got != "made-up" || new(port.SecretValue).Reveal() != nil {
 		t.Errorf("Reveal() = %q, or a zero value reveals bytes", got)
-	}
-
-	bare := &port.SecretError{Code: port.SecretTimeout, Detail: ""}
-	full := &port.SecretError{Code: port.SecretTimeout, Detail: "late"}
-
-	if bare.Error() != "timeout" || full.Error() != "timeout: late" {
-		t.Errorf("Error() = %q and %q", bare, full)
 	}
 }

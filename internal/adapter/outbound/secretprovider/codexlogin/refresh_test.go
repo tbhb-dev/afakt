@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -116,6 +117,27 @@ func TestRefreshEnds(t *testing.T) {
 	}
 }
 
+// Codex doesn't run for either: its arguments would be in the home.
+func TestRefreshRefuses(t *testing.T) {
+	t.Parallel()
+
+	for saved, want := range map[string]secret.Code{
+		marker:                               secret.ValueInvalid,
+		authJSON("old", oldAcct, oldUnix, 0): secret.ToolFailed, // The home has a sign-in already.
+	} {
+		home := t.TempDir()
+		mustWrite(t, home, ".codex/auth.json", marker)
+
+		_, err := fakeProvider(t).Refresh(t.Context(), home, port.NewSecretValue([]byte(saved)))
+
+		failed, ok := errors.AsType[*secret.Error](err)
+		if !ok || failed.Code != want || strings.Contains(err.Error(), marker) ||
+			read(home, "args") != "" || read(home, ".codex/auth.json") != marker {
+			t.Errorf("want %s, got %v", want, err)
+		}
+	}
+}
+
 func fakeProvider(t *testing.T) *codexlogin.Provider {
 	t.Helper()
 
@@ -134,9 +156,9 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 
 func okResult(want string, wantExp time.Time, res port.SecretResult, err error) bool {
 	if want == "" {
-		failed, ok := errors.AsType[*port.SecretError](err)
+		failed, ok := errors.AsType[*secret.Error](err)
 
-		return ok && failed.Code == port.SecretToolFailed &&
+		return ok && failed.Code == secret.ToolFailed &&
 			!strings.Contains(err.Error(), marker) &&
 			string(res.Value.Reveal()) == "" && res.AccessExpires.IsZero()
 	}
