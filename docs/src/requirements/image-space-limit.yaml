@@ -1,0 +1,26 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maz9d10nfaba2kfkcqdk9f1q
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: keep the images that it stores on a computer within 50 GB of disk space, and remove unused images, the ones used longest ago first, to stay there
+x-afakt-reason: New images keep arriving, so a limit on their age alone doesn't bound the disk space that they take.
+x-afakt-relations:
+  derived-from:
+    - "../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  over-the-limit:
+    method: test
+    level: part
+    shows: With unused images over the limit, the ones used longest ago go until the rest are within it.
+  in-use:
+    method: test
+    level: part
+    shows: An image that a workload uses stays, also when that leaves more than the limit on the disk.
+  every-kind:
+    method: test
+    level: whole
+    shows: VM images, base images, and private images, packed and unpacked, count toward the same limit.
