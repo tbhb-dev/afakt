@@ -16,13 +16,20 @@ go_test(
         "//cmd/afakt-workload",  # keep
         "@cloud_hypervisor//file",  # keep
     ],
-    embedsrcs = ["testdata/local.txt"],
+    embedsrcs = select({
+        "@rules_go//go/platform:android": [
+            "testdata/local.txt",
+        ],
+        "@rules_go//go/platform:linux": [
+            "testdata/local.txt",
+        ],
+        "//conditions:default": [],
+    }),
     env = {
         "AFAKT_TEST_CLI": "$(rootpath //cmd/afakt)",
         "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
         "AFAKT_TEST_SUPERVISOR": "$(rootpath //cmd/afakt-workload)",
     },
-    exec_compatible_with = ["@platforms//cpu:x86_64"],
     rundir = ".",
     tags = [
         "local",
@@ -30,9 +37,17 @@ go_test(
         "requires-network",
     ],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = [
-        "//internal/support/testkit",
-        "//vendor/github.com/creack/pty",
-        "//vendor/github.com/rogpeppe/go-internal/testscript",
-    ],
+    deps = select({
+        "@rules_go//go/platform:android": [
+            "//internal/support/testkit",
+            "//vendor/github.com/creack/pty",
+            "//vendor/github.com/rogpeppe/go-internal/testscript",
+        ],
+        "@rules_go//go/platform:linux": [
+            "//internal/support/testkit",
+            "//vendor/github.com/creack/pty",
+            "//vendor/github.com/rogpeppe/go-internal/testscript",
+        ],
+        "//conditions:default": [],
+    }),
 )
