@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"mime"
@@ -18,13 +19,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/jsonschema-go/jsonschema"
-
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
-
-// The files that the build generates from api/server/v1.
-const generated = "../../../../api/server/v1/gen/"
 
 // operation is what the test reads of an operation in gen/openapi.json.
 type operation struct {
@@ -51,24 +49,26 @@ func (o operation) types() map[string]string {
 	return types
 }
 
-// asked is a request for one operation, and the state of the server that it meets. Without a status, any success does.
+// asked is a request for one operation, and the state of the server that it meets.
 type asked struct {
 	query              string
 	stranger, stopping bool
 	fails              error // Of the service.
-	status             int
+	status             int   // Without one, any success does.
 }
 
-// otherAnswers has the requests that get each operation's other answers.
+// otherAnswers has the requests that get each operation's answers beside its success.
 func otherAnswers() map[string][]asked {
+	const failed, down = http.StatusInternalServerError, http.StatusServiceUnavailable
+
 	return map[string][]asked{
 		"listLLMProfiles": {
-			{query: "?secret_id=x", status: http.StatusBadRequest},
-			{stranger: true, status: http.StatusForbidden},
-			{fails: errors.ErrUnsupported, status: http.StatusInternalServerError},
-			{fails: context.Canceled, status: http.StatusServiceUnavailable},
-			{stopping: true, status: http.StatusServiceUnavailable},
-			{fails: context.DeadlineExceeded, status: http.StatusGatewayTimeout},
+			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
+			{"", true, false, nil, http.StatusForbidden},
+			{"", false, false, errors.ErrUnsupported, failed},
+			{"", false, false, context.Canceled, down},
+			{"", false, true, nil, down},
+			{"", false, false, context.DeadlineExceeded, http.StatusGatewayTimeout},
 		},
 	}
 }
@@ -93,19 +93,22 @@ func (l listing) List(context.Context, string, string) ([]llmprofile.View, error
 	return []llmprofile.View{view}, l.err
 }
 
-// answer sends a request to the server's handler, as its own user on its socket does, unless the caller is a stranger.
+// answer sends a request to the server's handler, as its own user on its socket does,
+// unless the caller is a stranger.
 func answer(t *testing.T, method, route string, ask asked) *httptest.ResponseRecorder {
 	t.Helper()
 
 	server := new(Server)
 	server.Profiles = listing{nil, ask.fails}
-	server.Requests, server.Checks, server.Webhook = new(Requests), Checks{}, http.NotFoundHandler()
+	server.Requests, server.Checks = new(Requests), Checks{}
+	server.Webhook = http.NotFoundHandler()
+	recorder := httptest.NewRecorder()
 
 	handler, err := server.routes(t.Context(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 
-		return httptest.NewRecorder()
+		return recorder
 	}
 
 	if ask.stopping {
@@ -117,57 +120,68 @@ func answer(t *testing.T, method, route string, ask asked) *httptest.ResponseRec
 		uid++
 	}
 
-	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(
-		context.WithValue(t.Context(), callerKey{}, uid), strings.ToUpper(method), route+ask.query, nil))
+	caller := context.WithValue(t.Context(), callerKey{}, uid)
+	verb, target := strings.ToUpper(method), route+ask.query
+	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(caller, verb, target, nil))
 
 	return recorder
 }
 
-// decode reads one generated file.
-func decode(t *testing.T, file string, value any) {
-	t.Helper()
-
-	data, err := os.ReadFile(generated + file)
-	if err == nil {
-		err = json.Unmarshal(data, value)
-	}
-
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
-// matches checks a body against the type of this name in the folder's published schema. A plain text is a string.
-func matches(t *testing.T, name, media, body string) error {
-	t.Helper()
-
+// matches checks a body against the type of this name. A plain text is a string.
+func matches(checker *wirecheck.Checker, name, media, body string) error {
 	var (
-		published jsonschema.Schema
-		instance  any
+		value any
+		err   error
 	)
 
-	decode(t, "schema.json", &published)
-	published.Ref = "#/$defs/" + name
-
-	resolved, err := published.Resolve(nil)
-
-	switch {
-	case media == "text/plain":
-		instance = body
-	case err == nil:
-		err = json.Unmarshal([]byte(body), &instance)
+	if media == "text/plain" {
+		value = body
+	} else {
+		err = json.Unmarshal([]byte(body), &value)
 	}
 
-	if err != nil {
-		return err //nolint:wrapcheck // The test prints it.
-	}
-
-	return resolved.Validate(instance) //nolint:wrapcheck // As above.
+	return errors.Join(err, checker.Validate(name, value))
 }
 
-// Each operation of the contract goes to the server's handler. Every answer needs a status that the contract lists,
-// and a body of the type that it gives for that status and content type. Each listed answer has to come once.
+// verify sends an operation's requests. Every answer needs a status that the contract lists,
+// and a body of the type that it gives for that status and content type. Each listed answer
+// has to come.
+func verify(t *testing.T, checker *wirecheck.Checker, method, route string, contract operation) {
+	t.Helper()
+
+	types, got := contract.types(), map[string]bool{}
+	success := asked{"", false, false, nil, 0}
+
+	for _, ask := range append([]asked{success}, otherAnswers()[contract.OperationID]...) {
+		recorder := answer(t, method, route, ask)
+		media, _, _ := mime.ParseMediaType(recorder.Header().Get("Content-Type"))
+		status, body := recorder.Code, recorder.Body.String()
+		kind := strconv.Itoa(status) + " " + media
+		got[kind] = true
+
+		wanted := status == ask.status || ask.status == 0 && status/100 == 2
+		if !wanted || types[kind] == "" {
+			t.Errorf("%s %s%s: got %s %q, want status %d (0 is a success) in the contract",
+				method, route, ask.query, kind, body, ask.status)
+
+			continue
+		}
+
+		err := matches(checker, types[kind], media, body)
+		if err != nil {
+			t.Errorf("%s %s%s: %q isn't a %s: %v",
+				method, route, ask.query, body, types[kind], err)
+		}
+	}
+
+	for _, kind := range slices.Sorted(maps.Keys(types)) {
+		if !got[kind] {
+			t.Errorf("%s %s: no request got the answer %s of the contract", method, route, kind)
+		}
+	}
+}
+
+// Each operation of the contract goes to the server's handler, which has to have it.
 func TestContract(t *testing.T) {
 	t.Parallel()
 
@@ -175,36 +189,26 @@ func TestContract(t *testing.T) {
 		Paths map[string]map[string]operation `json:"paths"`
 	}
 
-	decode(t, "openapi.json", &contract)
+	// The build generates it from api/server/v1.
+	data, err := fs.ReadFile(os.DirFS("../../../../api/server/v1/gen"), "openapi.json")
+	if err == nil {
+		err = json.Unmarshal(data, &contract)
+	}
 
-	if len(contract.Paths) == 0 {
-		t.Fatal("the contract has no paths")
+	if err != nil || len(contract.Paths) == 0 {
+		t.Fatal("no contract with paths:", err)
+	}
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	if err != nil {
+		t.Fatal(err)
+
+		return
 	}
 
 	for route, methods := range contract.Paths {
 		for method, operation := range methods {
-			types, got := operation.types(), map[string]bool{}
-
-			for _, ask := range append([]asked{{}}, otherAnswers()[operation.OperationID]...) {
-				recorder := answer(t, method, route, ask)
-				media, _, _ := mime.ParseMediaType(recorder.Header().Get("Content-Type"))
-				kind := strconv.Itoa(recorder.Code) + " " + media
-				got[kind] = true
-
-				if ask.status == 0 && recorder.Code/100 != 2 || ask.status != 0 && ask.status != recorder.Code ||
-					types[kind] == "" {
-					t.Errorf("%s %s%s: got %s %q, want status %d (0 is a success) in the contract",
-						method, route, ask.query, kind, recorder.Body, ask.status)
-				} else if err := matches(t, types[kind], media, recorder.Body.String()); err != nil {
-					t.Errorf("%s %s%s: %s isn't a %s: %v", method, route, ask.query, recorder.Body, types[kind], err)
-				}
-			}
-
-			for _, kind := range slices.Sorted(maps.Keys(types)) {
-				if !got[kind] {
-					t.Errorf("%s %s: no request got the answer %s of the contract", method, route, kind)
-				}
-			}
+			verify(t, checker, method, route, operation)
 		}
 	}
 }

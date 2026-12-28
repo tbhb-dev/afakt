@@ -54,10 +54,7 @@ go_test(
         "server_test.go",
     ],
     args = ["-rapid.nofailfile"],
-    data = glob(["testdata/**"]) + [
-        "//api/server/v1:gen/openapi.json",
-        "//api/server/v1:gen/schema.json",
-    ],
+    data = glob(["testdata/**"]) + ["//api/server/v1:gen/openapi.json"],
     embed = [":httpapi"],
     deps = [
         "//api/server/v1",
@@ -71,7 +68,6 @@ go_test(
         "//internal/domain/workload",
         "//internal/support/idbytes",
         "//internal/support/wirecheck",
-        "//vendor/github.com/google/jsonschema-go/jsonschema",
         "//vendor/pgregory.net/rapid",
     ],
 )

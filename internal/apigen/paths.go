@@ -33,29 +33,15 @@ func paths(api fs.FS, folder string, types map[string]any) (map[string]any, erro
 
 		for _, route := range slices.Sorted(maps.Keys(document)) {
 			if all[route] != nil {
-				return nil, fmt.Errorf("%w: %s: %s: another file has this path", errRefused, file, route)
+				return nil, fmt.Errorf("%w: %s: %s: another file has this path",
+					errRefused, file, route)
 			}
 
 			all[route] = document[route]
-			methods, _ := document[route].(map[string]any)
 
-			if len(methods) == 0 {
-				return nil, fmt.Errorf("%w: %s: %s: no operation", errRefused, file, route)
-			}
-
-			for _, method := range slices.Sorted(maps.Keys(methods)) {
-				name := file + ": " + strings.ToUpper(method) + " " + route
-
-				id, err := operation(method, methods[method], types)
-				if err != nil {
-					return nil, fmt.Errorf("%w: %s: %w", errRefused, name, err)
-				}
-
-				if first, taken := ids[id]; taken {
-					return nil, fmt.Errorf("%w: %s: operationId %s is also in %s", errRefused, name, id, first)
-				}
-
-				ids[id] = name
+			err = operations(file, route, document[route], types, ids)
+			if err != nil {
+				return nil, err
 			}
 		}
 	}
@@ -63,39 +49,63 @@ func paths(api fs.FS, folder string, types map[string]any) (map[string]any, erro
 	return all, nil
 }
 
-// operation checks one operation of a path, and returns its operationId.
-func operation(method string, node any, types map[string]any) (string, error) {
-	if !slices.Contains([]string{"delete", "get", "patch", "post", "put"}, method) {
-		return "", fmt.Errorf("a path holds only delete, get, patch, post and put")
+// operations checks each operation of one path, and adds its operationId to ids, which says where each one is.
+func operations(file, route string, item any, types map[string]any, ids map[string]string) error {
+	methods, _ := item.(map[string]any)
+	if len(methods) == 0 {
+		return fmt.Errorf("%w: %s: %s: no operation", errRefused, file, route)
 	}
 
-	fields, _ := node.(map[string]any)
+	for _, method := range slices.Sorted(maps.Keys(methods)) {
+		name := file + ": " + strings.ToUpper(method) + " " + route
+		fields, _ := methods[method].(map[string]any)
 
-	id, _ := fields["operationId"].(string)
-	if id == "" {
-		return "", fmt.Errorf("no operationId")
+		wrong := fault(method, fields, types)
+		if wrong != "" {
+			return fmt.Errorf("%w: %s: %s", errRefused, name, wrong)
+		}
+
+		operationID, _ := fields["operationId"].(string)
+		if first, taken := ids[operationID]; taken {
+			return fmt.Errorf("%w: %s: operationId %s is also in %s",
+				errRefused, name, operationID, first)
+		}
+
+		ids[operationID] = name
 	}
 
-	err := audited(fields[audit])
-	if err == nil {
-		err = answered(fields["responses"])
+	return nil
+}
+
+// fault says what's wrong with an operation by itself, or nothing.
+func fault(method string, fields, types map[string]any) string {
+	switch operationID, _ := fields["operationId"].(string); {
+	case !slices.Contains([]string{"delete", "get", "patch", "post", "put"}, method):
+		return "a path holds only delete, get, patch, post and put"
+	case operationID == "":
+		return "no operationId"
 	}
 
-	if err == nil {
-		err = referred(fields, types)
+	wrong := audited(fields[audit])
+	if wrong == "" {
+		wrong = answered(fields["responses"])
 	}
 
-	return id, err
+	if wrong == "" {
+		wrong = referred(fields, types)
+	}
+
+	return wrong
 }
 
 // audited checks that a section names the records of a call, and says of them what a reader has to know. Without
 // records, it says why.
-func audited(section any) error {
+func audited(section any) string {
 	fields, _ := section.(map[string]any)
 
 	records, ok := fields["records"].([]any)
 	if !ok {
-		return fmt.Errorf("no %s with a list of records", audit)
+		return "no " + audit + " with a list of records"
 	}
 
 	needed := []string{"when", "holds", "never_holds", "on_failure"}
@@ -105,18 +115,18 @@ func audited(section any) error {
 
 	for _, key := range needed {
 		if text, _ := fields[key].(string); text == "" {
-			return fmt.Errorf("%s has no %s", audit, key)
+			return audit + " has no " + key
 		}
 	}
 
-	return nil
+	return ""
 }
 
 // answered checks that each answer has a body, and each body a named type.
-func answered(responses any) error {
+func answered(responses any) string {
 	answers, _ := responses.(map[string]any)
 	if len(answers) == 0 {
-		return fmt.Errorf("no answer")
+		return "no answer"
 	}
 
 	for _, status := range slices.Sorted(maps.Keys(answers)) {
@@ -124,7 +134,7 @@ func answered(responses any) error {
 
 		content, _ := answer["content"].(map[string]any)
 		if len(content) == 0 {
-			return fmt.Errorf("answer %s has no type", status)
+			return "answer " + status + " has no type"
 		}
 
 		for _, media := range slices.Sorted(maps.Keys(content)) {
@@ -132,16 +142,16 @@ func answered(responses any) error {
 			schema, _ := body["schema"].(map[string]any)
 
 			if schema["$ref"] == nil {
-				return fmt.Errorf("answer %s has no type for %s", status, media)
+				return "answer " + status + " has no type for " + media
 			}
 		}
 	}
 
-	return nil
+	return ""
 }
 
 // referred checks that every reference inside a node names one of the types.
-func referred(node any, types map[string]any) error {
+func referred(node any, types map[string]any) string {
 	var children []any
 
 	switch node := node.(type) {
@@ -153,7 +163,7 @@ func referred(node any, types map[string]any) error {
 
 			name, component := strings.CutPrefix(target, openAPI)
 			if !component || types[name] == nil {
-				return fmt.Errorf("%q names no type", ref)
+				return fmt.Sprintf("%q names no type", target)
 			}
 		}
 
@@ -163,11 +173,11 @@ func referred(node any, types map[string]any) error {
 	}
 
 	for _, child := range children {
-		err := referred(child, types)
-		if err != nil {
-			return err
+		wrong := referred(child, types)
+		if wrong != "" {
+			return wrong
 		}
 	}
 
-	return nil
+	return ""
 }

@@ -40,8 +40,8 @@ func load(t *testing.T, folder, file string, value any) {
 	}
 }
 
-// merge returns the published schema of the files as core/v1, with the real lint.json.
-func merge(t *testing.T, files schemas) (string, error) {
+// documents returns the published schema and the OpenAPI document of the files as core/v1, with the real lint.json.
+func documents(t *testing.T, files schemas) (string, string, error) {
 	t.Helper()
 
 	var lint jsontext.Value
@@ -53,9 +53,18 @@ func merge(t *testing.T, files schemas) (string, error) {
 		api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
 	}
 
-	merged, _, err := apigen.Documents(api, "core/v1")
+	published, openapi, err := apigen.Documents(api, "core/v1")
 
-	return string(merged), err
+	return string(published), string(openapi), err
+}
+
+// merge returns only the published schema.
+func merge(t *testing.T, files schemas) (string, error) {
+	t.Helper()
+
+	published, _, err := documents(t, files)
+
+	return published, err
 }
 
 func TestJoins(t *testing.T) {
@@ -123,37 +132,26 @@ func TestRefuses(t *testing.T) {
 func TestPaths(t *testing.T) {
 	t.Parallel()
 
+	const boolean = `{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
+		`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A","$defs":{"A":{"description":"d","type":"boolean"}}}`
+
 	var (
-		lint, operations jsontext.Value
-		folders          map[string]schemas
+		operations jsontext.Value
+		folders    map[string]schemas
 	)
 
-	load(t, "../../api", "lint.json", &lint)
 	load(t, "testdata", "paths.json", &operations)
 	load(t, "testdata", "refused_paths.json", &folders)
 
-	documents := func(files schemas) (string, error) {
-		api := fstest.MapFS{"lint.json": {Data: lint}} //nolint:exhaustruct_v5 // Only the data matters.
-		api["core/v1/a.json"] = &fstest.MapFile{Data: []byte(`{"$schema":"https://json-schema.org/draft/2020-12/schema",` +
-			`"$id":"https://schemas.afakt.dev/core/v1/a.json","title":"A",` +
-			`"$defs":{"A":{"description":"d","type":"boolean"}}}`)} //nolint:exhaustruct_v5 // Data only.
-
-		for file, data := range files {
-			api["core/v1/"+file] = &fstest.MapFile{Data: data} //nolint:exhaustruct_v5 // Data only.
-		}
-
-		_, openapi, err := apigen.Documents(api, "core/v1")
-
-		return string(openapi), err
-	}
-
-	got, err := documents(schemas{"paths/a.json": operations})
+	_, got, err := documents(t, schemas{"a.json": []byte(boolean), "paths/a.json": operations})
 	if err != nil || !strings.Contains(got, `"paths":{"/x":{"get":{"operationId":"a",`) {
 		t.Errorf("want the path, got %s and %v", got, err)
 	}
 
 	for want, files := range folders {
-		_, err = documents(files)
+		files["a.json"] = []byte(boolean)
+
+		_, _, err = documents(t, files)
 		if err == nil || !strings.HasSuffix(err.Error(), want) {
 			t.Errorf("want an error that ends in %q, got %v", want, err)
 		}
