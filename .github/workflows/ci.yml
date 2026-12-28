@@ -64,6 +64,22 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # Temporary: does a lookup count as a use? It goes before the review.
+      - name: Save the probe alone
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: README.md
+          key: probe-alone-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the probe lookup
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: README.md
+          key: probe-lookup-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Save the probe restore
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: README.md
+          key: probe-restore-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
@@ -118,6 +134,18 @@ jobs:
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
           --build_event_json_file="$RUNNER_TEMP/tests.json" -- ${{ env.OTHER_TARGETS }}
 
+      - name: Use the probe lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: README.md
+          key: probe-lookup-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: true
+      - name: Use the probe restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: README.md
+          key: probe-restore-${{ github.run_id }}-${{ github.run_attempt }}
+          lookup-only: false
       - name: Run store contracts on Postgres 18
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
