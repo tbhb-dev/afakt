@@ -173,7 +173,8 @@ func TestKillGroupInvalidPID(t *testing.T) {
 	}
 }
 
-// Nobody has collected this child yet, so its group still has a process that has ended.
+// The group's leader has ended, and nobody has collected it yet. In the second case, a child of it
+// still runs.
 func TestKillGroupEnded(t *testing.T) {
 	t.Parallel()
 
@@ -181,18 +182,29 @@ func TestKillGroupEnded(t *testing.T) {
 		t.Skip("this system can't end a process group")
 	}
 
-	child := exec.CommandContext(t.Context(), "/bin/sh", "-c", "exit 0")
-	process.Group(child)
+	for _, script := range []string{"echo 0", "sleep 60 >&- & echo $!"} {
+		leader := exec.CommandContext(t.Context(), "/bin/sh")
+		leader.Stdin = strings.NewReader(script)
+		process.Group(leader)
 
-	output, err := child.StdoutPipe()
-	check(t, err)
-	check(t, child.Start())
+		output, err := leader.StdoutPipe()
+		check(t, err)
+		check(t, leader.Start())
 
-	_, err = io.ReadAll(output) // Until the child has closed it, at its end.
-	check(t, err)
-	check(t, process.KillGroup(t.Context(), child.Process.Pid))
+		answer, err := io.ReadAll(output)
+		check(t, err)
 
-	_ = child.Wait()
+		child, err := strconv.Atoi(strings.TrimSpace(string(answer)))
+		check(t, err)
+		waitGone(t, leader.Process.Pid)
+		check(t, process.KillGroup(t.Context(), leader.Process.Pid))
+
+		if child != 0 {
+			waitGone(t, child)
+		}
+
+		_ = leader.Wait()
+	}
 }
 
 func TestDetach(t *testing.T) {

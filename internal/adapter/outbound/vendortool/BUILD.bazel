@@ -19,7 +19,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/files/host",
         "//internal/driver/folders/host",
@@ -42,7 +41,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/process",
     ],

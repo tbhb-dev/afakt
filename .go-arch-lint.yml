@@ -478,7 +478,7 @@ deps:
   out_temporalserver:
     mayDependOn: [domain_agentrun, domain_typeid, domain_workload, out_temporalserver, s_idbytes]
     canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
-  out_imagecache: {mayDependOn: [out_imagecache, drv_files, drv_files_host, s_atomicfile]}
+  out_imagecache: {mayDependOn: [out_imagecache, domain_port, drv_files, drv_files_host, s_atomicfile]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, out_imagedisktest, api_guest, drv_files, drv_files_host, s_guestrules, s_wirecheck,
                   s_atomicfile]
@@ -514,9 +514,10 @@ deps:
   out_secretprovider_codexlogin:
     mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
     canUse: [rapid]  # Only a test can use it.
-  out_secretprovider_githubpackages: {mayDependOn: [app_secrets, domain_port, out_secretprovider_githubpackages]}
+  out_secretprovider_githubpackages:
+    mayDependOn: [app_secrets, domain_port, domain_secret, out_secretprovider_githubpackages]
   out_secretprovider_claudecode:
-    mayDependOn: [app_secrets, domain_port, out_vendortool, out_secretprovider_claudecode, s_safego]
+    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, drv_files_host, driver_sockets,
@@ -527,7 +528,7 @@ deps:
                   driver_process, driver_terminal_host]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [app_secrets, domain_port, domain_secret, drv_files_host, drv_folders_host, out_vendortool,
+    mayDependOn: [app_secrets, domain_secret, drv_files_host, drv_folders_host, out_vendortool,
                   driver_process, s_capture]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
@@ -607,8 +608,8 @@ deps:
     mayDependOn: [domain_watchdog, drv_files, drv_files_host, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
-    mayDependOn: [out_vmimage, out_vmimagetest, s_cow, drv_files, drv_files_host, out_registryhttp, s_faults,
-                  s_atomicfile]
+    mayDependOn: [out_vmimage, out_vmimagetest, domain_port, domain_workload, s_cow, drv_files, drv_files_host,
+                  out_registryhttp, s_faults, s_atomicfile]
     canUse: [oci_registry, rapid]
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
@@ -801,10 +802,10 @@ deps:
   boot_localworkload:
     mayDependOn: [domain_port, domain_workload, app_workload, config, driver_diskspace, driver_programs_host,
                   driver_signals_host,
-                  drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
+                  drv_files_host, out_imagecache, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
-    canUse: [oci_registry]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_workload, activities, boot_localworkload, boot_worker,
-                  drv_files, drv_files_host]
+                  domain_agentrun, domain_workload, drv_files, drv_files_host, driver_programs_host, out_temporalserver,
+                  out_vmprovider]
