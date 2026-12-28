@@ -93,8 +93,12 @@ change() {
   chosen "${@:2}"
 }
 
-# One Go package, in the binary and outside it.
+# One Go package, in the binary and outside it. A job can turn off the setting that
+# its settings file has already.
+BAZEL_CONFIG='' change internal/app/app.go binary
+[[ $(<"$scratch/binary-query") != *--config* ]]
 change internal/app/app.go binary
+[[ $(<"$scratch/binary-query") == 'query --config=ci --output=label '* ]]
 # The query names every test of the job.
 tests=$(awk '/^  [a-z-]*:$/ { job = $1 } job == "binary:"' "$workflow" |
   grep -oE '//[a-z/-]+:[a-z_-]+_test')
