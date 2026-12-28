@@ -179,8 +179,8 @@ func TestIsRecord(t *testing.T) {
 	}
 }
 
-// A page is found for a name exactly if it names that file or a folder above it,
-// or a file that's directly in that folder.
+// A page is found for a name exactly if it names that file or folder, a folder above
+// it, or something below it.
 func TestCodeKey(t *testing.T) {
 	t.Parallel()
 
@@ -197,27 +197,29 @@ func TestCodeKey(t *testing.T) {
 		listed, folder := strings.Join(entry, "/"), rapid.Bool().Draw(run, "folder")
 		key := "x-afakt-paths"
 		value := []any{listed}
-		covered := slices.Equal(name, entry) || slices.Equal(name, entry[:len(entry)-1])
+		covered := len(name) <= len(entry) && slices.Equal(name, entry[:len(name)])
 
 		switch {
 		case folder:
-			value = []any{listed + "/"}
-			covered = len(name) >= len(entry) && slices.Equal(name[:len(entry)], entry)
+			listed += "/"
+			value = []any{listed}
+			covered = covered || len(name) > len(entry) && slices.Equal(name[:len(entry)], entry)
 		case rapid.Bool().Draw(run, "code"):
 			key = "x-afakt-code"
 			value = []any{map[string]any{"names": nil}, map[string]any{"file": listed}}
 		}
 
 		if !covered {
-			key = ""
+			key, listed = "", ""
 		}
 
 		asked := strings.Join(name, "/") + rapid.SampledFrom([]string{"", "/"}).Draw(run, "slash")
 		page := new(kb.Page)
 		page.Data = map[string]any{"x-afakt-paths": value, "x-afakt-code": value}
 
-		if got := page.CodeKey(asked); got != key {
-			run.Fatalf("%q under %v: got %q, want %q", asked, value, got, key)
+		if got, at := page.CodeKey(asked); got != key || at != listed {
+			run.Fatalf("%q under %v: got %q at %q, want %q at %q",
+				asked, value, got, at, key, listed)
 		}
 	})
 }
