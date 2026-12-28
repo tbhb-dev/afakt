@@ -5,23 +5,31 @@ package af_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
-// hookGroup is the part of a settings file that both harnesses share. Each file
+// Codex replaces the result of an edit if its hook ends with status 2, as a
+// crashed af does.
+const noStatus2 = " || exit 1"
+
+// hookGroup is the part of a settings file that all harnesses share. Each file
 // has one group with one hook.
 type hookGroup struct {
 	Matcher string `json:"matcher"`
 	Hooks   [1]struct {
 		Command string   `json:"command"`
 		Args    []string `json:"args"`
+		Timeout int      `json:"timeout"`
+		Async   bool     `json:"async"`
 	} `json:"hooks"`
 }
 
@@ -34,8 +42,8 @@ func TestHookSettings(t *testing.T) {
 	t.Setenv("PATH", filepath.Dir(binary)+string(os.PathListSeparator)+os.Getenv("PATH"))
 
 	for _, row := range []struct {
-		file, key, call, answer, reader string
-		writers                         []string
+		file, key, call, answer, reader, wrapper string
+		writers                                  []string
 	}{
 		{
 			file: ".claude/settings.json", key: "hooks", answer: "additionalContext",
@@ -49,10 +57,16 @@ func TestHookSettings(t *testing.T) {
 				`"toolCall":{"name":"write_file","args":{"Path":"docs/src/content/docs/page.md"}}}`,
 			reader: "read_file", writers: []string{"write_file", "edit_file", "run_command"},
 		},
+		{
+			file: ".codex/hooks.json", key: "hooks", answer: "additionalContext",
+			call: `{"hook_event_name":"PostToolUse","tool_name":"apply_patch","cwd":".",` +
+				`"tool_input":{"command":"*** Begin Patch"}}`,
+			reader: "view_image", writers: []string{"apply_patch", "Bash"}, wrapper: noStatus2,
+		},
 	} {
 		group := readHook(t, row.file, row.key)
 
-		// Both harnesses compare the whole name of the tool.
+		// All harnesses compare the whole name of the tool.
 		matcher := regexp.MustCompile("^(?:" + group.Matcher + ")$")
 		for _, tool := range append(row.writers, row.reader) {
 			if matcher.MatchString(tool) != (tool != row.reader) {
@@ -61,13 +75,37 @@ func TestHookSettings(t *testing.T) {
 		}
 
 		hook := group.Hooks[0]
-		name, rest, _ := strings.Cut(hook.Command, " ")
-		args := append(strings.Fields(rest), hook.Args...)
+		line := strings.Join(append([]string{hook.Command}, hook.Args...), " ")
+		// An asynchronous hook of Codex can't give its finding in time.
+		if line != "af kb check --format hook"+row.wrapper || hook.Timeout != 15 || hook.Async {
+			t.Errorf("%s: hook: %+v", row.file, hook)
+		}
 
-		out := runIn(t, brokenCheckout(t), row.call, name, args...)
+		args := strings.Fields(strings.TrimSuffix(line, row.wrapper))
+
+		out := runIn(t, brokenCheckout(t), row.call, args[0], args[1:]...)
 		if !strings.Contains(out, row.answer) || !strings.Contains(out, "link.broken") {
 			t.Errorf("%s: answer: %s", row.file, out)
 		}
+	}
+}
+
+func TestCodexHookAfterCrash(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("The stand-in for af needs a Unix shell.")
+	}
+
+	command := readHook(t, ".codex/hooks.json", "hooks").Hooks[0].Command
+
+	// A function stands in for an af that crashes.
+	shell := exec.CommandContext(t.Context(), "sh")
+	shell.Stdin = strings.NewReader("af() { return 2; }\n" + command)
+
+	err := shell.Run()
+
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+		t.Errorf("%q with a crashed af: %v, want exit status 1", command, err)
 	}
 }
 
