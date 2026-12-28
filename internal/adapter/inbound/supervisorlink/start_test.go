@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -201,6 +200,7 @@ func TestStartOwn(t *testing.T) {
 			_ context.Context, writer http.ResponseWriter, _ io.Reader, _ string,
 		) {
 			calls.Add(1)
+
 			_, _ = io.WriteString(writer, "answered")
 		})
 
@@ -217,7 +217,8 @@ func TestStartOwn(t *testing.T) {
 		stop()
 
 		if (err == nil) != own || (got == "answered") != own || (calls.Load() == 1) != own {
-			t.Errorf("%s: answer %q, error %v, gateway called %d times", name, got, err, calls.Load())
+			t.Errorf("%s: answer %q, error %v, gateway called %d times",
+				name, got, err, calls.Load())
 		}
 	}
 }
@@ -226,16 +227,17 @@ func TestStartOwn(t *testing.T) {
 func TestStartFolderMode(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("this system has no such modes")
-	}
-
 	fake := newFakes(t, new(listening))
 	folder := filepath.Dir(fake.Path)
 
 	err := os.Chmod(folder, 0o755) // #nosec G302 -- Exercise the repair.
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	before, err := os.Stat(folder)
+	if err != nil || before.Mode().Perm() != 0o755 {
+		t.Skipf("no such modes here: %v", err)
 	}
 
 	log, _ := quiet()

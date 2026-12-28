@@ -56,13 +56,13 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 | What must be true | Tests |
 | --- | --- |
 | The supervisor sends nothing to a socket or server of another user, or through a folder that others can open. | `TestRefusedSockets`, `TestModelProxy` |
-| The server closes a connection that isn't from its own user. | `TestOwn` |
+| The server closes a connection that isn't from its own user. | `TestOwn`, `TestStartOwn` |
 
 ## Limits
 
 - The check is about the user, not the program. Any program of the user's account can send model requests for any workload ID and any LLM profile.
 - A worker with a name starts agents, one at a time, for whoever can connect to its Temporal service. That service has no sign-in, so another account on the computer can use the model through it ([R14](../threats/agent-runs-through-temporal.md)).
-- `TestOwn` uses a stand-in for the other user.
+- `TestOwn` and `TestStartOwn` use a stand-in for the other user.
 
 ## Source files
 
