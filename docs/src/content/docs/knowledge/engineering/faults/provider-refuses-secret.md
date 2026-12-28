@@ -52,7 +52,7 @@ A secret can expire, or somebody can revoke it at the provider. The provider can
 
 ## Effect
 
-The agent ends its turn, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. After a 401, Claude Code ends it at once, and Codex after up to five more tries. What's left when the agent's program ends depends on how it started:
+The agent ends its turn, even in the middle of its work, and so does any other agent whose LLM profile uses the same secret. After a 401, Claude Code 2.1.346 ends it after a second try, and Codex after up to five more tries. What's left when the agent's program ends depends on how it started:
 
 - **With `exec` or `shell`,** its files and its conversation stay in the workload.
 - **With `run --rm` or an agent launch,** afakt removes the workload, and both are gone.
