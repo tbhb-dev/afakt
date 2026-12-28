@@ -59,7 +59,7 @@ const (
 func ReadManifest(name string) ([]Entry, error) {
 	data, err := os.ReadFile(name)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // It names the file.
+		return nil, err
 	}
 
 	var entries []Entry
@@ -161,7 +161,7 @@ func copyTree(entries []Entry, root string) error {
 
 		data, err := os.ReadFile(e.Src)
 		if err != nil {
-			return err //nolint:wrapcheck // It names the file.
+			return err
 		}
 
 		if err := os.WriteFile(dest, data, fileMode); err != nil {
