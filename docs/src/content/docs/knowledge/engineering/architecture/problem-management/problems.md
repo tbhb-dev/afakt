@@ -106,10 +106,10 @@ A **workaround** ends a failure without removing its cause. It says:
 
 ## Conditions for solved
 
-afakt makes a problem `solved` when it meets these conditions:
+A problem is `solved` under these conditions:
 
 1. It has an approved explanation with at least one cause that has to go. For each of these causes in its current version, the work item is `done`.
-2. The result is in use where the cases were. A test only needs the merge, and a service needs a [deployment](../change-management/environments.md#deployments) in each of these environments. For a library or an app, it's a [release](../release-management/releases.md) that people can get.
+2. The result is in use where the cases were. A test only needs the merge. For a service, that means a [deployment](../change-management/environments.md#deployments) in each of these environments, and for a library or an app, a [release](../release-management/releases.md) that people can get.
 3. The [watch](#the-watch) is over without a new case, or the test in its place has passed.
 
 ## The watch
@@ -126,14 +126,14 @@ Without an effect of the fix, a new case would come in that time with a probabil
 
 - **A chance counts only if somebody would notice.** If the alarm was off, silence means nothing.
 - **Watch the cause, if something can measure it.** The number of images after each deployment says more than a disk that isn't full yet.
-- **Without a rate, a test decides.** It has to fail with the cause and pass without it. That's also the rule if the watch would take more than 90 days (proposed). A library's problems end this way, because nobody can count how often other people's programs call it.
+- **Without a rate, a test decides.** It fails with the cause. Without it, it passes. That's also the rule if the watch would take more than 90 days (proposed). A library's problems end this way, because nobody can count how often other people's programs call it.
 - **If there's neither, a problem can't become `solved`.** Somebody can still accept it.
 
 The result is a [verification](../work-management/requirements.md#verifications). Its subject is the explanation, and its object is the product in use over that time.
 
 **A new case opens a `solved` or `dropped` problem again.** An `accepted` one opens [at its limit or on its date](#acceptance).
 
-- **If the case comes from a place that had the fix,** the explanation is out of date. The next investigation shows what the fix missed. It also starts if the last one didn't find the cause.
+- **If the case comes from a place that had the fix,** the explanation is out of date. The next investigation shows what the fix missed. If the new version has the same cause again, that cause gets a new work item. It also starts if the last one didn't find the cause.
 - **If it comes from an environment without the fix,** the explanation stays, and the fix has to get there too.
 - **A report about an old version of a library doesn't count,** because its users pick the version.
 

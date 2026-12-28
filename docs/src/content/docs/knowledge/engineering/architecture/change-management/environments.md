@@ -96,14 +96,14 @@ Often, files in a repository say how an environment should look, and a program s
 - **The pull is the decision, and the change is its effect.** After the merge, the integration opens a change. Its only step is to apply that commit.
 - **Nobody has to look twice.** The verdict on the head counts for the change too. For that, the reviewer has to see the effect and not only the lines. A check on the head lists what the program would add, replace, and delete.
 - **A question to the operator comes before the merge,** because the program doesn't wait for one afterward.
-- **The merge waits for its turn at the target,** like the start of an attempt. Otherwise, the program would apply the files while something else is under way there.
+- **The merge waits for its turn at the target,** like the start of an attempt. Otherwise, the program would apply the files while something else is under way there. A pull that's a step or a way back of the attempt at that target doesn't wait.
 - **For a new release, the change comes first.** One of its steps is a pull that edits the version. It needs a verdict, like any other pull.
 - **A hold on the target also keeps new pulls from merging.** A pull can still merge if it's for an incident, or if it's a step of a running attempt or of its way back.
 - **The way back doesn't wait for a pull.** The program stops applying the files, and the earlier state comes back at once. A pull with its verdict then corrects the files, and the attempt isn't over before that.
 
 ## Changes to the same target
 
-- **One attempt at a time.** It takes all its targets at the start, or waits. After its last step at a target has passed its check, that target is free again. If the attempt has to go back later, it waits until no other one runs there. Then it's next, ahead of any change that wants to start. Only one for an incident comes before it. It reads the target again first. When the way back no longer fits, the attempt is `halfway`.
+- **One attempt at a time.** It takes all its targets at the start, or waits. After its last step at a target has passed its check, that target is free again. If the attempt has to go back later, it waits until no other one runs there. Then it's next, ahead of any change that wants to start. Only one for an incident comes before it. It reads the target again first. After the way back there, the target is free again. When the way back no longer fits, the attempt is `halfway`.
 - **Right before the start, afakt reads the targets again.** If they no longer look as they did for the reviewer, the steps need a new version.
 - **The oldest change goes first,** among those that only wait for their targets. One for an incident comes before it, and so does one that's `halfway`.
 - **A newer release replaces an older one that still waits,** but only once the newer one could start itself. If each new one had to wait for a review, and replaced the last one right away, none would ever arrive. afakt drops the change of the older one, or of a withdrawn release. Going back to an earlier one isn't affected.
@@ -120,7 +120,7 @@ A **hold** keeps new attempts away from a target. It has a reason, an author, an
 | The operator says so | What they choose, up to the whole project | Only when they say so |
 | [Safe mode](../fdir/responses.md#safe-mode) | Everything | With safe mode |
 
-**A hold never stops an attempt that's running,** because halfway is worse than either end. Somebody can also still finish or undo a [halfway](changes.md#failed-attempts) change. Stopping an attempt is a decision of its own, by the operator or by an agent that contains damage.
+**A hold never stops a running attempt.** Halfway is worse. For the same reason, somebody can still finish or undo a [halfway](changes.md#failed-attempts) change while the hold is there. Stopping an attempt is a decision of its own, by the operator or by an agent that contains damage.
 
 ## Open questions
 

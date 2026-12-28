@@ -135,14 +135,14 @@ In the five cases that are always `now`, only the operator closes it, as with th
 
 ## Timeline
 
-The timeline shows what happened to the product, and what somebody did about it. The history shows only the changes to the record.
+The timeline shows what happened to the product, and what somebody did about it. Changes to the record itself are in its history.
 
 **It's a view and not another log.** afakt sorts what it has already, such as alarms, deployments, launches, and messages to the operator. Only the notes are new.
 
-- **Only the responder writes notes.** Each is a guess, the reason for a step, or something that they saw, with its source.
-- **Each entry has two times:** when it happened, and when afakt learned about it. A long time between them means that an alarm is missing.
+- **Only the responder writes notes,** such as a guess or the reason for a step. Each one has its source.
+- **An entry says when something happened, and when afakt learned about it.** A long time between them means that an alarm is missing.
 - **Nobody edits a note.** A correction is a new one.
-- **A note never has a secret or somebody's private data in it.** It links to the log instead.
+- **No secrets or private data go into a note.** Link to the log instead.
 - **afakt keeps the logs and measurements behind it** while a problem needs the incident.
 
 The responder writes the summary once the incident is `restored`. It says who had trouble and for how long, which step helped, and what's still temporary. Whoever looks for the cause starts from the timeline, because a summary picks one version of the story.

@@ -76,9 +76,9 @@ For `semantic`, each pull says whether it breaks something for users or adds som
 | `schedule` | At a set time, if there's something new |
 | `request` | Never |
 
-With each setting, a person or an agent can also request a release. If merges come faster than builds, one release has two or more pulls. Anybody with access can pause the releases of a product, which holds back everything except withdrawals.
+With each setting, a person or an agent can also request a release. If merges come faster than builds, one release has two or more pulls. Anybody with access can pause the releases of a product. Withdrawals go on.
 
-**A finished goal doesn't start a release.** That would be a circle, because the goal may only be `done` once its result is out. An agent that works on the goal requests the release instead.
+**A finished goal doesn't start a release.** That's a circle, because the goal may only be `done` once its result is out. An agent that works on the goal requests the release instead.
 
 ## Before anybody gets it
 

@@ -88,7 +88,7 @@ Suppose that a hosted service releases after each merge. Its command line progra
 1. The image and the first package are `published`, so the release is `released`. The other package is `waiting`.
 2. The deployment only needs the image, so it doesn't wait. Destinations never wait for each other, unless one is a blocker.
 3. afakt tries the second registry again. After a day, it tells the operator.
-4. In the meantime, the next merge makes another release. Now the older package is `skipped`, because in each channel, only the newest release of a line waits.
+4. In the meantime, the next merge makes another release. Now the older package is `skipped`, because in each channel, only the newest release of a line waits. One that a store is already reviewing stays until the store has answered.
 5. When the registry is back, it gets the newest package.
 
 Until then, users of that registry have an older program, and the service has to work with it.
@@ -104,7 +104,7 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 3. **Tell the users.** The notes of the bad release and of its replacement both say what's wrong and what to do.
 4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `defect`. Other releases with it need a withdrawal too.
 
-**An agent may withdraw a release alone.** It only stops the spread, and somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
+**An agent may withdraw a release alone.** Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
 
 **A withdrawal doesn't stop what already runs.** No new deployment can use the release, and afakt [opens a change](../change-management/environments.md#environments) wherever it runs. Going back in one environment isn't a withdrawal, because the release may be fine elsewhere.
 

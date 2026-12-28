@@ -39,11 +39,11 @@ Its structure is like the one of a pull:
 
 ## The model in one picture
 
-![A change has one version of its steps at a time, and any number of attempts. A procedure can supply the steps. Reviews ask about the steps, and so does a question to the operator if the change is reserved for them. A program, an agent, or a person works on an attempt, which carries out the steps and alters targets. Holds keep new attempts away from a target, and each environment is one too. A change can lead to a deployment, which is one release in one environment. Work items and changes connect in any number, both ways. The merge of a pull can start a change, and so can a release. Work items, pulls, releases, reviews, and questions have dashed lines, because other pages describe them.](./model.d2)
+![A change has one version of its steps at a time, and any number of attempts. Procedures can supply them. Reviews ask about the steps, and so does a question to the operator if the change is reserved for them. A program, an agent, or a person works on an attempt, which carries out the steps and alters targets. Holds keep new attempts away. Each environment is a target too. A change can lead to a deployment, which is one release in one environment. Work items and changes connect in any number, both ways. Merges and releases can start changes. Work items, pulls, releases, reviews, and questions have dashed lines, because other pages describe them.](./model.d2)
 
 - **[Changes](changes.md)** has the record, its steps and attempts, and what happens when one fails.
 - **[Environments](environments.md)** has what a change can alter, what runs where, and how two changes stay out of each other's way.
-- **[Permission and access](permission.md)** says what may run without asking, and how an agent gets the access for it.
+- **[Permission and access](permission.md)** says what may run without asking.
 
 ## An example
 
@@ -52,8 +52,8 @@ An API key for an outside service expires in three days, and a product in produc
 1. afakt sees the date and opens a change. It doesn't need a work item. The targets are the account at the service and the production environment.
 2. An agent writes the steps. First comes a second key. The product gets it and restarts, and at the end, somebody deletes the old key. Each step but the last has a way back.
 3. Another agent reviews the steps and finds a gap, because the nightly backup has the same key. The second version covers the backup too. It deletes the old key only after a day without any use of it. This version gets an approval.
-4. Deleting the key is final. Because of that, the operator gets a question, with the steps, the verdict, and a recommendation. They say yes.
-5. The attempt starts. An agent requests one step after the other, and the server does it. The agent never sees a key. After each step, a program runs the check.
+4. Deleting the key is final. Because of that, the operator gets a question, with the steps, the verdict, and a recommendation. Their answer is yes.
+5. Now the attempt starts. An agent requests one step after the other, and the server does it. No agent ever sees a key. After each step, a program runs the check.
 6. The product and the backup work with the new key. From here on, production is free for other changes. The account has to wait for the last step.
 7. A day later, the service says that nobody has used the old key since. The server deletes it, and the change is `done`.
 

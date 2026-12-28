@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Problem management
 
-A **problem** is what's behind failures that have happened or could happen, whether that's one cause or more. It isn't over when the product works again, because by then, often nobody knows why it failed. It goes on until evidence shows that the cause no longer exists.
+A **problem** is what's behind failures that have happened or could happen, whether that's one cause or more. It isn't over when the product works again, because by then, often nobody knows why it failed. It goes on. Only evidence that the cause no longer exists can end it.
 
 These pages describe a planned design without any code yet. It's the same for every product that the factory makes, and a proposal except for the [settled points](#settled-points).
 
@@ -42,27 +42,27 @@ A problem leads to work items, and these have the criteria and the plans.
 
 ## The model in one picture
 
-![A problem has cases, which are incidents or failed launches, checks, and merges. It can refer to faults in the knowledge base of the product. It can have a workaround, which helps with the next incident. Its explanation says what the causes are. The explanation has a review, which gets a verdict. It leads to work items, and these to pulls and changes. A verification shows whether the causes still exist. The boxes of incidents, failures, faults, reviews, verdicts, work items, pulls, changes, and verifications have dashed lines, because other pages describe them.](./model.d2)
+![A problem has cases, which are incidents or failed launches, checks, and merges. Faults in the knowledge base of the product can belong to it. A workaround helps with the next incident. Its explanation says what the causes are, and has a review, which gets a verdict. That leads to work items, and these to pulls and changes. A verification shows whether the causes still exist. The boxes of incidents, failures, faults, reviews, verdicts, work items, pulls, changes, and verifications have dashed lines, because other pages describe them.](./model.d2)
 
 Other pages describe the records with dashed lines.
 
-- **A [case](problems.md#cases) is one failure that belongs to the problem.** Most cases are incidents. A test that fails by chance is one too.
+- **Each failure that belongs to the problem is a [case](problems.md#cases).** Most cases are incidents. A test that fails by chance is one too.
 - **A program [opens a problem](problems.md#when-afakt-opens-a-problem), and an agent [looks into it](causes.md) later.** Opening one costs nearly nothing. Most investigations wait for the second case.
-- **A [workaround](problems.md#workaround) says what to do until then.** Whoever handles the next incident gets it at once.
-- **The [explanation](causes.md#explanations) has the causes, with evidence.** Nearly always, there's more than one. Another agent tries to refute it before anybody relies on it.
-- **Work items remove the causes.** The problem isn't `solved` when they're `done`, only when the [watch](problems.md#the-watch) is over.
+- **Until then, a [workaround](problems.md#workaround) helps.** Whoever handles the next incident gets it at once.
+- **An [explanation](causes.md#explanations) has the causes, with evidence.** Nearly always, there's more than one. Another agent tries to refute it before anybody relies on it.
+- **Work items remove the causes.** Even when they're `done`, the problem isn't `solved` until the [watch](problems.md#the-watch) is over.
 - **Silence is evidence only if it lasted long enough.** How long depends on how often the failure came before.
 - **Somebody can [accept](problems.md#acceptance) a problem and live with it.** If it can do serious harm, only the operator can do that.
 
 ## An example
 
-1. A service can't save anything, because its disk is full. The responder has the unused images deleted, and the service works again. Nobody knows what filled the disk, so afakt opens a problem. The incident is its first case, and these steps become the workaround.
-2. A week later, a new release of the same service doesn't start, and its users get only errors. The responder goes back to the earlier one. That looks like something else, so there's a second problem.
+1. A service can't save anything, because its disk is full. The responder has the unused images deleted, and the service works again. Nobody knows what filled the disk, so afakt opens a problem. This incident is its first case, and these steps become the workaround.
+2. A week later, a new release of the same service doesn't start, and its users get only errors. Again, the responder goes back to the earlier one. That looks like something else, so there's a second problem.
 3. When one environment has a second open problem, an agent looks at both. It starts with the logs and the measurements. The database could fill the disk, and so could log files or old images. For each, the agent writes down what would rule it out.
-4. The log files have a limit, and the database hasn't grown. In a test environment, ten deployments leave ten more images. The second failure fits too, because the new image was bigger than the free space on the disk.
-5. Another agent tries to refute this, and can't. It approves the explanation. The second problem ends as a duplicate, and its incident moves to the first.
-6. The explanation leads to two work items. One deletes old images after each deployment. The other warns before the disk is full, which helps the next time. Only the first one has to be `done` before the problem can end.
-7. The fix is `done` and deployed. Before it, there seemed to be a failure each week. That makes a watch of three weeks. In that time, the number of images stays the same after every deployment.
+4. The log files have a limit, and the database hasn't grown. In a test environment, ten deployments leave ten more images. That fits the second failure too, because the new image was bigger than the free space on the disk.
+5. Another agent tries to refute this, and can't. It approves the explanation. Now the second problem ends as a duplicate, and its incident moves to the first.
+6. From the explanation, afakt makes a work item that deletes old images after each deployment. Another warns before the disk is full, which helps the next time. Only the first has to be `done` before the problem can end.
+7. Now the fix is `done` and deployed. Before it, there seemed to be a failure each week. That makes a watch of three weeks. In that time, the number of images stays the same after every deployment.
 8. The problem is `solved`. If the disk is full again a month later, it opens again, with everything that afakt already knows.
 
 ## Settled points
