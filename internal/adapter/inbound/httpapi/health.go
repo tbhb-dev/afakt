@@ -33,15 +33,49 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 	return ServeListener(ctx, log, listener, http.NewServeMux(), nil)
 }
 
-// RegisterAPI exposes the control room API alongside the service probes.
-func RegisterAPI(ctx context.Context, mux *http.ServeMux, checks Checks) {
-	if len(checks) > 0 {
-		mux.HandleFunc("GET /api/v1/health", checks.Health(ctx, http.StatusOK))
+// Router takes the routes of a listener. An *http.ServeMux is one.
+type Router interface {
+	Handle(pattern string, handler http.Handler)
+	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
+}
 
-		return
+// listedMux is a ServeMux that also adds the pattern of each route to list.
+type listedMux struct {
+	*http.ServeMux
+
+	list *[]string
+}
+
+func (m listedMux) Handle(pattern string, handler http.Handler) {
+	*m.list = append(*m.list, pattern)
+	m.ServeMux.Handle(pattern, handler)
+}
+
+func (m listedMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
+	m.Handle(pattern, http.HandlerFunc(handler))
+}
+
+// RegisterAPI exposes the control room API alongside the service probes.
+func RegisterAPI(ctx context.Context, mux Router, checks Checks) {
+	mux.Handle("GET /api/v1/health", HealthRoute(ctx, checks))
+}
+
+// HealthRoute answers GET /api/v1/health, on each listener that has the route.
+func HealthRoute(ctx context.Context, checks Checks) http.Handler {
+	if len(checks) > 0 {
+		return checks.Health(ctx, http.StatusOK)
 	}
 
-	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
+	return jsonResponse(`{"status":"ok"}`)
+}
+
+// probes adds the routes that every listener of ServeListener has.
+func probes(ctx context.Context, mux Router, checks Checks) {
+	mux.HandleFunc(
+		"GET /healthz",
+		jsonResponse(fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())),
+	)
+	mux.HandleFunc("GET /readyz", checks.Health(ctx, http.StatusServiceUnavailable))
 }
 
 func jsonResponse(body string) http.HandlerFunc {
@@ -61,24 +95,33 @@ func ServeListener(
 ) error {
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
-	mux.HandleFunc(
-		"GET /healthz",
-		jsonResponse(fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())),
-	)
-	mux.HandleFunc("GET /readyz", checks.Health(ctx, http.StatusServiceUnavailable))
-	srv := &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
-		Handler:           http.MaxBytesHandler(mux, maxBody),
-		ConnContext:       withCaller,
+	probes(ctx, mux, checks)
+
+	srv := httpServer(mux)
+	srv.ConnContext = withCaller
+
+	return serve(ctx, log, listener, srv, "listening")
+}
+
+// httpServer returns a server with the limits of every listener here.
+func httpServer(handler http.Handler) *http.Server {
+	return &http.Server{ //nolint:exhaustruct_v5 // Use net/http defaults for optional hooks.
+		Handler:           http.MaxBytesHandler(handler, maxBody),
 		ReadHeaderTimeout: timeout,
 		ReadTimeout:       timeout,
 		WriteTimeout:      timeout,
 		IdleTimeout:       timeout,
 	}
+}
 
+// serve answers on listener until ctx ends, and then drains it. It logs message first.
+func serve(
+	ctx context.Context, log *slog.Logger, listener net.Listener, srv *http.Server, message string,
+) error {
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(listener) }()
 
-	log.InfoContext(ctx, "listening", "address", listener.Addr().String())
+	log.InfoContext(ctx, message, "address", listener.Addr().String())
 
 	var serveErr error
 

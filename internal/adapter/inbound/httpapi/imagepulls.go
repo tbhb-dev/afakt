@@ -24,7 +24,7 @@ const (
 // RegisterImagePulls adds the route that downloads afakt's private image, for the same
 // callers as RegisterSecrets. The end of ctx also ends a download.
 func RegisterImagePulls(
-	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
+	ctx context.Context, mux Router, log *slog.Logger,
 	pull func(ctx context.Context, reference string) (digest string, err error), uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)

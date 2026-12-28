@@ -69,6 +69,9 @@ func defaults(defaultPort uint16) Config {
 			Socket:               "",
 			API:                  "127.0.0.1",
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+			WebOrigin:            "",
+			WebAddresses:         []string{"127.0.0.1", "::1"}, // Browsers try both.
+			WebPort:              8082,
 		},
 	}
 }

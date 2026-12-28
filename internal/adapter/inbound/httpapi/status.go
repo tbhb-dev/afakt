@@ -15,7 +15,7 @@ import (
 // requests it's working on, for the same callers as RegisterSecrets. The mux has
 // to stay outside requests.Count, or each answer would count itself.
 func RegisterStatus(
-	mux *http.ServeMux, log *slog.Logger, version string, requests *Requests, uid int,
+	mux Router, log *slog.Logger, version string, requests *Requests, uid int,
 ) {
 	secretRoutes(mux, log, uid)("GET /api/v1/server", func(
 		http.ResponseWriter, *http.Request,

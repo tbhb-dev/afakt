@@ -47,7 +47,7 @@ type SecretCreator interface {
 // callers as RegisterSecrets. The end of ctx cancels the open requests. With
 // ?dry_run=true, the route only says whether the server could create the secret.
 func RegisterNewSecret(
-	ctx context.Context, mux *http.ServeMux, log *slog.Logger, creator SecretCreator,
+	ctx context.Context, mux Router, log *slog.Logger, creator SecretCreator,
 	project string, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)

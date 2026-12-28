@@ -38,7 +38,8 @@ type Files interface {
 	Watch(service context.Context, interval time.Duration)
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, and Pull can be empty.
+// Server is the API with everything behind it. Only Socket, Runtime, Pull, and the web UI's
+// two fields can be empty.
 type Server struct {
 	Version, Project string
 
@@ -52,6 +53,9 @@ type Server struct {
 	Profiles LLMProfileService
 	Launches launch.Service
 	Webhook  http.Handler
+	// Web alone answers at WebAddresses, the web UI's host:port pairs.
+	Web          http.Handler
+	WebAddresses []string
 	Pull     func(ctx context.Context, reference string) (digest string, err error)
 
 	Requests *Requests
@@ -59,8 +63,8 @@ type Server struct {
 	Files    Files
 }
 
-// Serve answers on the TCP address and the socket until ctx ends. After SIGHUP, it ends at
-// the first moment without a request.
+// Serve answers on the TCP address, the socket, and the web UI's addresses until ctx ends.
+// After SIGHUP, it ends at the first moment without a request.
 func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -81,7 +85,7 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return s.Files.Present(ctx, socketCheck)
 	})
 
-	handler, err := s.routes(ctx, log)
+	handler, _, err := s.routes(ctx, log)
 	if err != nil {
 		return err
 	}
@@ -91,11 +95,29 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 
-	return s.serveAll(ctx, log, listeners, handler)
+	web, err := s.listenWeb(ctx, listeners)
+	if err != nil {
+		return err
+	}
+
+	return s.serveAll(ctx, log, listeners, handler, web)
 }
 
-func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, error) {
-	mux, uid := http.NewServeMux(), os.Geteuid()
+// Routes returns the pattern of each route that Serve puts on the API's listeners.
+func (s *Server) Routes(ctx context.Context, log *slog.Logger) ([]string, error) {
+	_, list, err := s.routes(ctx, log)
+	probes(ctx, listedMux{http.NewServeMux(), &list}, s.Checks)
+
+	return list, err
+}
+
+// routes returns the handler of the API's listeners, and the patterns of its routes. Every
+// mux here is a listedMux, so that no route can be left out.
+func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, []string, error) {
+	var list []string
+
+	newMux := func() listedMux { return listedMux{http.NewServeMux(), &list} }
+	mux, uid := newMux(), os.Geteuid()
 
 	mux.Handle("POST /webhooks/github", s.Webhook)
 	RegisterAPI(ctx, mux, s.Checks)
@@ -111,12 +133,43 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	}
 
 	// The status route has its own mux, because its requests don't count.
-	status, routes := http.NewServeMux(), http.NewServeMux()
+	status, routes := newMux(), newMux()
 	RegisterStatus(status, log, s.Version, s.Requests, uid)
 	routes.Handle("/api/v1/server", status)
 	routes.Handle("/", s.Requests.Count(mux))
 
-	return routes, err
+	return routes, list, err
+}
+
+// listenWeb opens all of the web UI's listeners. If one fails, it closes them and api.
+func (s *Server) listenWeb(ctx context.Context, api []net.Listener) ([]net.Listener, error) {
+	var (
+		lc  net.ListenConfig
+		web []net.Listener
+	)
+
+	for _, address := range s.WebAddresses {
+		listener, err := lc.Listen(ctx, "tcp", address)
+		if err != nil {
+			err = fmt.Errorf("listen on %s of server.web_addresses and server.web_port: %w",
+				address, err)
+
+			return nil, errors.Join(err, closeAll(append(api, web...)))
+		}
+
+		web = append(web, listener)
+	}
+
+	return web, nil
+}
+
+func closeAll(listeners []net.Listener) error {
+	var err error
+	for _, listener := range listeners {
+		err = errors.Join(err, listener.Close())
+	}
+
+	return err
 }
 
 // listen opens both listeners or none. It adds the socket to the server's files, because
@@ -148,11 +201,7 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 	}
 
 	if err != nil {
-		for _, opened := range listeners {
-			err = errors.Join(err, opened.Close())
-		}
-
-		return nil, fmt.Errorf("listen on %s: %w", s.Socket, err)
+		return nil, fmt.Errorf("listen on %s: %w", s.Socket, errors.Join(err, closeAll(listeners)))
 	}
 
 	return listeners, nil
@@ -185,6 +234,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 // serveAll ends every listener when the first one ends.
 func (s *Server) serveAll(
 	ctx context.Context, log *slog.Logger, listeners []net.Listener, handler http.Handler,
+	web []net.Listener,
 ) error {
 	var watching sync.WaitGroup
 	defer watching.Wait() // After cancel, so that it logs nothing after the server's end.
@@ -194,13 +244,17 @@ func (s *Server) serveAll(
 
 	watching.Go(func() { s.Files.Watch(ctx, fileInterval) })
 
-	done := make(chan error, len(listeners))
+	done := make(chan error, len(listeners)+len(web))
 	for _, listener := range listeners {
 		go func() { done <- ServeListener(ctx, log, listener, handler, s.Checks) }()
 	}
 
+	for _, listener := range web {
+		go func() { done <- serve(ctx, log, listener, httpServer(s.Web), "listening for the web UI") }()
+	}
+
 	var result error
-	for range listeners {
+	for range cap(done) {
 		result = errors.Join(result, <-done)
 
 		cancel()

@@ -17,11 +17,13 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "test/e2e/afakt/port_test.go#TestPortTaken"
     shows: real-service
+  - test: "internal/bootstrap/server/server_internal_test.go#TestWebListenerAllOrNone"
+    shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
-    names: [listen, serveAll]
+    names: [listen, listenWeb, serveAll]
 ---
 
 # Another program uses the server's port
@@ -30,7 +32,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Real service |
 
-The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too.
+The server listens on port 8080 of `127.0.0.1` by default. Other development tools often use that port too. With `web_origin`, it also listens on port 8082 of `127.0.0.1` and `::1` for the web UI, and it needs each of those addresses.
 
 ## Effect
 
@@ -42,6 +44,8 @@ The server doesn't start if the other program listens on the same address, and t
 
 Another program, or a second afakt server with a folder and a database of its own. A server that [hangs](server-hangs.md) keeps the port as well. Reproduced at `00763aa28` with a second server and another database folder. Probability is 3, a guess, because 8080 is a common choice.
 
+A port of the web UI that's taken stops the start too, and the server then closes the listeners that it had opened. The same happens with an address in `web_addresses` that this computer doesn't have, such as `::1` where IPv6 is off.
+
 ## Prevention
 
 None.
@@ -49,6 +53,12 @@ None.
 ## Detection
 
 The start fails in less than a second, with `listen on`, the address, and the system's reason. On a Mac or Linux, that's `bind: address already in use`. On Windows, it's `bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.` The error doesn't say which program has the port. By then, afakt has already opened its database and started its built-in services. If both programs can start on a Mac, you don't get an error.
+
+For the web UI, the settings are part of the message:
+
+```text
+server: listen on [::1]:8082 of server.web_addresses and server.web_port: listen tcp [::1]:8082: bind: address already in use
+```
 
 If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
 
@@ -63,6 +73,8 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 `server-already-running: another afakt server uses the folder` and `server-already-running: another afakt server uses this database` are about the lock on the data folder or on the database, and not about a port, so another port alone doesn't help. Use the server that runs already. Stopping it breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the ones that you need first. To use the same folder or database for another server, stop the first one before you start it.
 
 For a port that's taken, find the program. Use the port from the error if it isn't 8080. On a Mac or Linux, run `lsof -nP -iTCP:8080 -sTCP:LISTEN`. On Windows, `(Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess` in PowerShell prints its process number.
+
+When the web UI's port is the one that's taken, you can stop the other program. The other way is a free port in both `web_port` and `web_origin`. A missing address has its own fix, which is to list only existing ones in `web_addresses`.
 
 If it's a server of yours, use that one. If it doesn't answer, see [the server stops answering](server-hangs.md). To run a second one beside it, give it its own `AFAKT_STORAGE_ASSETS`, port, and `server.socket`.
 

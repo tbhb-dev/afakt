@@ -41,7 +41,7 @@ type secretHandler func(http.ResponseWriter, *http.Request) (int, any, error)
 
 // secretRoutes returns what adds one route for the server's own user, such as one for
 // secrets. It checks the caller before anything else.
-func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, secretHandler) {
+func secretRoutes(mux Router, log *slog.Logger, uid int) func(string, secretHandler) {
 	return func(pattern string, answer secretHandler) {
 		mux.HandleFunc(pattern, func(writer http.ResponseWriter, request *http.Request) {
 			status, body, err := 0, any(nil), errNotAllowed
@@ -83,7 +83,7 @@ type SecretService interface {
 
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
 // came through a Unix socket of ServeListener and runs as the user uid.
-func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService, uid int) {
+func RegisterSecrets(mux Router, log *slog.Logger, service SecretService, uid int) {
 	handle := secretRoutes(mux, log, uid)
 
 	handle("GET /api/v1/secrets", func(_ http.ResponseWriter, r *http.Request) (int, any, error) {

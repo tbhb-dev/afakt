@@ -535,6 +535,16 @@ func TestServerBinds(t *testing.T) {
 
 	checkListeners(t, defaults)
 
+	defaults.WebOrigin = "https://a"
+	if got := strings.Join(defaults.WebListen(), " "); got != "127.0.0.1:8082 [::1]:8082" {
+		t.Error("listens by default on", got)
+	}
+
+	web := load("[server]\nweb_origin='https://a'\nweb_addresses=['10.1.2.3']\nweb_port=9")
+	if got := strings.Join(web.WebListen(), " "); got != "10.1.2.3:9" {
+		t.Error("listens on", got)
+	}
+
 	custom := load(`[server]
 api_address="fd00::1"
 unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
@@ -557,6 +567,63 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 			t.Errorf("accepted %s", host)
 		}
 	}
+}
+
+func TestWebSettings(t *testing.T) {
+	t.Parallel()
+
+	web := config.Server{
+		API: loopbackIP, UnauthenticatedBinds: []string{"loopback"},
+		WebAddresses: []string{loopbackIP, "::1"}, WebPort: 8082,
+	}
+
+	// Without web_origin, nothing listens, and its other settings don't count.
+	off := web
+	off.UnauthenticatedBinds = []string{"100.64.0.0/10"}
+	off.API = "100.64.0.1"
+
+	if err := off.Validate(); err != nil || off.WebListen() != nil {
+		t.Error("without web_origin:", err, off.WebListen())
+	}
+
+	check := func(change func(*config.Server), want, named string) {
+		t.Helper()
+
+		server := web
+		server.WebOrigin = "http://afakt.localhost:8082"
+		change(&server)
+
+		err := server.Validate()
+		if want == "" && err != nil ||
+			want != "" && (err == nil || !strings.Contains(err.Error(), want+named)) {
+			t.Errorf("%q %q: got %v, want %q", server.WebOrigin, server.WebAddresses, err, want)
+		}
+	}
+
+	for origin, allowed := range map[string]bool{
+		"http://afakt.localhost:8082": true, "https://afakt.example.com": true,
+		"http://[::1]:8082": true, "http://127.0.0.1": true, "http://a:443": true,
+		"ftp://a": false, "a.example": false, "http://": false, "http://a/": false,
+		"http://a/x": false, "http://u@a": false, "http://a?x": false, "http://a#x": false,
+		"http://A.example": false, "HTTP://a": false, "http://a:80": false,
+		"https://a:443": false, "http://a:": false, "http://a:0": false, "http://a:08": false,
+		"http://a:65536": false, "http://[0::1]": false, "http://[127.0.0.1]": false,
+		"http://a b": false,
+	} {
+		want := "server.web_origin"
+		if allowed {
+			want = ""
+		}
+
+		check(func(s *config.Server) { s.WebOrigin = origin }, want, "")
+	}
+
+	for _, address := range []string{"0.0.0.0", "::", "8.8.8.8", "10.0.0.1", "localhost", ""} {
+		check(func(s *config.Server) { s.WebAddresses = []string{loopbackIP, address} },
+			"unauthenticated-bind: server.web_addresses ", fmt.Sprintf("%q", address))
+	}
+
+	check(func(s *config.Server) { s.WebAddresses = nil }, "server.web_addresses is empty", "")
 }
 
 func TestServerLongSocket(t *testing.T) {
