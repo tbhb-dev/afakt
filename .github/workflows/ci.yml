@@ -67,13 +67,6 @@ jobs:
           fetch-depth: 0
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       # Main stores results for one setting, so every build and test of this job
       # uses it, on each event. Nothing that gets released builds here.
       - name: Turn on Go coverage
@@ -81,9 +74,19 @@ jobs:
         # target-determinator runs `bazel mod` without the options it gets. A different
         # --lockfile_mode there makes Bazel analyze the whole repository again.
         run: printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
-      - name: Fetch external build and test tools
-        if: github.event_name == 'push'
-        run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
+      # Restoring the disk cache takes minutes, and choosing the targets doesn't need
+      # it, so the two overlap. The cache runs in the background and not the
+      # selection: if it fails, the step that waits for it fails the job, and the
+      # selection's outputs are the same as without an overlap.
+      - name: Configure the remote cache
+        id: caches
+        background: true
+        uses: ./.github/actions/remote-cache
+        with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Select affected targets
         if: github.event_name != 'push'
         id: affected
@@ -91,6 +94,11 @@ jobs:
         with:
           bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
           build: 'true'
+      - name: Wait for the caches
+        wait: caches
+      - name: Fetch external build and test tools
+        if: github.event_name == 'push'
+        run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets

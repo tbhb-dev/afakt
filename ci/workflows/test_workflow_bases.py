@@ -385,6 +385,45 @@ def test_ci_base(job: str) -> None:
     assert not [step for step in steps if "BASE_SHA" in step.get("env", {})]
 
 
+def test_the_tests_wait_for_the_caches() -> None:
+    steps = ci()["jobs"]["checks"]["steps"]
+    # The selection's outputs must never come from a step that may still run.
+    [caches] = [step for step in steps if step.get("background")]
+    [wait] = [step for step in steps if "wait" in step]
+    assert caches["uses"] == "./.github/actions/remote-cache"
+    assert wait["wait"] == caches["id"]
+    assert "continue-on-error" not in caches | wait
+    first = next(step for step in steps if "bazel " in step.get("run", ""))
+    order = [caches, step("checks", "Select affected targets"), wait, first]
+    assert order == sorted(order, key=steps.index)
+
+
+def idle_steps(jobs: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """List the steps with nothing to run, which actionlint.yaml hides in ci.yml."""
+    return [
+        (name, step)
+        for name, job in jobs.items()
+        for step in job.get("steps", [])
+        if not (step.get("run") or step.get("uses"))
+    ]
+
+
+def test_only_the_wait_has_nothing_to_run() -> None:
+    [(name, idle)] = idle_steps(ci()["jobs"])
+    assert name == "checks"
+    assert "wait" in idle
+
+
+def test_a_step_with_only_a_name_is_found_in_every_job() -> None:
+    names = [name for name, job in ci()["jobs"].items() if "steps" in job]
+    assert len(names) > 1
+    planted = {"name": "Planted"}
+    for name in names:
+        jobs = ci()["jobs"]
+        jobs[name]["steps"].append(planted)
+        assert (name, planted) in idle_steps(jobs)
+
+
 def test_new_commits_are_scanned() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     steps = [

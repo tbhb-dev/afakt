@@ -174,7 +174,11 @@ func code(_ string, place Place) (matcher, error) {
 		return nil, usage("code: %v", place.Err)
 	}
 
-	return func(page *kb.Page) bool { return page.CodeKey(place.Path) != "" }, nil
+	return func(page *kb.Page) bool {
+		key, _ := page.CodeKey(place.Path)
+
+		return key != ""
+	}, nil
 }
 
 func (input Input) without(key string, _ Place) (matcher, error) {

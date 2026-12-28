@@ -366,6 +366,29 @@ func TestPullRoute(t *testing.T) {
 	}
 }
 
+// Each request on the same route has an audit entry of its own, and it's there before the lock.
+func TestPullRouteAgain(t *testing.T) {
+	t.Parallel()
+
+	fix, _ := newImageFixture(imageToken("a", 1))
+	fake := &pulls{fix, nil, nil, nil, func() {}}
+	pull := secrets.Pull{Cache: fake, Images: fake, Unsupported: nil}
+	route := pull.Route(fix.service, "p1", "CACHE")
+
+	_, first := route(t.Context(), "latest")
+	_, second := route(t.Context(), "latest")
+
+	entries := make([]string, len(fake.steps))
+	for i, step := range fake.steps {
+		entries[i], _, _ = strings.Cut(step, " ")
+	}
+
+	if errors.Join(first, second) != nil ||
+		!slices.Equal(entries, []string{"1", "1", "1", "2", "2", "2"}) {
+		t.Errorf("%v, %v, %q", first, second, fake.steps)
+	}
+}
+
 func TestPullRouteRefuses(t *testing.T) {
 	t.Parallel()
 
