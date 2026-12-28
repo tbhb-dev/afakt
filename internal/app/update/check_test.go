@@ -63,7 +63,7 @@ type host struct {
 	staged, downloaded, updaterReady bool
 	tried                            release.Program // It passed, and isn't in use yet.
 	told                             []string
-	wrong                            []string // What a caller must never do.
+	wrong                            []string                      // What a caller must never do.
 	note                             func(context.Context, string) // Sees a step's context.
 }
 

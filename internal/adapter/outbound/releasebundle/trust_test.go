@@ -75,7 +75,8 @@ func TestTrustedRootNamesHost(t *testing.T) {
 			_, _ = io.WriteString(writer, "x")
 		},
 		`Get "` + strings.TrimPrefix(gone.URL, "http://") + `"`: http.RedirectHandler(
-			gone.URL+"/path?sig=secret", http.StatusFound).ServeHTTP,
+			gone.URL+"/path?sig=secret", http.StatusFound,
+		).ServeHTTP,
 	} {
 		server := httptest.NewServer(handler)
 		t.Cleanup(server.Close)

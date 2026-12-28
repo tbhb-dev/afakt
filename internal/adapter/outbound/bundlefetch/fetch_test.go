@@ -399,7 +399,8 @@ func TestErrorNamesHost(t *testing.T) {
 			})
 
 			err := bundlefetch.Fetcher{Transport: reg.Transport()}.Archive(
-				t.Context(), listed, platform, filepath.Join(t.TempDir(), name))
+				t.Context(), listed, platform, filepath.Join(t.TempDir(), name),
+			)
 			if err != nil {
 				err = fmt.Errorf("download: %w", err)
 			}
