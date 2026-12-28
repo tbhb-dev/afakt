@@ -158,8 +158,7 @@ func runLocked(
 	profiles := llmprofiles.New(store, store, service)
 
 	api := newAPI(cfg, files)
-	api.Secrets, api.Creator, api.Profiles = service, creator, profiles
-	api.Launches.Profiles = profiles
+	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	if signed := images.Signed(service, defaultProject, cfg.Folders.Cache); signed != nil {
 		api.Pull, api.OpenPart = signed.Fetch, signed.Open
