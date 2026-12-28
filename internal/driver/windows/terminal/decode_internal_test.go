@@ -152,7 +152,11 @@ func TestReadDecodes(t *testing.T) {
 			}
 
 			if len(console.events) == left {
-				draw.Fatalf("an event of %d never fits into %d bytes", console.events[0].repeat, len(buf))
+				draw.Fatalf(
+					"an event of %d never fits into %d bytes",
+					console.events[0].repeat,
+					len(buf),
+				)
 			}
 
 			got = append(got, buf[:count]...)
@@ -201,15 +205,15 @@ func TestReadWaits(t *testing.T) {
 		want   string
 		takes  time.Duration
 	}{
-		"nothing comes":            {nil, "", limit},
-		"a key comes later":        {[]event{{'a', 1, 150 * time.Millisecond}}, "a", 150 * time.Millisecond},
-		"a key is held":            {[]event{{'a', 3, 0}}, "aaa", 0},
-		"a count of 0":             {[]event{{'a', 0, 0}}, "a", 0},
-		"a count beyond the room":  {[]event{{'a', 0xFFFF, 0}}, "aaaaaaaa", 0},
-		"no key press":             {[]event{{0, 0, 0}, {'a', 1, 1}}, "", 0},
-		"the second half is late":  {[]event{{first, 1, 0}, {last, 1, pairWait - 1}}, "😀", pairWait - 1},
-		"the halves are held":      {[]event{{first, 2, 0}, {last, 2, 0}}, "😀😀", 0},
-		"the second half is gone":  {[]event{{'a', 1, 0}, {first, 2, 0}}, "a\uFFFD\uFFFD", pairWait},
+		"nothing comes":           {nil, "", limit},
+		"a key comes later":       {[]event{{'a', 1, 150 * time.Millisecond}}, "a", 150 * time.Millisecond},
+		"a key is held":           {[]event{{'a', 3, 0}}, "aaa", 0},
+		"a count of 0":            {[]event{{'a', 0, 0}}, "a", 0},
+		"a count beyond the room": {[]event{{'a', 0xFFFF, 0}}, "aaaaaaaa", 0},
+		"no key press":            {[]event{{0, 0, 0}, {'a', 1, 1}}, "", 0},
+		"the second half is late": {[]event{{first, 1, 0}, {last, 1, pairWait - 1}}, "😀", pairWait - 1},
+		"the halves are held":     {[]event{{first, 2, 0}, {last, 2, 0}}, "😀😀", 0},
+		"the second half is gone": {[]event{{'a', 1, 0}, {first, 2, 0}}, "a\uFFFD\uFFFD", pairWait},
 		"the wait for it is short": {
 			[]event{{first, 1, 0}, {0, 0, pairWait - 1}, {last, 1, pairWait + 1}}, "\uFFFD", pairWait,
 		},
