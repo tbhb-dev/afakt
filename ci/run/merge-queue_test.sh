@@ -53,8 +53,7 @@ agents="completed success Test the agents' image (ubuntu-26.04)"
 JOB=$agents rest "$all"
 JOB="$agents"$'\n'"${agents/26.04/26.04-arm}" rest "$all" agents=false
 # The names are those of the jobs in ci.yml.
-# shellcheck disable=SC2016 # GitHub's expressions, not variables.
-for name in 'afakt (${{ matrix.os }})' 'Boot the kernel on both hypervisors' "Test the agents' image (\${{ matrix.runner }})"; do
+for name in "afakt (\${{ matrix.os }})" 'Boot the kernel on both hypervisors' "Test the agents' image (\${{ matrix.runner }})"; do
   grep -Fxq "    name: $name" .github/workflows/ci.yml || { echo "ci.yml has no job $name" >&2 && exit 1; }
 done
 
