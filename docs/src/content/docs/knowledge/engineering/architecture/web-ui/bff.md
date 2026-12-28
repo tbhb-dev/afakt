@@ -44,6 +44,7 @@ The web listener has **a router of its own, with a closed list.** It never passe
 | Any other method | `405` |
 
 - **Both listeners use the same handler for a route.** So a command and the browser get the same answer, and nobody writes it twice.
+- **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included, and anyone who can open the web UI can ask as often as they like.
 - **A route is closed unless this table names it.** A new open route needs its own look by a security review, because launches, workloads, and secrets say much more than this list.
 - **The list of LLM profiles has the ID and the name of each secret,** and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
 

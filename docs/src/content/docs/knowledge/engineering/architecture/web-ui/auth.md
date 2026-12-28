@@ -23,7 +23,7 @@ The first version has no sign-in. The rest of this page is the step after it, an
 | Who can open the web UI | On a person's computer | On a host |
 | --- | --- | --- |
 | The person | Yes | Yes, from the private network |
-| Another account on the same computer | Yes | |
+| Another account on the same computer | Yes | Yes. Agents run under such accounts too |
 | Another device in the private network | No | Yes |
 | A workload | No | No |
 | Anyone on the internet | No | No, if the ingress gateway takes this name only from the private network |
@@ -46,9 +46,9 @@ This page is about people. How an agent or a workload proves who it is belongs t
 **`afakt web open` opens the browser, signed in.** There's no password and nothing to set up, because the server already knows the person: its Unix socket shows which user runs the command.
 
 1. The command asks the server for a code, over the Unix socket.
-2. The server makes a random code. It works once, for one minute. The server keeps only its hash.
-3. The command writes a small private file that sends the browser to the web UI, with the code in the part after `#`. Browsers don't send that part to servers. A program's arguments would be visible to other accounts.
-4. The page removes the code from its address before it does anything else, and exchanges it for a session.
+2. The server makes a code with at least 128 random bits. It works once, for one minute. The server keeps only its hash.
+3. The command writes a small private file that sends the browser to the web UI, with the code in the part after `#`. Browsers don't send that part to servers. A program's arguments would be visible to other accounts. The command deletes the file once the code has been used or has expired.
+4. The page removes the code from its address before it does anything else, and exchanges it for a session. That request goes through the [same three checks](bff.md#checks-of-each-request) as every other one.
 5. The server answers with the [two halves](#two-halves-of-a-session) of the session, and writes `sessions.create` to the audit log.
 
 **A session ends** when the person signs out, after 12 hours without use, or when the server stops. Requests that a page sends by itself don't count as use. After that, the person runs the command again.

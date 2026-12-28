@@ -60,7 +60,7 @@ x-afakt-rules:
         shows: Every flag, variable, file, request, or message goes through a parser that caps its length and enforces its type and limits, before any other code uses the value.
   security-007:
     level: must
-    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one. Only two kinds of routes may answer anyone. One is a health check. The other is a read-only route that a design lists as open, on an address that only a private network reaches.
+    rule: Authenticate the sender of every inbound network request or message before acting on it, and reject an unauthenticated one. Only two kinds of routes may answer anyone. One is a health check. The other is a read-only route that a design lists as open, on an address that only the same computer or a private network reaches.
     reason: A request from an unknown party must not change state.
     verification:
       - method: inspection
