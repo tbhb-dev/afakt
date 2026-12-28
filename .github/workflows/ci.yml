@@ -363,10 +363,15 @@ jobs:
 
   # No other job builds the code for Linux on Arm, and Windows builds only what the
   # binary job names. Bazel compiles both here, runs nogo, and links nothing. Checks
-  # for other systems wait for main, and nobody waits for them there.
+  # for other systems wait for main, and nobody waits for them there. Without the remote
+  # cache, both on one machine took 17 to 21 minutes, all of it compiling.
   vet:
-    name: Vet other systems
+    name: Vet for ${{ matrix.system }}
     if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux_arm64, windows_amd64]
     runs-on: ubuntu-26.04
     environment: cache
     timeout-minutes: 45
@@ -385,10 +390,10 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Vet the code for Arm and Windows
+      - name: Vet the code for another system
         run: >-
           timeout -k 30s 40m bazel test --config=ci "$GO_ACTION_ENV" --jobs=32
-          --test_summary=short -- ${{ env.VET_TARGETS }}
+          --test_summary=short -- //:nogo_${{ matrix.system }}_test
 
   # Pull requests and merge groups check whether their changes reach the other
   # systems' jobs and the kernel boot. A push also asks which of them passed in

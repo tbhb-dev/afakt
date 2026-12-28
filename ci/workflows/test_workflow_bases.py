@@ -214,6 +214,7 @@ def run_bazel(
     where: tuple[str, str],
     selection: list[str] | None,
     status: int = 0,
+    system: str = "",
 ) -> tuple[int, list[str]]:
     """Run a job's step that builds and tests, with a stand-in for Bazel.
 
@@ -248,16 +249,25 @@ def run_bazel(
     run = re.sub(
         r"\$\{\{ env\.(\w+) \}\}",
         lambda name: workflow_env[name[1]],
-        step(*where)["run"],
+        step(*where)["run"].replace("${{ matrix.system }}", system),
     )
     code = bash(run, env, tmp_path)[0]
     return code, (tmp_path / "got").read_text().splitlines()
 
 
+def vet_targets(tmp_path: Path, selection: list[str] | None) -> list[str]:
+    """List what the machines of the job `vet` test, one after another."""
+    return [
+        target
+        for system in ci()["jobs"]["vet"]["strategy"]["matrix"]["system"]
+        for target in run_bazel(tmp_path / system, VET, selection, system=system)[1]
+    ]
+
+
 TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
-VET = ("vet", "Vet the code for Arm and Windows")
+VET = ("vet", "Vet the code for another system")
 SMOKE = ("smoke", "Smoke-test the rules")
 
 
@@ -267,14 +277,14 @@ SMOKE = ("smoke", "Smoke-test the rules")
 def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
-    vet = run_bazel(tmp_path / "vet", VET, selection)
+    vet = vet_targets(tmp_path, selection)
     smoke = run_bazel(tmp_path / "smoke", SMOKE, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
-    assert "//:nogo_windows_amd64_test" in vet[1]
+    assert "//:nogo_windows_amd64_test" in vet
     assert smoke == (0, ["//test/rules:rules_smoke"])
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -282,13 +292,13 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
 def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
-    vet = run_bazel(tmp_path / "vet", VET, None)
+    vet = vet_targets(tmp_path, None)
     smoke = run_bazel(tmp_path / "smoke", SMOKE, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
