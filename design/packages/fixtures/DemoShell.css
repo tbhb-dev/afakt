@@ -12,8 +12,6 @@
   align-items: center;
   padding: var(--afakt-space-12) var(--afakt-space-16);
   border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
-}
-.strip {
   flex-wrap: wrap;
   background: var(--afakt-color-surface-level-1);
   font: var(--afakt-text-label-small);

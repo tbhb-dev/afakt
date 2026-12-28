@@ -34,15 +34,13 @@
   padding: var(--afakt-space-24);
   background: linear-gradient(var(--afakt-color-surface-canvas) 0 0) center / calc(100% - var(--afakt-space-24)) 100% no-repeat, var(--afakt-surface-grid-pattern), var(--afakt-color-surface-canvas);
 }
-.shell-content:focus {
-  outline: none;
-}
 .shell-panel {
   overflow: auto;
   padding: var(--afakt-space-8);
   background: var(--afakt-color-surface-level-1);
 }
-.shell > .shell-panel[data-side='left'] {
+/* The left panel, and the drawer that it becomes on a narrow screen. */
+.shell > [data-side='left'] {
   grid-area: left;
   width: var(--afakt-layout-width-navigation);
   border-right: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
@@ -70,9 +68,7 @@
 .shell-overlay[data-side='left'] {
   inset-block: 0;
   inset-inline-start: 0;
-  width: var(--afakt-layout-width-navigation);
   z-index: var(--afakt-layer-dialog);
-  border-right: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
 }
 .shell-overlay[data-side='right'] {
   inset-block-end: 0;

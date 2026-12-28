@@ -16,8 +16,8 @@ import {
   Component1Icon,
   HamburgerMenuIcon,
 } from '@radix-ui/react-icons'
-import { AccountControl, AlarmCounts, Button, TimeZoneProvider, Tooltip, useTimeZone, type Account, type AlarmLevel } from '@afakt/ui'
-import { AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton } from '@afakt/ui'
+import { AccountControl, AlarmCounts, Button, TimeZoneProvider, Tooltip, useTimeZone, type Account, type AlarmLevel,
+  AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton } from '@afakt/ui'
 import { floatingGap, light } from '@afakt/tokens'
 import './DemoShell.css'
 
