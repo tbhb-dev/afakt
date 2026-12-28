@@ -56,8 +56,7 @@ runs:
     # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
     # Windows. The job `choose` doesn't read it, because it only queries and would
     # unpack it for nothing. The job `vet` builds for other systems, whose results it
-    # doesn't have. The job `files` needs few results, but unpacking is still faster
-    # than loading them remotely.
+    # doesn't have.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-

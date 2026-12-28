@@ -50,6 +50,12 @@ const maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can m
 
 var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
+// The harnesses that a launch can run.
+const (
+	Claude = "claude"
+	Codex  = "codex"
+)
+
 // Launch asks a worker to run a coding agent once, in an empty workload.
 //
 //nolint:tagliatelle // afakt's formats use snake_case (naming-004).
@@ -81,6 +87,7 @@ type Result struct {
 func (l Launch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
 	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
+	provider := providerOf(l.Harness)
 
 	for _, field := range []struct {
 		valid bool
@@ -88,8 +95,8 @@ func (l Launch) Validate() error {
 	}{
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
-		{l.Harness == "claude", "harness"},
-		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
+		{provider != "", "harness"},
+		{profileErr == nil && profile.Provider == provider, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
 		{
 			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
@@ -107,4 +114,17 @@ func (l Launch) Validate() error {
 	}
 
 	return nil
+}
+
+// providerOf returns the LLM provider that a harness needs, or nothing for a harness
+// that no launch can run.
+func providerOf(harness string) llmprofile.Provider {
+	switch harness {
+	case Claude:
+		return llmprofile.ClaudeCode
+	case Codex:
+		return llmprofile.Codex
+	default:
+		return ""
+	}
 }
