@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/launch"
+	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
@@ -51,7 +51,7 @@ type Server struct {
 	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
-	Launches launch.Service
+	Launches app.Service
 	Webhook  http.Handler
 	// Web alone answers at WebAddresses, the web UI's host:port pairs.
 	Web          http.Handler

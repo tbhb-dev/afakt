@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package launch starts agent launches that may start, and judges their results.
-package launch
+// Package agent runs coding agents in workloads: it starts the launches that may start,
+// runs them, and judges their results.
+package agent
 
 import (
 	"context"
@@ -11,10 +12,9 @@ import (
 	"slices"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -33,10 +33,10 @@ type Profiles interface {
 // Launches starts launches, and reads what their workers reported.
 type Launches interface {
 	// Start can fail although the launch runs.
-	Start(ctx context.Context, launch workload.AgentLaunch) error
+	Start(ctx context.Context, launch agent.Launch) error
 	// Result waits until the launch or ctx ends. A launch that ended without a result, or
 	// that has none yet, is one of the ErrLaunch errors.
-	Result(ctx context.Context, launchID string) (workload.AgentResult, error)
+	Result(ctx context.Context, launchID string) (agent.Result, error)
 }
 
 // Service has the agent launches of one project.
@@ -47,8 +47,8 @@ type Service struct {
 }
 
 // Submit gives the launch an ID, and starts it if its LLM profile is ready. It returns
-// the ID as soon as the launch may run, so also with [workload.ErrLaunchUnacknowledged].
-func (s Service) Submit(ctx context.Context, launch workload.AgentLaunch) (string, error) {
+// the ID as soon as the launch may run, so also with [agent.ErrLaunchUnacknowledged].
+func (s Service) Submit(ctx context.Context, launch agent.Launch) (string, error) {
 	launch.LaunchID = typeid.New(idPrefix, time.Now(), idbytes.New())
 
 	err := launch.Validate()
@@ -67,18 +67,18 @@ func (s Service) Submit(ctx context.Context, launch workload.AgentLaunch) (strin
 	err = s.Launches.Start(ctx, launch)
 	if err != nil {
 		return launch.LaunchID, fmt.Errorf("agent launch %s: %w: %w",
-			launch.LaunchID, workload.ErrLaunchUnacknowledged, err)
+			launch.LaunchID, agent.ErrLaunchUnacknowledged, err)
 	}
 
 	return launch.LaunchID, nil
 }
 
 // Result says how a launch ended, and changes nothing. It waits at most two seconds, and
-// returns [workload.ErrLaunchPending] if the launch still runs then.
-func (s Service) Result(ctx context.Context, launchID string) (workload.AgentResult, error) {
+// returns [agent.ErrLaunchPending] if the launch still runs then.
+func (s Service) Result(ctx context.Context, launchID string) (agent.Result, error) {
 	parsed, err := typeid.Parse(idPrefix, launchID)
 	if err != nil || parsed != launchID {
-		return workload.AgentResult{}, workload.ErrLaunchNotFound
+		return agent.Result{}, agent.ErrLaunchNotFound
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, readLimit)
@@ -91,17 +91,17 @@ func (s Service) Result(ctx context.Context, launchID string) (workload.AgentRes
 
 	outcome, reason := ending(err)
 	if outcome == "" {
-		return workload.AgentResult{}, errors.Join(err)
+		return agent.Result{}, errors.Join(err)
 	}
 
-	var none workload.AgentResult // Nobody knows the rest.
+	var none agent.Result // Nobody knows the rest.
 
 	none.LaunchID, none.Outcome, none.Reason = launchID, outcome, reason
 
 	return none, nil
 }
 
-func (s Service) checkProfile(ctx context.Context, launch workload.AgentLaunch) error {
+func (s Service) checkProfile(ctx context.Context, launch agent.Launch) error {
 	ctx, cancel := context.WithTimeout(ctx, llmprofile.LoadLimit)
 	defer cancel()
 
@@ -120,28 +120,28 @@ func (s Service) checkProfile(ctx context.Context, launch workload.AgentLaunch) 
 }
 
 // trusted says whether a result is the launch's own, and claims success only after exit 0.
-func trusted(result workload.AgentResult, launchID string) bool {
+func trusted(result agent.Result, launchID string) bool {
 	clean := result.ExitCode != nil && *result.ExitCode == 0 && result.Reason == ""
-	ended := []agentrun.Outcome{agentrun.Failed, agentrun.TimedOut, agentrun.Lost}
+	ended := []agent.Outcome{agent.Failed, agent.TimedOut, agent.Lost}
 
 	return result.LaunchID == launchID &&
-		(result.Outcome == agentrun.Succeeded && clean || slices.Contains(ended, result.Outcome))
+		(result.Outcome == agent.Succeeded && clean || slices.Contains(ended, result.Outcome))
 }
 
 // ending says what the lack of a trusted result means. Only a launch that no worker took
 // certainly left no workload behind. The outcome is empty if err doesn't tell the end.
-func ending(err error) (agentrun.Outcome, string) {
+func ending(err error) (agent.Outcome, string) {
 	switch {
-	case err == nil, errors.Is(err, workload.ErrLaunchUnreadable):
-		return agentrun.Lost, "result-invalid-workload-may-still-run"
-	case errors.Is(err, workload.ErrLaunchFailed):
-		return agentrun.Lost, "execution-failed-workload-may-still-run"
-	case errors.Is(err, workload.ErrLaunchSilent):
-		return agentrun.Lost, "heartbeat-timeout-workload-may-still-run"
-	case errors.Is(err, workload.ErrLaunchOverran):
-		return agentrun.TimedOut, "execution-timeout-workload-may-still-run"
-	case errors.Is(err, workload.ErrLaunchNotTaken):
-		return agentrun.TimedOut, "activity-not-started"
+	case err == nil, errors.Is(err, agent.ErrLaunchUnreadable):
+		return agent.Lost, "result-invalid-workload-may-still-run"
+	case errors.Is(err, agent.ErrLaunchFailed):
+		return agent.Lost, "execution-failed-workload-may-still-run"
+	case errors.Is(err, agent.ErrLaunchSilent):
+		return agent.Lost, "heartbeat-timeout-workload-may-still-run"
+	case errors.Is(err, agent.ErrLaunchOverran):
+		return agent.TimedOut, "execution-timeout-workload-may-still-run"
+	case errors.Is(err, agent.ErrLaunchNotTaken):
+		return agent.TimedOut, "activity-not-started"
 	default:
 		return "", ""
 	}

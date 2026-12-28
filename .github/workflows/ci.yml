@@ -4,9 +4,10 @@
 ---
 # Pull requests and merge groups check what the diff touches: the affected
 # targets are built and tested, with the Go linters, the docs and the smoke tests of
-# the rules in jobs of their own, a file check runs when the diff changes what it
-# reads, and the other systems' jobs, the kernel boot and the VM images run when the
-# diff reaches them.
+# the rules in jobs of their own, and a file check runs when the diff changes what it
+# reads. In a merge group, the other systems' jobs, the kernel boot and the VM images
+# run when the diff reaches them. A pull request runs those only when it changes files
+# of their own, because they rarely fail and take almost half of its machines' time.
 # ci/select/choose-jobs.sh decides. A push to main checks everything, to catch
 # what a narrow choice missed and what only other systems show. It leaves out the
 # other systems' jobs, the kernel boot and the agents' image when they passed in
@@ -422,9 +423,12 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      # The paths alone decide in a pull request.
       - name: Set up Bazel
+        if: github.event_name != 'pull_request'
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
+        if: github.event_name != 'pull_request'
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -433,6 +437,8 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
+        env:
+          OWN_FILES_ONLY: ${{ github.event_name == 'pull_request' }}
         run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac
       - name: Leave out what passed already
         if: github.event_name == 'push'
