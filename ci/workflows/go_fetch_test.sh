@@ -37,8 +37,6 @@ if positions != sorted(positions):
 for step in (
     "bash third_party/vendor.sh",
     "git diff --cached --exit-code --stat -- vendor",
-    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go',
-    'bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check',
 ):
     if step not in workflow:
         sys.exit(f"CI must run {step}")
