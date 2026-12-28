@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mam9vhv1fyyt0xp8nt5ej188
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a client repeats a launch request with the same idempotency key
   system: server
