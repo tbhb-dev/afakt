@@ -9,7 +9,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -26,16 +25,13 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
-const (
-	killSignal     = "KILL"
-	testWorkloadID = "workload"
-)
+const killSignal = "KILL"
 
 func isMainKill(params guestv1.SignalParams) bool {
 	return params.Signal == killSignal && params.Container != nil && *params.Container == mainName
@@ -91,7 +87,7 @@ func TestExitShutdownWait(t *testing.T) {
 	})
 }
 
-// fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
+// fakeSupervisor ignores SIGTERM and has a boot's records and socket.
 func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	t.Helper()
 
@@ -107,7 +103,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 
 	handle := new(guest)
 	handle.dir, handle.done, handle.key = dir, make(chan struct{}), make([]byte, control.KeySize)
-	handle.owner = workload.Owner{WorkloadID: testWorkloadID, Generation: 1}
+	handle.logPath = filepath.Join(dir, "supervisor.log")
 
 	// The test's context ends before cleanup, which kills the process.
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", "trap '' TERM; echo; exec sleep 60")
@@ -120,7 +116,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 		check(err)
 	}
 
-	go func() { _ = cmd.Wait(); close(handle.done) }()
+	go func() { _ = cmd.Wait(); handle.removeFiles(dir); close(handle.done) }() // As in reap.
 
 	t.Cleanup(func() { <-handle.done })
 
@@ -129,7 +125,6 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	record.Key = handle.key
 	check(writeBoot(dir, record))
 	check(os.WriteFile(filepath.Join(dir, workDisk), nil, privateFile))
-	check(writeFence(filepath.Join(dir, fenceRecord), handle.owner))
 	check(recordProcess(dir, cmd.Process.Pid))
 
 	address := &net.UnixAddr{Name: filepath.Join(dir, "control"), Net: unixNet}
@@ -140,7 +135,7 @@ func fakeSupervisor(t *testing.T) (*guest, *net.UnixListener, *os.Process) {
 	return handle, listener, cmd.Process
 }
 
-// Only a silent, recorded supervisor is ended, and managed disks always stay.
+// Only a silent, recorded supervisor is ended, and a shutdown always keeps the disks.
 func TestStopFallback(t *testing.T) {
 	t.Parallel()
 
@@ -158,12 +153,6 @@ func TestStopFallback(t *testing.T) {
 			handle.key = bytes.Repeat([]byte{1}, control.KeySize)
 
 			return nil
-		},
-		"newer owner": func(handle *guest, _ net.Listener) error {
-			newer := handle.owner
-			newer.Generation++
-
-			return writeFence(filepath.Join(handle.dir, fenceRecord), newer)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -204,17 +193,14 @@ func answer(listener *net.UnixListener, process *os.Process, saving time.Duratio
 		}
 	}()
 
-	var (
-		request [control.KeySize + 2]byte // The key, 'F' and the operation.
-		owner   workload.Owner
-	)
+	var request [control.KeySize + 1]byte // The key and the operation.
 
 	_, err = io.ReadFull(conn, request[:])
-	if err != nil || json.NewDecoder(conn).Decode(&owner) != nil {
+	if err != nil {
 		return
 	}
 
-	for i, reply := range []byte{request[control.KeySize+1], savedResult} {
+	for i, reply := range []byte{request[control.KeySize], savedResult} {
 		time.Sleep([]time.Duration{400 * time.Millisecond, saving}[i])
 
 		_, _ = conn.Write([]byte{reply})
@@ -250,17 +236,13 @@ func TestStopRunsToItsEnd(t *testing.T) {
 		setup func(*guest, *net.UnixListener, *os.Process)
 		stop  func(*guest, context.Context) error
 		want  error
-		kept  bool // The managed disk.
+		kept  bool // The disk.
 	}{
 		"cancelled shutdown": {nil, (*guest).Shutdown, workload.ErrUnsaved, true},
 		"cancelled kill":     {nil, (*guest).Kill, nil, false},
-		"unmanaged": {
-			func(handle *guest, _ *net.UnixListener, _ *os.Process) { handle.owner.Generation = 0 },
-			(*guest).Shutdown, workload.ErrUnsaved, true,
-		},
-		"slow answer":   {answering, (*guest).Shutdown, nil, true},
-		"long save":     {saving, (*guest).Shutdown, nil, true},
-		"two shutdowns": {answering, twoShutdowns, nil, true},
+		"slow answer":        {answering, (*guest).Shutdown, nil, true},
+		"long save":          {saving, (*guest).Shutdown, nil, true},
+		"two shutdowns":      {answering, twoShutdowns, nil, true},
 		// The handle reaches our own child though its record names another.
 		"own child": {
 			func(handle *guest, _ *net.UnixListener, process *os.Process) {
@@ -332,7 +314,7 @@ func checkFilesLeft(t *testing.T, err error, dir string) {
 	}
 }
 
-// A kill that can't delete the folder of a worker's workload says so.
+// A kill that can't delete the folder says so.
 func TestKillReportsFilesLeft(t *testing.T) {
 	t.Parallel()
 
@@ -371,8 +353,8 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 	checkFilesLeft(t, attached.Remove(t.Context()), dir)
 }
 
-// A managed workload that ended by itself keeps its disks when killed.
-func TestManagedDisksStay(t *testing.T) {
+// A workload that ended by itself keeps its disks when killed.
+func TestEndedDisksStay(t *testing.T) {
 	t.Parallel()
 
 	provider, end := localFolder(t)
@@ -380,29 +362,18 @@ func TestManagedDisksStay(t *testing.T) {
 
 	end()
 
-	record, err := readBoot(dir)
-	record.Managed = true
-
-	err = errors.Join(err, writeBoot(dir, record))
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	handle := new(guest)
 	handle.dir, handle.done = dir, make(chan struct{})
-	handle.owner = workload.Owner{WorkloadID: record.Spec.Labels[idLabel], Generation: 1}
 	close(handle.done)
 
-	err = handle.Kill(t.Context())
+	err := handle.Kill(t.Context())
 	if !errors.Is(err, workload.ErrFilesLeft) {
 		t.Fatalf("kill: %v, want %v", err, workload.ErrFilesLeft)
 	}
 
-	const workspaceData = "data"
-
 	//nolint:gosec // The test's own folder.
 	data, err := os.ReadFile(filepath.Join(dir, workDisk))
-	if err != nil || string(data) != workspaceData {
+	if err != nil || string(data) != originalWork {
 		t.Fatalf("work disk: %q, %v", data, err)
 	}
 }
@@ -523,13 +494,13 @@ func TestTerminateKeepsWork(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		result byte
-		end    func(port.Guest, context.Context) error
+		end    func(app.Guest, context.Context) error
 		want   error
 		kept   bool
 	}{
-		"saved":       {'s', port.Guest.Shutdown, nil, true},
-		"unconfirmed": {'u', port.Guest.Shutdown, workload.ErrUnsaved, true},
-		"revoked":     {'s', port.Guest.Kill, nil, false},
+		"saved":       {'s', app.Guest.Shutdown, nil, true},
+		"unconfirmed": {'u', app.Guest.Shutdown, workload.ErrUnsaved, true},
+		"revoked":     {'s', app.Guest.Kill, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -557,7 +528,7 @@ func TestTerminateKeepsWork(t *testing.T) {
 // the workspace disk's.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func adopted(t *testing.T, result byte) (port.Guest, string) {
+func adopted(t *testing.T, result byte) (app.Guest, string) {
 	t.Helper()
 
 	// t.TempDir is too long for a socket address under Bazel.

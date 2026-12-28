@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -54,7 +54,7 @@ func loginScript(t *testing.T) string {
 
 	guest := shellGuest{
 		Guest: nil,
-		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
+		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (app.Process, error) {
 			script = cmd.Args[2]
 
 			return nil, io.ErrClosedPipe

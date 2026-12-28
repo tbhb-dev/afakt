@@ -32,11 +32,11 @@ x-afakt-relations:
   can-cause: [schedule-change-cut-short.md]
 x-afakt-code:
   - file: internal/app/workload/space.go
-    names: [checkSpace]
+    names: [checkDisk, checkSpace]
   - file: internal/adapter/outbound/vmimage/private.go
     names: [failure]
-  - file: internal/adapter/outbound/vmprovider/local/boot.go
-    names: [storage]
+  - file: internal/adapter/outbound/hostresources/hostresources.go
+    names: [Free]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, scratchSize, workspaceSize]
   - file: internal/adapter/outbound/vmprovider/serve.go
@@ -51,8 +51,6 @@ x-afakt-code:
     names: [Open, Write]
   - file: internal/adapter/outbound/installation/add.go
     names: [Add]
-  - file: internal/adapter/outbound/agentstore/store.go
-    names: [AppendTranscript]
 ---
 
 # The Mac's disk fills up
@@ -72,7 +70,6 @@ Other parts of afakt meet a full disk too:
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working. `afaktup update` saves a record before it downloads a release, and doesn't download one if it can't.
 - **The pull of afakt's private image** fails. `create` and `run` show `image-pull-failed`, and the server's log has `image-pull-failed: the disk is full`. The server answers `audit-unavailable` if it can't write its audit log either.
-- **The local agent run store** reports a failed transcript write with the system error. A failed append may have saved part of the input. After freeing space, a caller can read the saved byte count to resume copying. This comes from reading the code. No command uses the store yet.
 
 ## Cause
 

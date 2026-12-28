@@ -67,7 +67,6 @@ jobs:
             //test/e2e/af:af_test //test/e2e/afakt:afakt_test //test/e2e/bundle:bundle_test \
             //internal/adapter/control:control_test //internal/config:config_test \
             //internal/adapter/inbound/temporalworker/servertest:servertest_test \
-            //internal/adapter/outbound/agentstore:agentstore_test \
             //internal/support/cow:cow_test \
             //internal/adapter/outbound/egress:egress_test //internal/domain/network:network_test \
             //internal/adapter/outbound/gitbundle:gitbundle_test \
