@@ -60,7 +60,6 @@ jobs:
       matrix:
         os: [ubuntu-26.04, xcode-27]
     runs-on: ${{ matrix.os }}
-    environment: cache
     timeout-minutes: 30
     # The macOS leg leaves this output unset, which GitHub doesn't record.
     outputs:
@@ -73,11 +72,9 @@ jobs:
         with:
           bazelrc: |
             build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+      # Without a token, it only restores the disk cache that main saved. The remote
+      # cache has little more for a release, and one took a third of its line.
       - uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # Each takes about 11 minutes, and Linux builds the image too.
       - id: build
         name: Build release binaries
@@ -87,8 +84,7 @@ jobs:
           ci/release/build.sh "$VERSION"
           if [[ $RUNNER_OS == Linux ]]; then
             # A call of its own, without --platforms, so .bazel-bin holds the image.
-            bazel test --config=ci --noremote_upload_local_results --remote_download_outputs=toplevel \
-              --stamp --embed_label="$VERSION" \
+            bazel test --config=ci --remote_download_outputs=toplevel --stamp --embed_label="$VERSION" \
               //cmd/afakt:server_index //cmd/afakt:server_index.digest //cmd/afakt:image_test
             # Copy what Bazel's links point at into an OCI layout of plain files.
             cp -RL --no-preserve=mode .bazel-bin/cmd/afakt/server_index "$RUNNER_TEMP/server-image"
