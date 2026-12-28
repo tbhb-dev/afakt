@@ -735,6 +735,30 @@ def _parents(lines: list[str], index: int) -> list[str]:
     return parents
 
 
+def _block_end(lines: list[str], start: int) -> int:
+    """Return the line after the block of the `rules:` key at `start`.
+
+    YAML lets a list's dashes sit at the indent of their key, and a comment between
+    two such rules belongs to the block when a dash follows it.
+    """
+    indent = _indent(lines[start])
+    end = start + 1
+    pending = end
+    while end < len(lines):
+        line = lines[end].lstrip()
+        if line and _indent(lines[end]) <= indent:
+            if line.startswith("- ") and _indent(lines[end]) == indent:
+                pending = end + 1
+            elif not (line.startswith("#") and _indent(lines[end]) == indent):
+                break
+        elif line:
+            pending = end + 1
+        end += 1
+    while pending < len(lines) and not lines[pending].strip():
+        pending += 1
+    return pending
+
+
 def _exclusion_rules(
     lines: list[str],
 ) -> tuple[list[str], list[list[str]], list[str]] | None:
@@ -755,11 +779,7 @@ def _exclusion_rules(
     )
     if start is None:
         return None
-    end = start + 1
-    while end < len(lines) and (
-        not lines[end].strip() or _indent(lines[end]) > _indent(lines[start])
-    ):
-        end += 1
+    end = _block_end(lines, start)
     block = lines[start + 1 : end]
     items = [i for i, line in enumerate(block) if line.lstrip().startswith("- ")]
     if not items:
@@ -823,7 +843,8 @@ def _list_loosens(
     if tight and not any(type(item) in {dict, list} for item in items):
         kept = {json.dumps(item, sort_keys=True) for item in before}
         return any(json.dumps(item, sort_keys=True) not in kept for item in items)
-    if not (tight or fresh) and len(items) != len(before):
+    # A list that was absent has the linter's defaults, so even an empty one counts.
+    if not (tight or fresh) and (old is None or len(items) != len(before)):
         return True
     padded = [*before, *[None] * len(items)]
     return any(
