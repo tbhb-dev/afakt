@@ -12,15 +12,20 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
-// Safety: a launch with any field outside its limit is refused, by the field's name.
-func TestLaunchValidate(t *testing.T) {
-	t.Parallel()
-
-	valid := agent.Launch{
+// validLaunch returns a launch that has the longest prompt.
+func validLaunch() agent.Launch {
+	return agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
 		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt: strings.Repeat("a", 256<<10), TimeLimitSeconds: agent.MinTimeLimit,
 	}
+}
+
+// Safety: a launch with any field outside its limit is refused, by the field's name.
+func TestLaunchValidate(t *testing.T) {
+	t.Parallel()
+
+	valid := validLaunch()
 
 	// Ordinary prompts such as Markdown lists may start with a hyphen.
 	for _, prompt := range []string{"-p", "- first item"} {
@@ -52,7 +57,7 @@ func TestLaunchValidate(t *testing.T) {
 	}{
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
-		"harness":     {&changed.Harness, []string{"", "codex"}},
+		"harness":     {&changed.Harness, []string{"", "agy"}},
 		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
 		"image_digest": {
 			&changed.ImageDigest,
@@ -80,11 +85,7 @@ func TestLaunchValidate(t *testing.T) {
 func TestLaunchTimeLimit(t *testing.T) {
 	t.Parallel()
 
-	launch := agent.Launch{
-		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
-		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt: "a", TimeLimitSeconds: 0,
-	}
+	launch := validLaunch()
 
 	for seconds, valid := range map[int]bool{
 		-1: false, 0: false, 59: false, 60: true, 7200: true, 7201: false,
@@ -95,6 +96,32 @@ func TestLaunchTimeLimit(t *testing.T) {
 		if (got == nil) != valid ||
 			!valid && !strings.HasSuffix(fmt.Sprint(got), ": time_limit_seconds") {
 			t.Errorf("limit %d: %v", seconds, got)
+		}
+	}
+}
+
+// Safety: each harness takes a profile of its own provider alone.
+func TestLaunchValidateProvider(t *testing.T) {
+	t.Parallel()
+
+	for profile, harness := range map[string]string{
+		"claude-code:primary": agent.Claude, "codex:primary": agent.Codex,
+	} {
+		for _, asked := range []string{agent.Claude, agent.Codex} {
+			err := agent.Launch{
+				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+				Worker:   "alpha", Harness: asked, LLMProfile: profile, TimeLimitSeconds: 60,
+				ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go",
+			}.Validate()
+
+			got, want := fmt.Sprint(err), "<nil>"
+			if asked != harness {
+				want = "invalid agent launch: llm_profile"
+			}
+
+			if got != want {
+				t.Errorf("%s with %s: %s, want %s", asked, profile, got, want)
+			}
 		}
 	}
 }
