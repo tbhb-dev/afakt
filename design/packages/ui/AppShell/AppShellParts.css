@@ -36,6 +36,7 @@
 }
 .shell-panel {
   overflow: auto;
+  border-radius: 0;
   padding: var(--afakt-space-8);
   background: var(--afakt-color-surface-level-1);
 }
