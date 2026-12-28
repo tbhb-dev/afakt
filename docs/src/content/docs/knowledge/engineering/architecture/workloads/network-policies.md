@@ -240,7 +240,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 When the supervisor starts to use a new revision:
 
 1. New connections and lookups follow it from now on. Saved answers from earlier lookups go through the check again.
-2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses. The audit record of each closed connection has the reason and the version of the rules.
+2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. If a rule now refuses one, the supervisor closes it, and its audit record has the reason and the version of the rules.
 3. Then it reports its revision to the server, where an operator can see which supervisors are behind the others.
 
 The end of a launch is such a change. Once the launch has disappeared from the data, no new connection counts as the launch's, and its open ones close.
@@ -286,9 +286,9 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 | A refused lookup or connection | After the decision. The same one again [only counts](../audit/events.md#refusals) | It's refused anyway |
 | A connection that closes | At its end, with the number of bytes | It closes anyway |
 
-**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and the version of the rules. A new revision doesn't have a record here, because the change of the rules has one in the server. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. afakt never changes a record later, and [a change by somebody else shows](../audit/integrity.md).
+**A missing record can stop a grant, and never a refusal.** A full disk would otherwise keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and the version of the rules. A new revision doesn't have a record here, because the change of the rules has one in the server. If the guest has sent [process information](process-identity.md#process-information), that's in it too, as a [claim](../audit/claims.md) of the guest. Records never change later. [If somebody else changes one, it shows](../audit/integrity.md).
 
-There's one pair of records for each connection, at its start and at its end. Requests inside a connection only show up in telemetry. [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) describes how the records get to the server.
+Each connection has two records: one from its start, and one from its end. Requests inside a connection only show up in telemetry. [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) describes how the records get to the server.
 
 ## When something fails
 

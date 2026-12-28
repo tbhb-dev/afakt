@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwv7f1ktav92gxpty4d1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the server can't store audit records
+  when: somebody ends a workload, a session, or a right
+  system: server
+  shall: end it at once, and store the record later
+x-afakt-reason: A full disk would otherwise keep somebody from stopping an agent.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/stop-anything.yaml
+x-afakt-verification:
+  hanging-log:
+    method: test
+    level: whole
+    shows: With a log that hangs, `afakt workload stop` takes as long as usual, and the record follows once the log works again.

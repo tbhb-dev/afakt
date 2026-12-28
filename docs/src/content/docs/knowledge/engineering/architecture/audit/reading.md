@@ -13,7 +13,13 @@ generated:
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
-sidebar: {label: Reading the log, order: 6}
+sidebar: {label: Reading the log, order: 7}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/audit-commands.yaml
+    - ../../../../../../requirements/command-line-tool/audit-commands/coverage-of-answers.yaml
+    - ../../../../../../requirements/command-line-tool/audit-commands/find-changed-record.yaml
+    - ../../../../../../requirements/command-line-tool/audit-commands/check-an-export.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -84,6 +90,7 @@ With `--json`, the answer is one object, so a script can't take the records with
 | Question | Command |
 | --- | --- |
 | Which launch pushed this commit, who asked for it, and with which credential? | `afakt audit list --object commit:COMMIT`, then `afakt audit view RECORD` |
+| Which workload made a claim that can't be true? | `afakt audit list --claims contradicts` |
 | What did this launch do? | `afakt audit list --launch LAUNCH` |
 | Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --event secrets.grant --since 2026-05-01` |
 | Why was this refused? | `afakt audit list --launch LAUNCH --refused`, then `afakt audit view RECORD` |
@@ -110,7 +117,7 @@ network.connect  allowed  api.github.com:443
   When       2026-12-25 02:14:07 UTC, for 44.7 s
   Outcome    succeeded, closed-by-guest, 48.2 kB sent, 90.3 kB received
   Rule       row-github (version 42): permit tcp *.github.com 443
-  Program    /usr/bin/gh (says the workload)
+  Program    /usr/bin/gh (says the workload; this file is in its image)
   Launch     agent_launch_01kd2y7b0hn3v8q5t2c6z4k9sf
   Asked by   person ada, with afakt agent start, 2026-12-25 02:11:30 UTC
   Known      for the whole time
@@ -121,7 +128,7 @@ network.connect  allowed  api.github.com:443
 A guest chooses the names in its lookups, and the paths of its programs. Such text can contain control characters, or instructions for an agent.
 
 - **In a terminal,** the commands show everything outside printable text as a code, such as `\u001b`. That includes characters that change the direction of the text.
-- **Claims have a label,** such as `gh (says the workload)`.
+- **Claims have a label,** such as `gh (says the workload)`. If somebody [checked](claims.md) one, the label says that too.
 - **In JSON and in an export,** the text is a JSON string and otherwise unchanged. Whatever shows it later has to do the same as the commands.
 
 ## Who may read
@@ -141,18 +148,18 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 
 | File | Contents |
 | --- | --- |
-| `records.jsonl` | The records, one in each line, with the stored bytes |
+| `records.jsonl` | The records, one in each line, each with its [fingerprint](record.md#the-bytes-of-a-record). Any tool that reads the Open Cybersecurity Schema Framework (OCSF) can read this file |
 | `chains.json` | The coverage, the version of afakt, and for each chain its writer and last checkpoint |
 | `checkpoints.jsonl` | The checkpoints with the observer's signatures |
 | `policies/` | Each version of the rules that a record refers to |
 
-**An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with a checkpoint after them. A part of the log could lack either. After a year, an export has [about 1.2 GB](storage.md#growth). For only some records, without a proof, use `list --json`.
+**An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with a checkpoint after them. A part of the log could lack either. After a year, an export has [about 0.2 GB](storage.md#growth), and 3 GB once somebody unpacks it. For only some records, without a proof, use `list --json`.
 
 **`afakt audit verify FILE` checks an export without a server,** on any computer.
 
 - **The observer's public key is optional,** as `--observer-key`. Without it, such as with [one computer only](integrity.md#with-one-computer-only), an undamaged file is `unconfirmed`, and a damaged one still `changed`. The observer prints the key at its setup, so keep it. A key from the file wouldn't prove anything.
 - **The output has the number and time of the latest checkpoint in the file.** With the key, that confirms the log up to there, and what came later only fits by itself. If that time is much older than the export, somebody may have cut off the end.
-- **It treats the file as hostile.** It never writes a part of it to the disk, and limits the size of each line.
+- **It treats the file as hostile.** It keeps the contents in memory and never writes them to the disk. Each line has a size limit, and so has the whole unpacked file.
 
 ## Results of verify
 

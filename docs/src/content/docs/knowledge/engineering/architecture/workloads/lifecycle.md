@@ -116,7 +116,7 @@ With a server, a command takes one of these paths:
 
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
-| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them. Without a database, no workflow can start. The server then sends `stop` and `delete` straight to the worker, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
+| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them. If the database is down, the server sends `stop` and `delete` straight to the worker instead, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
 | `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
 | `kill`, `pause`, `unpause` | The supervisor connection. `unpause` waits for its [audit record](../audit/writing.md#one-rule-for-each-branch), and the other two don't (proposed) | They work at once and don't change the spec |
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |

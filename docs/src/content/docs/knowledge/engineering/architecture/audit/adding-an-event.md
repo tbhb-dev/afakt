@@ -13,7 +13,7 @@ generated:
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
-sidebar: {label: Adding an event, order: 7}
+sidebar: {label: Adding an event, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -42,16 +42,21 @@ workloads.exec:
   description: Somebody starts a command in a workload.
   writer: server
   kind: act
+  class: process_activity
+  activity: {intent: launch, outcome: terminate}
   object: workload_exec
   details: WorkloadsExec
   outcome: WorkloadsExecOutcome
 ```
 
-Only an `act` has an `outcome`. The [kind](writing.md#one-rule-for-each-branch) decides about the order and the stages.
+- **The [kind](writing.md#one-rule-for-each-branch)** decides about the order and the stages, so only an `act` has an `outcome`.
+- **The [class](events.md#classes) and the activity** come from the Open Cybersecurity Schema Framework (OCSF).
+- **`details` and `outcome` are types.** JSON Schemas beside the list define them, like those of the [server's API](../../../../../../../../api/server/v1/secret.json). For each field, the schema has a description, a limit on its length, and its place in the record, which is a field of OCSF if one fits and `afakt.event_data` if none does.
+- **What a guest or a command says goes into [`afakt.claims`](claims.md#in-the-record),** and never to another place.
 
-Beside it, JSON Schemas define the types for `details` and `outcome`, like those of the [server's API](../../../../../../../../api/server/v1/secret.json). Each field needs a description and a limit on its length. From all this, the build makes the Go types, a check for each record, and the text for the API reference. As in the [fault catalog](../fdir/responses.md#the-fault-catalog), code can't use a name that isn't in it.
+afakt's [extension of OCSF](record.md#afakts-extension) is beside the list too, in `api/audit/v1/ocsf/`. From all this, the build makes the Go types, a check for each record, and the text for the API reference. As in the [fault catalog](../fdir/responses.md#the-fault-catalog), code can't use a name that isn't in it.
 
-**A refusal doesn't need an entry here.** Its name is the missing permission, such as `workloads.list`, and it only has the common fields, without `details`.
+**A refusal doesn't need an entry here.** Its name is the missing permission, such as `workloads.list`, and it only has the common fields. It has no `details`. Its class is that of the event with the same name, or API Activity if there's none.
 
 **If a field could contain a secret or free text, leave it out.** Reviews look for that, and compare the fields with the list of [what never gets in](record.md#what-never-gets-in).
 
@@ -165,6 +170,7 @@ These tests connect a statement to what the code does:
 | Test | What it does | What it catches |
 | --- | --- | --- |
 | Statements | Compares the server's routes with the statements, and the events in them with the list | An operation without a statement, an unknown event, a missing `none` |
+| Format | Makes a record of each event, one of each stage, and one refusal. Checks them against the pinned version of the OCSF schema, together with afakt's extension | A field that OCSF doesn't know, a missing one that a class needs, a claim in the wrong place |
 | Writers | Looks for each event of the list in the code | An event that nobody writes |
 | Refusals | Calls every operation as somebody who may not | A refusal without a record or with another name, or one that waits |
 | [Cases](#a-case) | Calls the operation with a log in memory | A difference between the stated events and the written ones, and an effect without its record |

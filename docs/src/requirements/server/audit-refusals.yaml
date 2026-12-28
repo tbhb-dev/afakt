@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfww7e0hbcw7sszanf34p
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server refuses an action
+  system: server
+  shall: record who wanted it, and which rule or reason refused it
+x-afakt-reason: Refusals are the first sign of a program that tries to get more access.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+    - ../../needs/unattended-without-risk.yaml
+x-afakt-verification:
+  every-operation:
+    method: test
+    level: part
+    shows: A caller without permissions tries each operation of the API. Each refusal has one record with the name of the missing permission.

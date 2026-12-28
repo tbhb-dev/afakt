@@ -13,7 +13,18 @@ generated:
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
-sidebar: {label: Record and effect, order: 3}
+sidebar: {label: Record and effect, order: 4}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/server/audit-before-access.yaml
+    - ../../../../../../requirements/server/audit-with-the-change.yaml
+    - ../../../../../../requirements/server/audit-never-delays-end.yaml
+    - ../../../../../../requirements/server/audit-gap.yaml
+    - ../../../../../../requirements/supervisor/audit-before-connection.yaml
+    - ../../../../../../requirements/supervisor/audit-until-receipt.yaml
+    - ../../../../../../requirements/supervisor/audit-silent-server.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -115,10 +126,10 @@ A workflow can run a step twice, for example after a crash.
 
 ![The supervisor writes the intent and a checkpoint into its file, and then connects. With the connection still open, it sends the signed records through the proxy to the server. A signed receipt comes back. The outcome takes the same way later.](./path.d2)
 
-1. **The supervisor writes the intent to its file,** and waits until it's on disk. This is the same for a worker beside the server and for one far away. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a signed line with the latest number and hash, and the time. Even after a crash, the file has a signature for each complete write. Without new records, the supervisor writes a checkpoint once a minute.
+1. **The supervisor writes the intent to its file,** and waits until it's on disk. This is the same for a worker beside the server and for one far away. The answer never depends on the network. Each write ends with a [checkpoint](integrity.md#checkpoints), a signed line with the latest number and fingerprint, and the time. Even after a crash, the file has a signature for each complete write. Without new records, the supervisor writes a checkpoint once a minute.
 2. **It connects.** At the end, it writes the outcome.
 3. **Once a second, it sends what's new** over the [supervisor connection](../workloads/network-egress.md#supervisor-connection). It doesn't wait for a connection to close.
-4. **The server checks the signature and the numbers.** If they fit, it stores everything in one transaction. After the commit, it sends a receipt, signed like the [rules](../workloads/network-policies.md#rules-for-a-running-workload). It has the latest number that the server has stored, with all before it, and the hash. For records that it has already, it only sends the receipt again.
+4. **The server checks the signature and the numbers.** If they fit, it stores everything in one transaction. After the commit, it sends a receipt, signed like the [rules](../workloads/network-policies.md#rules-for-a-running-workload). It has the latest number that the server has stored, with all before it, and the fingerprint. For records that it has already, it only sends the receipt again.
 5. **Only a receipt lets the supervisor delete records.** An answer without a valid signature doesn't count.
 
 **The file outlasts the workload's folder.** The worker keeps a folder of its own for the files of all workloads, and a `delete` leaves that alone. After the supervisor has ended, the worker sends what's left, and gets the receipt. The checkpoints in the file show that the worker hasn't changed anything.
@@ -139,7 +150,7 @@ The same times count if the connection works and only the receipts are missing:
 | --- | --- |
 | At once | Running workloads go on. Records collect in the file. Without the connection, model requests fail, and only somebody at the worker's computer can stop a workload. Each answer from the log [says](reading.md#coverage) until when it knows this workload |
 | After 5 minutes | The [rules expire](../workloads/network-policies.md#age-limit-of-the-rules). All external connections close, and new ones fail |
-| After an hour | Only refusals still make records. With checkpoints and records of the usual size, that's about 6 MB an hour, and the file has room for about 10 hours |
+| After an hour | Only refusals still make records. With checkpoints and records of the usual size, that's about 7 MB an hour, and an empty file has room for about 9 hours |
 | The connection is back | The supervisor or the worker sends everything in order. Each record has the writer's time, and the server adds its own |
 | After 7 days (proposed), or once an operator removes the worker | The server writes an `audit.gap` for the chain, and calls the time since its last checkpoint `unknown` |
 | The file comes back after that | The server takes it like any other, because its numbers and signatures still fit. The time becomes `known`, and a second `audit.gap` closes the first one |
@@ -155,7 +166,8 @@ The same times count if the connection works and only the receipts are missing:
 | Its reserve, for whatever ends | 4 MiB more, taken from the disk at the start | An `audit.gap` |
 | Records that the server keeps in memory while its database is down | 10,000, all from Effect first | An `audit.gap` |
 
-- **The supervisor measures the file,** and doesn't rely on an average. In a [test](storage.md#growth), a connection with its lookup took 1.6 KB, so 10,000 of them need 16 MB. With the longest names and paths, a hostile guest fills the file sooner. Then only its own connections fail.
+- **The largest record of a connection has about 6 KB.** It has a long path and a check for each claim. A record can't get much larger, because the guest's [information about a process](../workloads/process-identity.md#process-information) has a limit of its own.
+- **The supervisor measures the file,** and doesn't rely on an average. In a [test](storage.md#growth), a connection with its lookup took 3.6 KB, so 10,000 of them need 36 MB. With the longest names and paths, a hostile guest fills the file sooner. Then only its own connections fail.
 - **The worker counts the 64 MiB with the disk that a workload needs,** so it doesn't start one without the room. Other programs can still fill the disk. The reserve is there for that.
 - **The server takes one batch from each supervisor, and then the next,** so a busy one doesn't delay the others.
 
@@ -169,23 +181,41 @@ An action that failed with `audit-unavailable` isn't a gap, because it didn't ha
 
 ## When something fails
 
-Each row becomes a [fault page](/knowledge/engineering/faults/) together with the code that handles it.
+Each fault becomes a [fault page](/knowledge/engineering/faults/) together with the code that handles it. The names are proposals.
 
 | Fault | What an operator sees | What still works | What to do |
 | --- | --- | --- | --- |
-| The server can't write to its database, or a sync fails | New work fails with `audit-unavailable`, and an alarm | `stop`, `kill`, `delete` for the virtual machine, the egress block, the quarantine, refusals. Running connections, and new ones for up to 5 minutes | Free some space, or start the database. Repeat only what failed with `not-saved` |
-| A supervisor's file is full, or the disk is | Its new connections fail, and an alarm | Open connections, stops, and their records in the reserve | Free the disk, or end the workload |
-| The reserve is full too | Later, a gap with a count | Stops | The same |
-| The supervisor waits 5 minutes for a receipt | The workload is `pending` in each answer. Its external connections close | Stops through the worker, if it still has a connection | Look at the connection. If other workloads on the computer have none either, look at the computer |
-| The server refuses a batch, because a number, hash, or signature doesn't fit | An alarm with the workload and the first number that's wrong | The workload, until its rules expire | Quarantine the workload, and keep the file. Somebody may have changed it |
-| A supervisor has ended, and its file is still there | `pending`, with the worker's name | Everything | Start the worker, which then sends the file by itself |
-| The worker doesn't come back | `pending`, and `unknown` after 7 days | Everything elsewhere | Bring back its disk, or remove the worker |
-| The observer is silent | `observer-silent` after an hour. `verify` shows how old the last checkpoint is | The log | Repair the observer. The next checkpoint covers the time between |
-| The observer refuses a checkpoint | The observer's own alarm | The log | After a [restore](integrity.md#after-a-restore), confirm it. Otherwise, treat it as a break-in |
-| `verify` finds a change | An alarm with the first wrong record | The log goes on | Compare it with the last export. Treat it as a break-in, unless a disk has a fault |
-| The daily expiry fails | A warning once the log is over its limit | Everything | Repair the database. The next day's run catches up |
+| `audit-log-not-writable`: the server can't write to its database, or a sync fails | New work fails with `audit-unavailable`, and an alarm | `stop`, `kill`, `delete` for the virtual machine, the egress block, the quarantine, refusals. Running connections, and new ones for up to 5 minutes | Free some space, or start the database. Repeat only what failed with `not-saved` |
+| `supervisor-audit-file-full`: the file is full, or the disk is | Its new connections fail, and an alarm | Open connections, stops, and their records in the reserve. If that's full too, a gap with a count follows later | Free the disk, or end the workload |
+| `audit-receipts-missing`: the supervisor waits 5 minutes for a receipt | The workload is `pending` in each answer. Its external connections close | Stops through the worker, if it still has a connection | Look at the connection. If other workloads on the computer have none either, look at the computer |
+| `audit-batch-refused`, when a number, fingerprint, or signature is wrong | An alarm with the workload and the first number that's wrong | The workload, until its rules expire | Quarantine the workload, and keep the file. Somebody may have changed it |
+| `audit-file-left-behind`: a supervisor has ended, and its file is still there | `pending`, with the worker's name | Everything | Start the worker, which then sends the file by itself |
+| `audit-records-lost`: the worker doesn't come back | `pending`, and `unknown` after 7 days | Everything elsewhere | Bring back its disk, or remove the worker |
+| `observer-silent` | The fault after an hour. `verify` shows how old the last checkpoint is | The log | Repair the observer. The next checkpoint covers the time between |
+| `audit-checkpoint-refused`: the observer doesn't accept the new records | The observer's own alarm | The log | After a [restore](integrity.md#after-a-restore), confirm it. Otherwise, treat it as a break-in |
+| `audit-log-changed`: `verify` finds a change | An alarm with the first wrong record | The log goes on | Compare it with the last export. Treat it as a break-in, unless a disk has a fault |
+| `audit-expiry-failed`: the daily expiry doesn't finish | A warning once the log is over its limit | Everything | Repair the database. The next day's run catches up |
+| `claim-contradicted`: a workload's [claim](claims.md#a-wrong-claim) can't be true | An alarm with the record | The workload | Look at what else it did. Quarantine it if afakt has no bug there |
 
 **No setting turns the refusal off.** If the server can't write the log, somebody has to repair that.
+
+## Alarms
+
+These are proposals, with the fields of an [alarm's record](../alarms/definitions.md#the-record). Each fault from the preceding table that has no row here only shows in the answers of the log.
+
+| Alarm | Level | Faults | `after` | `agent-time` | `agent-tries` | `actions` | `ends-when` | `procedure` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Somebody may have changed the audit log | Now | `audit-log-changed`, `audit-checkpoint-refused` | 0 | 0 | 1 | Export the log | An operator closes it | `changed-audit-log` |
+| The server can't write its audit log | Now | `audit-log-not-writable` | 1 minute | 0 | 3 | Delete unused images | The fault ends | `free-disk-space` |
+| A workload's audit records don't fit | Now | `audit-batch-refused` | 0 | 0 | 1 | Quarantine the workload, export the log | An operator closes it | `changed-audit-log` |
+| A workload's audit file is full | Today | `supervisor-audit-file-full` | 5 minutes | 2 hours | 3 | Delete unused images | The fault ends | `free-disk-space` |
+| A workload's audit records don't arrive | Today | `audit-receipts-missing`, `audit-file-left-behind` | 15 minutes | 4 hours | 3 | None | The fault ends | `missing-audit-records` |
+| Audit records are missing | Today | `audit-records-lost`, and each new `audit.gap` without a fault of its own | 0 | 1 day | 1 | Export the log | Somebody has written down the reason | `missing-audit-records` |
+| A workload's claim can't be true | Today | `claim-contradicted` | 0 | 2 hours | 1 | Quarantine the workload | Somebody has written down the reason | `contradicted-claim` |
+| Old audit records stay | Today | `audit-expiry-failed` | 2 days | 1 day | 3 | None | The fault ends | `free-disk-space` |
+
+- **The first one is `now` because of who may be behind it.** An agent that runs as the server's user could have changed the log. That's the case where [the agent that should answer is the suspect](../alarms/index.md#levels), and another one answers.
+- **`observer-silent` belongs to the [observer](../fdir/observer.md#who-watches-the-observer),** and not to the log.
 
 ## Open questions
 

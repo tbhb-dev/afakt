@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwtpf0msyzksrvh42mx7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the server can't store the audit record of an action that gives somebody something
+  system: server
+  shall: refuse the action with `audit-unavailable`
+x-afakt-reason: Otherwise, a full disk or a broken database would hide who got access.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/unattended-without-risk.yaml
+x-afakt-verification:
+  failing-log:
+    method: test
+    level: part
+    shows: With a log that fails, no action of the kinds `change`, `hand-over`, and `act` has an effect.

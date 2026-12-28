@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx42fggrfgjpkcxwfwjs
+x-afakt-requirement-status: wip
+x-afakt-ears:
+  when: a guest reports the program behind a connection
+  system: supervisor
+  shall: compare the program's hash with the files of the workload's read-only disks, and record the result with the method
+x-afakt-reason: A reader then sees whether the program can come from the image at all.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  known-program:
+    method: test
+    level: part
+    shows: The hash of a program from the image has the result `matches`, with the digest of the image.
+  new-program:
+    method: test
+    level: part
+    shows: A program that the workload built itself has the result `not-possible`.

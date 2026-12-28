@@ -13,7 +13,12 @@ generated:
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
-sidebar: {label: Storage, order: 5}
+sidebar: {label: Storage, order: 6}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/audit-retention.yaml
+    - ../../../../../../constraints/postgresql-jsonb-bytes.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -40,10 +45,10 @@ With these settings, a commit with one record took 1.5 ms in a test on Linux (th
 
 | Table | One row for | Columns |
 | --- | --- | --- |
-| `audit_records` | Each record | The chain and the number, `body` (the exact bytes), when the server stored it, and copies of what people search for: ID, time, event, intent, actor, workload, launch, grant, and whether afakt refused it |
+| `audit_records` | Each record | The chain and the number, `body` (the [exact bytes](record.md#the-bytes-of-a-record)), the fingerprint, when the server stored it, and copies of what people search for: ID, time, event, intent, actor, workload, launch, grant, and whether afakt refused it |
 | `audit_objects` | Each object of a record | The object's type and ID, and the record. A push with five commits has six rows |
-| `audit_chains` | Each chain | Its writer, the public key, the latest checkpoint with its signature, whether the chain has ended, and the [first number that's still there](#expiry) with the hash before it |
-| `audit_checkpoints` | Each checkpoint of the observer | The number, the hash, the time, and the signature |
+| `audit_chains` | Each chain | Its writer, the public key, the latest checkpoint with its signature, whether the chain has ended, and the [first number that's still there](#expiry) with the hashes before it |
+| `audit_checkpoints` | Each checkpoint of the observer | The number, the [running hash](integrity.md#the-running-hash), the time, and the signature |
 
 - **`body` is bytes, and not JSON for the database.** PostgreSQL's `jsonb` changes the order and the spaces, and the hash wouldn't fit anymore.
 - **The copies only help to find a record.** `verify` compares them with `body`.
@@ -74,10 +79,10 @@ Once a day, the server deletes what's too old:
 
 The steps:
 
-1. The server writes `audit.expire`. That has the two dates, the supervisors' chains that go, the first number that stays in its own chain, and the hash before it. A long list of chains needs more than one record. In the same transaction, it marks what goes in `audit_chains`. Answers leave these records out from then on.
+1. The server writes `audit.expire`. That has the two dates, the supervisors' chains that go, the first number that stays in its own chain, and the fingerprint and the running hash before it. A long list of chains needs more than one record. In the same transaction, it marks what goes in `audit_chains`. Answers leave these records out from then on.
 2. It deletes the rows, at most 5,000 at a time. After a crash, the next run deletes the rest.
 
-- **`verify` starts at the hash that's in `audit.expire`.** If rows or chains are missing beyond what it names, it's an error.
+- **`verify` starts at the hashes that are in `audit.expire`.** Wrong ones there would show at the observer's next checkpoint. If rows or chains are missing beyond what it names, it's an error.
 - **The newest `audit.expire` always stays.** Each answer uses it to call the time before that `expired`.
 - **An outcome can outlast its intent.** `view` then says that the intent has expired.
 - **Expired rows can still be in free pages of the file,** and in backups and exports. Keep backups for a shorter time than the records, or accept that.
@@ -86,23 +91,24 @@ The steps:
 
 [A normal day](events.md#a-normal-day) has 17,973 records, of which 15,800 are in the chains of supervisors.
 
-A [test](https://github.com/tbhb-dev/afakt/pull/1521#issuecomment-8056103776) wrote 20 such days into SQLite 3.46, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, it took 633 bytes for a connection's intent, 381 for its outcome, 602 for a name lookup, and 679 for a grant. With the copies and the indexes, a record took **1.1 KB** in the database.
+A [test](https://github.com/tbhb-dev/afakt/issues/1509#issuecomment-8154421975) wrote 20 such days into SQLite 3.54, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, `body` had 1,628 bytes for a connection's intent, 918 for its outcome, 1,074 for a name lookup, and 1,308 for a grant. With the copies and the indexes, a record took **2.1 KB** in the database.
 
 | | Calculation | Size |
 | --- | --- | --- |
-| One day | 17,973 × 1.1 KB | 20 MB |
-| Chains of supervisors, after 90 days | 15,800 × 90 × 1.1 KB | 1.6 GB |
-| The server's chain, after a year | 2,173 × 365 × 1.1 KB | 0.9 GB |
-| **The whole log after a year, and from then on** | | **2.4 GB** |
+| One day | 17,973 × 2.1 KB | 38 MB |
+| Chains of supervisors, after 90 days | 15,800 × 90 × 2.1 KB | 3.0 GB |
+| The server's chain, after a year | 2,173 × 365 × 2.1 KB | 1.7 GB |
+| **The whole log after a year, and from then on** | | **4.7 GB** |
 
 | Another choice | Size |
 | --- | --- |
-| 30 days for supervisors | 1.4 GB |
-| A year for everything | 7.2 GB |
-| 1,000 launches a day instead of 100 | 22 GB |
+| 30 days for supervisors | 2.7 GB |
+| A year for everything | 13.8 GB |
+| 1,000 launches a day instead of 100 | 41 GB |
 
+- **The Open Cybersecurity Schema Framework (OCSF) makes the log about twice as large** as afakt's own format would. Its names are longer, and each record says again which version, product, and profiles it has.
 - **SQLite's file doesn't shrink after an expiry.** It uses the free pages again, so it stays at its largest size.
-- **Each full backup is another copy** of the same size. An export has only the records, with about half of it.
+- **Each full backup is another copy** of the same size. An export has only the records. That's 3 GB as text, or 0.2 GB in a compressed archive.
 - **These come on top:** up to 64 MiB for each running workload on its worker, and the [gateways' tables](events.md#what-gets-in-and-what-doesnt). The observer's checkpoints need less than 1 MB.
 - **Nobody has measured PostgreSQL,** or a real day.
 

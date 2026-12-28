@@ -3,7 +3,7 @@ type: Index
 title: Audit log architecture
 description: What afakt's audit log answers, what an audit record is, and which parts exist, for people and agents who build it.
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 tags: [afakt, audit, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -34,21 +34,22 @@ Everything in this design has to help answer one of these. What helps with none 
 
 ## The whole in five minutes
 
-![A workload's supervisor writes records to a file first, and sends them signed to the server. A signed receipt comes back. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does. The new hashes go to an observer, which signs a checkpoint.](./overview.d2)
+![A workload's supervisor writes records to a file first, and sends them signed to the server. A signed receipt comes back. The server stores all records in its database. To give something, the record comes first, and to end or refuse something, the effect does. The new fingerprints go to an observer, which signs a checkpoint.](./overview.d2)
 
-- **An audit record is one line of JSON.** It says who did what to which object, and what decided that. [The record](record.md) has the fields.
-- **Only two programs write records:** `afakt server` and the [supervisor](../workloads/supervision.md) of a workload. Both are outside the workload. What the guest says about itself is in a separate field, marked as a claim.
+- **An audit record is one event in a public format,** the Open Cybersecurity Schema Framework (OCSF), as one line of JSON. It says who did what to which object, and what decided that. [The record](record.md) has the fields, and those that afakt adds.
+- **Only two programs write records:** `afakt server` and the [supervisor](../workloads/supervision.md) of a workload. Both are outside the workload. What the guest says about itself is in a separate field, marked as a [claim](claims.md). The host can check some of these, and no check makes one a fact.
 - **Whatever gives someone something waits for its record,** such as a secret, a command, or a connection. Without the record, afakt refuses. The grant of a credential has [one record](record.md#the-grant-of-a-credential), and each request that uses the credential points to it.
 - **Whatever takes something away never waits.** A stop, a refusal, or a quarantine happens first, even with a full disk or a broken database, and its record follows once afakt can write again. [Record and effect](writing.md#one-rule-for-each-branch) has the rule.
 - **Each answer says what it covers.** The records of a workload can arrive late, and an empty answer mustn't hide that. [Reading the log](reading.md#coverage) explains it.
-- **A change to the past shows.** Each record's hash also covers the ones before it. Once a minute, the latest one goes to the [observer](../fdir/observer.md) on another computer, where a check can compare it. [Integrity](integrity.md) says against whom that helps, and against whom it doesn't.
+- **A change to the past shows.** Each record has the fingerprint of the one before. Once a minute, the new fingerprints go to the [observer](../fdir/observer.md) on another computer, where a check can compare them. [Integrity](integrity.md) says against whom that helps, and against whom it doesn't.
 - **The records are in the server's database.** What supervisors write stays for 90 days after the workload's end (proposed), such as connections and name lookups. Everything else stays for a year.
 
 | Page | Answers |
 | --- | --- |
-| [The record](record.md) | Which fields it has, who the actor is, and what never gets in |
+| [The record](record.md) | Which fields it has, which of them come from OCSF, who the actor is, and what never gets in |
+| [Claims](claims.md) | What the host can check of what a guest says, and what that shows |
 | [Audited events](events.md) | The events in each area, and the number of records on a normal day |
-| [Record and effect](writing.md) | What comes first, what happens without a record, and how records get to the server |
+| [Record and effect](writing.md) | What comes first, what happens without a record, how records get to the server, and the faults and alarms |
 | [Integrity](integrity.md) | How somebody notices a missing or changed record |
 | [Storage](storage.md) | Tables, retention, growth, backup, and restore |
 | [Reading the log](reading.md) | What an answer covers, commands, and export |
@@ -73,6 +74,7 @@ The trace ID connects them. An audit record leads to the logs of the same reques
 
 ## What's settled
 
+- The records are events in [OCSF](record.md), with an extension for what it doesn't have.
 - Each grant of a credential has one audit record. A model request points to the record of its grant.
 - Each operation of the API states what it audits. That includes operations that only read. See tbhb-dev/afakt#308.
 - An [audit record](../observability/index.md#kinds-of-records) never exists as telemetry only.
@@ -80,11 +82,17 @@ The trace ID connects them. An audit record leads to the logs of the same reques
 
 Everything else is a proposal.
 
+## Requirements, faults, and alarms
+
+- **Its [requirements](/knowledge/engineering/requirements/) and [constraints](/knowledge/engineering/constraints/) are drafts.** The requirements have the tag `audit`. Each page of this design links to those that it explains.
+- **It doesn't add a [need](/knowledge/product/needs/).** The existing ones cover it, above all the need to see what's going on without asking an agent.
+- **Its [faults](writing.md#when-something-fails) and [alarms](writing.md#alarms) are tables for now.** A fault page has to name the code that handles it, and that code doesn't exist yet.
+
 ## Open decisions
 
 | Decision | Recommendation | What it changes |
 | --- | --- | --- |
-| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 2.4 GB with 100 launches a day. A year for all is 7.2 GB. After its time, nobody can look a record up anymore |
+| [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 4.7 GB with 100 launches a day. A year for all is 13.8 GB. After its time, nobody can look a record up anymore |
 | [Does the latest hash leave afakt, and how often?](integrity.md#checkpoints) | Only to the observer, on a second computer of the same operator, once a minute | Without it, a program with the server's user can rewrite the log unnoticed. With it, a check finds each change to what's older than the last checkpoint |
 | [Which actions fail without a record, and what can wait?](writing.md#open-questions) | Whatever gives something fails. Ends, refusals, and outcomes go ahead. Their records wait, and over a limit afakt only counts them | A full disk stops new work, but never a stop |
 | [Does a workload lose its network if its records don't reach the server?](writing.md#open-questions) | Yes, after 5 minutes | A fault on the way of the records stops the workload. Otherwise, a guest could send data and hide it |
@@ -92,9 +100,10 @@ Everything else is a proposal.
 | [Does each permitted connection have a record?](events.md#open-questions) | Yes | Nearly nine of ten records are about the network |
 | [Is the first lookup of a name enough?](events.md#open-questions) | Yes | The log has the first time of each name in a launch, or while none runs. It doesn't say how often |
 | [Which looks at private content have a record?](events.md#what-gets-in-and-what-doesnt) | Files, transcripts, and output of commands | About 200 records a day. Without them, nobody knows who read a transcript |
-| [Does an export always have the whole log?](reading.md#export) | Yes | About 1.2 GB after a year. Nobody gets a proof for one evening only |
+| [Does an export always have the whole log?](reading.md#export) | Yes | About 0.2 GB after a year, and 3 GB unpacked. Nobody gets a proof for one evening only |
 | [What does telemetry get?](#copies-of-the-log) | Only the number of records for each event and result | Dashboards can't show a site or a name. The log can |
-| [Does afakt use its own format?](record.md#comparison-with-a-public-format) | Yes | Other tools need an export first |
+| [Does afakt register a number for its extension of OCSF?](record.md#afakts-extension) | Not now, because no record needs one | Registering puts afakt's name on a public list. Without it, somebody who loads the extension beside others has to pick one for it |
+| [Which claims does the host check by itself?](claims.md#open-questions) | Those that it can compare with its own records and with the files of an image. It never reads a workload's memory for that | A list of hashes for each image. Somebody who attacks a guest can still lie about what runs in it |
 
 ## Copies of the log
 
@@ -118,7 +127,8 @@ One operator doesn't need these yet. They can come later without a change to the
 | --- | --- |
 | Reading by other people and by agents, with permissions | A second person, or an agent that answers alarms |
 | A page in the web UI | To look around more often than the commands make comfortable |
-| Export to a [public format](record.md#comparison-with-a-public-format) | A tool that reads it |
+| A stream of the records to another tool that reads OCSF | Such a tool. Until then, it can read an [export](reading.md#export) |
+| A [copy of the disks](claims.md#a-copy-of-the-disks) to check a claim | A quarantine, which has to make the copy first |
 | An API for other programs, and answers in pages | To read the log from another computer |
 | Proof for a part of the log | To give somebody only that part |
 | A comparison of the log with the rest of the database | To find a part of afakt that forgets its record, beyond what the [tests](adding-an-event.md#tests) find |

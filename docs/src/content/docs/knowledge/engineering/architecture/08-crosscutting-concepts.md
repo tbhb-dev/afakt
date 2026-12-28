@@ -55,7 +55,7 @@ A copy that disagrees with its owner is wrong.
 
 ## Audit
 
-The [audit log](audit/index.md) says who did what and which rule allowed it. Whatever gives access waits for its record, and whatever takes access away never does. Each answer from the log says [which writers have reported, and up to when](audit/reading.md#coverage).
+The [audit log](audit/index.md) says who did what and which rule allowed it. Its records are events in a [public schema](audit/record.md), so that other tools can read them. Whatever gives access waits for its record, and whatever takes access away never does. Each answer from the log says [which writers have reported, and up to when](audit/reading.md#coverage).
 
 ## Leases and fencing
 

@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwy6ewgr4s4rk2pyqa0v
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: keep secrets, prompts, arguments of commands, and output out of the audit log
+x-afakt-reason: The log stays for a year, and more people may read it than a secret or a conversation.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/unattended-without-risk.yaml
+x-afakt-verification:
+  planted-secrets:
+    method: test
+    level: part
+    shows: The test puts a made-up secret into every input. No record has it.

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx36fagr8tf9eav1ddm5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the server hasn't confirmed an audit record for 5 minutes
+  system: supervisor
+  shall: close the external connections of its workload, and refuse new ones
+x-afakt-reason: A guest that controls its proxy could otherwise send data and hide the records.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/engineering/security/threats/data-sent-out-by-a-guest.md
+x-afakt-verification:
+  held-back:
+    method: test
+    level: whole
+    shows: A proxy holds back the records. After 5 minutes, the open connections close, and new ones fail.

@@ -13,7 +13,12 @@ generated:
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
-sidebar: {label: Events, order: 2}
+sidebar: {label: Events, order: 3}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/audit-refusals.yaml
+    - ../../../../../../requirements/server/audit-repeated-refusals.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -43,7 +48,7 @@ These stay out:
 
 **Kind** says whether the record or the effect comes first. [Record and effect](writing.md#one-rule-for-each-branch) explains the four. An `act` has two records, an intent and an outcome, and each other kind has one.
 
-**A refusal is one record with `denied`,** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
+**A refusal is one record with the action `Denied`,** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
 
 The server writes everything, except where the table says supervisor.
 
@@ -66,13 +71,13 @@ The server writes everything, except where the table says supervisor.
 | `workspaces.files.read`, `agent-sessions.read`, `workloads.execs.read` | Somebody looks at files, transcripts, or output | `hand-over` | Object |
 | `tool-calls.approve` | A person approves what an agent asked for. If they don't, that's a refusal | `change` | Launch, tool, and the approval's end |
 
-Each operation [states](adding-an-event.md#statement-of-an-api-operation) which of these it writes. A decision has no record of its own beside the action, because it's in the action's [`decision`](record.md#the-decision).
+Each operation [states](adding-an-event.md#statement-of-an-api-operation) which of these it writes. A decision has no record of its own beside the action, because it's in the [action's own record](record.md#the-decision).
 
 ### Commands in workloads
 
 | Event | When | Kind | Holds |
 | --- | --- | --- | --- |
-| `workloads.exec`, `workloads.debug`, `workloads.editor.start` | A command, a debug container, or an editor starts | `act` | Command ID, program, number of arguments, names of variables, a running launch, exit code |
+| `workloads.exec`, `workloads.debug`, `workloads.editor.start` | A command, a debug container, or an editor starts | `act` | Command ID, program, number of arguments, names of variables, and a running launch. At the end, the time that it took, and the exit code as a [claim](claims.md) |
 | `workloads.execs.attach` | Somebody watches or types | `hand-over` | Command ID, and whether they can type |
 | `workloads.execs.signal` | Somebody sends a signal | `after` | Command ID, and the signal |
 | `workspaces.files.write`, `workspaces.git.write` | Somebody changes the workspace from outside | `act` | Path, size, and kind |
@@ -87,7 +92,7 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 | `network.connect`, `network.associate` | Supervisor | A connection or a stream of UDP packets starts | `act` | Name, address, port, protocol. At the end, the bytes and the reason, such as a new version of the rules |
 | `ports.publish`, `ports.share` | Server | A port opens to others, or follows a program to a new socket | `change` | Port, kind, for whom, until when |
 | `ports.unpublish`, `ports.unshare` | Server | It closes again, also by itself when its time is over | `after` | Port, and the reason |
-| `ports.open` | Server | Somebody gets the cookie of a preview, or connects through a port forward. Later, also another workload | `act` | Port, `via`, generation. At the end, the bytes and what happened in the guest |
+| `ports.open` | Server | Somebody gets the cookie of a preview, or connects through a port forward. Later, also another workload | `act` | Port, `via`, generation. At the end, the bytes, and as a [claim](claims.md) what happened in the guest |
 
 - **A name lookup counts as something that leaves the workload.** A program can put data into the name itself, and somebody's name server then gets it.
 - **Only the first lookup of a name has a record.** Later ones send the same name again, once its [saved answer](../workloads/network-egress.md#saved-answers) is too old. While no launch runs, the workload is the actor, as in the [rules](../workloads/network-policies.md#principals). At the start and the end of a launch, the names count anew.
@@ -104,6 +109,7 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 | `workloads.violate-protocol` | The guest [breaks the rules of its connection](../workloads/vm-control-api.md#mistakes-and-attacks). Written by the supervisor | `after` | Kind of violation, and the count |
 | `workloads.block-egress`, `workloads.quarantine` | [Containment](../workloads/containment.md) has cut the workload off | `after` | The reason, and which steps worked |
 | `workloads.unblock-egress`, `workloads.lift-quarantine` | An operator ends it | `act` | Which data they looked at |
+| `workloads.examine` | An operator has a [claim checked](claims.md#a-copy-of-the-disks) with a copy of the disks | `act` | The record with the claim. At the end, the claim with its check |
 
 If the supervisor starts a quarantine by itself, it writes the record. The server writes one more when it closes the ports and revokes the launch, with the supervisor's as its cause. That one stays for a year.
 
@@ -138,8 +144,8 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 | `forge.push` | afakt pushes the commits that it has signed | `act` | Branch, the old commit, and each new one |
 | `forge.open-pull-request`, `forge.comment`, `forge.review` | afakt writes on GitHub for an agent | `act` | Repository, kind, and the number |
 
-- **The actor is the launch,** and `grant_id` leads to the credential.
-- **A push has its commits as objects,** so a search for one of them finds it. With more than 100, it only has the latest 100, and the number of all. For an older one, search for the branch, which is an object too.
+- **The actor is the launch,** and `afakt.grant_uid` leads to the credential.
+- **A push has its commits as objects,** so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
 - **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
 
 ### The audit log itself
@@ -151,23 +157,39 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 | `audit.gap` | Both | A record is missing | `after` | Chain, start, end, number, and reason |
 | `audit.close` | Supervisor | Its chain ends | `after` | The reason |
 
+## Classes
+
+**Each event is of a class that the Open Cybersecurity Schema Framework (OCSF) already has.** A tool that knows OCSF finds a connection where it finds everybody's connections. The class and the activity come from the event's name, and a caller can't choose them.
+
+| Events | Class | Activity |
+| --- | --- | --- |
+| `network.connect`, `network.associate`, `ports.open` | [Network Activity](https://schema.ocsf.io/1.10.0/classes/network_activity) (4001) | `Open` for the intent, `Close` for the outcome, `Fail` if nothing opened, `Refuse` for a refusal |
+| `network.resolve` | [DNS Activity](https://schema.ocsf.io/1.10.0/classes/dns_activity) (4003) | `Query` |
+| `workloads.exec`, `workloads.debug`, `workloads.editor.start` | [Process Activity](https://schema.ocsf.io/1.10.0/classes/process_activity) (1007) | `Launch` for the intent, and for the outcome of something that never started. Otherwise, `Terminate` for the outcome |
+| `sessions.create`, `sessions.delete` | [Authentication](https://schema.ocsf.io/1.10.0/classes/authentication) (3002) | `Logon`, `Logoff` |
+| `afakt.start`, `afakt.update`, `workers.update` | [Application Lifecycle](https://schema.ocsf.io/1.10.0/classes/application_lifecycle) (6002) | `Start`, `Update` |
+| `audit.expire`, `audit.gap`, `audit.close` | [Event Log Activity](https://schema.ocsf.io/1.10.0/classes/event_log_actvity) (1008) | `Delete`, `Other` with the text `gap`, `Stop` |
+| Everything else, also `audit.read` | [API Activity](https://schema.ocsf.io/1.10.0/classes/api_activity) (6003) | `Create`, `Read`, `Update`, or `Delete`. The full name is in `api.operation` |
+
+- **API Activity is for everything that somebody asks of afakt,** also when the request doesn't come over the API, such as a grant for the model gateway. OCSF has narrower classes for some of it. For example, the ones for accounts describe users and groups, and those for files describe files on a computer that the writer can see.
+- **In a refusal, the activity is what somebody wanted,** except for connections, where OCSF has `Refuse`.
+- **[`events.yaml`](adding-an-event.md#list-of-events) has the class and the activity of each event.**
+
 ## Refusals
 
 A program can try the same forbidden address 64 times a second, all day. One record each would be 5.5 million (64 × 86,400), and would fill the disk that everyone shares.
 
 - **The first refusal gets a record at once.**
 
-- **The same one again only counts.** Same means the same event, actor, object, and rule or reason. For an unknown actor, the address counts as the actor. Once a minute, one record has the last refusal and `repeats`:
+- **The same one again only counts.** Same means the same event, actor, object, and rule or reason. For an unknown actor, the address counts as the actor. Once a minute, one record has the last refusal, the number of refusals, and the time of the first:
 
   ```json
-  "repeats": {
-    "count": 412,
-    "from": "2026-12-25T02:14:00Z",
-    "until": "2026-12-25T02:15:00Z"
-  }
+  "count": 412,
+  "start_time": 1766628840000,
+  "end_time": 1766628900000
   ```
 
-- **Each actor gets at most 100 records of refusals a minute,** the ones with `repeats` included. After that, one `audit.gap` a minute has the number of the rest, with the reason `too-many`. All unknown actors share one limit.
+- **Each actor gets at most 100 records of refusals a minute,** the ones with a `count` included. After that, one `audit.gap` a minute has the number of the rest, with the reason `too-many`. All unknown actors share one limit.
 
 - **`secrets.reveal` never counts together.** Each call has a record of its own, also a refused one. The answer to a refused call comes at once, and the next call waits a second.
 

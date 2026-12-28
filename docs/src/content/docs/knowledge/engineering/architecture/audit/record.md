@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Audit record
-description: The fields of an audit record, who its actor can be, how an intent and its outcome belong together, the one record of a credential's grant, and what never gets in.
+description: The format of an audit record, an event in a public schema with a small extension by afakt. How it states the actor, the decision, and the outcome, and what never gets in.
 x-afakt-id: 01mang7tb8e57v6177q1fcf43y
 x-afakt-architecture-status: wip
 generated:
@@ -14,6 +14,14 @@ generated:
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
 sidebar: {label: The record, order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/audit-public-format.yaml
+    - ../../../../../../requirements/server/audit-guest-claims.yaml
+    - ../../../../../../requirements/server/audit-no-content.yaml
+    - ../../../../../../constraints/ocsf-no-intent.yaml
+    - ../../../../../../constraints/json-numbers-in-hashes.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -21,7 +29,7 @@ sidebar: {label: The record, order: 1}
 
 # The audit record
 
-An audit record is one line of JSON. It says who did what to which object, and whether a rule allowed it. This page is for people and agents who write records or read them. The whole page is a proposal.
+An audit record is one event in the [Open Cybersecurity Schema Framework (OCSF)](https://schema.ocsf.io/), a public format for security events. It says who did what to which object, and whether a rule allowed that. Some of what afakt needs is missing there, such as a stage for an action that's about to happen, and a small extension by afakt adds it. This page is for people and agents who write records or read them. The choice of OCSF is a decision. The rest is a proposal.
 
 ## An example
 
@@ -29,118 +37,166 @@ An agent's program connects to a site. The supervisor writes this before it conn
 
 ```json
 {
-  "id": "audit_record_01kd2y8m3zf5s9q7v4x6n0t1ab",
-  "chain_id": "audit_chain_01kd2y7c1xe8r4m2j9w5p3h6dg",
-  "sequence": 17,
-  "occurred_at": "2026-12-25T02:14:07.318204Z",
-  "event": "network.connect",
-  "stage": "intent",
-  "actor": {
-    "type": "launch",
-    "id": "agent_launch_01kd2y7b0hn3v8q5t2c6z4k9sf",
-    "workload_id": "workload_01kd2y7a6fj1d4s8g3m9p5c2rt",
-    "proof": "supervisor"
+  "category_uid": 4, "class_uid": 4001, "activity_id": 1, "type_uid": 400101,
+  "severity_id": 1,
+  "time": 1766628847318,
+  "status_id": 99, "status": "intent",
+  "metadata": {
+    "uid": "audit_record_01kd2y8m3zf5s9q7v4x6n0t1ab",
+    "sequence": 17,
+    "event_code": "network.connect",
+    "version": "1.10.0",
+    "product": {"name": "afakt", "version": "0.9.0"},
+    "profiles": ["afakt/audit", "ai_operation", "record_integrity", "security_control", "trace"],
+    "extensions": [{"name": "afakt", "version": "1.0.0"}]
   },
-  "objects": [{"type": "endpoint", "id": "api.github.com:443"}],
-  "decision": {
-    "result": "allowed",
-    "policy_ids": ["row-github"],
-    "policy_version": 42
+  "ai_agent": {
+    "uid": "agent_01kd2y5q8rm4x7b2n6v9t3w1hz",
+    "instance_uid": "agent_launch_01kd2y7b0hn3v8q5t2c6z4k9sf"
   },
-  "details": {"protocol": "tcp", "ip": "203.0.113.7"},
-  "claims": {"process_path": "/usr/bin/gh"},
-  "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+  "src_endpoint": {"uid": "workload_01kd2y7a6fj1d4s8g3m9p5c2rt", "type_id": 6},
+  "dst_endpoint": {"hostname": "api.github.com", "ip": "203.0.113.7", "port": 443},
+  "connection_info": {"direction_id": 2, "protocol_num": 6},
+  "action_id": 1,
+  "authorizations": [
+    {"decision": "allowed", "policy": {"uid": "row-github", "version": "42"}}
+  ],
+  "trace": {"uid": "4bf92f3577b34da6a3ce929d0e0e4736"},
+  "afakt": {
+    "proof": "supervisor",
+    "claims": [{"name": "process.path", "value": "/usr/bin/gh", "source_name": "guest"}]
+  },
+  "attestation_list": [{
+    "chain_uid": "audit_chain_01kd2y7c1xe8r4m2j9w5p3h6dg",
+    "prev_event": {
+      "uid": "audit_record_01kd2y8m2wq6t8r1k5c3v7b9np",
+      "type_uid": 400301,
+      "fingerprint": {
+        "algorithm_id": 3, "encoding_id": 1, "serialization_id": 2,
+        "value": "abf4fed9093ff28acaab8981590a75c32ed74e48588982541454b7c8af2170f4"
+      }
+    },
+    "fingerprint": {
+      "algorithm_id": 3, "encoding_id": 1, "serialization_id": 2,
+      "value": "d6e0e5b8c1c0d37ce325c05ca96b67b981ef6b8685954aaaf35a8b8b98342fd1"
+    }
+  }]
 }
 ```
 
-When the connection closes, a second record follows:
+When the connection closes, a second record follows. These are the fields that say something new:
 
 ```json
 {
-  "id": "audit_record_01kd2y9r7tb4x1n6e8h2m5w3jc",
-  "chain_id": "audit_chain_01kd2y7c1xe8r4m2j9w5p3h6dg",
-  "sequence": 23,
-  "occurred_at": "2026-12-25T02:14:52.007611Z",
-  "event": "network.connect",
-  "stage": "outcome",
-  "intent_id": "audit_record_01kd2y8m3zf5s9q7v4x6n0t1ab",
-  "outcome": {
-    "result": "succeeded",
-    "reason": "closed-by-guest",
-    "bytes_sent": 48211,
-    "bytes_received": 90344,
-    "duration_ms": 44689
-  }
+  "activity_id": 2, "type_uid": 400102,
+  "time": 1766628892007,
+  "status_id": 1, "status": "Success", "status_code": "closed-by-guest",
+  "metadata": {
+    "uid": "audit_record_01kd2y9r7tb4x1n6e8h2m5w3jc",
+    "sequence": 23,
+    "event_code": "network.connect",
+    "correlation_uid": "audit_record_01kd2y8m3zf5s9q7v4x6n0t1ab"
+  },
+  "duration": 44689,
+  "traffic": {"bytes_out": 48211, "bytes_in": 90344}
 }
 ```
 
 ## Fields
 
-| Field | Meaning |
-| --- | --- |
-| `id` | The record's own ID |
-| `chain_id`, `sequence` | Its place in the [chain](integrity.md#the-chain) of its writer |
-| `occurred_at` | The time on the writer's clock. The database also has the time when the server got the record |
-| `event` | What it's about, from the [list of events](events.md). In a refusal, the missing permission |
-| `stage` | `complete`, or `intent` and `outcome`. See [Intent and outcome](#intent-and-outcome) |
-| `intent_id` | In an outcome: the record that it belongs to |
-| `actor` | [Who](#the-actor) |
-| `objects` | The type and ID of what somebody acts on. The first one is the main object. A push also has its commits here |
-| `decision` | [Allowed or denied](#the-decision), and by which rule |
-| `grant_id` | The [grant of a credential](#the-grant-of-a-credential) that this action uses. In `secrets.grant`, the grant itself |
-| `cause_id` | The record that led to this one, if the actor didn't start it alone |
-| `repeats` | In a refusal that [stands for more than one](events.md#refusals): the count, and from when until when |
-| `details` | More fields, which the event defines |
-| `claims` | What a guest or a command [says about itself](#claims) |
-| `outcome` | In an outcome: the result, and more fields from the event |
-| `trace_id` | The [trace](../observability/index.md) of the request |
+**afakt pins OCSF 1.10.0.** Each record names that version. The [Agent Identity](https://schema.ocsf.io/1.10.0/objects/ai_agent) object and the profile for [record integrity](https://schema.ocsf.io/1.10.0/profiles/record_integrity) are why it can't be an older one than 1.9.0.
 
-Each record has the first five. An outcome only adds `intent_id` and `outcome`. Any other record has at least an actor, an object, and a decision.
+| Meaning | Field |
+| --- | --- |
+| The record's own ID | `metadata.uid` |
+| Its place in the [chain](integrity.md#the-chain) of its writer | `metadata.sequence`, and in `attestation_list` the chain's ID and the hash of the record before |
+| The time on the writer's clock, in milliseconds. The number says the order. The database also has the time when the server got the record | `time` |
+| What it's about, from the [list of events](events.md). In a refusal, the missing permission | `metadata.event_code`. The [class and the activity](events.md#classes) say the same in the terms of OCSF |
+| How it ended. See [Intent and outcome](#intent-and-outcome) | `status_id`, `status`, and a code in `status_code` |
+| In an outcome: the intent that it belongs to | `metadata.correlation_uid` |
+| [Who](#the-actor) | `ai_agent`, `actor`, and `afakt.proof` |
+| The workload | `src_endpoint.uid`, or `device.uid` for a command in it |
+| What somebody acts on | `resources`, `dst_endpoint`, `query`, or `process`, by class. The first one is the main object. A push also has its commits in `resources` |
+| [Allowed or denied](#the-decision), and by which rule | `action_id`, and `authorizations` |
+| In a refusal that [stands for more than one](events.md#refusals): the count, and from when until when | `count`, `start_time`, `end_time` |
+| The [trace](../observability/index.md) of the request | `trace.uid` |
 
 **An event has the name of the action that the policy decides about.** The permission for running a command is `workloads.exec`, and so is the event. That way, nobody has to learn two lists. The supervisor's actions in Cedar's namespace [`Net`](../workloads/network-policies.md#actions-and-resources) become `network.connect`, `network.resolve`, and so on.
 
-**A name says what somebody wanted, and not what happened.** `network.connect` with `denied` is a connection that never opened.
+**A name says what somebody wanted, and not what happened.** `network.connect` with a denied action is a connection that never opened.
+
+## afakt's extension
+
+OCSF lets others [add fields to it](https://github.com/ocsf/ocsf-docs/blob/f9c89bb71d5decf804c49dd991a0dd52e55b918e/articles/patching-core-using-extensions.md). afakt's extension has one profile, `afakt/audit`, and that has one object, `afakt`:
+
+| Field in `afakt` | Meaning | Why no field of OCSF fits |
+| --- | --- | --- |
+| `proof` | How afakt knows [the actor](#the-actor) | They describe a sign-in, and not the other ways to know somebody |
+| `grant_uid` | The [grant of a credential](#the-grant-of-a-credential) that this action uses | `delegation` is the authority of the agent. A record has only one, and such a grant doesn't give an agent any right |
+| `cause_uid` | The record that led to this one, if the actor didn't start it alone | `correlation_uid` already leads from an outcome to its intent |
+| `approval_uid` | The record of a person's approval, if the action needed one | There's no field for it |
+| `event_data` | More fields, which the event defines | They're different for each event |
+| `claims` | What a guest or a command says, and [who checked it and how](claims.md#in-the-record) | The fields for programs in OCSF say what the reporter knows |
+
+The extension also allows the OCSF profile `trace` in every class. Without that, only calls of an API could have a trace.
+
+- **It doesn't add a class.** Any tool that knows OCSF can sort afakt's records. It shows the extension's fields, or skips them.
+- **It has no registered number.** OCSF keeps a [public list](https://github.com/ocsf/ocsf-schema/blob/2d209039d9c476ab76e83fb58b6f99374d40a994/extensions.md) of those, so that two extensions don't collide. A number becomes part of the ID of each class that an extension adds, and afakt doesn't add any. In a record, it's [only recommended](https://schema.ocsf.io/1.10.0/objects/extension), so records have the name and the version. To load the extension into a tool next to others, somebody may have to register it first. The records stay the same.
+- **The definition is part of the repository** (proposed), in `api/audit/v1/ocsf/`, as files in the form that OCSF uses. The OCSF compiler joins them with the pinned version, and [a test](adding-an-event.md#tests) checks an example of each event against the result.
 
 ## The actor
 
 **The actor is who asked, as afakt has checked it.** Nobody can state their own actor.
 
-| Type | Who | `proof`: how afakt knows |
+| Who | Fields | `proof`: how afakt knows |
 | --- | --- | --- |
-| `person` | Somebody who signed in. Until there's a sign-in, the user of the server's own computer | `session`, `token`, or `socket-user` |
-| `launch` | An agent's run. The record also has the workload | `supervisor`: the connection and the server's own records |
-| `workload` | A workload while no launch runs | The same |
-| `worker`, `supervisor` | One of afakt's programs on another computer, for its own work | `certificate` |
-| `server` | A part of the server that acts by itself, such as a refresh on a timer. `part` names it | `own-process` |
-| `unknown` | Somebody without a valid proof, with their address. Only in a refusal | `none` |
+| Somebody who signed in. Until there's a sign-in, the user of the server's own computer | `actor.user` and `actor.session` | `session`, `token`, or `socket-user` |
+| An agent's run, the launch | `ai_agent`, with the agent in `uid` and the launch in `instance_uid`. The record also has the workload | `supervisor`: the connection and the server's own records |
+| A workload while no launch runs | Only the workload | The same |
+| One of afakt's programs on another computer, for its own work | `actor.application`, such as `afakt-worker` | `certificate` |
+| A part of the server that acts by itself, such as a refresh on a timer | `actor.application` is `afakt-server`, and `event_data.part` names the part | `own-process` |
+| Somebody without a valid proof. Only in a refusal | `src_endpoint`, with their address | `none` |
 
-- **A person's record also has the session,** which is the sign-in in the dashboard, or the token. `via` says how they came: `command`, `web`, `api`, or `editor`.
+**With `ai_agent` in a record, the launch is the actor.** OCSF asks for that. Some of its classes need an `actor` as well, and that's the part of afakt that acts for the launch. Without `ai_agent`, the actor is the user, or the app if there's no user.
+
+- **A person's record also has the session,** which is the sign-in in the dashboard, or the token. The name of `src_endpoint` says how they came: `socket`, `web`, `api`, or `editor`.
 - **All programs in a workload count as one actor,** the launch. Agents that an agent starts inside its workload do too. [Workload identity](../workloads/identity.md#from-the-workload-to-the-server) has the reason.
-- **The launch's own first record has the authority behind it.** Its actor is whoever asked for the launch, such as a person or another launch. `afakt audit view` follows these records until it gets to a person, or to one that has [expired](storage.md#expiry).
-- **Something that the server does because of an earlier record has a `cause_id`.** The third violation of a workload is the cause of its quarantine, for example.
+- **The launch's own first record has the authority behind it.** Its actor is whoever asked for the launch, such as a person or another launch. OCSF calls such an authority a [`delegation`](https://schema.ocsf.io/1.10.0/objects/delegation). Here, it has the launch's ID, the start, the end if there's a limit, and in `parent_uid` the launch that asked for it. `afakt audit view` follows these records until it gets to a person, or to one that has [expired](storage.md#expiry).
+- **Later records don't repeat the `delegation`,** because its ID is the launch's, and they have that already.
+- **Something that the server does because of an earlier record has a `cause_uid`.** The third violation of a workload is the cause of its quarantine, for example.
 
 **An agent outside a workload still looks like the person.** Both use the same user on the same computer, and the socket can only check the user. The `afakt` command says when it finds the variables that agents set, such as `CLAUDECODE`. That's a claim, because a program can remove them. To tell the two apart, afakt needs a sign-in with something that agents don't have.
 
 ## The decision
 
-| Field | Meaning |
+| Meaning | Field |
 | --- | --- |
-| `result` | `allowed` or `denied` |
-| `policy_ids` | The rules that decided, as Cedar names them |
-| `policy_version` | The version of all rules at that moment |
-| `reason` | A code, if no rule decided. Examples are `built-in-deny-list`, `no-permit`, `rules-expired`, `circuit-breaker`, `quarantined`, `not-signed-in`, and `refused-by-person` |
-| `approved_by` | The record of a person's approval, if the action needed one |
+| Allowed or denied | `action_id`: 1 or 2 |
+| The rules that decided, as Cedar names them, and the version of all rules at that moment | One entry in `authorizations` for each rule, with its `policy.uid` and `policy.version` |
+| A code, if no rule decided. Examples are `built-in-deny-list`, `no-permit`, `rules-expired`, `circuit-breaker`, `quarantined`, `not-signed-in`, and `refused-by-person` | `status_code` |
+| The record of a person's approval, if the action needed one | `afakt.approval_uid` |
+
+A refusal also has the status `Failure`, because what somebody wanted didn't happen.
 
 **The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. It doesn't keep the data that a rule looked at, such as somebody's groups, and `afakt audit view` says so.
 
 ## Intent and outcome
 
-**Most actions have one record,** with the stage `complete`. That's enough for a change in the database, a refusal, an end, or something that afakt hands over.
+**Most actions have one record.** That's enough for a change in the database, a refusal, an end, or something that afakt hands over.
 
 **An action outside the database has two.** It can fail, or nobody may learn how it ended. One record can't cover that, because nobody changes it later:
 
 1. **The intent** comes before the effect. It says that afakt allowed this, and that it's about to happen.
-2. **The outcome** comes afterward, with the intent's ID. Its result is `succeeded`, `failed`, or `interrupted`.
+2. **The outcome** comes afterward, with the intent's ID in `correlation_uid`.
+
+| Record | `status_id` | `status` |
+| --- | --- | --- |
+| An action with one record | 1, or 2 for a refusal | `Success` or `Failure` |
+| Intent | 99 | `intent` |
+| Outcome | 1 or 2 | `Success` or `Failure` |
+| Outcome of something that stopped halfway | 99 | `interrupted` |
+
+**OCSF has no word for an intent.** Its value 99 stands for a status that it doesn't know, with a text by the writer. A tool that only looks at the activity could take an intent for something that happened, such as an open connection. The status is what tells them apart, so an export's readers have to look at it.
 
 An intent alone never proves that something happened. If the outcome never comes, the action [counts as `unknown`](reading.md#the-questions-as-commands). [Record and effect](writing.md#one-rule-for-each-branch) has the rule for both, and says what happens [on a second try](writing.md#trying-again).
 
@@ -169,9 +225,11 @@ A refresh, a check, a report about usage, a token for an image, and access to a 
 
 ## Claims
 
-**A guest can lie, so nothing from it counts as a fact.** The path of a process, its hash, and its container come from the guest's kernel. They go into `claims`, and every view shows them with that label.
+**A guest can lie, so nothing from it counts as a fact.** The path of a process, its hash, and its container come from the guest's kernel, as does the exit code of a command. They go into `afakt.claims`, and every view shows them with that label.
 
-A rule may refuse something because of a claim, and never allow it. [Network policies](../workloads/network-policies.md#rules-about-a-process) has the reason. If such a rule decided, the record names it, and the claim is in the same record.
+**A claim never goes into a field that OCSF defines,** such as `actor.process` or `process.file`. Another tool would take it for something that afakt saw itself.
+
+The host can check some claims from outside, and [Claims of a workload](claims.md) says which ones. A rule may refuse something because of a claim. It never allows anything because of one, even after a check. [Network policies](../workloads/network-policies.md#rules-about-a-process) has the reason. If such a rule decided, the record has both the rule and the claim.
 
 A command's own version and the variables of agents are claims too. The bytes, the times, and the addresses in the other fields are what the host itself saw. They say what the workload did, and not which of its programs or agents.
 
@@ -189,29 +247,40 @@ A command's own version and the variables of agents are claims too. The bytes, t
 | The text of a commit, an issue, or a pull request | Its hash or number |
 | The text of an error from a vendor | The error's code |
 
+- **afakt never fills these fields of OCSF,** even where OCSF recommends them: `raw_data`, `unmapped`, `process.cmd_line`, `api.request.data`, `api.response.data`, `http_request`, and `http_response`.
 - **Each event has a Go type,** and code can't write a field that isn't in it.
 - **Each text has a limit on its length.** IDs have a fixed form, and a whole record has at most 8 KiB.
 - **Names of sites, paths, and rules can be private too.** The log needs them for its answers, so they're only in [its copies](index.md#copies-of-the-log). A fault report or an alarm has the ID of a record, and never its contents.
 
 **Arguments stay out because somebody can type a password there.** Replacing known token formats would miss some, and removing one later would come too late for backups and exports. The command's own row in the database has the arguments as long as the workload exists. The record has its ID.
 
-## A new format
+## The bytes of a record
 
-afakt never rewrites a record, because the hash is over its exact bytes. If the fields change, the new release starts with a new database, as with every change of a format in afakt.
+**The writer puts each record into one fixed form,** which [RFC 8785](https://www.rfc-editor.org/rfc/rfc8785) defines for JSON. It orders the fields and leaves out all spaces. Anybody with the same record gets the same bytes, and so the same hash.
+
+- **The stored bytes are the record without its own `fingerprint`,** as OCSF defines it. The fingerprint is the SHA-256 of these bytes, and has a [column of its own](storage.md#tables).
+- **Commands and exports put it in,** because an entry in `attestation_list` needs one to be valid. Before a check, `afakt audit verify` takes it out again.
+- **Numbers stay below 2 to the power of 53.** The fixed form writes them like JavaScript does, and that can't tell larger ones apart. The writer refuses a larger one.
+
+## A new version of the format
+
+afakt never rewrites a record, because the hash is over its exact bytes. One log can have records in more than one version, and each says which.
+
+| What changes | What happens |
+| --- | --- |
+| OCSF to a newer `1.x` | The new release writes the newer version from its start on, and reads both. OCSF [keeps these versions compatible](https://github.com/ocsf/ocsf-docs/blob/f9c89bb71d5decf804c49dd991a0dd52e55b918e/overview/understanding-ocsf.md) with older ones |
+| afakt's extension gets a field | The same, with a higher version of the extension |
+| OCSF 2, or a field of afakt goes or gets another meaning | The new release starts with a new database, as with every change of a format in afakt |
+
+Before a new database:
 
 1. [Export](reading.md#export) the log with the old release.
 2. Keep the archive for as long as you want to look something up. Its `chains.json` has the version of afakt that wrote it.
-3. To check it later, run `afakt audit verify FILE` with that version, on any computer. The records themselves are plain JSON.
+3. To check it later, run `afakt audit verify FILE` with that version, on any computer. Other tools can read the records as OCSF.
 
-## Comparison with a public format
+## What lost
 
-The [Open Cybersecurity Schema Framework](https://schema.ocsf.io/) (OCSF) is a public format for security events, and tools for security teams can read it. afakt could write its records in it:
-
-| | afakt's own format | OCSF |
-| --- | --- | --- |
-| Finding the answer to a [question](index.md#the-questions) | Each field is there for one | A reader needs the numbers of classes and activities, such as `600301` for creating something [through an API](https://schema.ocsf.io/1.8.0/classes/api_activity) |
-| Actor, action, and result | Built in | Built in |
-| Link from an outcome to its intent, grant, chain, claims | Built in | Only as unmapped data, or in an extension by afakt |
-| Tools that can read it | Only `afakt`, and anything that reads JSON | Most tools for collecting security events |
-
-**Recommendation: afakt's own format.** With OCSF, other tools wouldn't understand the fields that connect records. An export to OCSF [can come later](index.md#left-for-later).
+- **A format of afakt's own.** Its records were half as large, and easier to read without a tool. But no other tool would know what they mean, and afakt would define again what OCSF has already: actors, agents, decisions, delegated authority, and chains of records.
+- **An own format with an export to OCSF.** The proof would then only fit the records in afakt's format, and not the ones that another tool reads.
+- **Classes of afakt's own.** A tool that doesn't know them can't sort such records, and each needs a registered number.
+- **A grant as a `delegation`.** The table of the [extension](#afakts-extension) has the reason.
