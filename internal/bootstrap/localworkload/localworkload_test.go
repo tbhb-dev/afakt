@@ -148,6 +148,20 @@ func TestFolders(t *testing.T) {
 	}
 }
 
+// A later caller of New doesn't change the settings of an earlier one.
+func TestSeparateSettings(t *testing.T) {
+	t.Parallel()
+	skipUnavailable(t)
+
+	_, here := localworkload.New(newEnvironment("/ours").lookup, nil)
+	_, _ = localworkload.New(newEnvironment("/theirs").lookup, nil)
+
+	found, err := here.Folders(t.Context())
+	if err != nil || found.State != "/ours/local" {
+		t.Errorf("found %+v: %v", found, err)
+	}
+}
+
 // A profile needs a usable link.sock, and create checks that before it makes
 // a folder or looks for the supervisor.
 func TestCreateRefusesLink(t *testing.T) {
