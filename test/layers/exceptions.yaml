@@ -20,6 +20,3 @@
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
-- reason: The package goes away. Each interface moves beside its caller.
-  files:
-    internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]

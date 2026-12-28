@@ -91,7 +91,8 @@ func TestBundleDuringRepositoryChange(t *testing.T) { //nolint:paralleltest // U
 	for name, action := range map[string]string{ //nolint:paralleltest // The subtests set PATH.
 		"checkout": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" checkout -q HEAD~2`,
 		"commit": `printf 'new contents' >"$COPY_TEST_REPO/file"
-  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c user.name=Tester -c user.email=test@example.invalid commit -qam change`,
+  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c maintenance.auto=false -c user.name=Tester \
+    -c user.email=test@example.invalid commit -qam change`,
 		"repack": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" repack -ad`,
 	} {
 		for _, moment := range []string{beforeHEAD, afterHEAD, beforePack} {

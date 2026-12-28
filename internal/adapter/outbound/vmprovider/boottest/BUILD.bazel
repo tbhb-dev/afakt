@@ -16,13 +16,13 @@ go_test(
         "@rules_go//go/platform:darwin": [
             "//internal/adapter/outbound/vmprovider",
             "//internal/adapter/outbound/vmprovider/vmprovidertest",
-            "//internal/domain/port",
+            "//internal/app/workload",
             "//internal/domain/workload",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/adapter/outbound/vmprovider",
             "//internal/adapter/outbound/vmprovider/vmprovidertest",
-            "//internal/domain/port",
+            "//internal/app/workload",
             "//internal/domain/workload",
         ],
         "//conditions:default": [],
