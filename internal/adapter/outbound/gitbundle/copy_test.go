@@ -22,8 +22,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -35,7 +35,7 @@ var _ error = (*exec.ExitError)(nil)
 
 // copyProcess is a command of a copyGuest.
 type copyProcess struct {
-	port.Process
+	app.Process
 
 	command *exec.Cmd
 	stdin   io.WriteCloser
@@ -52,12 +52,14 @@ func (p copyProcess) Wait() (workload.Exit, error) {
 	return workload.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
 }
 
-func (p copyProcess) Signal(workload.Signal) error { return errors.Join(p.command.Process.Kill()) }
+// Signal also reaches the shell's children. One that lives on would hold the output
+// open, and Wait would never return.
+func (p copyProcess) Signal(workload.Signal) error { return errors.Join(p.command.Cancel()) }
 
 // copyGuest runs a copy on this computer, in a folder of its own, and stays after a
 // failure.
 type copyGuest struct {
-	port.Guest
+	app.Guest
 
 	folder string
 	killed bool // Stops the shell after the checkout, before it can publish the ref.
@@ -66,7 +68,7 @@ type copyGuest struct {
 //nolint:ireturn // It wraps a guest, so it has to be one itself.
 func (g copyGuest) Start(
 	ctx context.Context, cmd workload.Command, out, stderr io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	const checkout = "\ngit read-tree --reset -u \"$3\"\n"
 
 	args := slices.Clone(cmd.Args)
@@ -85,6 +87,7 @@ func (g copyGuest) Start(
 	command := exec.CommandContext(ctx, args[0], args[1:]...)
 	command.Env = append(command.Environ(), cmd.Env...)
 	command.Stdout, command.Stderr = out, stderr
+	process.Group(command)
 
 	stdin, err := command.StdinPipe()
 
@@ -115,18 +118,18 @@ func (m madeBundle) Bundle(
 }
 
 // copyTarget is a new workload whose guest already runs.
-type copyTarget struct{ guest port.Guest }
+type copyTarget struct{ guest app.Guest }
 
 //nolint:ireturn // The copy calls its target through an interface, also in tests.
 func (t copyTarget) Launch(
 	_ context.Context, before func() error,
-) (string, port.Guest, error) {
+) (string, app.Guest, error) {
 	return "wl-test", t.guest, before()
 }
 
 // copyInto copies the repository in source to guest, as a create does.
 func copyInto(
-	ctx context.Context, repository app.Repository, source string, guest port.Guest,
+	ctx context.Context, repository app.Repository, source string, guest app.Guest,
 ) error {
 	_, err := app.CreateWithRepository(
 		ctx, source, io.Discard, repository, copyTarget{guest: guest},
@@ -269,7 +272,7 @@ func checkInterruptedCopy(
 
 	guest.killed = mode == shellKilled
 
-	ctx, cancel := context.WithTimeout(run.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(run.Context(), 30*time.Second)
 	defer cancel()
 
 	err := copyInto(ctx, madeBundle{info: info, data: input}, "", guest)

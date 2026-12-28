@@ -292,6 +292,7 @@ func TestQueryAnswer(t *testing.T) {
 	want := kbquery.Answer{
 		Results: []kbquery.Result{{
 			ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: "",
+			Rule: nil,
 		}},
 		Read: 2, Unreadable: []string{docs + "bad.md"}, Unmatched: nil,
 	}

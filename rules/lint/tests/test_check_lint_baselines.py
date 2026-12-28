@@ -707,3 +707,61 @@ def test_deleting_a_rule_passes_at_a_deeper_indent(repo: Path) -> None:
     )
     write(repo, "main.go", "package main\n")
     assert check(repo, base, commit(repo)) == []
+
+
+def test_an_empty_select_added_beside_code_goes_alone(repo: Path) -> None:
+    """An absent list means the defaults, and an empty one switches them off."""
+    base_text = '[project]\nname = "x"\n[tool.ruff.lint]\nignore = ["E501"]\n'
+    write(repo, "pyproject.toml", base_text)
+    base = commit(repo)
+    write(repo, "pyproject.toml", base_text + "select = []\n")
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == "settings go alone: pyproject.toml"
+
+
+ALIGNED = (
+    'version: "2"\nlinters:\n  exclusions:\n    rules:\n'
+    "    # Reason: a\n    - path: '^a/'\n      linters: [forbidigo]\n"
+    "    - path: '^b/'\n      linters: [depguard]\n"
+    "    # Reason: c\n    - path: '^c/'\n      linters: [gosmopolitan]\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("drop", "refused"),
+    [
+        ("    - path: '^b/'\n      linters: [depguard]\n", False),
+        ("    # Reason: a\n    - path: '^a/'\n      linters: [forbidigo]\n", False),
+        ("    # Reason: c\n    - path: '^c/'\n      linters: [gosmopolitan]\n", False),
+        ("    # Reason: a\n", True),
+    ],
+)
+def test_a_rule_whose_dashes_align_with_rules_may_go(
+    repo: Path, drop: str, refused: bool
+) -> None:
+    """The dashes of a list may sit at the indent of its key, as in YAML."""
+    write(repo, ".golangci.yml", ALIGNED)
+    base = commit(repo)
+    write(repo, ".golangci.yml", ALIGNED.replace(drop, ""))
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+
+
+@pytest.mark.parametrize("blank", ["\n", ""])
+@pytest.mark.parametrize("aligned", [True, False])
+def test_the_last_rule_may_go_with_or_without_the_blank_line_after_it(
+    repo: Path, aligned: bool, blank: str
+) -> None:
+    dash = "    " if aligned else "      "
+    cont = dash + "  "
+    head = 'version: "2"\nlinters:\n  exclusions:\n    rules:\n'
+    rule_a = f"{dash}- path: '^a/'\n{cont}linters: [forbidigo]\n"
+    rule_b = f"{dash}- path: '^b/'\n{cont}linters: [depguard]\n"
+    tail = "    paths: ['^vendor/']\n"
+    write(repo, ".golangci.yml", head + rule_a + rule_b + "\n" + tail)
+    base = commit(repo)
+    write(repo, ".golangci.yml", head + rule_a + blank + tail)
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo)) == []

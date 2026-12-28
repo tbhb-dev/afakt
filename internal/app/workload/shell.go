@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -40,7 +39,7 @@ type Console interface {
 // Shell opens a terminal in a live workload. stdin is that terminal. A signal on
 // signals ends the wait for the start of the shell.
 func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin *os.File, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (int, error) {
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := enter(ctx, local, workloadID)
@@ -49,7 +48,7 @@ func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, term
 	}
 
 	code, err := interact(ctx, guest, terminal, terminalType, stdin, stdout, stderr, signals)
-	if err != nil || code != killedStatus {
+	if err != nil || code != workload.KilledStatus {
 		return code, err
 	}
 
@@ -77,8 +76,8 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 	}
 }
 
-func interact(caller context.Context, guest port.Guest, terminal Terminal, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
+func interact(caller context.Context, guest Guest, terminal Terminal, terminalType string,
+	stdin *os.File, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (_ int, err error) {
 	terminalFD := int(stdin.Fd())
 
@@ -92,7 +91,7 @@ func interact(caller context.Context, guest port.Guest, terminal Terminal, termi
 
 	// In raw mode, Ctrl-C is only a byte, and nobody reads it before the shell
 	// runs. Until then, it cancels ctx.
-	proc, err := begin(ctx, signals, func() { cancel(nil) }, func() (port.Process, error) {
+	proc, err := begin(ctx, signals, func() { cancel(nil) }, func() (Process, error) {
 		return guest.Start(ctx, shellCommand(terminalType, size), stdout, stderr)
 	})
 	if err != nil {
@@ -134,7 +133,7 @@ func interact(caller context.Context, guest port.Guest, terminal Terminal, termi
 // input that ends by itself goes to failed. The returned function ends both and
 // restores the terminal.
 func console(
-	ctx context.Context, terminal Terminal, terminalFD int, proc port.Process, keys *keyWatch,
+	ctx context.Context, terminal Terminal, terminalFD int, proc Process, keys *keyWatch,
 	failed func(error),
 ) (func() error, error) {
 	raw, err := terminal.Raw(ctx, terminalFD)
@@ -192,7 +191,7 @@ func usableSize(ctx context.Context, terminal Terminal, terminalFD int) *workloa
 // of date when its turn comes is never sent.
 func followSize(
 	ctx context.Context, terminal Terminal, terminalFD int, changed <-chan struct{},
-	proc port.Process,
+	proc Process,
 ) {
 	for ctx.Err() == nil { // A change can wait beside the end of ctx.
 		if size := usableSize(ctx, terminal, terminalFD); size != nil {
@@ -210,7 +209,7 @@ func followSize(
 // killUnreachable kills a shell that nobody can get back to, unless its terminal is
 // gone. If the user left it, or the caller ended the wait for it, such as after a
 // SIGTERM, that's an interruption. Otherwise, err stays.
-func killUnreachable(caller, shell context.Context, proc port.Process, err error) error {
+func killUnreachable(caller, shell context.Context, proc Process, err error) error {
 	// The shell goes on then, as it does if the hangup ends afakt first.
 	if errors.Is(context.Cause(shell), errTerminalRead) {
 		return interruption(stillRunning)

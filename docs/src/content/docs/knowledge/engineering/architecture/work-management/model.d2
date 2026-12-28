@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  forge: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+project: Project
+repository: Repository {
+  class: forge
+}
+integration: Integration
+product: Product
+item: Work item {
+  style.bold: true
+}
+plan: Plan
+pull: Pull {
+  class: forge
+}
+head: Head {
+  class: forge
+}
+merge: Merge {
+  class: forge
+}
+check: Check {
+  class: forge
+}
+review: Review
+verdict: Verdict
+question: Question
+answer: Answer
+knowledge: Knowledge base {
+  system: System
+  requirement: Requirement
+}
+
+project -> integration: has
+project -> repository: has
+project -> product: has
+project -> item: has
+product -> knowledge: has
+product <-> repository: "any number,\nboth ways"
+item -> product: is about
+item -> knowledge.system: is about
+item -> knowledge.requirement: "criteria\nrefer to"
+item -> plan: has
+item <-> pull: "any number,\nboth ways"
+repository -> pull: has
+pull -> head: "one at\na time"
+head <- merge: brings in
+head <- check: ran on
+merge <- check: ran on
+item <- review: asks about
+plan <- review: asks about
+head <- review: asks about
+review -> verdict: gets
+item -> question: can wait for
+question -> answer: gets

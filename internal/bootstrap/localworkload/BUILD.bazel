@@ -13,12 +13,12 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/gitbundle",
+        "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/terminaltool",
         "//internal/adapter/outbound/vmprovider/local",
         "//internal/app/workload",
         "//internal/config",
-        "//internal/driver/diskspace",
         "//internal/driver/folders",
         "//internal/driver/programs/host",
         "//internal/driver/signals",
