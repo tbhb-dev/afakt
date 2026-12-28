@@ -1,0 +1,63 @@
+---
+type: RFC
+title: Workload placement
+description: Proposes that a request says what a workload needs, and that the server picks a worker for it, as Kubernetes does for pods.
+x-afakt-id: 01mazgtpnkeavtr7vz9kkrb7vw
+x-afakt-label: RFC-0005
+x-afakt-rfc-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T23:47:33Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-28T23:47:33Z"
+tags: [workloads, agents, server]
+sidebar: {label: Overview, order: 0}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Workload placement
+
+## Summary
+
+1. **Nobody names a worker.** A request says what the workload needs: capabilities, processors, and memory. This applies to every workload, with or without an agent.
+2. **Workers report what they have.** The server keeps that list in its database.
+3. **The server refuses what can't run anywhere.** The error says what's missing.
+4. **One scheduler in the server places everything else.** It goes through the waiting workloads by priority and age. For each one, it drops the workers that don't fit, ranks the others, and reserves room on the best one.
+5. **Temporal carries the work.** Each request is a workflow that waits for its place. Then the job goes to the task queue of the chosen worker.
+6. **A started workload never moves,** and nothing stops it to make room for another.
+
+**What `main` does today:** `POST /api/v1/agent-launch-requests` requires the field `worker`, and the launch goes to the task queue `agents/NAME`. If that worker is busy, the launch waits even when another one is free. This proposal removes the field.
+
+## The parts
+
+![A caller sends a request to the API server, which refuses it if no worker could ever run it. Otherwise it starts a dispatcher workflow, which adds the workload to the waiting list and waits. Workers report their capabilities and room to the server. The scheduler reads the list and the reports, and writes a reservation. The dispatcher then starts the launcher workflow on the chosen worker's task queue, and the worker claims the reservation before it boots the workload.](./placement.d2)
+
+| Part | What it does | State |
+| --- | --- | --- |
+| List of workers | Keeps each worker's capabilities, room, and last report | The table `workers` exists, and no code uses it |
+| Check of a request | Compares the needs with every registered worker | New |
+| Waiting list and reservations | Say what waits, since when, and which worker has room reserved for what | New |
+| Scheduler | Picks a worker for each waiting workload | New |
+| Agent dispatcher | Waits for the place, and then starts the launcher | Designed in [agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), not built |
+| Agent launcher | Runs the harness on the worker | On `main` |
+
+The list of workers, the reservations, and the scheduler belong to the workloads layer. They know nothing about agents. The agents layer only gives a workload its priority, and can hold it back, for example while a model account is at its limit.
+
+## Pages
+
+- [How a workload gets its worker](placement.md) follows a request from the needs to the claim, and says what happens when a part fails.
+- [Order of work and alternatives](steps.md) has the steps with their tests, the texts that change, and the options set aside.
+
+## Questions
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| 1 | Can a caller still ask for one certain worker? | No. An earlier draft of the commands had an optional `--worker`. A label on that worker does the same, and the request still says what it needs instead of where it goes |
+| 2 | Can small workloads delay a large one forever? | Yes, at first. The simple order comes first. If it happens, the scheduler keeps a worker free for the workload at the head of the list |
+| 3 | Does an unused computer keep some memory for its owner? | Yes. Each worker offers its memory less a reserve, and its configuration can change that. How much is good needs a measurement |
+| 4 | When does afakt give up on a started workload whose worker is silent? | Not by itself. A closed laptop looks the same as a broken one. The workload shows as unreachable until the worker comes back or a person ends it |
