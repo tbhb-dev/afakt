@@ -12,13 +12,13 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/process"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -49,16 +49,11 @@ func must(t *testing.T, err error) {
 	}
 }
 
-// script writes a program. Linux can't start one that another process has open for writing, and
-// a child that a parallel test starts would have it open for a moment.
+// script writes a shell script as a program.
 func script(t *testing.T, path, body string) {
 	t.Helper()
 
-	syscall.ForkLock.RLock()
-	defer syscall.ForkLock.RUnlock()
-
-	//nolint:gosec // This file is the test executable.
-	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body), fixtureMode))
+	testkit.WriteProgram(t, path, []byte("#!/bin/sh\n"+body))
 }
 
 func requireCode(t *testing.T, err error, code secret.Code) {
@@ -178,8 +173,11 @@ func fixture(t *testing.T) (vendortool.Tool, string) {
 
 	spec, home := vendor(t), t.TempDir()
 	path := filepath.Join(spec.Folders[0], spec.Name)
-	target, err := filepath.Abs("testdata/fixture.sh")
+	body, err := os.ReadFile("testdata/fixture.sh")
 	must(t, err)
+
+	target := filepath.Join(t.TempDir(), spec.Name)
+	testkit.WriteProgram(t, target, body)
 	must(t, os.Symlink(target, path))
 	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
 	tool, err := spec.Find(t.Context(), home)
