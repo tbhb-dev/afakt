@@ -326,11 +326,11 @@ func registerLaunchRoutes(
 		return nil
 	}
 
-	launches := launch.Service{ProjectID: defaultProject, Profiles: profiles, Starter: starter}
+	launches := launch.Service{ProjectID: defaultProject, Profiles: profiles, Launches: starter}
 
 	return errors.Join(
 		httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid()),
-		httpapi.RegisterAgentLaunches(mux, log, launches, starter, os.Geteuid()),
+		httpapi.RegisterAgentLaunches(mux, log, launches, os.Geteuid()),
 	)
 }
 

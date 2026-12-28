@@ -43,7 +43,10 @@ exports_files(
 )
 
 # A test in the rules module reads it, too.
-exports_files(["actions/ci-conclusion/action.yml"])
+exports_files([
+    "actions/ci-conclusion/action.yml",
+    "actions/remote-cache/action.yml",
+])
 
 # The security pages name the tests that it runs with a real guest.
 exports_files(

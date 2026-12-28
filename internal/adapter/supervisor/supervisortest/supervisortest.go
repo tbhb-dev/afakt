@@ -31,8 +31,6 @@ const (
 // Machine is a VM whose port is in memory. Its guest uses the real end of the
 // connection.
 type Machine struct {
-	net.Listener // none: nobody asks for the address
-
 	Conns       chan net.Conn
 	Gone        chan struct{} // closes with the port
 	once        sync.Once
@@ -100,6 +98,9 @@ func New(t *testing.T) *Machine {
 
 	return machine
 }
+
+// Addr makes Machine a [net.Listener]. Nobody asks for the address.
+func (*Machine) Addr() net.Addr { return nil }
 
 // Accept waits for the guest to connect, or for the port to close.
 func (m *Machine) Accept() (net.Conn, error) {

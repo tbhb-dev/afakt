@@ -466,6 +466,39 @@ def test_affected_targets_base() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("event", "pull_request", "uploads"),
+    [("pull_request", "7", False), ("merge_group", "", True), ("push", "", True)],
+)
+def test_only_main_and_the_merge_queue_upload_to_the_remote_cache(
+    tmp_path: Path, event: str, pull_request: str, *, uploads: bool
+) -> None:
+    action = yaml.safe_load(Path(".github/actions/remote-cache/action.yml").read_text())
+    (step,) = (
+        s for s in action["runs"]["steps"] if s["name"] == "Use the remote cache"
+    )
+    for tool in ("curl", "tailscale"):  # The cache answers, over a direct connection.
+        (tmp_path / tool).write_text("#!/bin/sh\necho pong from cache\n")
+        (tmp_path / tool).chmod(0o755)
+    env = {
+        "PATH": f"{tmp_path}:{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "RUNNER_TEMP": str(tmp_path),
+        "GITHUB_REPOSITORY": "example/repo",
+        "CACHE_URL": "http://cache.example:1",
+        "JOINED": "success",
+        "TOKEN": "made-up",
+        "PULL_REQUEST_HEADER": pull_request,
+        "EVENT": event,
+        "REF": "refs/heads/main",
+    }
+    subprocess.run(["bash", "-eo", "pipefail", "-c", step["run"]], env=env, check=True)
+    options = (tmp_path / ".bazelrc").read_text()
+    assert "common --remote_cache=http://cache.example:1\n" in options
+    assert ("--remote_upload_local_results" in options) == uploads
+    assert ("Bazel-Cache-Pull-Request=example/repo/7\n" in options) != uploads
+
+
 def test_preview_base() -> None:
     steps = yaml.safe_load(Path(".github/workflows/previews-build.yml").read_text())[
         "jobs"

@@ -64,9 +64,6 @@
       uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
       uses go.temporal.io/sdk/worker.SetBinaryChecksum]
     internal/bootstrap/worker/run_test.go: [is one file too many]
-- reason: The tests of the guest session borrow the supervisor's wiring.
-  files:
-    internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
