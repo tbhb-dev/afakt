@@ -197,10 +197,7 @@ components:
   driver_windows_sockets: {in: internal/driver/windows/sockets}
   driver_signals: {in: internal/driver/signals}
   driver_diskspace: {in: internal/driver/diskspace}
-  driver_terminal_host: {in: internal/driver/terminal/host}
-  driver_linux_terminal: {in: internal/driver/linux/terminal}
-  driver_macos_terminal: {in: internal/driver/macos/terminal}
-  driver_windows_terminal: {in: internal/driver/windows/terminal}
+  driver_terminal: {in: internal/driver/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_linux_service: {in: internal/driver/linux/service}
   driver_macos_programs: {in: internal/driver/macos/programs}
@@ -520,7 +517,7 @@ deps:
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
     mayDependOn: [out_terminaltool, app_workload, domain_workload,
-                  driver_process, driver_terminal_host]
+                  driver_process, driver_terminal]
     canUse: [term, pty, rapid]
   out_vendortool:
     mayDependOn: [app_secrets, domain_secret, drv_files, drv_folders_host, out_vendortool,
@@ -550,10 +547,7 @@ deps:
   driver_windows_sockets: {mayDependOn: [driver_windows_sockets]}
   driver_signals: {mayDependOn: [driver_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
-  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
-  driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
-  driver_macos_terminal: {mayDependOn: [driver_macos_terminal], canUse: [xsys]}
-  driver_windows_terminal: {mayDependOn: [driver_windows_terminal], canUse: [charm_windows, xsys, rapid]}
+  driver_terminal: {mayDependOn: [driver_terminal], canUse: [charm_windows, xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, s_atomicfile], canUse: [rapid]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
@@ -632,7 +626,7 @@ deps:
     mayDependOn: [driver_windows_hcs, drv_hypervisor, s_cow, out_imagedisk, supervisor, control, domain_workload,
                   s_guestconn, api_guest]
 
-  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal], canUse: [term, pty, rapid]}
   s_cow: {mayDependOn: [s_cow, drv_files], canUse: [rapid]}  # Only a test can use rapid.
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
