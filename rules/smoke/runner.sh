@@ -33,6 +33,9 @@ startup=(--output_user_root="$work/root" --output_base="$work/base")
 if [[ $OSTYPE == darwin* ]]; then
   startup+=(--host_jvm_args=-Dio.netty.handler.ssl.noOpenSsl=true)
 fi
+# As in the root .bazelrc. Without it, the remote cache has no results for the
+# token of an agent host.
+header=--remote_header=Bazel-Cache-Repository=tbhb-dev/afakt
 cleanup() {
   if [[ -d $work/tree/$workspace ]]; then
     (cd "$work/tree/$workspace" && "$bazel" "${startup[@]}" shutdown) >/dev/null 2>&1 || true
@@ -66,5 +69,5 @@ while IFS= read -r command; do
   [[ -n $command ]] || continue
   read -r -a words <<<"$command"
   echo "+ bazel ${words[*]} (in $workspace)" >&2
-  "$bazel" "${startup[@]}" "${words[0]}" --config=ci "${words[@]:1}"
+  "$bazel" "${startup[@]}" "${words[0]}" --config=ci "$header" "${words[@]:1}"
 done <<<"$commands"
