@@ -19,6 +19,7 @@ pytest_test(
         "//:mise.toml",
         "//:renovate.json5",
         "//:rule_files",
+        "//ci/run:vendor.sh",
         "//internal/adapter/outbound/vmimage:images.txt",
     ],
     args = ["ci/renovate/test_renovate.py"],

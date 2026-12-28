@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 
 	var opts workload.LocalOptions
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
 
 	_, err := workloads.Create(context.Background(), opts, nil, io.Discard)
 	if err != nil {
@@ -121,7 +121,7 @@ func TestFolders(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.toml")
 	env := newEnvironment("")
 	env[homeEnv], env["AFAKT_CONFIG"] = "/Users/"+strings.Repeat("u", 31), file
-	_, here := localworkload.New(env.lookup, nil)
+	_, here := localworkload.New(env.lookup, nil, nil)
 
 	err := os.WriteFile(file, nil, 0o600)
 	found, load := here.Folders(t.Context())
@@ -153,8 +153,8 @@ func TestSeparateSettings(t *testing.T) {
 	t.Parallel()
 	skipUnavailable(t)
 
-	_, here := localworkload.New(newEnvironment("/ours").lookup, nil)
-	_, _ = localworkload.New(newEnvironment("/theirs").lookup, nil)
+	_, here := localworkload.New(newEnvironment("/ours").lookup, nil, nil)
+	_, _ = localworkload.New(newEnvironment("/theirs").lookup, nil, nil)
 
 	found, err := here.Folders(t.Context())
 	if err != nil || found.State != "/ours/local" {
@@ -170,7 +170,7 @@ func TestCreateRefusesLink(t *testing.T) {
 
 	env := newEnvironment("")
 	opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
-	workloads, _ := localworkload.New(env.lookup, nil)
+	workloads, _ := localworkload.New(env.lookup, nil, nil)
 
 	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 100)} {
 		env[assetsEnv] = assets
@@ -199,7 +199,7 @@ func TestLocalWiring(t *testing.T) {
 	skipUnavailable(t)
 
 	assets := t.TempDir()
-	workloads, here := localworkload.New(newEnvironment(assets).lookup, nil)
+	workloads, here := localworkload.New(newEnvironment(assets).lookup, nil, nil)
 
 	var provider vmprovider.Provider
 
@@ -284,7 +284,7 @@ func shortFolder(t *testing.T) string {
 	return assets
 }
 
-// Without local workloads, the service and the host say why. They read no setting.
+// Without local workloads, the service says why, and reads no setting.
 func TestUnsupported(t *testing.T) {
 	t.Parallel()
 
@@ -293,18 +293,15 @@ func TestUnsupported(t *testing.T) {
 		t.Skip("local workloads work here")
 	}
 
-	workloads, here := localworkload.New(func(name string) (string, bool) {
+	workloads, _ := localworkload.New(func(name string) (string, bool) {
 		t.Errorf("read %s", name)
 
 		return "", false
-	}, nil)
-	_, listed := workloads.List(t.Context())
-	waited := here.Wait(t.Context(), t.Logf, "example")
+	}, nil, nil)
 
-	for call, err := range map[string]error{"list": listed, "wait": waited} {
-		if !strings.Contains(fmt.Sprint(err), want) {
-			t.Errorf("%s: %v", call, err)
-		}
+	_, err := workloads.List(t.Context())
+	if !strings.Contains(fmt.Sprint(err), want) {
+		t.Errorf("list: %v", err)
 	}
 }
 
@@ -324,7 +321,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var opts workload.LocalOptions
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
 
 	workloadID, err := workloads.Create(ctx, opts, nil, io.Discard)
 	if err != nil {
@@ -381,7 +378,7 @@ func TestRunMain(t *testing.T) {
 
 	var opts workload.LocalOptions
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
 
 	for script, want := range map[string]int{
 		"env; echo err >&2; exit 7":        7,
@@ -443,7 +440,7 @@ func TestPinnedImage(t *testing.T) {
 		stdout, stderr bytes.Buffer
 	)
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
 
 	defer func() {
 		// Run names the workload first, also when it fails later.

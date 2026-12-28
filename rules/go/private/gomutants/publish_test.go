@@ -63,6 +63,25 @@ func TestRunMainStopped(t *testing.T) {
 	}
 }
 
+// The runner reports a stop by the error's text, which a changed verb keeps. A caller that asks
+// errors.Is sees the difference.
+func TestPublishWrapsTheStop(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	var (
+		config runConfig
+		found  result
+	)
+
+	err := publish(ctx, config, found, nil)
+	if !errors.Is(err, context.Canceled) {
+		t.Errorf("the error doesn't wrap the stop: %v", err)
+	}
+}
+
 // temporary makes a new directory the system's temporary one, and returns the
 // check that nothing is left in it.
 func temporary(t *testing.T) func() {

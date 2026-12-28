@@ -50,9 +50,6 @@ internal/driver/linux/service/systemd_linux.go run
 internal/driver/service/service.go Ours
 internal/driver/service/service.go Run
 
-# Pulling an image with a sign-in will call it.
-internal/domain/workload/privateimage.go PrivateReference
-
 # No program hands over its terminal this way: tbhb-dev/afakt#550.
 internal/adapter/outbound/terminaltool/run.go Run
 internal/adapter/outbound/terminaltool/run.go endedBySignal

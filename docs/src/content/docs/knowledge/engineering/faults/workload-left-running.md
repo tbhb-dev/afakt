@@ -31,15 +31,15 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
-A workload runs until someone deletes it, and nobody may remember to.
+A workload runs until its main process ends or someone deletes it. Without a command, it never ends by itself, and nobody may remember to delete it.
 
 ## Effect
 
-It uses memory until the Mac restarts, and disk space until someone deletes it. Severity is 1.
+While its main process runs, it uses memory until someone deletes it or the Mac restarts. Once that process has ended, only its files stay, and they take disk space until someone deletes them. Severity is 1.
 
 ## Cause
 
-A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its workload running after the command ends, which makes the probability 4. This comes from reading the code.
+A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its files on the disk after the command ends, which makes the probability 4. This comes from reading the code.
 
 ## Prevention
 
