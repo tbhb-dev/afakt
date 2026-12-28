@@ -97,17 +97,15 @@ func runLocked(
 		return err //nolint:wrapcheck // ReadSecret already names the setting.
 	}
 
-	connected, path, err := records.Connect(ctx, open)
-	if err != nil {
-		return fmt.Errorf("server: %w", err)
-	}
-
+	store, path, err := records.Connect(ctx, open)
 	// A stop while waiting for the database is a clean one.
-	if connected == nil {
+	if errors.Is(err, records.ErrStopped) {
 		return nil
 	}
 
-	store := *connected
+	if err != nil {
+		return fmt.Errorf("server: %w", err)
+	}
 
 	defer func() { _ = store.Close() }()
 
