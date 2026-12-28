@@ -254,17 +254,17 @@ location=$(jq -n --arg image "$image" '{worker: "alpha", harness: "claude",
     http://localhost/api/v1/agent-launch-requests)
 ```
 
-Read until the launch ends. The loop also stops at an error, and it gives up after 1300 reads, which take longer than the 61 minutes that a launch can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
+Read until the launch ends. The loop stops when the server says how the launch ended, or that it doesn't know the launch (404). After any other error, such as a 503 because Temporal was slow, it reads again. It gives up after 1300 reads. While the launch runs, they take longer than the 61 minutes that it can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
 
 ```sh
 if [ -n "$location" ]; then
   for read in $(seq 1300); do
-    result=$(curl --silent --show-error --fail-with-body --max-time 10 \
-      --unix-socket "$socket" "http://localhost$location") || break
-    printf '%s\n' "$result" | jq -e '.outcome != "running"' >/dev/null && break
+    answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
+      --unix-socket "$socket" "http://localhost$location")
+    case $answer in *200 | *404) break ;; esac
     sleep 1
   done
-  printf '%s\n' "$result" | jq --ascii-output .
+  printf '%s\n' "$answer" | sed '$d' | jq --ascii-output .
 fi
 ```
 
