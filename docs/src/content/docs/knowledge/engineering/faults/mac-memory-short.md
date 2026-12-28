@@ -59,7 +59,7 @@ Nothing.
 
 Close other programs that use a lot of memory first. If that isn't enough, look at your workloads with `afakt workload list --local`. A `running` one uses memory. One that's `exited` can still use some while its virtual machine passes on the rest of the output.
 
-**Deleting a workload ends everything that runs in it and deletes its files, including `/workspace`.** The command doesn't ask first, and you can't undo it. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. From an `exited` one, [copy its disk](main-process-ends-first.md#what-to-do).
+**Deleting a workload ends everything that runs in it and deletes its files, including `/workspace`.** You can't undo that, and the command doesn't ask first. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. From an `exited` one, [copy its disk](main-process-ends-first.md#what-to-do).
 
 Then delete the workloads that you don't need, each with `afakt workload delete --local ID`.
 
