@@ -30,6 +30,7 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R10](attacks-on-other-computers.md) | Attacks on other computers by a guest | Medium | `Possible` | Medium | [C14](../controls/public-addresses-only.md) |
 | [R11](packages-token-misuse.md) | GitHub packages token misused | Medium | `Unlikely` | Low | [C16](../controls/packages-token-stays-with-github.md) |
 | [R12](repository-code-on-the-host.md) | Code from a repository run on the computer | Critical | `Unlikely` | High | [C17](../controls/no-programs-from-a-repository.md) |
+| [R13](web-ui-used-by-others.md) | Web UI used by others | Low | `Possible` | Low | None |
 
 ## Not registered
 

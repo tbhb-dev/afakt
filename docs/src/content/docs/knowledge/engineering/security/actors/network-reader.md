@@ -3,7 +3,7 @@ type: Threat Actor
 title: "Somebody on the network (TA4)"
 sidebar:
   order: 4
-description: "Somebody who can read what crosses a network between the user's computer and a service."
+description: "Somebody who can read what crosses a network between the user's computer and a service, or who has a device in the user's private network."
 tags: [afakt, security, threat-model]
 status: draft
 updated: "2026-12-28"
@@ -14,7 +14,7 @@ x-afakt-threat-actor-priority: low
 
 # Somebody on the network (TA4)
 
-Somebody who can read what crosses a network between the user's computer and a service.
+Somebody who can read what crosses a network between the user's computer and a service, or who has a device in the user's private network.
 
 | Priority |
 | --- |
@@ -22,7 +22,7 @@ Somebody who can read what crosses a network between the user's computer and a s
 
 ## Starts with
 
-Access to a network on the way, such as a shared one. They have no account on the user's computers.
+Access to the private network, or to another one on the way, such as a café's. They don't have an account on the user's computers.
 
 ## Wants
 
@@ -31,3 +31,4 @@ A token that works elsewhere, or to know what the user does.
 ## Threats
 
 - Telemetry read by others ([R5](../threats/telemetry-read-by-others.md))
+- Web UI used by others ([R13](../threats/web-ui-used-by-others.md))
