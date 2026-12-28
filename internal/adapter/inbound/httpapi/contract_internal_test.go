@@ -27,7 +27,11 @@ import (
 // operation is what the test reads of an operation in gen/openapi.json.
 type operation struct {
 	OperationID string `json:"operationId"`
-	Responses   map[string]struct {
+	Parameters  []struct {
+		Name string `json:"name"`
+		In   string `json:"in"`
+	} `json:"parameters"`
+	Responses map[string]struct {
 		Content map[string]struct {
 			Schema struct {
 				Ref string `json:"$ref"`
@@ -73,14 +77,18 @@ func otherAnswers() map[string][]asked {
 	}
 }
 
-// listing has one profile with every field, and fails with err.
+// listing has one profile with every field, and fails with err. It keeps the secret that a
+// request filters by.
 type listing struct {
 	LLMProfileService
 
-	err error
+	err    error
+	filter string
 }
 
-func (l listing) List(context.Context, string, string) ([]llmprofile.View, error) {
+func (l *listing) List(_ context.Context, _, secretID string) ([]llmprofile.View, error) {
+	l.filter = secretID
+
 	var view llmprofile.View
 
 	view.State, view.Reason = llmprofile.StateReady, llmprofile.ReasonSecretRefused
@@ -94,12 +102,13 @@ func (l listing) List(context.Context, string, string) ([]llmprofile.View, error
 }
 
 // answer sends a request to the server's handler, as its own user on its socket does,
-// unless the caller is a stranger.
-func answer(t *testing.T, method, route string, ask asked) *httptest.ResponseRecorder {
+// unless the caller is a stranger. It also returns the filter that the service got.
+func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRecorder, string) {
 	t.Helper()
 
 	server := new(Server)
-	server.Profiles = listing{nil, ask.fails}
+	profiles := &listing{nil, ask.fails, ""}
+	server.Profiles = profiles
 	server.Requests, server.Checks = new(Requests), Checks{}
 	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
@@ -108,7 +117,7 @@ func answer(t *testing.T, method, route string, ask asked) *httptest.ResponseRec
 	if err != nil {
 		t.Fatal(err)
 
-		return recorder
+		return recorder, ""
 	}
 
 	if ask.stopping {
@@ -124,7 +133,7 @@ func answer(t *testing.T, method, route string, ask asked) *httptest.ResponseRec
 	verb, target := strings.ToUpper(method), route+ask.query
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(caller, verb, target, nil))
 
-	return recorder
+	return recorder, profiles.filter
 }
 
 // matches checks a body against the type of this name. A plain text is a string.
@@ -153,7 +162,7 @@ func verify(t *testing.T, checker *wirecheck.Checker, method, route string, cont
 	success := asked{"", false, false, nil, 0}
 
 	for _, ask := range append([]asked{success}, otherAnswers()[contract.OperationID]...) {
-		recorder := answer(t, method, route, ask)
+		recorder, _ := answer(t, method, route, ask)
 		media, _, _ := mime.ParseMediaType(recorder.Header().Get("Content-Type"))
 		status, body := recorder.Code, recorder.Body.String()
 		kind := strconv.Itoa(status) + " " + media
@@ -177,6 +186,28 @@ func verify(t *testing.T, checker *wirecheck.Checker, method, route string, cont
 	for _, kind := range slices.Sorted(maps.Keys(types)) {
 		if !got[kind] {
 			t.Errorf("%s %s: no request got the answer %s of the contract", method, route, kind)
+		}
+	}
+}
+
+// verifyQuery sends each query parameter under the name that the contract gives it. The
+// service has to get its value, because the server ignores a name that it doesn't know.
+func verifyQuery(t *testing.T, method, route string, contract operation) {
+	t.Helper()
+
+	const secretID = "secret_01kc000000e008000000000001"
+
+	for _, parameter := range contract.Parameters {
+		if parameter.In != "query" {
+			continue
+		}
+
+		ask := asked{"?" + parameter.Name + "=" + secretID, false, false, nil, http.StatusOK}
+
+		recorder, got := answer(t, method, route, ask)
+		if recorder.Code != ask.status || got != secretID {
+			t.Errorf("%s %s%s: got %d, and the service got the filter %q",
+				method, route, ask.query, recorder.Code, got)
 		}
 	}
 }
@@ -209,6 +240,7 @@ func TestContract(t *testing.T) {
 	for route, methods := range contract.Paths {
 		for method, operation := range methods {
 			verify(t, checker, method, route, operation)
+			verifyQuery(t, method, route, operation)
 		}
 	}
 }

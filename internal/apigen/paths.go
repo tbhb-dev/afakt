@@ -122,7 +122,7 @@ func audited(section any) string {
 	return ""
 }
 
-// answered checks that each answer has a body, and each body a named type.
+// answered checks that each answer has a description and a body, and each body a named type.
 func answered(responses any) string {
 	answers, _ := responses.(map[string]any)
 	if len(answers) == 0 {
@@ -131,6 +131,9 @@ func answered(responses any) string {
 
 	for _, status := range slices.Sorted(maps.Keys(answers)) {
 		answer, _ := answers[status].(map[string]any)
+		if text, _ := answer["description"].(string); text == "" {
+			return "answer " + status + " has no description"
+		}
 
 		content, _ := answer["content"].(map[string]any)
 		if len(content) == 0 {

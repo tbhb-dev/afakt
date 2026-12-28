@@ -112,6 +112,11 @@ func (c *Checker) Validate(definition string, value any) error {
 }
 
 func (c *Checker) check(definition string, data []byte) error {
+	// A wrong name is the caller's mistake, whatever the data is.
+	if c.definitions[definition] == nil {
+		return fmt.Errorf("%w: %s", ErrDefinition, definition)
+	}
+
 	err := wire.Scan(data)
 	if err != nil {
 		return fmt.Errorf("%s: %w", definition, err)
