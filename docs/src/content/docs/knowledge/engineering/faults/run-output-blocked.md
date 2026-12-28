@@ -77,7 +77,13 @@ Let the output destination accept bytes again. If it won't, you lose the rest of
 
 - **To leave `exec` and keep the command running,** end `afakt` with `kill -9`. The command [goes on without a reader](client-disconnects.md).
 - **To leave `exec` and end the command,** press Ctrl-C.
-- **To leave `run`,** first [copy out what you need](main-process-ends-first.md#what-to-do). The next step stops the command, and with `--rm` it deletes the workload and its files. Then press Ctrl-C twice. With `-t`, Ctrl-C goes to the program, so send `kill -INT` to `afakt` twice from another terminal.
+- **To leave `run`,** save the files that you need first, as the next paragraphs say. Then press Ctrl-C twice. That stops the command, and with `--rm` it deletes the workload and its files. With `-t`, Ctrl-C goes to the program, so send `kill -INT` to `afakt` twice from another terminal.
+
+How to save the files before you leave `run` depends on what `afakt workload list --local` shows:
+
+- **`running`:** [take them out](../../../manual/guides/workloads/take-work-out.md) with `exec`.
+- **`exited`, without `--rm`:** leave `run` first. The files stay, so [copy the disk](main-process-ends-first.md#what-to-do) after that.
+- **`exited`, with `--rm`:** [copy the disk](main-process-ends-first.md#what-to-do) now, because leaving `run` deletes it. The virtual machine still runs then, so the newest files can be missing or incomplete.
 
 If `afakt` still doesn't end after the interrupts, use `kill -9`. Before you repeat the command, check whether it still runs and what it did.
 
