@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package agent_test
 
 import (
 	"context"
@@ -15,44 +15,44 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
-	domain "go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/app/agent"
+	domain "go.tbhb.dev/afakt/internal/domain/agent"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 const claude = "claude"
 
-func sameLocalOptions(left, right domain.LocalOptions) bool {
+func sameLocalOptions(left, right workload.LocalOptions) bool {
 	return left.Image == right.Image && left.LLMProfile == right.LLMProfile &&
 		left.Repository == right.Repository && slices.Equal(left.AllowPrivate, right.AllowPrivate)
 }
 
-func launch(prompt string) domain.AgentLaunch {
-	return domain.AgentLaunch{
+func launch(prompt string) domain.Launch {
+	return domain.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: claude,
-		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
+		LLMProfile: profile, ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt: prompt,
 	}
 }
 
 // Safety: a valid launch starts one main process, with its prompt as one argument and
 // nothing else from the launch in the command.
-func TestAgentArguments(t *testing.T) {
+func TestRunnerArguments(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
 		request := launch(rapid.StringOf(rapid.SampledFrom([]rune("a -\n\t'\"$;|&`\\é\x00"))).
 			Filter(func(prompt string) bool { return launch(prompt).Validate() == nil }).
 			Draw(trial, "prompt"))
-		wantOpts := domain.LocalOptions{
-			Image:      domain.PrivateImage + "@" + request.ImageDigest,
+		wantOpts := workload.LocalOptions{
+			Image:      workload.PrivateImage + "@" + request.ImageDigest,
 			LLMProfile: request.LLMProfile,
 		}
 
 		var calls [][]string
 
-		agent := workload.Agent{Run: func(
-			_ context.Context, opts domain.LocalOptions, argv []string, _, _ io.Writer,
+		runner := agent.Runner{Run: func(
+			_ context.Context, opts workload.LocalOptions, argv []string, _, _ io.Writer,
 		) (string, int, error) {
 			if !sameLocalOptions(opts, wantOpts) {
 				trial.Fatalf("options: %+v", opts)
@@ -62,7 +62,7 @@ func TestAgentArguments(t *testing.T) {
 
 			return "id", 0, nil
 		}}
-		result := agent.Launch(context.Background(), request)
+		result := runner.Launch(context.Background(), request)
 
 		wantArgs := []string{claude, "-p", "--", request.Prompt}
 		if len(calls) != 1 || !slices.Equal(calls[0], wantArgs) {
@@ -74,17 +74,17 @@ func TestAgentArguments(t *testing.T) {
 				request.LaunchID,
 				request.Worker,
 				"id",
-			} || result.Outcome != agentrun.Succeeded {
+			} || result.Outcome != domain.Succeeded {
 			trial.Fatalf("result: %+v", result)
 		}
 	})
 }
 
-func TestAgentOneWordPrompt(t *testing.T) {
+func TestRunnerOneWordPrompt(t *testing.T) {
 	t.Parallel()
 
-	agent := workload.Agent{Run: func(
-		_ context.Context, _ domain.LocalOptions, argv []string, _, _ io.Writer,
+	runner := agent.Runner{Run: func(
+		_ context.Context, _ workload.LocalOptions, argv []string, _, _ io.Writer,
 	) (string, int, error) {
 		want := []string{claude, "-p", "--", "doctor"}
 		if !slices.Equal(argv, want) {
@@ -93,7 +93,7 @@ func TestAgentOneWordPrompt(t *testing.T) {
 
 		return "id", 0, nil
 	}}
-	if result := agent.Launch(t.Context(), launch("doctor")); result.Outcome != agentrun.Succeeded {
+	if result := runner.Launch(t.Context(), launch("doctor")); result.Outcome != domain.Succeeded {
 		t.Fatalf("launch = %+v", result)
 	}
 }
@@ -104,7 +104,7 @@ const outLimit, errLimit = 256 << 10, 16 << 10
 // of it, never changes a known exit status, and succeeds only when it's whole.
 //
 //nolint:funlen // The table of ends belongs beside the checks of each one.
-func TestAgentCapture(t *testing.T) {
+func TestRunnerCapture(t *testing.T) {
 	t.Parallel()
 
 	parent := t.Context()
@@ -116,16 +116,16 @@ func TestAgentCapture(t *testing.T) {
 		code     int
 		err      error
 		deadline bool
-		outcome  agentrun.Outcome
+		outcome  domain.Outcome
 		reason   string
 	}{
-		{0, nil, false, agentrun.Succeeded, ""},
-		{7, nil, false, agentrun.Failed, "harness-failed"},
-		{0, domain.ErrFilesLeft, false, agentrun.Failed, "workload-not-removed"},
-		{0, nil, true, agentrun.Succeeded, ""}, // The status arrived in time.
-		{-1, domain.ErrNotStarted, false, agentrun.Failed, "workload-not-started"},
-		{-1, io.ErrUnexpectedEOF, false, agentrun.Lost, "exit-unknown"},
-		{-1, domain.ErrNotStarted, true, agentrun.TimedOut, "time-limit"},
+		{0, nil, false, domain.Succeeded, ""},
+		{7, nil, false, domain.Failed, "harness-failed"},
+		{0, workload.ErrFilesLeft, false, domain.Failed, "workload-not-removed"},
+		{0, nil, true, domain.Succeeded, ""}, // The status arrived in time.
+		{-1, workload.ErrNotStarted, false, domain.Failed, "workload-not-started"},
+		{-1, io.ErrUnexpectedEOF, false, domain.Lost, "exit-unknown"},
+		{-1, workload.ErrNotStarted, true, domain.TimedOut, "time-limit"},
 	}
 
 	rapid.Check(t, func(trial *rapid.T) {
@@ -140,26 +140,26 @@ func TestAgentCapture(t *testing.T) {
 
 		var log strings.Builder
 
-		agent := workload.Agent{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
-			_ context.Context, _ domain.LocalOptions, _ []string, stdout, stderr io.Writer,
+		runner := agent.Runner{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
+			_ context.Context, _ workload.LocalOptions, _ []string, stdout, stderr io.Writer,
 		) (string, int, error) {
-			outputs = writeAgentChunks(trial, [2]io.Writer{stdout, stderr})
+			outputs = writeChunks(trial, [2]io.Writer{stdout, stderr})
 
 			return "id", end.code, end.err
 		}}
-		result := agent.Launch(ctx, launch("go"))
+		result := runner.Launch(ctx, launch("go"))
 		// The reason of a failed start goes to the log. The word below has none of it.
-		unstarted := end.code < 0 && errors.Is(end.err, domain.ErrNotStarted)
-		if strings.Contains(log.String(), domain.ErrNotStarted.Error()) != unstarted {
+		unstarted := end.code < 0 && errors.Is(end.err, workload.ErrNotStarted)
+		if strings.Contains(log.String(), workload.ErrNotStarted.Error()) != unstarted {
 			trial.Fatalf("log of %v: %q", end.err, log.String())
 		}
 
-		checkAgentStatus(trial, result.ExitCode, end.code)
-		truncated := checkAgentOutput(trial, result, outputs)
+		checkStatus(trial, result.ExitCode, end.code)
+		truncated := checkOutput(trial, result, outputs)
 
 		outcome, reason := end.outcome, end.reason
 		if truncated && end.code >= 0 {
-			outcome, reason = agentrun.Failed, "output-too-large"
+			outcome, reason = domain.Failed, "output-too-large"
 		}
 
 		if result.Outcome != outcome || result.Reason != reason {
@@ -174,7 +174,7 @@ func TestAgentCapture(t *testing.T) {
 	})
 }
 
-func checkAgentOutput(trial *rapid.T, result domain.AgentResult, outputs [2][]byte) bool {
+func checkOutput(trial *rapid.T, result domain.Result, outputs [2][]byte) bool {
 	stdout, stderr := outputs[0], outputs[1]
 	wantStdout, wantStderr := stdout[:min(len(stdout), outLimit)], stderr[:min(len(stderr), errLimit)]
 
@@ -186,7 +186,7 @@ func checkAgentOutput(trial *rapid.T, result domain.AgentResult, outputs [2][]by
 	return len(stdout) > outLimit || len(stderr) > errLimit
 }
 
-func writeAgentChunks(trial *rapid.T, streams [2]io.Writer) [2][]byte {
+func writeChunks(trial *rapid.T, streams [2]io.Writer) [2][]byte {
 	const markers = "abcdefghijkl"
 
 	var outputs [2][]byte
@@ -216,7 +216,7 @@ func writeAgentChunks(trial *rapid.T, streams [2]io.Writer) [2][]byte {
 	return outputs
 }
 
-func checkAgentStatus(trial *rapid.T, actual *int, want int) {
+func checkStatus(trial *rapid.T, actual *int, want int) {
 	if want < 0 {
 		if actual != nil {
 			trial.Fatalf("unknown exit status recorded as %d", *actual)
@@ -231,13 +231,13 @@ func checkAgentStatus(trial *rapid.T, actual *int, want int) {
 }
 
 // A run that gives nobody a status, after its context was canceled, is lost.
-func TestAgentCancelled(t *testing.T) {
+func TestRunnerCancelled(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
 
-	result := workload.Agent{Run: func(
-		runCtx context.Context, _ domain.LocalOptions, _ []string, _, _ io.Writer,
+	result := agent.Runner{Run: func(
+		runCtx context.Context, _ workload.LocalOptions, _ []string, _, _ io.Writer,
 	) (string, int, error) {
 		cancel()
 
@@ -248,7 +248,7 @@ func TestAgentCancelled(t *testing.T) {
 		return "id", -1, context.Canceled
 	}}.Launch(ctx, launch("go"))
 
-	if result.Outcome != agentrun.Lost || result.ExitCode != nil {
+	if result.Outcome != domain.Lost || result.ExitCode != nil {
 		t.Fatalf("%+v", result)
 	}
 }

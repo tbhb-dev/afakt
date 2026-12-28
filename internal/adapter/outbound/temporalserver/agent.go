@@ -15,7 +15,7 @@ import (
 	"go.temporal.io/sdk/converter"
 	"go.temporal.io/sdk/temporal"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
 // AgentStarter submits agent launches to the configured Temporal namespace, and reads
@@ -31,7 +31,7 @@ var (
 )
 
 // Start waits for acknowledgement of one workflow ID, even if the SDK retries the RPC.
-func (s AgentStarter) Start(ctx context.Context, launch workload.AgentLaunch) error {
+func (s AgentStarter) Start(ctx context.Context, launch agent.Launch) error {
 	// A minute over the hour that AgentLauncher gives a launch to wait and run.
 	const launchExecutionLimit = time.Hour + time.Minute
 
@@ -54,9 +54,9 @@ func (s AgentStarter) Start(ctx context.Context, launch workload.AgentLaunch) er
 func agentWorkflowID(launchID string) string { return "agent-launch/" + launchID }
 
 // Result returns what the worker of a launch reported, and changes nothing. If the launch
-// still runs at the end of ctx, the error is [workload.ErrLaunchPending].
-func (s AgentStarter) Result(ctx context.Context, launchID string) (workload.AgentResult, error) {
-	var result workload.AgentResult
+// still runs at the end of ctx, the error is [agent.ErrLaunchPending].
+func (s AgentStarter) Result(ctx context.Context, launchID string) (agent.Result, error) {
+	var result agent.Result
 
 	// Asking first tells a service that doesn't answer from a launch that runs.
 	info, err := s.Client.DescribeWorkflowExecution(ctx, agentWorkflowID(launchID), "")
@@ -75,32 +75,32 @@ func (s AgentStarter) Result(ctx context.Context, launchID string) (workload.Age
 	switch {
 	case info.GetWorkflowExecutionInfo().GetStatus() == enums.WORKFLOW_EXECUTION_STATUS_RUNNING &&
 		(late || errors.Is(err, context.DeadlineExceeded)):
-		err = workload.ErrLaunchPending
+		err = agent.ErrLaunchPending
 	case failed:
 		err = s.ending(ctx, launchID, err)
 	case errors.Is(err, converter.ErrUnableToDecode):
-		err = workload.ErrLaunchUnreadable
+		err = agent.ErrLaunchUnreadable
 	default:
 		err = readError(ctx, err)
 	}
 
-	return workload.AgentResult{}, err
+	return agent.Result{}, err
 }
 
-// unansweredError is the [workload.ErrLaunchUnavailable] of a read that Temporal
+// unansweredError is the [agent.ErrLaunchUnavailable] of a read that Temporal
 // didn't answer.
 type unansweredError struct{ cause error }
 
 func (e *unansweredError) Error() string { return "Temporal didn't answer: " + e.cause.Error() }
 
 func (e *unansweredError) Unwrap() []error {
-	return []error{workload.ErrLaunchUnavailable, e.cause}
+	return []error{agent.ErrLaunchUnavailable, e.cause}
 }
 
 // readError adds why the context ended, so that a caller who left counts as that.
 func readError(ctx context.Context, err error) error {
 	if _, missing := errors.AsType[*serviceerror.NotFound](err); missing {
-		return workload.ErrLaunchNotFound
+		return agent.ErrLaunchNotFound
 	}
 
 	return &unansweredError{cause: errors.Join(err, ctx.Err())}
@@ -113,14 +113,14 @@ func (s AgentStarter) ending(ctx context.Context, launchID string, err error) er
 
 	switch {
 	case !timedOut:
-		return workload.ErrLaunchFailed
+		return agent.ErrLaunchFailed
 	case expired.TimeoutType() == enums.TIMEOUT_TYPE_HEARTBEAT:
-		return workload.ErrLaunchSilent
+		return agent.ErrLaunchSilent
 	case expired.TimeoutType() == enums.TIMEOUT_TYPE_SCHEDULE_TO_START,
 		!inActivity && !s.scheduled(ctx, launchID):
-		return workload.ErrLaunchNotTaken
+		return agent.ErrLaunchNotTaken
 	default:
-		return workload.ErrLaunchOverran
+		return agent.ErrLaunchOverran
 	}
 }
 

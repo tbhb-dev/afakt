@@ -82,7 +82,8 @@ func TestParseAgySignIn(t *testing.T) {
 			run.Fatalf("%q: %q, want %q", value, have, want)
 		}
 
-		if spoil == "" && (got.Due(ends.Add(-4*time.Minute)) || !got.Due(ends)) {
+		early := ends.Add(-4 * time.Minute)
+		if spoil == "" && (secret.Due(got.Expiry, early) || !secret.Due(got.Expiry, ends)) {
 			run.Fatal("renewal must start below four minutes")
 		}
 	})
