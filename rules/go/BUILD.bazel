@@ -219,8 +219,11 @@ FORMATTERS = [
     "@afakt_rules//format:shfmt",
 ]
 
-# The fmt fixtures are deliberately unformatted.
-FORMAT_EXCLUDE = ["tests/fmt/dirty/*"]
+# The fmt fixtures are deliberately unformatted, and so is the tab in a constraint.
+FORMAT_EXCLUDE = [
+    "tests/fmt/dirty/*",
+    "tests/golangci/fixture/builds/nocgo_tab.go",
+]
 
 format(
     name = "format",

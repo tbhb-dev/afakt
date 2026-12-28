@@ -64,7 +64,7 @@ There's an update when `afakt` or `afaktup` is missing or older than the newest 
 
 One object with `schema_version`, which is `v1`, and these versions: `current` for the installed `afakt`, `updater` for the installed `afaktup`, and `newest`. A missing program has an empty string as its version. The last field, `update`, is `true` when there's an update.
 
-`check` also reports a failure as JSON, on standard error. A usage error is plain text.
+`check` also reports a failure as JSON, on standard error. That includes a wrong option or argument. Only output options that contradict each other, such as `--json --plain`, give an error in plain text.
 
 ## Exit status
 

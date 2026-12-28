@@ -74,9 +74,6 @@ go_test(
             "//internal/adapter/outbound/vmprovider",
             "//internal/driver/files",
             "//internal/driver/files/host",
-            "//vendor/github.com/creack/pty",
-            "//vendor/golang.org/x/sys/unix",
-            "//vendor/golang.org/x/term",
         ]
         for system in _LOCAL_SYSTEMS
     } | {"//conditions:default": []}),
