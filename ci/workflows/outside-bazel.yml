@@ -30,8 +30,6 @@ ci.yml:
   Install PgBouncer: Installs the package that //ci/run:store_contracts_test starts.
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
-  Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers,
-    and //:go_targets leaves out images/**, so go vet stays.
   Choose the jobs: Chooses which jobs run.
   Leave out what the merge queue passed: Chooses which jobs run.
   Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.

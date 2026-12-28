@@ -223,6 +223,7 @@ def run_bazel(
         "OUTPUTS": "--remote_download_outputs=all",
         "LINT_TARGETS": workflow_env["LINT_TARGETS"],
         "DOCS_TARGETS": workflow_env["DOCS_TARGETS"],
+        "VET_TARGETS": workflow_env["VET_TARGETS"],
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": str(tmp_path / "targets"),
     }
@@ -238,6 +239,7 @@ def run_bazel(
 TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
+VET = ("vet", "Vet the code for Arm and Windows")
 
 
 @pytest.mark.parametrize(
@@ -246,10 +248,12 @@ DOCS = ("docs", "Build and test the docs")
 def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
+    vet = run_bazel(tmp_path / "vet", VET, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
+    assert "//:nogo_windows_amd64_test" in vet[1]
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -257,11 +261,12 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
 def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
+    vet = run_bazel(tmp_path / "vet", VET, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
@@ -568,6 +573,7 @@ def check_agent_image(name: str, text: str) -> None:
             "LINT_TARGETS",
             "OTHER_TARGETS",
             "OUTPUTS",
+            "VET_TARGETS",
         }
         assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"
         assert "defaults" not in workflow

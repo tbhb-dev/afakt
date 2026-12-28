@@ -41,14 +41,16 @@ env:
   BASE_SHA: >-
     ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
     github.event.merge_group.base_sha || github.event.before }}
-  # The jobs `lint` and `docs` run these targets on machines of their own, so that
-  # they don't compete with the tests. `checks` leaves out exactly these, on main
-  # with the third list.
+  # The jobs `lint`, `docs` and `vet` run these targets on machines of their own, so
+  # that they don't compete with the tests. `checks` leaves out exactly these, on main
+  # with the fourth list.
   LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:golangci_lint_test
   DOCS_TARGETS: //:cspell_test //:vale_test //docs/...
+  VET_TARGETS: //:nogo_linux_arm64_test //:nogo_windows_amd64_test
   OTHER_TARGETS: >-
     //... -//:deadcode_test -//:go_arch_lint_test -//:golangci_lint_test
     -//:cspell_test -//:vale_test -//docs/...
+    -//:nogo_linux_arm64_test -//:nogo_windows_amd64_test
   # Main's jobs save their disk caches for later runs. A result without its files
   # sends those to the slow remote cache after all, so main downloads every file.
   OUTPUTS: --remote_download_outputs=${{ github.event_name == 'push' && 'all' || 'minimal' }}
@@ -120,9 +122,9 @@ jobs:
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
-          # A minus leaves a target out. Neither list has a pattern that Bash expands.
+          # A minus leaves a target out. No list has a pattern that Bash expands.
           # shellcheck disable=SC2086
-          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS >>"$TARGETS"
+          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS >>"$TARGETS"
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
@@ -311,14 +313,15 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           //ci/run:pr_size_test
 
-  # No runner here is arm64, and Windows runs only the tests that the binary
-  # job names, so vet both from this one. Nobody waits for it on main.
+  # No other job builds the code for Linux on Arm, and Windows builds only what the
+  # binary job names. Bazel compiles both here, runs nogo, and links nothing. Checks
+  # for other systems wait for main, and nobody waits for them there.
   vet:
     name: Vet other systems
     if: github.event_name == 'push'
     runs-on: ubuntu-26.04
     environment: cache
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -333,17 +336,10 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # Go leaves testdata out of ./..., so name the probe. It exists only for Linux.
-      - name: Vet the systems that this runner isn't
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
-          # go vet reads the source tree, which lacks the generated files.
-          bazel run --config=ci "$GO_ACTION_ENV" //api:generate
-          bazel run --config=ci "$GO_ACTION_ENV" //internal/support/faults:generate
-          vet linux arm64 ./... ./internal/driver/linux/vmsandbox/testdata/guestprobe
-          vet windows amd64 ./...
+      - name: Vet the code for Arm and Windows
+        run: >-
+          timeout -k 30s 40m bazel test --config=ci "$GO_ACTION_ENV" --jobs=32
+          --test_summary=short -- ${{ env.VET_TARGETS }}
 
   # Pull requests and merge groups check whether their changes reach the other
   # systems' jobs and the kernel boot. A push asks what the merge queue passed.
