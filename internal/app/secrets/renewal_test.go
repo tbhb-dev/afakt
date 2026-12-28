@@ -37,8 +37,8 @@ func signInEnding(kind secret.Type, end time.Time) string {
 func signedIn(
 	ctx context.Context, out interface{ Fatal(args ...any) }, kind secret.Type,
 	left time.Duration, vendor provider,
-) (fixture, *secrets.Creator) {
-	fix := newFixture()
+) creatorFix {
+	fix, homes := newFixture(), new(fakeHomes)
 
 	var record secret.Secret
 
@@ -54,7 +54,7 @@ func signedIn(
 	providers := make(map[secret.Type]secrets.Provider)
 	providers[kind] = vendor
 
-	return fix, secrets.NewCreator(fix.service, providers, new(fakeHomes), nil)
+	return creatorFix{fix, homes, nil, secrets.NewCreator(fix.service, providers, homes, nil)}
 }
 
 // A Codex sign-in is renewed only when less than four minutes are left, however long ago
@@ -72,13 +72,13 @@ func TestCodexRenewalDue(t *testing.T) {
 
 		rapid.SyncTest(run, func(run *rapid.T) {
 			calls := 0
-			fix, creator := signedIn(run.Context(), run, secret.CodexLogin, left,
+			fix := signedIn(run.Context(), run, secret.CodexLogin, left,
 				func(context.Context) error {
 					calls++
 
 					return nil
 				})
-			err := creator.Refresh(run.Context(), "due", 1)
+			err := fix.cr.Refresh(run.Context(), "due", 1)
 			due := left < 4*time.Minute
 
 			if err != nil || calls == 1 != due || calls > 1 || fix.output.Len() != 0 {
@@ -96,7 +96,7 @@ func TestFiftyShareOneRenewal(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
 
-		fix, creator := signedIn(t.Context(), t, secret.CodexLogin, -14*24*time.Hour,
+		fix := signedIn(t.Context(), t, secret.CodexLogin, -14*24*time.Hour,
 			func(context.Context) error {
 				calls.Add(1)
 				time.Sleep(30 * time.Second)
@@ -108,7 +108,7 @@ func TestFiftyShareOneRenewal(t *testing.T) {
 
 		for range 50 {
 			group.Go(func() {
-				err := creator.Refresh(t.Context(), "due", 1)
+				err := fix.cr.Refresh(t.Context(), "due", 1)
 				grant, grantErr := fix.service.GrantForProfile(t.Context(), "due")
 
 				if err != nil || grantErr != nil || string(grant.Value()) != madeUp {
@@ -126,7 +126,7 @@ func TestFiftyShareOneRenewal(t *testing.T) {
 }
 
 // A renewal can take five minutes for Codex and 45 seconds for agy, also after the
-// request that waited for it has given up.
+// request that waited for it has given up. Its temporary home stays until it's over.
 func TestRenewalLimit(t *testing.T) {
 	t.Parallel()
 
@@ -142,7 +142,7 @@ func TestRenewalLimit(t *testing.T) {
 		{secret.AgyLogin, 46 * time.Second, 1},
 	} {
 		synctest.Test(t, func(t *testing.T) {
-			fix, creator := signedIn(t.Context(), t, test.kind, 0,
+			fix := signedIn(t.Context(), t, test.kind, 0,
 				func(ctx context.Context) error {
 					select {
 					case <-time.After(test.answer):
@@ -155,13 +155,14 @@ func TestRenewalLimit(t *testing.T) {
 			waiting, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 			defer cancel()
 
-			gaveUp := creator.Refresh(waiting, "due", 1)
+			gaveUp := fix.cr.Refresh(waiting, "due", 1)
+			running := fix.homes.active.Load()
 
 			time.Sleep(10 * time.Minute)
 			synctest.Wait()
 
 			got := fix.database.records["due"].Version
-			if gaveUp == nil || got != test.version {
+			if gaveUp == nil || got != test.version || running != 1 || fix.homes.active.Load() != 0 {
 				t.Errorf("%s after %s: version %d, %v", test.kind, test.answer, got, gaveUp)
 			}
 		})
@@ -169,7 +170,7 @@ func TestRenewalLimit(t *testing.T) {
 }
 
 // The log tells a new sign-in that afakt can't use apart from no new one, and has no
-// token either way.
+// token either way. The temporary home is gone, and the next renewal waits a minute.
 func TestRenewalWarning(t *testing.T) {
 	t.Parallel()
 
@@ -180,15 +181,35 @@ func TestRenewalWarning(t *testing.T) {
 		{secret.SignInUnusable, "msg=new-sign-in-probably-needed secret_id=due "},
 		{secret.ToolFailed, "msg=sign-in-not-renewed secret_id=due "},
 	} {
-		code, message := test.code, test.message
-		fix, creator := signedIn(t.Context(), t, secret.CodexLogin, 0,
-			func(context.Context) error { return &secret.Error{Code: code, Detail: ""} })
-		failed := creator.Refresh(t.Context(), "due", 1)
+		synctest.Test(t, func(t *testing.T) {
+			calls := 0
+			fix := signedIn(t.Context(), t, secret.CodexLogin, 0, func(context.Context) error {
+				calls++
 
-		log := fix.output.String()
-		if !hasCode(failed, code) || !strings.Contains(log, message) ||
-			strings.Count(log, "\n") != 1 || strings.Contains(log, "made-up") {
-			t.Errorf("%s: %v, log %q", code, failed, log)
-		}
+				return &secret.Error{Code: test.code, Detail: ""}
+			})
+			failed := fix.cr.Refresh(t.Context(), "due", 1)
+
+			log := fix.output.String()
+			if !hasCode(failed, test.code) || !strings.Contains(log, test.message) ||
+				strings.Count(log, "\n") != 1 || strings.Contains(log, "made-up") ||
+				fix.homes.active.Load() != 0 {
+				t.Errorf("%s: %v, log %q", test.code, failed, log)
+			}
+
+			for range 50 {
+				time.Sleep(59 * time.Second / 50)
+				_ = fix.cr.Refresh(t.Context(), "due", 1)
+			}
+
+			early := calls
+
+			time.Sleep(2 * time.Second)
+
+			_ = fix.cr.Refresh(t.Context(), "due", 1)
+			if early != 1 || calls != 2 {
+				t.Errorf("%s: %d renewals in 59 s, %d after 61 s", test.code, early, calls)
+			}
+		})
 	}
 }
