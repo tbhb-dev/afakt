@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-afakt plans to commit each change and its outbox row in the same transaction, so a crash can't separate them. Both databases have the table, but no code writes to it yet. It isn't the history of a launch, which consists of [agent launch events](agent-launch-event.md), and the [outbox relay](outbox-relay.md) is to publish its rows. See [records, outbox, and events](../engineering/architecture/08-crosscutting-concepts.md) for the design.
+afakt plans to commit each change and its outbox row in the same transaction, so a crash can't separate them. Both databases have the table, but no code writes to it yet. It isn't the history of a launch, which consists of [agent launch events](agent-launch-event.md), and the [outbox relay](outbox-relay.md) is to publish its rows. See [event delivery](../engineering/architecture/events/delivery.md) for the design.

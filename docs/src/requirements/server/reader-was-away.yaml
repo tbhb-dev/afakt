@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mayjn6tyfqqbcea8k71nt7mr
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a client comes back, and the server no longer has every event since the client left
+  system: server
+  shall: tell the client to load everything again
+x-afakt-reason: Otherwise a laptop that was asleep shows an old state as if it were the present one.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../constraints/nats-confirms-before-disk.yaml"
+x-afakt-verification:
+  position-too-old:
+    method: test
+    level: part
+    shows: A client comes back with a position whose next event is gone. The server tells it to load everything again.
+  after-restart:
+    method: test
+    level: part
+    shows: The server uses the built-in NATS and restarts. It tells a client from before the restart to load everything again.
+  nothing-missing:
+    method: test
+    level: part
+    shows: A client comes back while the server still has every event since it left. It gets each of them, and doesn't load everything again.

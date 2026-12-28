@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mayjn6tce69tq9jtsz02wq4k
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server sends an event
+  system: server
+  shall: say which record to read, and leave out secrets and any text that somebody outside afakt wrote
+x-afakt-reason: More programs read events than may see a secret, and a stranger's text could contain instructions for an agent.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  text-from-outside:
+    method: test
+    level: part
+    shows: A webhook with a valid signature has a marked text in each field that a stranger can fill in. The text isn't in the event.
