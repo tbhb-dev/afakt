@@ -17,7 +17,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -63,7 +62,7 @@ func TestLock(t *testing.T) {
 	waited := make(chan error, 1)
 
 	go func() {
-		lock, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
+		lock, err := files.WaitLock(t.Context(), path, files.Exclusive)
 		if err == nil {
 			err = lock.Unlock()
 		}
@@ -94,11 +93,10 @@ func create(t *testing.T, path string) {
 	}
 }
 
-//nolint:ireturn // As the driver.
-func expect(t *testing.T, path string, mode files.Mode, want error) files.Lock {
+func expect(t *testing.T, path string, mode files.Mode, want error) *files.Lock {
 	t.Helper()
 
-	lock, err := host.New().TryLock(path, mode)
+	lock, err := files.TryLock(path, mode)
 	if !errors.Is(err, want) {
 		t.Fatalf("lock with mode %d: %v; want %v", mode, err, want)
 	}
@@ -108,7 +106,7 @@ func expect(t *testing.T, path string, mode files.Mode, want error) files.Lock {
 
 // unlock tolerates nil locks, because the nil analyzer doesn't know that
 // [testing.T.Fatal] stops a test.
-func unlock(locks ...files.Lock) error {
+func unlock(locks ...*files.Lock) error {
 	var err error
 
 	for _, lock := range locks {
@@ -153,7 +151,7 @@ func TestLocksExclude(t *testing.T) {
 	create(t, path)
 
 	rapid.Check(t, func(run *rapid.T) {
-		var held []files.Lock
+		var held []*files.Lock
 
 		sole := false // An exclusive lock is held.
 
@@ -163,7 +161,7 @@ func TestLocksExclude(t *testing.T) {
 			mode := rapid.SampledFrom([]files.Mode{files.Shared, files.Exclusive}).Draw(run, "mode")
 			free := len(held) == 0 || mode == files.Shared && !sole
 
-			lock, err := host.New().TryLock(path, mode)
+			lock, err := files.TryLock(path, mode)
 
 			switch {
 			case free && err == nil:
@@ -190,12 +188,12 @@ func TestWaitLock(t *testing.T) {
 	create(t, path)
 
 	synctest.Test(t, func(t *testing.T) {
-		wait := func() (files.Lock, time.Duration, error) {
+		wait := func() (*files.Lock, time.Duration, error) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 			defer cancel()
 
 			start := time.Now()
-			lock, err := host.New().WaitLock(ctx, path, files.Exclusive)
+			lock, err := files.WaitLock(ctx, path, files.Exclusive)
 
 			return lock, time.Since(start), err
 		}
@@ -274,7 +272,7 @@ func TestLockSharedWithChild(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	after, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
+	after, err := files.WaitLock(t.Context(), path, files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
 	}

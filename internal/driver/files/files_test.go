@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +17,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 // Run a failed case again with the seed from its output:
@@ -48,12 +48,12 @@ func TestNextData(t *testing.T) {
 	}
 
 	// A file system without holes reports all of the file as data.
-	next, err := host.New().NextData(file, 0)
+	next, err := files.NextData(file, 0)
 	if err != nil || next < 0 || next > data {
 		t.Errorf("data from 0 is at %d: %v", next, err)
 	}
 
-	next, err = host.New().NextData(file, data+1)
+	next, err = files.NextData(file, data+1)
 	if err != nil || next != data+1 {
 		t.Errorf("data from inside it is at %d: %v", next, err)
 	}
@@ -65,7 +65,7 @@ func TestNextData(t *testing.T) {
 func noData(t *testing.T, file *os.File, offset int64) {
 	t.Helper()
 
-	next, err := host.New().NextData(file, offset)
+	next, err := files.NextData(file, offset)
 	if !errors.Is(err, io.EOF) {
 		t.Errorf("data from %d is at %d: %v; want %v", offset, next, err, io.EOF)
 	}
@@ -76,7 +76,7 @@ func TestUsedWithoutADescription(t *testing.T) {
 	t.Parallel()
 
 	described, err := fs.Stat(fstest.MapFS{}, ".")
-	if err != nil || host.New().Used(described) != 0 {
+	if err != nil || files.Used(described) != 0 {
 		t.Error("expected no use for an entry without a description", err)
 	}
 }
@@ -115,7 +115,7 @@ func TestNextDataSkipsOnlyZeros(t *testing.T) {
 
 		offset := rapid.IntRange(0, len(want)-1).Draw(run, "offset")
 
-		next, err := host.New().NextData(file, int64(offset))
+		next, err := files.NextData(file, int64(offset))
 		if errors.Is(err, io.EOF) {
 			next, err = int64(len(want)), nil
 		}
@@ -150,7 +150,7 @@ func TestCloneFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = host.New().CloneFile(source, dest)
+	err = files.CloneFile(source, dest)
 	got, readErr := os.ReadFile(dest) //nolint:gosec // Inside the test directory.
 
 	cloned := err == nil && string(got) == "disk"
@@ -158,11 +158,31 @@ func TestCloneFile(t *testing.T) {
 		t.Errorf("a clone holds %q: %v, %v", got, err, readErr)
 	}
 
-	err = host.New().CloneFile(source, taken)
+	err = files.CloneFile(source, taken)
 	got, readErr = os.ReadFile(taken) //nolint:gosec // Inside the test directory.
 
 	if err == nil || readErr != nil || string(got) != "kept" {
 		t.Errorf("a clone over a file: %v, and it holds %q: %v", err, got, readErr)
+	}
+}
+
+// Windows can't tell the user, so there it's an error, and no caller trusts that socket.
+func TestSocketOwner(t *testing.T) {
+	t.Chdir(t.TempDir()) // The whole path is too long for a socket.
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: "s", Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = listener.Close() }()
+
+	user := os.Getuid() // Negative on Windows.
+
+	owner, err := files.SocketOwner("s")
+	if user < 0 && !errors.Is(err, errors.ErrUnsupported) ||
+		user >= 0 && (err != nil || owner != user) {
+		t.Errorf("the socket of user %d belongs to %d: %v", user, owner, err)
 	}
 }
 
@@ -183,12 +203,12 @@ func TestClosedFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	next, err := host.New().NextData(file, 0)
+	next, err := files.NextData(file, 0)
 	if err == nil || errors.Is(err, io.EOF) {
 		t.Errorf("data of a closed file is at %d: %v", next, err)
 	}
 
-	cloneErr := host.New().CloneFile(file, path+"-clone")
+	cloneErr := files.CloneFile(file, path+"-clone")
 
 	_, err = os.Stat(path + "-clone")
 	if cloneErr == nil || !errors.Is(err, os.ErrNotExist) {
