@@ -7,15 +7,8 @@ package workload
 
 import "net/netip"
 
-// Owner identifies the worker authority on the private supervisor socket.
-type Owner struct {
-	WorkloadID string `json:"workload"`
-	Generation uint64 `json:"generation"`
-}
-
 // WorkloadSpec describes the requested guest.
 type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
-	Owner         Owner `json:"-"` // Adoption must match the immutable boot record.
 	ImageRef      string
 	Workspace     *Workspace // nil requests a blank disk.
 	Resources     Resources
@@ -110,4 +103,6 @@ const (
 	ErrImage           Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved         Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft       Error = "workload stopped, but not all its files were deleted"
+	// ErrNotStarted marks a failure after which the main process certainly didn't run.
+	ErrNotStarted Error = "the main process didn't start"
 )
