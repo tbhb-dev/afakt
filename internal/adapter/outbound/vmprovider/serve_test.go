@@ -165,18 +165,20 @@ func TestHaltReportsTheSync(t *testing.T) {
 func askHalt(t *testing.T, stopping *halt, operation byte) net.Conn {
 	t.Helper()
 
-	key := make([]byte, control.KeySize)
+	request := make([]byte, control.KeySize+1)
+	request[control.KeySize] = operation
+
 	local, remote := net.Pipe()
 
 	t.Cleanup(func() { _ = remote.Close() })
 
-	go control.Authenticate(local, key, func(conn net.Conn, opcode byte) {
+	go control.Authenticate(local, request[:control.KeySize], func(conn net.Conn, opcode byte) {
 		handleRequest(conn, opcode, stopping.request)
 	})
 
 	var ack [1]byte
 
-	_, err := remote.Write(append(key, operation))
+	_, err := remote.Write(request)
 	if err == nil {
 		_, err = io.ReadFull(remote, ack[:])
 	}
