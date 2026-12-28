@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bhheevvgft0getgyxy8
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - somebody has paused a work item
+  system: work service
+  shall: hold back each new launch for the item, the items below it, and everything that belongs to them, unless it's for a pull that also has an item without a pause
+x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/stop-anything.yaml"
+x-afakt-verification:
+  two-levels:
+    method: test
+    level: part
+    shows: The operator pauses a goal. One launch for the goal waits for a worker, and so does one for an item two levels further down. Both start only after the pause.
+  review-of-a-pull:
+    method: test
+    level: part
+    shows: Somebody pauses a work item whose pull needs a review. No launch for that review starts. If the pull also belongs to an item that isn't paused, the launch starts.

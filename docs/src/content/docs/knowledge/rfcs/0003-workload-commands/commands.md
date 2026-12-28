@@ -187,7 +187,7 @@ The copy is plain code in sequence: `io.Copy`, then `Close`, then `Wait`, under 
 
 - **`CheckCommand`** moves to `domain/workload`, with the same message: `the command must be UTF-8 and at most 32 KiB: invalid argument`. It wraps `fs.ErrInvalid`, the same value as `os.ErrInvalid`, because the domain's `depguard` list denies `os`. `TestCheckCommand` compares the whole text.
 - **`workload.KilledStatus`** is `128 + 9`, and replaces the value that `killed.go` builds from `syscall.SIGKILL`.
-- **`workload.Signal`:** every channel of signals in `app/workload` is a `<-chan workload.Signal`, and `guestSignal` goes. `.go-arch-lint.yml` lets `driver/signals` and the three signal drivers depend on `domain/workload`.
+- **`workload.Signal`:** every channel of signals in `app/workload` is a `<-chan workload.Signal`, and `guestSignal` goes. `.go-arch-lint.yml` lets `driver/signals` depend on `domain/workload`.
 
 ## The terminal and the lint rule
 
