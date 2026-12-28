@@ -47,12 +47,13 @@ The proposal is one value for each level. An alarm needs a reason for a value of
 
 ## The procedure
 
-The procedure is a page in [fault management](../../../processes/fault-management/index.md). Alarms with the same procedure share one page. It has these parts:
+The procedure is a page in [fault management](../../../processes/fault-management/index.md). Alarms with the same procedure share one page. It has the same five sections as any other procedure:
 
 1. **When to use it.** This says what's wrong, and what happens if nobody acts. Nobody needs an alarm without an answer to the second question.
-2. **Steps,** starting with how to confirm it. If a fault page already has the steps, the procedure links to them.
-3. **When to hand over.** An agent needs to know what it can't decide.
-4. **Which recovery actions the fault manager has,** so nobody repeats what it already tried. The alarm itself says which ones ran. There aren't any yet.
+2. **What you need,** such as access to a computer.
+3. **Steps,** starting with how to confirm the alarm. If a fault page already has the steps, the procedure links to them. Once the fault manager has recovery actions, this section lists them, so nobody repeats what it already tried.
+4. **Done when.** This is what somebody else can check.
+5. **When to stop and ask.** An agent needs to know what it can't decide.
 
 ## An example
 

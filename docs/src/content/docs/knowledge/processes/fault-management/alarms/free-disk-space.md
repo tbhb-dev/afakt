@@ -31,19 +31,19 @@ The alarm says that a computer has too little free space for another workload. a
 
 1. Run `df -h ~` to confirm the alarm. afakt needs 10 GiB of free space. If there's more, go to the last step.
 2. Find what grew. `afakt workload list --local` shows the workloads, and the ones that ended still have their disks. Look outside afakt too.
-3. Free space outside afakt first. That can't cost anybody a workload.
+3. Free space outside afakt first, such as downloads and build caches that somebody can make again.
 4. If that isn't enough, follow [the steps on the fault page](../../../engineering/faults/mac-disk-full.md#what-to-do). They say how to save the files of a workload before you delete it, and why the saved images stay on a computer with a worker.
 5. Run `df -h ~` again, and look at the space once more after an hour. If it shrinks again, find the program or workload that fills it.
-
-## When to hand over
-
-Without the operator's answer, an agent can't go on in these cases:
-
-- The rest of the space belongs to workloads or files, and nobody has said that they can go.
-- The disk fills up again after it had enough space.
-- It needs a larger disk.
 
 ## Done when
 
 - The computer has at least 10 GiB of free space, and still has it an hour later.
 - Nobody lost files that they still needed.
+
+## When to stop and ask
+
+Ask the operator in these cases:
+
+- The rest of the space belongs to workloads or files, and nobody has said that they can go.
+- The disk fills up again after it had enough space.
+- It needs a larger disk.
