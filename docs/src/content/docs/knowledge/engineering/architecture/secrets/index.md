@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how the first version of afakt creates, keeps, uses, and replaces credentials for model vendors and GitHub. [Later](#later) lists what it leaves out.
 
-The server keeps secret records and audit entries in the database, and values in the macOS keychain. It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
+The server keeps secret records and audit entries in the database, and values in the macOS keychain. It [creates secrets](access.md#creating-a-secret) through its Unix socket. When a workload uses an `agy` or Codex sign-in close to expiry, the server [renews it](rotation.md) and saves a new version.
 
 ## The whole in five minutes
 
@@ -26,7 +26,7 @@ The server keeps secret records and audit entries in the database, and values in
 - **A [secret provider](providers.md) cleans and checks it.** That's Go code in the server, one package for each type. It never talks to the person.
 - **The value goes into a [store](stores.md),** the system's keychain or encrypted files on a Linux server. The database has everything else.
 - **The LLM gateway uses it.** For each launch, it gets a [grant](access.md#grants), and adds the credential to requests that have already left the workload. An agent never sees a secret.
-- **The server [renews](rotation.md) a used `agy` sign-in** and saves the new version before the gateway uses it.
+- **The server [renews](rotation.md) a used `agy` or Codex sign-in** and saves the new version before the gateway uses it.
 - **Private images use a [token](access.md#tokens-for-private-images) that stays in the server.** On a Mac, the server downloads afakt's private image on `POST /api/v1/image-pulls` and checks its signature each time. No command or worker receives the token.
 - **Only `afakt secret reveal` shows a value (proposed).** It [requires](access.md#reveal) a fingerprint or a password each time.
 
