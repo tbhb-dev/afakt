@@ -8,7 +8,7 @@ tags: [events]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T01:55:16Z"
-updated: "2026-12-24"
+updated: "2026-12-28"
 ---
 
-afakt plans to commit each change and its outbox row in the same transaction, so a crash can't separate them. Both databases have the table, but no code writes to it yet. It isn't the history of a launch, which consists of [agent launch events](agent-launch-event.md), and the [outbox relay](outbox-relay.md) is to publish its rows. See [records, outbox, and events](../engineering/architecture/08-crosscutting-concepts.md) for the design.
+afakt plans to commit each change and its outbox row in the same transaction, so a crash can't separate them. Neither database has the table yet. It isn't the history of a launch, which consists of [agent launch events](agent-launch-event.md), and the [outbox relay](outbox-relay.md) is to publish its rows. See [records, outbox, and events](../engineering/architecture/08-crosscutting-concepts.md) for the design.

@@ -35,7 +35,7 @@ type LocalOptions struct {
 	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
 
 	//exhaustruct:optional
-	Worker string // The worker requesting an agent workload.
+	Worker string // The worker that asked for the workload, if any.
 }
 
 // BundleInfo describes a bundle with the files of one commit of a repository.

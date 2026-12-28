@@ -151,7 +151,7 @@ Each workload has a folder that only its user can open:
 | File | Contents | Written by |
 | --- | --- | --- |
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
-| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload | Worker, before anything else |
+| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
 | Lease generation file | The current lease generation | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
@@ -349,7 +349,7 @@ The folder is in the user's own data:
 
 The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
 
-**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
+**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones (proposed). They share the memory and CPUs of the host, and nothing divides those between them.
 
 **Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
 
