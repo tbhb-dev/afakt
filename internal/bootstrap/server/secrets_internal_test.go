@@ -49,7 +49,7 @@ func folderLock(ctx context.Context, cfg config.Config) (app.Lock, error) {
 	folder := sqlite.Folder{State: cfg.Folders.Store, Log: slog.New(slog.DiscardHandler)}
 	lock, _, err := folder.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The tests look at the error.
+	return lock, err
 }
 
 func TestSecondServerRefused(t *testing.T) {

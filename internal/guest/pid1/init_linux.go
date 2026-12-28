@@ -54,7 +54,7 @@ func seal(grace time.Duration) error {
 
 	err := runtime.StopContainers(cgroups, grace)
 	if err != nil {
-		return err //nolint:wrapcheck // It says what still runs.
+		return err
 	}
 
 	for deadline := time.Now().Add(sealLimit); ; time.Sleep(retryDelay) {
@@ -161,7 +161,7 @@ func serve() error {
 	container.Prepare = func(disk string) error {
 		_, err := launch.CheckLandlock()
 		if err != nil {
-			return err //nolint:wrapcheck // It says that the kernel can't limit a task.
+			return err
 		}
 
 		err = errors.Join(runtime.Ready(), mountImage(disk))
@@ -169,10 +169,9 @@ func serve() error {
 			container.Daemon, err = runtime.Connect()
 		}
 
-		return err //nolint:wrapcheck // Each names its step.
+		return err
 	}
 
-	//nolint:wrapcheck // It says what ended the session.
 	return agent.Run(context.Background(), agent.Config{
 		Folder: bootFileFolder, Workload: container, Save: seal,
 		Dial: func(ctx context.Context) (net.Conn, error) {

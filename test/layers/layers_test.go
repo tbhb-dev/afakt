@@ -216,7 +216,7 @@ func goFiles(repository fs.FS) ([]string, error) {
 		return nil
 	})
 
-	return names, err //nolint:wrapcheck // It names the file.
+	return names, err
 }
 
 func parse(repository fs.FS, name string) (source, error) {
@@ -224,7 +224,7 @@ func parse(repository fs.FS, name string) (source, error) {
 
 	data, err := fs.ReadFile(repository, name)
 	if err != nil {
-		return source{}, err //nolint:wrapcheck // It names the file.
+		return source{}, err
 	}
 
 	file, err := parser.ParseFile(lines, name, data, parser.SkipObjectResolution)

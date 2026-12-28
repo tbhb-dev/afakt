@@ -115,7 +115,7 @@ func tree(script *testscript.TestScript, _ bool, args []string) {
 		data, err := fs.ReadFile(dir, path)
 		all.WriteString(path + "\n" + string(data) + "\n")
 
-		return err //nolint:wrapcheck // The walk reports it as it is.
+		return err
 	}))
 	script.Check(os.WriteFile(script.MkAbs(args[0]), []byte(all.String()), 0o600))
 }

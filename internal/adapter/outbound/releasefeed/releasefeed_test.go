@@ -116,7 +116,7 @@ type silent struct{}
 func (silent) RoundTrip(request *http.Request) (*http.Response, error) {
 	<-request.Context().Done()
 
-	return nil, request.Context().Err() //nolint:wrapcheck // As a transport does.
+	return nil, request.Context().Err()
 }
 
 func TestReaderTellsTheFailuresApart(t *testing.T) {
@@ -241,7 +241,7 @@ func (d *during) RoundTrip(request *http.Request) (*http.Response, error) {
 		d.run = nil
 	}
 
-	return d.RoundTripper.RoundTrip(request) //nolint:wrapcheck // As a transport does.
+	return d.RoundTripper.RoundTrip(request)
 }
 
 func TestReaderAcceptsTheListAfterOldFilesAreRemoved(t *testing.T) {

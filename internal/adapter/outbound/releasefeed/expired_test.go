@@ -38,7 +38,7 @@ type slow struct{ http.RoundTripper }
 func (s slow) RoundTrip(request *http.Request) (*http.Response, error) {
 	time.Sleep(10 * time.Second)
 
-	return s.RoundTripper.RoundTrip(request) //nolint:wrapcheck // As a transport does.
+	return s.RoundTripper.RoundTrip(request)
 }
 
 // epoch is when each bubble of synctest starts.
@@ -139,7 +139,7 @@ func (f *fixture) late() (release.Release, error) {
 		got, err = reader.Newest(t.Context())
 	})
 
-	return got, err //nolint:wrapcheck // The test compares the whole error.
+	return got, err
 }
 
 // message is the whole error for a list with these expired files.

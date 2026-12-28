@@ -328,7 +328,6 @@ func (t *tree) add(header *tar.Header, content io.Reader) error {
 	return err
 }
 
-//nolint:wrapcheck // add wraps what this returns.
 func (t *tree) create(name string, header *tar.Header, content io.Reader) error {
 	err := t.w.RemoveAll(name) // It refuses the root, which stays a folder.
 	if err != nil {

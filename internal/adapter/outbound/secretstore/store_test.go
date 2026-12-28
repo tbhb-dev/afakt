@@ -55,7 +55,7 @@ func (m *memory) Get(ctx context.Context, key string) ([]byte, error) {
 
 	value, exists := m.items[key]
 	if !exists || m.failure != nil {
-		return nil, cmp.Or(m.failure, secret.ErrNotFound) //nolint:wrapcheck // A driver's own.
+		return nil, cmp.Or(m.failure, secret.ErrNotFound)
 	}
 
 	return bytes.Clone(value), nil
@@ -63,7 +63,7 @@ func (m *memory) Get(ctx context.Context, key string) ([]byte, error) {
 
 func (m *memory) Delete(_ context.Context, key string) error {
 	if _, exists := m.items[key]; !exists || m.failure != nil {
-		return cmp.Or(m.failure, secret.ErrNotFound) //nolint:wrapcheck // A driver's own.
+		return cmp.Or(m.failure, secret.ErrNotFound)
 	}
 
 	delete(m.items, key)

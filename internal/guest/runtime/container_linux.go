@@ -95,8 +95,6 @@ func containerSpec(root string) []oci.SpecOpts {
 //
 // The start itself runs to its end, and ctx only counts before and after it.
 // Cut off, it could still launch the process after the kill.
-//
-//nolint:wrapcheck // The callers say what failed.
 func begin(ctx context.Context, task *running, size *guestv1.TtySize) (err error) {
 	lasting := context.WithoutCancel(ctx)
 	waiting, stop := context.WithCancel(lasting)
@@ -190,8 +188,6 @@ type endInput struct {
 // the host sent. The empty write adds nothing to the input, but waits until the
 // shim has opened the pipe. If both of its writers close before that, the shim
 // waits forever.
-//
-//nolint:wrapcheck // cio drops it.
 func (input endInput) WriteTo(pipe io.Writer) (int64, error) {
 	count, err := io.Copy(pipe, input.Reader)
 	if err == nil {

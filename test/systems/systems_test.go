@@ -298,7 +298,7 @@ func read(repository fs.FS) (map[string][]source, error) {
 		return err
 	})
 
-	return packages, err //nolint:wrapcheck // Each error names its file.
+	return packages, err
 }
 
 func readFile(repository fs.FS, name string) (source, error) {
@@ -320,7 +320,7 @@ func readFile(repository fs.FS, name string) (source, error) {
 
 	data, err := fs.ReadFile(repository, name)
 	if err != nil {
-		return file, err //nolint:wrapcheck // It names the file.
+		return file, err
 	}
 
 	parsed, err := parser.ParseFile(token.NewFileSet(), name, data,

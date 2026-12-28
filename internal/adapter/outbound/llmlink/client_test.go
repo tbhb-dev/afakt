@@ -41,7 +41,6 @@ type frameGate struct {
 	frozen *atomic.Bool
 }
 
-//nolint:wrapcheck // Preserve the connection's write errors.
 func (g frameGate) Write(p []byte) (int, error) {
 	if g.frozen.Load() {
 		return len(p), nil

@@ -285,7 +285,7 @@ func (c *Control) checkCreate(params any, body []byte) error {
 
 	err := guestrules.ContainerCreate(create)
 	if err != nil {
-		return err //nolint:wrapcheck // Call adds context
+		return err
 	}
 
 	_, err = wirecheck.Decode[guestv1.ContainerCreateParams](

@@ -44,7 +44,7 @@ func (e endpoint) listen(ctx context.Context, files *serverfiles.Files) (net.Lis
 
 	var lc net.ListenConfig
 
-	return lc.Listen(ctx, e.network, e.address) //nolint:wrapcheck // The caller adds the address.
+	return lc.Listen(ctx, e.network, e.address)
 }
 
 // prepareSocketFolder makes afakt's own folder private when the socket is in it.

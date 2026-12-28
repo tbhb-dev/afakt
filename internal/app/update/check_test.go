@@ -330,7 +330,7 @@ func TestInvalidNewestVersion(t *testing.T) {
 			"check": func(u update.Updater, ctx context.Context) (string, error) {
 				status, err := u.Check(ctx)
 
-				return status.Newest, err //nolint:wrapcheck // The test compares its text.
+				return status.Newest, err
 			},
 			"install": update.Updater.Install,
 			"update":  update.Updater.Update,

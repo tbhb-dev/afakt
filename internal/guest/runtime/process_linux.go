@@ -73,7 +73,7 @@ func (r *running) Write(input []byte) (int, error) {
 		return 0, errNoInput
 	}
 
-	return r.input.Write(input) //nolint:wrapcheck // It says that the pipe is closed.
+	return r.input.Write(input)
 }
 
 // CloseWrite never waits: what copies the input tells containerd of its end.
@@ -82,7 +82,7 @@ func (r *running) CloseWrite() error {
 		return nil
 	}
 
-	return r.input.Close() //nolint:wrapcheck // It's always nil.
+	return r.input.Close()
 }
 
 // settle waits for the end of the start, and returns why that failed, or ctx's
@@ -127,7 +127,7 @@ func (r *running) signal(signal unix.Signal, flags int) error {
 
 	raw, err := r.handle.SyscallConn()
 	if err != nil {
-		return err //nolint:wrapcheck // Signal says what failed.
+		return err
 	}
 
 	// During this, forget can't close the descriptor. It fails once forget has.

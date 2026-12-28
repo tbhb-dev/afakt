@@ -132,7 +132,7 @@ func (s secure) RoundTrip(request *http.Request) (*http.Response, error) {
 		return nil, errSetup
 	}
 
-	return s.next.RoundTrip(request) //nolint:wrapcheck // As a transport does.
+	return s.next.RoundTrip(request)
 }
 
 // Newest refreshes the list and returns the newest release of the channel dev. It

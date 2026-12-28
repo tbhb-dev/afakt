@@ -21,7 +21,7 @@ func (r Resolver) Local(
 ) (folders.Folders, error) {
 	paths, err := folders.Local(r, lookup, assets)
 	if err != nil {
-		return paths, err //nolint:wrapcheck // It says what failed.
+		return paths, err
 	}
 
 	home, _ := lookup("HOME")

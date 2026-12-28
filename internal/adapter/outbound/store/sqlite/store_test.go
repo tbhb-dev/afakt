@@ -56,7 +56,7 @@ func TestProperties(t *testing.T) {
 func lockServer(ctx context.Context, folder string) (app.Lock, error) {
 	lock, _, err := sqlite.Folder{State: folder, Log: slog.New(slog.DiscardHandler)}.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The contract looks at the error.
+	return lock, err
 }
 
 func TestServerLockHolder(t *testing.T) {

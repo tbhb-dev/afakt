@@ -121,6 +121,24 @@ var (
   _ = process.LookupEnv
 )
 GO
+# Nobody can tell from these errors what failed.
+file internal/adapter/outbound/copy/copy.go <<'GO'
+import (
+  "io"
+  "os"
+  "strconv"
+)
+
+func fill(w io.Writer, r io.Reader) error {
+  _, err := io.Copy(w, r)
+
+  return err
+}
+
+func pipe() (*os.File, *os.File, error) { return os.Pipe() }
+
+func number(text string) (int, error) { return strconv.Atoi(text) }
+GO
 
 # Accepted.
 imports internal/domain/workload/values.go net/netip net/url
@@ -133,8 +151,28 @@ file "$registryhttp/remote.go" <<<'import _ "oras.land/oras-go/v2/registry/remot
 client "$vmimagetest"
 file internal/app/update/update.go <<<$'import "time"\n\nfunc Local(t time.Time) string { return t.Local().Format(time.TimeOnly) }'
 
+# These errors say enough, or their caller compares them.
+file internal/support/inside/inside.go <<<$'import "os"\n\nfunc Open() (*os.File, error) { return os.Open("name") }'
+file internal/adapter/outbound/bare/bare.go <<'GO'
+import (
+  "context"
+  "io"
+  "net"
+  "os"
+
+  "go.tbhb.dev/afakt/internal/support/inside"
+)
+
+func open() (*os.File, error)                    { return inside.Open() }
+func read(r io.Reader, b []byte) (int, error)    { return r.Read(b) }
+func accept(l net.Listener) (net.Conn, error)    { return l.Accept() }
+func ended(ctx context.Context) error            { return ctx.Err() }
+func remove(root *os.Root, name string) error    { return root.Remove(name) }
+GO
+
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
 no_client="use of \`http.Client\` forbidden because \"use faults.NewHTTPClient inside faults.Call or faults.Retry\" (forbidigo)"
+no_context="error returned from external package is unwrapped: sig: func"
 no_local="usage of time.Local (gosmopolitan)"
 # banned PATH LINE LIST IMPORT [DESCRIPTION]: prints depguard's finding.
 banned() {
@@ -167,6 +205,9 @@ no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
   cat <<EXPECTED
 $registryhttp/retry.go:3: $no_retry
 $registryhttp/retry_test.go:3: $no_retry
+internal/adapter/outbound/copy/copy.go:12: $no_context io.Copy(dst io.Writer, src io.Reader) (written int64, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:15: $no_context os.Pipe() (r *os.File, w *os.File, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:17: $no_context strconv.Atoi(s string) (int, error) (wrapcheck)
 internal/support/vmimagetest/client.go:5: $no_client
 $vmimagetest/other/client.go:5: $no_client
 internal/other/$vmimagetest/client.go:5: $no_client
@@ -188,7 +229,7 @@ status=0
 (
   cd "$module"
   export HOME="$tmp/home" TMPDIR="$tmp/tmp" GOFLAGS=-mod=mod GOWORK=off CGO_ENABLED=0
-  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan \
+  "$golangci_lint" run --config "$module/.golangci.yml" --enable-only depguard,forbidigo,gosmopolitan,wrapcheck \
     --max-issues-per-linter=0 --max-same-issues=0 \
     --show-stats=false --output.text.print-issued-lines=false ./...
 ) >"$tmp/output" 2>"$tmp/log" || status=$?

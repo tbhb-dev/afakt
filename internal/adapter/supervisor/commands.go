@@ -94,7 +94,7 @@ func pass[R any](ctx context.Context, guest *Guest, name string, params any) (R,
 
 	err := guest.control.Call(ctx, name, params, &result)
 
-	return result, err //nolint:wrapcheck // see above
+	return result, err
 }
 
 // tunnel is a command's streams as the control socket has them.
@@ -113,8 +113,6 @@ func (t tunnel) ReadFrame() (shared.Frame, error) {
 
 // WriteFrame sends one frame of the input. It waits as long as the command
 // doesn't read, until Close.
-//
-//nolint:wrapcheck // The errors stay as they are.
 func (t tunnel) WriteFrame(frame shared.Frame) error {
 	switch frame.Channel { //nolint:exhaustive // The router refuses the output's channels.
 	case shared.Input:
@@ -134,4 +132,4 @@ func (t tunnel) WriteFrame(frame shared.Frame) error {
 }
 
 // Close gives up both streams. The command goes on.
-func (t tunnel) Close() error { return t.exec.Close() } //nolint:wrapcheck // as it is
+func (t tunnel) Close() error { return t.exec.Close() }

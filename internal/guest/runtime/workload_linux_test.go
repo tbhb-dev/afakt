@@ -254,7 +254,7 @@ func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.Ex
 }
 
 func (f *first) CloseIO(context.Context, ...client.IOCloserOpts) error {
-	return f.held.Close() //nolint:wrapcheck // Nothing reads it.
+	return f.held.Close()
 }
 
 // Resize calls resize, sets the terminal's size, or waits for a silent runtime.
@@ -272,7 +272,7 @@ func (f *first) Resize(ctx context.Context, width, height uint32) error {
 
 	<-ctx.Done()
 
-	return ctx.Err() //nolint:wrapcheck // As containerd's client does.
+	return ctx.Err()
 }
 
 // fail is containerd's error for a call.

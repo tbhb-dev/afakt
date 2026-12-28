@@ -45,7 +45,7 @@ func newReader(fd int) (reader, error) {
 
 	terminal.fd, terminal.read = fd, host.Read
 
-	return terminal, host.Check(fd) //nolint:wrapcheck // It says what isn't possible.
+	return terminal, host.Check(fd)
 }
 
 // answer gives handle one key at a time until the prompt is done. Ctrl+C ends it
@@ -54,7 +54,7 @@ func newReader(fd int) (reader, error) {
 func (r *reader) answer(ctx context.Context, handle handler) error {
 	for {
 		if ctx.Err() != nil {
-			return context.Cause(ctx) //nolint:wrapcheck // The caller compares it.
+			return context.Cause(ctx)
 		}
 
 		count, err := r.read(r.fd, poll, r.buf[:])

@@ -108,7 +108,7 @@ func checkVersion(ctx context.Context, database *sql.DB, latest int) error {
 
 	_, err = records.Compare(ctx, database, latest)
 
-	return err //nolint:wrapcheck // Await returns this advice to the operator.
+	return err
 }
 
 // openOwn opens a pool that leaves no prepared statement on a connection, which
@@ -137,7 +137,6 @@ func migrateDatabase(ctx context.Context, path string) error {
 	const lock = `SELECT pg_advisory_xact_lock(
 		hashtextextended('afakt.migrate.' || current_schema(), 0))`
 
-	//nolint:wrapcheck // Open wraps it.
 	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock})
 }
 

@@ -19,7 +19,7 @@ type Resolver struct{}
 
 // CheckSocket refuses a path that is too long for a Unix socket.
 func (Resolver) CheckSocket(path string) error {
-	return folders.LimitSocket(path, socketLimit) //nolint:wrapcheck // It names the path.
+	return folders.LimitSocket(path, socketLimit)
 }
 
 // PrepareDirectory creates a private directory. It refuses a symbolic link or
@@ -27,10 +27,9 @@ func (Resolver) CheckSocket(path string) error {
 func (Resolver) PrepareDirectory(path string) error {
 	err := folders.Create(path)
 	if err != nil {
-		return err //nolint:wrapcheck // It names the path.
+		return err
 	}
 
-	//nolint:wrapcheck // It names the path.
 	return folders.Secure(path, syscall.O_DIRECTORY|syscall.O_NOFOLLOW, owned)
 }
 

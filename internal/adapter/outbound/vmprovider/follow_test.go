@@ -304,11 +304,11 @@ func started(command string) playedTunnel {
 }
 
 func (p playedTunnel) ReadFrame() (shared.Frame, error) {
-	return shared.ReadOutput(p.Conn) //nolint:wrapcheck // As it is.
+	return shared.ReadOutput(p.Conn)
 }
 
 func (p playedTunnel) WriteFrame(frame shared.Frame) error {
-	return shared.WriteFrame(p.Conn, frame) //nolint:wrapcheck // As it is.
+	return shared.WriteFrame(p.Conn, frame)
 }
 
 // playedGuest stands in for a guest behind a supervisor's router.

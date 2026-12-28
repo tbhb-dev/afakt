@@ -118,7 +118,7 @@ func (s *server) serve(ctx context.Context, conn net.Conn) {
 func (s *session) Close() error {
 	s.close.Do(func() { close(s.closed) })
 
-	return s.raw.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
+	return s.raw.Close()
 }
 
 // ServeHTTP serves one stream: hello, and after it one control stream and each
@@ -160,7 +160,7 @@ func (s *session) end(why error) {
 func (s *session) reason() error {
 	s.end(ErrLost) // unless there's a reason already
 
-	return cmp.Or(s.Err(), *s.why.Load()) //nolint:wrapcheck // the reason as it is
+	return cmp.Or(s.Err(), *s.why.Load())
 }
 
 // hello accepts the first hello of a connection. After a bad one, the

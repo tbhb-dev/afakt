@@ -129,7 +129,7 @@ func runLocked(
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
-		return err //nolint:wrapcheck // ReadSecret already names the setting.
+		return err
 	}
 
 	store, err := connectStore(ctx, cfg)
@@ -255,7 +255,7 @@ func runServer(
 		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
 	)
 	if err != nil {
-		return err //nolint:wrapcheck // Open already names what failed in its message.
+		return err
 	}
 	defer srv.Stop()
 
@@ -327,7 +327,7 @@ func serve(
 
 	err := httpapi.RegisterNewSecret(ctx, mux, log, creator, defaultProject, os.Geteuid())
 	if err != nil {
-		return err //nolint:wrapcheck // Has what failed.
+		return err
 	}
 
 	err = registerLaunchRoutes(ctx, mux, log, profiles, starter)
@@ -338,7 +338,7 @@ func serve(
 	if pull != nil {
 		err = httpapi.RegisterImagePulls(ctx, mux, log, pull, os.Geteuid())
 		if err != nil {
-			return err //nolint:wrapcheck // As above.
+			return err
 		}
 	}
 

@@ -99,7 +99,7 @@ func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool)
 
 		_, err = io.WriteString(s.stderr, answer)
 
-		return true, err //nolint:wrapcheck // It says which file it couldn't write.
+		return true, err
 	})
 
 	return err == nil && answer == "y", err
@@ -152,7 +152,7 @@ func (s *Session) run(ctx context.Context, prompt string, handle handler) error 
 	}
 
 	if ctx.Err() != nil {
-		return context.Cause(ctx) //nolint:wrapcheck // The caller compares it.
+		return context.Cause(ctx)
 	}
 
 	err = s.hide(terminal.fd)
@@ -193,7 +193,7 @@ func (s *Session) hide(terminal int) error {
 
 	_, err = io.WriteString(s.stderr, marksOn)
 
-	return err //nolint:wrapcheck // It says which file it couldn't write.
+	return err
 }
 
 // ignore drops all input until pause.
