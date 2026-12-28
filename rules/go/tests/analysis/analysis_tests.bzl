@@ -4,7 +4,7 @@
 """Analysis tests: the targets that golangci_lint_test lints, and the rules' validation."""
 
 load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
-load("@rules_go//go:def.bzl", "go_binary", "go_test")
+load("@rules_go//go:def.bzl", "go_binary", "go_library", "go_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
@@ -28,9 +28,10 @@ def _written(target, extension):
     ]
 
 # Expects these targets in golangci-lint's runs, by name. With ` rest`, only the
-# files of a target count that the build with the other cgo setting leaves out.
-def _lints_test(name, srcs, lints, lint_test = fixture_lint_test, packages = ["*"], **kwargs):
-    util.helper_target(lint_test, name = name + "_subject", srcs = srcs, packages = packages, testonly = True)
+# files of a target count that another build leaves out: the one with the other
+# cgo setting, or `linted_build`.
+def _lints_test(name, srcs, lints, lint_test = fixture_lint_test, packages = ["*"], linted_build = "", **kwargs):
+    util.helper_target(lint_test, name = name + "_subject", srcs = srcs, linted_build = linted_build, packages = packages, testonly = True)
 
     def impl(env, target):
         roots = {}
@@ -53,6 +54,19 @@ def _test_untested_library_linted_once(name):
     # setting of its own, and `.bazelrc` turns cgo off for tests on a Mac.
     with_cgo = {str(Label("@rules_go//go/config:pure")): False}
     _lints_test(name, [FIXTURE + "/builds", FIXTURE + "/builds/pure"], ["builds", "builds rest", "pure"], config_settings = with_cgo)
+
+def _test_linted_build_leaves_out_files_only(name):
+    # Another test lints the build, so no target is checked whole, and one that
+    # has only generated files isn't checked at all. The library without cgo
+    # has no test of its own build.
+    util.helper_target(native.genrule, name = name + "_go", outs = [name + ".go"], cmd = "echo package generated > $@")
+    util.helper_target(go_library, name = name + "_generated", srcs = [name + ".go"], importpath = "example.com/generated")
+    srcs = [FIXTURE + "/builds:builds_test", FIXTURE + "/builds/pure", ":" + name + "_generated"]
+    _lints_test(name, srcs, ["builds rest", "builds_test rest", "pure rest"], outside_lint_test, linted_build = "linux/amd64/1")
+
+def _test_linted_build_skips_tested_library(name):
+    # The test has the files of its library, from the same build.
+    _lints_test(name, [FIXTURE + "/builds:builds_test"], ["builds_test rest"], linted_build = "linux/amd64/1")
 
 def _test_library_tested_in_another_build(name):
     # The test takes its library's files, also from another system's build.
@@ -504,6 +518,8 @@ def analysis_test_suite(name):
             _test_library_chosen_without_its_test,
             _test_library_linted_once,
             _test_library_tested_in_another_build,
+            _test_linted_build_leaves_out_files_only,
+            _test_linted_build_skips_tested_library,
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_nogo_checks_nothing,

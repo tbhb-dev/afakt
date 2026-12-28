@@ -15,8 +15,9 @@ env XDG_DATA_HOME=$WORK/d
 env XDG_STATE_HOME=$WORK/s
 env XDG_RUNTIME_DIR=$WORK/r
 
-exec sh run 0 --image alpine:3.23 -- echo hi
-cmp stdout hello
+# The guest has the next power of two in GiB, less what the file system needs.
+exec sh run 0 --image alpine:3.23 --disk workspace=3GiB --disk scratch=5GiB -- sh -c 'df -Pk /workspace / | awk "NR > 1 { print int(\$2 / 1048576 + 1) }"'
+cmp stdout sizes
 exec ./afakt workload list --local --json
 cmp stdout empty.json
 exec ls -A d/afakt/local
@@ -57,6 +58,9 @@ cmp stdout copied
 exec ls -A a/local
 ! stdout .
 
+-- sizes --
+4
+8
 -- hello --
 hi
 -- runs --

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -19,13 +20,14 @@ const (
 	maxStderr = 16 << 10
 )
 
-// RunMain runs argv as the main process of a new workload, copies its output, and
-// removes the workload. It writes serially to each stream and finishes writing
+// RunMain runs argv as the main process of a new workload, copies its input and output,
+// and removes the workload. It writes serially to each stream and finishes writing
 // before returning. The exit status is -1 if unknown. With a known status, an
 // error means removal is unconfirmed. Without a status, [workload.ErrNotStarted]
 // says the process certainly did not run.
 type RunMain func(
-	ctx context.Context, opts workload.LocalOptions, argv []string, stdout, stderr io.Writer,
+	ctx context.Context, opts workload.LocalOptions, argv []string,
+	stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error)
 
 // Runner runs coding agents in workloads.
@@ -53,8 +55,7 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		// End option parsing so words such as doctor are prompts.
-		[]string{"claude", "-p", "--", launch.Prompt}, &stdout, &stderr)
+		claudeCommand(), strings.NewReader(launch.Prompt), &stdout, &stderr)
 
 	result.WorkloadID = workloadID
 	result.Stdout = string(stdout[:min(len(stdout), maxStdout)])
@@ -74,6 +75,18 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 	}
 
 	return result
+}
+
+// claudeCommand runs Claude Code once, with the prompt from its standard input. It uses
+// its tools without asking, because the workload is its sandbox. It starts none of the
+// MCP servers that a repository names.
+func claudeCommand() []string {
+	return []string{
+		// Without a limit, it waits for its background tasks before it ends.
+		"env", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+		"claude", "-p", "--dangerously-skip-permissions",
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+	}
 }
 
 // output fills a fixed-size buffer, then drains without calling another writer.

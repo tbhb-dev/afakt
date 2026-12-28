@@ -31,6 +31,7 @@ vite_build(
     srcs = [":repo_files"],
     node_modules = ":node_modules",
     tool = ":vite",
+    visibility = ["//internal/adapter/inbound/web:__pkg__"],
 )
 
 js_binary(
