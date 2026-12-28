@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# A page that imports one component by its own path, built as an app builds it:
+# from the @afakt/ui package in the node_modules of a package that depends on it.
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_typescript//:defs.bzl", "vite_build")
+load("@aspect_rules_js//js:defs.bzl", "js_test")
+load("@design_npm//design:vite/package_json.bzl", vite_bin = "bin")
+
+repo_files()
+
+vite_bin.vite_binary(name = "vite")
+
+vite_build(
+    name = "dist",
+    srcs = [
+        "page.tsx",
+        "vite.config.mjs",
+    ],
+    node_modules = "//design/agent-use:node_modules",
+    tool = ":vite",
+)
+
+js_test(
+    name = "bundle_test",
+    chdir = "design/agent-use/bundle",
+    data = [":dist"],
+    entry_point = "check.mjs",
+)
