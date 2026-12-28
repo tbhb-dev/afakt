@@ -43,10 +43,14 @@ unlisted() {
     case $path in
     # The jobs' own workflow, the script that Bazel runs for each build, and what the
     # module files read.
-    .github/workflows/ci.yml | cmd/afakt/status.sh | *MODULE.bazel | */package.json) return 0 ;;
+    .github/workflows/ci.yml | cmd/afakt/status.sh | *MODULE.bazel | */package.json | */pnpm-*.yaml)
+      return 0
+      ;;
     internal/* | cmd/* | docs/* | test/* | design/* | .github/workflows/*) ;;
     # The jobs don't run the tests of the rules.
     rules/*.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
+    # Only design/ loads these, and no job builds anything there.
+    rules/design/* | rules/agent_use/*) ;;
     .go-arch-lint.yml) ;;
     */*) return 0 ;;
     *.md) ;;
@@ -113,6 +117,11 @@ mac_code() {
   return 1
 }
 
+# A build rule changed that macOS can load: any but those of the design system.
+mac_rules() {
+  grep '\.bzl$' "$work/changed" | grep -vE '^(rules/)?design/' >/dev/null
+}
+
 # A driver changed that macOS builds: any but those of Linux and Windows.
 mac_driver() {
   grep '^internal/driver/' "$work/changed" |
@@ -135,7 +144,7 @@ needs() {
   # macOS runner only for a change that can behave differently there.
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] ||
-      touches '.github/workflows/*' '*.bzl' \
+      touches '.github/workflows/*' \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
@@ -144,7 +153,7 @@ needs() {
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      mac_driver || mac_code || mac_signing
+      mac_rules || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for
   # their own sake.

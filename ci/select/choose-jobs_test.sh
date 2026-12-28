@@ -140,7 +140,8 @@ change cmd/af/main.go binary agents
 for path in .github/workflows/ci.yml .github/actions/remote-cache/action.yml .bazelrc .gitattributes \
   cmd/afakt/status.sh ci/select/choose-jobs.sh ci/release/macos-sign.sh go.mod files.bzl \
   third_party/rules_go_cover.patch vendor/example.org/mod/mod.go images/vm-base/build.sh \
-  rules/go/defs.bzl unheard-of/file unheard-of.json; do
+  rules/go/defs.bzl rules/design/{MODULE.bazel,package.json,pnpm-lock.yaml,pnpm-workspace.yaml} \
+  unheard-of/file unheard-of.json; do
   change "$path" "${checks[@]}"
 done
 # So does each file that a module reads, wherever it is.
@@ -214,11 +215,18 @@ change internal/driver/windows/programs/programs_windows.go
 change cmd/afakt/BUILD.bazel binary mac
 change cmd/afakt-server/BUILD.bazel binary mac
 change cmd/afakt-worker/BUILD.bazel binary mac
-# Under rules/, docs, docs rules and lint test data don't count.
+# Under rules/, docs, docs and design rules, the agent use test and lint test data don't count.
 change rules/README.md
 change rules/docs/README.md
 change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
+change rules/design/defs.bzl
+change rules/design/layout.mjs
+change rules/agent_use/run.py
+change design/project.bzl
+# They don't hide what another file in the same change picks.
+echo changed >>rules/design/defs.bzl
+change cmd/afakt-guest-init/linked.bzl binary mac
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
