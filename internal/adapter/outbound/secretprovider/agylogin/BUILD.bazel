@@ -36,6 +36,7 @@ go_test(
         ":agylogin",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/support/testkit",
         "//vendor/pgregory.net/rapid",
     ],
 )

@@ -8,9 +8,11 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -83,6 +85,34 @@ func TestTryProgram(t *testing.T) {
 			t.Errorf("%s: %q, %v", role, out, err)
 		}
 	}
+}
+
+func TestTryProgramThatCannotStart(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "missing")
+
+	// The reason after the path is different on Windows.
+	_, err := tryProgram(t.Context(), nil, path)
+	if err == nil || !strings.HasPrefix(err.Error(), "try "+path+": ") {
+		t.Errorf("a program that can't start: %v", err)
+	}
+}
+
+// A real program's wait doesn't move the clock of synctest, so this checks the
+// deadline that tryProgram gives its program.
+func TestTrialContextEndsAfterAMinute(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := trialContext(t.Context())
+		defer cancel()
+
+		deadline, limited := ctx.Deadline()
+		if !limited || time.Until(deadline) != time.Minute {
+			t.Errorf("a trial ends after %s, with a limit: %t", time.Until(deadline), limited)
+		}
+	})
 }
 
 // The caller's shorter deadline stands for tryProgram's own. It needs a real program, so

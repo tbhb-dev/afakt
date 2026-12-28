@@ -15,13 +15,11 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/afakt/afakt",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/outbound/serverapi",
-        "//internal/bootstrap/localworkload",
+        "//internal/bootstrap/afakt",
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/root",
         "//internal/cmdutil",
         "//internal/cmdutil/service",
-        "//internal/config",
         "//internal/support/cliprompt",
         "//internal/support/faults",
         "//internal/support/program",
@@ -35,7 +33,6 @@ go_test(
     srcs = [
         "afakt_test.go",
         "record_internal_test.go",
-        "server_internal_test.go",
     ],
     embed = [":afakt"],
     visibility = ["//:__pkg__"],

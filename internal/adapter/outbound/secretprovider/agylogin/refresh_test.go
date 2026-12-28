@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -270,12 +271,13 @@ func fakeProvider(t *testing.T) *agylogin.Provider {
 	t.Helper()
 
 	path := filepath.Join(t.TempDir(), "agy")
+
 	script, err := os.ReadFile("testdata/agy.sh")
-	//nolint:gosec // The made-up tool has to be executable.
-	err = errors.Join(err, os.WriteFile(path, script, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	testkit.WriteProgram(t, path, script)
 
 	vendor := agylogin.Agy("")
 	vendor.Folders, vendor.Requirement = []string{filepath.Dir(path)}, ""

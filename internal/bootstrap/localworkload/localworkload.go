@@ -9,12 +9,12 @@ import (
 	"context"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/config"
-	"go.tbhb.dev/afakt/internal/driver/diskspace"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/driver/signals"
@@ -33,13 +33,13 @@ func New(
 		Folders: func(ctx context.Context) (folders.Folders, error) {
 			return config.LocalFolders(ctx, lookup)
 		},
-		Progress: terminaltool.Progress, Free: diskspace.Free, Telemetry: telemetry,
-		PullImage: pull,
+		Progress: terminaltool.Progress, Telemetry: telemetry, PullImage: pull,
 	}
 
 	return app.Service{
 		Host:        host,
 		ModelSocket: llmlink.Probe{Validate: config.CheckModelSocket},
+		DiskSpace:   hostresources.Host{},
 		Signals:     signals.Driver{},
 		Terminal:    terminaltool.Terminal{},
 		Repository:  gitbundle.Repository{},

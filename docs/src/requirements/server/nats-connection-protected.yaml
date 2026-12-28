@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mayn2t3jf7w828dz43krm2tn
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the connection to a NATS server on another computer isn't encrypted, or has no credentials
+  system: server
+  shall: refuse to start, and say what's missing
+x-afakt-reason: Anybody on the network could otherwise read the events, or send false ones.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-computer:
+    method: test
+    level: part
+    shows: The server refuses to start with an address without encryption, and also without a file for the credentials. The error says which setting is missing.
+  same-computer:
+    method: test
+    level: part
+    shows: NATS runs on the same computer and has neither. The server starts.

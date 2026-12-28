@@ -8,12 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sync/atomic"
-	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -43,7 +40,7 @@ const (
 type Local interface {
 	// Enter returns the guest of a live workload whose main process hasn't ended. It
 	// gives a silent one until wait to answer. The end of ctx only ends that wait.
-	Enter(ctx context.Context, workloadID string, wait time.Duration) (port.Guest, error)
+	Enter(ctx context.Context, workloadID string, wait time.Duration) (Guest, error)
 	// Exited returns the status of the workload's main process, if that has ended.
 	Exited(ctx context.Context, workloadID string) (int, bool, error)
 }
@@ -60,9 +57,9 @@ func (interruption) Is(target error) bool { return target == context.Canceled }
 // may not look at ctx yet, such as while it reads a configured file that's a pipe.
 //
 //nolint:ireturn // It returns whatever guest the Local has.
-func enter(ctx context.Context, local Local, workloadID string) (port.Guest, error) {
+func enter(ctx context.Context, local Local, workloadID string) (Guest, error) {
 	select {
-	case found := <-async(func() (port.Guest, error) {
+	case found := <-async(func() (Guest, error) {
 		return local.Enter(ctx, workloadID, answerWait)
 	}):
 		if ctx.Err() == nil {
@@ -83,10 +80,10 @@ func Exec(
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	code, err := execute(ctx, local, workloadID, args, stdin, stdout, stderr, signals)
-	if err != nil || code != killedStatus {
+	if err != nil || code != workload.KilledStatus {
 		return code, err
 	}
 
@@ -106,7 +103,7 @@ func execute(
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	guest, err := enter(ctx, local, workloadID)
 	if err != nil {
@@ -122,7 +119,7 @@ func execute(
 
 	command.Args, command.Dir = args, workspaceDir
 
-	proc, err := begin(ctx, signals, cancel, func() (port.Process, error) {
+	proc, err := begin(ctx, signals, cancel, func() (Process, error) {
 		return guest.Start(running, command, stdout, stderr)
 	})
 	if err != nil {
@@ -134,7 +131,7 @@ func execute(
 
 // follow waits for a command, and passes on a signal. Only its loop decides that
 // the source's end reaches the command, so a signal comes either before or after it.
-func follow(proc port.Process, input *inputReader, signals <-chan os.Signal) (int, error) {
+func follow(proc Process, input *inputReader, signals <-chan workload.Signal) (int, error) {
 	var (
 		exit   workload.Exit
 		err    error
@@ -181,23 +178,15 @@ func follow(proc port.Process, input *inputReader, signals <-chan os.Signal) (in
 	}
 }
 
-func guestSignal(sig os.Signal) workload.Signal {
-	if sig == syscall.SIGTERM {
-		return workload.Terminate
-	}
-
-	return workload.Interrupt
-}
-
 // begin returns the result of start. A signal or the end of ctx cancels the start,
 // and begin then waits for it to clean up. If the command has started all the same,
 // begin kills it. A second signal ends either wait.
 //
 //nolint:ireturn // Guest.Start returns the process port.
 func begin(
-	ctx context.Context, signals <-chan os.Signal, cancel func(),
-	start func() (port.Process, error),
-) (port.Process, error) {
+	ctx context.Context, signals <-chan workload.Signal, cancel func(),
+	start func() (Process, error),
+) (Process, error) {
 	started, ended, signaled := async(start), ctx.Done(), false
 
 	for canceled := false; ; canceled = true {
@@ -220,7 +209,7 @@ func begin(
 				return nil, interruption(maybeStarted)
 			}
 
-			started = async(func() (port.Process, error) {
+			started = async(func() (Process, error) {
 				return nil, errors.Join(context.Canceled, found.value.Signal(workload.Kill))
 			})
 		}
@@ -298,11 +287,11 @@ func (r *inputReader) missing() string {
 // interrupt passes sig to the command, and kills it if it doesn't end in time
 // or a second signal arrives.
 func interrupt(
-	proc port.Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal,
+	proc Process, sig workload.Signal, done <-chan struct{}, signals <-chan workload.Signal,
 ) interruption {
 	// A failed signal is followed by the kill. The send must not delay a second
 	// interrupt.
-	go func() { _ = proc.Signal(guestSignal(sig)) }()
+	go func() { _ = proc.Signal(sig) }()
 
 	wait := killGrace
 

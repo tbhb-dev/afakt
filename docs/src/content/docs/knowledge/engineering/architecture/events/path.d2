@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+github: GitHub
+receiver: "Webhook receiver\n(checks the signature)"
+external: AFAKT_EXTERNAL_EVENTS {
+  shape: queue
+}
+integration: "Integration service\n(reads the record at GitHub)"
+other: "Other parts\nof the server"
+database: "Database\n(record and outbox row,\nin one transaction)" {
+  shape: cylinder
+}
+relay: Outbox relay
+changes: AFAKT_EVENTS {
+  shape: queue
+}
+web: "Web UI,\nthrough the server"
+servers: "Other servers"
+work: "Parts that start work,\nsuch as an image build"
+
+github -> receiver: webhook
+receiver -> external: "external event"
+external -> integration
+integration -> database: change
+other -> database: change
+database -> relay: "outbox rows"
+relay -> changes: "change events"
+changes -> web
+changes -> servers
+changes -> work

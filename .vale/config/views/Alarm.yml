@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fields of an alarm that hold prose. tests/alarm.yaml has a word to find in each.
+---
+engine: dasel
+scopes:
+  - name: title
+    expr: title
+    type: md
+  - name: description
+    expr: description
+    type: md
+  - name: needs-person
+    expr: property(x-afakt-alarm-needs-person?)
+    type: md
+  - name: ends-when
+    expr: x-afakt-alarm-ends-when
+    type: md
+  - name: without-fault
+    expr: property(x-afakt-alarm-without-fault?)
+    type: md
+  - name: consequence
+    expr: x-afakt-consequence
+    type: md
