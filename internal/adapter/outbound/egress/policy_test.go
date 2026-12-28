@@ -245,6 +245,20 @@ func TestOwnNetworksFail(t *testing.T) {
 	}
 }
 
+// A refused address keeps its own reason, also when nobody can list the networks.
+func TestPrivateReasonWhenInterfacesFail(t *testing.T) {
+	t.Parallel()
+
+	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return nil, errList })
+
+	err := policy.Check(netip.MustParseAddrPort("10.0.0.1:443"))
+
+	denied, ok := errors.AsType[*network.DeniedError](err)
+	if !ok || denied.Kind != "private address" || errors.Is(err, errList) {
+		t.Errorf("Check = %v, want a refused private address without the error of own", err)
+	}
+}
+
 func TestZeroPolicy(t *testing.T) {
 	t.Parallel()
 

@@ -9,21 +9,21 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
-
-	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // The built-in list refuses loopback before the host's networks are read, so
-// only checkOwn shows that a nil own lists the interfaces.
+// only networks shows that a nil own lists the interfaces.
 func TestNilOwnListsInterfaces(t *testing.T) {
 	t.Parallel()
 
 	loopback := netip.MustParseAddr("127.0.0.1")
 
 	for name, policy := range map[string]*Policy{"zero value": new(Policy), "NewPolicy(nil)": NewPolicy(nil)} {
-		err := policy.checkOwn(loopback, loopback, false)
-		if !errors.Is(err, network.ErrDenied) {
-			t.Errorf("%s: checkOwn = %v, want ErrDenied", name, err)
+		own, err := policy.networks()
+		if err != nil || !slices.ContainsFunc(own, func(subnet netip.Prefix) bool {
+			return subnet.Addr() == loopback
+		}) {
+			t.Errorf("%s: networks = %v, %v, want one with %s", name, own, err, loopback)
 		}
 	}
 }

@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "network",
-    srcs = ["network.go"],
+    srcs = [
+        "address.go",
+        "network.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/network",
     visibility = ["//:__subpackages__"],
 )
