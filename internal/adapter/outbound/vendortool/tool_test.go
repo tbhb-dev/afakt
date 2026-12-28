@@ -178,8 +178,12 @@ func fixture(t *testing.T) (vendortool.Tool, string) {
 
 	spec, home := vendor(t), t.TempDir()
 	path := filepath.Join(spec.Folders[0], spec.Name)
-	target, err := filepath.Abs("testdata/fixture.sh")
+	body, err := os.ReadFile("testdata/fixture.sh")
 	must(t, err)
+
+	// The checkout's own file can be writable by its group, and afakt refuses such a program.
+	target := filepath.Join(t.TempDir(), spec.Name)
+	script(t, target, string(body))
 	must(t, os.Symlink(target, path))
 	script(t, filepath.Join(spec.Folders[1], spec.Name), "echo 'v1.9.0 (fixture)'")
 	tool, err := spec.Find(t.Context(), home)
