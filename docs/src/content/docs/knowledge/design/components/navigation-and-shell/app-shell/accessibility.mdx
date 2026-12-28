@@ -9,4 +9,8 @@ updated: "2026-12-24"
 
 ## Keyboard and speech
 
-The shell labels its navigation landmark “Workspaces”. Its main landmark has no label.
+The first stop for the Tab key is “Skip to content”. It moves the focus to the main content and doesn't change the address.
+
+The header and the main content are landmarks, and each panel is a complementary landmark with the name from its `label`. A `nav` inside a panel needs a name of its own.
+
+`AppShellPanelButton` takes its name from `label` and says whether its panel is open. On a narrow screen, an open panel is a dialog with the panel's name. Tab stays inside the drawer and can leave the sheet. Escape closes either one.

@@ -20,6 +20,3 @@
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
-- reason: These commands still pick an adapter, a driver, or a reader themselves.
-  files:
-    internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]

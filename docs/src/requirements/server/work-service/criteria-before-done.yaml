@@ -1,0 +1,32 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0be7ecx8mzrs7x5c16dd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the current wording of a criterion has no verification, or its newest one failed
+  system: work service
+  shall: refuse to finish the item, even if all its pulls have merged
+x-afakt-reason: Merged code can still miss what somebody asked for.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  merged-pull:
+    method: test
+    level: part
+    shows: The only pull of a work item merges while one criterion has no verification. The item is still open, and says which criterion is missing.
+  last-criterion:
+    method: test
+    level: part
+    shows: A `chore` without children gets the last verification that it needs, and becomes `done`.
+  old-wording:
+    method: test
+    level: part
+    shows: A build starts, somebody changes the criterion, and the test for the old wording passes. The item is still open.
+  two-expected:
+    method: test
+    level: part
+    shows: A criterion refers to a requirement that expects two verifications. After the first one, the item is still open.

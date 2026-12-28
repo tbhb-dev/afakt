@@ -185,11 +185,11 @@ def _test_deadcode_without_go_targets(name):
 def _checked_impl(ctx):
     windows = ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo])
     out = ctx.actions.declare_file(ctx.label.name + (".windows" if windows else ".other"))
-    ctx.actions.write(out, "")
+    ctx.actions.write(out, "", mnemonic = "ValidateNogo")
     return [OutputGroupInfo(_validation = [out])]
 
 # Stands in for a Go rule in nogo's scope, which leaves out this module's tests.
-_checked = rule(
+checked = rule(
     implementation = _checked_impl,
     attrs = {
         "deps": attr.label_list(),
@@ -198,15 +198,19 @@ _checked = rule(
     },
 )
 
+# Stands in for `go_targets`, which has no result of its own.
+_gathers = rule(implementation = lambda _ctx: [], attrs = {"deps": attr.label_list()})
+
 def _test_nogo_follows_deps_and_embed(name):
     """The test needs each result it reaches, from the build for its platform."""
-    util.helper_target(_checked, name = name + "_dep")
-    util.helper_target(_checked, name = name + "_embedded")
-    util.helper_target(_checked, name = name + "_root", embed = [name + "_embedded"], deps = [name + "_dep"])
+    util.helper_target(checked, name = name + "_dep")
+    util.helper_target(checked, name = name + "_embedded")
+    util.helper_target(checked, name = name + "_root", embed = [name + "_embedded"], deps = [name + "_dep"])
+    util.helper_target(_gathers, name = name + "_all", deps = [name + "_root"])
     util.helper_target(
         go_nogo_test,
         name = name + "_subject",
-        srcs = [name + "_root"],
+        srcs = [name + "_all"],
         platform = "@rules_go//go/toolchain:windows_amd64",
         tags = ["manual"],
     )
@@ -227,7 +231,24 @@ def _test_nogo_checks_nothing(name):
     )
     analysis_test(
         name = name,
-        impl = _expect_failure("srcs reach no Go package that nogo checks"),
+        impl = _expect_failure("nogo checks no Go package of this repository that srcs reach: *//tests/golangci/fixture:repo_files"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _test_nogo_checks_only_another_repository(name):
+    # Bazel adds the other repository's result to the `_validation` group of `_all`.
+    util.helper_target(_gathers, name = name + "_all", deps = [Label("@nogo_other_repo//:checked")])
+    util.helper_target(
+        go_nogo_test,
+        name = name + "_subject",
+        srcs = [name + "_all"],
+        platform = "@rules_go//go/toolchain:windows_amd64",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("nogo checks no Go package of this repository that srcs reach: *//tests/analysis:{}_all".format(name)),
         target = name + "_subject",
         expect_failure = True,
     )
@@ -486,6 +507,7 @@ def analysis_test_suite(name):
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_nogo_checks_nothing,
+            _test_nogo_checks_only_another_repository,
             _test_nogo_follows_deps_and_embed,
             _test_scopes_to_go_mod,
             _test_skip_macos_covers,

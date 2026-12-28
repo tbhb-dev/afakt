@@ -1,5 +1,5 @@
 import React from 'react'
-import { AppShell } from '@afakt/ui'
+import { DemoShell } from './DemoShell'
 import { userEvent } from 'storybook/test'
 
 type Canvas = { canvasElement: HTMLElement }
@@ -18,8 +18,8 @@ export function Example({ children, page = 'Issues' }: {
   page?: string
 }) {
   return (
-    <AppShell defaultCurrent={page} showHeading={false} counts={{ now: 0, today: 0 }}>
+    <DemoShell defaultCurrent={page} showHeading={false} counts={{ now: 0, today: 0 }}>
       <div className="designed">{children}</div>
-    </AppShell>
+    </DemoShell>
   )
 }
