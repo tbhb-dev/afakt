@@ -20,7 +20,7 @@ import (
 	"strings"
 	"syscall"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
@@ -76,7 +76,7 @@ func (Cache) Use(ctx context.Context, dir string) (func(), error) {
 		reason = "the disk is full"
 	}
 
-	return nil, &port.ImageError{Kind: port.ErrImagePull, Reason: reason}
+	return nil, &workload.ImageError{Kind: workload.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the

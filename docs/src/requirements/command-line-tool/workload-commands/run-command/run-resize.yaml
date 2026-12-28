@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstnzfz1rmpk28s3t7r17
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a person gives `run` the `-t` flag
+  when: the person resizes the terminal
+  system: run command
+  shall: pass the new size to the command
+x-afakt-reason: Programs that use the whole window, such as editors, draw in the wrong places without the right size.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  new-size:
+    method: test
+    level: part
+    shows: After a change of the window's size, the workload has the new size.
+  during-start:
+    method: test
+    level: part
+    shows: A change while the command starts isn't lost.
