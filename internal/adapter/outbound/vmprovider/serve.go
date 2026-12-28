@@ -305,20 +305,17 @@ func (plan boot) run(
 	}
 	defer func() { _ = machine.Destroy(context.WithoutCancel(ctx)) }()
 
-	return plan.runGuest(ctx, machine, host, room, attached, connect, finish)
+	return recordMain(".", func(exit mainExit, over <-chan struct{}) error {
+		return plan.runGuest(ctx, machine, host, room, attached, connect, exit, over, finish)
+	})
 }
 
 //coverage:ignore Only a signed supervisor opens a live guest session.
 func (plan boot) runGuest(
 	ctx context.Context, machine hypervisor.VM, host *guestconn.Host,
-	room *reception, attached attachment, connect Connect, finish finishGuest,
+	room *reception, attached attachment, connect Connect,
+	exit mainExit, over <-chan struct{}, finish finishGuest,
 ) error {
-	exit, over, kept := newMainExit(), make(chan struct{}), make(chan struct{})
-
-	go func() { defer close(kept); exit.keep(over, ".") }()
-
-	defer func() { close(over); <-kept }() // After the guest's last report.
-
 	create, err := containerCreate(plan.Image, plan.Spec)
 	if err != nil {
 		return err
@@ -351,7 +348,7 @@ func (plan boot) runGuest(
 	}
 	defer guest.Close()
 
-	return finish(machine, guest, exit, ctx.Err)
+	return finish(machine, guest, exit, over, guest.MainOutputDone(), ctx.Err)
 }
 
 // sign gives the machine an initramfs with new certificates for this boot, and

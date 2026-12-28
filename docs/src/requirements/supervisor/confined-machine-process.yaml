@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3ztenp96ht0ebejfm0x
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   system: supervisor
   shall: run each virtual machine in a process that can open only the files of the same workload, and its image to read
