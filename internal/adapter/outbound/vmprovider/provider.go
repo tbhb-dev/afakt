@@ -61,6 +61,12 @@ type Provider struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
 
+	// PullImage has the server download afakt's private image into Cache, and
+	// returns the digest whose signature it checked. Without it, only a named worker
+	// starts that image, from its cache.
+	//exhaustruct:optional
+	PullImage func(ctx context.Context, reference string) (digest string, err error)
+
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
 	//exhaustruct:optional
@@ -290,6 +296,10 @@ func (handle *guest) monitor(dir string) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock files.Lock, log *os.File) {
 	_ = cmd.Wait()
 
+	if cmd.ProcessState.ExitCode() == unrecorded { // The main process may have left work.
+		handle.keep.Store(true)
+	}
+
 	// The open file outlasts a supervisor that deletes its own log.
 	if log != nil {
 		handle.log, _ = io.ReadAll(io.NewSectionReader(log, 0, bootLog))
@@ -438,7 +448,7 @@ func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
-	images.fetcher.Telemetry = p.Telemetry
+	images.fetcher.Telemetry, images.pull = p.Telemetry, p.PullImage
 
 	return images
 }

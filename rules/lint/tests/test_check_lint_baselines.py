@@ -467,7 +467,7 @@ def test_every_pattern_has_a_sample() -> None:
     "setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES, *ACTIVE_SAMPLES]
 )
 def test_settings_go_alone(repo: Path, setting: str) -> None:
-    """Any change of a setting, however small, refuses code beside it."""
+    """A change of a setting refuses code beside it."""
     write(repo, setting, "x = 1\n")
     write(repo, "main.go", "package main\n")
     base = commit(repo)
@@ -513,3 +513,197 @@ def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
     assert check(repo, base, settings_only) == []
     write(repo, "main.go", "package main\n\nfunc a() {}\n")
     assert check(repo, settings_only, commit(repo)) == []
+
+
+GOLANGCI = (
+    "version: \"2\"\nlinters:\n  exclusions:\n    paths: ['^vendor/']\n    rules:\n"
+    "      # Reason: a\n      - path: '^a/'\n        linters: [forbidigo]\n"
+    "      - path: '^b/'\n        linters: [depguard]\n"
+    "      # Reason: c\n      - path: '^c/'\n        linters: [gosmopolitan]\n"
+)
+SECOND = "      - path: '^b/'\n        linters: [depguard]\n"
+FIRST = "      # Reason: a\n      - path: '^a/'\n        linters: [forbidigo]\n"
+THIRD = "      # Reason: c\n      - path: '^c/'\n        linters: [gosmopolitan]\n"
+NEW_RULE = "      - path: '^d/'\n        linters: [errcheck]\n"
+
+
+@pytest.mark.parametrize("path", [".golangci.yml", "rules/go/.golangci.yml"])
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (GOLANGCI.replace(SECOND, ""), False),
+        (GOLANGCI.replace(FIRST, ""), False),
+        (GOLANGCI.replace(THIRD, "").replace(SECOND, ""), False),
+        (GOLANGCI + NEW_RULE, True),
+        (GOLANGCI.replace("'^b/'", "'^bb/'"), True),
+        (GOLANGCI.replace("[depguard]", "[depguard, errcheck]"), True),
+        (
+            GOLANGCI.replace(SECOND, "").replace("['^vendor/']", "['^vendor/', '^x/']"),
+            True,
+        ),
+        (GOLANGCI.replace('version: "2"', 'version: "2"\n# new'), True),
+        # A rule with a line that moved, even one that is only indented.
+        (GOLANGCI.replace(SECOND, SECOND + "  # x\n"), True),
+        # The comment of a deleted rule stays behind and joins the next rule.
+        (GOLANGCI.replace(FIRST, "      # Reason: a\n"), True),
+    ],
+)
+def test_exclusion_rules_may_shrink_beside_code(
+    repo: Path, path: str, after: str, refused: bool
+) -> None:
+    """A rule can go with its code, but nothing else in the file may change."""
+    write(repo, path, GOLANGCI)
+    base = commit(repo)
+    write(repo, path, after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == f"settings go alone: {path}"
+
+
+PYPROJECT_IGNORES = (
+    '[tool.ruff.lint.per-file-ignores]\n"a.py" = ["S101"]\n'
+    '[[tool.importlinter.contracts]]\nignore_imports = ["a -> b"]\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (PYPROJECT_IGNORES.replace('["S101"]', '["S101", "T201"]'), True),
+        (
+            PYPROJECT_IGNORES.replace(
+                '"a.py" = ["S101"]', '"a.py" = ["S101"]\n"b.py" = ["T201"]'
+            ),
+            True,
+        ),
+        (PYPROJECT_IGNORES.replace('["a -> b"]', '["a -> b", "c -> d"]'), True),
+        # Swapping one entry for another, or one list shrinking while another grows.
+        (PYPROJECT_IGNORES.replace('"S101"', '"T201"'), True),
+        (
+            PYPROJECT_IGNORES.replace('["S101"]', "[]").replace(
+                '["a -> b"]', '["a -> b", "c -> d"]'
+            ),
+            True,
+        ),
+        (PYPROJECT_IGNORES.replace('["S101"]', "[]"), False),
+        (PYPROJECT_IGNORES.replace('["a -> b"]', "[]"), False),
+        (PYPROJECT_IGNORES + '[project]\nname = "x"\n', False),
+    ],
+)
+def test_ignores_of_a_pyproject_may_shrink_beside_code(
+    repo: Path, after: str, refused: bool
+) -> None:
+    write(repo, "pyproject.toml", PYPROJECT_IGNORES)
+    base = commit(repo)
+    write(repo, "pyproject.toml", after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: pyproject.toml"
+
+
+def test_rules_at_other_indents_may_not_change_beside_code(repo: Path) -> None:
+    before = GOLANGCI.replace("\n      ", "\n        ")
+    write(repo, ".golangci.yml", before)
+    base = commit(repo)
+    write(repo, ".golangci.yml", before + NEW_RULE.replace("      ", "        "))
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo))[0] == "settings go alone: .golangci.yml"
+
+
+def test_a_shrunk_golangci_file_and_another_setting_pass_alone(repo: Path) -> None:
+    write(repo, ".golangci.yml", GOLANGCI)
+    write(repo, ".vale.ini", "a: 1\n")
+    base = commit(repo)
+    write(repo, ".golangci.yml", GOLANGCI.replace(SECOND, ""))
+    write(repo, ".vale.ini", "a: 2\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_a_new_pyproject_with_ignores_goes_alone(repo: Path) -> None:
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, "pyproject.toml", PYPROJECT_IGNORES)
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == "settings go alone: pyproject.toml"
+
+
+RUFF = (
+    '[project]\nname = "x"\n'
+    '[tool.ruff.lint]\nselect = ["E", "F"]\nignore = ["E501"]\n'
+    "[tool.ruff.lint.mccabe]\nmax-complexity = 10\n"
+    '[tool.ruff.lint.extend-per-file-ignores]\n"a.py" = ["S101"]\n'
+    '[[tool.importlinter.contracts]]\nid = "api"\nname = "api"\n'
+    'ignore_imports = ["a -> b"]\n'
+    '[[tool.importlinter.contracts]]\nname = "api"\nignore_imports = []\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        # Reviewer's examples: a global ignore, and the extend- spelling.
+        (RUFF.replace('ignore = ["E501"]', 'ignore = ["E501", "F401"]'), True),
+        (RUFF.replace('"a.py" = ["S101"]', '"a.py" = ["S101", "F401"]'), True),
+        (
+            RUFF.replace('"a.py" = ["S101"]', '"a.py" = ["S101"]\n"b.py" = ["F401"]'),
+            True,
+        ),
+        # Two contracts with the same name don't hide each other.
+        (RUFF.replace("ignore_imports = []", 'ignore_imports = ["c -> d"]'), True),
+        (RUFF.replace('["a -> b"]', '["a -> b", "c -> d"]'), True),
+        # Other ways to switch a rule off.
+        (RUFF.replace('["E", "F"]', '["E"]'), True),
+        (RUFF.replace("max-complexity = 10", "max-complexity = 11"), True),
+        (RUFF.replace("max-complexity = 10\n", ""), True),
+        (RUFF + '[[tool.importlinter.contracts]]\nname = "new"\n', True),
+        (RUFF.replace("[tool.ruff.lint.mccabe]\nmax-complexity = 10\n", ""), True),
+        (RUFF.replace('ignore = ["E501"]', 'extend-ignore = ["E501"]'), True),
+        # Fewer ignores, and changes outside the linters, pass.
+        (RUFF.replace('ignore = ["E501"]', "ignore = []"), False),
+        (RUFF.replace('["a -> b"]', "[]"), False),
+        (RUFF.replace('name = "x"', 'name = "y"'), False),
+        (RUFF + "[tool.uv]\nx = 1\n", False),
+    ],
+)
+def test_every_way_to_switch_a_rule_off_in_a_pyproject_goes_alone(
+    repo: Path, after: str, refused: bool
+) -> None:
+    write(repo, "pyproject.toml", RUFF)
+    base = commit(repo)
+    write(repo, "pyproject.toml", after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: pyproject.toml"
+
+
+def test_a_rule_may_go_at_any_indent_but_only_under_exclusions(repo: Path) -> None:
+    nested = (
+        "linters:\n  settings:\n    revive:\n      rules:\n"
+        "        - name: a\n        - name: b\n"
+    )
+    write(repo, ".golangci.yml", nested)
+    base = commit(repo)
+    write(repo, ".golangci.yml", nested.replace("        - name: b\n", ""))
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo))[0] == "settings go alone: .golangci.yml"
+
+
+def test_deleting_a_rule_passes_at_a_deeper_indent(repo: Path) -> None:
+    text = (
+        "linters:\n  exclusions:\n        rules:\n"
+        "            - path: a\n              linters: [x]\n"
+        "            - path: b\n              linters: [y]\n"
+    )
+    write(repo, ".golangci.yml", text)
+    base = commit(repo)
+    write(
+        repo,
+        ".golangci.yml",
+        text.replace("            - path: b\n              linters: [y]\n", ""),
+    )
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo)) == []

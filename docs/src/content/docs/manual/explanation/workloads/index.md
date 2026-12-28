@@ -95,4 +95,4 @@ afakt treats everything in the virtual machine as untrusted, even its root user.
 
 ## Where it runs
 
-Local workloads use Apple's Virtualization framework on macOS and Cloud Hypervisor on Linux amd64. No worker takes part. On macOS, the afakt server passes on model requests for workloads with an LLM profile. Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.
+Local workloads use Apple's Virtualization framework on macOS and Cloud Hypervisor on Linux amd64. No worker takes part. On macOS, the afakt server passes on model requests for workloads with an LLM profile. It also downloads and checks [afakt's private image](../../reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). Everything a workload needs is in a folder of your own account, and deleting the workload removes its part of that folder.

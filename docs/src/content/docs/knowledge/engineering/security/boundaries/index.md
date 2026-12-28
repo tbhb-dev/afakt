@@ -7,7 +7,7 @@ sidebar:
 description: "Where data moves between the trust zones of a local workload, and what protects each place."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 ---
 
 # Boundaries
@@ -27,6 +27,7 @@ The guest crosses [TB2](guest-to-supervisor.md) and [TB3](guest-to-terminal.md) 
 | [TB9](server-to-registry.md) | Server to the registry | [Z3](../zones/user-account.md) | [Z4](../zones/image-registry.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
 | [TB10](server-to-signature-services.md) | Server to the token and signature services | [Z3](../zones/user-account.md) | [Z7](../zones/signature-services.md) | [C15](../controls/private-image-signature.md), [C16](../controls/packages-token-stays-with-github.md) |
 | [TB11](command-to-telemetry-collector.md) | `afakt` to the telemetry collector | [Z3](../zones/user-account.md) | [Z8](../zones/telemetry-collector.md) | [C19](../controls/telemetry-off-by-default.md) |
+| [TB12](server-and-workers-to-temporal.md) | Server and workers to Temporal | [Z3](../zones/user-account.md) | [Z9](../zones/temporal-service.md) | None |
 
 ---
 

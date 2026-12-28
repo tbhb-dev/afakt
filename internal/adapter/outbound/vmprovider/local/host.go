@@ -38,6 +38,9 @@ type Host struct {
 	Free func(folder string) (uint64, error)
 	// Telemetry records the calls of image fetches. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
+	// PullImage has the server download afakt's private image, for a command. A named worker
+	// has none, and takes the image from its cache.
+	PullImage func(ctx context.Context, reference string) (digest string, err error) //exhaustruct:optional
 }
 
 // Open returns what boots a new workload, and the path of the server's socket for
@@ -51,17 +54,13 @@ func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
 	}
 
 	provider.Progress, provider.Telemetry = h.Progress(), h.Telemetry
+	provider.PullImage = h.PullImage
 
 	return &boot{provider: provider, free: h.Free}, provider.Link, nil
 }
 
 // Wait waits for the last supervisor of this named worker.
 func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) error {
-	err := Unavailable()
-	if err != nil {
-		return err
-	}
-
 	provider, err := h.open(ctx)
 	if err != nil {
 		return err
@@ -89,27 +88,38 @@ func (h Host) Enter(
 	}
 
 	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
+	if err == nil {
+		err = await(ctx, provider, guest, workloadID, wait)
+	}
+
+	// The main process can end meanwhile, and is then the reason why it failed.
+	ended := checkExit(provider, workloadID)
+	if ended != nil {
+		return nil, ended
+	}
+
 	if err != nil {
 		return nil, err
-	}
-
-	if provider.Booting(workloadID) {
-		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
-	}
-
-	waitErr := vmprovider.Await(ctx, guest, wait)
-
-	// The main process can end during the wait, and is then the reason why it failed.
-	err = checkExit(provider, workloadID)
-	if err != nil {
-		return nil, err
-	}
-
-	if waitErr != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, waitErr)
 	}
 
 	return guest, nil
+}
+
+// await gives the guest until wait to answer. One that still boots gets no time.
+func await(
+	ctx context.Context, provider vmprovider.Provider, guest port.Guest, workloadID string,
+	wait time.Duration,
+) error {
+	if provider.Booting(workloadID) {
+		return fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	err := vmprovider.Await(ctx, guest, wait)
+	if err != nil {
+		return fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return nil
 }
 
 // Exited returns the status of the workload's main process, if that has ended.

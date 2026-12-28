@@ -219,6 +219,20 @@ func newMainExit() mainExit {
 	return mainExit{ended: make(chan struct{}), code: make(chan int, 1), tried: make(chan struct{})}
 }
 
+// recordMain runs session, and records in dir how the main process ended meanwhile. If
+// it can't, the error has [errUnrecorded] too.
+func recordMain(dir string, session func(exit mainExit, over <-chan struct{}) error) error {
+	exit, over, kept := newMainExit(), make(chan struct{}), make(chan error, 1)
+
+	go func() { kept <- exit.keep(over, dir) }()
+
+	err := session(exit, over)
+
+	close(over) // After the guest's last report.
+
+	return errors.Join(err, <-kept)
+}
+
 // report takes the exit code, once, and never waits.
 func (m mainExit) report(code int) {
 	m.code <- code
@@ -227,8 +241,8 @@ func (m mainExit) report(code int) {
 }
 
 // keep records the exit code in dir. over closes when no report can come anymore,
-// and one that has come by then still counts.
-func (m mainExit) keep(over <-chan struct{}, dir string) {
+// and one that has come by then still counts. The error is [errUnrecorded].
+func (m mainExit) keep(over <-chan struct{}, dir string) error {
 	select {
 	case <-m.ended:
 	case <-over:
@@ -236,14 +250,15 @@ func (m mainExit) keep(over <-chan struct{}, dir string) {
 
 	select {
 	case code := <-m.code:
-		keepExit(over, dir, code, m.tried)
+		return keepExit(over, dir, code, m.tried)
 	default:
+		return nil
 	}
 }
 
 // keepExit records the main process's status in dir. If that fails, such as on a
 // full disk, it retries through shutdown, with one last try once over closes.
-func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{}) {
+func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{}) error {
 	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
@@ -252,8 +267,12 @@ func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{
 			close(tried)
 		}
 
-		if err == nil || last {
-			return
+		if err == nil {
+			return nil
+		}
+
+		if last {
+			return fmt.Errorf("%w: %w", errUnrecorded, err)
 		}
 
 		if !logged { // The log is on the same disk.

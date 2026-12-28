@@ -23,8 +23,8 @@ x-afakt-code:
     names: [Start]
   - file: internal/adapter/outbound/temporalserver/running.go
     names: [Open]
-  - file: internal/bootstrap/server/store.go
-    names: [openStore]
+  - file: internal/adapter/outbound/store/sqlite/store.go
+    names: [Open]
 ---
 
 # The server restarts during a create

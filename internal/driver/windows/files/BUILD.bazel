@@ -27,7 +27,10 @@ go_library(
 
 go_test(
     name = "files_test",
-    srcs = ["private_windows_test.go"],
+    srcs = [
+        "private_windows_test.go",
+        "sparse_windows_test.go",
+    ],
     tags = ["windows"],
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__pkg__"],

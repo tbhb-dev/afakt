@@ -73,7 +73,7 @@ Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
 - **`afaktup`** can't install an update. The old version keeps working. `afaktup update` saves a record before its work, and downloads nothing if it can't.
-- **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
+- **The pull of afakt's private image** fails. `create` and `run` show `image-pull-failed`, and the server's log has `image-pull-failed: the disk is full`.
 - **The local agent run store** reports a failed transcript write with the system error. A failed append may have saved part of the input. After freeing space, a caller can read the saved byte count to resume copying. This comes from reading the code. No command uses the store yet.
 
 ## Cause
@@ -96,7 +96,7 @@ The [watchdog](../architecture/fdir/watchdog.md) logs `record-not-saved` when a 
 
 `create` and `run` refuse to start another workload until the disk has 10 GiB free again, and running workloads go on. If afakt can't read the free space, it refuses too, with the reason and without the name of this fault.
 
-The supervisor writes the main process's exit status to a new file and renames it in one step. A failed write starts shutdown anyway, with retries once a second and a final try as the supervisor stops. Without a saved status, `list` and `view` show `lost` with an unknown status. The guest sends the exit status to `run` directly, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. Connections go on even when their log loses lines it can't write. A workload can't start if the supervisor can't create its connection log. Both come from reading the code. afakt never frees space on a full disk itself.
+The supervisor writes the main process's exit status to a new file and renames it in one step. A failed write starts shutdown anyway, with retries once a second and a final try as the supervisor stops. Without a saved status, `list` and `view` show `running` until the supervisor has stopped, and then `lost` with an unknown status. The workload keeps its disks, also when the command of a `create` ends at once: the supervisor then ends with the process status 3, which also works on a full disk. The guest sends the exit status to `run` directly, so it can still return it. A `create` or `run` that can't write the first files of a new workload fails with the reason and removes the workload's folder. Connections go on even when their log loses lines it can't write. A workload can't start if the supervisor can't create its connection log. Both come from reading the code. afakt never frees space on a full disk itself.
 
 `afaktup` deletes what it unpacked and fails with `no space left on device`. It doesn't check the free space first. Moving a link to a version that's already there still worked.
 

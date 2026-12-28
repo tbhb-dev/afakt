@@ -4,7 +4,8 @@
 
 # cspell:words fuzztime
 # Usage: fuzz.sh FOLDER [TEST_FILE...]
-# Fuzzes each Go fuzz target for a minute, or only those in the named files. One
+# Fuzzes each Go fuzz target for a minute, or only those in the named files. A
+# target for macOS or Windows needs its name, because CI fuzzes on Linux. One
 # failure doesn't stop the others. FOLDER gets the log of each target that
 # failed, the input, and repeat.txt with the command that runs it again.
 set -euo pipefail
@@ -13,7 +14,7 @@ mkdir -p "${1:?}"
 out=$(cd "$1" && pwd)
 shift
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-(($#)) || set -- '*_test.go' ':!vendor' ':!third_party'
+(($#)) || set -- '*_test.go' ':!vendor' ':!third_party' ':!*_darwin_test.go' ':!*_windows_test.go'
 bazel=${BAZEL:-bazel}
 
 # rules_go can't build a test with the instrumentation that guides the fuzzer, so
