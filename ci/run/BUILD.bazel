@@ -112,3 +112,18 @@ sh_test(
         "no-sandbox",
     ],
 )
+
+# CI runs this after the job's own tests, with the same flags, so that bazel-testlogs still holds
+# the go.cover file that each test wrote. The commits and the profiles decide the result, and
+# Bazel runs the test again for each commit.
+sh_test(
+    name = "coverage_test",
+    size = "small",
+    srcs = ["coverage.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)

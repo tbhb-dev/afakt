@@ -31,7 +31,6 @@ ci.yml:
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
   Report the 20 slowest tests: Writes the job summary and checks nothing.
-  Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Report coverage: Writes the job summary and checks nothing.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
