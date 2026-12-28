@@ -76,7 +76,7 @@ eslint_test(
 depcruise_rules_test(
     name = "boundaries_rules_test",
     srcs = ["tsconfig.json"],
-    cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in "api data features import-of-main main new-folder routes".split(" ")} | {
+    cases = {"testdata/boundaries/" + case: "not-in-allowed" for case in "api data data-test features import-of-main main new-folder routes".split(" ")} | {
         "testdata/boundaries/cycle": "no-cycle",
         "testdata/boundaries/test-import": "no-test-import",
     },
