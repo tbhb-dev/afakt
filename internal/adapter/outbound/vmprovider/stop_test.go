@@ -420,7 +420,6 @@ func startLockHolder(
 	return stdin, cmd.Wait, nil
 }
 
-//nolint:ireturn // As the driver.
 func createExclusiveLock(t *testing.T, path string) *files.Lock {
 	t.Helper()
 

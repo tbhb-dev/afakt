@@ -10,10 +10,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+const privateFile = 0o600
+
 // Some Linux file systems offer FICLONE, such as Btrfs and XFS.
 func cloneFile(source *os.File, dest string) error {
 	//nolint:gosec // The caller's own path.
-	target, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	target, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, privateFile)
 	if err != nil {
 		return errors.Join(err)
 	}

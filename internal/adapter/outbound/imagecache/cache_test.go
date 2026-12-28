@@ -31,7 +31,6 @@ func write(t *testing.T, name string, hours int) {
 	}
 }
 
-//nolint:ireturn // As the driver.
 func use(t *testing.T, dir string) *files.Lock {
 	t.Helper()
 

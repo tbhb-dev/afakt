@@ -44,8 +44,6 @@ var _ error = syscall.Errno(0) // The errortype analyzer needs it.
 
 // Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
 // until [Record] has named what the workload uses. It waits for a running cleanup until ctx ends.
-//
-//nolint:ireturn // Callers must not see which system's lock they have.
 func Use(ctx context.Context, dir string) (*files.Lock, error) {
 	name := filepath.Join(dir, lockFile)
 

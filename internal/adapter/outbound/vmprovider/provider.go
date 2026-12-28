@@ -260,6 +260,7 @@ func (handle *guest) removeFiles(dir string) {
 // monitor waits for the adopted supervisor to drop its owner lock.
 func (handle *guest) monitor(dir string) {
 	path := filepath.Join(dir, ownerLock)
+
 	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
 	if err == nil {
 		handle.removeFiles(dir)
