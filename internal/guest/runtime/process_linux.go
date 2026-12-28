@@ -127,7 +127,7 @@ func (r *running) signal(signal unix.Signal, flags int) error {
 
 	raw, err := r.handle.SyscallConn()
 	if err != nil {
-		return err
+		return err //nolint:wrapcheck // Signal says what failed.
 	}
 
 	// During this, forget can't close the descriptor. It fails once forget has.
