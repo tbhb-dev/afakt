@@ -16,7 +16,7 @@ sidebar: {label: Sign-in, order: 3}
 
 # Signing in to the web UI
 
-The first version has no sign-in. The rest of this page is the step after it. That work starts once the first screens have had their [review](index.md#first-version).
+The first version has no sign-in. The rest of this page is the step after it. That work starts after the [first version](index.md#first-version).
 
 ## Without a sign-in
 
@@ -25,10 +25,12 @@ The first version has no sign-in. The rest of this page is the step after it. Th
 | The person | Yes | Yes, from the private network |
 | Another account on the same computer | Yes | Yes. Agents run under such accounts too |
 | Another device in the private network | No | Yes |
-| A workload | No | No |
+| A workload | No | No, unless somebody [allows it](bff.md#workloads) |
 | Anyone on the internet | No | No, if the ingress gateway takes requests for the web UI only from the private network |
 
 **That's acceptable only because the web UI shows so little and can't change anything.** The [backend's list of routes](bff.md#routes) is the limit. Everything else stays on the Unix socket, where the server sees which user is asking.
+
+**The private network is a tailnet by default.** Without a sign-in, the server only listens on loopback and on `100.64.0.0/10`, the range that Tailscale uses. The project's own servers are open to their tailnet only. For any other private network, a person has to add the address to [`unauthenticated_binds`](bff.md#settings). Everyone in that network can then read what the web UI shows. The server never accepts a public address there.
 
 ## Who is calling
 
@@ -68,7 +70,8 @@ That's the reason for a second half. Each request to the API needs both:
 
 - **Both belong to one record in the server,** and it compares them there. The key also protects against requests from other sites, so there's no other token for that.
 - **A request with two cookies of the same name fails.** A page on another port can set one of its own.
-- **The key never goes into an address.** On a long connection such as a WebSocket, it's the first message, and the server does nothing before that.
+- **The key never goes into an address.** On a long connection such as a WebSocket, the page sends it as the first message, with the name of the stream that it wants. The server checks `Host` and `Origin` before it opens the connection. Without a valid key within five seconds, it closes the connection.
+- **There's no ticket for a WebSocket.** A ticket that works once, in the connection's address, would also be safe. But it needs a route and a record of its own, and addresses end up in logs. The key is already there.
 - **The halves don't stop a script inside the web UI's own page.** The browser would add the cookie for it. The page's policy for scripts (`Content-Security-Policy`) protects against that, and a session may do only a little.
 - **Without HTTPS, the cookie can't have the prefix `__Host-`,** because WebKit refuses it. With HTTPS it gets the prefix.
 

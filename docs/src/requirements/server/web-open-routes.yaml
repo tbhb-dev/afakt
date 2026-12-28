@@ -17,4 +17,4 @@ x-afakt-verification:
   every-route:
     method: test
     level: part
-    shows: A test sends a request for each route of the server to the web UI's address. Only the routes on the list give their own answer. For each other one, there's a refusal or the web UI's page.
+    shows: A test sends a request for each route of the server to the web UI's address. Only the handlers of the routes on the list run. For each other route, there's a refusal or the web UI's page.

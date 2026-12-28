@@ -259,7 +259,7 @@ x-afakt-rules:
         shows: The entry file `src/main.tsx` has no condition, loop, component, or hook.
   web-043:
     level: must
-    rule: Talk to the server only through the client in `src/api/`.
+    rule: In a browser app, talk to the server only through the client in `src/api/`.
     reason: One place then handles sign-in and errors for the whole app.
     verification:
       - method: inspection

@@ -46,6 +46,7 @@ The web listener has **a router of its own, with a closed list.** It never passe
 - **Both listeners use the same handler for a route.** A command and the browser then get the same answer, and nobody writes it twice.
 - **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included. Without a sign-in, anyone in the private network can send them without a limit.
 - **The listener refuses every route outside this table.** Opening another one needs its own security review, because launches, workloads, and secrets say much more than this list.
+- **The health route only checks what the server connects to,** such as a PostgreSQL database. It leaves out embedded services and a database in memory, because they stop together with the server.
 - **The list of LLM profiles has the ID and the name of each secret,** and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
 
 ## Checks of each request
@@ -72,7 +73,17 @@ A refused request gets `403` and one sentence. The server never sends a header t
 
 The policy has no hash and no `unsafe-inline`, because all scripts and styles are files from the server itself.
 
-**Workloads can't connect to the web listener.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, and private addresses. `--allow-private` opens a private address of another computer only.
+### Workloads
+
+**By itself, a workload can't connect to the web UI.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its own computer. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address of another computer.
+
+| Address of the web UI | Can a workload connect to it? |
+| --- | --- |
+| On the workload's own computer | No, not even with the exception |
+| On the tailnet | No, not even with the exception |
+| A private IPv4 address of another computer, such as the one of an ingress gateway | Only if a person allowed this address and port for the workload |
+
+In the last case, the workload can read the [open routes](#routes) like any other device in that network, and it can't change anything. Once there's a sign-in, it also needs a session.
 
 ## Settings
 
@@ -107,7 +118,7 @@ A build with plain `go build`, such as the one that an editor or a lint check ru
 
 **These tests come with it:**
 
-- One goes through every route of the server, and expects a refusal or the page from the web listener for each one that the table above doesn't name, and never that route's own answer. A new API route is part of it without anyone thinking of it.
+- One goes through every route of the server. For each one that the table above doesn't name, it expects a refusal or the page from the web listener, and that the route's handler didn't run. A new API route is part of it without anyone thinking of it.
 - One sends wrong values of `Host`, `Origin`, and `Sec-Fetch-Site`, and none at all.
-- One opens the built page in a real browser and reads the server's version on it. It fails if the browser reports a violation of the page's policy (`Content-Security-Policy`).
+- One opens the built page in a real browser, and fails if the browser reports a violation of the page's policy (`Content-Security-Policy`). Once the server's screen is there, it also reads the version on it.
 - One starts a page on another port, and expects that it can't read any answer.

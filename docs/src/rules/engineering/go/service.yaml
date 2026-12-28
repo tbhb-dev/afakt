@@ -57,7 +57,9 @@ x-afakt-rules:
     reason: A service exposes the routes it declares and can't buffer an unbounded body. Only the app has the list of its own addresses, and can say that one doesn't exist.
     verification:
       - method: inspection
-        shows: The pattern of each route has a method and an exact path, a request with another method gets 405, an unknown path gets 404, and `http.MaxBytesHandler` or `http.MaxBytesReader` caps each body.
+        shows: The pattern of each route has a method and an exact path, a request with another method gets 405, and `http.MaxBytesHandler` or `http.MaxBytesReader` caps each body.
+      - method: inspection
+        shows: An unknown path gets 404, except that the listener of a browser app answers one outside its API and its files with the app's page.
   go-service-008:
     level: must
     rule: Read settings once at startup into a typed struct, check them, and fail startup with the name of the invalid setting before the service listens.

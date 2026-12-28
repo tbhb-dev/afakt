@@ -8,7 +8,7 @@ x-afakt-ears:
   where: the server has a web UI
   when: a person opens the web UI
   system: server
-  shall: show its version, and whether its database and each service that it's connected to answer
+  shall: show its version, and which of its health checks pass
 x-afakt-reason: A person can see at a glance whether afakt works. For that, nobody has to open a terminal or start an agent.
 x-afakt-relations:
   derived-from:
@@ -21,4 +21,4 @@ x-afakt-verification:
   service-gone:
     method: test
     level: part
-    shows: The database stops. After a refresh, the page says that the database doesn't answer.
+    shows: A server uses a PostgreSQL database, which then stops. After a refresh, the page says that the database doesn't answer.

@@ -42,21 +42,43 @@ It goes through every layer once, from the browser to the use cases, and only re
 
 | Screen | Shows | From |
 | --- | --- | --- |
-| Server | The server's version, and whether its database and services answer | `GET /api/v1/version` (new) and `GET /api/v1/health` |
+| Server | The server's version, and which of its checks pass | `GET /api/v1/version` (new) and `GET /api/v1/health` |
 | LLM profiles | Each profile's provider and name, whether it's ready, and why not | `GET /api/v1/llm-profiles` |
 
-People see the server's screen first, because it has something to show everywhere. Without a Unix socket, a server can't create an LLM profile. Its list is empty then.
+People see the server's screen first, because it has something to show everywhere. Without a Unix socket, a server can't create an LLM profile, so its list is often empty.
 
 **Each step is a pull request of its own:**
 
 1. These pages with their rules and draft records.
 2. First experiences, with their objects.
 3. An empty `web/` with every check of the [frontend](frontend.md#checks). No rule has an exception.
-4. A web listener, with the server's screen.
-5. The API's paths in its contract, and the client that the build makes from them.
-6. The list of LLM profiles.
+4. A web listener that sends the built page and answers the open routes.
+5. The paths of these routes in the API's contract, and the client that the build makes from them.
+6. The server's screen. It's the first code that goes through every layer.
+7. The list of LLM profiles.
 
-**Then the structure gets a review before anyone starts another screen.** Its reviewer asks whether this code would need the same cleanup as the [Go code did](frontend.md#what-went-wrong-in-the-go-code).
+**The structure gets a review right after the server's screen,** before anyone starts the next one. Its reviewer asks whether this code would need the same cleanup as the [Go code did](frontend.md#what-went-wrong-in-the-go-code).
+
+## Rules
+
+These rules are new or change with this design:
+
+| Rule | | What it says |
+| --- | --- | --- |
+| [`security-007`](../../../../../../rules/engineering/security.yaml#security-007) | Changed | If a design lists a route that only reads, it may answer without a sign-in. That's for the same computer and for private networks. Before, only a health check could |
+| [`go-service-007`](../../../../../../rules/engineering/go/service.yaml#go-service-007) | Changed | The listener of a browser app sends the page for an unknown path. Every other service still answers 404 |
+| [`web-bff-014`](../../../../../../rules/engineering/web-bff.yaml#web-bff-014) | New | The backend has a router of its own with a closed list of routes |
+| [`web-bff-015`](../../../../../../rules/engineering/web-bff.yaml#web-bff-015) | New | The backend answers under one address, and refuses requests from any other origin |
+| [`web-bff-001`](../../../../../../rules/engineering/web-bff.yaml#web-bff-001) | Changed | The build makes the client's types, and the repository doesn't store them |
+| [`typescript-testing-014`](../../../../../../rules/engineering/typescript/testing.yaml#typescript-testing-014) | Changed | The same for every generated client. A stored one still needs a test that compares it |
+| [`typescript-boundaries-011`](../../../../../../rules/engineering/typescript/boundaries.yaml#typescript-boundaries-011) | New | A list says what each folder may import, from the first commit |
+| [`typescript-boundaries-012`](../../../../../../rules/engineering/typescript/boundaries.yaml#typescript-boundaries-012) | New | The rules about the structure have no exceptions |
+| [`web-042`](../../../../../../rules/engineering/web.yaml#web-042) | New | The entry file only wires the app together |
+| [`web-043`](../../../../../../rules/engineering/web.yaml#web-043) | New | Only `src/api/` talks to the server |
+| [`web-003`](../../../../../../rules/engineering/web.yaml#web-003) | Changed | Each object of the product has one folder, with the object's name |
+| [`web-007`](../../../../../../rules/engineering/web.yaml#web-007) | Changed | A loader and its screen read the same entry of the cache |
+| [`web-032`](../../../../../../rules/engineering/web.yaml#web-032) | Changed | Only inline scripts need a hash, because the app's scripts are files of its own |
+| [`web-034`](../../../../../../rules/engineering/web.yaml#web-034) | Changed | A Go server may have the built page inside it |
 
 ## Records
 

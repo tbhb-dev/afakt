@@ -65,6 +65,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: Before the handler acts on a request, it refuses one without a valid signature, key, certificate, or user ID, except on a health route, such as `GET /healthz` with its status and process ID, and on a route that the design of its listener lists as open.
+      - method: inspection
+        shows: Each route on such a list only reads, and nobody outside the same computer or a private network can use its address.
   security-008:
     level: must
     rule: Give every outbound network call an explicit timeout or deadline.

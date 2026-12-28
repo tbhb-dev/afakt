@@ -32,6 +32,8 @@ The code has five layers. **Each one may import only what its row names.** Anyth
 | `data/NAME.ts` | One file for each resource of the API, with its key in the cache and the function that loads it. Later it also has the ones that change it. No components | `api` | `@tanstack/react-query` |
 | `api/` | The one client for the API, and what each of its errors means for a screen | `api` | `openapi-fetch` |
 
+**A test is beside the file that it tests.** Besides what its row names, it may import that file, `vitest`, and `react-dom`.
+
 **What isn't on the list doesn't exist.** There's no `lib/`, `utils/`, `types/`, `hooks/`, or `components/`. These names say nothing about their content, so everything ends up in them. If two features need the same thing, it has one of these places:
 
 | What two features share | Where it goes |
@@ -69,7 +71,7 @@ The code has five layers. **Each one may import only what its row names.** Anyth
 
 **The types come from the API's contract,** and nobody writes them by hand. `openapi-typescript` turns `gen/openapi.json` into types in the build. They can't be out of date, because the repository doesn't store them.
 
-The contract has types today, but no paths. A typed client needs both. The paths go into `api/server/v1/`, beside the types. Each path has its method and its answers, with the entry that it writes to the audit log. A test compares them with the server's own list of routes.
+The contract has types today, but no paths. A typed client needs both. The paths go into `api/server/v1/`, beside the types. Each path has its method and its answers, with the entry that it writes to the audit log. First come the web UI's open routes, which a test compares with the [web listener's list](bff.md#routes). All others follow later.
 
 ## Checks
 
@@ -104,7 +106,7 @@ The Go code needed a cleanup that took days. This is what it had, and what's dif
 | The test of the layers came after the code, so it started with a list of exceptions | The tests come before the first screen, and there's no place to write an exception |
 | New code went wherever similar code already was | A folder has to be in the table above before a file can go into it |
 
-A wrong table would be as bad as none. The first version tests it with two small screens that go through every layer. [A review](index.md#first-version) then looks at the structure before anyone starts the third.
+A wrong table would be as bad as none. The server's screen is the first code that goes through every layer. [A review](index.md#first-version) then looks at the structure before anyone starts the next screen.
 
 ## Development
 
