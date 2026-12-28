@@ -135,7 +135,7 @@ The API also has the steps, the limits, and what happens after an error. These a
 
 ### First contents of the home folder
 
-A new home disk is empty. Mounting it would hide what the image has in that folder, and a shell configuration or a version manager would be missing. To avoid that, the guest agent copies the image's home folder to each new disk:
+A workspace gets a new home disk when it starts, and when [another agent](index.md#life-of-a-workspace) takes it over. Such a disk is empty. Mounting it would hide what the image has in that folder, such as a shell configuration or a version manager. To avoid that, the guest agent copies the image's home folder to each new disk:
 
 1. First, it adds up the size. If it's more than half the disk, `container.create` fails with `home_seed_too_large`, and the message has both sizes.
 2. The files go to `home.partial/` on the disk. The copy keeps permissions, numeric owners, links, and extended attributes. It doesn't follow symbolic links, and skips devices and sockets.

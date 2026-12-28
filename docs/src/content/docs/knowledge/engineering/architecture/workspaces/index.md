@@ -29,7 +29,7 @@ A **workspace** is the files that afakt keeps for a piece of work after its work
 | Disk | One file on the host, and a block device in the guest | A workspace has two writable disks, workspace and home, and can sit on a read-only workspace image. The workload attaches and mounts them |
 | Repository | A Git repository on a forge, or in a folder on the person's computer | A workspace can start from one commit of it. It never pushes there, and its changes leave as a patch |
 | Workspace image | A read-only disk with a prepared checkout of one commit | Any number of workspaces can start from one image. A workspace never changes its image |
-| [Agent session](../../../terms/agent-session.md) | An agent's conversation | Its files are in the home folder, so they last as long as the workspace. The design for agents describes the session itself |
+| [Agent session](../../../terms/agent-session.md) | An agent's conversation | Its files are in the home folder, so they last while the same agent keeps the workspace. The design for agents describes the session itself |
 
 ## Workloads and workspaces
 
@@ -81,7 +81,9 @@ They have to know each other at these points (proposed):
 - **A resume creates a new workload,** with a new ID. Each workload is a new virtual machine, so nothing that was in memory comes back.
 - **`afakt workspace delete` deletes it,** and so does a [termination](../workloads/lifecycle.md#termination) that discards the workspace. A delete refuses with `workload-busy` while a launch runs, and with `workspace-busy` while the workspace is `suspending` or `resuming`. It deletes the data key too. Without the key, nobody can read a stored copy.
 - **It's `lost` when its files no longer exist.** An `attached` workspace goes to `lost` with its workload (proposed), because a stored copy would be behind the agent's conversation. A suspended one goes there when no worker and no registry has its disks anymore. afakt never falls back to an older copy by itself. An operator can restore one as a new workspace (proposed).
-- **Another agent can take over a workspace** only when the caller gives the workspace's ID. Its launch needs a new workload on that workspace, and runs what the first agent left there. The records of the launches show each agent that had it, and the workspace's own record doesn't refer to a launch or an agent.
+- **Another agent can take over a workspace** only when the caller gives the workspace's ID. Its launch needs a new workload on that workspace. It gets `/workspace` only, with a new home disk from the image and an empty `/output` (proposed). The first agent's drafts stay in the results of its launches.
+- **The home folder stays with one agent,** because it holds the harness's settings, hooks, and conversations. Hooks run before the first turn, so a hostile first agent could run code with the rights of the second. A reviewer would also get the maker's context. The same agent keeps its home folder, also with another provider.
+- **The launch records show which agent had the workspace last,** and so which case applies. The workspace's own record doesn't refer to a launch or an agent. It keeps one home disk, so the first agent's home folder is gone once afakt stores the next generation.
 - **A save that isn't confirmed stops a suspend.** The next `start` repairs the disks. If the lease or a `delete` ends the workload first, the workspace is `lost`.
 
 Only a server has workspaces. With `--local`, the files belong to the workload, and `delete` removes them. The commands are `afakt workspace delete`, and `list` and `view` (proposed).
