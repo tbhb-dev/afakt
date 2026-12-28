@@ -420,8 +420,8 @@ deps:
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
   app_secrets:
-    mayDependOn: [app_ownership, domain_ownership, domain_port, domain_secret, app_secrets, s_idbytes, s_safego,
-                  out_secretstoretest]
+    mayDependOn: [app_ownership, domain_ownership, domain_port, domain_secret, domain_workload, app_secrets,
+                  s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
@@ -466,7 +466,7 @@ deps:
   out_temporalserver:
     mayDependOn: [domain_agentrun, domain_typeid, domain_workload, out_temporalserver, s_idbytes]
     canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
-  out_imagecache: {mayDependOn: [out_imagecache, domain_port, drv_files, s_atomicfile]}
+  out_imagecache: {mayDependOn: [out_imagecache, domain_workload, drv_files, s_atomicfile]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, out_imagedisktest, api_guest, drv_files, s_guestrules, s_wirecheck,
                   s_atomicfile]
