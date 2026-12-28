@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bf7egbsr5557jk0j98n
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a verdict or a verification comes from the person, the launch, or the session behind the work
+  system: work service
+  shall: refuse it, and say why
+x-afakt-reason: Whoever did the work overlooks their own mistakes.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  own-work:
+    method: test
+    level: part
+    shows: The launch that made a head approves it. The service refuses the approval, and the pull still waits for a review.
+  same-session:
+    method: test
+    level: part
+    shows: A second launch in the same session gets the same answer.
+  other-session:
+    method: test
+    level: part
+    shows: An approval from a launch in another session counts.
+  own-verification:
+    method: test
+    level: part
+    shows: The session that made a change also verifies a criterion with it. The service refuses the result, and says why.

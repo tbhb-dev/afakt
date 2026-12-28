@@ -6,6 +6,7 @@
       "$value": { "colorSpace": "srgb", "components": [1, 0, 0] }
     }
   },
+  "shadow": { "$type": "shadow", "empty": { "$value": [] } },
   "text": {
     "$type": "typography",
     "body": {

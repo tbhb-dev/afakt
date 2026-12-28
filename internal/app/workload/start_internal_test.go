@@ -19,7 +19,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -60,15 +59,17 @@ func (s *starter) Open(context.Context) (Boot, string, error) {
 func (s *starter) Check(_ context.Context, path string) error { return s.pass("check " + path) }
 
 func (s *starter) Prepare(context.Context) (Disk, error) {
-	return Disk{Free: s.free, Template: "/assets/workspace.ext4"}, s.pass("prepare")
+	return Disk{Folder: "/state", Template: "/assets/workspace.ext4"}, s.pass("prepare")
 }
+
+func (s *starter) Free(folder string) (uint64, error) { return s.free, s.pass("free " + folder) }
 
 func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 	return "resolved " + image, s.pass("resolve")
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Launch(_ context.Context, start Start) (port.Guest, error) {
+func (s *starter) Launch(_ context.Context, start Start) (Guest, error) {
 	s.start = start
 
 	return nil, s.pass("launch")
@@ -95,7 +96,7 @@ func (s *starter) Bundle(
 //nolint:ireturn // As the interface says.
 func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
 
-func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
+func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
@@ -108,7 +109,8 @@ func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFu
 
 func (s *starter) service() Service {
 	return Service{
-		Host: s, ModelSocket: s, Signals: s, Terminal: s, Repository: s, Unavailable: nil,
+		Host: s, ModelSocket: s, DiskSpace: s, Signals: s, Terminal: s, Repository: s,
+		Unavailable: nil,
 	}
 }
 
@@ -130,7 +132,7 @@ func TestCreateSteps(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		var opts workload.LocalOptions
 
-		steps := []string{"open", "prepare", "resolve", "launch"}
+		steps := []string{"open", "prepare", "free /state", "resolve", "launch"}
 
 		if rapid.Bool().Draw(run, "profile") {
 			opts.LLMProfile = tryProfile
@@ -161,6 +163,11 @@ func TestCreateSteps(t *testing.T) {
 			(workloadID == "") != failed {
 			run.Errorf("failing at %q gives %q, %v", host.fails, workloadID, err)
 		}
+
+		// Without a number, nobody knows whether the disk has space.
+		if fault, named := faults.Of(err); named {
+			run.Errorf("failing at %q names the fault %q", host.fails, fault)
+		}
 	})
 }
 
@@ -172,7 +179,7 @@ func TestNothingStarted(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		host, command, want := newStarter(""), []string{"\xff"}, []string(nil)
 		if full {
-			host.free, command, want = 0, nil, []string{"open", "prepare"}
+			host.free, command, want = 0, nil, []string{"open", "prepare", "free /state"}
 		}
 
 		var (
@@ -319,7 +326,7 @@ func TestRunMainEnd(t *testing.T) {
 
 	_, code, err := host.service().
 		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
-	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
+	if code != workload.KilledStatus || !errors.Is(err, errRepoLocked) ||
 		errors.Is(err, workload.ErrNotStarted) {
 		t.Errorf("the worker's run: %d, %v", code, err)
 	}

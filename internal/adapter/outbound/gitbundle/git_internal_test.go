@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,12 +23,17 @@ import (
 
 const version245 = "git version 2.45.0"
 
-// write writes a file, which a script can run.
-func write(t interface{ Fatal(args ...any) }, path, text string) {
+// write writes a file, which a script can run. Linux can't start a file that another
+// process has open for writing, and a child that a parallel test starts would have it
+// open for a moment.
+func write(test interface{ Fatal(args ...any) }, path, text string) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
 	//nolint:gosec // Scripts have to be executable.
 	err := os.WriteFile(path, []byte(text), 0o700)
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 }
 
@@ -125,11 +131,23 @@ func TestFindRefusesOldVersions(t *testing.T) {
 func plain(t *testing.T, folder string, args ...string) (string, error) {
 	t.Helper()
 
-	command := exec.CommandContext(t.Context(), "git", args...) //nolint:gosec // The test's own.
+	return plainWith(t, folder, nil, args...)
+}
+
+// plainWith is plain with more variables. Without its option, a commit starts Git's
+// maintenance in the background, whose lock file comes and goes while a test copies
+// the repository.
+func plainWith(t *testing.T, folder string, env []string, args ...string) (string, error) {
+	t.Helper()
+
+	//nolint:gosec // The test's own.
+	command := exec.CommandContext(t.Context(), "git",
+		append([]string{"-c", "maintenance.auto=false"}, args...)...)
 	command.Dir = folder
 	command.Env = append(slices.DeleteFunc(command.Environ(), isGitVariable),
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_AUTHOR_NAME=a",
 		"GIT_AUTHOR_EMAIL=a@b.invalid", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@b.invalid")
+	command.Env = append(command.Env, env...)
 	out, err := command.CombinedOutput()
 
 	return strings.TrimSpace(string(out)), err
@@ -159,6 +177,14 @@ func repository(t *testing.T, format string) string {
 	do(t, root, "commit", "-q", "--allow-empty", "-m", "first")
 
 	return root
+}
+
+func TestPlainStartsNoMaintenance(t *testing.T) {
+	t.Parallel()
+
+	if got := do(t, t.TempDir(), "config", "maintenance.auto"); got != "false" {
+		t.Fatalf("maintenance.auto is %q", got)
+	}
 }
 
 // A repository's settings, its replacement objects and the caller's GIT_

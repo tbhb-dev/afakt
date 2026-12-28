@@ -150,7 +150,7 @@ func TestResultFields(t *testing.T) {
 	want := []kbquery.Result{
 		{
 			ID: "apple", Path: apple, Type: fruit, Status: ripe,
-			Title: "Apple", Description: "Red.",
+			Title: "Apple", Description: "Red.", Rule: nil,
 		},
 		{
 			ID:          "ns:pear",
@@ -159,6 +159,7 @@ func TestResultFields(t *testing.T) {
 			Status:      ripe,
 			Title:       pear,
 			Description: "",
+			Rule:        nil,
 		},
 	}
 	if got := run(t, fruits).Results; !reflect.DeepEqual(got, want) {

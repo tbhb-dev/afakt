@@ -15,13 +15,12 @@ import (
 	"testing/iotest"
 
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // attached is a main process on this computer. The test plays the start in the guest.
 type attached struct {
-	port.Process
+	app.Process
 
 	start func() error
 }
@@ -38,7 +37,7 @@ type noTerminal struct{ app.Terminal }
 
 // attend sees a main process without a terminal to its end.
 func attend(
-	proc port.Process, start func() error, stdin io.Reader, signals <-chan os.Signal,
+	proc app.Process, start func() error, stdin io.Reader, signals <-chan workload.Signal,
 ) (int, error) {
 	var opts workload.LocalRun
 
@@ -55,7 +54,7 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 
 	guest := newHostGuest()
 	reader, writer := io.Pipe()
-	signals := make(chan os.Signal, 1)
+	signals := make(chan workload.Signal, 1)
 
 	script := `trap "exit 3" INT; echo; while :; do sleep 0.05; done`
 	proc := guest.started(t, writer, shellArgs(script)...)
@@ -65,7 +64,7 @@ func TestWaitAsGuestAnswers(t *testing.T) {
 	code, err := attend(proc, func() error {
 		_, _ = bufio.NewReader(reader).ReadString('\n') // The trap is set.
 
-		signals <- os.Interrupt
+		signals <- workload.Interrupt
 
 		return nil
 	}, nil, signals)
@@ -81,14 +80,14 @@ func TestWait(t *testing.T) {
 
 	guest := newHostGuest()
 	reader, writer := io.Pipe()
-	signals := make(chan os.Signal, 2)
+	signals := make(chan workload.Signal, 2)
 
 	go func() {
 		lines := bufio.NewReader(reader)
 		for range 2 {
 			_, _ = lines.ReadString('\n')
 
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 		}
 
 		_, _ = io.Copy(io.Discard, lines)
@@ -111,7 +110,7 @@ func TestWait(t *testing.T) {
 
 // greeted is a main process that reads one line as its input.
 type greeted struct {
-	port.Process
+	app.Process
 
 	stdin io.WriteCloser
 	input io.Reader

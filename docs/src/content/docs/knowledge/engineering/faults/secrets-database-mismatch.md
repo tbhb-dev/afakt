@@ -3,7 +3,7 @@ type: Fault
 title: The database and the keychain don't match
 description: The server's database lists secrets whose values are gone, or the keychain has values that the database doesn't know.
 x-afakt-id: 01mam1k3zffwdt88e7pckq76ce
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:39:00Z"
@@ -55,12 +55,14 @@ None.
 
 ## Detection
 
-With a restored database, the server logs `kept a secret value without a record` at each start, for each value that it can't explain. With a new database, it logs nothing about the old values, because their names have the ID of the old one. It doesn't log a missing value either. That shows only when an agent sends a model request:
+With a restored database, the server logs `kept a secret value without a record` at each start, for each value that it can't explain. With a new database, it logs nothing about the old values, because their names have the ID of the old one. It doesn't log a missing value either. That shows only when something uses the LLM profile:
 
-- `secret-missing`, with `its secret has no stored value`
-- `profile-not-found`, because a new database has no LLM profiles either
+- **`afakt workload create` or `run` with `--llm-profile`:** `profile-not-ready`, with `isn't ready: needs-rotation, secret-missing`. The API shows the same state and reason for the profile. An agent launch gives only the code.
+- **A model request from a running workload:** `secret-missing`, with `its secret has no stored value`.
 
-If the token for afakt's private image has no value, `POST /api/v1/image-pulls` fails with `image-token-missing`.
+A new database has no LLM profiles either. Both then fail with `profile-not-found`, and the commands add `The afakt server has no LLM profile`.
+
+If the token for afakt's private image has no value, a start from it with `create` or `run` fails with `image-token-missing`.
 
 ## Handling
 
@@ -70,12 +72,14 @@ The server starts, and looks only at values whose names have the ID of its own d
 
 ### What to do
 
-If you have the database that fits the keychain, stop the server and put it back.
+If you have the database that fits the keychain, you can put it back. The server then no longer knows the secrets and LLM profiles that you created since. Stopping it breaks off open model requests. With the built-in Temporal, it also loses [the agent launches and their results](agent-result-lost.md), so read the results that you need first.
+
+Then stop the server, move `server.db` and any `server.db-journal` to another folder, and put the old database in their place. Keep the files that you moved, because afakt has no other copy.
 
 Otherwise look at what the database still lists:
 
 - If the database is new, it lists nothing. Create the secrets and the LLM profiles again.
-- For a secret whose value the keychain lacks, use new names. Create the secret and its LLM profile again, and use the new profile. Old names give `secret-exists` and `profile-exists`, because afakt can't delete either yet.
+- For a secret whose value the keychain lacks, create a secret with a new name. The old name gives `secret-exists`, because afakt can't delete a secret yet. If an LLM profile uses the old secret, point it to the new one, as for [a secret that the provider refuses](provider-refuses-secret.md#what-to-do). Running workloads use the new secret from their next model request.
 
 Before you delete old values, find out which server each one belongs to. afakt can't restore a value that you delete.
 

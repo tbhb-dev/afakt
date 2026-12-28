@@ -3,7 +3,7 @@ type: Fault
 title: A change to the schedule is cut short
 description: afakt ends a scheduled job before it loads the new definition, and doesn't get to the second step.
 x-afakt-id: 01mamy5112eq1949q6135eeq35
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:20:00Z"
@@ -19,7 +19,7 @@ x-afakt-tests:
   - test: "internal/driver/macos/service/launchd_darwin_test.go#TestAnyOrder"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/command-line-tool.yaml]
+  handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/driver/macos/service/launchd_darwin.go
     names: [Enable, Disable, unload]
@@ -29,7 +29,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [Updater](../../../../../systems/updater.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
 On a Mac, `launchd` can't replace a job. afakt ends the old one first, and waits until it's gone. Only then it can load the new definition. Something can stop it before the last step.
 
@@ -53,17 +53,17 @@ None.
 
 ## Detection
 
-If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. After an interruption, the job's state says that it isn't on, and afakt doesn't report anything by itself.
+If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. If someone presses Control-C during the wait, the error ends in `end it: interrupt signal received`. After a crash, or if something ends the command by force, afakt doesn't report anything by itself, but the job's state says that it isn't on.
 
 ## Handling
 
 ### What afakt does
 
-It reports the error. The old definition stays until the new one replaces it in one step, so half a file can't remain. macOS loads the definition that's there at the next login.
+It reports the error. The old definition stays until the new one replaces it in one step, so half a file can't remain. macOS loads the definition that's there at the next login, even if someone was turning the job off. Nobody has tested that login.
 
 ### What to do
 
-Try the same command again. It works from any of these states.
+If the disk is full, [free some space](mac-disk-full.md#what-to-do) first. If the program is still running, wait until it ends. Then run the same command again. It can finish from whatever state the first try left.
 
 ### Not built yet
 
