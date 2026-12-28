@@ -28,18 +28,18 @@ sidebar: {label: Order of work, order: 2}
 | 1. Reports | A worker reports on `link.sock`, and the server keeps the list. `afakt worker list` shows it | Nothing |
 | 2. Placement | The waiting list, the scheduler, the reservations, and the claim. The API gets the needs and loses the field `worker` | 1 |
 | 3. Free memory | Workers also report the memory and disk space that are free, and the scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows |
-| 4. Several workloads on a worker | The limit of one goes, and reservations alone decide | 3 |
+| 4. More than one workload on a worker | The limit of one goes, and reservations alone decide | 3 |
 
-After step 2, nobody names a worker anymore. Steps 1 and 2 don't wait for the trial.
+Nobody names a worker anymore after step 2, and that doesn't have to wait for the trial.
 
-**Until step 3, one approved requirement holds only in part.** [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory or disk is full because of other programs. After step 2, the scheduler knows only what workloads have reserved.
+**Only step 3 completes an approved requirement.** [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory or disk is full because of other programs. After step 2, the scheduler knows only what workloads have reserved.
 
 Preferences, closeness to a cached image, and quotas come when somebody needs them.
 
 ## Tests
 
 - **The scheduler is a function** from the list, the workers, and the reservations to new reservations. Tests with random input check that it never reserves more than a worker offers, that every need matches, and that a workload that could start isn't left behind.
-- **Two workers, one of them busy:** the next launch starts on the free one.
+- **A busy worker beside a free one:** the next launch starts on the free one.
 - **One Mac and one Linux computer:** a launch that needs macOS waits for the Mac. A launch that runs anywhere goes to the Linux computer meanwhile.
 - **A worker stops between the reservation and the claim:** the launch runs once, on another worker. After its return, the first worker boots nothing.
 - **A restart of the worker** at each point between the claim and the end: it never has two workloads in one place, and no room stays reserved for a workload that's gone.
@@ -49,19 +49,19 @@ Preferences, closeness to a cached image, and quotas come when somebody needs th
 
 | Text | Today | Proposed |
 | --- | --- | --- |
-| [`no-worker-fits`](../../../../../requirements/server/no-worker-fits.yaml), its check `never-enough-memory` | A worker with 32 GB can take a launch that needs 32 GB | The check names what the worker offers, which is less than its memory |
-| [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) and [`launch-order`](../../../../../requirements/server/launch-order.yaml) | "Free slot" | "Room for the launch," because a number of slots says nothing about their size |
+| [`no-worker-fits`](../../../../../requirements/server/no-worker-fits.yaml), its check `never-enough-memory` | A worker with 32 GB can take a launch that needs 32 GB | The check compares with what the worker offers, which is less than its memory |
+| [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) and [`launch-order`](../../../../../requirements/server/launch-order.yaml) | A free slot | Room for the launch, because a slot has no size |
 | [Placement](../../terms/placement.md) and [agent dispatcher](../../terms/agent-dispatcher.md) | The dispatcher picks the worker | The scheduler picks it, for every workload |
-| [Agent launch slot](../../terms/agent-launch-slot.md) | A launch gets a slot first and then a worker | The term goes. A reservation is room on one certain worker |
+| [Agent launch slot](../../terms/agent-launch-slot.md) | A launch gets a slot first and then a worker | The term goes. A reservation already includes its worker |
 | [Agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), step 2, and the [runtime view](../../engineering/architecture/06-runtime-view.md) | The same order | The dispatcher waits for the scheduler |
 | [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) | Begins with `provisioning`. `create` prints the ID when a worker has the workload | Begins with `waiting`, and `create` prints the ID at once |
 
-## Where this differs from earlier drafts
+## Differences from earlier drafts
 
 | Earlier | Here | Why |
 | --- | --- | --- |
 | Task queues for each capability, which every matching worker polls | One task queue for each worker | Temporal gives a task to whichever worker asks first. It can't compare workers, keep the only Mac free, or refuse what fits nowhere |
-| Each dispatcher asks for a place, and asks again later | One list with one order | Otherwise the one that happens to ask at the right moment wins, and not the oldest |
+| Dispatchers request a place, and repeat that later | One list with one order | Otherwise, the first dispatcher after a worker becomes free gets it, even if an older one waits |
 | The worker changes its number of slots with its load | Each workload reserves its own size | One slot can't stand for both 2 GB and 32 GB |
 | A workload without a reservation can still take a slot | Only the scheduler reserves | It would jump the queue |
 
@@ -69,16 +69,16 @@ Preferences, closeness to a cached image, and quotas come when somebody needs th
 
 | Option | Why not |
 | --- | --- |
-| The scheduler as one endless workflow | It would need the whole list and all reports in its history, and has to start over regularly. The database already has them |
+| The scheduler as one endless workflow | It would need the whole list and all reports in its history, and has to start over whenever that gets too long. The database already has them |
 | The resource-based worker tuning of Temporal | A worker stops asking for work when its own computer is full. That protects a computer, but it doesn't choose one |
-| Priorities of Temporal's task queues | They order tasks in one queue. Here, the order has to hold across all workers |
+| Priorities in a Temporal task queue | They order the tasks of one queue, but this order has to cover all workers |
 | Kubernetes itself | Its nodes run on Linux and Windows, not on macOS, and workers stay [outside a cluster](../0004-server-on-kubernetes/workers.md) |
 | Building the worker link first | It needs certificates and a network port. Placement can start on the connection that exists |
 
 ## What comes from Kubernetes, and what doesn't
 
-The cycle of filter, rank, and reserve is the one of the [Kubernetes scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/), and so is counting what each workload asks for. Three things differ on purpose:
+The cycle of filter, rank, and reserve is the one of the [Kubernetes scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/), and so is counting the size in each request. afakt departs from it on purpose here:
 
 - **afakt refuses what no worker could ever run.** In Kubernetes, such a pod waits.
-- **afakt never stops a workload to make room,** because the agent's work would be lost.
+- **afakt never stops a workload to make room,** because the agent would lose its work.
 - **afakt never starts a second copy because a worker is silent.** The first may still be working.

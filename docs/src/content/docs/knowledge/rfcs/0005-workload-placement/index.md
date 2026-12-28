@@ -24,10 +24,10 @@ sidebar: {label: Overview, order: 0}
 
 ## Summary
 
-1. **Nobody names a worker.** A request says what the workload needs: capabilities, processors, and memory. This applies to every workload, with or without an agent.
-2. **Workers report what they have.** The server keeps that list in its database.
-3. **The server refuses what can't run anywhere.** The error says what's missing.
-4. **One scheduler in the server places everything else.** It goes through the waiting workloads by priority and age. For each one, it drops the workers that don't fit, ranks the others, and reserves room on the best one.
+1. **Nobody names a worker.** Instead, a request says what the workload needs: capabilities, processors, and memory. That goes for every workload, whether an agent runs in it or not.
+2. **Workers report what they have.** The server keeps the list.
+3. **The server refuses a request that no registered worker could ever run.** That includes workers that are off at the moment. The error says what's missing.
+4. **One scheduler in the server places everything else.** It goes through the waiting workloads by priority and age. Of the workers that fit, it picks the best one for each workload, and reserves room there.
 5. **Temporal carries the work.** Each request is a workflow that waits for its place. Then the job goes to the task queue of the chosen worker.
 6. **A started workload never moves,** and nothing stops it to make room for another.
 
@@ -35,7 +35,7 @@ sidebar: {label: Overview, order: 0}
 
 ## The parts
 
-![A caller sends a request to the API server, which refuses it if no worker could ever run it. Otherwise it starts a dispatcher workflow, which adds the workload to the waiting list and waits. Workers report their capabilities and room to the server. The scheduler reads the list and the reports, and writes a reservation. The dispatcher then starts the launcher workflow on the chosen worker's task queue, and the worker claims the reservation before it boots the workload.](./placement.d2)
+![A caller sends a request to the API server, which refuses it if no worker could ever run it. Otherwise it starts a dispatcher workflow, and that adds the workload to the waiting list. Workers report their capabilities and room to the server. From the list and the reports, the scheduler writes a reservation. After that, the dispatcher starts the launcher workflow on the chosen worker's task queue. Before the worker boots the workload, it claims the reservation.](./placement.d2)
 
 | Part | What it does | State |
 | --- | --- | --- |
@@ -46,11 +46,11 @@ sidebar: {label: Overview, order: 0}
 | Agent dispatcher | Waits for the place, and then starts the launcher | Designed in [agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), not built |
 | Agent launcher | Runs the harness on the worker | On `main` |
 
-The list of workers, the reservations, and the scheduler belong to the workloads layer. They know nothing about agents. The agents layer only gives a workload its priority, and can hold it back, for example while a model account is at its limit.
+The list of workers, the reservations, and the scheduler belong to the workloads layer. None of them has a field for an agent. The agents layer passes on only a workload's priority, and holds it back if necessary, for example when a model account is at its limit.
 
 ## Pages
 
-- [How a workload gets its worker](placement.md) follows a request from the needs to the claim, and says what happens when a part fails.
+- [From a request to a worker](placement.md) follows a request from its needs to the claim, and covers failures of each part.
 - [Order of work and alternatives](steps.md) has the steps with their tests, the texts that change, and the options set aside.
 
 ## Questions
