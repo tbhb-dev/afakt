@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mapypagdf1nr2napdcwr1740
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person changes the priority of a launch that still waits for a slot
   system: server

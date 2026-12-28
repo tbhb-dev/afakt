@@ -45,8 +45,7 @@ var (
 
 // attachment is the supervisor's end of the command that started it.
 type attachment struct {
-	gone   <-chan struct{} // Closes when that command is gone, however it went.
-	remove func()          // Deletes the workload, if the command asked for that.
+	gone <-chan struct{} // Closes when that command is gone, however it went.
 	// turnOff ends the machine, after a save if the guest still takes one.
 	turnOff func()
 	// claimed goes to what happens first: the main process starts, or the
@@ -56,7 +55,7 @@ type attachment struct {
 
 // attach watches life, a pipe that ends when the command does. discard runs if
 // that happens before the main process has started.
-func attach(life io.Reader, discard, remove, turnOff func()) attachment {
+func attach(life io.Reader, discard, turnOff func()) attachment {
 	gone, claimed := make(chan struct{}), new(atomic.Bool)
 
 	go func() {
@@ -69,7 +68,7 @@ func attach(life io.Reader, discard, remove, turnOff func()) attachment {
 		close(gone)
 	}()
 
-	return attachment{gone: gone, remove: remove, turnOff: turnOff, claimed: claimed}
+	return attachment{gone: gone, turnOff: turnOff, claimed: claimed}
 }
 
 // attachClient watches life for the command that waits for the main process. The
@@ -82,10 +81,6 @@ func attachClient(life io.Reader, client Client, stopping *halt) (attachment, *a
 	return attach(life, func() {
 		discard.Store(true)
 		stopping.request(true, nil)
-	}, func() {
-		if client.Remove {
-			stopping.request(true, nil)
-		}
 	}, stopping.stop), discard
 }
 
@@ -113,7 +108,11 @@ func (a attachment) start() bool { return a.claimed.CompareAndSwap(false, true) 
 func (a attachment) abandon(first workload.Signal, send sendFunc, ended <-chan struct{}) {
 	<-a.gone
 
-	defer a.remove()
+	select {
+	case <-ended:
+		return
+	default:
+	}
 
 	if insist(send, ended, first, disconnectGrace) ||
 		insist(send, ended, workload.Kill, killLimit) {
@@ -171,7 +170,9 @@ func sender(guest session) sendFunc {
 
 // finishGuest runs the signed-in guest under its own lifetime. bootErr still
 // reports whether the boot was canceled before the room opened.
-type finishGuest func(machine hypervisor.VM, guest session, exit mainExit, bootErr func() error) error
+type finishGuest func(
+	machine hypervisor.VM, guest session, exit mainExit, over, output <-chan struct{}, bootErr func() error,
+) error
 
 func (plan boot) finish(room *reception, attached attachment, stopping *halt) finishGuest {
 	hasClient := plan.Client != nil
@@ -181,7 +182,9 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 		first = workload.Hangup
 	}
 
-	return func(machine hypervisor.VM, guest session, exit mainExit, bootErr func() error) error {
+	return func(
+		machine hypervisor.VM, guest session, exit mainExit, over, output <-chan struct{}, bootErr func() error,
+	) error {
 		if hasClient {
 			go attached.abandon(first, sender(guest), exit.ended)
 		}
@@ -199,6 +202,8 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 
 		close(room.ready)
 
+		go stopAfterExit(exit.tried, over, output, stopping.stop)
+
 		return supervise(machine, guest, stopping, pingEvery, os.Stderr)
 	}
 }
@@ -207,10 +212,25 @@ func (plan boot) finish(room *reception, attached attachment, stopping *halt) fi
 type mainExit struct {
 	ended chan struct{} // Closes when it has.
 	code  chan int
+	tried chan struct{} // Closes after the first attempt to record the exit.
 }
 
 func newMainExit() mainExit {
-	return mainExit{ended: make(chan struct{}), code: make(chan int, 1)}
+	return mainExit{ended: make(chan struct{}), code: make(chan int, 1), tried: make(chan struct{})}
+}
+
+// recordMain runs session, and records in dir how the main process ended meanwhile. If
+// it can't, the error has [errUnrecorded] too.
+func recordMain(dir string, session func(exit mainExit, over <-chan struct{}) error) error {
+	exit, over, kept := newMainExit(), make(chan struct{}), make(chan error, 1)
+
+	go func() { kept <- exit.keep(over, dir) }()
+
+	err := session(exit, over)
+
+	close(over) // After the guest's last report.
+
+	return errors.Join(err, <-kept)
 }
 
 // report takes the exit code, once, and never waits.
@@ -221,8 +241,8 @@ func (m mainExit) report(code int) {
 }
 
 // keep records the exit code in dir. over closes when no report can come anymore,
-// and one that has come by then still counts.
-func (m mainExit) keep(over <-chan struct{}, dir string) {
+// and one that has come by then still counts. The error is [errUnrecorded].
+func (m mainExit) keep(over <-chan struct{}, dir string) error {
 	select {
 	case <-m.ended:
 	case <-over:
@@ -230,19 +250,29 @@ func (m mainExit) keep(over <-chan struct{}, dir string) {
 
 	select {
 	case code := <-m.code:
-		keepExit(over, dir, code)
+		return keepExit(over, dir, code, m.tried)
 	default:
+		return nil
 	}
 }
 
 // keepExit records the main process's status in dir. If that fails, such as on a
-// full disk, it tries again until it works, and a last time once over has closed.
-func keepExit(over <-chan struct{}, dir string, status int) {
+// full disk, it retries through shutdown, with one last try once over closes.
+func keepExit(over <-chan struct{}, dir string, status int, tried chan<- struct{}) error {
 	// ast-grep-ignore: fault-handling-003 -- Retries the exit record while running, with one last try at shutdown.
 	for logged, last := false, false; ; logged = true {
 		err := recordExit(dir, status)
-		if err == nil || last {
-			return
+
+		if !logged {
+			close(tried)
+		}
+
+		if err == nil {
+			return nil
+		}
+
+		if last {
+			return fmt.Errorf("%w: %w", errUnrecorded, err)
 		}
 
 		if !logged { // The log is on the same disk.

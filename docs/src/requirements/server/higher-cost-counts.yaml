@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - gateways
 x-afakt-id: 01mak76y9ce978a58n8t74yvfq
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a provider reports another cost for an API key than the server's own sum
   system: server

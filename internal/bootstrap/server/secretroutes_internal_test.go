@@ -253,7 +253,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	requireOK(t, stop())
 
-	// The listener has stopped, but the built-in Temporal service still holds its history.
+	// The server has stopped, but Temporal still holds its history.
 
 	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
 	fields := accepted.FindStringSubmatch(logs.String())
