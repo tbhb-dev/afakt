@@ -47,7 +47,8 @@ func (b Bus) EnsureStreams(ctx context.Context) error {
 
 		err := b.srv.EnableJetStream(&cfg)
 		if err != nil {
-			return fmt.Errorf("stream %s: turn on JetStream in %s: %w", externalStream, b.folder, err)
+			return fmt.Errorf("stream %s: turn on JetStream in %s: %w",
+				externalStream, b.folder, err)
 		}
 	}
 
@@ -60,7 +61,7 @@ func (b Bus) EnsureStreams(ctx context.Context) error {
 }
 
 func (b Bus) ensureExternal(ctx context.Context) error {
-	js, err := jetstream.New(b.conn)
+	client, err := jetstream.New(b.conn)
 	if err != nil {
 		return fmt.Errorf("use JetStream: %w", err)
 	}
@@ -72,9 +73,9 @@ func (b Bus) ensureExternal(ctx context.Context) error {
 	cfg.Discard, cfg.Duplicates = jetstream.DiscardOld, externalRepeats
 	cfg.Storage = jetstream.FileStorage
 
-	existing, err := js.Stream(ctx, externalStream)
+	existing, err := client.Stream(ctx, externalStream)
 	if errors.Is(err, jetstream.ErrStreamNotFound) {
-		return createStream(ctx, js, cfg)
+		return createStream(ctx, client, cfg)
 	}
 
 	if err != nil {
@@ -85,7 +86,7 @@ func (b Bus) ensureExternal(ctx context.Context) error {
 	// accepts that, and loses the stream at its next restart (tried on 2026-12-28).
 	cfg.Replicas = existing.CachedInfo().Config.Replicas
 
-	_, err = js.UpdateStream(ctx, cfg)
+	_, err = client.UpdateStream(ctx, cfg)
 	if err != nil {
 		return fmt.Errorf("update: %w", err)
 	}
@@ -94,15 +95,17 @@ func (b Bus) ensureExternal(ctx context.Context) error {
 }
 
 // createStream asks for the copies that a cluster keeps, and takes one from a single server.
-func createStream(ctx context.Context, js jetstream.JetStream, cfg jetstream.StreamConfig) error {
+func createStream(
+	ctx context.Context, client jetstream.JetStream, cfg jetstream.StreamConfig,
+) error {
 	cfg.Replicas = clusterCopies
 
-	_, err := js.CreateStream(ctx, cfg)
+	_, err := client.CreateStream(ctx, cfg)
 
 	refused, ok := errors.AsType[*jetstream.APIError](err)
 	if ok && refused.ErrorCode == replicasNotSupported {
 		cfg.Replicas = 1
-		_, err = js.CreateStream(ctx, cfg)
+		_, err = client.CreateStream(ctx, cfg)
 	}
 
 	if err != nil {

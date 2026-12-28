@@ -5,6 +5,7 @@ package nats
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -46,12 +47,12 @@ func ensured(t *testing.T, address, folder string) Bus {
 }
 
 // use runs do with a JetStream client on the bus.
-func use(t *testing.T, bus Bus, do func(context.Context, jetstream.JetStream) error) {
+func use(t *testing.T, bus Bus, do func(context.Context, jetstream.JetStream)) {
 	t.Helper()
 
-	js, err := jetstream.New(bus.conn)
+	client, err := jetstream.New(bus.conn)
 	if err == nil {
-		err = do(limit(t), js)
+		do(limit(t), client)
 	}
 
 	requireOK(t, err)
@@ -62,13 +63,13 @@ func info(t *testing.T, bus Bus) jetstream.StreamInfo {
 
 	var found jetstream.StreamInfo
 
-	use(t, bus, func(ctx context.Context, js jetstream.JetStream) error {
-		stream, err := js.Stream(ctx, externalStream)
+	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+		stream, err := client.Stream(ctx, externalStream)
 		if err == nil {
 			found = *stream.CachedInfo()
 		}
 
-		return err
+		requireOK(t, err)
 	})
 
 	return found
@@ -77,10 +78,9 @@ func info(t *testing.T, bus Bus) jetstream.StreamInfo {
 func publish(t *testing.T, bus Bus) {
 	t.Helper()
 
-	use(t, bus, func(ctx context.Context, js jetstream.JetStream) error {
-		_, err := js.Publish(ctx, "afakt.external.github.1.pull", nil)
-
-		return err
+	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+		_, err := client.Publish(ctx, "afakt.external.github.1.pull", nil)
+		requireOK(t, err)
 	})
 }
 
@@ -123,16 +123,16 @@ func startCluster(t *testing.T) ([]*server.Server, bool) {
 	addresses := freeAddresses(t)
 	routes := make([]string, len(addresses))
 
-	for i, address := range addresses {
-		routes[i] = "nats://" + address.String()
+	for index, address := range addresses {
+		routes[index] = "nats://" + address.String()
 	}
 
 	members := make([]*server.Server, len(addresses))
 
-	for i, address := range addresses {
+	for index, address := range addresses {
 		var opts server.Options
 
-		opts.ServerName, opts.Host, opts.Port = "n"+strconv.Itoa(i), "127.0.0.1", -1
+		opts.ServerName, opts.Host, opts.Port = "n"+strconv.Itoa(index), "127.0.0.1", -1
 		// Its own name, so that another test's cluster can't join on a port that it reused.
 		opts.Cluster.Name = "test-" + strconv.Itoa(addresses[0].Port)
 		opts.Cluster.Host, opts.Cluster.Port = "127.0.0.1", address.Port
@@ -146,12 +146,12 @@ func startCluster(t *testing.T) ([]*server.Server, bool) {
 
 		t.Cleanup(member.Shutdown)
 
-		members[i] = member
+		members[index] = member
 
 		go member.Start()
 
 		if !member.ReadyForConnections(5 * time.Second) {
-			for _, started := range members[:i+1] {
+			for _, started := range members[:index+1] {
 				started.Shutdown()
 			}
 
@@ -166,15 +166,15 @@ func startCluster(t *testing.T) ([]*server.Server, bool) {
 func cluster(t *testing.T) string {
 	t.Helper()
 
-	members, ok := startCluster(t)
+	members, started := startCluster(t)
 	for range 3 {
-		if !ok {
-			members, ok = startCluster(t)
+		if !started {
+			members, started = startCluster(t)
 		}
 	}
 
 	// JetStream can place three copies once its leader knows all three.
-	for ctx := limit(t); ok; {
+	for ctx := limit(t); started; {
 		for _, member := range members {
 			if member.JetStreamIsLeader() && len(member.JetStreamClusterPeers()) == len(members) {
 				return member.ClientURL()
@@ -183,7 +183,7 @@ func cluster(t *testing.T) string {
 
 		select {
 		case <-ctx.Done():
-			ok = false
+			started = false
 		case <-time.After(50 * time.Millisecond):
 		}
 	}
@@ -208,11 +208,13 @@ func TestEnsureStreams(t *testing.T) {
 
 			cfg := info(t, ensured(t, test.address(t), "")).Config
 
-			if cfg.Replicas != test.copies || len(cfg.Subjects) != 1 || cfg.Subjects[0] != "afakt.external.>" ||
-				cfg.MaxAge != 72*time.Hour || cfg.MaxBytes != 64<<20 || cfg.MaxMsgSize != 9<<10 ||
-				cfg.Discard != jetstream.DiscardOld || cfg.Duplicates != 2*time.Minute ||
-				cfg.Storage != jetstream.FileStorage {
-				t.Errorf("wrong stream: %+v", cfg)
+			got := fmt.Sprint(cfg.Subjects, cfg.MaxAge, cfg.MaxBytes, cfg.MaxMsgSize, cfg.Discard,
+				cfg.Duplicates, cfg.Storage, cfg.Replicas)
+			want := fmt.Sprint([]string{"afakt.external.>"}, 72*time.Hour, 64<<20, 9<<10,
+				jetstream.DiscardOld, 2*time.Minute, jetstream.FileStorage, test.copies)
+
+			if got != want {
+				t.Error("stream:", got, "want:", want)
 			}
 		})
 	}
@@ -230,10 +232,10 @@ func TestEnsureStreamsKeepsCopies(t *testing.T) {
 	var old jetstream.StreamConfig
 
 	old.Name, old.Subjects, old.Replicas = externalStream, []string{externalSubjects}, 1
-	use(t, bus, func(ctx context.Context, js jetstream.JetStream) error {
-		_, err := js.CreateStream(ctx, old)
 
-		return err
+	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+		_, err := client.CreateStream(ctx, old)
+		requireOK(t, err)
 	})
 	requireOK(t, bus.EnsureStreams(limit(t)))
 

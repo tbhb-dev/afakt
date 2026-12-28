@@ -79,17 +79,6 @@ func (b Bus) Stop() {
 	b.shutdown()
 }
 
-// shutdown ends the embedded broker, if there's one, and then removes its temporary folder.
-func (b Bus) shutdown() {
-	if b.srv != nil {
-		b.srv.Shutdown()
-	}
-
-	if b.temporary {
-		_ = os.RemoveAll(b.folder) // What stays is in the system's folder for temporary files.
-	}
-}
-
 // Connect uses the embedded broker when no external URL is supplied. Only that broker
 // uses folder, as Start does.
 func Connect(address, credsFile, folder string) (Bus, error) {
@@ -114,3 +103,14 @@ var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CR
 
 // Connected requires a broker round trip.
 func (b Bus) Connected(ctx context.Context) bool { return b.conn.FlushWithContext(ctx) == nil }
+
+// shutdown ends the embedded broker, if there's one, and then removes its temporary folder.
+func (b Bus) shutdown() {
+	if b.srv != nil {
+		b.srv.Shutdown()
+	}
+
+	if b.temporary {
+		_ = os.RemoveAll(b.folder) // What stays is in the system's folder for temporary files.
+	}
+}
