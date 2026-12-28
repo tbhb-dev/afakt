@@ -29,6 +29,14 @@ The repository has two Go modules of its own: the root module, and the rules mod
 
 `//:nogo` isn't a test. A build from the root workspace runs its analyzers on each package of both modules that Bazel compiles. It leaves out `vendor/` and the fixtures. A finding fails the build.
 
+That build is for one system, so it skips the files of the others. `//:nogo_linux_arm64_test` and `//:nogo_windows_amd64_test` check the root module for these two systems, on any computer:
+
+```sh
+bazelisk test //:nogo_linux_arm64_test //:nogo_windows_amd64_test
+```
+
+With an empty cache, they compile the module for both systems first, which takes minutes.
+
 ## Change the rules module
 
 In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//test/rules:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.

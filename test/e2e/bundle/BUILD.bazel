@@ -10,7 +10,6 @@ repo_files()
 
 _PROGRAM_ENV = {
     "BUNDLE_LICENSE": "$(rootpath //:LICENSE)",
-    "BUNDLE_PACKER": "$(rootpath //ci/release:bundle)",
     "BUNDLE_SIGNER": "$(rootpath //cmd/afakt-workload:sign.sh)",
     "PROGRAM_AFAKT": "$(rootpath //cmd/afakt)",
     "PROGRAM_AFAKTUP": "$(rootpath //cmd/afaktup)",
@@ -29,7 +28,6 @@ go_test(
     ],
     data = [
         "//:LICENSE",
-        "//ci/release:bundle",
         "//cmd/afakt",  # keep: the test runs the programs
         "//cmd/afakt-server",  # keep
         "//cmd/afakt-worker",  # keep
@@ -40,12 +38,21 @@ go_test(
     ] + select({
         "@platforms//os:linux": ["//ci/release:release_cloud_hypervisor"],
         "//conditions:default": [],
+    }) + select({
+        "@platforms//os:windows": [],
+        "//conditions:default": ["//ci/release:bundle"],
     }),
-    env = select({
-        "@platforms//os:linux": _PROGRAM_ENV | {
+    env = _PROGRAM_ENV | select({
+        "@platforms//os:linux": {
             "RELEASE_CLOUD_HYPERVISOR": "$(rootpaths //ci/release:release_cloud_hypervisor)",
         },
-        "//conditions:default": _PROGRAM_ENV,
+        "//conditions:default": {},
+    }) | select({
+        # The packer is a Python program. Bazel can't build a launcher for it on
+        # Windows without a C++ toolchain. There nogo checks this test, and nothing
+        # runs it.
+        "@platforms//os:windows": {},
+        "//conditions:default": {"BUNDLE_PACKER": "$(rootpath //ci/release:bundle)"},
     }),
     rundir = ".",
     deps = [

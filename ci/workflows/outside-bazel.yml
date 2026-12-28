@@ -36,8 +36,6 @@ ci.yml:
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
   Check vendored Go sources and BUILD files: "part 2 of #894"
-  Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers,
-    and //:go_targets leaves out images/**, so go vet stays.
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
   Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.

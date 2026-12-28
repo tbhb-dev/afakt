@@ -9,7 +9,7 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
-load("//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "gomutants_test")
+load("//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "go_nogo_test", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
 load("//tests/golangci:linters.bzl", "fixture_lint_test", "outside_lint_test")
@@ -176,6 +176,56 @@ def _test_deadcode_without_go_targets(name):
     analysis_test(
         name = name,
         impl = _expect_failure("srcs reach no Go package of the main repository"),
+        target = name + "_subject",
+        expect_failure = True,
+    )
+
+def _checked_impl(ctx):
+    windows = ctx.target_platform_has_constraint(ctx.attr._windows[platform_common.ConstraintValueInfo])
+    out = ctx.actions.declare_file(ctx.label.name + (".windows" if windows else ".other"))
+    ctx.actions.write(out, "")
+    return [OutputGroupInfo(_validation = [out])]
+
+# Stands in for a Go rule in nogo's scope, which leaves out this module's tests.
+_checked = rule(
+    implementation = _checked_impl,
+    attrs = {
+        "deps": attr.label_list(),
+        "embed": attr.label_list(),
+        "_windows": attr.label(default = "@platforms//os:windows"),
+    },
+)
+
+def _test_nogo_follows_deps_and_embed(name):
+    """The test needs each result it reaches, from the build for its platform."""
+    util.helper_target(_checked, name = name + "_dep")
+    util.helper_target(_checked, name = name + "_embedded")
+    util.helper_target(_checked, name = name + "_root", embed = [name + "_embedded"], deps = [name + "_dep"])
+    util.helper_target(
+        go_nogo_test,
+        name = name + "_subject",
+        srcs = [name + "_root"],
+        platform = "@rules_go//go/toolchain:windows_amd64",
+        tags = ["manual"],
+    )
+
+    def impl(env, target):
+        files = [f.basename for f in target[DefaultInfo].default_runfiles.files.to_list()]
+        env.expect.that_collection(files).contains_at_least([name + part + ".windows" for part in ("_dep", "_embedded", "_root")])
+
+    analysis_test(name = name, impl = impl, target = name + "_subject")
+
+def _test_nogo_checks_nothing(name):
+    util.helper_target(
+        go_nogo_test,
+        name = name + "_subject",
+        srcs = [FIXTURE + ":repo_files"],
+        platform = "@rules_go//go/toolchain:windows_amd64",
+        tags = ["manual"],
+    )
+    analysis_test(
+        name = name,
+        impl = _expect_failure("srcs reach no Go package that nogo checks"),
         target = name + "_subject",
         expect_failure = True,
     )
@@ -433,6 +483,8 @@ def analysis_test_suite(name):
             _test_library_tested_in_another_build,
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
+            _test_nogo_checks_nothing,
+            _test_nogo_follows_deps_and_embed,
             _test_scopes_to_go_mod,
             _test_skip_macos_covers,
             _test_skip_macos_darwin,

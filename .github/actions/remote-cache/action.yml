@@ -51,13 +51,14 @@ runs:
     # GitHub keeps one disk cache for each platform, and only a run on main saves
     # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
     # Windows. The job `choose` doesn't read it, because it only queries and would
-    # unpack it for nothing. The job `files` needs few results, but unpacking is
-    # still faster than loading them remotely.
+    # unpack it for nothing. The job `vet` builds for other systems, whose results it
+    # doesn't have. The job `files` needs few results, but unpacking is still faster
+    # than loading them remotely.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-
         (runner.os != 'Linux' || runner.arch == 'X64') && runner.environment == 'github-hosted' &&
-        github.job != 'choose' &&
+        github.job != 'choose' && github.job != 'vet' &&
         (github.event_name == 'pull_request' || github.event_name == 'merge_group' ||
         github.workflow == 'CI' || github.workflow == 'Mac cache' || github.workflow == 'Release')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
