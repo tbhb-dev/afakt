@@ -51,7 +51,7 @@ A change that follows a procedure doesn't need new steps. Once the procedure is 
 2. If a check fails, a program starts the way back at once.
 3. Its access ends at its targets, so it can't break anything else.
 4. Both directions have worked with this version. One attempt succeeded, and another one went back. A drill in a disposable environment is enough for that.
-5. It doesn't delete data, and it doesn't alter credentials, networks, or firewall rules. DNS records belong to the network.
+5. It doesn't alter or delete data, credentials, networks, or firewall rules. DNS records belong to the network.
 6. The operator has said yes to it, before the first change without a review. No agent can give that yes. It's needed again if a new version gets more access or more kinds of targets, or if the procedure stopped being routine. For the deployment of a release, and for going back to an earlier one, the operator has already given it.
 
 **A merge alone never makes a procedure routine.** In the pull, another agent judges the steps, the ways back, and the access. Only the operator decides that it may run alone.

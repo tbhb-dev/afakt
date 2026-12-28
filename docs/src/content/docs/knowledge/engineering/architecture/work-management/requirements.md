@@ -36,7 +36,7 @@ Everything in the knowledge base is a file in a repository, and afakt keeps the 
 | Requirement | System | What has to meet it | 1 |
 | System | Product | The system is one part of how it's built | 1 |
 | System | System | The bigger part that contains it | 0 or 1 |
-| Verification | Requirement or criterion | One attempt to show that it's met | 1 |
+| Verification | Requirement, criterion, end condition of an incident, or explanation of a problem | One attempt to show that it's met, or that it's right | 1 |
 | Validation | Goal | One judgment of the result | 1 |
 
 ## Systems
