@@ -210,7 +210,7 @@ func serveSecrets(
 	done := make(chan error, 1)
 
 	api := newAPI(cfg, serverfiles.New(nil))
-	api.Webhook = webhook.Handler(ctx, log, []byte("signing-key"))
+	api.Webhook = webhook.Handler(ctx, log, nil)
 	api.Secrets, api.Profiles = service, profiles
 
 	go func() { done <- api.Serve(ctx, log) }()

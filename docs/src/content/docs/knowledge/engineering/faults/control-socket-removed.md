@@ -3,7 +3,7 @@ type: Fault
 title: Something removes a workload's control socket
 description: Commands for a running workload fail for about a second, until its supervisor makes the socket again.
 x-afakt-id: 01mam1k405fsra5w457xnsdt5n
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
@@ -32,15 +32,15 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 1 | 3 | 3 | Reproduced | Stand in |
 
-Commands connect to a workload through a socket, which is a file. On a Mac, it's in the folder for temporary files. On Linux, it's under `$XDG_RUNTIME_DIR/afakt/`. Without that variable, it's under `$XDG_STATE_HOME/afakt/run/`, and without both, under `~/.local/state/afakt/run/`. Something can delete it while the workload runs.
+Commands connect to a workload through a socket, which is a file. On macOS, it's in the user's folder for temporary files. On Linux, it's in `$XDG_RUNTIME_DIR/afakt`, or in `run` in afakt's state folder if there's no runtime directory. Something can delete it while the workload runs.
 
 ## Effect
 
-For about a second, `exec` and `shell` refuse the workload. Commands that already run aren't affected. Severity is 1.
+For about a second, `exec` and `shell` refuse the workload. Commands that already run go on, but afakt can't send them a signal in the meantime. Severity is 1, because it's only a delay.
 
 ## Cause
 
-macOS or a cleaning program empties the folder for temporary files, or something deletes the runtime directory on Linux. That happens from time to time, so probability is 3, a guess. Reproduced with a real workload at `579dec05`. A test at `8b067635d` deletes the whole folder of the socket.
+macOS or a cleaning program deletes the socket or its folder. That happens from time to time, so probability is 3, a guess. Reproduced with a real workload on a Mac at `579dec05`. A test at `8b067635d` deletes the whole folder of the socket.
 
 ## Prevention
 
@@ -58,7 +58,7 @@ The supervisor looks for its socket once a second, and makes it and its folder a
 
 ### What to do
 
-Run the command again after a second. If the error stays, check that the folder of the sockets belongs to you and has mode `0700`. On a Mac, it's `afakt` in the folder that `getconf DARWIN_USER_TEMP_DIR` prints. On Linux, it's the folder above: `afakt` in the runtime directory, or otherwise `afakt/run`.
+Wait a second and try again. If the error stays, run `afakt workload view --local ID` to find the supervisor's log, and look for the line with `restore control socket`. It has the reason and the path. Each folder that afakt makes for the socket must belong to you and have mode `0700`. Once that's right, the supervisor makes the socket by itself.
 
 ### Not built yet
 

@@ -3,7 +3,7 @@ type: Fault
 title: A main process ends while people use the workload
 description: Every other command in the workload is killed, and nobody can read the files through afakt anymore.
 x-afakt-id: 01mamxm26nebqban0wdw9hpjb1
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:10:00Z"
@@ -62,11 +62,7 @@ None. Without a main command, `create` starts a process that never ends.
 
 ## Detection
 
-`exec` and `shell` return 137. When afakt has the main process's exit record, standard error says:
-
-```text
-error: main-process-ends-first: the workload's main process ended with status 0, and that ends every command in the workload
-```
+`exec` and `shell` return 137. When afakt has the main process's exit record, standard error says `main-process-ends-first: the workload's main process ended with status`, the number, and `and that ends every command in the workload`.
 
 The next `exec` says `its main process has ended with status` and the number, and `list` shows the workload as `exited`.
 
@@ -82,12 +78,16 @@ The supervisor records the exit status, then asks the guest to save its disks an
 
 **Before:** start the workload without a main command if you want to run more than one. Each of them then goes through `exec`. To get files out of a `run`, let its command wait at the end, such as with `sleep 600`. Copy them out in that time.
 
-**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. Copy that file to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
+**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. At the end, the guest saves that disk before the virtual machine stops. The save can fail or take too long, and then the newest files can be missing or incomplete. In that case, the supervisor's log, whose path `view` shows too, has a line that starts with `save:`.
+
+Wait about 15 seconds after the end, so that the virtual machine has stopped. If the command came from `run`, count from the moment when `run` returned. Then copy `work` to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
 
 ```sh
 mkdir files
 debugfs -R 'rdump /workspace files' work
 ```
+
+Check the files before you run `delete`.
 
 Don't mount the image on a computer that you need. Programs in the workload wrote it, and a crafted file system [can attack the kernel that mounts it](../architecture/workloads/vm-hardening.md#virtual-machine). `debugfs` doesn't mount anything, and works without root. If you have to mount it, use a virtual machine that you can throw away.
 

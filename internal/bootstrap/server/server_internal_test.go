@@ -84,14 +84,12 @@ const temporalAddress, temporalNamespace = "AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMP
 // TestMain starts one Temporal for all servers. A server leaves its embedded one running
 // until the process ends, and one for each took over a gigabyte of memory.
 func TestMain(m *testing.M) {
-	if os.Getenv(statusSocket) == "" {
-		temporal := temporalserver.Start("test")
+	temporal := temporalserver.Start("test")
 
-		err := errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
-			os.Setenv(temporalNamespace, temporal.GetDefaultNamespace()))
-		if err != nil {
-			panic(err)
-		}
+	err := errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
+		os.Setenv(temporalNamespace, temporal.GetDefaultNamespace()))
+	if err != nil {
+		panic(err)
 	}
 
 	os.Exit(m.Run())

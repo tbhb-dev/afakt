@@ -49,6 +49,7 @@ go_test(
         "newsecret_test.go",
         "requests_test.go",
         "server_internal_test.go",
+        "server_test.go",
     ],
     args = ["-rapid.nofailfile"],
     data = glob(["testdata/**"]),
