@@ -136,6 +136,13 @@ bzl_library(
 )
 
 bzl_library(
+    name = "nogo",
+    srcs = ["nogo.bzl"],
+    visibility = ["//:__subpackages__"],
+    deps = ["@afakt_rules//shell:defs"],
+)
+
+bzl_library(
     name = "gomutants",
     srcs = ["gomutants.bzl"],
     visibility = ["//:__subpackages__"],

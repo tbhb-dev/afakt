@@ -272,9 +272,9 @@ func (handle *guest) keepsFiles() bool {
 		return true
 	}
 
-	_, exited, _ := readExit(handle.dir)
+	_, exited, err := readExit(handle.dir)
 
-	return exited
+	return exited || err != nil // A status that can't be read is one, too.
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
