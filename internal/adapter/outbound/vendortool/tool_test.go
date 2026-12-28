@@ -18,7 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -76,7 +76,7 @@ func TestFind(t *testing.T) {
 	spec, home := vendor(t), t.TempDir()
 
 	_, err := spec.Find(t.Context(), home)
-	if !host.Groups() {
+	if !process.Groups() {
 		requireCode(t, err, secret.ToolUntested)
 
 		return
@@ -101,7 +101,7 @@ func TestFind(t *testing.T) {
 
 	const requirement = `anchor apple generic and identifier "fixture.invalid"`
 
-	_, unsupported := host.Signed(t.Context(), path, requirement)
+	_, unsupported := process.Signed(t.Context(), path, requirement)
 	if unsupported == nil {
 		spec.Requirement = requirement
 		_, err = spec.Find(t.Context(), home)
@@ -136,7 +136,7 @@ func TestFind(t *testing.T) {
 func TestFindWaits(t *testing.T) {
 	t.Parallel()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("process groups unavailable")
 	}
 
@@ -172,7 +172,7 @@ func TestFindWaits(t *testing.T) {
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("process groups unavailable")
 	}
 

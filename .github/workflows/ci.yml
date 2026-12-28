@@ -83,12 +83,6 @@ jobs:
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
         run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
-      - name: Build with Go module downloads disabled
-        if: github.event_name == 'push'
-        # Overlap remote cache lookups while Bazel limits local work by CPU and memory.
-        run: >-
-          bazel build --config=ci "$GO_ACTION_ENV" --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS"
-          -- ${{ env.OTHER_TARGETS }}
       - name: Select affected targets
         if: github.event_name != 'push'
         id: affected
@@ -109,14 +103,15 @@ jobs:
           printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS >>"$TARGETS"
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
-            --build_event_json_file="$RUNNER_TEMP/tests.json" \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
           ((status == 4)) || exit "$status"
       - name: Run all tests
         if: github.event_name == 'push'
+        # Bazel builds the targets that aren't tests too. It looks up 32 results at once,
+        # and still limits local work by CPU and memory. No Go module may load anymore.
         run: >-
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
-          --build_event_json_file="$RUNNER_TEMP/tests.json" -- ${{ env.OTHER_TARGETS }}
+          --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
 
       - name: Run store contracts on Postgres 18
         env:
@@ -217,16 +212,6 @@ jobs:
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
           fi
 
-      - name: Report the 20 slowest tests
-        if: success() && steps.affected.outputs.count != '0'
-        run: |
-          {
-            echo '### Slowest test targets (ms)'
-            jq -r 'select(.testSummary.totalRunDurationMillis and (.testSummary.totalNumCached // 0) == 0) |
-              "    \(.testSummary.totalRunDurationMillis) \(.id.testSummary.label)"' "$RUNNER_TEMP/tests.json" |
-              sort -nr | sed -n '1,20p'
-          } >>"$GITHUB_STEP_SUMMARY"
-
       # The tests above wrote go.cover files into their outputs.
       - name: Check coverage of the changed lines
         if: github.event_name != 'push'
@@ -234,19 +219,6 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //ci/run:coverage_test
-      - name: Report coverage
-        if: ${{ !cancelled() && github.event_name == 'push' }}
-        continue-on-error: true
-        run: |
-          logs=$(bazel info --config=ci "$GO_ACTION_ENV" bazel-testlogs)
-          find "$logs/" -name go.cover -exec cat {} + >"$RUNNER_TEMP/go.cover"
-          bazel build --config=ci "$GO_ACTION_ENV" --remote_download_outputs=toplevel //cmd/af
-          .bazel-bin/cmd/af/af_/af pr coverage "$RUNNER_TEMP/go.cover" >"$RUNNER_TEMP/coverage.txt"
-          {
-            echo '### Coverage, with the ten weakest packages'
-            sed '1!d;s/^/    /' "$RUNNER_TEMP/coverage.txt"
-            sed 1d "$RUNNER_TEMP/coverage.txt" | sort -n | sed -n '1,10s/^/    /p'
-          } >>"$GITHUB_STEP_SUMMARY"
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: ./.github/actions/save-disk-cache
@@ -260,8 +232,6 @@ jobs:
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 90
-    outputs:
-      delegated: ${{ steps.lint.outputs.split_lint }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -279,18 +249,12 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       # The same settings as Build and test, so that both share the cache.
       - name: Lint Go code
-        id: lint
         run: |
           read -ra targets <<<"$LINT_TARGETS"
           lint=all # Main checks every package, because its run saves the disk cache.
           if [[ $GITHUB_EVENT_NAME != push ]]; then
             # golangci-lint checks the packages that the diff changes, and their importers.
             lint=$(bazel run --config=ci --config=cover "$GO_ACTION_ENV" //cmd/lint-packages -- "$BASE_SHA")
-            # The four lint jobs take the lint test when its shared inputs change.
-            if [[ ${lint%%:*} == all ]]; then
-              split=$(bash ci/select/choose-jobs.sh split_lint)
-              [[ $split != split_lint=true ]] || targets+=(-//:golangci_lint_test)
-            fi
           fi
           timeout -k 30s 80m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32 \
             --test_summary=short "$OUTPUTS" --repo_env=AFAKT_LINT_PACKAGES="$lint" -- "${targets[@]}"
@@ -428,44 +392,6 @@ jobs:
           vet linux arm64 ./... ./internal/driver/linux/vmsandbox/testdata/guestprobe
           vet windows amd64 ./...
 
-  # A change to what every lint report reads lints on four runners, each a
-  # quarter of the packages. A job's ID names its part, and its check's name.
-  lint-0: &lint
-    needs: choose
-    if: needs.choose.outputs.split_lint == 'true'
-    runs-on: ubuntu-26.04
-    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    outputs:
-      ran: ${{ steps.lint.outcome }}
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Bazel
-        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # The same settings as Build and test, so that both share the cache.
-      - name: Lint a quarter of the packages
-        id: lint
-        run: >-
-          timeout -k 30s 20m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32
-          --flaky_test_attempts=1 --test_output=all
-          --repo_env=AFAKT_LINT_PACKAGES=all
-          --repo_env=AFAKT_GOLANGCI_PART="${GITHUB_JOB#lint-}" //:golangci_lint_test
-  lint-1: *lint
-  lint-2: *lint
-  lint-3: *lint
-
   # Pull requests and merge groups check whether their changes reach the other
   # systems' jobs and the kernel boot. A push asks what the merge queue passed.
   choose:
@@ -484,7 +410,6 @@ jobs:
       kernel: ${{ steps.choose.outputs.kernel }}
       amd64_image: ${{ steps.choose.outputs.amd64_image }}
       arm_image: ${{ steps.choose.outputs.arm_image }}
-      split_lint: ${{ steps.choose.outputs.split_lint }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -505,7 +430,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
-        run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac split_lint
+        run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac
       # GitHub lends five macOS runners at a time, and the queue needs them.
       - name: Choose the binary jobs' runners
         id: matrix
@@ -885,10 +810,6 @@ jobs:
       - kernel-boot
       - arm-image
       - agent-image
-      - lint-0
-      - lint-1
-      - lint-2
-      - lint-3
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
@@ -896,33 +817,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      # The action below can't tell a job that succeeded without linting, or a
-      # lint test that `lint` left to jobs that nobody chose.
-      - name: Require all Go lint parts
-        if: needs.choose.outputs.split_lint != 'false' || needs.lint.outputs.delegated == 'true'
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          if ! jq -e '. as $jobs | .choose.outputs.split_lint == "true" and
-            all(range(4); $jobs["lint-\(.)"] |
-              .result == "success" and .outputs.ran == "success")' <<<"$NEEDS" >/dev/null; then
-            jq -r 'def show: . // "missing";
-              "The choice to split the lint is \(.choose.outputs.split_lint | show).",
-              (range(4) as $part | "lint-\($part)" as $id |
-                .[$id] | select(.result != "success" or .outputs.ran != "success") |
-                "\($id): result \(.result | show), lint step \(.outputs.ran | show)")' <<<"$NEEDS" >&2
-            exit 1
-          fi
       - name: Require successful checks
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
           # Only pushes run the vet. A successful choice rules out other jobs, and
-          # on a push only the Arm image's and the lint parts.
+          # on a push only the Arm image's.
           skippable: >-
-            ${{ format('{0} {1} {2} {3} {4} {5}', github.event_name != 'push' && 'vet' || '',
+            ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
             needs.choose.outputs.arm_image == 'false' && 'arm-image' || '',
-            needs.choose.outputs.agents == 'false' && 'agent-image' || '',
-            needs.choose.outputs.split_lint == 'false' && 'lint-0 lint-1 lint-2 lint-3' || '') }}
+            needs.choose.outputs.agents == 'false' && 'agent-image' || '') }}

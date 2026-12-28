@@ -4,7 +4,7 @@ title: Errors
 description: How afakt treats an error from where it enters to the person or the report, so that known faults keep their names and nothing gets lost.
 x-afakt-id: 01mawp74vqe0v90g3d0jnapdra
 x-afakt-label: RFC-0002
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-27T21:24:00Z"
@@ -23,7 +23,7 @@ sidebar: {label: Overview, order: 0}
 
 # Errors
 
-This proposes one way to treat errors that fits [fault management](../../processes/fault-management/index.md). It's a draft, and the operator still has to decide on it. The traces, the exact rules, and the numbers are in [Evidence and rules](evidence.md).
+This is afakt's one way to treat errors. It fits [fault management](../../processes/fault-management/index.md). The rules already say so, and the code follows [step by step](evidence.md#the-order-of-the-work). The traces, the exact rules, and the numbers are in [Evidence and rules](evidence.md).
 
 ## Problem
 
@@ -64,16 +64,12 @@ An agent sorts the unknown failures later. Some are defects, and the others belo
 
 ## What changes
 
-- **These rules change, without a new one:**
-  - **Wrapping ([`go-002`](../../../../../rules/engineering/go.yaml#go-002)):** today, every error needs a wrapper. In the future, only an error from outside afakt needs one, and only if it doesn't say enough by itself.
+- **These rules have a new text:**
+  - **Wrapping ([`go-002`](../../../../../rules/engineering/go.yaml#go-002)):** before, every error needed a wrapper. Now, only an error from outside afakt needs one, and only if it doesn't say enough by itself. Until the linter has its new setting, it still asks for the others, and an empty one is enough.
   - **The error line of a command ([`errors-and-exit-codes-006`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-006)):** the line also says what else failed, such as the cleanup.
-- **The standard for fault handling gets an exception** for the checks of `--local` commands above.
+- **The standard for fault handling has an exception** for the checks of `--local` commands above.
 - **Machines refuse empty wrappers** (394 today), and ask for context only where it's missing. For that, the linter `wrapcheck` stays on with a narrower setting. It skips afakt's own errors, and calls that already name the file or address. That leaves about 50 places instead of about 500. It also differs from tbhb-dev/afakt#1810, which wants a finding for a bare `os.Open` error, and no exceptions in the code. Here, that error passes, because it already contains the path, and some exceptions stay, each with a reason.
 - **The shared code comes first,** in four small steps. Then trying again no longer depends on the name, and a command can show a second failure without a secret in it or a wrong exit status. A failed `--local` start keeps its log. The command prints the log's path, and afakt keeps the last five.
 - **Then the code follows,** one area at a time, together with the refactoring that's running anyway.
 
 Codes in the API keep their names, and the log stays as careful with private data as today. If afakt can't read its database, the API says so.
-
-## Open question
-
-**May these two rules change, with the one exception, and may the linter skip errors such as those of `os.Open`?** The recommendation is yes.

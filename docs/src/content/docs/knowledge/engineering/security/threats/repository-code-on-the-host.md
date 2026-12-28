@@ -1,12 +1,12 @@
 ---
 type: Threat
-title: "Code from a repository run on the Mac (R12)"
+title: "Code from a repository run on the computer (R12)"
 sidebar:
   order: 12
-description: "A repository gets its own code to run on the Mac while afakt copies it."
+description: "A repository gets its own code to run on the computer while afakt copies it."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01mapsahjgf2jaddnn3deys0z7
 x-afakt-label: R12
 x-afakt-threat-severity: critical
@@ -19,7 +19,7 @@ x-afakt-relations:
     - ../actors/repository-author.md
 ---
 
-# Code from a repository run on the Mac (R12)
+# Code from a repository run on the computer (R12)
 
 | Severity | Likelihood | Risk | Layers | Taxonomy | Actors |
 | --- | --- | --- | --- | --- | --- |
