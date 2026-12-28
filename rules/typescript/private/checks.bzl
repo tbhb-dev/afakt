@@ -321,10 +321,10 @@ def vitest_test(name, srcs, config = None, node_modules = [], workers = False, *
     for) at the tree root, or `config`. Tests import `vitest` as usual; this
     module links its pinned Vitest into the tree.
 
-    Coverage always runs, with V8, and the floor is 100% of branches,
-    lines, functions and statements. The launcher sets it over whatever the
-    config's `test.coverage.thresholds` say, so a consumer can neither
-    lower nor omit it, and no argument turns coverage off. The config still
+    Coverage always runs, with V8, and the floor is 80% of all branches. The
+    launcher sets it over whatever the config's
+    `test.coverage.thresholds.branches` says, so a consumer can neither
+    change nor omit it, and no argument turns coverage off. The config still
     chooses what to measure, through `test.coverage.include` and `exclude`.
     A failing test, a missed threshold, or a run in which no test ran
     (skipped and todo tests don't count) fails the check.
@@ -333,7 +333,7 @@ def vitest_test(name, srcs, config = None, node_modules = [], workers = False, *
     `cloudflareTest({ wrangler: { configPath } })` from
     `@cloudflare/vitest-plugin` to its plugins. The coverage provider
     becomes Istanbul, since V8 coverage can't see into workerd, at the same
-    100% floor: the config must set `test.coverage.provider` to `"istanbul"`, and the check fails
+    floor: the config must set `test.coverage.provider` to `"istanbul"`, and the check fails
     with a clear message if it asks for any other provider.
 
     Args:

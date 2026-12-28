@@ -12,7 +12,7 @@ import (
 // List returns the records of the secrets that aren't deleted, sorted by name. It
 // reads only the database, so it works without the value store and the lock.
 func (s *Service) List(ctx context.Context) ([]secret.Secret, error) {
-	return s.records.ListSecrets(ctx) //nolint:wrapcheck // The store says what failed.
+	return s.records.ListSecrets(ctx)
 }
 
 // View returns the record of one secret that isn't deleted.

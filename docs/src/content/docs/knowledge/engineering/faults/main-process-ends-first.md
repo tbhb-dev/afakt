@@ -78,9 +78,13 @@ The supervisor records the exit status, then asks the guest to save its disks an
 
 **Before:** start the workload without a main command if you want to run more than one. Each of them then goes through `exec`. To get files out of a `run`, let its command wait at the end, such as with `sleep 600`. Copy them out in that time.
 
-**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. At the end, the guest saves that disk before the virtual machine stops. The save can fail or take too long, and then the newest files can be missing or incomplete. In that case, the supervisor's log, whose path `view` shows too, has a line that starts with `save:`.
+**After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. At the end, the guest saves that disk before the virtual machine stops. The save [can fail or take too long](last-save-fails.md), and then the newest files can be missing or incomplete. In that case, the supervisor's log, whose path `view` shows too, has a line that starts with `save:`.
 
-Wait about 15 seconds after the end, so that the virtual machine has stopped. If the command came from `run`, count from the moment when `run` returned. Then copy `work` to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
+**With `run --rm`,** afakt deletes the files when `run` returns, and sometimes earlier. If it hasn't returned yet, such as when [its output is stuck](run-output-blocked.md#what-to-do), copy `work` right away. The virtual machine still runs then, so the newest files can be missing or incomplete.
+
+In every other case, wait about 15 seconds after the end, so that the virtual machine has stopped. If the command came from `run`, count from the moment when `run` returned.
+
+Copy `work` to a Linux computer, and read the copy with `debugfs` from the package `e2fsprogs`:
 
 ```sh
 mkdir files

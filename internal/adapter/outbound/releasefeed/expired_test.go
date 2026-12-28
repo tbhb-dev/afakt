@@ -139,7 +139,7 @@ func (f *fixture) late() (release.Release, error) {
 		got, err = reader.Newest(t.Context())
 	})
 
-	return got, err //nolint:wrapcheck // The test compares the whole error.
+	return got, err
 }
 
 // message is the whole error for a list with these expired files.
