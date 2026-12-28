@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bjmephb9nfgxbzw97gk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: a project has integrations with two or more outside systems
+  when: somebody lists its work items or pulls
+  system: work service
+  shall: show those from each of the systems in one list
+x-afakt-reason: With a list for each system, people miss what's in the other one.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keep-their-tools.yaml"
+x-afakt-verification:
+  two-forges:
+    method: test
+    level: part
+    shows: A project has a repository on each of two forges. One list shows the pulls of both, and each pull says where it came from.

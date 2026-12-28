@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0be7ecx8mzrs7x5c16dd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a criterion of a work item has no verification that passed
+  system: work service
+  shall: keep the item open, even if all its pulls have merged
+x-afakt-reason: Merged code can still miss what somebody asked for.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  merged-pull:
+    method: test
+    level: part
+    shows: The only pull of a work item merges while one criterion has no verification. The item is still open, and says which criterion is missing.
+  last-criterion:
+    method: test
+    level: part
+    shows: The last criterion gets a verification that passed, and the item becomes `done`.

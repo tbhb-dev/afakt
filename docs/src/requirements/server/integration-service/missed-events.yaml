@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bmefwzbx3hb4m6g8gwd
+x-afakt-requirement-status: wip
+x-afakt-ears:
+  if: an event from an outside system doesn't arrive
+  system: integration service
+  shall: bring in the change within 15 minutes
+x-afakt-reason: Work would otherwise wait for something that has already happened.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  lost-merge:
+    method: test
+    level: part
+    shows: A pull merges on the forge, and the test drops the event. Within 15 minutes, the pull in afakt has the state `merged`.

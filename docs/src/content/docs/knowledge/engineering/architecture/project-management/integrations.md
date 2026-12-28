@@ -1,0 +1,91 @@
+---
+type: Architecture
+title: Integrations
+description: How a project works with outside systems such as forges and issue trackers. Covers what afakt syncs, which system has the last word, external records, events, and people without access.
+x-afakt-id: 01maxftyp1fz7tefwa34hpp9gq
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T04:51:00Z"
+tags: [afakt, project-management, integrations, architecture]
+sidebar: {order: 1}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Integrations
+
+An **integration** connects a project to one outside system, such as a forge or an issue tracker. afakt can send records there and get events back. Its own database always has the whole model, so no other part of afakt has to know which systems a project uses.
+
+A project can have any number of integrations. Its code can be in two forges while its issues are in a tracker from somebody else.
+
+The model allows that, and afakt starts with GitHub alone. Except for these points, this page is a proposal.
+
+## Parts of an integration
+
+| Part | Meaning | Number |
+| --- | --- | --- |
+| System | The kind of system and its address | 1 |
+| Scope | What it covers there, such as an organization, a repository, or a team | 1 or more |
+| Credentials | The [secrets](../secrets/index.md) for calls, and for checking events | Any |
+| Synced records | A row for each kind of record, as in the next section | 1 or more |
+
+## What afakt syncs
+
+For each kind of record, the integration says which way it goes and which system has the last word. Here's a project with three of them:
+
+| Integration | Records | Direction | Last word |
+| --- | --- | --- | --- |
+| GitHub | Repositories, pulls, merges, and checks | Both | GitHub |
+| GitHub | Reviews of pulls | Both | The side where somebody wrote it |
+| GitHub | Questions, as issues | Both | afakt |
+| A second forge | Repositories, pulls, merges, and checks | Both | That forge |
+| An issue tracker | Work items | Both | afakt |
+
+**Each record has one system with the last word,** for all the parts that sync. If two systems shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the reviews that allowed a merge. Those don't sync.
+
+**For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `done`.
+
+## External records
+
+An **external record** is what stands for a record of afakt in an outside system. For a work item, that can be an issue. For a pull, it's the pull request, and there the outside one came first. afakt keeps a link to each:
+
+| Part of the link | Meaning |
+| --- | --- |
+| Integration | Which system it's in |
+| External ID and address | Where to find it there |
+| Versions | The last version that afakt has seen on each side |
+| State | `current`, `behind`, `conflict`, or `gone` |
+
+A record has at most one external record in each integration, and none of them stands for two records. They can come and go. The [source](../work-management/index.md#parts-of-every-record) of a record never changes, even after somebody deletes the original.
+
+## Events from outside
+
+1. The integration checks that the event is real, and stores it once.
+2. Then it reads the record in the outside system. The event only shows where to look, because events don't always arrive, and their order can be wrong.
+3. If the record is different there, afakt changes its own.
+4. That change starts whatever comes next in afakt, as if somebody had made it here.
+5. From time to time, the integration compares both sides to find what the events missed.
+
+Take a review that somebody writes on GitHub. It becomes a [review](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a review by an agent, or by a person in afakt's own UI. It never sees GitHub's event.
+
+afakt recognizes its own changes when they come back as events, and doesn't send them out again.
+
+## Edits from outside
+
+**An edit from outside doesn't get extra rights.** When afakt has the last word, it treats the edit as a request. It makes the change only if the same person may do that in afakt. If not, the outside system gets the old version back. Each integration knows which outside account belongs to whom.
+
+**Closing an issue is a request too.** The work item becomes `done` only if it meets its criteria, and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item.
+
+**People without access can still report something.** In a public repository, anybody can open an issue. It becomes a work item in the state `draft`. Its text isn't an [intent](../work-management/work-items.md#intent), because that has to come from somebody with access. Agents don't get the text before such a person has accepted the item, because it could try to give them orders.
+
+## Outages
+
+Work in afakt goes on without the outside system. Changes for it wait until it's back. Only steps that need its last word stop, such as a merge.
+
+## Open questions
+
+1. **Can two projects share an integration?** The proposal is no, because every part belongs to one project.
+2. **What if somebody removes an integration?** The proposal is that the records remain in afakt, without an external record.
+3. **Is chat an integration too?** A question could go there, and the answer could come back as an event.

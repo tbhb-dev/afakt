@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  file: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+validation: Validation
+goal: Goal
+need: Need {
+  class: file
+}
+item: Work item
+criterion: Criterion
+requirement: Requirement {
+  class: file
+}
+verification: Verification
+
+validation -> goal: judges
+goal -> need: serves
+goal -> item: has
+item -> criterion: has
+criterion -> requirement: refers to
+requirement -> need: derives from
+verification -> requirement: is about
+verification -> criterion: is about

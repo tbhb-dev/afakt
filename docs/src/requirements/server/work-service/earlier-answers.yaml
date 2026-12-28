@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bj1ezyr7ev6jtb38t70
+x-afakt-requirement-status: wip
+x-afakt-ears:
+  when: an agent has a question about something that the operator has answered before
+  system: work service
+  shall: give the agent that answer first, and send the question on only if the agent still needs it
+x-afakt-reason: Nobody wants to answer the same question twice, and a second answer can contradict the first.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  same-subject:
+    method: test
+    level: part
+    shows: The operator has answered a question about a plan. When another agent asks about the same plan, it gets that answer first.

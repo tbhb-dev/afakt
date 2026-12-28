@@ -21,6 +21,8 @@ item: Work item {
   style.bold: true
 }
 plan: Plan
+question: Question
+integration: Integration
 review: Review
 repository: Repository {
   class: forge
@@ -34,14 +36,21 @@ head: Head {
 check: Check {
   class: forge
 }
+merge: Merge {
+  class: forge
+}
 
 project -> item: has
 project -> repository: has
+project -> integration: has
+item -> question: can wait for
 launch -> item: works on
 item -> plan: has
 item <-> pull: "any number,\nboth ways"
 repository -> pull: has
 pull -> head: "one at\na time"
+review -> item: judges
 review -> plan: judges
 review -> head: judges
 check -> head: ran on
+merge -> head: brings in

@@ -28,14 +28,19 @@ A **review** is the judgment of one reviewer. Programs give results too, such as
 
 Each review has a verdict, `approved` or `changes-requested`, and its findings. It also records the reviewer, and the launch if the reviewer was an agent.
 
+Agents and people write reviews in afakt, and an [integration](../project-management/integrations.md#events-from-outside) brings in those from a forge. They're all the same kind of record, so whatever waits for a review doesn't need to know where it came from. A review on the forge without a verdict becomes a [comment](index.md#parts-of-every-record).
+
+**An approval counts only if the reviewer may approve in this project.** On a public repository, anybody can write a review.
+
 **A reviewer never judges their own work.** For an agent, that means a launch and a session other than the ones behind that version. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
 
 ## Checks
 
-A check has a name, a result, and the commit that it ran on. That's the head of a pull, or a commit that the forge made in the merge queue to test two or more pulls together.
+A check has a name, a result, and the commit that it ran on. That's the head of a pull, or the commit that the queue tested for a [merge](pulls.md#merges).
 
-A review can't overrule a failed check.
+A review can't overrule a failed check. Each merge keeps the reviews and checks that allowed it, so that anybody can see later why the code got in.
 
 ## Open questions
 
-1. **Does a new head always need a new review?** The proposal is yes. A head that only merges the target branch could be an exception, if afakt can show that the pull's own change is still the same.
+1. **How often does a version need an approval?** The proposal is once, with a setting for projects that want more. A reviewer who asked for changes has to approve too.
+2. **Does a new head always need a new review?** The proposal is yes. A head that only merges the target branch could be an exception, if afakt can show that the pull's own change is still the same.

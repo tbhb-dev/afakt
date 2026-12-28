@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bk2f8pvzgfrqs9ns2w3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a record comes in from an outside system
+  system: integration service
+  shall: link it to the original, and record its author
+x-afakt-reason: People want to read the original, and a reviewer has to know who wrote it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  issue:
+    method: test
+    level: part
+    shows: Somebody opens an issue on the forge. The work item in afakt links to it and shows the account that wrote it.

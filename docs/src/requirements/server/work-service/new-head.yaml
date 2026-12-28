@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bfpea1v154wr8ynysga
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a pull gets a new head
+  system: work service
+  shall: stop counting the reviews and checks of its earlier heads
+x-afakt-reason: Nobody has looked at the new code yet, and an old approval says nothing about it.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  after-approval:
+    method: test
+    level: part
+    shows: An approved pull gets a new head. The service refuses to merge it until the new head has a review and checks of its own.

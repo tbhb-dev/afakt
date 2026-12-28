@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Pulls
-description: The parts of a pull, and its links to work items. Covers repositories, the states of a pull, heads, and the merge queue.
+description: The parts of a pull and its links to work items. Covers repositories, states, heads, merges, and the merge queue.
 x-afakt-id: 01maxde7k6f5vvjy4szptfv26f
 x-afakt-architecture-status: wip
 generated:
@@ -20,7 +20,7 @@ A **pull** proposes to merge one branch into another in one repository. On GitHu
 
 ## Repositories
 
-A repository belongs to one [project](../project-management/index.md). afakt keeps the ID that the forge gave it, because the name can change.
+A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change.
 
 ## Parts of a pull
 
@@ -30,9 +30,10 @@ A repository belongs to one [project](../project-management/index.md). afakt kee
 | Number | What the forge calls it | 1 |
 | Title and description | What changes and why | 1 |
 | Target branch | Where the change goes | 1 |
-| Source branch | Where the change comes from | 1 |
-| [State](#states) | One of the five states | 1 |
+| Source branch | Where the change comes from. It can be in a fork | 1 |
+| [State](#states) | One of the four states | 1 |
 | [Head](#heads) | The commit that it proposes | 1 at a time |
+| [Merges](#merges) | The attempts to merge it | Any. At most one succeeds |
 | [Work items](#work-items-of-a-pull) | What it's for | Any |
 
 ## States
@@ -41,11 +42,10 @@ A repository belongs to one [project](../project-management/index.md). afakt kee
 | --- | --- |
 | `draft` | Not ready for a review |
 | `open` | Ready for a review, or already approved |
-| `queued` | In the merge queue. If a check fails there, the pull goes back to `open` |
-| `merged` | The change is in the target branch |
+| `merged` | One of its merges succeeded |
 | `closed` | Closed without a merge. Somebody can open it again |
 
-The forge has the last word about the state. When afakt wants a merge, it asks for one and then reads what happened.
+The forge has the last word about the state. A pull in the merge queue is still `open`, and its merge is `queued`.
 
 ## Heads
 
@@ -54,6 +54,23 @@ The **head** is the commit that a pull proposes right now. Each push makes a new
 An agent never pushes. After the launch has ended, afakt makes the signed commit and pushes it. Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
 
 [Reviews and checks](reviews.md) belong to a head and not to the pull.
+
+## Merges
+
+A **merge** is one attempt to bring one head of a pull into the target branch (proposed). When a test fails in the merge queue, the pull falls out, and somebody can put it in again. Each time is a merge of its own, so the reason for every failure remains.
+
+| Part | Meaning |
+| --- | --- |
+| Head | The commit that it merges |
+| Reason | The reviews and checks that allowed it. Empty if somebody merged on the forge without them |
+| Requester | Who asked for it. That can also be somebody on the forge |
+| State | `queued`, `merged`, or `failed`, with the cause of a failure |
+| Tested commit | The commit that the queue made and tested, with its own checks |
+| Result | The new commit on the target branch, after a success |
+
+The queue can test two or more pulls together. Their merges then have the same tested commit, so afakt doesn't need a record for the group. Without a queue, a merge goes straight to `merged` or `failed`.
+
+The forge does the merging. afakt asks for it, and then reads what happened. A merge that somebody starts on the forge gets a record too.
 
 ## Work items of a pull
 

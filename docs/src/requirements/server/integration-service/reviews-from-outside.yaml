@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bnbe0nb5emxtx2cgb3e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody reviews a pull on the forge
+  system: integration service
+  shall: bring the review into afakt, where it counts in the same way as one written there
+x-afakt-reason: People review where they already are, and nobody has to copy the verdict.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keep-their-tools.yaml"
+x-afakt-verification:
+  changes-requested:
+    method: test
+    level: part
+    shows: A reviewer asks for changes on the forge. The same steps follow as after such a review in afakt.

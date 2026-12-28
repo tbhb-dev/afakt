@@ -1,0 +1,86 @@
+---
+type: Architecture
+title: Work and requirements
+description: How work items connect to needs and requirements, and what shows that a result is right. Covers criteria that refer to a requirement, verifications, and validations.
+x-afakt-id: 01maxfddcwfrnvtqgfqnx6kg7v
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T04:39:00Z"
+tags: [afakt, work-management, requirements, architecture]
+sidebar: {order: 4}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Work and requirements
+
+A requirement says what a product must do for as long as the product exists. [Work items](work-items.md) are over at some point. Because of that, the two are separate records, and a work item refers to a requirement instead of repeating it.
+
+Most of this page is a proposal. [Requirements management](../../../processes/requirements-management/index.md) describes how people and agents write needs and requirements. A project can also do without them, and its work items then have only criteria of their own.
+
+## The links
+
+![A goal serves a need, and a requirement derives from the same need. The goal has a work item as its child, with a criterion that refers to the requirement. Each verification shows whether the product meets the requirement or the criterion. Validations judge the goal. The boxes of the need and the requirement have dashed lines, because they're files in a repository.](./requirements.d2)
+
+Dashed boxes are files in a repository, and afakt keeps the rest.
+
+| From | To | Meaning | Number |
+| --- | --- | --- | --- |
+| Work item | Need | The result serves this need | Any |
+| Criterion | Requirement | The item is `done` only if the product meets it | 0 or 1 |
+| Requirement | Need or constraint | Where the requirement comes from | 1 or more |
+| Verification | Requirement or criterion | One attempt to show that it's met | 1 |
+| Validation | Goal | One judgment of the result | 1 |
+
+## From an intent to a requirement
+
+An [intent](work-items.md#intent) is what one person said at one time. Needs are more lasting, because they say what a person or an agent has to be able to do, whoever asked for it. Often there's one already that fits the intent. Otherwise, somebody writes a new one.
+
+Needs and requirements are files in a repository, so they change through [pulls](pulls.md). The first pull of a work item can add a requirement, and the next one the code for it. A review of that first pull also judges whether the new text says what the person meant.
+
+The files never say whether the product meets a requirement. That changes with each commit, so afakt works it out and keeps the answer.
+
+## Criteria that refer to a requirement
+
+A criterion either refers to a requirement or has a statement of its own:
+
+- **It refers to a requirement** if the product still has to do this after the item is `done`.
+- **It has its own statement** if it only matters for this item, such as “nothing reads the old table any more.”
+
+Each approved requirement lists the verifications that it expects. The item meets its criterion when they have all passed.
+
+## Verifications
+
+A **verification** is one attempt to show that the product meets a requirement or a criterion. It compares the product with what somebody wrote down.
+
+| Part | Meaning |
+| --- | --- |
+| Subject | A criterion, or one of the verifications that a requirement expects |
+| Object | What it looked at, such as a commit, or the product in use over some time. For code, it's the result of a [merge](pulls.md#merges) and not the head |
+| Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
+| Result | `passed` or `failed` |
+| Evidence | The check, the measurement, or the text that shows it |
+| Author | The program, launch, or person that gave the result. It's never whoever did the work |
+
+A [check](reviews.md#checks) gives one result for a whole job. Each test in it that refers to a requirement gives a verification. A skipped test gives none.
+
+- **Missing isn't failed.** Without a verification, the item isn't `done`, but nobody has to build anything again.
+- **A new test has to fail without the change.** If it also passes on the commit before the merge, it doesn't show that the work made a difference.
+- **A requirement can break later.** The old item stays `done`, because its work was right at the time. A new `defect` refers to the requirement.
+
+## Validations
+
+A **validation** is one judgment on whether the result is what somebody needed. That's a question of its own. When the requirements were wrong or incomplete, a product can pass every verification and still be useless.
+
+A validation compares a [goal](work-items.md#goals) with its intent and its needs, and doesn't look at the criteria. Whoever does it had no part in the work. An agent gets the intent, the needs, and a way to try the result.
+
+- **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer.
+- **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
+- **Every other work item is `done` when its criteria hold.**
+- **After a negative one, the goal isn't `done`.** Somebody corrects the need or the requirements first, and then the goal gets another child.
+
+## Open questions
+
+1. **Which form do the files need?** The proposal is to start with the form that afakt's own requirements have. Other forms can follow when a project needs one.

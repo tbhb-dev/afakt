@@ -1,7 +1,7 @@
 ---
 type: Index
 title: Work management
-description: The domain model for work items, plans, pulls, reviews, and checks, and the links between them. For people and agents who build afakt.
+description: The domain model for work items, plans, pulls, merges, reviews, and checks, and the links between them. For people and agents who build afakt.
 status: draft
 updated: "2026-12-28"
 tags: [afakt, work-management, architecture]
@@ -19,46 +19,99 @@ The execution layer doesn't know this model. It runs [agent launches](../../../t
 
 ## The model in one picture
 
-![Projects have repositories and work items. Each launch works on a work item, which can have a plan. Work items connect to any number of pulls, and pulls to any number of work items. Each pull belongs to one repository and has one head at a time. Reviews judge plans and heads, and checks run on heads. The boxes of repositories, pulls, heads, and checks have dashed lines, because they come from the forge.](./model.d2)
+![Projects have work items, repositories, and integrations. Each launch works on a work item, which can have a plan and can wait for a question. Work items connect to any number of pulls, and pulls to any number of work items. Each pull belongs to one repository and has one head at a time. Reviews judge work items, plans, and heads, and checks run on heads. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
 
-Dashed boxes come from the forge, and afakt keeps the rest.
+Dashed boxes come from the forge, through an [integration](../project-management/integrations.md).
 
 - **A [work item](work-items.md) is something that somebody wants done.** It includes the reason, and the criteria that show when it's `done`.
+- **A [goal](work-items.md#goals) is a work item that its children deliver.** Initiatives and epics are goals.
 - **A [plan](work-items.md#plan) describes how to do it.** Small work items don't need one.
 - **A [pull](pulls.md) proposes a change to the code of one repository.** On GitHub, that's a pull request.
 - **Work items and pulls connect freely.** Either can have any number of the other, or none.
+- **With a [question](questions.md), an agent gets a decision or a fact from a person.** Work items can wait for the answer.
 - **[Reviews and checks](reviews.md) belong to one version of what they judged.** After a push, the old ones no longer count.
-- **A merge never finishes a work item.** Only its criteria can.
+- **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
+- **A merge never finishes a work item.** Its criteria have to hold, and [verifications](requirements.md#verifications) show whether they do.
+- **A [requirement](requirements.md) still counts after the work is over.** Criteria can refer to one, and the item is `done` only if the product meets it.
 
 ## An example
 
 Somebody says that tests take too long, and that they want the results within ten minutes.
 
-1. That becomes a work item. Its intent has the person's own words. The criterion is that half of all test runs end within ten minutes.
+1. That becomes a work item of the type `goal`. Its intent has the person's own words. The criterion is that half of all test runs end within ten minutes.
 2. An agent splits the work into three children. One reuses more results, another skips tests that a change can't break, and the last one deletes needless tests.
 3. The first child is big enough for a plan, which somebody else reviews. It takes two pulls in two repositories. One of these also helps the second child, and belongs to both.
-4. After the merges, the criteria of every child hold, and all three are `done`.
-5. The first item isn't. Its criterion is about the time, and half of the runs still take over 14 minutes. Somebody adds a fourth child.
+4. The first merge fails, because a test breaks in the merge queue. A new head fixes that, and the second attempt succeeds. After the other merges, the criteria of every child hold, and all three are `done`.
+5. The goal isn't. Its criterion is about the time, and half of the runs still take over 14 minutes. Somebody adds a fourth child.
 
 In the meantime, a bot opens a pull that updates a dependency. It has no work item, and doesn't need one.
 
+## Steps and records
+
+A big change goes through these steps, and somebody checks each result before the next step starts. Small ones skip the plan.
+
+| Step | Reads | Writes |
+| --- | --- | --- |
+| Write the item | What a person said, and the needs | A work item in the state `draft` |
+| Check it | The work item | A review of this version. After an approval, the item is `ready` |
+| Plan | The work item and its requirements | A version of the plan |
+| Check the plan | The plan and the criteria | A review of this version |
+| Build | The work item and the plan | A head, and a pull for the first one |
+| Check the head | The head, the work item, and the plan | Checks and a review |
+| Fix | Findings, and checks that failed | A new head, which needs new checks and a new review |
+| Merge | The reviews and checks of the head | A merge |
+| Verify | The result of the merge, and the criteria | Verifications |
+| Finish | The verifications | The state `done` |
+| Judge a goal | The intent, and the result in use | A validation |
+
+At any step, an agent that can't go on writes a question. That also happens after the third review that asks for changes (proposed).
+
+## Parts of every record
+
+| Part | Meaning |
+| --- | --- |
+| ID | Never changes, even when the title does |
+| Project | The one that it belongs to |
+| Source | Where it began: in afakt or in an outside system. Has the author, the time, and a link to an original outside. Never changes |
+| [External records](../project-management/integrations.md#external-records) | What stands for it in outside systems |
+| History | Each change, with who made it, when, and why |
+| Comments | What people and agents said about it |
+
+**A comment never decides anything.** Answers, reviews, and verifications do that, and each is a record of its own. A program then never has to guess whether a friendly comment was an approval.
+
+afakt fills in the author from its own records. It doesn't believe what an agent writes about itself.
+
 ## Who keeps the record
 
-| Part | Record |
+afakt stores the whole model in its own database. For some parts, the forge has the last word, and afakt's record is a copy. [Integrations](../project-management/integrations.md) sync records with outside systems, and this table shows how that starts.
+
+| Part | Last word |
 | --- | --- |
-| Projects, work items, criteria, and plans | afakt |
+| Projects, work items, criteria, plans, and questions | afakt |
 | The link between a pull and a work item | afakt |
 | The launch behind a plan, a head, or a review | afakt |
+| Verifications and validations | afakt |
+| Needs, constraints, and requirements | Files in a repository |
 | Reviews by agents in afakt | afakt, which also posts them on the forge |
-| Repositories, pulls, heads, and the merge queue | The forge. afakt keeps a copy, and reads the forge again before it acts |
-| Checks, and reviews that people write on the forge | The forge. afakt keeps a copy |
+| The reviews and checks that allowed a merge | afakt |
+| Repositories, pulls, heads, merges, and the merge queue | The forge. afakt reads it again before it acts |
+| Checks, and reviews that somebody writes on the forge | The forge |
+
+## Needs and requirements
+
+In the server, the work service has the records of this model and says what happens next. The integration service syncs them. Each has [requirements](/knowledge/engineering/requirements/) of its own, which are drafts. They come from the [needs](/knowledge/product/needs/) of the operator, and one of these needs is new: to keep the forges and trackers that they already use.
 
 ## Settled points
 
 Decisions exist only for the points in this list. Treat everything else on these pages as a proposal.
 
 - The names of the entities are work item and pull.
+- Every record links to where it began.
+- afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once.
+- A question is a record of its own. When a project uses GitHub for its work, questions can be issues there, and so can work items.
 - A [project](../project-management/index.md) is the container for work items and much else.
+- Initiatives and epics are work items of the type `goal`. That's a trial, and use can change it.
+- A person signs off each goal that has no parent. Agents can do that for the goals below it, and ask a person when they want their view.
 - Big changes go from the intent to a work item, then to a plan, the build, the review, and the merge. Somebody checks the result of each step before the next one starts.
 
 ## Names
@@ -69,8 +122,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - **Plan** describes how to do one work item, and never the order of the items in a project.
 - **Change** has only its ordinary meaning.
 
-## Open questions
+## Later
 
-1. **Does afakt keep the work items?** These pages assume it, with GitHub for pull requests, the merge queue, and CI. The other way is to keep them as GitHub issues, with a copy in afakt.
-2. **Which types of work items does afakt have?** See the [questions about work items](work-items.md#open-questions).
-3. **How do people without access report something?** On a public repository, they expect to open an issue on GitHub.
+- **Releases and deployments.** The model ends with the merge for now. Until then, a criterion can say that something runs, and a person or an agent verifies it. The server already has a [requirement](/knowledge/engineering/requirements/server/proof-that-it-runs/) for such proof.
+- **Faults that lead to work.** A [fault](../fdir/index.md) could open a `defect` by itself.

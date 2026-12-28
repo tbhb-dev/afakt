@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bkhfa290r9zqa13e9c7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody changes a record in an outside system and may not do that in afakt
+  system: integration service
+  shall: refuse the change, and restore the record outside
+x-afakt-reason: An account on a forge would otherwise be a way around afakt's permissions.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  closed-issue:
+    method: test
+    level: part
+    shows: An account without permission closes the issue of a work item. The item is still open, and the issue opens again.
