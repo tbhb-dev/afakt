@@ -6,13 +6,12 @@ x-afakt-id: 01magajv3mf3htqh1dv1navjy8
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:45:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-25T01:45:00Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Access, order: 6}
 ---
@@ -62,7 +61,7 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
 | Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 
-**Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
+**Every grant also ends when the server stops, the secret gets a new version, or someone [deletes](rotation.md#deletion) it.** If the type allows that part, the secrets service writes the [grant's one record](../audit/record.md#the-grant-of-a-credential) and hands out the value. The part keeps the value and the grant's ID in memory. Launches with the same secret share the value there, and each has a grant of its own (proposed). Today, the gateway only has the grant from loading, and all requests share it.
 
 ## Tokens for private images
 
@@ -72,18 +71,25 @@ Each request must come from the server's own local user on its Unix socket. Call
 
 For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past an exact expiry (not an estimated one), then grants the project's newest remaining token when it's `ready`. If that newest token isn't `ready` or has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
-## Audit entries
+## Audit records
 
-**The audit entry comes first.** The server writes one before it creates a secret and before each grant. Other management calls that change or show a secret get one, too (proposed). If it can't, it refuses the call with `audit-unavailable`.
+**The audit record comes first.** The server writes one before it creates a secret and before each grant. If it can't, it refuses the call with `audit-unavailable`.
+
+The [audit log](../audit/index.md) has the format, and says how long records stay. It adds these (proposed):
+
+- **A `reveal`** has its record on disk before the value leaves.
+- **`create` and `rotate`** write one before the value goes into the store, and another one with the result.
+- **An `update`** only changes the database, with the record in the same transaction.
+- **A refusal or a [deletion](rotation.md#deletion) doesn't wait for its record,** because [taking something away never does](../audit/writing.md#one-rule-for-each-branch).
 
 | Event | Contents besides time, secret ID, and version |
 | --- | --- |
-| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old description or date |
+| Created, rotated, updated, deleted | Who, from which client, and which fields changed. An `update` also records the old date. Of the description, it only records that it changed (proposed) |
 | Granted | Which part, for which purpose, and which launch it's for, if it has one |
 | Revealed, or refused | Who, from which client, how they proved presence, and where the value went: terminal or pipe |
-| Failed | What the server tried, and the error code |
+| Result of a `create` or `rotate` (proposed) | The error code, if it failed. A grant doesn't have a result: if the value doesn't load, no request has the grant's ID |
 
-A model request has an entry of its own in the gateway's log, which gives the secret's ID and version. Entries never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
+A model request has an entry of its own in the gateway's log, which gives the secret's ID and version, and later the ID of its grant (proposed). Audit records never contain a value, a hidden answer, or the text of a vendor's error. They remain after someone deletes the secret.
 
 ## LLM profiles
 
@@ -129,7 +135,7 @@ A value can have 32 KiB, and a whole request 64 KiB. Other callers get their ref
 
 1. The person types the secret's name. That alone isn't proof, because a program can type it.
 2. The system's window shows the secret's name and the program that asked. It closes after 60 seconds.
-3. The server writes the audit entry, or stops. Then the value goes to the command, in a response that no cache can store.
+3. The server writes the audit record, or stops. Then the value goes to the command, in a response that no cache can store.
 
 No option skips the proof. There's no JSON output either, because scripts and logs keep JSON.
 

@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sync"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -58,7 +58,7 @@ func (s *SignedImages) Fetch(ctx context.Context, reference string) (string, err
 		return "", err
 	}
 
-	image, err := s.download(ctx, port.NewSecretValue(grant.Value()), reference)
+	image, err := s.download(ctx, secret.NewBytes(grant.Value()), reference)
 	// Before the end of ctx can take the refusal's place.
 	if errors.Is(err, workload.ErrImageUnsigned) {
 		s.mu.Lock()
@@ -117,7 +117,7 @@ func (s *SignedImages) listed(part string) bool {
 
 // download fetches the image while the cache's cleanup stays away.
 func (s *SignedImages) download(
-	ctx context.Context, token port.SecretValue, reference string,
+	ctx context.Context, token secret.Bytes, reference string,
 ) (workload.SignedImage, error) {
 	var none workload.SignedImage
 

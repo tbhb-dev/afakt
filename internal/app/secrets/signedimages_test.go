@@ -12,7 +12,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -44,7 +44,7 @@ type heldImages struct {
 }
 
 func (h heldImages) Fetch(
-	context.Context, port.SecretValue, string, string,
+	context.Context, secret.Bytes, string, string,
 ) (workload.SignedImage, error) {
 	end := make(chan ending)
 	h.started <- end

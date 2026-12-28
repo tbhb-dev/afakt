@@ -20,7 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -311,7 +310,7 @@ func (p *pulls) Clean(dir string) error {
 }
 
 func (p *pulls) Fetch(
-	_ context.Context, token port.SecretValue, cache, reference string,
+	_ context.Context, token secret.Bytes, cache, reference string,
 ) (workload.SignedImage, error) {
 	p.note(fmt.Sprintf("fetch %s to %s with %s, %s", reference, cache, token, token.Reveal()))
 	p.during()

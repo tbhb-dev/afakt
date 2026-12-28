@@ -20,7 +20,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -51,7 +51,7 @@ type Private struct {
 // errors have only fixed words, because the cause can quote the registry, a certificate, or an
 // address.
 func (p Private) Fetch(
-	ctx context.Context, token port.SecretValue, cache, reference string,
+	ctx context.Context, token secret.Bytes, cache, reference string,
 ) (workload.SignedImage, error) {
 	var none workload.SignedImage
 

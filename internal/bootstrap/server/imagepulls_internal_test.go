@@ -30,7 +30,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -215,7 +214,7 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	var fetcher vmimage.Fetcher
 
 	fetcher.Transport = site
-	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
+	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
 
 	pull := privateImage(slog.New(slog.DiscardHandler), fetcher)
 
