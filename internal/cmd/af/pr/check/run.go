@@ -104,11 +104,11 @@ func (c *checker) read(ctx context.Context, name string, args ...string) (string
 	return strings.TrimSpace(out.String()), err
 }
 
-// bazel runs a Bazel check, whose output is for people. Every call gets the same
-// configuration, because Bazel drops its analysis when that changes.
-func (c *checker) bazel(ctx context.Context, verb string, args ...string) error {
+// bazel runs a check with bazelisk run. Its output is for people. Every call of Bazel
+// gets the same configuration, because Bazel drops its analysis when that changes.
+func (c *checker) bazel(ctx context.Context, args ...string) error {
 	return c.run(ctx, c.stderr, c.stderr, "bazelisk",
-		slices.Concat([]string{verb}, c.cover, args)...)
+		slices.Concat([]string{"run"}, c.cover, args)...)
 }
 
 // test runs bazelisk test, and returns the lines that name the tests that didn't pass.
@@ -204,7 +204,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 	// golangci_lint_test includes the formatters, but the hook leaves it out.
 	if len(c.files) > 0 {
 		format := []string{"@afakt_rules_go//private:golangci_fmt_tool", "--", "fmt", "--diff"}
-		c.report.add("Go formatting", "", c.bazel(ctx, "run", slices.Concat(format, c.files)...))
+		c.report.add("Go formatting", "", c.bazel(ctx, slices.Concat(format, c.files)...))
 	}
 
 	named, err := c.checkLint(ctx, base)
@@ -212,7 +212,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 
 	if !c.hook {
 		exceptions := []string{"@afakt_rules//lint:lint_baselines", "--", base, "HEAD"}
-		c.report.add("linter exceptions", "", c.bazel(ctx, "run", exceptions...))
+		c.report.add("linter exceptions", "", c.bazel(ctx, exceptions...))
 	}
 
 	c.checkDocs(ctx, base)
@@ -238,13 +238,13 @@ func (c *checker) checkDocs(ctx context.Context, base string) {
 }
 
 func (c *checker) checkBuildFiles(ctx context.Context) {
-	err := c.bazel(ctx, "run", "//:gazelle_go", "--", "-mode=diff")
+	err := c.bazel(ctx, "//:gazelle_go", "--", "-mode=diff")
 	if err != nil {
 		err = fmt.Errorf("bazelisk run //:gazelle_go updates them: %w", err)
 	}
 
 	c.report.add("BUILD files", "", err)
-	c.report.add("JS BUILD files", "", c.bazel(ctx, "run", "//:gazelle.check"))
+	c.report.add("JS BUILD files", "", c.bazel(ctx, "//:gazelle.check"))
 }
 
 // reportEdits names the edits that the checks saw and the push doesn't have.
