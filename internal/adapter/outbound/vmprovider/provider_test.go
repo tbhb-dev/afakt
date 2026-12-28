@@ -390,10 +390,10 @@ func TestShortCommand(t *testing.T) {
 
 	var spec workload.WorkloadSpec
 
-	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "one"}
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "short"}
 
 	_, err := provider.Launch(t.Context(), spec)
-	status, ended, exitErr := provider.Exited("one")
+	status, ended, exitErr := provider.Exited("short")
 	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
 
 	err = errors.Join(err, exitErr, globErr)
