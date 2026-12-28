@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,8 +55,28 @@ func (f fakeCreator) Prepare(
 
 type server struct {
 	network, address string
-	logs             strings.Builder // Read it after stop.
+	logs             serverLog
 	stop             func() error
+}
+
+// serverLog is a log that a test can read while the server still writes to it.
+type serverLog struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *serverLog) Write(line []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.text.Write(line)
+}
+
+func (l *serverLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	return l.text.String()
 }
 
 // start serves the route to the user uid.
