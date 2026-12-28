@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,14 +22,10 @@ const (
 func commitAs(t *testing.T, root, name, mail, stamp, msg string) {
 	t.Helper()
 
-	//nolint:gosec // Test command.
-	cmd := exec.CommandContext(t.Context(), "git", "commit", "-q", "-m", msg)
-	cmd.Dir, cmd.Env = root, append(slices.DeleteFunc(cmd.Environ(), isGitVariable),
-		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+os.DevNull,
-		"GIT_AUTHOR_NAME="+name, "GIT_AUTHOR_EMAIL="+mail, "GIT_AUTHOR_DATE="+stamp,
-		"GIT_COMMITTER_NAME="+name, "GIT_COMMITTER_EMAIL="+mail, "GIT_COMMITTER_DATE="+stamp)
-
-	out, err := cmd.CombinedOutput()
+	out, err := plainWith(t, root, []string{
+		"GIT_AUTHOR_NAME=" + name, "GIT_AUTHOR_EMAIL=" + mail, "GIT_AUTHOR_DATE=" + stamp,
+		"GIT_COMMITTER_NAME=" + name, "GIT_COMMITTER_EMAIL=" + mail, "GIT_COMMITTER_DATE=" + stamp,
+	}, "commit", "-q", "-m", msg)
 	if err != nil {
 		t.Fatalf("git commit: %s: %v", out, err)
 	}
