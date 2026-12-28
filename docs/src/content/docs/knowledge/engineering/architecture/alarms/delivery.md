@@ -16,7 +16,7 @@ sidebar: {label: Delivery, order: 1}
 
 # Alarm delivery to the operator
 
-An agent gets an alarm inside afakt. The operator may be somewhere else, so theirs has to leave the computer. The maintainer has decided on text messages and calls, on shelving, and on quiet hours and an away mode that shelve every alarm. Everything else on this page is a proposal.
+An agent gets an alarm inside afakt. The operator may be somewhere else, so theirs has to leave the computer. The maintainer has decided on text messages and calls, on shelving, on quiet hours and an away mode that shelve every alarm, and on trying Grafana Cloud first. Everything else on this page is a proposal.
 
 ## Text first, then a call
 
@@ -102,6 +102,53 @@ type Notifier interface {
 To get an answer, the program queries the service. The service never calls afakt, because that would need an address that's open to the internet.
 
 **If the service is down,** the sender tries again, and reports `alarm-not-delivered`. A second service would help here. It isn't part of the first version.
+
+## Which service
+
+afakt starts with Grafana Cloud. If the trial fails, a small program on Cloudflare and Twilio take its place.
+
+| | Grafana Cloud IRM | Cloudflare and Twilio |
+| --- | --- | --- |
+| Text message, then a call | Built in | Twilio sends both, and our program on Cloudflare keeps the time |
+| Answer | A key during the call, the app, or the web | A key during the call, or a text message |
+| Notices that the server's computer is silent | Yes, with the heartbeat of a webhook | Yes, with a timer in the same program |
+| Our own code | An adapter | An adapter and the program on Cloudflare |
+| Registration | The operator confirms their phone number | Twilio registers the sender with the phone companies |
+| Price | Nothing on the free plan | About $41 a year for Twilio, and about $20 more once. Cloudflare's free plan is enough |
+| Unclear | What the free plan keeps after the trial, and whether its terms allow private use | Whether the registration accepts a private person |
+
+### Grafana Cloud
+
+- **A program sends an alarm** with a `POST` to the address of a [webhook](https://grafana.com/docs/grafana-cloud/observe-and-act/respond-to-incidents/integrations/custom-integrations/incoming-webhooks/oncall-webhooks/). `alert_uid` has the number of the alarm, and `state` says whether it's open or over. Each of the three programs gets a webhook of its own.
+- **Grafana keeps the time.** Its [notification rules](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/manage/notifications/notification-rules/) send the text message, wait, and call. That goes on even if the sender goes down in the meantime.
+- **An answer is a key during the call:** [1 acknowledges, 2 resolves, and 3 silences for half an hour](https://grafana.com/docs/grafana-cloud/observe-and-act/respond-to-incidents/notify-responders/phone-and-sms/). Grafana doesn't document an answer by text message. afakt reads the answer with a [`GET`](https://grafana.com/docs/grafana-cloud/alerting-and-irm/irm/reference/oncall-api/alertgroups/).
+- **2 doesn't end an alarm in afakt.** It counts as an acknowledgment, because an alarm ends only when its condition is over.
+- **Quiet hours and shelving stay in afakt.** Because Grafana would go on calling, afakt also silences the alarms there that are open when they start.
+
+The address of a webhook and the token for the answers are secrets.
+
+### Cloudflare and Twilio
+
+Cloudflare has no text messages or calls of its own. It can do what Twilio leaves open:
+
+- **It has the address for the answers.** Twilio sends the [key that someone presses](https://www.twilio.com/docs/voice/twiml/gather) to an address on the internet. Here, that's a Worker, and afakt has none. The Worker checks [Twilio's signature](https://www.twilio.com/docs/usage/webhooks/webhooks-security), keeps the answer, and afakt queries it.
+- **It keeps the time.** A [Durable Object alarm](https://developers.cloudflare.com/durable-objects/api/alarms/) starts the call after 15 minutes, also while all the operator's computers are off.
+- **It can expect the heartbeat.** With only one computer, it does the job of the [observer](../fdir/observer.md#where-it-runs).
+- **It can send an email** to the operator's own [confirmed address](https://developers.cloudflare.com/email-service/platform/pricing/), at no cost. That would also work as a second way next to Grafana.
+
+The price is a program on the internet that afakt has to protect, update, and watch.
+
+### What the trial has to show
+
+It succeeds if all of these work on the free plan, after Grafana's trial of the paid one is over:
+
+1. A text message arrives within a minute, and an unanswered one leads to a call.
+2. The call gets through while the phone is set to sleep, if the operator allows that number.
+3. afakt reads the pressed key within a minute.
+4. The same `alert_uid` a second time doesn't notify again, and `state: ok` ends the alarm.
+5. Silencing an alarm stops the call that Grafana has planned.
+6. Without a heartbeat, an alarm comes.
+7. A token that can only read and silence alarms is enough.
 
 ## Does it still work?
 
