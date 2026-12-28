@@ -343,7 +343,13 @@ func TestRemoval(t *testing.T) {
 	)
 
 	cfg.WorkerName, provider.State = name, filepath.Join(assets, "local")
-	harness := connect(settings(assets), mac, cfg, slog.New(slog.DiscardHandler)).Harness
+	harness := connect(
+		t.Context(),
+		settings(assets),
+		mac,
+		cfg,
+		slog.New(slog.DiscardHandler),
+	).Harness
 
 	for workloadID, record := range map[string]string{
 		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",
