@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/installation/try_test.go#TestTryPrograms"
     shows: stand-in
+  - test: "internal/adapter/outbound/installation/try_test.go#TestTryProgramsFailsWhenOutputStaysOpen"
+    shows: stand-in
   - test: "internal/adapter/outbound/installation/try_test.go#TestTryCheck"
     shows: stand-in
   - test: "internal/adapter/outbound/installation/trial_internal_test.go#TestTryProgram"

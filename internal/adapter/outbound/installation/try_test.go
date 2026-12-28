@@ -89,11 +89,6 @@ func TestTryPrograms(t *testing.T) {
 			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
 			`afakt of v1: try FOLDER/afakt: exit status 3: "no memory"`,
 		},
-		// The process ends by itself, after the trial has stopped waiting for it.
-		"afakt that leaves a process with its output": {
-			map[string]script{afakt: {"sleep 3 & echo v1", programMode}},
-			"afakt of v1: try FOLDER/afakt: exec: WaitDelay expired before I/O complete",
-		},
 		"no afakt": {
 			map[string]script{afakt: missing}, "afakt of v1: it's missing or can't run",
 		},
@@ -115,6 +110,25 @@ func TestTryPrograms(t *testing.T) {
 		if got := try(t, scripts); got != test.want {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
 		}
+	}
+}
+
+func TestTryProgramsFailsWhenOutputStaysOpen(t *testing.T) {
+	t.Parallel()
+
+	if (host.Driver{}).Executable("afakt") != "afakt" {
+		t.Skip("a shell script is no program here")
+	}
+
+	// The process ends by itself, after the trial has stopped waiting for it.
+	got := try(t, map[string]script{
+		"afakt":          {"sleep 3 & echo v1", programMode},
+		"afakt-workload": {"echo v1", programMode},
+	})
+
+	want := "afakt of v1: try FOLDER/afakt: exec: WaitDelay expired before I/O complete"
+	if got != want {
+		t.Errorf("%q, want %q", got, want)
 	}
 }
 
