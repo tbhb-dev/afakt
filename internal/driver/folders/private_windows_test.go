@@ -45,4 +45,9 @@ func TestSocketLimit(t *testing.T) {
 			_ = listener.Close()
 		}
 	}
+
+	over := folders.CheckSocket(longest + "s")
+	if over == nil || !strings.Contains(over.Error(), "107-byte limit") {
+		t.Errorf("one byte more: %v, want the 107-byte limit", over)
+	}
 }

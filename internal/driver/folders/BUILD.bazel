@@ -64,6 +64,9 @@ go_test(
         ],
         "//conditions:default": [],
     }),
+    # A failure then prints its seed, and no file that ends with the sandbox. Only the test
+    # for Linux has rapid's flag.
+    env = {"RAPID_NOFAILFILE": "1"},
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [
