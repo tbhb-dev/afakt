@@ -207,7 +207,7 @@ Some files are different for each boot, or belong to the installed version of af
 
 ## Integrity while it runs
 
-At download, the host checks each file. Before each boot, it checks the kernel and initrd again. For the base, that would mean reading 80 MB each time, so [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it.
+At download, the host checks each file. Today, each start also makes its own copy of the VM image and checks the whole image, the base included. That means reading 80 MB each time. Later, the host checks only the kernel and initrd again before each boot. For the base, [`dm-verity`](https://docs.kernel.org/admin-guide/device-mapper/verity.html) does it instead: the guest's kernel checks each block when it reads it (proposed).
 
 1. The build calculates a tree of hashes for the base, and appends it to the same file, behind the file system (proposed). This lets the guest use the same disk for the file system and the tree. The root of the tree is one hash, and it's in the signed configuration.
 2. On the kernel's command line, the host passes the root hash, the salt, and the number of blocks before the tree.
@@ -217,7 +217,7 @@ An add-on disk works the same way. On Windows, the 512 bytes that Hyper-V needs 
 
 **This protects against damaged or changed files in the host's cache.** It doesn't protect the guest from its own root user, who can replace programs in memory.
 
-**It comes after the first releases** (proposed). Until then, the check at the download and the read-only disk have to be enough. The kernel already has what's needed built in, and the files have their trees from the first set. Tests still need to measure the time it costs and determine whether [`dm-mod.create`](https://docs.kernel.org/admin-guide/device-mapper/dm-init.html) can find the disk on Hyper-V, where the order of the devices isn't fixed.
+**It comes after the first releases** (proposed). Until then, the check at each start and the read-only disk have to be enough. The kernel already has what's needed built in, and the files have their trees from the first set. Tests still need to measure the time it costs and determine whether [`dm-mod.create`](https://docs.kernel.org/admin-guide/device-mapper/dm-init.html) can find the disk on Hyper-V, where the order of the devices isn't fixed.
 
 ## Image set
 
@@ -462,7 +462,7 @@ The signature must come from this identity alone. afakt has both values built in
 ### Before each boot
 
 1. `afakt-workload` reads the record of the set and compares the contract with its own.
-2. Then it hashes the kernel and initrd again, and compares the result with the record.
+2. Then it hashes the kernel and initrd again, and compares the result with the record. Until [`dm-verity`](#integrity-while-it-runs) checks the base, it hashes the base too.
 3. After that, it writes the initrd for this workload.
 4. Last, it starts the hypervisor with the command line from the configuration and the list of disks.
 
@@ -546,7 +546,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 | The machine with the module key is down | No new set. Everything that's published still works |
 | The registry is down | Workers use what they have. A local `create` works if the set of the installed afakt is on the machine |
 | The signature is wrong or missing | The set isn't used. The worker stays on its set, and reports `failed` |
-| A damaged file in the cache | Found before the boot for the kernel and initrd, and by `dm-verity` for the base. The worker downloads it again |
+| A damaged file in the cache | Found before the boot, and later by `dm-verity` for the base (proposed). The worker downloads it again |
 | The contract doesn't fit | `afakt-workload` refuses, with both numbers |
 | `/init` can't find a disk, or the disk is wrong | The machine stops, and the start fails. The reason is in the console's log |
 | A set boots but has a fault | The server goes back to the digest before |
@@ -559,6 +559,7 @@ A job looks for new versions and opens a pull request with the new hashes. The t
 ## In the first iteration
 
 - **Each target is one archive,** `ARCH.tar`, with the kernel, initrd, base, and `SHA256SUMS`. They're in three repositories, `afakt-vm-base-arm64`, `afakt-vm-base-amd64`, and `afakt-vm-base-hyperv-amd64`. Each has its own version, and there's no common index, configuration, or contract.
+- **Each start checks the whole archive.** `afakt` copies it from the cache and compares the copy with its digest. After unpacking it, `afakt` compares each file with `SHA256SUMS`. It fetches a damaged archive again.
 - **CI doesn't boot the image for Hyper-V.** Its kernel has a configuration test. Hosts don't download the image yet.
 - **CI builds the images for arm64 and amd64 before a merge** when a change affects what they contain. It only boots the amd64 kernel there. It builds the image for Hyper-V only after the merge, on `main`.
 - **CI signs the archives, but the host doesn't check the signature.** It checks the digests. Today, a host trusts GitHub's registry and the connection to it. The check comes before other people install afakt (proposed).

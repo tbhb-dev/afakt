@@ -38,12 +38,12 @@ func credentialOf(profile llmprofile.Ref, value string) (Credential, error) {
 		return Credential{Token: value, AccountID: "", ExpiresAt: time.Time{}}, nil
 	}
 
-	token, account, _, err := secret.ParseCodexLogin([]byte(value))
+	token, account, end, err := secret.ParseCodexLogin([]byte(value))
 	if err != nil {
 		return Credential{}, unresolved(profile, secrets.ErrUnusable)
 	}
 
-	return Credential{Token: token, AccountID: account, ExpiresAt: time.Time{}}, nil
+	return Credential{Token: token, AccountID: account, ExpiresAt: end}, nil
 }
 
 // credential returns what reads the request's credential from its secret value.

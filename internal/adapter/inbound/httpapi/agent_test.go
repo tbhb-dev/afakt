@@ -23,11 +23,10 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
-	"go.tbhb.dev/afakt/internal/app/launch"
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
+	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
@@ -40,28 +39,28 @@ const (
 const launchBody = `{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary",` +
 	`"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"- Reply"}`
 
-type launchStarter func(context.Context, workload.AgentLaunch) error
+type launchStarter func(context.Context, agent.Launch) error
 
-func (start launchStarter) Start(ctx context.Context, launch workload.AgentLaunch) error {
+func (start launchStarter) Start(ctx context.Context, launch agent.Launch) error {
 	return start(ctx, launch)
 }
 
-func (launchStarter) Result(context.Context, string) (workload.AgentResult, error) {
-	return workload.AgentResult{}, workload.ErrLaunchNotFound
+func (launchStarter) Result(context.Context, string) (agent.Result, error) {
+	return agent.Result{}, agent.ErrLaunchNotFound
 }
 
 // launchReader answers every read with what it returns.
-type launchReader func() (workload.AgentResult, error)
+type launchReader func() (agent.Result, error)
 
-func (launchReader) Start(context.Context, workload.AgentLaunch) error { return nil }
+func (launchReader) Start(context.Context, agent.Launch) error { return nil }
 
-func (read launchReader) Result(context.Context, string) (workload.AgentResult, error) {
+func (read launchReader) Result(context.Context, string) (agent.Result, error) {
 	return read()
 }
 
 // register adds the routes for a test that submits nothing.
 func (read launchReader) register(mux *http.ServeMux, log *slog.Logger, uid int) error {
-	launches := launch.Service{ProjectID: "", Profiles: nil, Launches: read}
+	launches := app.Service{ProjectID: "", Profiles: nil, Launches: read}
 
 	return errors.Join(httpapi.RegisterAgentLaunches(mux, log, launches, uid))
 }
@@ -72,36 +71,36 @@ func TestLaunchResult(t *testing.T) {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
 
-	var lost workload.AgentResult // Nobody knows its exit status.
+	var lost agent.Result // Nobody knows its exit status.
 
 	launchID := typeid.New("agent_launch", time.Now(), idbytes.New())
-	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agentrun.Lost, "exit-unknown"
+	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agent.Lost, "exit-unknown"
 	lost.Worker, lost.WorkloadID, lost.Stdout, lost.Stderr = "alpha", "workload_1", "out", "err"
 
 	done := lost // The agent ended with exit status 0, which isn't the same as null.
-	done.Outcome, done.Reason, done.ExitCode = agentrun.Succeeded, "", new(int)
+	done.Outcome, done.Reason, done.ExitCode = agent.Succeeded, "", new(int)
 
-	unavailable := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
-	left := errors.Join(workload.ErrLaunchUnavailable, context.Canceled) // The caller went away.
+	unavailable := fmt.Errorf("%w: %w", agent.ErrLaunchUnavailable, errStorage)
+	left := errors.Join(agent.ErrLaunchUnavailable, context.Canceled) // The caller went away.
 
 	for _, test := range []struct {
 		uid    int
 		id     string
-		sent   workload.AgentResult
+		sent   agent.Result
 		err    error
 		status int
 		holds  string
 	}{
 		{os.Geteuid(), launchID, lost, nil, 200, `"exit_code":null`},
 		{os.Geteuid(), launchID, done, nil, 200, `"exit_code":0`},
-		{os.Geteuid(), launchID, lost, workload.ErrLaunchPending, 202, `"outcome":"running"`},
-		{os.Geteuid(), launchID, lost, workload.ErrLaunchNotFound, 404, "launch-not-found"},
+		{os.Geteuid(), launchID, lost, agent.ErrLaunchPending, 202, `"outcome":"running"`},
+		{os.Geteuid(), launchID, lost, agent.ErrLaunchNotFound, 404, "launch-not-found"},
 		{os.Geteuid(), launchID, lost, unavailable, 503, "temporal-unavailable"},
 		{os.Geteuid(), launchID, lost, left, 503, "cancelled"},
 		{os.Geteuid(), strings.ToUpper(launchID), lost, nil, 404, "launch-not-found"},
 		{os.Geteuid() + 1, launchID, lost, nil, 403, "not-allowed"},
 	} {
-		reader := launchReader(func() (workload.AgentResult, error) { return test.sent, test.err })
+		reader := launchReader(func() (agent.Result, error) { return test.sent, test.err })
 		register := func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
 			return reader.register(mux, log, test.uid)
 		}
@@ -120,7 +119,7 @@ func TestLaunchResult(t *testing.T) {
 			t.Errorf("reading %s got %d %s, %v", test.id, status, body, err)
 		}
 
-		var got workload.AgentResult // Its JSON has the same fields as the API's.
+		var got agent.Result // Its JSON has the same fields as the API's.
 
 		if status == http.StatusOK &&
 			(json.Unmarshal([]byte(body), &got) != nil || !reflect.DeepEqual(got, test.sent)) {
@@ -133,9 +132,9 @@ func TestLaunchResult(t *testing.T) {
 func TestLaunchFailureText(t *testing.T) {
 	t.Parallel()
 
-	failed := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
-	reader := launchReader(func() (workload.AgentResult, error) {
-		return workload.AgentResult{}, failed
+	failed := fmt.Errorf("%w: %w", agent.ErrLaunchUnavailable, errStorage)
+	reader := launchReader(func() (agent.Result, error) {
+		return agent.Result{}, failed
 	})
 	srv := serve(
 		t,
@@ -154,7 +153,7 @@ func TestLaunchFailureText(t *testing.T) {
 
 	if status != http.StatusServiceUnavailable ||
 		!strings.Contains(body, `"detail":"Temporal didn't answer"`) ||
-		strings.Contains(body, workload.ErrLaunchUnavailable.Error()) {
+		strings.Contains(body, agent.ErrLaunchUnavailable.Error()) {
 		t.Errorf("got %d %s", status, body)
 	}
 
@@ -182,7 +181,7 @@ func startLaunches(
 			})
 		}
 
-		launches := launch.Service{ProjectID: "project_1", Profiles: profiles, Launches: start}
+		launches := app.Service{ProjectID: "project_1", Profiles: profiles, Launches: start}
 
 		return httpapi.RegisterAgentLaunches(routes, log, launches, uid)
 	})
@@ -206,7 +205,7 @@ func TestLaunchCaller(t *testing.T) {
 				calls.Add(1)
 
 				return profileView(call), nil
-			}, func(context.Context, workload.AgentLaunch) error { return nil })
+			}, func(context.Context, agent.Launch) error { return nil })
 		servers = append(servers, srv)
 	}
 
@@ -254,7 +253,7 @@ func TestLaunchAdmission(t *testing.T) {
 				view.State = test.state
 
 				return view, test.err
-			}, func(context.Context, workload.AgentLaunch) error {
+			}, func(context.Context, agent.Launch) error {
 				t.Error("an inadmissible launch reached Temporal")
 
 				return nil
@@ -289,7 +288,7 @@ func TestLaunchSubmission(t *testing.T) {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
 
-	started := make(chan workload.AgentLaunch, 2)
+	started := make(chan agent.Launch, 2)
 
 	ready := func(_ context.Context, call string) (llmprofile.View, error) {
 		return profileView(call), nil
@@ -299,7 +298,7 @@ func TestLaunchSubmission(t *testing.T) {
 
 	for index, startErr := range []error{nil, errStorage} {
 		servers[index] = startLaunches(t, unixNetwork, os.Geteuid(), false, ready,
-			func(_ context.Context, launch workload.AgentLaunch) error {
+			func(_ context.Context, launch agent.Launch) error {
 				started <- launch
 
 				return startErr
@@ -331,7 +330,7 @@ func TestLaunchSubmission(t *testing.T) {
 
 func expectLaunchReply(
 	trial *rapid.T, checker *wirecheck.Checker, lost bool, status int, body, logs string,
-	launch workload.AgentLaunch,
+	launch agent.Launch,
 ) {
 	// A lost start logs Temporal's own error with the launch ID, and never the prompt.
 	cause := "agent launch " + launch.LaunchID + ": launch start was not acknowledged: " + errStorage.Error()
@@ -356,7 +355,7 @@ func TestLaunchResponse(t *testing.T) {
 			time.Sleep(6 * time.Second) // Longer than the listener's usual write deadline.
 
 			return profileView(call), ctx.Err()
-		}, func(ctx context.Context, _ workload.AgentLaunch) error {
+		}, func(ctx context.Context, _ agent.Launch) error {
 			conn, err := new(net.Dialer).DialContext(ctx, tcpNetwork, "127.0.0.1:0")
 			if err != nil {
 				return fmt.Errorf("dial Temporal: %w", err)
