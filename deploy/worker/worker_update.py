@@ -91,10 +91,10 @@ def service(action: str) -> str:
         command = {
             "stop": "Stop-Service afakt-worker",
             "start": "Start-Service afakt-worker",
+            # Windows hides the paths of the service's processes from its own account.
             "pid": (
-                "if ((Get-Service afakt-worker).Status -eq 'Running') "
-                "{ (Get-Process afakt-worker | Where-Object Path -eq "
-                '"$env:ProgramData\\afakt\\afakt-worker.exe").Id }'
+                "(sc.exe queryex afakt-worker | "
+                "Select-String 'PID\\s*: (\\d+)').Matches.Groups[1].Value"
             ),
         }[action]
         return run(
