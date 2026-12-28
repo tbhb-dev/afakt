@@ -31,11 +31,17 @@ Before replacing the container, the updater records the target tag in `pending-u
 
 After a successful update, the updater keeps the previous server image for rollback and records its tag in `rollback-image`. It removes the older rollback tag unless the server still needs it. Check the journal for cleanup errors. They don't stop the server.
 
+## Outages
+
+Not every unhealthy server needs a new release. NATS, PostgreSQL and Temporal run outside the server, so a replacement can't bring them back. Each time there's a server to replace, the updater first runs `/afakt server healthcheck` in its container.
+
+When only checks of those three services fail, the journal says `Leaving the server as it is` and the run exits with status 0. A later run installs the waiting release once the server is ready. Without an answer, or with a failed check of the server's own files, the updater goes on as usual.
+
 ## Failed updates
 
-If startup or saving the version fails, the updater starts the previous image from local storage and waits for health. It records the failed tag and pin status in `failed-tag`. Automatic updates wait for a newer dev version. Changing, adding or removing a pin lets the updater try the selected release. To retry the same release manually, remove `failed-tag` after fixing the problem.
+If startup or saving the version fails, the updater starts the previous image from local storage and waits for health. It records the failed tag and pin status in `failed-tag`, unless an outage of NATS, PostgreSQL or Temporal made the new version fail. Automatic updates wait for a newer dev version. Changing, adding or removing a pin lets the updater try the selected release. To retry the same release manually, remove `failed-tag` after fixing the problem.
 
-If the previous image doesn't start either, for example because the failed release changed the database, the journal says `Server is down`. The updater then installs the next newer release by itself. It does the same for any server whose health check hasn't passed or that has no container. Without a newer release, each run fails without a change. To keep a server stopped, first run `systemctl stop afakt-update.timer`.
+If the previous image doesn't start either, for example because the failed release changed the database, the journal says `Server is down`. The updater then installs the next newer release by itself. It does the same for any server that has no container, or whose health check hasn't passed for another reason than [an outage](#outages). Without a newer release, each run fails without a change. To keep a server stopped, first run `systemctl stop afakt-update.timer`.
 
 If the server passes its health check with an image different from `.env`, the updater treats it as a manual change unless the image matches `pending-update`. If the updater refuses the change, check `journalctl -u afakt-update.service` and run `docker compose ps` in the install directory. Confirm which version should be running before reconciling `.env` with the server. Check database compatibility before changing the running image.
 
