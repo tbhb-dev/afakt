@@ -94,7 +94,7 @@ A user reports in the tracker that the newest version of a library deletes files
 | What's left | Record |
 | --- | --- |
 | Nobody knows the cause, or it happened before | A [problem](../problem-management/problems.md) |
-| The cause is clear, and another agent agrees | A `defect` |
+| The cause is clear, and another agent agrees | A `defect`, under the [standing intent](../work-management/work-items.md#intent) for repairs |
 | Something temporary is still in place, such as a hold on an environment | A change or a work item that ends it |
 | afakt noticed it late, or a step was missing | A work item for the alarm, the check, or the step |
 | None of these | Nothing new. An example is an outage outside that a problem already covers |
@@ -115,4 +115,3 @@ If a `respond` launch ends without a result, the next one gets the timeline.
 
 1. **May an agent publish a notice about a bad release by itself?** The proposal is yes, with a fixed form for the versions, the effect, and the way out. The operator writes everything else that strangers read.
 2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator.
-3. **Who approves a `defect` from an incident?** It needs an [intent](../work-management/work-items.md#intent) from a person. The proposal is one standing intent for each product: what worked before has to work again.

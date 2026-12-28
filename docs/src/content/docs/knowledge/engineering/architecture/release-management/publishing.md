@@ -125,5 +125,4 @@ A `build` for an older line starts from the branch of that line, so a work item 
 
 ## Open questions
 
-1. **Who decides that a product goes to a new public place?** The proposal is the operator, once for each destination, because nobody can take that back. After that, releases go there without asking.
-2. **How long do old artifacts stay?** The proposal is forever for `semantic` versions. For `counted` ones, afakt keeps the newest ones and whatever still runs somewhere.
+1. **How long do old artifacts stay?** The proposal is forever for `semantic` versions. For `counted` ones, afakt keeps the newest ones and whatever still runs somewhere.

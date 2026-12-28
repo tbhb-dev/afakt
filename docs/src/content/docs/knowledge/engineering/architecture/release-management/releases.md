@@ -95,11 +95,11 @@ afakt publishes a release only under these conditions:
 
 ## Who decides
 
-**Releases don't need a person.** Other agents have reviewed each pull, and programs check the rest. If an agent requests a release, that's enough.
+**Releases don't need a person.** Other agents have reviewed each pull, and programs check the rest. If an agent requests a release, that's enough. That's also true for the first release of a product, and for a new public place.
 
 A person decides only in these cases:
 
-- **A channel can require a yes.** For an app in a store, that makes sense, because another company judges it under the operator's name. afakt gets it with a [question](../work-management/questions.md), and the answer is for this one release.
+- **An app for everybody in a store needs a yes,** because another company judges it under the operator's name. Any other channel can require one too. afakt gets it with a [question](../work-management/questions.md), and the answer is for this one release.
 - **Only the operator can remove that condition.** An agent that did it would give itself their authority.
 - **Only the operator can delete a version that people may use, or take a whole app out of a store.** Nobody can bring back a deleted version.
 

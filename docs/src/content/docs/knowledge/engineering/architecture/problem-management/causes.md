@@ -115,6 +115,5 @@ The [kinds that exist](../work-management/launches.md#kinds-of-work) do the rest
 
 ## Open questions
 
-1. **Which intent does such a work item have?** Each approved one [leads back to a person's words](../work-management/work-items.md#intent), and here nobody said anything. The proposal is one standing intent for each product, from a person: what worked before has to work again. Anything new needs an intent of its own.
-2. **How long does the data of a case last?** An investigation can start weeks later, and a product's logs often last only days. The proposal is a copy. afakt makes one of the logs and measurements when an incident opens, or when a launch, a check, or a merge fails. It deletes the copy once no open incident or problem needs it.
-3. **Does a small problem need a review by another agent?** The proposal is yes. A wrong explanation costs more than the review, because the next fixes build on it.
+1. **How long does the data of a case last?** An investigation can start weeks later, and a product's logs often last only days. The proposal is a copy. afakt makes one of the logs and measurements when an incident opens, or when a launch, a check, or a merge fails. It deletes the copy once no open incident or problem needs it.
+2. **Does a small problem need a review by another agent?** The proposal is yes. A wrong explanation costs more than the review, because the next fixes build on it.

@@ -28,7 +28,7 @@ Facts decide whether a change has to wait, and not how risky it sounds or how su
 | --- | --- |
 | A step spends money | The operator |
 | A step deletes something that nobody can bring back | The operator |
-| A step alters what somebody may do or decide | The operator |
+| A step alters what somebody may do or decide, such as a firewall rule | The operator |
 | Every target is a [disposable](environments.md#environments) environment | Nobody |
 | The change follows a [routine procedure](#routine-procedures) | Nobody |
 | None of these | A [reviewer](../work-management/reviews.md) who had no part in writing the steps |
@@ -51,7 +51,8 @@ A change that follows a procedure doesn't need new steps. Once the procedure is 
 2. If a check fails, a program starts the way back at once.
 3. Its access ends at its targets, so it can't break anything else.
 4. Both directions have worked with this version. One attempt succeeded, and another one went back. A drill in a disposable environment is enough for that.
-5. The operator has said yes to it, before the first change without a review. No agent can give that yes. It's needed again if a new version gets more access or more kinds of targets, or if the procedure stopped being routine.
+5. It doesn't delete data, and it doesn't alter credentials, networks, or firewall rules. DNS records belong to the network.
+6. The operator has said yes to it, before the first change without a review. No agent can give that yes. It's needed again if a new version gets more access or more kinds of targets, or if the procedure stopped being routine. For the deployment of a release, and for going back to an earlier one, the operator has already given it.
 
 **A merge alone never makes a procedure routine.** In the pull, another agent judges the steps, the ways back, and the access. Only the operator decides that it may run alone.
 
@@ -107,8 +108,5 @@ Until they exist, agents write and review the steps. Outside systems such as Arg
 
 ## Open questions
 
-1. **May replacing a credential become routine?** Nobody can undo the deletion of the old one, and the operator gets a question each time. The proposal is yes, if the new one has the same rights, and a check shows that nothing uses the old one any more.
-2. **Does the operator have to say yes to each procedure?** The proposal is yes, because it lets more happen without a review. Only the operator could give that up.
-3. **Who decides about other steps that nobody can undo,** such as a message to all users? In the table, that's up to a reviewer. The proposal is to ask the operator if it reaches people outside the project.
-4. **May changes to DNS records and firewall rules become routine?** The proposal is yes for DNS records. It's no for firewall rules, because they decide who gets in.
-5. **Do changes and alarms share one scale?** A response to an alarm has an [authority level](../../../terms/authority-level.md). The proposal is to use these here too. A change that doesn't wait would be `act-alone`, and one for the operator `ask-first` or `reserved`. The review by another agent would be a new level between them.
+1. **Who decides about other steps that nobody can undo,** such as a message to all users? In the table, that's up to a reviewer. If the step reaches people outside the project, the proposal is to ask the operator.
+2. **Do changes and alarms share one scale?** A response to an alarm has an [authority level](../../../terms/authority-level.md). The proposal is to use these here too. A change that doesn't wait would be `act-alone`, and one for the operator `ask-first` or `reserved`. The review by another agent would be a new level between them.
