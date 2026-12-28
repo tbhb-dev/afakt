@@ -8,7 +8,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -70,20 +69,6 @@ type scenario struct {
 
 // call logs a program or a part that ran.
 func (s scenario) call(line string) error {
-	// A test call's events go to a file, whose random name the log leaves out.
-	before, flag, asked := strings.Cut(line, "--build_event_text_file=")
-	if asked {
-		file, rest, _ := strings.Cut(flag, " ")
-		line = before + rest
-
-		if strings.Contains(line, s.fail) {
-			err := os.WriteFile(file, []byte(s.events), 0o600)
-			if err != nil {
-				return fmt.Errorf("write events: %w", err)
-			}
-		}
-	}
-
 	s.log.WriteString(line + "\n")
 
 	if s.fail != "" && strings.Contains(line, s.fail) {
@@ -109,6 +94,16 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	}
 
 	return s.call(line)
+}
+
+// tests logs a call of bazelisk test, and has Bazel's events if it fails.
+func (s scenario) tests(_ context.Context, _ io.Writer, args ...string) (string, error) {
+	err := s.call("bazelisk test " + strings.Join(args, " "))
+	if err != nil {
+		return s.events, err
+	}
+
+	return "", nil
 }
 
 // part logs its arguments, and what p's test wrote if one names that profile.
@@ -145,6 +140,7 @@ func run(t *testing.T, test scenario) (string, error) {
 		test.part(coveragePart),
 		lint,
 		test.exec,
+		test.tests,
 	)
 	cmd.SetArgs(test.args)
 	err := cmd.ExecuteContext(t.Context())

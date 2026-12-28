@@ -6,8 +6,10 @@ package pr
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 
 	"github.com/spf13/cobra"
@@ -31,7 +33,8 @@ func NewCmdPR(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *co
 	}
 
 	cmd.AddCommand(newSize(deps, mode), coverage.NewCmdCoverage(deps, mode),
-		check.NewCmdCheck(deps, mode, part(newSize), part(coverage.NewCmdCoverage), lint, run))
+		check.NewCmdCheck(deps, mode, part(newSize), part(coverage.NewCmdCoverage),
+			lint, run, runTests))
 
 	return cmd
 }
@@ -53,6 +56,28 @@ func part(build func(factory.Factory, func() (cmdutil.OutputMode, error)) *cobra
 
 		return cmd.ExecuteContext(ctx)
 	}
+}
+
+// runTests runs bazelisk test, and returns its events if it fails. It asks for them as
+// text: a caller may want them as JSON, and Bazel writes only the last file that it's
+// asked for in one form.
+func runTests(ctx context.Context, out io.Writer, args ...string) (string, error) {
+	events, err := os.CreateTemp("", "bazel-events-*")
+	if err != nil {
+		return "", fmt.Errorf("create the events file: %w", err)
+	}
+
+	defer func() { _ = errors.Join(events.Close(), os.Remove(events.Name())) }()
+
+	err = run(ctx, out, out, "bazelisk",
+		append([]string{"test", "--build_event_text_file=" + events.Name()}, args...)...)
+	if err == nil {
+		return "", nil
+	}
+
+	content, readErr := os.ReadFile(events.Name())
+
+	return string(content), errors.Join(err, readErr)
 }
 
 // run runs a program in the current folder.

@@ -86,6 +86,7 @@ type checker struct {
 	size, coverage Part
 	lint           Lint
 	run            Exec
+	runTests       Tests
 	stderr         io.Writer
 	hook           bool
 	getenv         func(string) string
@@ -110,26 +111,11 @@ func (c *checker) bazel(ctx context.Context, verb string, args ...string) error 
 		slices.Concat([]string{verb}, c.cover, args)...)
 }
 
-// test runs bazelisk test, and returns the lines that name the tests that didn't
-// pass. It asks for the events as text: a caller may want them as JSON, and Bazel
-// writes only the last file that it's asked for in one form.
+// test runs bazelisk test, and returns the lines that name the tests that didn't pass.
 func (c *checker) test(ctx context.Context, args ...string) (string, error) {
-	events, err := os.CreateTemp("", "bazel-events-*")
-	if err != nil {
-		return "", fmt.Errorf("create the events file: %w", err)
-	}
+	events, err := c.runTests(ctx, c.stderr, slices.Concat(c.cover, args)...)
 
-	defer func() { _ = errors.Join(events.Close(), os.Remove(events.Name())) }()
-
-	err = c.bazel(ctx, "test",
-		append([]string{"--build_event_text_file=" + events.Name()}, args...)...)
-	if err == nil {
-		return "", nil
-	}
-
-	content, readErr := os.ReadFile(events.Name())
-
-	return unpassed(string(content)), errors.Join(err, readErr)
+	return unpassed(events), err
 }
 
 // unpassed names each test with a summary other than a pass.
