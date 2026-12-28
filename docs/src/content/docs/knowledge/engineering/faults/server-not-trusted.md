@@ -57,7 +57,7 @@ The command fails with `server-not-trusted`, and `afakt doesn't use the socket` 
 - `the path isn't absolute`
 - `it's a link or isn't a socket`
 - `it belongs to another user`
-- `the server there doesn't run as your user`. The reason is the same if afakt can't find out whose process that is
+- `the server there doesn't run as your user`. The reason is the same if afakt can't find out who runs it
 
 The error is `server-unreachable` instead if there's no path, if nothing is there, if no server listens, or if the command may not look into the folder. A Mac's default folder of another user is such a case.
 
