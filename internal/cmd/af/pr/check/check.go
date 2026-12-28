@@ -21,7 +21,7 @@ import (
 // Part runs another pull request command and writes its report to out.
 type Part func(ctx context.Context, out io.Writer, args ...string) error
 
-// Lint returns the packages that the two Go linters check for the change from base.
+// Lint returns the packages that golangci-lint checks for the change from base.
 type Lint func(ctx context.Context, base string) string
 
 // Exec runs a program in the current folder.
