@@ -53,7 +53,7 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 Nobody can create a secret, and the server can't load one that isn't in its memory. It also [can't renew an `agy` sign-in](sign-in-not-renewed.md). [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload.
 
-After a restart, the server has to load each secret again, and it renews an `agy` sign-in about once an hour. If nobody opens the keychain for about three minutes then, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
+After a restart, the server has to load each secret again, and it renews an `agy` sign-in about once an hour. If nobody opens the keychain in time, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
 
 ## Cause
 
