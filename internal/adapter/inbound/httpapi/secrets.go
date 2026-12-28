@@ -17,7 +17,6 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -181,15 +180,15 @@ var secretProblems = []struct {
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
 		"the previous record still exists."},
-	{port.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that tbhb-agent " +
-		"can read the package. If it can, create a replacement token and store it under a new " +
-		"name as afakt-secret-create(1) describes."},
-	{port.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
+	{workload.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that " +
+		"tbhb-agent can read the package. If it can, create a replacement token and store it " +
+		"under a new name as afakt-secret-create(1) describes."},
+	{workload.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
 		"with the publisher and confirm that tbhb-agent can read the package."},
-	{port.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
+	{workload.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
 		"verify the publishing workflow's signature. Ask the publisher to check the signing " +
 		"run and publish a correctly signed version."},
-	{port.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
+	{workload.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
 		"for the download failure. Check available disk space and connectivity to GitHub and " +
 		"Sigstore, then retry."},
 }

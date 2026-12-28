@@ -58,7 +58,7 @@ func raise(t *testing.T, sig os.Signal) {
 	}
 }
 
-func arrive(t *testing.T, signals <-chan os.Signal, want os.Signal) {
+func arrive[T comparable](t *testing.T, signals <-chan T, want T) {
 	t.Helper()
 
 	select {
@@ -86,13 +86,13 @@ func TestSignals(t *testing.T) {
 	arriveLater(t, interrupts, 1)
 	raise(t, syscall.SIGTERM)
 	arriveLater(t, interrupts, 2)
-	arrive(t, interrupts, os.Interrupt)
-	arrive(t, interrupts, syscall.SIGTERM)
+	arrive(t, interrupts, "INT")
+	arrive(t, interrupts, "TERM")
 
 	quits, stop := driver.Quit()
 
 	raise(t, syscall.SIGQUIT)
-	arrive(t, quits, syscall.SIGQUIT)
+	arrive(t, quits, os.Signal(syscall.SIGQUIT))
 	stop()
 
 	if sig, open := <-quits; open {
@@ -124,7 +124,7 @@ func TestSignals(t *testing.T) {
 }
 
 // arriveLater waits until count signals are in the channel.
-func arriveLater(t *testing.T, signals <-chan os.Signal, count int) {
+func arriveLater[T any](t *testing.T, signals <-chan T, count int) {
 	t.Helper()
 
 	for start := time.Now(); len(signals) < count; {
@@ -168,4 +168,31 @@ func TestHangupIgnored(t *testing.T) {
 	if ctx.Err() == nil {
 		t.Error("the end of the parent doesn't cancel the context")
 	}
+}
+
+// A stop returns at once, with nothing caught and with a full channel.
+func TestInterruptsStop(t *testing.T) {
+	t.Parallel()
+
+	if !child(t, ":") {
+		return
+	}
+
+	driver := signals.Driver{}
+
+	_, ignore := driver.Interrupts()
+	ignore()
+
+	interrupts, ignore := driver.Interrupts()
+	_, keep := driver.Interrupts() // Another one keeps a third INT from ending the test.
+
+	defer keep()
+
+	// Equal signals that wait together can arrive as one.
+	raise(t, os.Interrupt)
+	arriveLater(t, interrupts, 1)
+	raise(t, syscall.SIGTERM)
+	arriveLater(t, interrupts, 2)
+	raise(t, os.Interrupt)
+	ignore()
 }

@@ -69,7 +69,7 @@ func TestFailedListener(t *testing.T) {
 
 			<-time.After(50 * time.Millisecond)
 			ended.Store(true)
-		}))
+		}), nil)
 	if !errors.Is(err, net.ErrClosed) || ctx.Err() != nil {
 		t.Errorf("got %v, and the other listener stopped in time: %t", err, ctx.Err() == nil)
 	}
