@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/update/update_test.go#TestNewerReleaseDoesNotWait"
     shows: stand-in
-  - test: "internal/cmd/afakt/afakt/afakt_test.go#TestMissingServer"
+  - test: "internal/cmd/afakt/afakt/afakt_test.go#TestWorkerHandoff"
     shows: stand-in
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallAndUpdate"
     shows: stand-in
@@ -40,11 +40,11 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-The programs of a release share one folder. `afakt` starts `afakt-server` and, on a Mac, `afakt-workload` from there.
+The programs of a release share one folder. `afakt` starts `afakt-server` and `afakt-worker` from there and, on a Mac and Linux, `afakt-workload`.
 
 ## Effect
 
-`afakt` can't start a server without `afakt-server`, or a local workload without `afakt-workload`. Other commands still work. Severity is 2, because a person has to install the release again.
+`afakt` can't start a server without `afakt-server`, a worker without `afakt-worker`, or a local workload without `afakt-workload`. Other commands still work. Severity is 2, because a person has to install the release again.
 
 ## Cause
 
@@ -60,7 +60,7 @@ Reproduced at `9dfdb7b98` on Linux with a real `afakt` alone in a folder. The ot
 
 ## Detection
 
-The error names `afakt-server` or `afakt-workload`, then says `is missing from` with the folder path, followed by `install the release again`.
+The error names `afakt-server`, `afakt-worker`, or `afakt-workload`, then says `is missing from` with the folder path, followed by `install the release again`.
 
 ## Handling
 

@@ -804,6 +804,34 @@ FREE_TOOLS = frozenset(
 TIGHT_KEY = re.compile(r"ignore|exclude")  # a list under it only switches rules off
 
 
+def _table_loosens(
+    old: object, table: dict[str, object], *, tight: bool, fresh: bool
+) -> bool:
+    before = cast("dict[str, object]", old) if isinstance(old, dict) else {}
+    if not (tight or fresh) and any(name not in table for name in before):
+        return True
+    return any(
+        _loosens(before.get(name), value, name, tight=tight, fresh=fresh)
+        for name, value in table.items()
+    )
+
+
+def _list_loosens(
+    old: object, items: list[object], key: str, *, tight: bool, fresh: bool
+) -> bool:
+    before = cast("list[object]", old) if isinstance(old, list) else []
+    if tight and not any(type(item) in {dict, list} for item in items):
+        kept = {json.dumps(item, sort_keys=True) for item in before}
+        return any(json.dumps(item, sort_keys=True) not in kept for item in items)
+    if not (tight or fresh) and len(items) != len(before):
+        return True
+    padded = [*before, *[None] * len(items)]
+    return any(
+        _loosens(was, item, key, tight=tight, fresh=fresh)
+        for was, item in zip(padded, items, strict=False)
+    )
+
+
 def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) -> bool:
     """Say whether `new` switches off more than `old` under one key.
 
@@ -815,31 +843,10 @@ def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) ->
     tight = tight or bool(TIGHT_KEY.search(key))
     if isinstance(new, dict):
         table = cast("dict[str, object]", new)
-        before_table = cast("dict[str, object]", old) if isinstance(old, dict) else {}
-        if not (tight or fresh) and any(name not in table for name in before_table):
-            return True
-        return any(
-            _loosens(before_table.get(name), value, name, tight=tight, fresh=fresh)
-            for name, value in table.items()
-        )
+        return _table_loosens(old, table, tight=tight, fresh=fresh)
     if isinstance(new, list):
         items = cast("list[object]", new)
-        before = cast("list[object]", old) if isinstance(old, list) else []
-        if tight and not any(type(item) in {dict, list} for item in items):
-            kept = {json.dumps(item, sort_keys=True) for item in before}
-            return any(json.dumps(item, sort_keys=True) not in kept for item in items)
-        if not (tight or fresh) and len(items) != len(before):
-            return True
-        return any(
-            _loosens(
-                before[i] if i < len(before) else None,
-                item,
-                key,
-                tight=tight,
-                fresh=fresh,
-            )
-            for i, item in enumerate(items)
-        )
+        return _list_loosens(old, items, key, tight=tight, fresh=fresh)
     return not fresh and old != new
 
 

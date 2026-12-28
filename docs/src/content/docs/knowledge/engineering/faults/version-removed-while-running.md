@@ -23,8 +23,6 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/support/program/program_internal_test.go#TestHoldRefusesDuringCleanup"
     shows: stand-in
-  - test: "internal/cmd/afakt/afakt/afakt_test.go#TestWorkerHandoff"
-    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [command-name-taken.md]
@@ -68,7 +66,7 @@ A program that starts while its version changes says `afaktup is changing this v
 
 If `in-use` is missing, the cleanup says `keep`, with the folder and `run "afaktup install" to repair it`. That works only for the newest version. An older one gets the same warning at each install, until someone deletes its folder.
 
-If the release directory lacks `afakt-worker`, both worker commands report `afakt-worker is missing from`, with the directory and `install the release again`. `TestWorkerHandoff` and the end-to-end test exercise this with the worker program absent.
+If the folder of the release is still there but lacks a program, that's an [incomplete release](release-incomplete.md).
 
 ## Handling
 
