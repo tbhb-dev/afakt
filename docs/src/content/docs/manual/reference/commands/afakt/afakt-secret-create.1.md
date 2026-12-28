@@ -112,15 +112,28 @@ op read "op://ci/openai/key" | afakt secret create openai-api-key openai-ci --st
 
 ### Store a Codex sign-in through the server
 
-Sign in to ChatGPT with `codex login` in a separate Codex home that you use only for afakt. Set `cli_auth_credentials_store = "file"` in that home's `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as base64. Keep it out of shell history and terminal output.
+Give afakt a sign-in of its own. Don't send a copy of your everyday `~/.codex/auth.json`, because both copies would share one refresh token. The server's renewal could then end your own sign-in, and yours could end the server's.
+
+Sign in to ChatGPT with `codex login` in a new folder, with `cli_auth_credentials_store = "file"` in its `config.toml` so that Codex writes `auth.json`. Send the whole file to the server as base64. Keep it out of shell history and terminal output.
 
 ```sh
-jq -Rs '{name: "chat", type: "codex-login", value: @base64}' auth.json |
+folder=$(mktemp -d)
+echo 'cli_auth_credentials_store = "file"' >"$folder/config.toml"
+CODEX_HOME=$folder codex login
+jq -Rs '{name: "chat", type: "codex-login", value: @base64}' "$folder/auth.json" |
   curl --unix-socket "$socket" --json @- http://localhost/api/v1/secrets
 afakt llm profile create codex primary --secret chat
 ```
 
-Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files). The server checks the file and records the access token's exact expiry. When it expires, import a new sign-in under a new name and point the profile to it. [See how to update the profile.](afakt-server-start.1.md#description)
+Set `socket` to the server's Unix socket. Its default on macOS is under [Files in afakt-server-start(1)](afakt-server-start.1.md#files).
+
+Once the server has saved the secret, delete the folder. Don't run `codex logout` in it first, because that ends the sign-in that the server has now.
+
+```sh
+rm -r "$folder"
+```
+
+The server checks the file, and takes it also when its access token has ended. It [renews the sign-in](afakt-llm-profile-create.1.md#renewal) with the `codex` on the server's computer, so you don't sign in again while that works.
 
 ### Store a GitHub packages token through the server
 

@@ -23,10 +23,6 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyRefusals"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
-    shows: stand-in
-  - test: "internal/adapter/outbound/secretprovider/codexlogin/check_test.go#TestCheckExpiry"
-    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
@@ -36,10 +32,6 @@ x-afakt-code:
     names: [unresolved]
   - file: internal/app/llmprofiles/view.go
     names: [NoteAnswer, withRefusal]
-  - file: internal/adapter/outbound/store/records/llmprofile.go
-    names: [llmProfileQuery]
-  - file: internal/adapter/outbound/secretprovider/codexlogin/codexlogin.go
-    names: [Check]
 ---
 
 # The model provider refuses a secret
@@ -48,7 +40,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
-A secret can expire, or somebody can revoke it at the provider. The provider can then answer a model request with HTTP 401. Once a saved Codex access token has expired, afakt refuses the request itself, with HTTP 403.
+A secret can expire, or somebody can revoke it at the provider. The provider can then answer a model request with HTTP 401. For an access token that the server can't renew, see [The server can't renew a sign-in](sign-in-not-renewed.md).
 
 ## Effect
 
@@ -63,9 +55,7 @@ Severity is 4, because people can lose that work. A person also has to sign in t
 
 A Claude Code token lasts for a year, and its owner can revoke it at any time. Probability is 3, a guess, because each token expires at some point. Reproduced at `00763aa28` with Claude Code 2.1.330 and a stand-in for the provider, which refused the second request of a turn.
 
-A Codex access token lasts about ten days. afakt records its expiry at import, checks it at each model request, and doesn't renew the token. `TestCodexSignIn` shows the state of a profile with an expired sign-in, and `TestGatewayRefuses` shows the 403 for a secret in that state. `TestGatewayCodex` covers a token that ChatGPT refuses before it expires.
-
-For an expired `agy` access token, see [The server can't renew an agy sign-in](sign-in-not-renewed.md).
+A Codex access token lasts about ten days, and the server renews it. Somebody can still end the sign-in at OpenAI. `TestGatewayCodex` covers a token that ChatGPT refuses before it expires.
 
 ## Prevention
 
@@ -77,15 +67,9 @@ None. afakt records or estimates when a token expires, but doesn't warn anyone.
 
 In the server's log, the line `model request` has the status 401, the reason `secret-refused`, and the LLM profile. In the API, the LLM profile has `secret-refused` as its `state_reason`, until the provider accepts a request with the secret, the profile gets another secret, or the server restarts. Its state stays `ready` or `not-loaded`, because an agent can provoke a 401 with a strange request.
 
-**When a saved Codex access token has expired,** the agent gets HTTP 403 with `secret-needs-rotation`, the profile's name, and `its secret is broken`. The log line `model request` has the status 403 and the reason `secret-needs-rotation`. The profile shows the state `needs-rotation` with the same reason. If it shows another state, [afakt can't read the sign-in](codex-sign-in-unreadable.md).
-
-An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
-
 ## Handling
 
 ### What afakt does
-
-After a saved Codex access token expires, the LLM gateway refuses each model request, and none reaches ChatGPT.
 
 The gateway passes a provider's 401 on unchanged. Whether to try again is up to the agent's program, and Claude Code 2.1.346 sent the request twice. afakt doesn't mark the secret as broken. New requests with it still go to the provider.
 
@@ -103,6 +87,6 @@ The profile loses the old reason at once. From the next model request on, agents
 
 ### Not built yet
 
-The plan is that the server renews a Codex sign-in before it ends, as it does for `agy`. A person would also get a warning before a token expires.
+A person would get a warning before a token expires.
 
 The server would also check the secret after a 401. If the provider refuses it again, the secret gets the state `needs-rotation`, and an alarm tells a person. `afakt secret rotate` then replaces the value.

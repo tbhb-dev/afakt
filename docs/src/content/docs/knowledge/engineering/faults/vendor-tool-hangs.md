@@ -71,7 +71,7 @@ afakt runs `claude` to check a new token, and `agy` to renew a sign-in when a wo
 
 ## Effect
 
-While `claude` hangs, nobody can add a Claude Code token with a check. Other secrets still work. If `agy` hangs, the renewal can fail. The sign-in then works only until its access token ends. After that, [the server refuses the workload's model requests](sign-in-not-renewed.md). Severity is 2, because a person has to try again.
+While `claude` hangs, nobody can add a Claude Code token with a check. Other secrets still work. If `agy` or `codex` hangs, the renewal can fail. The sign-in then works only until its access token ends. After that, [the server refuses the workload's model requests](sign-in-not-renewed.md). Severity is 2, because a person has to try again.
 
 ## Cause
 
