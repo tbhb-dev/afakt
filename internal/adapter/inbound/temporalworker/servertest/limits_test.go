@@ -278,7 +278,11 @@ func TestAgentWait(t *testing.T) {
 
 	first := runAgent(ctx, conn, launchFor(agentAlpha), entry, time.Minute)
 
-	<-taken
+	select {
+	case <-taken:
+	case <-ctx.Done():
+		t.Fatalf("the first launch did not start: %v", ctx.Err())
+	}
 
 	second := runAgent(ctx, conn, launchFor(agentAlpha), entry, time.Minute)
 	waitForScheduledLaunch(ctx, t, conn, second)

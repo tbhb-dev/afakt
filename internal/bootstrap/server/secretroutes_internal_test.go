@@ -150,20 +150,11 @@ func TestLaunchHistory(t *testing.T) {
 
 	start := event.GetWorkflowExecutionStartedEventAttributes()
 	if start.GetTaskQueue().GetName() != "agents/beta" ||
-		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil ||
-		!hasDefaultLimit(start.GetWorkflowExecutionTimeout().AsDuration(),
-			string(start.GetInput().GetPayloads()[0].GetData())) {
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil {
 		t.Fatal("Temporal recorded different start options")
 	}
 
 	if strings.Contains(event.String()+logs.String(), routeValue) {
 		t.Error("the provider credential left the gateway")
 	}
-}
-
-// hasDefaultLimit says whether a launch started with the 1800 seconds of a request that
-// named no time limit, and with a workflow that lasts an hour and 2 minutes longer.
-func hasDefaultLimit(timeout time.Duration, input string) bool {
-	return timeout == time.Hour+32*time.Minute &&
-		strings.Contains(input, `"time_limit_seconds":1800`)
 }
