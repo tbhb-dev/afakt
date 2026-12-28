@@ -5,8 +5,8 @@ direction: right
 
 guest: Z1 Guest\n(untrusted, root included)
 
-mac: The user's Mac {
-  vm: Z2 Apple's virtual machine process\n(sandboxed by macOS)
+computer: The user's computer {
+  vm: Z2 Virtual machine process\n(in a sandbox)
   user: Z3 The user's account\n(no sandbox) {
     supervisor: afakt-workload\n(one for each workload)
     cli: afakt
@@ -24,12 +24,12 @@ internet: Z6 Internet\n(external)
 services: Z7 Token and signature services\n(external)
 collector: Z8 Telemetry collector\n(external, only if the user chose one)
 
-guest -> mac.vm: TB1 virtual devices
-guest -> mac.user.supervisor: TB2 one signed-in connection for each boot
-guest -> mac.user.cli: TB3 output, errors, exit status
-registry -> mac.user.cli: TB5 images, checked by digest
-mac.user.server -> provider: TB7 model requests with the credential
-mac.user.supervisor -> internet: TB8 connections of the guest's programs
-registry -> mac.user.server: TB9 private image, checked by signature
-mac.user.server -> services: TB10 checks of tokens and signers
-mac.user.cli -> collector: TB11 records of registry calls
+guest -> computer.vm: TB1 virtual devices
+guest -> computer.user.supervisor: TB2 one signed-in connection for each boot
+guest -> computer.user.cli: TB3 output, errors, exit status
+registry -> computer.user.cli: TB5 images, checked by digest
+computer.user.server -> provider: TB7 model requests with the credential
+computer.user.supervisor -> internet: TB8 connections of the guest's programs
+registry -> computer.user.server: TB9 private image, checked by signature
+computer.user.server -> services: TB10 checks of tokens and signers
+computer.user.cli -> collector: TB11 records of registry calls
