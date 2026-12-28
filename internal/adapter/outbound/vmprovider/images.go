@@ -40,7 +40,6 @@ const (
 )
 
 type boot struct {
-	Managed   bool
 	Assets    string
 	Templates string `json:"-"`
 	Cache     string `json:"-"`
@@ -76,9 +75,9 @@ func writeBoot(dir string, plan boot) error {
 	return errors.Join(atomicfile.Replace(filepath.Join(dir, "spec"), data))
 }
 
-// Unmanaged digest fixtures supply their own complete offline assets.
+// Digest fixtures supply their own complete offline assets.
 func (plan boot) offline() bool {
-	return !plan.Managed && strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
+	return strings.HasPrefix(plan.Spec.ImageRef, "alpine@sha256:")
 }
 
 // prepareAssets fetches and verifies the images for the workload directory dir.

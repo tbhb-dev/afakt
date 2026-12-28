@@ -18,7 +18,7 @@ import (
 
 var errEmpty = errors.New("it's empty")
 
-// View describes one unmanaged workload and changes nothing. It returns
+// View describes one workload and changes nothing. It returns
 // [os.ErrNotExist] for an unknown ID. A record that it can't read is named in
 // the result, which holds everything else.
 func (p Provider) View(workloadID string) (workload.LocalView, error) {
@@ -37,7 +37,7 @@ func (p Provider) View(workloadID string) (workload.LocalView, error) {
 	lost, err := p.Lost(workloadID)
 
 	switch {
-	case errors.Is(err, os.ErrNotExist), errors.Is(err, errManaged):
+	case errors.Is(err, os.ErrNotExist):
 		return view, err
 	case err != nil:
 		damage(&view, ownerLock, err)

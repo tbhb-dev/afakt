@@ -116,7 +116,7 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 	dir, state := t.TempDir(), t.TempDir()
 	_ = use(t, dir).Unlock()
 
-	for _, name := range []string{"running", "stopped", "lost", "deleted"} {
+	for _, name := range []string{"running", "lost", "deleted"} {
 		folder := filepath.Join(state, name)
 
 		err := errors.Join(
@@ -135,8 +135,6 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 		}
 	}
 
-	write(t, filepath.Join(state, "stopped", "managed"), 0)
-
 	supervisor, err := host.New().TryLock(filepath.Join(state, "running", "owner"), files.Exclusive)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +148,7 @@ func TestWorkloadsKeepWhatTheyUse(t *testing.T) {
 	}
 
 	clean(t, dir, 0)
-	check(t, dir, true, "images/running", "images/stopped")
+	check(t, dir, true, "images/running")
 	check(t, dir, false, "images/lost", "images/deleted")
 	checkFolderRecords(t, filepath.Join(dir, "workload-folders"), state)
 }
@@ -159,7 +157,7 @@ func checkFolderRecords(t *testing.T, dir, state string) {
 	t.Helper()
 
 	records, err := os.ReadDir(dir)
-	if err != nil || len(records) != 3 {
+	if err != nil || len(records) != 2 {
 		t.Fatalf("workload folder records: %v, %v", records, err)
 	}
 

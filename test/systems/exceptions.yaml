@@ -24,7 +24,6 @@ internal/adapter/outbound/vmprovider/list_test.go: needs vmimage, or the hypervi
 internal/adapter/outbound/vmprovider/lost_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/main.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/main_test.go: shares the local supervisor on macOS and Linux
-internal/adapter/outbound/vmprovider/owner_test.go: shares the local supervisor on macOS and Linux
 internal/adapter/outbound/vmprovider/provider_local_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/provider_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/refusal_test.go: needs vmimage, or the hypervisor for macOS

@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -458,47 +457,18 @@ func (g *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	return conn, nil
 }
 
-// authorize uses only the private host socket. A rejected or unanswered
-// request must never fall back to a signal against a managed supervisor.
-func (g *guest) authorize(ctx context.Context, operation byte) error {
-	conn, err := g.ask(ctx, operation, stopLimit)
-	if err != nil {
-		if ctx.Err() != nil { // A cancelled launch still ends its guest.
-			_ = g.Kill(context.WithoutCancel(ctx))
-		}
-
-		return workload.ErrStopped
-	}
-
-	return errors.Join(conn.Close())
-}
-
 // ask sends one operation. The supervisor has until limit to accept it.
 func (g *guest) ask(ctx context.Context, kind byte, limit time.Duration) (net.Conn, error) {
-	opcode := kind
-	if g.owner.Generation != 0 {
-		opcode = 'F'
-	}
-
-	conn, err := g.connect(ctx, opcode)
+	conn, err := g.connect(ctx, kind)
 	if err != nil {
 		return nil, err
 	}
 
 	_ = conn.SetDeadline(time.Now().Add(limit))
 
-	if g.owner.Generation != 0 {
-		_, err = conn.Write([]byte{kind})
-		if err == nil {
-			err = json.NewEncoder(conn).Encode(g.owner)
-		}
-	}
-
 	var ack [1]byte
-	if err == nil {
-		_, err = io.ReadFull(conn, ack[:])
-	}
 
+	_, err = io.ReadFull(conn, ack[:])
 	if !errors.Is(err, os.ErrDeadlineExceeded) && (err != nil || ack[0] != kind) {
 		err = errRefused
 	}

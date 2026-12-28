@@ -125,26 +125,45 @@ func TestOwnerLockIsReleased(t *testing.T) {
 			provider, end := localFolder(t)
 			end()
 
-			// These keep the folder, so that each round finds it as it was.
+			// A folder in place of the record stops each start before its fetch.
 			dir := provider.Folder("one")
+			record := filepath.Join(dir, "spec")
 
-			err := errors.Join(
-				os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile),
-				os.WriteFile(filepath.Join(dir, "spec"), []byte("unreadable"), privateFile),
-			)
+			err := errors.Join(os.Remove(record), os.Mkdir(record, privateDir))
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			if name == "discard" { // It fails, so that the next round finds the lock's file.
+				keepEntries(t, dir)
 			}
 
 			checkReleased(t, filepath.Join(dir, ownerLock), func() {
 				handle := new(guest)
 				handle.dir, handle.done = dir, make(chan struct{})
-				handle.owner.Generation = 1
+				handle.keep.Store(true) // Each round finds the folder.
 
 				use(provider, handle)
 			})
 		})
 	}
+}
+
+// keepEntries keeps what's in dir from being deleted until the test ends.
+func keepEntries(t *testing.T, dir string) {
+	t.Helper()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete any file")
+	}
+
+	err := os.Chmod(dir, 0o500) //nolint:gosec // The owner has to list the folder.
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	//nolint:gosec // A folder needs the execute bit.
+	t.Cleanup(func() { _ = os.Chmod(dir, privateDir) })
 }
 
 // checkReleased calls use until 20 calls had their lock file copied while they
@@ -502,11 +521,6 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 		"no lock file yet": func(dir string, _ func()) error {
 			//nolint:gosec // The folder can't be written to.
 			return errors.Join(os.Remove(filepath.Join(dir, ownerLock)), os.Chmod(dir, 0o500))
-		},
-		"managed": func(dir string, end func()) error {
-			end()
-
-			return os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
