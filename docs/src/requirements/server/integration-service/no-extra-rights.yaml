@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bkhfa290r9zqa13e9c7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an account without permission changes a record outside, and afakt has the last word about that record
+  system: integration service
+  shall: refuse the change, and restore the record outside
+x-afakt-reason: An account on a forge would otherwise be a way around afakt's permissions.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+    - "../../../needs/trust-finished-work.yaml"
+    - "../../../constraints/github-public-repository.yaml"
+x-afakt-verification:
+  closed-issue:
+    method: test
+    level: part
+    shows: An account without permission closes the issue of a work item. The item is still open, and the issue opens again.

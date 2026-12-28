@@ -7,23 +7,21 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
-	killedStatus = 128 + int(syscall.SIGKILL)
-	recordLimit  = time.Second
-	recordPoll   = 20 * time.Millisecond
+	recordLimit = time.Second
+	recordPoll  = 20 * time.Millisecond
 )
 
 var errMemory = errors.New("if nobody killed the command, the workload may have run out of memory")
 
 // whyKilled checks whether the workload's main process ended, after a command with
-// killedStatus. The exit record can arrive after that status, so give it a moment to
-// appear.
+// [workload.KilledStatus]. The exit record can arrive after that status, so give it a
+// moment to appear.
 func whyKilled(ctx context.Context, local Local, workloadID string, otherwise error) error {
 	deadline := time.Now().Add(recordLimit)
 
