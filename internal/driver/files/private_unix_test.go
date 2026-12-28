@@ -64,21 +64,6 @@ func TestOwnedDir(t *testing.T) {
 		t.Fatal("expected refusal of a symbolic link and of a missing parent", err, orphan)
 	}
 
-	folder, err := os.Stat(dir)
-	if err != nil {
-		t.Fatal(err)
-
-		return // For the nil analyzer.
-	}
-
-	// The file has the folder's mode, so only its type is wrong.
-	file := filepath.Join(t.TempDir(), "file")
-
-	err = os.WriteFile(file, nil, folder.Mode().Perm())
-	if err != nil || files.OwnedDir(file) == nil {
-		t.Fatal("expected refusal of a file", err)
-	}
-
 	//nolint:gosec // Check that a directory open to others fails.
 	err = os.Chmod(dir, 0o755)
 	if err != nil || !errors.Is(files.OwnedDir(dir), os.ErrPermission) {
@@ -123,8 +108,11 @@ func TestLinkedPrivateModes(t *testing.T) {
 		t.Errorf("MakePrivate through a link: %v, mode %v", err, mode())
 	}
 
-	err = files.CheckOwnedDir(dir)
-	if err != nil {
-		t.Errorf("CheckOwnedDir of a private folder: %v", err)
+	// The file has the folder's mode, so only its type is wrong.
+	file := filepath.Join(t.TempDir(), "file")
+
+	err = errors.Join(files.CheckOwnedDir(dir), os.WriteFile(file, nil, mode()))
+	if err != nil || files.CheckOwnedDir(file) == nil {
+		t.Errorf("CheckOwnedDir refuses a private folder, or accepts a file: %v", err)
 	}
 }
