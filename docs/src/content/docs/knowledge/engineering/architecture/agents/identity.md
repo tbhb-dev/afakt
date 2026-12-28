@@ -84,7 +84,7 @@ An agent may use more than one provider over its workloads, and stays the same a
 - **The list of providers is one of the rights fixed at creation.** It can only shrink. Another provider later means a new agent.
 - **Each workload has one provider.** afakt fixes the workload's LLM profile when it creates the workload, and the profile has to be on the agent's list. A switch is a new launch of the same agent, in a new workload, with the same files.
 - **Each launch records its harness and provider, with its model.** The agent's ID alone no longer says who wrote something. The API has no field for a model. The record takes the models from the requests that the LLM gateway sees (proposed).
-- **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it. A change uses two at most (proposed).
+- **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it, which leaves the review without a provider. A change uses two at most (proposed).
 - **A conversation doesn't move between harnesses.** After a switch, the agent starts a new session from its files and its notes.
 
 ## One principal for each boot
@@ -93,7 +93,7 @@ A boot of a workload's virtual machine serves one agent from its start to its en
 
 - **The server fixes the boot's principal in its own records.** It binds the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. The host starts the virtual machine without knowing the agent, and only numbers its boots.
 - **Each launch gets a new boot.** The virtual machine stops with the launch's program, and serves one launch at most. For a warm virtual machine, the agents layer's claim of the workload determines which agent the machine serves, because nothing of a workload has run in it before.
-- **It starts a workload again only for the same agent, with the same LLM profile.** No process of the earlier launch remains, because the virtual machine is new. If its files are hostile, the agent only attacks itself.
+- **The agents layer starts a workload again only for the same agent, with the same LLM profile.** No process of the earlier launch remains, because the virtual machine is new. If its files are hostile, the agent only attacks itself.
 - **Another agent always gets a new workload,** as [new workload for another agent](../../../../../../requirements/server/other-agent-new-workload.yaml) requires. The first agent of a workload that has run without one gets a new workload too. A process from that time would otherwise gain the agent's access.
 - **Files can move to the new workload** through the workspace. afakt treats them as input that nobody has checked.
 
