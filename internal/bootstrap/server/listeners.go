@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync"
 
@@ -55,6 +56,26 @@ func prepareSocketFolder(ctx context.Context, log *slog.Logger, cfg config.Confi
 	}
 
 	return prepareFolder(ctx, log, "socket", cfg.Folders.Runtime)
+}
+
+// prepareFolder makes one of the server's folders private, and warns when that
+// changed its permissions. The warning names the folder by its use, because logs don't
+// contain paths.
+func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) error {
+	before, _ := os.Lstat(path)
+
+	err := config.PrepareDirectory(path)
+	if err != nil {
+		return err //nolint:wrapcheck // Has the path.
+	}
+
+	after, _ := os.Lstat(path)
+	if before != nil && after != nil && before.Mode() != after.Mode() {
+		log.WarnContext(ctx, "changed a folder's permissions", "folder", use,
+			"before", before.Mode().String(), "after", after.Mode().String())
+	}
+
+	return nil
 }
 
 func serveAll(

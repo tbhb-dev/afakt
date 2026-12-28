@@ -325,15 +325,17 @@ func saveRenewal(
 	addresses, done := make(chan string, 1), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(t.Output(), nil), addresses})
 	ctx, stop := context.WithCancel(t.Context())
-	lockFile := filepath.Join(state, databaseFile+".lock")
+	lockFile := filepath.Join(state, "server.db.lock")
 	requireOK(t, os.WriteFile(lockFile, nil, 0o600))
 
 	hold := app.Hold{Lock: lock, Path: lockFile, Sole: true}
 
+	open := sqlite.Folder{State: state, Log: nil}.Open
+
 	var noImages secrets.Pull
 
 	go func() {
-		done <- runLocked(ctx, log, cfg, hold, values, providers, provider(), noImages)
+		done <- runLocked(ctx, log, cfg, hold, open, values, providers, provider(), noImages)
 	}()
 
 	select {
@@ -403,7 +405,7 @@ func TestStartDeletesWhatACrashLeft(t *testing.T) {
 	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
 	requireOK(t, stop()) // It made the database.
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	orphan := secret.NewID(time.Now(), idbytes.New())

@@ -8,18 +8,25 @@ repo_files()
 
 go_library(
     name = "stackdump",
-    srcs = ["stackdump.go"],
+    srcs = [
+        "catch.go",
+        "stackdump.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/stackdump",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
     name = "stackdump_test",
-    srcs = ["stackdump_test.go"],
+    srcs = [
+        "catch_test.go",
+        "stackdump_test.go",
+    ],
     # A failure then prints its seed, and no file that ends with the test's folder.
     args = ["-rapid.nofailfile"],
     deps = [
         ":stackdump",
+        "//internal/driver/signals/host",
         "//vendor/pgregory.net/rapid",
     ],
 )
