@@ -24,8 +24,8 @@ x-afakt-relations:
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
     - ../../../../../../requirements/disks-not-mounted.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
     - ../../../../../../requirements/space-for-the-computer.yaml
-    - ../../../../../../requirements/supervisor/computer-restart.yaml
     - ../../../../../../requirements/supervisor/no-computer-files.yaml
     - ../../../../../../requirements/supervisor/own-machine.yaml
     - ../../../../../../requirements/supervisor/shutdown-writes.yaml

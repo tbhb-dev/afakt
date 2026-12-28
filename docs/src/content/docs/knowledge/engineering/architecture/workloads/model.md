@@ -20,6 +20,7 @@ x-afakt-relations:
     - ../../../../../../systems/workload.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/workload-size.yaml
     - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
     - ../../security/controls/fixed-machine-size.md
 ---
 

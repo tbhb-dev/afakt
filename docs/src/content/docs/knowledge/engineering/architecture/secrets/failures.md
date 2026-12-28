@@ -19,7 +19,6 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/server/locked-credential-store.yaml
-    - ../../../../../../requirements/server/refused-sign-in.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

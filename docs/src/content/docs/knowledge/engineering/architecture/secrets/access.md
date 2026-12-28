@@ -18,7 +18,6 @@ sidebar: {label: Access, order: 6}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
-    - ../../../../../../requirements/command-line-tool/interrupted-sign-in.yaml
     - ../../../../../../requirements/server/cannot-save-sign-in.yaml
     - ../../../../../../requirements/server/other-accounts-refused.yaml
     - ../../../../../../constraints/github-private-images.yaml

@@ -18,6 +18,7 @@ sidebar: {order: 14}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/supervisor/no-computer-files.yaml
     - ../../../../../../requirements/worker/files-of-this-launch.yaml
     - ../../../../../../requirements/workload/workspace-writable.yaml
 ---

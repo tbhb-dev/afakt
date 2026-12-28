@@ -20,6 +20,7 @@ sidebar: {order: 5}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/space-for-the-computer.yaml
     - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
     - ../../../../../../constraints/windows-vm-pause-disconnects.yaml
     - ../../security/controls/fixed-machine-size.md
