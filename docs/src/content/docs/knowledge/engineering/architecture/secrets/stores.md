@@ -105,7 +105,7 @@ The database is the record of which secrets exist, and which version counts. At 
 | Found | Meaning | The server |
 | --- | --- | --- |
 | Record at version 8, item 7 still exists | A [crash](rotation.md#after-a-crash) before the cleanup | Keeps item 7 until the next renewal, which deletes it |
-| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Notices it when something needs the value, and answers `secret-missing`. At start, it sets the state to `missing` (proposed) |
+| Record at version 7, no item | Someone deleted it, or a backup came back on another machine | Notices it when something needs the value. A model request gets `secret-missing`, and a pull of a private image gets `image-token-missing`. At start, it sets the state to `missing` (proposed) |
 | An item for a deleted secret | An interrupted deletion | Deletes the item (proposed) |
 | An item with an unknown secret ID, and an entry for its creation in the audit log | An interrupted [creation](access.md#creating-a-secret) | Deletes the item |
 | An item with an unknown secret ID and no such entry | An older backup of the database came back | Keeps it, and warns. It never deletes a value that it can't explain |

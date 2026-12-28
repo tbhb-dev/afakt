@@ -35,7 +35,7 @@ This page is for people and agents who build the commands or the gateway. The [m
 
 The [errors of the store](stores.md#interface) get a prefix, such as `secret-store-locked`. Only `too-large` becomes `secret-too-large`. When nobody answers a prompt of the keychain within 30 seconds, that's `secret-store-unanswered`, because the keychain can be open, and the call can still finish later.
 
-The server doesn't stop when its store fails. `afakt secret list` and `view` still work, because they need only the database. `GET /readyz` doesn't check the store.
+The server doesn't stop when its store fails. `GET /api/v1/secrets` and `GET /api/v1/secrets/{id}` still work, because they need only the database. `GET /readyz` doesn't check the store.
 
 ## Creating and refreshing
 

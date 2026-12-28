@@ -32,7 +32,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 1 | 3 | 3 | Reproduced | Stand in |
 
-Commands connect to a workload through a socket, which is a file. On a Mac, it's in the folder for temporary files. On Linux, it's under `$XDG_RUNTIME_DIR/afakt/`, or `$XDG_STATE_HOME/afakt/run/` if there's no runtime directory. Something can delete it while the workload runs.
+Commands connect to a workload through a socket, which is a file. On a Mac, it's in the folder for temporary files. On Linux, it's under `$XDG_RUNTIME_DIR/afakt/`. Without that variable, it's under `$XDG_STATE_HOME/afakt/run/`, and without both, under `~/.local/state/afakt/run/`. Something can delete it while the workload runs.
 
 ## Effect
 
@@ -58,7 +58,7 @@ The supervisor looks for its socket once a second, and makes it and its folder a
 
 ### What to do
 
-Run the command again after a second. If the error stays, check that the socket's `afakt` folder belongs to you and has mode `0700`. On a Mac, it's in the folder that `getconf DARWIN_USER_TEMP_DIR` prints.
+Run the command again after a second. If the error stays, check that the folder of the sockets belongs to you and has mode `0700`. On a Mac, it's `afakt` in the folder that `getconf DARWIN_USER_TEMP_DIR` prints. On Linux, it's the folder above: `afakt` in the runtime directory, or otherwise `afakt/run`.
 
 ### Not built yet
 
