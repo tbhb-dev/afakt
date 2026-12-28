@@ -22,9 +22,9 @@ type queue interface {
 	// wait returns false if no event came within limit.
 	wait(limit time.Duration) (bool, error)
 	queued() (uint32, error)
-	// peek returns the UTF-16 unit of the first event, or 0 if it isn't a key press. The
-	// event stays until drop.
-	peek() (rune, error)
+	// peek returns the UTF-16 unit of the first event, or 0 if it isn't a key press, and
+	// its repeat count. The event stays until drop.
+	peek() (rune, uint16, error)
 	drop() error
 }
 
@@ -35,6 +35,8 @@ type decoder struct {
 	// first is the first half of a character, or 0, and waits until deadline.
 	first    rune
 	deadline time.Time
+	// times is how often the character of the last key comes. Its first half decides.
+	times int
 }
 
 // read does what [Read] says.
@@ -76,7 +78,7 @@ func (d *decoder) batch(wait time.Duration) (bool, error) {
 
 	if !ready {
 		if d.first != 0 {
-			d.out = utf8.AppendRune(d.out, utf8.RuneError)
+			d.add(utf8.RuneError)
 		}
 
 		return false, nil
@@ -88,12 +90,12 @@ func (d *decoder) batch(wait time.Duration) (bool, error) {
 	}
 
 	for range count {
-		unit, err := d.from.peek()
+		unit, repeat, err := d.from.peek()
 		if err != nil {
 			return false, err
 		}
 
-		if !d.take(unit) {
+		if !d.take(unit, repeat) {
 			return false, nil
 		}
 
@@ -106,8 +108,17 @@ func (d *decoder) batch(wait time.Duration) (bool, error) {
 	return d.first != 0, nil
 }
 
-// take adds unit to the text. It returns false if there's no room for it.
-func (d *decoder) take(unit rune) bool {
+// add appends char to the text, times times.
+func (d *decoder) add(char rune) {
+	for range d.times {
+		d.out = utf8.AppendRune(d.out, char)
+	}
+}
+
+// take adds unit to the text, repeat times. A count of 0 is 1, and an empty buffer has
+// room for every count that's taken. It returns false if the text has no room for all of
+// them, and then it takes none.
+func (d *decoder) take(unit rune, repeat uint16) bool {
 	if unit == 0 {
 		return true
 	}
@@ -115,21 +126,26 @@ func (d *decoder) take(unit rune) bool {
 	if d.first != 0 {
 		// Without the second half, this is [utf8.RuneError], and unit is still to come.
 		char := utf16.DecodeRune(d.first, unit)
-		d.out, d.first = utf8.AppendRune(d.out, char), 0
+		d.add(char)
+		d.first = 0
 
 		if char != utf8.RuneError {
 			return true
 		}
 	}
 
-	if cap(d.out)-len(d.out) < utf8.UTFMax {
+	// The limit keeps an event from waiting forever for room.
+	times := min(max(int(repeat), 1), cap(d.out)/utf8.UTFMax)
+	if cap(d.out)-len(d.out) < times*utf8.UTFMax {
 		return false
 	}
+
+	d.times = times
 
 	if utf16.IsSurrogate(unit) && utf16.DecodeRune(unit, secondHalf) != utf8.RuneError {
 		d.first, d.deadline = unit, d.from.now().Add(pairWait)
 	} else {
-		d.out = utf8.AppendRune(d.out, unit)
+		d.add(unit)
 	}
 
 	return true

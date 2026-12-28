@@ -73,12 +73,16 @@ func readConsole(t *testing.T) {
 
 	focus.EventType = console.FOCUS_EVENT
 
+	held := key('h', true)
+	held.Event[4] = 3
+
 	for _, test := range []struct {
 		events []console.InputRecord
 		want   string
 	}{
 		{nil, ""},
 		{[]console.InputRecord{focus}, ""},
+		{[]console.InputRecord{held}, "hhh"},
 		{[]console.InputRecord{focus, key('z', false), key('a', true), key(0xD83D, true), key(0xDE00, true)}, "a😀"},
 		{[]console.InputRecord{key(0xD83D, true)}, "\uFFFD"},
 	} {
