@@ -21,15 +21,12 @@ import (
 // Part runs another pull request command and writes its report to out.
 type Part func(ctx context.Context, out io.Writer, args ...string) error
 
-// Lint returns the packages that golangci-lint checks for the change from base.
-type Lint func(ctx context.Context, base string) string
-
 // Exec runs a program in the current folder.
 type Exec func(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error
 
 // NewCmdCheck constructs the check command.
 func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
-	size, coverage Part, lint Lint, run Exec,
+	size, coverage Part, run Exec,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "check", "Check a pull request before pushing"
@@ -54,7 +51,6 @@ func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 		checks := checker{
 			size:     size,
 			coverage: coverage,
-			lint:     lint,
 			run:      run,
 			stderr:   deps.Stderr,
 			hook:     *hook,

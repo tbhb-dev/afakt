@@ -11,7 +11,6 @@ load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
-load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "LINT_PART")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
@@ -426,9 +425,6 @@ golangci_lint_test(
         "@platforms//os:windows": [],
         "//conditions:default": [":windows_only_go_srcs"],
     }),
-    packages = LINT_PACKAGES,
-    report_part = int(LINT_PART or "0"),
-    report_parts = 4 if LINT_PART else 1,
 )
 
 # Refuses Go code that goes around internal/support/faults. It reads the files of

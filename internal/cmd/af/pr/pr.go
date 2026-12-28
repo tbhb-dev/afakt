@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/af/pr/coverage"
 	"go.tbhb.dev/afakt/internal/cmd/af/pr/size"
 	"go.tbhb.dev/afakt/internal/cmdutil"
-	"go.tbhb.dev/afakt/internal/lintpackages"
 	"go.tbhb.dev/afakt/internal/prsize"
 )
 
@@ -26,12 +25,9 @@ func NewCmdPR(deps factory.Factory, mode func() (cmdutil.OutputMode, error)) *co
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "pr", "Check pull requests"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	lint := func(ctx context.Context, base string) string {
-		return lintpackages.Select(ctx, ".", base, deps.Stderr)
-	}
 
 	cmd.AddCommand(newSize(deps, mode), coverage.NewCmdCoverage(deps, mode),
-		check.NewCmdCheck(deps, mode, part(newSize), part(coverage.NewCmdCoverage), lint, run))
+		check.NewCmdCheck(deps, mode, part(newSize), part(coverage.NewCmdCoverage), run))
 
 	return cmd
 }

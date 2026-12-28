@@ -45,31 +45,11 @@ After a change to the imports or files of a package, run Gazelle on the rules mo
 bazelisk run @afakt_rules_go//:gazelle -- -repo_root "$PWD/rules/go" "$PWD/rules/go"
 ```
 
-## Lint only the packages your change affects
+## Lint a change
 
-On `main` and on a developer's machine, `//:golangci_lint_test` checks every package. Pull requests and the merge queue check a package only if one of its own files changed, or if it directly imports a package with a changed Go file or a module whose entry in `go.mod` changed. A changed test doesn't count for the importers. They skip vendored packages.
+`//:golangci_lint_test` checks every package on the root module's list, in CI too. It runs golangci-lint once for each build of the code. The largest build uses cgo. A second one leaves cgo out, and a third one is for Arm. Each run loads its packages together, so a change to one Go file repeats the run. After a change to other files, Bazel takes the result from its cache.
 
-A change to one of these checks every package again:
-
-- `.bazelrc`
-- The configuration or version of the linter
-- The Go version
-- The lint rules
-
-On a pull request or in the merge queue, CI shares the whole lint among four jobs, `lint-0` to `lint-3`, after a change to one of these:
-
-- `.golangci.yml`
-- `lint.bzl`
-- The lint rule in `rules/go/private`: `golangci_lint.bzl`, `golangci_lint.sh`, `driver/main.go`, or `report/main.go`
-- The pin of golangci-lint for Linux x86-64 in `rules/go/private/tools.bzl`
-
-Each job lints a quarter of the packages, and `conclusion` needs all four. The job `Lint Go` then leaves out `//:golangci_lint_test` and still runs the other Go linters. After any other change that checks every package, such as a new Go version, `Lint Go` runs them all. The command on your machine stays the same.
-
-To check only your changed packages and the packages that import them, run this command:
-
-```sh
-bazelisk test //:golangci_lint_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk run //cmd/lint-packages -- origin/main)"
-```
+Some files are in more than one build, and one run checks them: the run with the package's test, or else the run with cgo. The run without cgo adds the files that only it compiles.
 
 ## Count the size of a package
 
