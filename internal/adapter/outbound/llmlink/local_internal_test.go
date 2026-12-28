@@ -251,8 +251,8 @@ func TestLocalLogs(t *testing.T) {
 	logs.Reset()
 	Timeout(faults.LogReporter{Log: log})(t.Context())
 
-	if !strings.Contains(logs.String(), "fault=server-hangs") {
-		t.Errorf("a timeout was reported as %q", &logs)
+	if strings.Count(logs.String(), "fault=server-hangs") != 1 {
+		t.Errorf("a timeout was reported as %q, want one server-hangs fault", &logs)
 	}
 }
 
