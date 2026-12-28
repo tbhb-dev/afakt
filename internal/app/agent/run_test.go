@@ -20,7 +20,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const claude = "claude"
+const claude, harnessFailed = "claude", "harness-failed"
 
 func sameLocalOptions(left, right workload.LocalOptions) bool {
 	return left.Image == right.Image && left.LLMProfile == right.LLMProfile &&
@@ -110,7 +110,7 @@ func TestRunnerCapture(t *testing.T) {
 		reason   string
 	}{
 		{0, nil, false, domain.Succeeded, ""},
-		{7, nil, false, domain.Failed, "harness-failed"},
+		{7, nil, false, domain.Failed, harnessFailed},
 		{0, workload.ErrFilesLeft, false, domain.Failed, "workload-not-removed"},
 		{0, nil, true, domain.Succeeded, ""}, // The status arrived in time.
 		{-1, workload.ErrNotStarted, false, domain.Failed, "workload-not-started"},
