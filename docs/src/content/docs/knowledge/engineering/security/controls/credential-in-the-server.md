@@ -104,7 +104,9 @@ A request goes to a fixed host for the profile's provider, whatever host it name
 
 Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
-When an agy sign-in needs renewal, the server runs the installed `agy` in a private temporary home. `agy` sets up its own connections to Google. On a Mac, the server requires Google's signature on the tool. The server admits only one renewal per secret while it holds the database lock. Workloads keep using the placeholder during renewal.
+When an `agy` or a Codex sign-in needs renewal, the server runs the installed `agy` or `codex` in a private temporary home. The tool gets the whole sign-in with its refresh token, and sets up its own connections, `agy` to Google and `codex` to OpenAI. On a Mac, the server requires Google's signature on `agy`, and OpenAI's on `codex`. On Linux, it checks no signature.
+
+`agy` gets at most 45 seconds, and `codex` at most five minutes, also after the request that waited has given up. The server removes the temporary home when the renewal ends. While it retries a save that failed, the home stays. The server admits only one renewal per secret while it holds the database lock, and after a failed one, it waits a minute. Workloads keep using the placeholder during renewal.
 
 ## Requirements
 
@@ -122,6 +124,7 @@ When an agy sign-in needs renewal, the server runs the installed `agy` in a priv
 
 ## Limits
 
+- The checks of the provider's certificate and address, and of redirects, are for the requests that the server sends. During a renewal, `agy` and `codex` make their own connections, and the server doesn't check them.
 - The server doesn't search the provider's answers. If one quoted the credential, the workload would see it ([A7](../assumptions/provider-keeps-the-credential.md)).
 - The credential works for whatever the provider lets it do, because the server passes on every request. With Codex, that's whatever ChatGPT accepts from this sign-in. With `agy`, it's whatever those two hosts accept.
 - A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-out-by-a-guest.md)).
