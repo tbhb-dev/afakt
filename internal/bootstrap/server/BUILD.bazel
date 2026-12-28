@@ -10,7 +10,6 @@ go_library(
     name = "server",
     srcs = [
         "doc.go",
-        "listeners.go",
         "models.go",
         "run.go",
     ],
@@ -39,7 +38,6 @@ go_library(
         "//internal/adapter/outbound/vendortool",
         "//internal/adapter/outbound/vmimage",
         "//internal/adapter/outbound/vmprovider/local",
-        "//internal/app/launch",
         "//internal/app/llmgateway",
         "//internal/app/llmprofiles",
         "//internal/app/ownership",
@@ -66,6 +64,7 @@ go_test(
         "models_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
+        "server_internal_test.go",
         "signin_internal_test.go",
     ],
     # A failure then prints its seed, and no file.
@@ -82,6 +81,7 @@ go_test(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
+        "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/llmlink",
         "//internal/adapter/outbound/llmupstream",
         "//internal/adapter/outbound/llmupstream/llmupstreamtest",
