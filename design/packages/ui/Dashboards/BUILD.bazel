@@ -16,9 +16,9 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        "//design:node_modules/@types/react",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/@observablehq/plot",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/AlarmBadge",
         "//design/packages/ui/Charts",

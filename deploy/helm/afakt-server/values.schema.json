@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["image", "postgres", "temporal", "nats"],
+  "properties": {
+    "image": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "digest"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1, "not": {"pattern": "@|:[^/]*$"}},
+        "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"}
+      }
+    },
+    "postgres": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "passwordSecret"],
+      "properties": {
+        "url": {"$ref": "#/definitions/postgresUrl"},
+        "directUrl": {"$ref": "#/definitions/postgresUrl"},
+        "passwordSecret": {"$ref": "#/definitions/secretKey"}
+      }
+    },
+    "temporal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["address", "namespace"],
+      "properties": {
+        "address": {"type": "string", "minLength": 1},
+        "namespace": {"type": "string", "minLength": 1}
+      }
+    },
+    "nats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "credentialsSecret"],
+      "properties": {
+        "url": {"type": "string", "minLength": 1, "not": {"pattern": "[@?#]"}},
+        "credentialsSecret": {"$ref": "#/definitions/secretKey"}
+      }
+    },
+    "webhooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "github": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {"secret": {"$ref": "#/definitions/secretKey"}}
+        }
+      }
+    },
+    "config": {"type": "string"},
+    "resources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "claims": {"type": "array"},
+        "limits": {"type": "object"},
+        "requests": {"type": "object"}
+      }
+    },
+    "nodeSelector": {"type": "object", "additionalProperties": {"type": "string"}},
+    "tolerations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "key": {"type": "string"},
+          "operator": {"type": "string"},
+          "value": {"type": "string"},
+          "effect": {"type": "string"},
+          "tolerationSeconds": {"type": "integer"}
+        }
+      }
+    },
+    "podAnnotations": {"type": "object", "additionalProperties": {"type": "string"}}
+  },
+  "definitions": {
+    "postgresUrl": {
+      "$comment": "A 'not' keeps the URL, and a password in it, out of Helm's message.",
+      "type": "string",
+      "minLength": 1,
+      "not": {
+        "anyOf": [
+          {"not": {"pattern": "^postgres(ql)?://"}},
+          {"pattern": "://[^@]*:[^@]*@"},
+          {"pattern": "(?i)[?&;](ssl)?password="},
+          {"pattern": "[?&;][^=&;]*%"}
+        ]
+      }
+    },
+    "secretKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "key"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "key": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

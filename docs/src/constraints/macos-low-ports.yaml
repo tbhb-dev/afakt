@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/netinet/in_pcb.c#L989-L1003
+    title: XNU, the check of a low port when a program picks an address
+x-afakt-id: 01mayjwd2be67v6ny76gzjk9v3
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: macOS
+  fact: requires root to open a port below 1024 on one address, such as `127.0.0.1`, but not on all addresses at once
+x-afakt-consequence: The server can't open port 80 for `http://afakt.localhost` by itself without being open to the network too. launchd can open it on `127.0.0.1` and `::1` for a service of an ordinary user. Both held in a test on macOS 27.2.
+x-afakt-platforms:
+  - macOS
+x-afakt-look-again: A new major version of macOS

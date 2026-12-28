@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayttpaff2fszk0y9wgg715s
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: something has happened in a workload's network without its audit record
+  system: supervisor
+  shall: record the gap in its own chain, with the time and the reason, as soon as it can
+x-afakt-reason: Only the supervisor knows about it, and a reader otherwise takes the silence for proof that nothing happened.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  outage:
+    method: test
+    level: part
+    shows: The supervisor can't write its file while a connection ends. Once it can, its chain has a gap for that time.

@@ -19,7 +19,7 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
     ],
 )
@@ -37,8 +37,8 @@ design_project(
     deps = [
         ":DateAndTimeRange",
         "//design:node_modules/@storybook/react-vite",
-        "//design:node_modules/@types/react",
         "//design:node_modules/storybook",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
     ],
 )
