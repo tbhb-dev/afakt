@@ -148,7 +148,6 @@ components:
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # outbound adapters, one each
-  out_agentstore: {in: internal/adapter/outbound/agentstore}
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_records: {in: internal/adapter/outbound/store/records}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite}
@@ -396,7 +395,7 @@ deps:
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.
-  domain_agentrun: {mayDependOn: [domain_agentrun], canUse: [rapid]}
+  domain_agentrun: {mayDependOn: [domain_agentrun]}
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
@@ -466,9 +465,6 @@ deps:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]
 
-  out_agentstore:
-    mayDependOn: [domain_agentrun, drv_files, out_agentstore, s_atomicfile]
-    canUse: [rapid]
   out_temporalserver:
     mayDependOn: [domain_agentrun, domain_typeid, domain_workload, out_temporalserver, s_idbytes]
     canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
