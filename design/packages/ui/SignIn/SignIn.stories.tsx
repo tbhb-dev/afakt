@@ -2,7 +2,7 @@ import { RecordText } from '../RecordText/RecordText'
 import React, { useState } from 'react'
 import { Work } from '@afakt/fixtures'
 import { Button } from '../Button/Button'
-import { AppShell } from '../AppShell/AppShell'
+import { DemoShell } from '@afakt/fixtures'
 import { Time } from '../Time/Time'
 import { SbC10PatternsRecords as records } from '@afakt/fixtures'
 import '../Disabled/Disabled.css'
@@ -67,7 +67,7 @@ function NativeAccess({
     }
   }, [stage, deadline, paused, poll, bio])
   return (
-    <AppShell defaultCollapsed showHeading={false}>
+    <DemoShell defaultCollapsed showHeading={false}>
       <div className="flow-demo">
         <span className="signal">
           Sky Route · Production · Native access simulation
@@ -273,7 +273,7 @@ function NativeAccess({
           </div>
         )}
       </div>
-    </AppShell>
+    </DemoShell>
   )
 }
 

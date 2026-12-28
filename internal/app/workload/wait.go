@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -30,8 +29,14 @@ type keyboard struct{ *os.File }
 // process, and a second one ends the wait. With a terminal in opts.Streams, stdin is
 // that one.
 func Attend(
-	ctx context.Context, attached Attached, terminal Terminal, workloadID string,
-	opts workload.LocalRun, stdin io.Reader, stdout, stderr io.Writer, signals <-chan os.Signal,
+	ctx context.Context,
+	attached Attached,
+	terminal Terminal,
+	workloadID string,
+	opts workload.LocalRun,
+	stdin io.Reader,
+	stdout, stderr io.Writer,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	code, killed, err := attend(ctx, attached, terminal, opts.Streams.Terminal != "",
 		stdin, stdout, stderr, signals)
@@ -46,7 +51,7 @@ func Attend(
 
 func attend(
 	ctx context.Context, proc Attached, terminal Terminal, interactive bool,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (int, bool, error) {
 	var size *workload.TerminalSize
 
@@ -65,7 +70,7 @@ func runResult(code int, err error, killed bool) (int, error) {
 	switch {
 	case err != nil:
 		return 0, err
-	case code == killedStatus && !killed:
+	case code == workload.KilledStatus && !killed:
 		return code, errMemory
 	default:
 		return code, nil
@@ -89,7 +94,7 @@ func finished(err error) bool {
 //nolint:cyclop,gocognit // One loop over all that can happen to a main process.
 func wait(
 	proc Process, start func() error, terminal Terminal, stdin io.Reader,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (_ int, _ bool, err error) {
 	//nolint:exhaustruct_v5 // Remaining fields hold wait state populated as events arrive.
 	state := &mainWait{
@@ -222,7 +227,7 @@ func (m *mainWait) openKeyboard(keys keyboard) error {
 	return nil
 }
 
-func (m *mainWait) signal(sig os.Signal) error {
+func (m *mainWait) signal(sig workload.Signal) error {
 	if m.interrupted {
 		return interruption(stoppedWaiting)
 	}
@@ -233,9 +238,9 @@ func (m *mainWait) signal(sig os.Signal) error {
 	}
 
 	// The send must not delay a second interrupt.
-	go func() { _ = m.proc.Signal(guestSignal(sig)) }()
+	go func() { _ = m.proc.Signal(sig) }()
 
-	if sig == syscall.SIGTERM {
+	if sig == workload.Terminate {
 		m.killTimer = time.AfterFunc(termGrace, func() {
 			m.killed.Store(true)
 			_ = m.proc.Signal(workload.Kill)
