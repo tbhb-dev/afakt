@@ -406,14 +406,16 @@ jobs:
           vet windows amd64 ./...
 
   # Pull requests and merge groups check whether their changes reach the other
-  # systems' jobs and the kernel boot. A push asks what the merge queue passed.
+  # systems' jobs and the kernel boot. A push also asks which of them passed in
+  # the last 24 hours, and leaves out those that nothing has changed for.
   choose:
     name: Choose jobs
     runs-on: ubuntu-26.04
-    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 15
     permissions:
       actions: read
+      checks: read
       contents: read
     outputs:
       os: ${{ steps.rest.outputs.os }}
@@ -429,12 +431,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # On a push, the script chooses without Bazel.
       - name: Set up Bazel
-        if: github.event_name != 'push'
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
-        if: github.event_name != 'push'
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -454,8 +453,8 @@ jobs:
   binary:
     name: afakt (${{ matrix.os }})
     needs: choose
-    # A push builds every binary that the queue didn't pass, and a failed
-    # choice builds them all.
+    # A push builds every binary that has to pass again, and a failed choice
+    # builds them all.
     if: ${{ !cancelled() && needs.choose.outputs.binary != 'false' }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
@@ -464,8 +463,8 @@ jobs:
       fail-fast: false
       matrix:
         # Pull requests and merge groups need macOS only when the change can
-        # behave differently there. A push to main runs the ones that the merge
-        # queue didn't pass on that commit.
+        # behave differently there. A push to main runs the ones that have to
+        # pass again.
         os: >-
           ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
@@ -829,7 +828,7 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           # Only pushes run the vet. A successful choice rules out other jobs, and
-          # on a push only the Arm image's and those that the merge queue passed.
+          # on a push only the Arm image's and those that passed already.
           skippable: >-
             ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',
