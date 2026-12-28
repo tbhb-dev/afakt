@@ -42,6 +42,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		Changed:  reader.Changed,
 		Query:    reader.Query,
 		Assemble: reader.Assemble,
+		Run:      bootpr.Run(),
 		RunTests: bootpr.Tests(),
 	})
 	cmd.SetArgs(args)

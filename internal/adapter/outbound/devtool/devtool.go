@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package bazel runs Bazel and reads the events that it writes.
-package bazel
+// Package devtool runs the programs that check the repository, such as Git and Bazel.
+package devtool
 
 import (
 	"context"
@@ -24,17 +24,27 @@ func Test(ctx context.Context, out io.Writer, args ...string) (string, error) {
 
 	defer func() { _ = errors.Join(events.Close(), os.Remove(events.Name())) }()
 
-	//nolint:gosec // Each argument reaches Bazel as it is, without a shell.
-	cmd := exec.CommandContext(ctx, "bazelisk",
+	err = Run(ctx, out, out, "bazelisk",
 		append([]string{"test", "--build_event_text_file=" + events.Name()}, args...)...)
-	cmd.Stdout, cmd.Stderr = out, out
-
-	err = cmd.Run()
 	if err == nil {
 		return "", nil
 	}
 
 	content, readErr := os.ReadFile(events.Name())
 
-	return string(content), errors.Join(fmt.Errorf("bazelisk: %w", err), readErr)
+	return string(content), errors.Join(err, readErr)
+}
+
+// Run runs a program in the current folder.
+func Run(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error {
+	//nolint:gosec // Each argument reaches the program as it is, without a shell.
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdout, cmd.Stderr = stdout, stderr
+
+	err := cmd.Run()
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+
+	return nil
 }

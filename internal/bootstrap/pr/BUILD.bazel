@@ -11,5 +11,5 @@ go_library(
     srcs = ["pr.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/pr",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/adapter/outbound/bazel"],
+    deps = ["//internal/adapter/outbound/devtool"],
 )

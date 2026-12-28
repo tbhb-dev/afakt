@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package bazel_test
+package devtool_test
 
 import (
 	"errors"
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/bazel"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/devtool"
 )
 
 // TestReturnsEvents has a shell in place of Bazel, which then runs the file test.
@@ -36,7 +36,7 @@ func TestReturnsEvents(t *testing.T) {
 	for status, want := range map[string]string{"0": "", "3": "event\n"} {
 		var out strings.Builder
 
-		events, err := bazel.Test(t.Context(), &out, "//p:p_test", status)
+		events, err := devtool.Test(t.Context(), &out, "//p:p_test", status)
 		if events != want || (err != nil) != (status == "3") || out.String() != "//p:p_test\n" {
 			t.Errorf("status %s: events %q, output %q, %v", status, events, out.String(), err)
 		}

@@ -7,14 +7,14 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "bazel",
-    srcs = ["bazel.go"],
-    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/bazel",
+    name = "devtool",
+    srcs = ["devtool.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/devtool",
     visibility = ["//:__subpackages__"],
 )
 
 go_test(
-    name = "bazel_test",
-    srcs = ["bazel_test.go"],
-    deps = [":bazel"],
+    name = "devtool_test",
+    srcs = ["devtool_test.go"],
+    deps = [":devtool"],
 )
