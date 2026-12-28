@@ -16,6 +16,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
@@ -50,7 +51,7 @@ func (p provider) Refresh(
 
 var (
 	errVendor = errors.New("vendor said " + madeUp)
-	errKnown  = &port.SecretError{Code: port.SecretValueRefused, Detail: ""}
+	errKnown  = &secret.Error{Code: secret.ValueRefused, Detail: ""}
 )
 
 // panicInGoroutine lets the provider go on as if nothing happened.
@@ -77,7 +78,7 @@ func wait(ctx context.Context) error {
 type testCase struct {
 	run    provider
 	cancel time.Duration
-	code   port.SecretCode
+	code   secret.Code
 	took   time.Duration
 }
 
@@ -98,7 +99,7 @@ func check(t *testing.T, test testCase) {
 	// A cancelled or late call still has to end inside the bubble.
 	time.Sleep(time.Hour)
 
-	failure, _ := errors.AsType[*port.SecretError](err)
+	failure, _ := errors.AsType[*secret.Error](err)
 
 	switch {
 	case test.code == "" && (err != nil || account.Name != "made-up"):
@@ -144,9 +145,9 @@ func TestCleanPanic(t *testing.T) {
 		_, err = secrets.Clean(t.Context(), crashing{nil}, port.NewSecretValue([]byte(madeUp)))
 	})
 
-	failure, ok := errors.AsType[*port.SecretError](err)
-	if !ok || failure.Code != port.SecretInternal {
-		t.Errorf("Clean() = %v, want %s", err, port.SecretInternal)
+	failure, ok := errors.AsType[*secret.Error](err)
+	if !ok || failure.Code != secret.Internal {
+		t.Errorf("Clean() = %v, want %s", err, secret.Internal)
 	}
 
 	if text := fmt.Sprintf("%v %#v %s", err, err, logs); strings.Contains(text, madeUp) ||
@@ -164,8 +165,8 @@ func TestCheck(t *testing.T) {
 
 		return nil
 	}
-	known, internal := errKnown.Code, port.SecretInternal
-	late, gone := port.SecretTimeout, port.SecretCancelled
+	known, internal := errKnown.Code, secret.Internal
+	late, gone := secret.Timeout, secret.Cancelled
 	tests := map[string]testCase{
 		"success":       {run: fail(nil), cancel: 0, code: "", took: 0},
 		"error":         {run: fail(errKnown), cancel: 0, code: known, took: 0},
