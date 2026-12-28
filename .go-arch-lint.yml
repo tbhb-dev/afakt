@@ -112,7 +112,6 @@ components:
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
   domain_ownership: {in: internal/domain/ownership}
-  domain_port: {in: internal/domain/port}
   domain_release: {in: internal/domain/release}
   domain_secret: {in: internal/domain/secret}
   domain_typeid: {in: internal/domain/typeid}
@@ -399,7 +398,6 @@ deps:
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
-  domain_port: {mayDependOn: [domain_port]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
@@ -419,7 +417,7 @@ deps:
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
   app_secrets:
-    mayDependOn: [app_ownership, domain_ownership, domain_port, domain_secret, domain_workload, app_secrets,
+    mayDependOn: [app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
                   s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
@@ -445,7 +443,7 @@ deps:
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
     mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets_host, s_idbytes, s_wirecheck,
-                  domain_agent, domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload,
+                  domain_agent, domain_llmprofile, domain_secret, domain_typeid, domain_workload,
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
@@ -497,15 +495,15 @@ deps:
     mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin, s_testkit]
+    mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_agylogin, s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_codexlogin:
-    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin, s_testkit]
+    mayDependOn: [domain_secret, out_vendortool, out_secretprovider_codexlogin, s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_githubpackages:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_secretprovider_githubpackages]
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_githubpackages]
   out_secretprovider_claudecode:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
+    mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
                   s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
@@ -581,7 +579,7 @@ deps:
     mayDependOn: [domain_watchdog, drv_files, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
-    mayDependOn: [out_vmimage, out_vmimagetest, domain_port, domain_workload, s_cow, drv_files,
+    mayDependOn: [out_vmimage, out_vmimagetest, domain_secret, domain_workload, s_cow, drv_files,
                   out_registryhttp, s_faults, s_atomicfile]
     canUse: [oci_registry, rapid]
   out_vmprovider:
@@ -748,7 +746,7 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
-                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_port, domain_secret,
+                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,

@@ -139,7 +139,7 @@ afakt's code follows ports and adapters, also called hexagonal architecture. Dec
 
 | Layer | Packages | What belongs there | Example |
 | --- | --- | --- | --- |
-| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. `internal/domain/port` still has values, which move to `domain/secret` and `domain/workload` (planned). | `domain/network` says whether a connection goes to the model proxy. |
+| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. | `domain/network` says whether a connection goes to the model proxy. |
 | Application | `internal/app/*` | Use cases. They decide on the order of the steps and on what a failure means, and declare the interfaces to the outside that they call. | `app/watchdog` decides when to restart a server that hangs. |
 | Workflows | `internal/workflow`, `internal/workflow/activities` | Temporal workflows and activities. Only activities call the app layer. | `workflow` starts an agent launch on a worker's queue. |
 | Inbound adapters | `internal/adapter/inbound/*` | Whatever accepts calls from outside and turns them into calls of a use case. | `inbound/httpapi` serves the API. |

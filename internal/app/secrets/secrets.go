@@ -8,7 +8,6 @@ import (
 	"errors"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
@@ -37,9 +36,9 @@ func refreshLimit(kind secret.Type) time.Duration {
 // Clean has the provider clean a value that a person supplied. Every error is a
 // *secret.Error.
 func Clean(
-	ctx context.Context, provider Provider, value port.SecretValue,
-) (port.SecretResult, error) {
-	return guarded(ctx, 0, func(context.Context) (port.SecretResult, error) {
+	ctx context.Context, provider Provider, value secret.Bytes,
+) (secret.Result, error) {
+	return guarded(ctx, 0, func(context.Context) (secret.Result, error) {
 		return provider.Clean(value)
 	})
 }
@@ -47,9 +46,9 @@ func Clean(
 // Check gives the provider at most 2 minutes to validate the value. Every error
 // is a *secret.Error.
 func Check(
-	ctx context.Context, provider Provider, home string, value port.SecretValue,
-) (port.SecretAccount, error) {
-	return guarded(ctx, checkLimit, func(ctx context.Context) (port.SecretAccount, error) {
+	ctx context.Context, provider Provider, home string, value secret.Bytes,
+) (secret.Account, error) {
+	return guarded(ctx, checkLimit, func(ctx context.Context) (secret.Account, error) {
 		return provider.Check(ctx, home, value)
 	})
 }
@@ -58,11 +57,11 @@ func Check(
 // A replacement returned at the deadline must still be saved.
 func Refresh(
 	ctx context.Context, refresher Refresher, limit time.Duration, home string,
-	value port.SecretValue,
-) (port.SecretResult, error) {
+	value secret.Bytes,
+) (secret.Result, error) {
 	wait := context.WithoutCancel(ctx)
 
-	return guarded(wait, 0, func(run context.Context) (port.SecretResult, error) {
+	return guarded(wait, 0, func(run context.Context) (secret.Result, error) {
 		run, stop := context.WithTimeout(run, limit)
 		defer stop()
 		defer context.AfterFunc(ctx, stop)()
