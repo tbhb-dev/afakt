@@ -11,14 +11,13 @@ import (
 	"io"
 	"slices"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // workloadLabel holds the ID of a workload among its labels.
 const workloadLabel = "afakt.workload"
 
-// Create boots a new unmanaged workload and returns its ID. A command becomes
+// Create boots a new workload and returns its ID. A command becomes
 // its main process. Repository copy messages go to stderr.
 func (s Service) Create(
 	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
@@ -155,8 +154,8 @@ type repositoryTarget struct {
 //nolint:ireturn // The copy only needs what every guest can do.
 func (t repositoryTarget) Launch(
 	ctx context.Context, before func() error,
-) (string, port.Guest, error) {
-	var guest port.Guest
+) (string, Guest, error) {
+	var guest Guest
 
 	workloadID, err := t.service.create(ctx, t.opts, t.command,
 		func(boot Boot, start Start) error {
@@ -177,9 +176,9 @@ func (t repositoryTarget) Launch(
 func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(Boot, Start) error,
 ) (string, error) {
-	err := CheckCommand(command)
+	err := workload.CheckCommand(command)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	boot, link, err := s.Host.Open(ctx)

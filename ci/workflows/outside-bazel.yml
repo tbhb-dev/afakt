@@ -31,7 +31,7 @@ ci.yml:
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
   Choose the jobs: Chooses which jobs run.
-  Leave out what the merge queue passed: Chooses which jobs run.
+  Leave out what passed already: Chooses which jobs run.
   Check workload supervisor cache keys: Reads Bazel action keys and environment from the server.
   Allow the runner user to open /dev/kvm: Prepares the machine.
   Cancel the older runs whose group is gone: Frees runners and checks nothing.

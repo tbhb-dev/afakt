@@ -1,0 +1,18 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.nats.io/learn/clustering/replication-and-r3
+    title: NATS documentation, replication and R3
+  - resource: https://docs.nats.io/reference/config/jetstream/sync_interval
+    title: NATS documentation, sync_interval
+x-afakt-id: 01mayjn6vket2sjr0tjca8z88b
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: NATS
+  fact: doesn't provide a confirmation that a message is on disk, unless its setting `sync_interval` is `always`
+x-afakt-consequence: After a power cut, messages that NATS confirmed in the last two minutes can be missing, if it has no other copies. With `always`, each message waits for the disk.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new minor version of the NATS server

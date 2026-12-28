@@ -11,10 +11,12 @@ export BIT_WORKSPACE_DIR=${TEST_TMPDIR:?}/mirror/$RULES_SMOKE_WORKSPACE
 mkdir -p "$BIT_WORKSPACE_DIR"
 
 # Observe the environment at the nested Bazel invocation. Distinguish an
-# unset variable from an explicitly empty value.
+# unset variable from an explicitly empty value. Each command names the repository to
+# the remote cache.
 export BIT_BAZEL_BINARY=$TEST_TMPDIR/bazel
 cat >"$BIT_BAZEL_BINARY" <<'MOCK'
 #!/usr/bin/env bash
+[[ $* == *' shutdown' || $* == *' --remote_header=Bazel-Cache-Repository='* ]] || exit 1
 printf 'GOPROXY=%s\n' "${GOPROXY-<unset>}"
 MOCK
 chmod +x "$BIT_BAZEL_BINARY"
