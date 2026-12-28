@@ -112,6 +112,7 @@ func listenerConfig(host, socket string) config.Config {
 		Server: config.Server{
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+			WebOrigin:            "", WebAddresses: nil, WebPort: 0,
 		},
 	}
 }
