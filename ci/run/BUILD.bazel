@@ -156,6 +156,7 @@ sh_test(
         "$(rootpath @gazelle//cmd/gazelle)",
     ],
     data = [
+        "vendor-lib.sh",
         "//:all_files",
         "//:go.mod",
         "//:go.sum",
@@ -167,4 +168,12 @@ sh_test(
         "no-sandbox",
         "requires-network",
     ],
+)
+
+sh_test(
+    name = "vendor_lib_test",
+    size = "small",
+    srcs = ["vendor-lib_test.sh"],
+    data = ["vendor-lib.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
 )

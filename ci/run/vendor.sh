@@ -5,14 +5,14 @@
 set -euo pipefail
 go_runner="$PWD/$1"
 gazelle="$PWD/$2"
+source ci/run/vendor-lib.sh
 
 # The declared files are links into the repository. Copy the repository, and run the
 # script that Renovate runs on the copy.
 repo=$(readlink -f go.mod)
 repo=$(dirname "$repo")
 mkdir "$TEST_TMPDIR/repo"
-tar -C "$repo" --exclude=.git --exclude='bazel-*' --exclude='.bazel-*' --exclude=.worktrees -cf - . |
-  tar -C "$TEST_TMPDIR/repo" -xf -
+copy_repo "$repo" "$TEST_TMPDIR/repo"
 cd "$TEST_TMPDIR/repo"
 cp -a vendor "$TEST_TMPDIR/vendor.before"
 
@@ -27,3 +27,7 @@ export BUILD_WORKSPACE_DIRECTORY=$PWD BUILD_WORKING_DIRECTORY=$PWD GOMODCACHE="$
 
 bash third_party/vendor.sh "$TEST_TMPDIR/bin/bazel"
 diff -r --brief "$TEST_TMPDIR/vendor.before" vendor
+# `diff -r` sees neither a link nor the executable bit, and git tracks both.
+describe "$TEST_TMPDIR/vendor.before" >"$TEST_TMPDIR/describe.before"
+describe vendor >"$TEST_TMPDIR/describe.after"
+diff "$TEST_TMPDIR/describe.before" "$TEST_TMPDIR/describe.after"
