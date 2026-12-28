@@ -19,9 +19,11 @@ x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, resolve, control]
   - file: internal/adapter/outbound/egress/policy.go
-    names: [Check, denied, interfaceNetworks]
+    names: [Check, interfaceNetworks]
   - file: internal/bootstrap/workload/workload.go
     names: [ConnectPublic]
+  - file: internal/domain/network/address.go
+    names: [CheckAddress, denied]
   - file: internal/domain/workload/local.go
     names: [ParsePrivateTarget]
 x-afakt-requirements:
@@ -35,25 +37,25 @@ x-afakt-requirements:
   - id: special-ranges
     text: The supervisor refuses private, loopback, link-local, shared, and special-purpose addresses.
     evidence:
-      - test: internal/adapter/outbound/egress/policy_test.go#TestRanges
+      - test: internal/domain/network/address_test.go#TestRanges
         shows: stand-in
       - test: internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused
         shows: stand-in
   - id: hidden-addresses
     text: An IPv4 address that's mapped into IPv6 or has the standard NAT64 prefix gets the same answer as on its own.
     evidence:
-      - test: internal/adapter/outbound/egress/policy_test.go#TestInnerAddresses
+      - test: internal/domain/network/address_test.go#TestInnerAddresses
         shows: stand-in
   - id: own-networks
     text: The supervisor refuses each network that the computer has an interface in, also after a change. If it can't list them, it refuses every address.
     evidence:
-      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworks
+      - test: internal/domain/network/address_test.go#TestOwnNetworks
         shows: stand-in
       - test: internal/adapter/outbound/egress/policy_internal_test.go#TestNilOwnListsInterfaces
         shows: stand-in
-      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksChange
+      - test: internal/domain/network/address_test.go#TestOwnNetworksChange
         shows: stand-in
-      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksFail
+      - test: internal/domain/network/address_test.go#TestOwnNetworksFail
         shows: stand-in
   - id: only-the-exception
     text: An exception opens one private IPv4 address and port, and never an address of the computer.
@@ -130,4 +132,4 @@ These checks also apply to a guest that somebody took over, because the supervis
 
 ## Source files
 
-`Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) has the rules, and `denied` lists the ranges. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`workload.go`](../../../../../../../../internal/bootstrap/workload/workload.go) gives each local workload this dialer. `ParsePrivateTarget` in [`local.go`](../../../../../../../../internal/domain/workload/local.go) reads an exception.
+`CheckAddress` in [`address.go`](../../../../../../../../internal/domain/network/address.go) has the rules, and `denied` lists the ranges. `Check` in [`policy.go`](../../../../../../../../internal/adapter/outbound/egress/policy.go) gives it the networks of the computer. `Dial` in [`dialer.go`](../../../../../../../../internal/adapter/outbound/egress/dialer.go) looks up a name and applies them, and `control` applies them to the socket. `ConnectPublic` in the supervisor's [`workload.go`](../../../../../../../../internal/bootstrap/workload/workload.go) gives each local workload this dialer. `ParsePrivateTarget` in [`local.go`](../../../../../../../../internal/domain/workload/local.go) reads an exception.
