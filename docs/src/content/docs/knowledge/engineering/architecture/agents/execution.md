@@ -1,0 +1,270 @@
+---
+type: Architecture
+title: Agent execution
+description: One agent launch from the request to the result, as main runs it and as planned, with what happens when each part fails or restarts.
+x-afakt-id: 01mayhaqj1fgwt1njc5mj2r1a9
+x-afakt-architecture-status: draft
+generated:
+  by: claude-code/claude-opus-5-5
+  at: "2026-12-28T14:38:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-5
+      effort: high
+      at: "2026-12-28T14:38:00Z"
+tags: [afakt, agents, architecture]
+sidebar: {order: 1}
+x-afakt-paths:
+  - internal/app/launch/
+  - internal/workflow/
+  - internal/adapter/inbound/temporalworker/
+  - internal/adapter/outbound/temporalserver/agent.go
+  - internal/adapter/inbound/httpapi/agent.go
+  - internal/domain/workload/agent.go
+  - internal/app/workload/agent.go
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../systems/worker.yaml
+    - ../../../../../../requirements/server/accepted-launch.yaml
+    - ../../../../../../requirements/server/launch-without-result.yaml
+    - ../../../../../../requirements/server/result-without-worker.yaml
+    - ../../../../../../requirements/server/cause-of-failed-start.yaml
+    - ../../../../../../requirements/server/records-after-restart.yaml
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Agent execution
+
+This page follows one launch from the request to the result. First comes the code on `main`, read from its packages. Then come the steps that follow it, in the order they're built. [Agent architecture](index.md) says where this layer ends and the workloads below it begin.
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| **Harness** | The vendor's program that runs a coding agent, such as Claude Code, Codex, or Antigravity (`agy`) |
+| **Launch** | One run of a harness, as the main process of one workload. It ends with that process |
+| **Agent** | The party behind one or more launches. afakt fixes its rights when it creates the agent. See [Agent identity](identity.md) |
+| **Mode** | How afakt drives the harness: `headless`, with one prompt and its printed result, or `acp`, over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP) |
+| **Session** | The conversation that a harness keeps. A launch can work in more than one, and a session can span launches |
+| **Agent profile** | The harness, models, user, variables, and network rules of a launch. See [The agent profile](#the-agent-profile) |
+
+**A launch is one run of an agent, and one run of the workload's command.** The program that runs the agent is the main process of the workload's main container. When it ends, the launch has ended, and the workload is `exited`. An agent that somebody starts by hand, in a `shell` of an `empty` workload, is a command like any other. It isn't a launch.
+
+## A launch on main
+
+![The caller posts the launch request to afakt server on its Unix socket. The server checks the caller and the LLM profile, and starts AgentLauncher in Temporal on the worker's queue. afakt-worker takes RunHarness from that queue. It creates a local workload, whose main process is Claude Code with the prompt. Claude Code's model requests go through the supervisor to the LLM gateway in afakt server, which adds the secret and calls the model provider. The output and the outcome go back to Temporal. The caller asks the server for the result, and the server reads it from Temporal.](./launch-today.d2)
+
+1. **The request.** The caller sends `POST /api/v1/agent-launch-requests` to the server's Unix socket. Only the server's own user gets an answer, because `secretRoutes` in `internal/adapter/inbound/httpapi/secrets.go` compares the peer's user ID. The body has `worker`, `harness`, `llm_profile`, `image_digest`, and `prompt`. `AgentLaunch.Validate` in `internal/domain/workload/agent.go` accepts only `claude`, a `claude-code` profile, an image digest, and a prompt of up to 4 KiB without a NUL byte.
+2. **Admission.** `Service.Submit` in `internal/app/launch` gives the launch an `agent_launch_` ID. It checks that the LLM profile is ready, which can take up to 35 seconds while a person answers a prompt for its secret. Then it starts the workflow and waits up to 5 seconds for Temporal. It answers `202` with the ID and a `Location` header for the result. A `503 temporal-unavailable` comes with that header too, because a start that Temporal didn't confirm may still run.
+3. **The workflow.** `AgentStarter.Start` in `internal/adapter/outbound/temporalserver/agent.go` starts `AgentLauncher` as `agent-launch/ID`, on the queue `agents/WORKER`. It refuses a second workflow with the same ID and retries nothing. The workflow ends after one hour and one minute at the latest. `AgentLauncher` in `internal/workflow/agent.go` runs the activity `RunHarness` once, on the same queue. The activity gets 6 minutes from its start and one hour from its scheduling. Its heartbeat times out after a minute.
+4. **The worker.** `afakt-worker --name NAME` polls only `agents/NAME`, through `internal/adapter/inbound/temporalworker`. It runs one activity at a time. After each one, it waits for its slot, a lock file that the supervisor holds until its workload is gone. `CheckWorkerPlatform` lets only a worker on macOS take launches.
+5. **The harness.** `RunHarness` in `internal/workflow/activities/agent.go` checks the launch again, and that its worker field matches this worker. It sends a heartbeat every 10 seconds, and gives the work 5 minutes. `Agent.Launch` in `internal/app/workload/agent.go` runs `claude -p -- PROMPT` as the main process of a new local workload. The image is `ghcr.io/tbhb-dev/afakt-workload-agents` at the request's digest, and the workload gets the launch's LLM profile.
+6. **The workload.** `Service.RunMain` in `internal/app/workload/start.go` creates and boots the workload, and attaches to its main process without a terminal or input. It copies the output, and removes the workload at the end. The worker keeps one end of a pipe open, and the supervisor reads the other. When the worker ends, the supervisor stops the workload (`internal/adapter/outbound/vmprovider/run.go`).
+7. **Model requests.** Claude Code sends them to `llm.afakt.internal`. The supervisor passes each one to the server's LLM gateway, with the workload's ID and the LLM profile in headers. These requests have the workload's ID in them, and not the launch's. [Network credentials](../workloads/network-credentials.md#a-model-request) has their path.
+8. **The result.** `Agent.Launch` keeps up to 256 KiB of standard output and 16 KiB of standard error, and `conclude` picks the outcome. For `timed-out` and `lost`, `RunHarness` checks whether the workload still exists, and adds `-workload-may-still-run` to the reason if not.
+9. **Reading the result.** `GET /api/v1/agent-launches/ID/result` waits up to 2 seconds. It answers `202` with `running`, or `200` with the result. `Service.Result` accepts a result only if its launch ID matches, and calls it `succeeded` only after exit code 0 and with no reason.
+
+| Outcome | Reason | When, in `conclude` |
+| --- | --- | --- |
+| `succeeded` | None | Exit code 0, the output fits, and afakt removed the workload |
+| `failed` | `harness-failed` | Any other exit code |
+| `failed` | `output-too-large` | An output went over its limit |
+| `failed` | `workload-not-started` | The harness never started |
+| `failed` | `workload-not-removed` | afakt knows the exit code, but can't confirm the removal |
+| `timed-out` | `time-limit` | The 5 minutes ended before the harness did |
+| `lost` | `exit-unknown` | Nobody knows how the harness ended |
+
+**The server doesn't store a launch.** Only the history in Temporal records it. The built-in Temporal keeps that history in an SQLite database in memory (`internal/adapter/outbound/temporalserver/server.go`), so a restart of the server loses every launch.
+
+### When something fails on main
+
+| Failure | Result |
+| --- | --- |
+| No worker has the name, or it doesn't run | Nobody takes the activity. After an hour, the launch is `timed-out` with `activity-not-started` |
+| The worker ends during a launch | The pipe closes, and the supervisor stops the workload. A minute later, the heartbeat has timed out, and the launch is `lost` with `heartbeat-timeout-workload-may-still-run` |
+| The supervisor ends | The exit code is unknown. The launch is `lost` with `exit-unknown` |
+| The image is missing, or the virtual machine doesn't boot | `failed` with `workload-not-started`. The worker's log has the cause |
+| The harness runs for more than 5 minutes | The workload stops, and the launch is `timed-out` with `time-limit` |
+| Temporal doesn't answer | `503 temporal-unavailable` for a start or a read. A start may have worked anyway |
+| The server restarts | It has lost every launch. A read gets `404 launch-not-found` |
+| A model request fails | The gateway's error goes to the harness, which handles it like any error from its provider |
+| The caller leaves | The launch goes on, and a later read gets its result |
+
+## What comes next
+
+These steps come in this order. In each one, the agents layer uses the APIs of workloads and workspaces. Calls only go down.
+
+### The command `afakt agent exec`
+
+`afakt agent exec` queues a launch that nobody steers. It sends the request that a person sends with `curl` today, and then waits until the launch has ended (proposed). Output: the launch's ID first, the result last. The exit code is 0 for `succeeded`, and 1 for any other outcome. Flags set the LLM profile, by a name such as `claude-code:primary`, the model, and the effort, and there are no presets. Until the server places launches by itself, a flag picks the worker too.
+
+- **`list`, `get`, `result`, and `kill`** follow it. They work for both modes. Whether `get` or `view` shows one launch is still open, because the workload commands use `view`.
+- **A launch doesn't push, open pull requests, or post reviews,** and doesn't get credentials for a forge. The workflow around it does those steps. The agent may commit checkpoints for the workflow to squash. Its drafts go to `/output`.
+- **A workload command can take a launch's ID** (proposed). `afakt` asks the agents API for the launch's workload, and then calls the workload API with that workload's ID. The workload API never accepts a launch's ID.
+
+### Launches in the server's database
+
+![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows. The launcher gets a workspace from the workspaces layer and a workload from the workloads layer, and runs the harness there. The guest's model and tool requests go to the server.](./launch-planned.d2)
+
+1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
+2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
+3. The launcher gets a workspace from the workspaces layer, and a workload with it from the workloads layer. [A repository](#a-repository-and-more-than-five-minutes) has the steps.
+4. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
+5. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers and ends the launch's gateway access. Each launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
+6. Afterwards, the caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
+
+Each change of a launch's state commits in one transaction with an agent launch event and an outbox row. Any change from a state that the launch has left fails a guarded update. Temporal then keeps only the running workflows, and a restart of the server loses nothing that it confirmed.
+
+| Table | Holds |
+| --- | --- |
+| `agent_launch_requests` | What the caller asked for |
+| `agent_launches` | One run: its state, mode, harness, LLM profile, workload, outcome, and reason |
+| `agent_sessions`, and a table that joins sessions and launches | The conversations. See [Sessions](#sessions-and-agent-start) |
+
+- **Each launch points to its workload.** Nothing in the workload's record points back.
+- **Until the API has authentication,** the tables have no columns for principals.
+- **Admission binds the launch to its workload before the workload boots,** in the same transaction (proposed). Retries get the same launch back. In a trial of restarts, a worker that kept this binding in memory gave its one slot to two launches.
+- **Cleanup only touches the matching launch.** Late cleanup of an earlier launch leaves the next one alone.
+- **After the workload has gone, the result stays,** with the output and the run's folders. Nobody needs the worker to read it.
+- **For a restart of the worker or the server,** see [Restarts](../06-runtime-view.md#restarts) in the runtime view.
+
+### A repository, and more than five minutes
+
+For a launch on a repository, the agents layer first gets a workspace from the workspaces layer, made from one commit of the repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. Time limits come from the request, up to a limit that the agent profile sets (proposed), and the activity's fixed 6 minutes go.
+
+These steps are the same for an agent that works on one task alone, and for one that a client controls through the Agent Client Protocol:
+
+1. First, the launch creates a workload, or claims one of its agent that's `created` or `exited`.
+2. Its virtual machine boots, unless it's there already.
+3. The agents layer writes `/input` and `/context` through the workload's file operations (proposed).
+4. It has the workload create the main container with the command, the user, the variables, and the port list of this launch, and start it.
+5. When the program ends, the workload is `exited`. Next, the agents layer copies `/output` into the launch's result. Output and changes in the workspace are on the host.
+
+#### The run's folders
+
+A launch gets material and leaves drafts in three folders. Their names, contents, and places are still open for design. This is the proposal:
+
+| Folder | Contents | Access | Variable |
+| --- | --- | --- | --- |
+| `/input` | What the task works on, such as an attachment, a data file, or a specification. It comes from the caller | Read-only | `AFAKT_INPUT_DIR` |
+| `/context` | Background, so that the agent understands the task. That's a copy of the issue, the data of the pull request, and earlier reviews | Read-only | `AFAKT_CONTEXT_DIR` |
+| `/output` | What the launch leaves for the caller. That's a draft such as `commit-msg.md`, `pr-body.md`, or `pr-review.json`, and each file that the agent's profile declares | Read and write | `AFAKT_OUTPUT_DIR` |
+
+- **They're outside the repository,** so nothing in them gets into a commit by accident.
+- **The workload only mounts folders.** The agents layer writes `/input` and `/context` before the main process starts, and reads `/output` after it has ended. A workload offers both through its file operations, and doesn't interpret the files.
+- **Each launch starts with empty folders** (proposed). Before this design, `/output` was on the workspace disk, a suspend kept it, and a later launch saw the files of an earlier one. Now the launch's result keeps them, and a suspend doesn't have to.
+- **`/context/setup.log`** has the log of the workspace's setup script.
+- **afakt doesn't write text of its own into them.** A raw run gets the vendor's program and the token, and no text from afakt.
+- **None of them has a credential.** Credentials stay on the host. See [Network credentials](../workloads/network-credentials.md).
+
+On `main`, every container gets `/result`, and not these three: `internal/guest/runtime/container_linux.go` mounts it, and `internal/guest/runtime/workload_linux.go` lets the run user write there. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
+
+### Codex and agy
+
+Each harness has an adapter in the agents layer. The adapter knows the harness's command for each mode, the LLM providers that it accepts, and how to read its result. Every harness runs over ACP by default. `headless` stays supported, and a launch's `mode` says which one it uses.
+
+- **afakt never alters a harness.** It runs the vendor's unaltered program, and only puts the token in place, outside the workload.
+- **The outcome comes from the harness's events first,** and from its exit code second (proposed). A harness can exit with 0 after a failed turn.
+- **Can a launch use another model than its own?** Harnesses do that for small tasks. Proposal: an API key costs money, so refuse models that aren't on a list for the harness. With a sign-in, only record it.
+
+#### The image with the harnesses
+
+The program that runs an agent is its harness. The image contains that program. afakt builds one image with Claude Code, Codex, and Antigravity (`agy`), on Ubuntu. A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine. [Container images](../workloads/container-images.md#images-with-agents) says how afakt publishes it.
+
+- **A layer on top of the base image has the harnesses,** in folders under `/opt` (proposed). Tasks may [read and run](../workloads/container-hardening.md#files) what's there, and can't change it in the preset for agents.
+- **The build takes each vendor's own file** and checks it against the vendor's hash.
+- **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
+- **The base is `buildpack-deps` for Ubuntu 26.04,** pinned by digest. It has certificates, curl, and Git. The image adds [`mise`](https://mise.jdx.dev/) and `af`. It doesn't have a repository's other tools: `mise` installs them from the lock of the commit that's checked out.
+- **The run user is Ubuntu's own `ubuntu`,** with ID 1000 and the home folder `/home/ubuntu`.
+- **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
+- **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
+- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
+- **Claude Code starts without questions.** `/home/ubuntu/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
+- **Codex starts without questions in `/workspace`.** `/etc/codex/config.toml` in the image marks that folder as trusted. Codex can then read, edit, and run files there under its permission settings, and it loads the folder's own settings. `codex exec` still needs a Git repository there, or its option `--skip-git-repo-check`. A Git repository in a folder below it still asks.
+- **The image has Codex's complete package, not only its program.** An interactive `codex` starts a background server, which needs the package. The first interactive start copies it, about 500 MB, into the run user's home folder.
+- **`agy` starts without questions and doesn't contain a real token.** Below `/home/ubuntu/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores an expired unified placeholder sign-in, so `agy` asks for a token at each start and afakt answers with a placeholder. `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
+- **Credentials and conversations are never in a layer.** [Network credentials](../workloads/network-credentials.md) says how an agent gets access to a model.
+
+Each harness has to fit the image's C library. Ubuntu has `glibc`, and so do the builds of Bazel and most other locked tools. Alpine has `musl`, where those don't start, so afakt builds no image with agents on it.
+
+| Harness | Build in the image |
+| --- | --- |
+| Claude Code | The build for `glibc` |
+| Codex | The build for `musl`, which is static. There's no other one for Linux |
+| `agy` | The build for `glibc`, which is its only one |
+
+For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+
+### Workers on Linux
+
+On Linux, a worker runs workloads with Cloud Hypervisor. Nothing in the agents layer changes for that, because it only calls the workload API, and `CheckWorkerPlatform` goes once Linux workloads run under a worker.
+
+A worker shouldn't run code of the agents layer (proposed). Instead, the launch's workflow runs on the server's queue and asks the worker for workload operations: create, wait for the main process, read and write files, and delete. On the server, the harness's adapter reads the output. [Open questions](index.md#open-questions) has the choice.
+
+### Sessions and `agent start`
+
+Rulings settle these points, and the rest waits for its own design:
+
+- **A session is the conversation.** It has a transcript and a state, and the harness has an ID of its own for it. Headless launches have sessions too.
+- **One launch can work in more than one session,** such as after a `/resume`. One session can span more than one launch, such as after `exec --resume`. A table records when each launch attached to each session, and when it detached.
+- **The transcript is a JetStream stream for each session,** with a size limit. The database keeps the session's metadata. Archives belong to the session, and not to a launch.
+- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
+- **A position in a log isn't a position in the session.** The server's transcript counts for itself, and goes on across programs, workers, and workloads.
+- **If a turn was running when the program ended,** the server marks it as interrupted.
+
+The planned steps of a session:
+
+1. `afakt agent start` queues an Agent Client Protocol (ACP) launch, which opens a session. Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the hop, `afakt-workload`, and the supervisor link.
+2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
+3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
+4. `afakt agent send` signals the session workflow, which hands messages to the owner in order.
+5. If the owner's server stops, the restarted server, or in hosted mode another server, takes the lapsed owner lease at the next owner epoch. That owner records the running turn as `interrupted` and starts a fresh adapter. Then it loads the conversation. It never retries the turn.
+
+[VM control API](../workloads/vm-control-api.md#programs-with-open-input) has the rules for a program with open input, which an ACP adapter is.
+
+### Launches that follow each other
+
+**Launches that follow each other** have two ways. Both keep the workspace and the home folder:
+
+| | A new workload each time | A new start of the same workload |
+| --- | --- | --- |
+| Also kept | Nothing | `/tmp`, scratch volumes, changes to the root filesystem, and Docker's images |
+| Time to start | A claim from the warm pool, or a boot. A suspended workspace also has to be unpacked, which took 1.4 to 3.2 seconds for a typical one | A boot |
+| Host | Any with the same CPU architecture | The one with the disks |
+| Agent | Any that may use the workspace | The same one |
+
+**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the delay in [Suspend and resume](../workloads/lifecycle.md#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says.
+
+**A running agent can take more than one message.** Between two of them, its program waits, and the workload keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](../workloads/network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the home folder.
+
+### The agent profile
+
+An agent's profile belongs to each launch. It sets the harness, the models, the user, the variables, and the network rules. In the design so far, a workload can reference a profile too:
+
+- **Its defaults apply** to commands, and to launches that don't specify a profile of their own, in every container.
+- **It limits the containers.** No container can have a higher security level than the profile's `max`. A profile can also refuse images that aren't on its list (proposed).
+- **It doesn't replace the profile of a launch.** A launch that specifies its own profile gets its user and its Landlock rules from there.
+- **It can limit the LLM profiles** that a launch may pick. It has a list of the allowed ones, and it can set a default (proposed).
+
+**A workload should stop referencing a profile** (proposed). Instead, the agents layer turns the profile into the spec of the workload that it requests, with the user, the Landlock rules, the ports, the security level, and the image. The server's policy checks that spec as it checks anyone's. Whoever starts a launch may pick its security level, up to the profile's `max`. With `run_as: root`, the `max` has to be `standard` or higher. [Security presets](../workloads/security-presets.md) has the levels.
+
+### Agents that a provider runs
+
+Some providers run the agent themselves, and only send its tool calls to a computer of the customer. [OpenAI](https://developers.openai.com/api/docs/guides/agents-api/environments/self-hosted) and [Anthropic](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes) both call that a self-hosted sandbox. afakt doesn't support this, and nobody has planned it. If it does one day, these rules apply (proposed):
+
+- **Each session of the provider gets a workload of its own.** OpenAI needs one executor for each session anyway. Anthropic also has a [worker](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes-workers) that runs more than one session in one folder. afakt doesn't use that, because sessions could read each other's files.
+- **The part that waits for work runs outside the workloads.** Anthropic puts sessions in a queue. The program that takes them from there has the key for the queue, and starts a workload for each one. The workload only gets the secret for its own session.
+- **The provider's general API key never enters a workload.** The narrow key for a session or an environment is a secret like any other. See [Network credentials](../workloads/network-credentials.md).
+- **A workload only needs connections to the outside.** Both providers work without a port that's open to the internet.
+
+Before afakt runs them, these points need an answer:
+
+- which launch a provider's session belongs to, so that audit records and quotas are right,
+- whether the proxy can add the provider's keys to a request, so that they stay out of the guest,
+- whether files and processes have to stay between two sessions. At OpenAI, the ID of an environment [doesn't bring back its files](https://developers.openai.com/api/docs/guides/agents-api/environments/lifecycle.md) on another computer, and the app has to keep them,
+- how afakt notices that nobody takes work from the queue, that work piles up, or that the provider has a fault,
+- what it costs. These interfaces charge for each token through an API key.

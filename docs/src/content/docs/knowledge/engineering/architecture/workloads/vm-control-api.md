@@ -604,15 +604,14 @@ A *task* is a process with a log. This includes main processes, commands, and de
 
 **`taskExited`** has `task_id`, `code`, and `lost`. The guest sends it when the exit code is in the log, even without an open tunnel. The fields have the same meaning as in the [status](#frames) of a tunnel.
 
-#### Program of an agent's session
+#### Programs with open input
 
-The program that controls an agent's session speaks the [Agent Client Protocol](https://agentclientprotocol.com/) on its input and output, and is the command of a [launch](lifecycle.md#launches). These rules also apply to any `exec` with open input (proposed):
+A program can speak a protocol on its input and output, such as an agent's adapter for the [Agent Client Protocol](https://agentclientprotocol.com/). These rules apply to a main process or any `exec` with open input (proposed). [Sessions](../agents/execution.md#sessions-and-agent-start) has what the agents layer adds:
 
-- **The host passes the bytes on and never reads the protocol.** The server has responsibility for the session, and the worker passes channels 0 and 1 between the two.
+- **The host passes the bytes on and never reads the protocol.** The worker passes channels 0 and 1 between the program and the server.
 - **Only `[255, 0]` closes its input.** To end a session, the server sends that, and the program exits. A tunnel that breaks closes nothing.
-- **The last entry is always an `exit`,** whatever ended the program. If a turn was running, the server marks it as interrupted.
-- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
-- **A position in a log isn't a position in the session.** It counts bytes of one task in one boot, and a new program starts at 0 again. The server's transcript counts for itself, and goes on across programs, workers, and workloads. A frame can have half a message, or more than one.
+- **The last entry is always an `exit`,** whatever ended the program.
+- **A position in a log counts bytes of one task in one boot,** and a new program starts at 0 again. A frame can have half a message, or more than one.
 - **Its output has no limit in total.** [Command execution](command-execution.md#main-processes) has the rule that replaces the 16 MiB.
 
 ### Ports

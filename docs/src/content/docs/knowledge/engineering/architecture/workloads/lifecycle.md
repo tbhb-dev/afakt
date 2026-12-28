@@ -17,7 +17,6 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
 x-afakt-paths:
   - internal/domain/workload/
-  - internal/workflow/
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
@@ -209,28 +208,7 @@ Before the main process starts, `run` connects to it (proposed). That way, the p
 
 ## Launches
 
-**A launch is one run of an agent, and one run of the workload's command.** The program that runs the agent is the main process of the workload's main container. When it ends, the launch has ended, and the workload is `exited`. That's the same for an agent that works on one task alone, and for one that a client controls through the [Agent Client Protocol](vm-control-api.md#program-of-an-agents-session).
-
-1. The launch creates a workload, or claims one of its agent that's `created` or `exited`.
-2. The virtual machine boots, unless it's there already.
-3. The guest agent writes `/input` and `/context`.
-4. It creates the main container with the command, the user, the variables, and the port list of this launch, and starts it.
-5. When the program ends, the workload is `exited`. The host has its output, the changes in the workspace, and `/output`.
-
-**Launches that follow each other** have two ways. Both keep the workspace and the home folder:
-
-| | A new workload each time | A new start of the same workload |
-| --- | --- | --- |
-| Also kept | Nothing | `/tmp`, scratch volumes, changes to the root filesystem, and Docker's images |
-| Time to start | A claim from the warm pool, or a boot. A suspended workspace also has to be unpacked, which took 1.4 to 3.2 seconds for a typical one | A boot |
-| Host | Any with the same CPU architecture | The one with the disks |
-| Agent | Any that may use the workspace | The same one |
-
-**afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the delay in [Suspend and resume](#suspend-and-resume), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new.
-
-**A running agent can take more than one message.** Between two of them, its program waits, and the workload stays `busy` and keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the home folder.
-
-An agent that somebody starts by hand, in a `shell` of an `empty` workload, is a command like any other. It isn't a launch.
+A workload's main process can be any program. When it runs an agent, that's a launch, and [Agent execution](../agents/execution.md#a-repository-and-more-than-five-minutes) has its steps. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
 
 ## Stop and pause
 
