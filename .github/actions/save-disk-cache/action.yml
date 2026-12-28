@@ -41,7 +41,7 @@ runs:
     #
     # The Windows cache has no such protection, because a Linux job can't find it.
     # Without it, the Windows job took 9 minutes. The macOS job beside it takes 6 to
-    # 12 with its cache, and 17 to 28 without.
+    # 13 with its cache, and 17 to 28 without.
     - name: Keep the macOS cache in use
       if: runner.os == 'Linux'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
