@@ -1,12 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+import re
 import sys
 lazy from pathlib import Path
 
 import pytest
 
-from lint.check_lint_baselines import check, main, scan_suppressions
+from lint.check_lint_baselines import (
+    ACTIVE_COPIES,
+    SETTING_NAMES,
+    SETTING_PATHS,
+    check,
+    main,
+    scan_suppressions,
+)
 from lint.private.git_read import git_output
 
 MAX_LINES = 5
@@ -376,3 +384,132 @@ def test_draft_and_instruction_budget_kept(
     monkeypatch.setenv("BUILD_WORKSPACE_DIRECTORY", str(repo))
     monkeypatch.setattr(sys, "argv", ["lint_baselines", base, head])
     assert main() == 1
+
+
+# One path for each pattern, so that a pattern with no case here fails the test below.
+SETTING_SAMPLES = {
+    r"\.golangci[\w.-]*\.ya?ml": "rules/go/.golangci.yml",
+    r"nogo_config\.json": "nogo_config.json",
+    r"[._]?vale\.ini": "rules/repo/baseline/kinds/go/vale.ini",
+    r"\.editorconfig": ".editorconfig",
+    r"\.?ruff\.toml": "rules/python/ruff.toml",
+    r"\.?rumdl\.toml": ".rumdl.toml",
+    r"\.ryl\.toml": ".ryl.toml",
+    r"\.?tombi\.toml": "tombi.toml",
+    r"\.cspell\.jsonc": ".cspell.jsonc",
+    r"cspell\.config\.[cm]?js": "rules/lint/vocabulary/cspell.config.cjs",
+    r"\.gitleaks\.toml": ".gitleaks.toml",
+    r"\.editorconfig-checker\.json": ".editorconfig-checker.json",
+    r"zizmor\.yml": ".github/zizmor.yml",
+    r"actionlint\.yaml": ".github/actionlint.yaml",
+    r"\.?biome\.jsonc?": "design/biome.json",
+    r"tsconfig[\w.-]*\.json": "design/tsconfig.json",
+    r"sgconfig\.ya?ml": "rules/lint/ast_grep/rules/efficiency/sgconfig.yml",
+    r"\.dependency-cruiser\.[cm]?js": "design/.dependency-cruiser.cjs",
+    r"REUSE\.toml": "REUSE.toml",
+    r"\.?pre-commit-config\.yaml": ".pre-commit-config.yaml",
+    r"\.markdown-links\.toml": "rules/.markdown-links.toml",
+    r"agent-instruction-budgets\.toml": "agent-instruction-budgets.toml",
+    r"(?:^|/)\.vale/.+\.ya?ml$": ".vale/afakt/Acronyms.yml",
+    r"^rules/lint/gitleaks/[^/]+\.toml$": "rules/lint/gitleaks/base.toml",
+    r"^rules/lint/ast_grep/rules/[^/]+/rules/[^/]+\.ya?ml$": (
+        "rules/lint/ast_grep/rules/efficiency/rules/efficiency-001-go.yml"
+    ),
+    r"^rules/typescript/tsconfig/[^/]+\.json$": "rules/typescript/tsconfig/base.json",
+    r"^api/lint\.json$": "api/lint.json",
+}
+# Settings that Bazel stages from a folder of test data into the checks that run.
+ACTIVE_SAMPLES = [
+    "rules/testdata/.cspell.jsonc",
+    "rules/testdata/.vale.ini",
+    "rules/testdata/.vale/project/Adverbs.yml",
+]
+CHECK_SAMPLES = [
+    "rules/check_lint_baselines.py",
+    "rules/lint/check_lint_baselines.py",
+    "rules/lint/private/git_read.py",
+    "rules/lint/private/instruction_budgets.py",
+    "rules/lint/tests/test_check_lint_baselines.py",
+    "ci/run/lint_baselines.sh",
+]
+# These change beside code for good reasons, so the rule leaves them out.
+FREE_FILES = [
+    "pyproject.toml",
+    "rules/go/.go-arch-lint.yml",
+    ".go-arch-lint.yml",
+    ".rylignore",
+    ".bazelignore",
+    "test/layers/exceptions.yaml",
+    "test/systems/exceptions.yaml",
+    "test/lint/unused.txt",
+    "ci/workflows/outside-bazel.yml",
+    ".vale/alerts.txt",
+    # Word lists change along with the text that uses a new word.
+    ".cspell-words.txt",
+    ".vale/config/vocabularies/project/accept.txt",
+    ".vale/config/vocabularies/project/reject.txt",
+    "rules/testdata/.vale/config/vocabularies/project/accept.txt",
+]
+
+
+def test_every_active_copy_sample_matches() -> None:
+    assert all(ACTIVE_COPIES.search(path) for path in ACTIVE_SAMPLES)
+
+
+def test_every_pattern_has_a_sample() -> None:
+    assert set(SETTING_SAMPLES) == set(SETTING_NAMES) | set(SETTING_PATHS)
+    for pattern, path in SETTING_SAMPLES.items():
+        own = pattern if pattern in SETTING_PATHS else f"(?:^|/)(?:{pattern})$"
+        assert re.search(own, path), (pattern, path)
+
+
+@pytest.mark.parametrize(
+    "setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES, *ACTIVE_SAMPLES]
+)
+def test_settings_go_alone(repo: Path, setting: str) -> None:
+    """Any change of a setting, however small, refuses code beside it."""
+    write(repo, setting, "x = 1\n")
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, setting, "x = 2\n")
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    errors = check(repo, base, commit(repo))
+    assert errors[0] == f"settings go alone: {setting}"
+    assert len(errors) <= MAX_LINES
+
+
+@pytest.mark.parametrize("path", FREE_FILES)
+def test_files_that_change_with_code_pass(repo: Path, path: str) -> None:
+    write(repo, path, "x = 1\n")
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, path, "x = 2\ny = 3\n")
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_settings_in_a_fixture_folder_pass_beside_code(repo: Path) -> None:
+    path = "rules/go/e2e/fixture/.golangci.yml"
+    write(repo, path, "x = 1\n")
+    base = commit(repo)
+    write(repo, path, "x = 2\n")
+    write(repo, "main.go", "package main\n")
+    assert check(repo, base, commit(repo)) == []
+
+
+def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
+    for name in (
+        ".golangci.yml",
+        ".vale.ini",
+        "rules/lint/tests/test_check_lint_baselines.py",
+    ):
+        write(repo, name, "a: 1\n")
+    write(repo, "main.go", "package main\n")
+    base = commit(repo)
+    write(repo, ".golangci.yml", "a: 2\n")
+    write(repo, ".vale.ini", "a: 2\n")
+    write(repo, "rules/lint/tests/test_check_lint_baselines.py", "a: 2\n")
+    settings_only = commit(repo)
+    assert check(repo, base, settings_only) == []
+    write(repo, "main.go", "package main\n\nfunc a() {}\n")
+    assert check(repo, settings_only, commit(repo)) == []
