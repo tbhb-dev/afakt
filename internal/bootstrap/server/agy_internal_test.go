@@ -31,7 +31,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -74,31 +73,31 @@ type fakeAgyRefresher struct {
 	release chan struct{}
 }
 
-func (*fakeAgyRefresher) Clean(port.SecretValue) (port.SecretResult, error) {
-	return port.SecretResult{}, secret.ErrSecretStoreUnavailable
+func (*fakeAgyRefresher) Clean(secret.Bytes) (secret.Result, error) {
+	return secret.Result{}, secret.ErrSecretStoreUnavailable
 }
 
 func (*fakeAgyRefresher) Check(
-	context.Context, string, port.SecretValue,
-) (port.SecretAccount, error) {
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
+	context.Context, string, secret.Bytes,
+) (secret.Account, error) {
+	return secret.Account{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f *fakeAgyRefresher) Refresh(
-	ctx context.Context, _ string, _ port.SecretValue,
-) (port.SecretResult, error) {
+	ctx context.Context, _ string, _ secret.Bytes,
+) (secret.Result, error) {
 	f.calls.Add(1)
 	f.once.Do(func() { close(f.started) })
 
 	select {
 	case <-f.release:
 	case <-ctx.Done():
-		return port.SecretResult{}, fmt.Errorf("wait for renewal release: %w", ctx.Err())
+		return secret.Result{}, fmt.Errorf("wait for renewal release: %w", ctx.Err())
 	}
 
-	var result port.SecretResult
+	var result secret.Result
 
-	result.Value = port.NewSecretValue([]byte(f.next))
+	result.Value = secret.NewBytes([]byte(f.next))
 
 	return result, nil
 }

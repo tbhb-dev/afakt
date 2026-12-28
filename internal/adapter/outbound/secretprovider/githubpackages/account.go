@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -25,8 +24,8 @@ const (
 
 func readAccount(
 	ctx context.Context, res *http.Response, now time.Time,
-) (port.SecretAccount, error) {
-	var none port.SecretAccount
+) (secret.Account, error) {
+	var none secret.Account
 
 	scopes := res.Header.Values(scopeHeader)
 	if len(scopes) != 1 || scopes[0] != "read:packages" {
@@ -57,7 +56,7 @@ func readAccount(
 		return none, err
 	}
 
-	return port.SecretAccount{Name: user.Login, Expires: expires}, nil
+	return secret.Account{Name: user.Login, Expires: expires}, nil
 }
 
 func readExpiration(dates []string, now time.Time) (time.Time, error) {
