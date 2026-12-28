@@ -127,7 +127,7 @@ func runLocked(
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
-		return err //nolint:wrapcheck // ReadSecret already names the setting.
+		return err
 	}
 
 	store, path, err := records.Connect(ctx, open)
@@ -211,7 +211,7 @@ func runServer(
 		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
 	)
 	if err != nil {
-		return err //nolint:wrapcheck // Open already names what failed in its message.
+		return err
 	}
 	defer srv.Stop()
 

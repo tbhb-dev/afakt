@@ -194,7 +194,7 @@ astro_dev(
 
 js_test(
     name = "links_test",
-    size = "small",
+    size = "medium",
     data = [
         ":dist",
         ":node_modules/parse5",
@@ -234,6 +234,7 @@ PAGES = glob(
 
 RECORDS = glob(
     [
+        "src/alarms/*",
         "src/constraints/*",
         "src/needs/*",
         "src/requirements/**",

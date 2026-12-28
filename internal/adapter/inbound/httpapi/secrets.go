@@ -16,6 +16,7 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -93,7 +94,7 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
 
-		return http.StatusOK, body, err //nolint:wrapcheck // No answer holds an error's text.
+		return http.StatusOK, body, err
 	})
 	handle("GET /api/v1/secrets/{id}", func(
 		_ http.ResponseWriter, r *http.Request,
@@ -130,12 +131,12 @@ var secretProblems = []struct {
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{llmprofile.ErrNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
-	{workload.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
-	{workload.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
+	{agent.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
+	{agent.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
 		"acknowledge the launch. The workflow may have started. Read the result at Location " +
 		"before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
-	{workload.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
 	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
@@ -160,7 +161,7 @@ var secretProblems = []struct {
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
-	{workload.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
+	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
 		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
