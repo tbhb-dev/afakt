@@ -64,7 +64,7 @@ The release isn't installed, and the version that you had keeps working. A new c
 
 ## Cause
 
-- **Wrong signature.** A damaged signature fails, as does one for other bytes or another commit. Only the release workflow on `main` can sign a release.
+- **Wrong signature.** A damaged signature fails, as does one for other bytes or another commit. `afaktup` accepts only the signature of the release workflow on `main`.
 - **Wrong digest or size.** A registry, proxy, or network can change the file. In other cases, the list has the wrong digest.
 - **Missing file.** For this system, the registry doesn't have the archive or the signature.
 - **Unsafe archive.** Examples are a file in a folder or above it, a link, two names that differ only in case, and a name with characters that aren't allowed. An archive with more than 1 GiB or without any file counts too, as does an incomplete one or one that isn't in the `gzip` format.

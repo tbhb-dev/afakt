@@ -59,7 +59,7 @@ The command that failed its trial stays on the old version. `afakt` and `afaktup
 ## Cause
 
 - **A program can't start.** It's built for another system, or something that it needs to start is missing.
-- **A program fails.** It exits with a status other than 0. The new `afaktup` can also exit with 100, which says that an update is out.
+- **A program fails.** It exits with a status other than 0. For the new `afaktup`, only 100 passes, which says that an update is out.
 - **A program runs longer than one minute.** `afaktup` then ends it and the processes in its group.
 - **A program leaves a process that keeps its output open.** `afaktup` waits one second more, and then fails the trial, even if the program exited with 0. This doesn't fail the check of the new `afaktup`, which exits with 100.
 - **A program gives another version, or an answer that `afaktup` can't read.**
