@@ -19,9 +19,6 @@
     internal/bootstrap/server/agysignin_internal_test.go: [is one file too many]
     internal/bootstrap/server/codex_internal_test.go: [is one file too many]
     internal/bootstrap/server/doc.go: [is one file too many]
-    internal/bootstrap/server/folders.go: [
-      uses os.Lstat, is one file too many, uses io/fs.ModeSymlink, uses os.ErrInvalid, uses os.Readlink,
-      uses io/fs.FileMode, uses os.Geteuid, uses io/fs.ModeSticky]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
     internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
@@ -39,7 +36,7 @@
       uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
-    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, uses os.ReadDir, is one file too many]
+    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
