@@ -2,17 +2,13 @@
   color: var(--afakt-color-fg-default);
   background: var(--afakt-color-surface-canvas);
 }
-body.sb-show-main,
-.sbdocs-wrapper.sbdocs {
+body {
+  margin: 0;
   font: var(--afakt-text-body-medium);
   background: var(--afakt-color-surface-canvas);
   color: var(--afakt-color-fg-default);
 }
-.sbdocs table {
-  display: block;
-  overflow: auto;
-}
-.sb-show-main * {
+* {
   box-sizing: border-box;
 }
 button,
