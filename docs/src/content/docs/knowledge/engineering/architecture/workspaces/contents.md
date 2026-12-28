@@ -93,7 +93,7 @@ A new workspace for a repository takes the first that fits (proposed):
 
 1. An image of the start commit.
 2. A build of the start commit that's under way.
-3. The newest image of the default branch, if [the open question](index.md#open-question) allows it. The fill then fetches the start commit.
+3. The newest image of the default branch, if [the open question](#open-question) allows it. The fill then fetches the start commit.
 4. A build on demand.
 
 - **An image from another branch serves only its own commit.** [Trust](trust.md#which-images-a-workspace-may-start-from) says why.
@@ -189,6 +189,13 @@ Agents may commit as often as they like. These commits are checkpoints, and neve
 `afakt workload diff` on an `exited` workload shows the patch that the supervisor stored at the [end of the workload](../workloads/lifecycle.md#exit), and on a suspended workspace too (proposed).
 
 What becomes of the patch and the archive of `/output` belongs to the design for agents. Whatever makes a commit from it applies it to its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
+
+## Open question
+
+**May a fill start from an older image, and fetch the rest from the forge?** An image of the exact commit is often missing, because a build takes minutes. The fetch then needs afakt's token, through the [forge's read route](trust.md#reading-from-the-forge), which would be its second use besides the builder's clone. Recommendation: yes, from the newest image of the default branch only, and the fill runs the setup script again. Only without any image does afakt build one first.
+
+- **With a yes,** a new commit starts after a fetch and the setup script, and the forge's token also serves a fill, only while afakt's own fetch runs.
+- **With a no,** each new commit waits for a whole build, and the refs that a launch fetches beside its commit have to be in the image, which makes images for each launch and not for each commit.
 
 ## Later
 

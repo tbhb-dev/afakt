@@ -2,7 +2,7 @@
 type: Index
 title: Workspace architecture
 description: How a workspace differs from a workload and from a disk, and its life from creation to deletion.
-status: wip
+status: draft
 updated: "2026-12-28"
 tags: [afakt, workspaces, architecture]
 sidebar: {label: Overview, order: 0}
@@ -96,7 +96,7 @@ Only a server has workspaces. With `--local`, the files belong to the workload, 
 | Workspace images, their build, and filling a workspace from one | Planned |
 | The patch and the `/output` archive at the end of a workload | Planned |
 | Suspend and resume, with encrypted copies | Planned |
-| A fill from an older image, with a fetch from the forge | [Open](#open-question) |
+| A fill from an older image, with a fetch from the forge | [Open](contents.md#open-question) |
 | Another agent that takes over a workspace | Planned |
 
 ## On main
@@ -107,13 +107,6 @@ This comes from reading the code:
 - **`create --repo PATH` copies the checked-out commit into `/workspace`,** without its history. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.populate` yet.
 - **The spec has a field `Workspace`** with the digest of an artifact. With it, the workspace disk is a writable copy of that file from the folder of templates (`workTemplate` in `internal/adapter/outbound/vmprovider/images.go`). Only tests set the field. This design puts a read-only image under an overlay instead.
 - **`delete` removes the disk with the workload.** The databases have a `workspaces` table, and `workloads` has a column `workspace_id`, but no code reads or writes either (`internal/adapter/outbound/store/*/migrations/0004_create_workspaces.up.sql`). The table has older names for some states, `parking`, `parked`, and `released`, and refuses `suspending`, `suspended`, and `deleted`.
-
-## Open question
-
-**May a fill start from an older image, and fetch the rest from the forge?** An image of the exact commit is often missing, because a build takes minutes. The fetch then needs afakt's token, through the [forge's read route](trust.md#reading-from-the-forge), which would be its second use besides the builder's clone. Recommendation: yes, from the newest image of the default branch only, and the fill runs the setup script again. Only without any image does afakt build one first.
-
-- **With a yes,** a new commit starts after a fetch and the setup script, and the forge's token also serves a fill, only while afakt's own fetch runs.
-- **With a no,** each new commit waits for a whole build, and the refs that a launch fetches beside its commit have to be in the image, which makes images for each launch and not for each commit.
 
 ## Draft records
 

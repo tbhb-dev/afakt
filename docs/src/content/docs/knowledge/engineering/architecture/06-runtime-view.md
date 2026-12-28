@@ -65,7 +65,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 1. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
 2. `ProvisionWorkload` claims a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
-3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/index.md#open-question).
+3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
 
 [Filling](workspaces/contents.md#filling) has the details.
 
