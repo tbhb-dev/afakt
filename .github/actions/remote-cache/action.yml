@@ -48,9 +48,10 @@ runs:
   using: composite
   steps:
     # Bazel asks its disk cache first and the remote cache only for the rest.
-    # GitHub keeps one disk cache for each platform, and only a run on main saves
-    # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
-    # Windows. A release doesn't read it, and neither does the job `choose`,
+    # GitHub keeps one disk cache for each platform, and one each for the lint and
+    # docs jobs, which use other results. Only a run on main saves them: those two
+    # jobs and `checks` for Linux, and the workflow mac-cache for macOS and
+    # Windows. A release doesn't read any, and neither does the job `choose`,
     # which only queries and would unpack it for nothing. The job `files` needs
     # few results, but unpacking is still faster than loading them remotely.
     - name: Restore Bazel's disk cache
@@ -63,8 +64,13 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.cache/bazel-disk
-        key: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
-        restore-keys: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-
+        key: >-
+          bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
+        restore-keys: |
+          bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          runner.os == 'Linux' && 'linux-x64' || runner.os }}-
+          ${{ runner.os == 'Linux' && 'bazel-disk-linux-x64-' || '' }}
     - name: Use the disk cache
       if: steps.disk.conclusion == 'success'
       shell: bash
