@@ -20,6 +20,7 @@ sh_test(
     srcs = ["choose-jobs_test.sh"],
     data = [
         "choose-jobs.sh",
+        "//:MODULE.bazel",
         "//.github:workflows/ci.yml",
     ],
     target_compatible_with = ["@platforms//os:linux"],

@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T17:00:41Z"
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -31,7 +31,7 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
 
-`main` isn't there yet: `internal/domain/port` still declares some of these interfaces. They move beside their callers, and the package goes away (planned).
+`main` isn't there yet: `internal/domain/port` still has some of these values. They move to `internal/domain/<area>`, and the package goes away (planned).
 
 ## Sources of truth
 

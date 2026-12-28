@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "agent.go",
         "disks.go",
+        "images.go",
         "local.go",
         "machine.go",
         "privateimage.go",
@@ -30,6 +31,7 @@ go_test(
     srcs = [
         "agent_test.go",
         "disks_test.go",
+        "images_test.go",
         "private_test.go",
         "privateimage_test.go",
     ],

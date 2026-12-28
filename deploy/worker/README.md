@@ -29,7 +29,7 @@ Each new managed VM on Apple silicon boots the `ghcr.io/tbhb-dev/afakt-vm-base-a
 
 Create `~/.config/afakt/worker.env` on Linux or `~/Library/Application Support/dev.afakt/worker.env` on macOS with mode 600, or `$env:ProgramData\afakt\worker.env` on Windows after the preparation step below. The service definitions read this file, so it must exist. Use UTF-8 with LF endings, one literal `NAME=value` per line, without quotes, shell expansion or `export`.
 
-The worker serves its health probes and doesn't run any work yet, so it doesn't need connection settings and the file can be empty.
+These services start the worker without a name. Such a worker serves its health probes and takes no agent launches, so it doesn't need connection settings, and the file can be empty.
 
 ## Linux and WSL2
 

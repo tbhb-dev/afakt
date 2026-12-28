@@ -7,15 +7,8 @@ package workload
 
 import "net/netip"
 
-// Owner identifies the worker authority on the private supervisor socket.
-type Owner struct {
-	WorkloadID string `json:"workload"`
-	Generation uint64 `json:"generation"`
-}
-
 // WorkloadSpec describes the requested guest.
 type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
-	Owner         Owner `json:"-"` // Adoption must match the immutable boot record.
 	ImageRef      string
 	Workspace     *Workspace // nil requests a blank disk.
 	Resources     Resources
@@ -98,7 +91,7 @@ const (
 	Kill      Signal = "KILL"
 )
 
-// Error is a comparable provider failure.
+// Error is a comparable failure of a provider or of an image pull.
 type Error string
 
 func (e Error) Error() string { return string(e) }

@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstm4fxgbc44sfdzx7x82
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: "`exec` or `run` can't read the rest of its input"
+  system: workload commands
+  shall: end the command, and say that the command got only a part of its input
+x-afakt-reason: A command that takes a part for the whole can replace a good file with a cut one.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  exec:
+    method: test
+    level: part
+    shows: After a read error, the command gets a `KILL` and no end of the input, and the message says that its input is incomplete.
+  run:
+    method: test
+    level: part
+    shows: "`run -i` does the same."
