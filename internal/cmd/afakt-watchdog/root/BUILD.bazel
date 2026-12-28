@@ -24,5 +24,6 @@ go_test(
     deps = [
         ":root",
         "//internal/cmd/afakt-watchdog/factory",
+        "//internal/cmdutil/cmdutiltest",
     ],
 )

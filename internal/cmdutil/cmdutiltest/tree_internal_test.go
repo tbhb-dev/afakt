@@ -39,6 +39,36 @@ func TestCheckPathRejectsUnknownAlias(t *testing.T) {
 	}
 }
 
+func TestCheckCommandRejectsShortHelpWithPeriod(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		short string
+		want  []string
+	}{
+		{"Check once", nil},
+		{"Check once.", []string{
+			`afakt-watchdog: invalid Use "afakt-watchdog" or Short "Check once."`,
+		}},
+	}
+
+	for _, item := range cases {
+		cmd := new(cobra.Command)
+		cmd.Use, cmd.Short = "afakt-watchdog", item.short
+		cmd.Run = func(*cobra.Command, []string) {}
+
+		var got []string
+
+		checkCommand(cmd, func(format string, args ...any) {
+			got = append(got, fmt.Sprintf(format, args...))
+		})
+
+		if !slices.Equal(got, item.want) {
+			t.Errorf("checkCommand with short help %q: got %q, want %q", item.short, got, item.want)
+		}
+	}
+}
+
 const (
 	errNotRunnable  = ": namespace must not be runnable"
 	errNamespace    = ": expected one or two nouns"

@@ -13,9 +13,18 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/root"
+	"go.tbhb.dev/afakt/internal/cmdutil/cmdutiltest"
 )
 
 var errRun = errors.New("from the runner")
+
+func TestTree(t *testing.T) {
+	t.Parallel()
+
+	var deps factory.Factory
+
+	cmdutiltest.CheckTree(t, root.NewCmdRoot(deps, nil))
+}
 
 func TestRunnerGetsOptions(t *testing.T) {
 	t.Parallel()
