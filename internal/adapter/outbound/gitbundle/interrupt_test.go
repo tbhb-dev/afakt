@@ -51,7 +51,6 @@ func newEndingProcess(endAfter int) *endingProcess {
 		}
 
 		if err == nil && endAfter >= 0 {
-			_ = reader.CloseWithError(errShellEnded)
 			shell.end(1)
 
 			return
@@ -63,13 +62,6 @@ func newEndingProcess(endAfter int) *endingProcess {
 	return shell
 }
 
-func (p *endingProcess) end(code int) {
-	p.once.Do(func() {
-		_ = p.reads.CloseWithError(errShellEnded)
-		p.ended <- workload.Exit{Code: code}
-	})
-}
-
 func (p *endingProcess) Stdin() io.WriteCloser { return p.input }
 
 func (p *endingProcess) Wait() (workload.Exit, error) { return <-p.ended, nil }
@@ -78,6 +70,13 @@ func (p *endingProcess) Signal(workload.Signal) error {
 	p.kill()
 
 	return nil
+}
+
+func (p *endingProcess) end(code int) {
+	p.once.Do(func() {
+		_ = p.reads.CloseWithError(errShellEnded)
+		p.ended <- workload.Exit{Code: code}
+	})
 }
 
 // endingGuest is a guest whose shell is an endingProcess.
@@ -103,7 +102,7 @@ func TestSendRepositoryEndsWhenInterrupted(t *testing.T) {
 
 	rapid.Check(t, func(run *rapid.T) {
 		size := rapid.IntRange(1, 6000).Draw(run, "size")
-		mode := rapid.SampledFrom([]string{"read error", "shell ends", "complete"}).
+		mode := rapid.SampledFrom([]string{failedRead, "shell ends", "complete"}).
 			Draw(run, "mode")
 		place := rapid.IntRange(0, size-1).Draw(run, "place")
 		data := bytes.Repeat([]byte("x"), size)
@@ -115,7 +114,7 @@ func TestSendRepositoryEndsWhenInterrupted(t *testing.T) {
 		)
 
 		switch mode {
-		case "read error":
+		case failedRead:
 			input = io.MultiReader(
 				bytes.NewReader(data[:place]),
 				iotest.ErrReader(io.ErrUnexpectedEOF),

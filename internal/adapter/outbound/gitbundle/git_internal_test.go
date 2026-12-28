@@ -365,13 +365,13 @@ func TestWrittenProgramRunsWhileOthersStartProcesses(t *testing.T) {
 
 	folder := t.TempDir()
 
-	for i := range 60 {
-		program := filepath.Join(folder, "program"+strconv.Itoa(i))
+	for number := range 60 {
+		program := filepath.Join(folder, "program"+strconv.Itoa(number))
 		write(t, program, "#!/bin/sh\nexit 0\n")
 
-		err := exec.CommandContext(t.Context(), program).Run()
+		_, _, err := git{path: program, dir: "", env: nil}.run(t.Context(), "/", "rev-parse")
 		if err != nil {
-			t.Fatalf("program %d: %v", i, err)
+			t.Fatalf("program %d: %v", number, err)
 		}
 	}
 }

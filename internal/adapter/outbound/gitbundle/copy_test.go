@@ -26,6 +26,7 @@ import (
 
 const (
 	failedAtEnd = "error after last byte"
+	failedRead  = "read error"
 	shellKilled = "killed"
 )
 
@@ -217,7 +218,7 @@ func TestSendRepository(t *testing.T) {
 	info, data := readBundle(t, source)
 	checkCopiedRepository(t, guest, source, info.Commit)
 
-	for _, mode := range []string{"truncated", "read error"} {
+	for _, mode := range []string{"truncated", failedRead} {
 		for _, cut := range []int{0, 1, len(data) / 2, len(data) - 1} {
 			checkInterruptedCopy(t, guest.in(t.TempDir()), info, data, cut, mode)
 		}
@@ -271,7 +272,7 @@ func checkInterruptedCopy(
 		input = bytes.NewReader(data)
 	}
 
-	if mode == "read error" || mode == failedAtEnd {
+	if mode == failedRead || mode == failedAtEnd {
 		input = io.MultiReader(input, iotest.ErrReader(io.ErrUnexpectedEOF))
 	}
 
