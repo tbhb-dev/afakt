@@ -22,7 +22,6 @@ x-afakt-relations:
     - ../../../../../../systems/supervisor.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/weaker-isolation-stated.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/create-command/windows-vm-group.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/unsupported-computer.yaml
     - ../../../../../../requirements/private-files.yaml
     - ../../../../../../requirements/standard-folders.yaml
     - ../../../../../../requirements/supervisor/confined-reader.yaml

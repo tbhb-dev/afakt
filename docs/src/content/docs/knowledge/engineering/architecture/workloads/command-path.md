@@ -18,7 +18,6 @@ sidebar: {label: Path of a command, order: 26}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/exec-command.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/failed-start-log.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-exit-status.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-input.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml

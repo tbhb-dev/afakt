@@ -18,7 +18,6 @@ sidebar: {order: 23}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/unsupported-computer.yaml
     - ../../../../../../requirements/standard-folders.yaml
     - ../../../../../../requirements/supervisor/confined-reader.yaml
     - ../../../../../../requirements/supervisor/control-socket-path.yaml
