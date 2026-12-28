@@ -636,25 +636,6 @@ func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) er
 	}
 }
 
-// growDisk enlarges a sparse disk file to size bytes if it is smaller. It
-// never shrinks a disk.
-func growDisk(path string, size int64) error {
-	if size < workload.MinDiskSize || size > workload.MaxDiskSize {
-		return fmt.Errorf("disk size %d bytes must be from 2 GiB to 1 TiB: %w", size, os.ErrInvalid)
-	}
-
-	info, err := os.Stat(path)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	if info.Size() >= size {
-		return nil
-	}
-
-	return errors.Join(os.Truncate(path, size))
-}
-
 func handleRequest(conn net.Conn, opcode byte, stop stopFunc, fence *authority) {
 	switch opcode {
 	case 'F':
