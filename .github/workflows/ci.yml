@@ -228,7 +228,6 @@ jobs:
           } >>"$GITHUB_STEP_SUMMARY"
 
       # The tests above wrote go.cover files into their outputs.
-      # The tests above wrote go.cover files into their outputs, and this test reads them.
       - name: Check coverage of the changed lines
         if: github.event_name != 'push'
         timeout-minutes: 10
