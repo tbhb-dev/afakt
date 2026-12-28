@@ -5,12 +5,16 @@ package releasebundle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 	"github.com/sigstore/sigstore-go/pkg/tuf"
+	"github.com/theupdateframework/go-tuf/v2/metadata"
 	"github.com/theupdateframework/go-tuf/v2/metadata/fetcher"
 )
 
@@ -30,7 +34,7 @@ func trustedRoot(
 	defer cancel()
 
 	// sigstore-go passes no context to its requests.
-	download := fetcher.NewDefaultFetcher()
+	download := web{fetcher.NewDefaultFetcher()}
 
 	var client http.Client
 
@@ -55,6 +59,44 @@ func trustedRoot(
 	}
 
 	return saved, nil
+}
+
+// web names the host in the errors of downloads.
+type web struct{ *fetcher.DefaultFetcher }
+
+func (w web) DownloadFileContext(ctx context.Context, path string, limit int64) ([]byte, error) {
+	data, err := w.DefaultFetcher.DownloadFileContext(ctx, path, limit)
+
+	return data, named(path, err)
+}
+
+// named adds the host of address to the error of a download that lacks it, as when
+// an answer breaks off. After a redirect, it keeps only the host of the new address,
+// whose query can have a token.
+func named(address string, err error) error {
+	var (
+		request *url.Error
+		status  *metadata.ErrDownloadHTTP
+	)
+
+	switch {
+	case err == nil || errors.As(err, &status):
+	case !errors.As(err, &request):
+		return fmt.Errorf("%s: %w", hostOf(address), err)
+	case request.URL != address:
+		request.URL = hostOf(request.URL)
+	}
+
+	return err
+}
+
+func hostOf(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return "an unreadable address"
+	}
+
+	return strings.TrimSuffix(parsed.Host, ":443")
 }
 
 type transport func(*http.Request) (*http.Response, error)

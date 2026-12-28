@@ -28,6 +28,11 @@ const (
 
 var errOnTrial = errors.New("a program on trial can't try another one")
 
+// trialContext ends with the time that one program on trial has.
+func trialContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, trialLimit)
+}
+
 // tryProgram runs the program at path for at most one minute, and returns its standard
 // output, also when the program fails. The program gets only the variables in env,
 // and one that keeps it from trying another program in turn.
@@ -37,7 +42,7 @@ func tryProgram(ctx context.Context, env []string, path string, args ...string) 
 		return "", errOnTrial
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, trialLimit)
+	ctx, cancel := trialContext(ctx)
 	defer cancel()
 
 	var stdout, stderr strings.Builder
