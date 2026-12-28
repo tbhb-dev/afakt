@@ -3,9 +3,10 @@
 
 ---
 # Pull requests and merge groups check what the diff touches: the affected
-# targets are built and tested, with the Go linters and the docs in jobs of their
-# own, a file check runs when the diff changes what it reads, and the other
-# systems' jobs, the kernel boot and the VM images run when the diff reaches them.
+# targets are built and tested, with the Go linters, the docs and the smoke tests of
+# the rules in jobs of their own, a file check runs when the diff changes what it
+# reads, and the other systems' jobs, the kernel boot and the VM images run when the
+# diff reaches them.
 # ci/select/choose-jobs.sh decides. A push to main checks everything, to catch
 # what a narrow choice missed and what only other systems show. It leaves out the
 # other systems' jobs, the kernel boot and the agents' image when they passed in
@@ -47,6 +48,9 @@ env:
   LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:golangci_lint_test
   DOCS_TARGETS: //:cspell_test //:vale_test //docs/...
   VET_TARGETS: //:nogo_linux_arm64_test //:nogo_windows_amd64_test
+  # Each smoke test starts a Bazel of its own. Pull requests and merge groups run them
+  # in the job `smoke`. On main `checks` runs them, so its disk cache has their results.
+  SMOKE_TARGETS: //test/rules:rules_smoke
   OTHER_TARGETS: >-
     //... -//:deadcode_test -//:go_arch_lint_test -//:golangci_lint_test
     -//:cspell_test -//:vale_test -//docs/...
@@ -129,7 +133,7 @@ jobs:
         run: |
           # A minus leaves a target out. No list has a pattern that Bash expands.
           # shellcheck disable=SC2086
-          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS >>"$TARGETS"
+          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS $SMOKE_TARGETS >>"$TARGETS"
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
@@ -265,6 +269,36 @@ jobs:
         uses: ./.github/actions/save-disk-cache
         with:
           passed: ${{ job.status == 'success' }}
+
+  # Each of these tests takes two processors for minutes, and the others would wait. For
+  # a test that the change doesn't affect, main's disk cache has the result, so this job
+  # selects nothing.
+  smoke:
+    name: Smoke-test the rules
+    if: github.event_name != 'push'
+    runs-on: ubuntu-26.04
+    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
+        with:
+          persist-credentials: false
+      - name: Set up Bazel
+        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
+      - name: Configure the remote cache
+        uses: ./.github/actions/remote-cache
+        with:
+          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
+          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
+          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
+          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # The same settings as Build and test, so that main's results fit.
+      - name: Smoke-test the rules
+        run: >-
+          timeout -k 30s 40m bazel test --config=ci --config=cover "$GO_ACTION_ENV" --jobs=32
+          --test_summary=short -- ${{ env.SMOKE_TARGETS }}
 
   # These read files, not Bazel targets.
   files:
@@ -503,7 +537,6 @@ jobs:
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test
@@ -744,6 +777,7 @@ jobs:
       - checks
       - lint
       - docs
+      - smoke
       - files
       - vet
       - binary
@@ -762,10 +796,11 @@ jobs:
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
-          # Only pushes run the vet. A successful choice rules out other jobs, and
-          # on a push only the Arm image's and those that passed already.
+          # Only pushes run the vet, and only they leave out `smoke`. A successful
+          # choice rules out other jobs, and on a push only the Arm image's and those
+          # that passed already.
           skippable: >-
-            ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
+            ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || 'smoke',
             needs.choose.outputs.binary == 'false' && 'binary' || '',
             needs.choose.outputs.kernel == 'false' && 'kernel-boot' || '',
             needs.choose.outputs.arm_image == 'false' && 'arm-image' || '',

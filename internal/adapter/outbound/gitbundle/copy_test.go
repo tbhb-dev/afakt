@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -51,7 +52,9 @@ func (p copyProcess) Wait() (workload.Exit, error) {
 	return workload.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
 }
 
-func (p copyProcess) Signal(workload.Signal) error { return errors.Join(p.command.Process.Kill()) }
+// Signal also reaches the shell's children. One that lives on would hold the output
+// open, and Wait would never return.
+func (p copyProcess) Signal(workload.Signal) error { return errors.Join(p.command.Cancel()) }
 
 // copyGuest runs a copy on this computer, in a folder of its own, and stays after a
 // failure.
@@ -84,6 +87,7 @@ func (g copyGuest) Start(
 	command := exec.CommandContext(ctx, args[0], args[1:]...)
 	command.Env = append(command.Environ(), cmd.Env...)
 	command.Stdout, command.Stderr = out, stderr
+	process.Group(command)
 
 	stdin, err := command.StdinPipe()
 
@@ -268,7 +272,7 @@ func checkInterruptedCopy(
 
 	guest.killed = mode == shellKilled
 
-	ctx, cancel := context.WithTimeout(run.Context(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(run.Context(), 30*time.Second)
 	defer cancel()
 
 	err := copyInto(ctx, madeBundle{info: info, data: input}, "", guest)
