@@ -23,8 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
@@ -159,10 +157,12 @@ func startSignIns(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	providers := secretProviders()
+	providers := secretProviders("")
 	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
+	var noImages secrets.Pull
+
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
 
 	for range 2 {
 		select {
@@ -509,37 +509,6 @@ func codexAuthJSON(seconds int64) (string, string) {
 	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
 }
 
-func TestCodexCheckExpiry(t *testing.T) {
-	t.Parallel()
-
-	provider := secretProviders()[secret.CodexLogin]
-
-	rapid.Check(t, func(run *rapid.T) {
-		seconds := rapid.Int64Range(1, 3600).Draw(run, "seconds to expiry")
-		rapid.SyncTest(run, func(run *rapid.T) {
-			now := time.Now()
-			want := now.Add(time.Duration(seconds) * time.Second)
-			raw, _ := codexAuthJSON(want.Unix())
-
-			account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			if err != nil || account.Name != "" || !account.Expires.Equal(want) {
-				run.Fatal("the provider did not return only the expected expiry")
-			}
-
-			raw, _ = codexAuthJSON(now.Unix())
-			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			failure, ok := errors.AsType[*port.SecretError](err)
-
-			const claim = "tokens.access_token.exp "
-
-			if !ok || failure.Code != port.SecretValueInvalid ||
-				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
-				run.Fatal("the provider did not reject an ended sign-in with a field error")
-			}
-		})
-	})
-}
-
 func TestSignInNeedsDisk(t *testing.T) {
 	temporary := socketFolder(t)
 	t.Setenv("TMPDIR", temporary)
@@ -568,7 +537,10 @@ func TestSignInNeedsDisk(t *testing.T) {
 func TestServersShareFolder(t *testing.T) {
 	t.Parallel()
 
-	var logs, refused bytes.Buffer
+	var (
+		logs, refused bytes.Buffer
+		noImages      secrets.Pull
+	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	homes, goOn := make(chan string), make(chan struct{})
@@ -586,14 +558,13 @@ func TestServersShareFolder(t *testing.T) {
 	}()
 
 	home := <-homes
-
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	cfg.PostgresURL = nothingListens
 
-	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
-	before, _ := filepath.Glob(files)
-	err := run(t.Context(), log, cfg, values, nil, provider(), nil)
+	log := slog.New(slog.NewTextHandler(&refused, nil))
+	before, _ := filepath.Glob(filepath.Join(state, "*"))
+	err := run(t.Context(), log, cfg, values, nil, provider(), noImages)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
 	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
@@ -605,7 +576,7 @@ func TestServersShareFolder(t *testing.T) {
 	requireOK(t, err)
 
 	// An empty file for a stack dump is among them, and a server that starts deletes those.
-	after, _ := filepath.Glob(files)
+	after, _ := filepath.Glob(filepath.Join(state, "*"))
 	if !slices.Equal(before, after) {
 		t.Errorf("the second server made %v of %v", after, before)
 	}

@@ -15,9 +15,9 @@ load("@rules_go//go:def.bzl", "GoArchive")
 
 # GoStdLib, the precompiled standard library, is not exported by go:def.bzl.
 # buildifier: disable=bzl-visibility
-load("@rules_go//go/private:providers.bzl", "GoStdLib")
+load("@rules_go//go/private:providers.bzl", "GoConfigInfo", "GoStdLib")
 load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_info_aspect")
-load(":golangci_lint.bzl", "GO_TOOLCHAIN", "driver_config", "driver_inputs")
+load(":golangci_lint.bzl", "GO_TOOLCHAIN", "driver_config", "driver_inputs", "merge_pkg_info")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -64,19 +64,9 @@ def _regexp_quote(s):
         out += "\\" + c if c in ".+*?()|[]{}^$\\" else c
     return out
 
-def _merge_pkg_info(infos):
-    stdlib_json = [i.stdlib_json_file for i in infos if i.stdlib_json_file]
-    return struct(
-        stdlib_json_file = stdlib_json[0] if stdlib_json else None,
-        stdlib_cache_dir = depset(transitive = [i.stdlib_cache_dir for i in infos if i.stdlib_cache_dir]),
-        pkg_json_files = depset(transitive = [i.pkg_json_files for i in infos]),
-        compiled_go_files = depset(transitive = [i.compiled_go_files for i in infos]),
-        export_files = depset(transitive = [i.export_files for i in infos]),
-    )
-
 def _go_deadcode_test_impl(ctx):
     targets = ctx.attr.srcs + ([ctx.attr._bzltestutil] if ctx.attr.test else [])
-    pkg_info = _merge_pkg_info([t[GoPkgInfo] for t in targets if GoPkgInfo in t])
+    pkg_info = merge_pkg_info([t[GoPkgInfo] for t in targets if GoPkgInfo in t])
     infos = [t[_DeadcodeRootsInfo] for t in ctx.attr.srcs]
     roots = depset(transitive = [i.roots if ctx.attr.test else i.production for i in infos]).to_list()
     if not roots:
@@ -89,7 +79,7 @@ def _go_deadcode_test_impl(ctx):
 
     stdlib = ctx.attr._go_stdlib[GoStdLib]
     config = ctx.actions.declare_file(ctx.label.name + ".driver")
-    driver_config(ctx, config, pkg_info, roots, stdlib, test_main = ctx.attr.test)
+    driver_config(ctx, config, pkg_info, roots, stdlib, ctx.attr._go_config[GoConfigInfo], test_main = ctx.attr.test)
 
     report = ctx.actions.declare_file(ctx.label.name + ".deadcode.txt")
 

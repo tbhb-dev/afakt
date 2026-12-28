@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/local/boot_internal_test.go#TestStorageRefuses"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_test.go#TestKeepExit"
     shows: stand-in
@@ -33,8 +33,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/app/workload/space.go
     names: [checkSpace]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [failure]
   - file: internal/adapter/outbound/vmprovider/local/boot.go
     names: [storage]
   - file: internal/adapter/outbound/vmprovider/disks.go
