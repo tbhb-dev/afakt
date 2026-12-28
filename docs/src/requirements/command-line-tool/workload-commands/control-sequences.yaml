@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafx7s7xfwk9vqdaxgddse0k
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: a person hasn't asked this command for a terminal in the workload
   when: a command prints a workload's output to a terminal

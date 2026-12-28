@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mapq9nfvecp8s4fx8s8zwqc2
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person creates a local workload with `--repo PATH`
   system: workload commands

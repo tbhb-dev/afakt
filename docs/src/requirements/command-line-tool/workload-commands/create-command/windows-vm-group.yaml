@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3yvff19j5e83qf4zm10
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: a person gives the `--local` flag
   if: the person isn't allowed to start virtual machines on Windows

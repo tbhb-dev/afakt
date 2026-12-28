@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - credentials
 x-afakt-id: 01maqwwtt3ej6b0xg7z39h39zg
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a command needs a sign-in, and no person is at a terminal to give it
   system: command-line tool
