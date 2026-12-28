@@ -27,7 +27,7 @@ An agent gets an alarm inside afakt. The operator may be somewhere else, so thei
 | After 15 minutes | A phone call |
 | After that | A call every hour, and at most three |
 
-**Any answer stops this.** The operator can acknowledge or shelve the alarm, or look at it in the web UI.
+**Any answer stops this.** The operator can acknowledge or shelve the alarm. In the web UI, that takes a sign-in, and only opening the page isn't an answer, because the server can't know who looked.
 
 This is for the level `now`. An alarm of the level `today` sends one text message when the agent hands over, and never calls.
 
