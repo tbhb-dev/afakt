@@ -290,7 +290,7 @@ func (v *virtual) wrongs(hold bool, stopped error, took time.Duration) []string 
 
 	forbid(hold && v.misordered(all.finished, deadline),
 		"commands ended at %v, and process 1 got TERM at %v", all.finished, v.all[0].terms)
-	forbid(v.killed != never && !withinPoll(v.killed, deadline),
+	forbid(v.killed < deadline || min(v.killed, took) > deadline+eventPoll,
 		"killed at %v, with the deadline at %v", v.killed, deadline)
 	forbid(stopped == nil && (left > 0 || !withinPoll(took, all.empty)),
 		"saved at %v with %d left, empty at %v", took, left, all.empty)
