@@ -776,6 +776,7 @@ func (r *reached) Serve(
 	_ context.Context, writer http.ResponseWriter, message io.Reader, _, _ string,
 ) {
 	r.models.Add(1)
+
 	_, _ = io.Copy(io.Discard, message)
 	_, _ = io.WriteString(writer, "model")
 }
