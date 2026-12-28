@@ -475,12 +475,12 @@ func TestDatabaseBusy(t *testing.T) {
 	_, err = locked.ExecContext(t.Context(), "BEGIN EXCLUSIVE")
 	requireNoError(t, err)
 
-	id := secret.NewID(time.Now(), idbytes.New())
+	missing := secret.NewID(time.Now(), idbytes.New())
 	short, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 
 	defer cancel()
 
-	_, err = store.ReadSecret(short, id)
+	_, err = store.ReadSecret(short, missing)
 	if !errors.Is(err, secret.ErrDatabaseUnavailable) {
 		t.Errorf("a read of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
 	}
@@ -488,7 +488,7 @@ func TestDatabaseBusy(t *testing.T) {
 	_, err = locked.ExecContext(t.Context(), "ROLLBACK")
 	requireNoError(t, errors.Join(err, locked.Close()))
 
-	_, err = store.ReadSecret(t.Context(), id)
+	_, err = store.ReadSecret(t.Context(), missing)
 	if !errors.Is(err, secret.ErrNotFound) {
 		t.Errorf("a read after the lock: %v, want %v", err, secret.ErrNotFound)
 	}

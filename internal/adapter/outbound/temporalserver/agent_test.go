@@ -343,12 +343,15 @@ func TestStartOptions(t *testing.T) {
 	}
 
 	opts := recorder.opts
-	if opts.ID != "agent-launch/agent_launch_01h" || opts.TaskQueue != "agents/beta" ||
-		recorder.name != "AgentLauncher" || opts.RetryPolicy != nil ||
-		opts.WorkflowExecutionTimeout != time.Hour+time.Minute ||
-		opts.WorkflowIDReusePolicy != enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE ||
-		!opts.WorkflowExecutionErrorWhenAlreadyStarted ||
-		!reflect.DeepEqual(recorder.passed, []any{launch}) {
+
+	queue := opts.ID == "agent-launch/agent_launch_01h" && opts.TaskQueue == "agents/beta" &&
+		recorder.name == "AgentLauncher" && reflect.DeepEqual(recorder.passed, []any{launch})
+	once := opts.RetryPolicy == nil &&
+		opts.WorkflowIDReusePolicy == enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE &&
+		opts.WorkflowExecutionErrorWhenAlreadyStarted
+	ends := opts.WorkflowExecutionTimeout == time.Hour+time.Minute
+
+	if !queue || !once || !ends {
 		t.Errorf("start options %+v, workflow %v, arguments %v",
 			opts, recorder.name, recorder.passed)
 	}

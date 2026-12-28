@@ -4,7 +4,6 @@
 package agylogin_test
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -68,10 +67,13 @@ func TestCleanRefuses(t *testing.T) {
 func TestCheckFails(t *testing.T) {
 	t.Parallel()
 
-	_, err := agylogin.New(agylogin.Agy("")).Check(
-		context.Background(), "", port.NewSecretValue([]byte(wholeFile)))
+	file := port.NewSecretValue([]byte(wholeFile))
+	provider := agylogin.New(agylogin.Agy(""))
 
-	if text := detail(t, err, secret.CheckFailed); text != "afakt can't check an agy sign-in yet" {
+	_, err := provider.Check(t.Context(), "", file)
+	text := detail(t, err, secret.CheckFailed)
+
+	if text != "afakt can't check an agy sign-in yet" {
 		t.Errorf("the check says %q", text)
 	}
 }
