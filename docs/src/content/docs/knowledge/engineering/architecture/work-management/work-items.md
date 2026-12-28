@@ -65,7 +65,7 @@ Milestones and cycles aren't goals, because they group work by time and across t
 
 The intent says what should be different, and why. Every approved work item leads back to one, which is either its own or the one of its nearest parent that has any. It isn't a record of its own.
 
-**Intent can come from anywhere:** people, agents, incidents, a loop that looks for improvements, and other automations. It links to its source, such as a message or a measurement. An item can have two or more sources, for example when users report what a check has already found.
+**Intent can come from anywhere:** people, agents, incidents, a loop that looks for improvements, or any other automation. It links to its source, such as a message or a measurement. An item can have two or more sources, for example when users report what a check has already found.
 
 A reviewer compares the item with that source and not only with its description, which an agent may have written. If no person asked for the work, the reviewer also judges whether the product needs it. The item then has to name the [need](requirements.md) or the target that it serves.
 

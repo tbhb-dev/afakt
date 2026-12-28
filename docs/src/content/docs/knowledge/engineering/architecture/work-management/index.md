@@ -28,7 +28,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 ![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to each finding. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
 
 - **A [work item](work-items.md) describes one result that a project should deliver.** It includes the criteria that show when it's `done`.
-- **Its [intent](work-items.md#intent) says why, and where that comes from.** People, agents, incidents, and automations can all start work.
+- **Its [intent](work-items.md#intent) says why, and where that comes from.** A person, an agent, an incident, or an automation can start work.
 - **A [goal](work-items.md#goals) is a work item that its children deliver.** Initiatives and epics are goals.
 - **A [plan](work-items.md#plan) describes how to do it.** Small work items don't need one.
 - **A [pull](pulls.md) proposes a change to the code of one repository.** On GitHub, that's a pull request.
