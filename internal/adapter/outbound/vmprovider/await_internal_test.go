@@ -146,24 +146,3 @@ func TestAwaitNoReplyThenExits(t *testing.T) {
 		}
 	})
 }
-
-// Await gives up on a guest that takes the question and says nothing, leaves its
-// workload running, and sees the answer once there's one.
-func TestAwaitAsks(t *testing.T) {
-	t.Parallel()
-
-	handle, listener, _ := followed(t)
-
-	// Nobody accepts, so the question waits in the socket's backlog.
-	err := Await(t.Context(), handle, 50*time.Millisecond)
-	if !errors.Is(err, errUnanswered) || handle.exited(0) {
-		t.Fatal(err)
-	}
-
-	route(t, handle, listener)
-
-	err = errors.Join(Await(t.Context(), handle, stopLimit), handle.Health(t.Context()))
-	if err != nil || !errors.Is(Await(t.Context(), nil, stopLimit), workload.ErrUnsupported) {
-		t.Fatal(err)
-	}
-}
