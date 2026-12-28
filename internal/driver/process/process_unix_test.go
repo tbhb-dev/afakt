@@ -1,32 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build unix
+
 package process_test
 
 import (
-	"errors"
-	"os"
 	"os/exec"
 	"syscall"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/linux/process"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
-
-func TestSignatureCapabilityMatrix(t *testing.T) {
-	t.Parallel()
-
-	for _, requirement := range []string{"", "anchor apple"} {
-		signed, err := process.System{}.Signed(t.Context(), os.Args[0], requirement)
-		if signed || !errors.Is(err, errors.ErrUnsupported) {
-			t.Errorf("requirement %q gave %t, %v; want unsupported", requirement, signed, err)
-		}
-	}
-
-	if !(process.System{}).Groups() {
-		t.Error("Linux can end a process group")
-	}
-}
 
 func TestPaused(t *testing.T) {
 	t.Parallel()
@@ -41,7 +26,7 @@ func TestPaused(t *testing.T) {
 	// The test's context ends first, which kills the process.
 	t.Cleanup(func() { _ = child.Wait() })
 
-	if (process.System{}).Paused(t.Context(), child.Process.Pid) {
+	if process.Paused(t.Context(), child.Process.Pid) {
 		t.Error("a process that runs counts as paused")
 	}
 
@@ -51,7 +36,7 @@ func TestPaused(t *testing.T) {
 	}
 
 	for range 100 { // The system may stop it a moment after the signal.
-		if (process.System{}).Paused(t.Context(), child.Process.Pid) {
+		if process.Paused(t.Context(), child.Process.Pid) {
 			return
 		}
 	}

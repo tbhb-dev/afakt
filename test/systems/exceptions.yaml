@@ -43,7 +43,6 @@ internal/bootstrap/localworkload/local_other_test.go: reports unsupported local 
 internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
 internal/driver/files/host: a small job with a package for each system
 internal/driver/folders/host: a small job with a package for each system
-internal/driver/process/host: a small job with a package for each system
 internal/driver/programs/host: a small job with a package for each system
 internal/driver/service/host: a small job with a package for each system
 internal/driver/signals/host: a small job with a package for each system

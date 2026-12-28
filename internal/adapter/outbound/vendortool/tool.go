@@ -15,7 +15,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/process"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
 	"go.tbhb.dev/afakt/internal/support/capture"
 )
 
@@ -98,7 +97,7 @@ func collect(ctx context.Context, cmd *exec.Cmd, reader *os.File) ([]byte, bool,
 	err := cmd.Wait()
 	inTime := within(ctx, ended, outputDelay)
 
-	killErr := host.KillGroup(ctx, cmd.Process.Pid)
+	killErr := process.KillGroup(ctx, cmd.Process.Pid)
 	if killErr != nil {
 		err = killErr
 	}
@@ -144,8 +143,8 @@ func (t Tool) command(ctx context.Context, home string, env, args []string) (*ex
 
 	cmd.Env = append([]string{"HOME=" + home, "TMPDIR=" + tmp, pathEnv, langEnv}, env...)
 	cmd.WaitDelay = killDelay
-	host.Detach(cmd)
-	host.Group(cmd)
+	process.Detach(cmd)
+	process.Group(cmd)
 
 	return cmd, nil
 }
@@ -156,12 +155,12 @@ func start(ctx context.Context, cmd *exec.Cmd, home string) error {
 		return failure(ctx, port.SecretToolFailed, "could not start tool")
 	}
 
-	identity, err := host.Identity(ctx, cmd.Process.Pid)
+	identity, err := process.Identity(ctx, cmd.Process.Pid)
 	if errors.Is(err, process.ErrGone) || err == nil && record(home, identity) {
 		return nil
 	}
 
-	_ = host.KillGroup(ctx, cmd.Process.Pid)
+	_ = process.KillGroup(ctx, cmd.Process.Pid)
 	_ = cmd.Wait()
 
 	return failure(ctx, port.SecretToolFailed, "could not record tool process")
