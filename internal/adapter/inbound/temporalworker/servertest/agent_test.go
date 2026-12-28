@@ -31,6 +31,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -173,6 +174,7 @@ func TestAgentWorker(t *testing.T) {
 
 	for i, item := range runs {
 		want, err := wants[i], item.Get(ctx, nil)
+		// The use case gives a read two seconds, which a busy machine can exceed.
 		got, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
 
 		if err != nil || readErr != nil || got.LaunchID != want.LaunchID ||
@@ -182,7 +184,7 @@ func TestAgentWorker(t *testing.T) {
 			got.Outcome != agentrun.Succeeded ||
 			got.ExitCode == nil ||
 			*got.ExitCode != 0 {
-			t.Fatalf("agent result: %+v, %v", got, err)
+			t.Fatalf("agent result: %+v, workflow %v, read %v", got, err, readErr)
 		}
 	}
 
@@ -412,6 +414,13 @@ func expectEndings(
 	expectResult(ctx, t, conn, stopped, agentrun.Lost, "execution-failed-workload-may-still-run")
 }
 
+// launches reads results as the server does.
+func launches(conn client.Client) launch.Service {
+	starter := temporalserver.AgentStarter{Client: conn}
+
+	return launch.Service{ProjectID: "", Profiles: nil, Launches: starter}
+}
+
 // expectResult reads a workflow that ended without a result.
 func expectResult(
 	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
@@ -421,9 +430,7 @@ func expectResult(
 
 	_ = run.Get(ctx, nil) // It failed. Only the read matters.
 
-	results := temporalserver.AgentStarter{Client: conn}
-
-	got, err := results.Result(ctx, strings.TrimPrefix(run.GetID(), "agent-launch/"))
+	got, err := launches(conn).Result(ctx, strings.TrimPrefix(run.GetID(), "agent-launch/"))
 	if err != nil || got.Outcome != outcome || got.Reason != reason || got.ExitCode != nil {
 		t.Fatalf("want %s %s, got %+v, %v", outcome, reason, got, err)
 	}

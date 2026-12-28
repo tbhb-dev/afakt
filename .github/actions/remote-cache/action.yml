@@ -39,8 +39,8 @@ inputs:
     default: ""
   pr-token:
     description: >-
-      The org's PR token, used on a pull request. Its entries go to the pull
-      request's own namespace.
+      The org's PR token, used on a pull request, which reads main's results
+      and uploads none.
     required: false
     default: ""
 
@@ -63,8 +63,15 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.cache/bazel-disk
-        key: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
-        restore-keys: bazel-disk-${{ runner.os == 'Linux' && 'linux-x64' || runner.os }}-
+        # The jobs `lint` and `docs` need other results, so main saves one for each
+        # of them, too. The action save-disk-cache uses the same names.
+        key: >-
+          bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
+        restore-keys: |
+          bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          runner.os == 'Linux' && 'linux-x64' || runner.os }}-
+          ${{ runner.os == 'Linux' && 'bazel-disk-linux-x64-' || '' }}
     - name: Use the disk cache
       if: steps.disk.conclusion == 'success'
       shell: bash
@@ -207,10 +214,13 @@ runs:
           # If the cache goes away during a build, don't wait long for it.
           echo "common --remote_timeout=15"
           echo "common --remote_retries=1"
-          # This token may write, so undo the repository's .bazelrc, which
-          # turns uploads off for --config=ci.
-          echo "common:ci --remote_upload_local_results"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
+            # A pull request only reads. Its results would help nobody but its
+            # own next push, and each test waits until its result is sent.
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
+          else
+            # Undo the repository's .bazelrc, which turns uploads off for
+            # --config=ci.
+            echo "common:ci --remote_upload_local_results"
           fi
         } >> "${HOME}/.bazelrc"

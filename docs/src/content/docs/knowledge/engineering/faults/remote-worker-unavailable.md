@@ -21,6 +21,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSingleAttempt"
     shows: stand-in
+  - test: "internal/adapter/outbound/temporalserver/agent_test.go#TestAgentHistory"
+    shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestSupervisorHoldsTheLock"
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSlotWait"
@@ -34,6 +36,8 @@ x-afakt-code:
     names: [Run, runNamed]
   - file: internal/adapter/inbound/temporalworker/slots.go
     names: [AgentWorkerOptions]
+  - file: internal/adapter/outbound/temporalserver/agent.go
+    names: [ending, scheduled]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go
@@ -69,6 +73,8 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies. The server's is 61 minutes, so it cuts neither limit. A 202 response means Temporal accepted the launch. The worker may still be away.
 
 A read of the launch's result answers 202 while its workflow is open. Then it has the outcome `timed-out` or `lost`, with a reason such as `activity-not-started` or `heartbeat-timeout-workload-may-still-run`.
+
+After the workflow itself timed out, the server reads its history to see whether a worker could have got the launch. If that read fails, the reason is `execution-timeout-workload-may-still-run`, even if no worker had it.
 
 After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
 

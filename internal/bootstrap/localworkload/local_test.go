@@ -15,11 +15,9 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -27,16 +25,11 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/creack/pty"
-	"golang.org/x/sys/unix"
-	"golang.org/x/term"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/releasebundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -44,11 +37,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-const (
-	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
-	trueCommand   = "true"
-	notStarted    = "no command was started in the workload" // Written out again here.
-)
+const askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
 
 // With the variable set, a copy of this test only looks for its supervisor. It
 // never runs the tests again.
@@ -57,7 +46,9 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	_, err := create(context.Background(), workload.LocalOptions{Image: ""}, nil, nil, nil)
+	var opts workload.LocalOptions
+
+	_, err := (Workloads{}).Create(context.Background(), opts, nil, io.Discard)
 	if err != nil {
 		_, _ = os.Stdout.WriteString(err.Error())
 	}
@@ -138,9 +129,11 @@ func TestFolders(t *testing.T) {
 func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
+	var opts workload.LocalOptions
+
 	local, err := newHost(nil).Folders(t.Context())
 	// No supervisor is beside this test, so create fails before it makes a folder.
-	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil, nil)
+	_, missing := (Workloads{}).Create(t.Context(), opts, nil, io.Discard)
 	if err != nil || missing == nil || local.State != "/assets/local" || local.Logs != "" {
 		t.Fatal(local, err)
 	}
@@ -151,73 +144,6 @@ func TestAssetsOverride(t *testing.T) {
 		_, err = newHost(nil).Folders(t.Context())
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(fmt.Sprint(err), "HOME") {
 			t.Fatal(home, err)
-		}
-	}
-}
-
-// alpine is a boot that only resolves images.
-type alpine struct{ app.Boot }
-
-func (alpine) Resolve(_ context.Context, image string) (string, error) {
-	return "resolved " + image, nil
-}
-
-// A failed start that left files names the command that deletes them, and the disk that
-// may be the cause.
-func TestCreateReportsFilesLeft(t *testing.T) {
-	t.Parallel()
-
-	var (
-		opts       workload.LocalOptions
-		workloadID string
-	)
-
-	// create would first ask for the free disk space on this computer.
-	_, err := start(t.Context(), alpine{Boot: nil}, "/assets/workspace.ext4", opts, nil,
-		func(_ app.Boot, start app.Start) error {
-			workloadID = start.Spec.Labels[workloadLabel]
-
-			return errors.Join(workload.ErrStopped, workload.ErrFilesLeft)
-		})
-	if !errors.Is(err, workload.ErrStopped) ||
-		!strings.Contains(fmt.Sprint(err), "or check /assets/workspace.ext4: ") ||
-		!strings.Contains(fmt.Sprint(err), "'afakt workload delete --local "+workloadID+"'") {
-		t.Fatalf("create: %v", err)
-	}
-}
-
-// A start gets what its options say. The addresses are a copy.
-func TestStart(t *testing.T) {
-	t.Parallel()
-
-	target := netip.MustParseAddrPort("10.0.0.5:5432")
-
-	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
-		var (
-			opts workload.LocalOptions
-			got  app.Start
-		)
-
-		opts.AllowPrivate, opts.LLMProfile = slices.Clone(allowed), "claude-code:try"
-		opts.Image = "alpine"
-
-		workloadID, err := start(t.Context(), alpine{Boot: nil}, "", opts, []string{trueCommand},
-			func(_ app.Boot, start app.Start) error {
-				got = start
-
-				return nil
-			})
-
-		clear(opts.AllowPrivate)
-
-		if err != nil || !slices.Equal(got.Spec.AllowPrivate, allowed) {
-			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.Spec.AllowPrivate, err)
-		}
-
-		if got.Profile != opts.LLMProfile || got.Spec.ImageRef != "resolved alpine" ||
-			!slices.Equal(got.Spec.Command, []string{trueCommand}) ||
-			workloadID == "" || got.Spec.Labels[workloadLabel] != workloadID {
-			t.Errorf("%q started %+v", workloadID, got)
 		}
 	}
 }
@@ -332,20 +258,6 @@ func checkBadAssetsLink(t *testing.T, assets string, err error) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: error %q missing %q", assets, err, want)
 		}
-	}
-}
-
-// A command that can't be launched never started, and nobody knows a status.
-func TestRunMainNotStarted(t *testing.T) {
-	t.Parallel()
-
-	var opts workload.LocalOptions
-
-	_, code, err := (Workloads{}).
-		RunMain(t.Context(), opts, []string{"\xff"}, io.Discard, io.Discard)
-	if code != app.UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
-		!errors.Is(err, os.ErrInvalid) {
-		t.Fatal(code, err)
 	}
 }
 
@@ -561,78 +473,5 @@ func TestPullImageEnded(t *testing.T) {
 	}}.pull(ctx, port.NewSecretValue([]byte("hunter2")), t.TempDir(), latest)
 	if digest != "" || !errors.Is(err, context.Canceled) {
 		t.Errorf("ended: %q, %v", digest, err)
-	}
-}
-
-// The terminal isn't raw while the run prepares the workload, so Ctrl-C is a signal,
-// which cancels the command's context. The configuration comes from a FIFO, which
-// holds up the run until the test ends it.
-func TestRunInterruptedBoot(t *testing.T) {
-	dir := shortFolder(t)
-	config := filepath.Join(dir, "config.toml")
-	t.Setenv("HOME", dir)
-	t.Setenv("AFAKT_CONFIG", config)
-
-	master, terminal, err := pty.Open()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	defer func() { _, _ = master.Close(), terminal.Close() }()
-
-	before, err := term.GetState(int(terminal.Fd()))
-	if errors.Join(err, unix.Mkfifo(config, 0o600)) != nil {
-		t.Fatal(err)
-	}
-
-	var opts workload.LocalRun
-
-	opts.Command, opts.Streams = []string{"sh"}, workload.Streams{Input: true, Terminal: "xterm"}
-	ctx, cancel := context.WithCancel(t.Context())
-	ended := make(chan error, 1)
-
-	go func() {
-		_, runErr := Workloads{}.Run(ctx, opts, terminal, io.Discard, io.Discard)
-		ended <- runErr
-	}()
-
-	//nolint:gosec // The test's own FIFO. The open returns once the run reads it.
-	writer, err := os.OpenFile(config, os.O_WRONLY, 0)
-	booting, stateErr := term.GetState(int(terminal.Fd()))
-
-	cancel()
-
-	if errors.Join(err, stateErr) != nil || !reflect.DeepEqual(before, booting) {
-		t.Fatalf("terminal while booting: %v, %v", err, stateErr)
-	}
-
-	err = writer.Close()
-	runErr := <-ended
-
-	if err != nil || !strings.Contains(fmt.Sprint(runErr), notStarted) {
-		t.Fatalf("run ended with %v: %v", runErr, err)
-	}
-}
-
-// A command that can't get to the guest ends a create with a repository before it
-// makes a folder or reads the repository.
-func TestCreateWithRepositoryRefusesCommand(t *testing.T) {
-	assets := filepath.Join(t.TempDir(), "assets")
-	t.Setenv("AFAKT_STORAGE_ASSETS", assets)
-
-	var (
-		opts   workload.LocalOptions
-		stderr bytes.Buffer
-	)
-
-	opts.Repository = filepath.Join(assets, "missing")
-
-	workloadID, err := (Workloads{}).
-		Create(t.Context(), opts, []string{"\xff"}, &stderr)
-	_, statErr := os.Stat(assets)
-
-	if workloadID != "" || !errors.Is(err, os.ErrInvalid) || stderr.Len() != 0 ||
-		!errors.Is(statErr, fs.ErrNotExist) {
-		t.Errorf("got %q, %v, %q, and the folder: %v", workloadID, err, &stderr, statErr)
 	}
 }

@@ -101,9 +101,22 @@ sh_test(
 # base has it, so that a pull request can't change the check that judges it.
 sh_test(
     name = "lint_baselines_test",
+    size = "small",
     srcs = ["lint_baselines.sh"],
     args = ["$(rootpath @afakt_rules//lint:lint_baselines_python)"],
     data = ["@afakt_rules//lint:lint_baselines_python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# CI passes the pull request's merge commit, and the test measures it against its first parent.
+sh_test(
+    name = "pr_size_test",
+    srcs = ["pr_size.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
     tags = [
         "manual",
         "no-sandbox",

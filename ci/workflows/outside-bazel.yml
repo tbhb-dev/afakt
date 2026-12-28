@@ -31,22 +31,20 @@ ci.yml:
   Load and analyze the signature test on macOS: Retries failed downloads with bazel build --nobuild.
   Load and analyze the signature test on Windows: Retries failed downloads with bazel build --nobuild.
   Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
-  Build and test affected targets: Runs bazel test on the selection and passes it the packages to lint.
+  Build and test affected targets: Runs bazel test on the selection without what the next two run.
+  Lint Go code: Runs bazel test on the Go linters and passes it the packages to lint.
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
   Report the 20 slowest tests: Writes the job summary and checks nothing.
   Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
   Report coverage: Writes the job summary and checks nothing.
-  Shut down Bazel: Stops writes to the cache before the job saves it, and checks nothing.
-  Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
-  Check the pull request's size: "part 2 of #894"
   Check vendored Go sources and BUILD files: "part 2 of #894"
   Check Go BUILD files: "part 2 of #894"
   Check JS BUILD files: "part 2 of #894"
-  Vet the systems that this runner isn't: "part 2 of #894"
+  Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers and skips images/, so go vet stays.
   Choose the jobs: Chooses which jobs run.
   Choose the binary jobs' runners: Chooses the runners.
   Require all Go lint parts: Checks the results of the workflow's own jobs.
@@ -68,10 +66,6 @@ mac-cache.yml:
   Check the age of the last build: Chooses whether to build.
   Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
   Build what CI's macOS tests use: Fills GitHub's cache and checks nothing.
-  Shut down Bazel: Stops writes to the cache before the job saves it, and checks nothing.
-  Drop unused files from Bazel's disk cache: Prepares the cache for later runs and checks nothing.
-  Shut down Bazel on Windows: Stops writes to the cache before the job saves it, and checks nothing.
-  Drop unused files from the Windows disk cache: Prepares the cache for later runs and checks nothing.
 previews-build.yml:
   Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.
   Build ${{ matrix.site }}: Deploying; copies the site out of Bazel.
