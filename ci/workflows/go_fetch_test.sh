@@ -8,6 +8,7 @@ python3 - "$1" <<'PY'
 import io
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import threading
@@ -42,9 +43,30 @@ for step in (
     if step not in workflow:
         sys.exit(f"CI must run {step}")
 
-prefix = "build:macos --repo_env=GOPROXY="
-[policy] = [line.strip()[len(prefix):] for line in workflow.splitlines()
-            if line.strip().startswith(prefix)]
+prefix = "common --repo_env=GOPROXY="
+[policy] = [line[len(prefix):] for line in Path(".bazelrc").read_text().splitlines()
+            if line.startswith(prefix)]
+
+# Each workspace that downloads Go modules has the setting, and so does each command
+# of a workflow or a script that downloads them without Bazel.
+command = re.compile(
+    r"^(?!\s*#)(.*?)\bgo (?:-C \S+ )?(?:get|install|run|mod (?:download|tidy|vendor))\b", re.M
+)
+workspaces = commands = 0
+for folder, _, names in os.walk("."):
+    for path in (Path(folder, name) for name in names):
+        if path.name == "MODULE.bazel" and '"go_deps"' in path.read_text():
+            workspaces += 1
+            if f"\n{prefix}{policy}\n" not in path.with_name(".bazelrc").read_text():
+                sys.exit(f"{path.with_name('.bazelrc')} needs the line {prefix}{policy}")
+        if path.suffix == ".sh" or (".github" in path.parts and path.suffix == ".yml"):
+            for before in command.findall(re.sub(r"\\\n\s*", "", path.read_text())):
+                commands += 1
+                if not before.endswith(f"GOPROXY='{policy}' "):
+                    sys.exit(f"{path}: put GOPROXY='{policy}' in front of the go command")
+if workspaces < 3 or commands < 3:
+    sys.exit(f"found only {workspaces} workspaces and {commands} go commands")
+
 module = "example.org/retry"
 version = "v1.0.0"
 mod = f"module {module}\n".encode()

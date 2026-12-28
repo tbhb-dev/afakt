@@ -61,7 +61,7 @@ run() {
   shift 2
   # In the background, so that a signal reaches the traps at once.
   (cd "$root/$package" && TMPDIR=$dir AFAKT_VZ_TEST=$dir exec "$binary" -test.v \
-    -test.timeout=5m) >"$dir/test.log" 2>&1 &
+    -test.timeout=5m -test.parallel=4) >"$dir/test.log" 2>&1 &
   wait "$!" || status=$?
   # Show the log ahead of the verdicts below, and keep cleanup from repeating it.
   cat "$dir/test.log"

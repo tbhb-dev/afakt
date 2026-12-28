@@ -107,7 +107,7 @@ func runLocked(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	service, err := startSecrets(ctx, log, store, hold, values)
+	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}

@@ -96,3 +96,15 @@ sh_test(
         "no-sandbox",
     ],
 )
+
+# CI passes the pull request's merge commit, and the test measures it against its first parent.
+sh_test(
+    name = "pr_size_test",
+    srcs = ["pr_size.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)

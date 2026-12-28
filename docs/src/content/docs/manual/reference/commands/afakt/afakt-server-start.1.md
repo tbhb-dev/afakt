@@ -109,7 +109,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `prompt`
 : At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain, and after 35 seconds the profile counts as unready. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
@@ -254,17 +254,17 @@ location=$(jq -n --arg image "$image" '{worker: "alpha", harness: "claude",
     http://localhost/api/v1/agent-launch-requests)
 ```
 
-Read until the launch ends. The loop also stops at an error, and it gives up after 1300 reads, which take longer than the 61 minutes that a launch can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
+Read until the launch ends. The loop stops when the server says how the launch ended, or that it doesn't know the launch (404). After any other error, such as a 503 because Temporal was slow, it reads again. It gives up after 1300 reads. While the launch runs, they take longer than the 61 minutes that it can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
 
 ```sh
 if [ -n "$location" ]; then
   for read in $(seq 1300); do
-    result=$(curl --silent --show-error --fail-with-body --max-time 10 \
-      --unix-socket "$socket" "http://localhost$location") || break
-    printf '%s\n' "$result" | jq -e '.outcome != "running"' >/dev/null && break
+    answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
+      --unix-socket "$socket" "http://localhost$location")
+    case $answer in *200 | *404) break ;; esac
     sleep 1
   done
-  printf '%s\n' "$result" | jq --ascii-output .
+  printf '%s\n' "$answer" | sed '$d' | jq --ascii-output .
 fi
 ```
 
