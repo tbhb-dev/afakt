@@ -41,7 +41,7 @@ The scores use the scale from [How to write a fault page](../../../processes/fau
 | --- | --- | --- | --- | --- |
 | An outside system refuses the credentials | Syncing stops, and no merge starts until the operator has new ones | The refusal of a call | Stop the calls and [tell the operator](../../../../../../requirements/server/integration-service/refused-credentials.yaml) | 2 × 3 = 6 |
 | An outside system doesn't answer | Merges have to wait, and other work goes on | Failed calls | [Keep the changes](../../../../../../requirements/server/integration-service/outside-system-down.yaml), and try again | 1 × 3 = 3 |
-| The forge refuses more calls for now | Changes arrive there later | A refusal with a time in it | Wait until that time | 1 × 3 = 3 |
+| The forge refuses more calls for now | Changes arrive there later | A refusal, often with a time in it | Wait until that time. Without one, wait a minute, and longer after each refusal | 1 × 3 = 3 |
 | An event never arrives | A record is out of date, and work waits for something that has happened | The regular comparison | [Bring in the change](../../../../../../requirements/server/integration-service/missed-events.yaml) | 1 × 4 = 4 |
 | The regular comparison fails again and again | Records get out of date, and nobody notices | No finished comparison for an hour | Raise an alarm | 2 × 2 = 4 |
 | The server ends after a change outside, and before it has stored the link | The same issue or comment would appear there twice | An open entry in the list of changes to send | Look outside for afakt's ID first, and send the change only if it isn't there | 1 × 2 = 2 |
@@ -59,7 +59,7 @@ An alarm is for a problem that afakt couldn't fix, and that [somebody has to sol
 
 | Alarm | Level | Goes off for | Ends when | If nobody acts |
 | --- | --- | --- | --- | --- |
-| An outside system refuses afakt's credentials | Today. The operator gets it at once, because an agent can't sign in for them | Refused credentials | A call with the credentials of that integration succeeds | Changes from that system stop, and merges there have to wait |
+| An outside system refuses afakt's credentials | Today. The agent passes it on at once, because only the operator can sign in | Refused credentials | A call with the credentials of that integration succeeds | Changes from that system stop, and merges there have to wait |
 | afakt can't compare a project with its forge | Today, for an agent first | A comparison that fails again and again, although the forge answers | A comparison finishes | Pulls in afakt get more and more out of date, and work waits for something that has happened |
 
 The server raises both. Neither has a procedure yet.

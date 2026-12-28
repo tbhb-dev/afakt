@@ -60,7 +60,7 @@ Somebody can also start an agent for no record at all, for example to look aroun
 
 Each record shows the launches that made it or worked on it. A plan and a pull also show those of their reviews, and a work item shows those of everything that belongs to it.
 
-**A [pause](work-items.md#progress) isn't only for the item itself.** Besides the launches for the work item, it holds back those for its pulls, their reviews, and the items below it. A pull that also has an item without a pause goes on.
+**A [pause](work-items.md#progress) isn't only for the item itself.** It also holds back the launches for the items below it, and for everything that belongs to any of them, such as plans, pulls, and reviews. A pull that also has an item without a pause goes on.
 
 When the subject changes while a launch runs, the launch can finish. A review then compares its result with the new text.
 

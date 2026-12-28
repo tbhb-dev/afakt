@@ -11,7 +11,7 @@ x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: GitHub
   fact: allows an app about 80 new issues, comments, and the like in a minute, and about 500 in an hour
-x-afakt-consequence: GitHub refuses the ones above that for a while. It can also ban an app that keeps on trying. After an outage, afakt can have more than that to send.
+x-afakt-consequence: GitHub refuses the ones above that for a while. Some kinds have a lower limit. It can also ban an app that keeps on trying. After an outage, afakt can have more than that to send.
 x-afakt-platforms:
   - macOS
   - Linux

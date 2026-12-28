@@ -73,7 +73,7 @@ Take a review that somebody writes on GitHub. It becomes a [review with a verdic
 
 afakt recognizes its own changes when they come back as events, and doesn't send them out again.
 
-An event says which repository it's about, and the integration service finds the project. If no project has that repository, the service only counts the event.
+An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
 
 ## Edits from outside
 

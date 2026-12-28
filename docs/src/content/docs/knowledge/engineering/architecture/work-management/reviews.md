@@ -52,7 +52,9 @@ A review is `finished` once it has its verdict. If the subject changes before th
 
 **Only a verdict lets work go on.** If a launch ends without one, the review is still open.
 
-**Nobody edits a verdict.** A reviewer who changes their mind gives another one, in a new review of the same version. The newest one from each reviewer counts.
+**Nobody edits a verdict.** Another one takes a new review of the same version.
+
+**After `changes-requested`, either a new version comes or an answer to each finding.** Sometimes a finding is wrong. Then whoever did the work says why, and afakt opens a new review of the same version. The reviewer gets the findings and the answers. An approval there has to say for each finding why it no longer stands. It doesn't need the same agent, because the launch that wrote the findings may be over. If a person wrote them, only that person or the operator can approve.
 
 **A changed work item needs new verdicts.** Somebody approved the plan and the code for the old criteria. After a change there, both wait for a review again, even without a new commit.
 
@@ -62,7 +64,7 @@ A review is `finished` once it has its verdict. If the subject changes before th
 
 **Verdicts can come from outside too.** Agents and people give them in afakt, and an [integration](../project-management/integrations.md#events-from-outside) brings in those from a forge. On a forge, both happen in one step. afakt makes the same two records from it, so whatever waits for a verdict doesn't need to know where it came from. A review on the forge without a verdict becomes a [comment](index.md#parts-of-every-record).
 
-**On the forge, a verdict from afakt is a check.** GitHub [refuses an approval](../../../../../../constraints/github-own-pull-request.yaml) by the account that opened the pull, and afakt opens the pulls of its agents. A second account only for approvals would be one more to protect. A check fits better anyway, because it belongs to one head. A rule for the target branch can require it before a merge.
+**On the forge, a verdict from afakt is a check.** GitHub [refuses an approval](../../../../../../constraints/github-own-pull-request.yaml) by the account that opened the pull, and afakt opens the pulls of its agents. A second account only for approvals would be one more to protect. A check fits better anyway, because it belongs to one head. A rule for the target branch can require it before a merge. If the approval stops counting, for example after a changed criterion, afakt resets the check. A merge queue tests a commit of its own, so afakt reports the check there too, once each pull in it has its approval.
 
 ## Checks
 
@@ -72,7 +74,7 @@ An approval can't overrule a failed check. Each merge keeps the verdicts and che
 
 ## Open questions
 
-1. **How often does a version need an approval?** The proposal is once, with a setting for projects that want more. A reviewer who asked for changes has to approve too.
+1. **How often does a version need an approval?** The proposal is once, with a setting for projects that want more.
 2. **Does a new head always need a new review?** The proposal is yes. A head that only merges the target branch could be an exception, if afakt can show that the pull's own change is still the same.
 3. **Which checks does a merge need?** The proposal is to follow the forge's own rules for the target branch.
 4. **How does afakt know what a reviewer on a forge saw?** The proposal is to take the versions that the forge showed when they gave the verdict.

@@ -29,3 +29,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: The pull gets a new head. On the forge, that head doesn't have a passed check from the earlier one.
+  changed-criterion:
+    method: test
+    level: part
+    shows: A criterion of the work item changes after the approval, and the head stays the same. On the forge, the check no longer passes.
+  merge-queue:
+    method: test
+    level: part
+    shows: Pulls with an approval are in the merge queue of the forge. The commit that the queue tests for them gets the check too, and it passes.

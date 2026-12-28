@@ -10,7 +10,7 @@ x-afakt-id: 01mayhyv9hfze9z9kcsp805q2d
 x-afakt-constraint-status: draft
 x-afakt-constraint:
   imposed-by: GitHub
-  fact: allows the administrators of a repository to delete an issue permanently
+  fact: allows the administrators of a repository to delete an issue permanently, unless the organization has turned that off
 x-afakt-consequence: GitHub then no longer shows the text or its author. afakt has only what it stored before.
 x-afakt-platforms:
   - macOS
