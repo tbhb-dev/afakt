@@ -5,9 +5,11 @@ package workload_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -116,16 +118,20 @@ func TestAgentCapture(t *testing.T) {
 		code     int
 		err      error
 		deadline bool
+		tooLarge bool // More output than the result keeps, whatever else comes.
 		outcome  agentrun.Outcome
 		reason   string
 	}{
-		{0, nil, false, agentrun.Succeeded, ""},
-		{7, nil, false, agentrun.Failed, "harness-failed"},
-		{0, domain.ErrFilesLeft, false, agentrun.Failed, "workload-not-removed"},
-		{0, nil, true, agentrun.Succeeded, ""}, // The status arrived in time.
-		{-1, domain.ErrNotStarted, false, agentrun.Failed, "workload-not-started"},
-		{-1, io.ErrUnexpectedEOF, false, agentrun.Lost, "exit-unknown"},
-		{-1, domain.ErrNotStarted, true, agentrun.TimedOut, "time-limit"},
+		{0, nil, false, false, agentrun.Succeeded, ""},
+		{7, nil, false, false, agentrun.Failed, "harness-failed"},
+		{0, domain.ErrFilesLeft, false, false, agentrun.Failed, "workload-not-removed"},
+		{0, domain.ErrFilesLeft, false, true, agentrun.Failed, "output-too-large"},
+		{0, nil, true, false, agentrun.Succeeded, ""}, // The status arrived in time.
+		{-1, domain.ErrNotStarted, false, false, agentrun.Failed, "workload-not-started"},
+		{-1, io.ErrUnexpectedEOF, false, false, agentrun.Lost, "exit-unknown"},
+		{-1, context.Canceled, false, false, agentrun.Lost, "exit-unknown"},
+		{-1, context.DeadlineExceeded, true, false, agentrun.TimedOut, "time-limit"},
+		{-1, domain.ErrNotStarted, true, false, agentrun.TimedOut, "time-limit"},
 	}
 
 	rapid.Check(t, func(trial *rapid.T) {
@@ -140,20 +146,21 @@ func TestAgentCapture(t *testing.T) {
 
 		var log strings.Builder
 
-		agent := workload.Agent{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
+		agent := workload.Agent{Log: slog.New(slog.NewJSONHandler(&log, nil)), Run: func(
 			_ context.Context, _ domain.LocalOptions, _ []string, stdout, stderr io.Writer,
 		) (string, int, error) {
 			outputs = writeAgentChunks(trial, [2]io.Writer{stdout, stderr})
 
+			if end.tooLarge {
+				_, _ = stderr.Write(make([]byte, errLimit+1))
+				outputs[1] = append(outputs[1], make([]byte, errLimit+1)...)
+			}
+
 			return "id", end.code, end.err
 		}}
 		result := agent.Launch(ctx, launch("go"))
-		// The reason of a failed start goes to the log. The word below has none of it.
-		unstarted := end.code < 0 && errors.Is(end.err, domain.ErrNotStarted)
-		if strings.Contains(log.String(), domain.ErrNotStarted.Error()) != unstarted {
-			trial.Fatalf("log of %v: %q", end.err, log.String())
-		}
-
+		// The error goes to the log. The words below have none of it.
+		checkAgentLog(trial, log.String(), end.err, result.Reason)
 		checkAgentStatus(trial, result.ExitCode, end.code)
 		truncated := checkAgentOutput(trial, result, outputs)
 
@@ -172,6 +179,44 @@ func TestAgentCapture(t *testing.T) {
 			)
 		}
 	})
+}
+
+// checkAgentLog requires one entry with the launch and its error, and none without
+// an error. A workload that didn't start keeps its own entry.
+func checkAgentLog(trial *rapid.T, log string, end error, reason string) {
+	var want []map[string]any
+
+	if end != nil {
+		entry := map[string]any{
+			"level": "WARN", "launch": launch("go").LaunchID, "reason": end.Error(),
+			"msg": "agent workload didn't start",
+		}
+		if !errors.Is(end, domain.ErrNotStarted) {
+			entry["msg"], entry["afakt.result.reason"] = "agent launch ended with an error", reason
+			entry["workload"] = "id"
+		}
+
+		want = append(want, entry)
+	}
+
+	var got []map[string]any
+
+	for line := range strings.Lines(log) {
+		var entry map[string]any
+
+		err := json.Unmarshal([]byte(line), &entry)
+		if err != nil {
+			trial.Fatalf("log line %q: %v", line, err)
+		}
+
+		delete(entry, "time")
+
+		got = append(got, entry)
+	}
+
+	if !reflect.DeepEqual(got, want) {
+		trial.Fatalf("log of %v: %v, want %v", end, got, want)
+	}
 }
 
 func checkAgentOutput(trial *rapid.T, result domain.AgentResult, outputs [2][]byte) bool {
@@ -230,25 +275,39 @@ func checkAgentStatus(trial *rapid.T, actual *int, want int) {
 	}
 }
 
-// A run that gives nobody a status, after its context was canceled, is lost.
+// A run that gives nobody a status, after its context was canceled, is lost. The
+// cancel itself isn't logged. A failed removal is, and so is an end that came first.
 func TestAgentCancelled(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
+	for _, end := range []struct {
+		err    error
+		logged bool
+	}{
+		{context.Canceled, false},
+		{errors.Join(context.Canceled, domain.ErrNotRemoved), true},
+		{errors.Join(domain.ErrNotStarted, context.Canceled), true},
+		{io.ErrUnexpectedEOF, true},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
 
-	result := workload.Agent{Run: func(
-		runCtx context.Context, _ domain.LocalOptions, _ []string, _, _ io.Writer,
-	) (string, int, error) {
-		cancel()
+		var log strings.Builder
 
-		if !errors.Is(runCtx.Err(), context.Canceled) {
-			t.Fatalf("runner context = %v, want canceled", runCtx.Err())
+		result := workload.Agent{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
+			runCtx context.Context, _ domain.LocalOptions, _ []string, _, _ io.Writer,
+		) (string, int, error) {
+			cancel()
+
+			if !errors.Is(runCtx.Err(), context.Canceled) {
+				t.Fatalf("runner context = %v, want canceled", runCtx.Err())
+			}
+
+			return "id", -1, end.err
+		}}.Launch(ctx, launch("go"))
+
+		if result.ExitCode != nil || (log.Len() > 0) != end.logged ||
+			!errors.Is(end.err, domain.ErrNotStarted) && result.Outcome != agentrun.Lost {
+			t.Errorf("%v: %+v, and the log has %q", end.err, result, log.String())
 		}
-
-		return "id", -1, context.Canceled
-	}}.Launch(ctx, launch("go"))
-
-	if result.Outcome != agentrun.Lost || result.ExitCode != nil {
-		t.Fatalf("%+v", result)
 	}
 }
