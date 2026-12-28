@@ -814,19 +814,21 @@ def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) ->
     """
     tight = tight or bool(TIGHT_KEY.search(key))
     if isinstance(new, dict):
-        before = old if isinstance(old, dict) else {}
-        if not (tight or fresh) and any(name not in new for name in before):
+        table = cast("dict[str, object]", new)
+        before_table = cast("dict[str, object]", old) if isinstance(old, dict) else {}
+        if not (tight or fresh) and any(name not in table for name in before_table):
             return True
         return any(
-            _loosens(before.get(name), value, name, tight=tight, fresh=fresh)
-            for name, value in new.items()
+            _loosens(before_table.get(name), value, name, tight=tight, fresh=fresh)
+            for name, value in table.items()
         )
     if isinstance(new, list):
-        before = old if isinstance(old, list) else []
-        if tight and not any(isinstance(item, dict | list) for item in new):
+        items = cast("list[object]", new)
+        before = cast("list[object]", old) if isinstance(old, list) else []
+        if tight and not any(isinstance(item, dict | list) for item in items):
             kept = {json.dumps(item, sort_keys=True) for item in before}
-            return any(json.dumps(item, sort_keys=True) not in kept for item in new)
-        if not (tight or fresh) and len(new) != len(before):
+            return any(json.dumps(item, sort_keys=True) not in kept for item in items)
+        if not (tight or fresh) and len(items) != len(before):
             return True
         return any(
             _loosens(
@@ -836,7 +838,7 @@ def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) ->
                 tight=tight,
                 fresh=fresh,
             )
-            for i, item in enumerate(new)
+            for i, item in enumerate(items)
         )
     return not fresh and old != new
 
