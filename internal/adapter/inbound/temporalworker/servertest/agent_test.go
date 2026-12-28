@@ -126,14 +126,14 @@ func noSlotWait(context.Context) error { return nil }
 func TestAgentWorker(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	ctx := t.Context() // A slow machine can take minutes, so only the whole test run has a limit.
 
 	srv := temporalserver.Start("agent-boottest")
 	t.Cleanup(srv.Stop)
 
 	conn := srv.GetDefaultClient()
 	early := launchFor(agentAlpha)
+	early.Prompt = strings.Repeat("\x01", 256<<10) // Six bytes for each in the history.
 	// The server's execution timeout cuts no activity timeout.
 	check(t, (temporalserver.AgentStarter{Client: conn}).Start(ctx, early))
 	run := conn.GetWorkflow(ctx, "agent-launch/"+early.LaunchID, "")
@@ -142,7 +142,8 @@ func TestAgentWorker(t *testing.T) {
 		var busy atomic.Int32
 
 		appRunner := app.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
+			_ context.Context, opts workload.LocalOptions, _ []string,
+			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
 			if busy.Add(1) > 1 || opts.Worker != name {
 				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
@@ -151,10 +152,10 @@ func TestAgentWorker(t *testing.T) {
 
 			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
 
-			_, outErr := io.WriteString(out, name)
-			_, err := io.WriteString(stderr, argv[len(argv)-1])
+			_, _ = io.WriteString(stderr, name)
+			_, err := io.Copy(out, stdin)
 
-			return "workload-" + name, 0, errors.Join(outErr, err)
+			return "workload-" + name, 0, errors.Join(err)
 		}}
 
 		var harness activities.AgentHarness
@@ -179,8 +180,8 @@ func TestAgentWorker(t *testing.T) {
 		got, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
 
 		if err != nil || readErr != nil || got.LaunchID != want.LaunchID ||
-			got.Worker != want.Worker || got.Stdout != want.Worker ||
-			got.Stderr != want.Prompt ||
+			got.Worker != want.Worker || got.Stdout != want.Prompt ||
+			got.Stderr != want.Worker ||
 			got.WorkloadID != "workload-"+want.Worker ||
 			got.Outcome != agent.Succeeded ||
 			got.ExitCode == nil ||

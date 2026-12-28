@@ -28,7 +28,10 @@ func RegisterAgentLaunches(
 
 	handle := secretRoutes(mux, log, uid)
 	handle("GET /api/v1/agent-launches/{id}/result", readLaunch(launches))
-	handle("POST /api/v1/agent-launch-requests", submitLaunch(checker, log, launches))
+	handle(
+		"POST /api/v1/agent-launch-requests",
+		submitLaunch(checker.Within(maxLaunch), log, launches),
+	)
 
 	return nil
 }
@@ -37,7 +40,7 @@ func submitLaunch(
 	checker *wirecheck.Checker, log *slog.Logger, launches app.Service,
 ) secretHandler {
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxLaunch)
 		if err != nil {
 			return 0, nil, err
 		}

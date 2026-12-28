@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -48,7 +47,7 @@ type Homes interface {
 // NewSecret is a request to check and store a new secret value.
 type NewSecret struct {
 	Record    secret.Secret // Project, name and type.
-	Value     port.SecretValue
+	Value     secret.Bytes
 	SkipCheck bool
 	Actor     string
 }
@@ -262,8 +261,8 @@ func passesRefusal(err error) bool {
 }
 
 func (c *Creator) validateNew(
-	ctx context.Context, prov Provider, val port.SecretValue, skip bool,
-) (port.SecretResult, secret.State, error) {
+	ctx context.Context, prov Provider, val secret.Bytes, skip bool,
+) (secret.Result, secret.State, error) {
 	res, err := Clean(ctx, prov, val)
 	if err != nil || skip {
 		return res, secret.Unchecked, err
@@ -271,20 +270,20 @@ func (c *Creator) validateNew(
 
 	home, err := c.homes.Make()
 	if err != nil {
-		return port.SecretResult{}, "", fmt.Errorf("create secret: %w", err)
+		return secret.Result{}, "", fmt.Errorf("create secret: %w", err)
 	}
 	defer c.removeHome(ctx, home)
 
 	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
-		return port.SecretResult{}, "", err
+		return secret.Result{}, "", err
 	}
 
 	return res, secret.Ready, nil
 }
 
 func (c *Creator) save(
-	ctx context.Context, req NewSecret, res port.SecretResult, state secret.State,
+	ctx context.Context, req NewSecret, res secret.Result, state secret.State,
 ) (secret.Secret, error) {
 	c.mu.Lock()
 	if c.stopping || ctx.Err() != nil {
@@ -403,7 +402,7 @@ func (c *Creator) refreshGrant(
 	}
 	defer c.removeHome(ctx, home)
 
-	value := port.NewSecretValue(grant.Value())
+	value := secret.NewBytes(grant.Value())
 
 	result, err := Refresh(ctx, provider, refreshLimit(kind), home, value)
 	if err != nil {

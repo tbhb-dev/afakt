@@ -52,7 +52,7 @@ func TestScan(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			err := wire.Scan([]byte(test.message))
+			err := wire.Scan([]byte(test.message), guestconn.MaxMessage)
 			if !errors.Is(err, test.want) {
 				t.Fatalf("Scan = %v, want %v", err, test.want)
 			}
@@ -149,7 +149,7 @@ func FuzzScan(f *testing.F) {
 	f.Add([]byte("{\"a\":\"\xff\"}"))
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		err := wire.Scan(data)
+		err := wire.Scan(data, guestconn.MaxMessage)
 		if err != nil {
 			if !errors.Is(err, wire.ErrMalformed) && !errors.Is(err, wire.ErrDuplicate) {
 				t.Fatalf("Scan = %v", err)

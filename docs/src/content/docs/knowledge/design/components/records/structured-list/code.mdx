@@ -1,0 +1,26 @@
+---
+type: Component Reference
+title: Structured list
+description: Import Structured list from @afakt/ui.
+tags: [design-system, components, records]
+status: experimental
+updated: "2026-12-28"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import ServerFacts from "@afakt/ui/StructuredList/ServerFacts.example.tsx"
+import serverFactsSource from "@afakt/ui/StructuredList/ServerFacts.example.tsx?raw"
+import PropsTable from "../../../../../../../components/PropsTable.astro"
+import structuredListSource from "@afakt/ui/StructuredList/StructuredList.tsx?raw"
+
+## Names and values
+
+<Example source={serverFactsSource}>
+  <ServerFacts client:visible />
+</Example>
+
+## Props
+
+### StructuredList
+
+<PropsTable source={structuredListSource} of="StructuredList" />

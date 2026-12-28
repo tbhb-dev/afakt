@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mayfstrbf9fag0g8c00jy1fy
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person opens a shell
   system: shell command
@@ -13,6 +13,10 @@ x-afakt-relations:
   derived-from:
     - "../../../../needs/easy-to-run.yaml"
 x-afakt-verification:
+  login:
+    method: test
+    level: part
+    shows: The user's shell from `/etc/passwd` starts with `-l`, and `/bin/sh` starts if that shell is missing.
   type:
     method: test
     level: whole

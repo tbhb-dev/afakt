@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygca1xed2tfdk0rpsmw77c
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a launch ends with another outcome than `succeeded`
+  system: agent commands
+  shall: say the outcome, the reason, whether output is missing, and whether the workload may still run
+x-afakt-reason: Part of an answer looks like a whole one, and a workload that still runs can go on spending.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/stop-anything.yaml"
+x-afakt-verification:
+  too-much-output:
+    method: test
+    level: part
+    shows: After an agent has written more than the limit, the command prints the part that the server returned, and says that the rest is missing.
+  may-still-run:
+    method: test
+    level: part
+    shows: For a `lost` launch, the message says that the workload may still run. It has the worker and the workload's ID if the server knows them.
+  never-started:
+    method: test
+    level: part
+    shows: If no worker took the launch, the message says that the agent didn't run.

@@ -18,7 +18,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/codexlogin"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -65,7 +64,7 @@ func TestRefresh(t *testing.T) {
 
 		taken := acct == oldAcct && delta > 0 && size <= limit
 		want, exp := stage(gen, home, kind, content, taken, delta)
-		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
+		res, err := prov.Refresh(gen.Context(), home, secret.NewBytes([]byte(old)))
 		code := failureOf(kind, size > limit || spent)
 
 		if !okResult(want, code, exp, res, err) ||
@@ -131,7 +130,7 @@ func TestRefreshEnds(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 
-	res, err := fakeProvider(t).Refresh(ctx, home, port.NewSecretValue([]byte(old)))
+	res, err := fakeProvider(t).Refresh(ctx, home, secret.NewBytes([]byte(old)))
 	if ctx.Err() != nil || read(home, "args") == "" ||
 		!okResult(fresh, "", time.Unix(oldUnix+3600, 0).UTC(), res, err) {
 		t.Fatalf("err=%v ctx=%v", err, ctx.Err())
@@ -149,7 +148,7 @@ func TestRefreshRefuses(t *testing.T) {
 		home := t.TempDir()
 		mustWrite(t, home, ".codex/auth.json", marker)
 
-		_, err := fakeProvider(t).Refresh(t.Context(), home, port.NewSecretValue([]byte(saved)))
+		_, err := fakeProvider(t).Refresh(t.Context(), home, secret.NewBytes([]byte(saved)))
 
 		failed, ok := errors.AsType[*secret.Error](err)
 		if !ok || failed.Code != want || strings.Contains(err.Error(), marker) ||
@@ -183,7 +182,7 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 }
 
 func okResult(
-	want string, code secret.Code, wantExp time.Time, res port.SecretResult, err error,
+	want string, code secret.Code, wantExp time.Time, res secret.Result, err error,
 ) bool {
 	if want == "" {
 		failed, ok := errors.AsType[*secret.Error](err)
