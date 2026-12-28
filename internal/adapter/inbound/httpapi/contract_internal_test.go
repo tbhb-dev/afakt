@@ -26,18 +26,25 @@ import (
 
 // operation is what the test reads of an operation in gen/openapi.json.
 type operation struct {
-	OperationID string `json:"operationId"`
-	Parameters  []struct {
-		Name string `json:"name"`
-		In   string `json:"in"`
-	} `json:"parameters"`
-	Responses map[string]struct {
+	OperationID string      `json:"operationId"`
+	Parameters  []parameter `json:"parameters"`
+	Responses   map[string]struct {
 		Content map[string]struct {
 			Schema struct {
 				Ref string `json:"$ref"`
 			} `json:"schema"`
 		} `json:"content"`
 	} `json:"responses"`
+}
+
+// parameter is what the test reads of a parameter.
+type parameter struct {
+	Name     string `json:"name"`
+	In       string `json:"in"`
+	Required bool   `json:"required"`
+	Schema   struct {
+		Type string `json:"type"`
+	} `json:"schema"`
 }
 
 // types returns the type of each answer, under its status and content type.
@@ -197,12 +204,21 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 
 	const secretID = "secret_01kc000000e008000000000001"
 
-	for _, parameter := range contract.Parameters {
-		if parameter.In != "query" {
+	// The server reads the filter only as one optional string in the query.
+	filter := parameter{"secret_id", "query", false, struct {
+		Type string `json:"type"`
+	}{"string"}}
+	if contract.OperationID == "listLLMProfiles" && !slices.Contains(contract.Parameters, filter) {
+		t.Errorf("%s %s: got the parameters %+v, want %+v among them",
+			method, route, contract.Parameters, filter)
+	}
+
+	for _, given := range contract.Parameters {
+		if given.In != "query" {
 			continue
 		}
 
-		ask := asked{"?" + parameter.Name + "=" + secretID, false, false, nil, http.StatusOK}
+		ask := asked{"?" + given.Name + "=" + secretID, false, false, nil, http.StatusOK}
 
 		recorder, got := answer(t, method, route, ask)
 		if recorder.Code != ask.status || got != secretID {
