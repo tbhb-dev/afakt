@@ -245,6 +245,7 @@ func TestInstallAndUpdate(t *testing.T) {
 	}
 
 	updates(t, site, folder)
+	slowDownloads(t, site)
 }
 
 func updates(t *testing.T, site *releasetest.Site, folder string) {

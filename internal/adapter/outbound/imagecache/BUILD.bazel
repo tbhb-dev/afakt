@@ -12,7 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/imagecache",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/support/atomicfile",
     ],

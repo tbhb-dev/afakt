@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx4nfkwt8ns2hv98kf5r
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: only a guest's claim speaks for a connection
+  system: supervisor
+  shall: refuse the connection, also after a check of the claim
+x-afakt-reason: A check can find a lie, but it can't prove that a claim is true.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/engineering/security/threats/data-sent-out-by-a-guest.md
+x-afakt-verification:
+  checked-claim:
+    method: test
+    level: part
+    shows: A guest claims to be the program in a rule, and the check of its hash matches. Without a rule that permits the site for every program, the connection fails.

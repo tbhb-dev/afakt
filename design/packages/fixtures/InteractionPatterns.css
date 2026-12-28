@@ -128,9 +128,6 @@
   accent-color: var(--afakt-color-border-selection-mark);
 }
 @media (max-width: 42rem) {
-  .shell[data-compact='true']:has(.flow-demo) nav {
-    max-height: var(--afakt-density-relaxed-height);
-  }
   .flow-demo .stream {
     max-height: var(--afakt-layout-height-stream-compact);
   }

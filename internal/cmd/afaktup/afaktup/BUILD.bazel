@@ -21,7 +21,6 @@ go_library(
         "//internal/cmdutil",
         "//internal/domain/release",
         "//internal/support/program",
-        "//vendor/github.com/spf13/cobra",
     ],
 )
 
@@ -30,6 +29,7 @@ go_test(
     srcs = [
         "afaktup_test.go",
         "releases_test.go",
+        "slow_test.go",
     ],
     visibility = ["//:__pkg__"],
     deps = [

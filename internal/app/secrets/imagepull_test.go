@@ -20,8 +20,8 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // imageValues notes each read of a value, with the number of audit entries by then.
@@ -35,7 +35,7 @@ type imageValues struct {
 func (v imageValues) Get(ctx context.Context, key string) ([]byte, error) {
 	v.reads[key] = len(v.database.entries)
 
-	return v.Fake.Get(ctx, key) //nolint:wrapcheck // The service gets the fake's own error.
+	return v.Fake.Get(ctx, key)
 }
 
 // newImageFixture stores these records, each with a value that ends with its ID.
@@ -304,7 +304,7 @@ func (p *pulls) Use(_ context.Context, dir string) (func(), error) {
 }
 
 func (p *pulls) Fetch(
-	_ context.Context, token port.SecretValue, cache, reference string,
+	_ context.Context, token secret.Bytes, cache, reference string,
 ) (string, error) {
 	p.note(fmt.Sprintf("fetch %s to %s with %s, %s", reference, cache, token, token.Reveal()))
 	p.during()
@@ -331,7 +331,7 @@ func (p *pulls) note(step string) {
 func TestPullRoute(t *testing.T) {
 	t.Parallel()
 
-	refused := &port.ImageError{Kind: port.ErrImageRefused, Reason: ""}
+	refused := &workload.ImageError{Kind: workload.ErrImageRefused, Reason: ""}
 	all := []string{
 		"1 use CACHE", "1 fetch latest to CACHE with [secret], " + madeUpValue + "a", "1 release",
 	}

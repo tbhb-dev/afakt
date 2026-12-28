@@ -7,12 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"testing/synctest"
 	"time"
 
@@ -116,7 +118,7 @@ type silent struct{}
 func (silent) RoundTrip(request *http.Request) (*http.Response, error) {
 	<-request.Context().Done()
 
-	return nil, request.Context().Err() //nolint:wrapcheck // As a transport does.
+	return nil, request.Context().Err()
 }
 
 func TestReaderTellsTheFailuresApart(t *testing.T) {
@@ -160,6 +162,58 @@ func TestReaderTellsTheFailuresApart(t *testing.T) {
 			t.Fatal("gave up after", time.Since(started))
 		}
 	})
+}
+
+// broken answers each request with a redirect to a signed address, which then
+// fails, or with a body that breaks off.
+type broken struct{ redirect bool }
+
+func (b broken) RoundTrip(request *http.Request) (*http.Response, error) {
+	answer := httptest.NewRecorder()
+
+	switch {
+	case !b.redirect:
+		answer.Body = nil
+	case request.URL.Host == "storage.test":
+		return nil, io.ErrClosedPipe
+	default:
+		answer.Header().Set("Location", "https://storage.test/path?sig=secret")
+		answer.WriteHeader(http.StatusFound)
+
+		return answer.Result(), nil
+	}
+
+	response := answer.Result()
+	response.Body = io.NopCloser(iotest.ErrReader(io.ErrUnexpectedEOF))
+
+	return response, nil
+}
+
+// A download that fails names its server, and nothing of a redirect's query.
+func TestReaderNamesHost(t *testing.T) {
+	t.Parallel()
+
+	for redirect, want := range map[bool]string{
+		false: "could not download the release list: releases.test: unexpected EOF",
+		true:  `could not download the release list: Get "storage.test": `,
+	} {
+		client := new(http.Client)
+		client.Transport = broken{redirect}
+		root := newFixture(t, time.Now()).root
+
+		reader, err := releasefeed.New(t.TempDir(), "https://releases.test/afakt", root, client)
+		if reader == nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		_, err = reader.Newest(t.Context())
+		if err == nil || !strings.Contains(err.Error(), want) ||
+			strings.Contains(err.Error(), "secret") {
+			t.Errorf("got %v, want %q", err, want)
+		}
+	}
 }
 
 func TestReaderRefusesAnOlderList(t *testing.T) {

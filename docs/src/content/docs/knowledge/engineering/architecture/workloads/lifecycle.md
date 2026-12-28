@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azrse4ra5pqpesrtrr8e
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:19Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T08:13:19Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
 x-afakt-paths:
@@ -117,9 +116,9 @@ With a server, a command takes one of these paths:
 
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
-| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them, and each leaves a record of the change |
+| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them. If the database is down, the server sends `stop` and `delete` straight to the worker instead, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
 | `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
-| `kill`, `pause`, `unpause` | The supervisor connection, after the audit record (proposed) | They work at once and don't change the spec |
+| `kill`, `pause`, `unpause` | The supervisor connection. `unpause` waits for its [audit record](../audit/writing.md#one-rule-for-each-branch), and the other two don't (proposed) | They work at once and don't change the spec |
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
 | `view`, `list`, and for an `exited` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
@@ -353,6 +352,9 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | Grace period for the containers | `termination_grace` |
 | Between `TERM` and `KILL` for the guest's own processes | 1 second (proposed) |
 | The supervisor's timer | The grace period and 10 seconds (proposed) |
+| For a guest that doesn't answer after a `delete` | 5 seconds (proposed) |
+
+**After a `delete`, the grace period doesn't apply to a guest that doesn't answer.** After the request to shut down, the supervisor also calls [`health`](vm-control-api.md#clock-and-health). If no answer comes within 5 seconds, it destroys the virtual machine at once (proposed). An error counts as an answer. That way, a `delete` of a stuck workload takes less than 15 seconds. The normal timer applies when a limit of the lease runs out, because nobody waits for that end. On a busy computer, an honest guest can take longer than 5 seconds to answer, and would lose its workspace.
 
 **A `delete` keeps the workspace, unless the caller adds `--discard`** (proposed). `run --rm` discards only a workspace that it created itself. With `--local`, all files go, with or without `--discard`. A termination that keeps the workspace is a suspend (proposed). The workload stops first, even while commands run, and the steps of a [suspend](#suspend) follow. Except for `quarantined`, that works from any state. afakt destroys the virtual machine even when the guest hasn't saved its disks in time, and then the workspace is `lost`.
 
@@ -463,7 +465,7 @@ With `--local`, there's no workspace resource, and `delete` removes all files.
 | Command | Shows or changes |
 | --- | --- |
 | `view` | The spec, the state and its outcome, the conditions, the lease, each container with its status and its effective [security level](security-presets.md), and the add-ons with their versions. `--execs` adds the running commands, and `--json` prints the record |
-| `list` | One line for each running workload: ID, name, type, state, count of running containers, age, and what's left of the lease. `-a` adds those that aren't running, `-q` prints only IDs, and `--filter` takes the same filters as `prune` |
+| `list` | One line for each workload that nobody has deleted, whatever its state: ID, name, type, state, image, count of running containers, age, and what's left of the lease. `-a` adds the `terminated` ones, `-q` prints only IDs, and `--filter` takes the same filters as `prune` |
 | `update` | `--ttl` and `--idle-timeout`, `--restart` for the restart policy, and `-c NAME` with `--cpus` and `--memory` for the limits of a container |
 
 **`update` never changes** the size of the virtual machine, the security settings, the add-ons, or the list of containers. These are final at `create`.
@@ -524,8 +526,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
-- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The `workloads` table already allows the states of this page, except `quarantined`, but no code writes to it.
-- **The `workspaces` table has older names for some states:** `parking`, `parked`, and `released`. It refuses `suspending`, `suspended`, and `deleted`.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The database has no tables for workloads and workspaces yet.
 
 ## Open questions
 
@@ -538,6 +539,6 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **When does a workload count as in use?** Recommendation: as [Lease](#lease) proposes, because neither the idle timeout nor a suspend then ends a program that somebody started on purpose.
 - **Is quarantine a state or a condition?** Recommendation: a state, as proposed under [States](#states). A launch claims its workload by the state, so it can't get into a workload in quarantine.
 - **How does a workload get its agent?** A launch can only use a workload of its own agent, so `create` must know the agent at creation. Recommendation: `--agent` on `create`, as proposed under [Create](#create). Without it, the workload never takes a launch.
-- **Do `kill` and `pause` need a Temporal workflow?** Recommendation: no, for containers. They should work at once, and the audit record comes first. Ending or pausing the virtual machine always goes through the worker.
+- **Do `kill` and `pause` need a Temporal workflow?** Recommendation: no, for containers. They should work at once. Only `unpause` waits for its audit record, because the others take something away. Ending or pausing the virtual machine always goes through the worker.
 - **Which labels can a filter find?** `prune` and `list` filter by label, but the spec has no field for labels yet. Recommendation: add `labels` to the spec together with the filter.
 - **What does the server call the end of a workload in its API?** Recommendation: `terminate`, like the states. The command stays `delete`, as people know it from Docker and Kubernetes.

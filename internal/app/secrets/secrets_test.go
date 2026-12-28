@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
@@ -25,8 +24,8 @@ const madeUp = "made-up-value-7f3a"
 // provider is a made-up provider that does what its function says.
 type provider func(context.Context) error
 
-func (provider) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	result.Value = value
 
@@ -34,17 +33,17 @@ func (provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 }
 
 func (p provider) Check(
-	ctx context.Context, _ string, _ port.SecretValue,
-) (port.SecretAccount, error) {
-	return port.SecretAccount{Name: "made-up", Expires: time.Time{}}, p(ctx)
+	ctx context.Context, _ string, _ secret.Bytes,
+) (secret.Account, error) {
+	return secret.Account{Name: "made-up", Expires: time.Time{}}, p(ctx)
 }
 
 func (p provider) Refresh(
-	ctx context.Context, _ string, _ port.SecretValue,
-) (port.SecretResult, error) {
-	var result port.SecretResult
+	ctx context.Context, _ string, _ secret.Bytes,
+) (secret.Result, error) {
+	var result secret.Result
 
-	result.Value = port.NewSecretValue([]byte(madeUp))
+	result.Value = secret.NewBytes([]byte(madeUp))
 
 	return result, p(ctx)
 }
@@ -93,7 +92,7 @@ func check(t *testing.T, test testCase) {
 	}
 
 	start := time.Now()
-	account, err := secrets.Check(ctx, test.run, "", port.NewSecretValue([]byte(madeUp)))
+	account, err := secrets.Check(ctx, test.run, "", secret.NewBytes([]byte(madeUp)))
 	took := time.Since(start)
 
 	// A cancelled or late call still has to end inside the bubble.
@@ -130,7 +129,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 // crashing panics with the value that it has to clean.
 type crashing struct{ provider }
 
-func (crashing) Clean(value port.SecretValue) (port.SecretResult, error) {
+func (crashing) Clean(value secret.Bytes) (secret.Result, error) {
 	panic(string(value.Reveal()))
 }
 
@@ -142,7 +141,7 @@ func TestCleanPanic(t *testing.T) {
 
 	// Clean can return before the log has the panic. The bubble waits for both.
 	synctest.Test(t, func(t *testing.T) {
-		_, err = secrets.Clean(t.Context(), crashing{nil}, port.NewSecretValue([]byte(madeUp)))
+		_, err = secrets.Clean(t.Context(), crashing{nil}, secret.NewBytes([]byte(madeUp)))
 	})
 
 	failure, ok := errors.AsType[*secret.Error](err)

@@ -3,10 +3,10 @@ type: Security Control
 title: "Digests on each image (C10)"
 sidebar:
   order: 10
-description: "afakt checks each image against a digest before every boot."
+description: "afakt checks the VM image against its digest before every boot, and a container image when it makes a disk from it."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsmepnb18m6ytn926ab
 x-afakt-label: C10
 x-afakt-tested: partial

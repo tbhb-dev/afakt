@@ -27,6 +27,9 @@ const interval = 5 * time.Minute
 // person has to know or do, if anything. It refuses without both afakt and
 // afaktup, because each run would fail with nobody there to see it.
 func (u Updater) EnableUpdater(ctx context.Context) (string, error) {
+	ctx, stop := u.Limit(ctx)
+	defer stop()
+
 	current, updater, err := u.linked(ctx)
 	if err == nil && (current == "" || updater == "") {
 		err = ErrNotInstalled
@@ -44,5 +47,8 @@ func (u Updater) EnableUpdater(ctx context.Context) (string, error) {
 
 // DisableUpdater ends that. It never has a note.
 func (u Updater) DisableUpdater(ctx context.Context) (string, error) {
+	ctx, stop := u.Limit(ctx)
+	defer stop()
+
 	return "", errors.Join(u.Schedule.Disable(ctx))
 }

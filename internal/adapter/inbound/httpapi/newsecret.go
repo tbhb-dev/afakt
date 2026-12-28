@@ -16,7 +16,6 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
@@ -79,14 +78,13 @@ func RegisterNewSecret(
 			//nolint:contextcheck // As below.
 			tool, err := creator.Prepare(use, asked.Record, asked.SkipCheck)
 
-			//nolint:wrapcheck // No answer holds an error's text.
 			return http.StatusOK, serverv1.NewSecretDryRun{Tool: tool}, err
 		}
 
 		//nolint:contextcheck // The request's context, which ctx also ends.
 		record, err := creator.Create(use, asked)
 		if err != nil {
-			return 0, nil, err //nolint:wrapcheck // No answer holds an error's text.
+			return 0, nil, err
 		}
 
 		writer.Header().Set("Location", "/api/v1/secrets/"+record.ID)
@@ -139,7 +137,7 @@ func readNewSecret(
 	return asked, err
 }
 
-func decodeValue(encoded string) (port.SecretValue, error) {
+func decodeValue(encoded string) (secret.Bytes, error) {
 	value, err := base64.StdEncoding.DecodeString(encoded)
 
 	switch {
@@ -151,5 +149,5 @@ func decodeValue(encoded string) (port.SecretValue, error) {
 		err = secret.ErrSecretTooLarge
 	}
 
-	return port.NewSecretValue(value), err
+	return secret.NewBytes(value), err
 }

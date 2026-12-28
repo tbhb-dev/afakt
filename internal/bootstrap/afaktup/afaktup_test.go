@@ -39,7 +39,7 @@ func connected(folders programs.Folders, path string, source afaktup.Source) upd
 		Installation: installation.New(folders, host.Driver{}),
 		State:        installation.RecordFile(filepath.Join(state, "last-run.json")),
 		Notices:      silent{nil}, Platform: host.Driver{}.Platform(), Path: path,
-		Schedule: nil, Now: nil,
+		Schedule: nil, Now: nil, Limit: nil,
 	}
 }
 
@@ -97,7 +97,7 @@ func TestPublished(t *testing.T) {
 			afaktup.Source{List: "l", Root: nil, Transport: nil, Verifier: nil},
 		},
 	} {
-		updater, err := afaktup.New(test.source, environment, silent{nil})
+		updater, err := afaktup.New(test.source, environment, silent{nil}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

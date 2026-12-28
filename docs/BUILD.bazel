@@ -67,6 +67,26 @@ tree_check_test(
     ],
 )
 
+tree_check_test(
+    name = "kb_query_rule_test",
+    size = "small",
+    srcs = [
+        ":repo_files",
+        "//:docs_schemas",
+    ],
+    min_files = 1,
+    output_guard = r"^  go-layout-003, active, must: ",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "query",
+        "--plain",
+        "--root",
+        ".",
+        "id:go-layout-003",
+    ],
+)
+
 # The code of a change leads to the pages about it. The first three files don't exist yet.
 [
     tree_check_test(
@@ -174,7 +194,7 @@ astro_dev(
 
 js_test(
     name = "links_test",
-    size = "small",
+    size = "medium",
     data = [
         ":dist",
         ":node_modules/parse5",
@@ -214,6 +234,7 @@ PAGES = glob(
 
 RECORDS = glob(
     [
+        "src/alarms/*",
         "src/constraints/*",
         "src/needs/*",
         "src/requirements/**",
@@ -466,6 +487,7 @@ CONTROL_CODE = [
     "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/adapter/supervisor:repo_files",
     "//internal/app/llmgateway:repo_files",
+    "//internal/app/secrets:repo_files",
     "//internal/app/supervisor:repo_files",
     "//internal/app/workload:repo_files",
     "//internal/bootstrap/localworkload:repo_files",

@@ -4,7 +4,9 @@
 
 # Runs golangci-lint over the packages of one build, loading them through the
 # static packages driver, and writes a findings report (empty when clean). Run
-# by golangci_lint_test in golangci_lint.bzl from the execution root.
+# by golangci_lint_test in golangci_lint.bzl from the execution root. When
+# golangci-lint does not complete, this fails without a report, so that Bazel
+# caches nothing and the next build lints again.
 #
 # Usage: golangci_lint.sh GOLANGCI_LINT REPORT DRIVER DRIVER_CONFIG GO CONFIG
 #        GO_MOD MIRROR_FILES REPORT_OUT REPO_ROOT ROOTS THREADS
@@ -128,7 +130,8 @@ fi
 
 # golangci-lint has no lock around x/tools' export data importer, which used
 # to race (golang/go#34895, #67725, #70015). With Go's race detector and 16
-# threads, version 2.16.0 reports nothing over all of afakt's packages.
+# threads, version 2.16.0 reports nothing over all of afakt's packages, but it
+# has crashed there in CI with "concurrent map read and map write".
 export GOMAXPROCS=$threads
 
 # Run from the module root, as `golangci-lint run` would be, so the Go

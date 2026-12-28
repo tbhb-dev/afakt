@@ -10,7 +10,6 @@ import (
 	"io"
 	"os"
 	"sync"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -175,8 +174,8 @@ func (p killable) Signal(sig workload.Signal) error {
 }
 
 type startCase struct {
-	events []os.Signal // nil is the end of the CLI's context.
-	waits  bool        // The exec waits for the end of the start.
+	events []workload.Signal // "" is the end of the CLI's context.
+	waits  bool              // The exec waits for the end of the start.
 }
 
 // An interrupt cancels the start and waits for its end. Only a second signal ends
@@ -186,14 +185,14 @@ func TestExecInterruptedDuringStart(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []startCase{
-		{[]os.Signal{nil}, true},
-		{[]os.Signal{os.Interrupt}, true},
-		{[]os.Signal{syscall.SIGTERM}, true},
-		{[]os.Signal{nil, os.Interrupt}, true},
-		{[]os.Signal{os.Interrupt, nil}, true},
-		{[]os.Signal{os.Interrupt, os.Interrupt}, false},
-		{[]os.Signal{nil, os.Interrupt, syscall.SIGTERM}, false},
-		{[]os.Signal{syscall.SIGTERM, nil, os.Interrupt}, false},
+		{[]workload.Signal{""}, true},
+		{[]workload.Signal{workload.Interrupt}, true},
+		{[]workload.Signal{workload.Terminate}, true},
+		{[]workload.Signal{"", workload.Interrupt}, true},
+		{[]workload.Signal{workload.Interrupt, ""}, true},
+		{[]workload.Signal{workload.Interrupt, workload.Interrupt}, false},
+		{[]workload.Signal{"", workload.Interrupt, workload.Terminate}, false},
+		{[]workload.Signal{workload.Terminate, "", workload.Interrupt}, false},
 	} {
 		for _, starts := range []bool{false, true} {
 			t.Run(fmt.Sprint(test.events, starts), func(t *testing.T) {
@@ -214,14 +213,14 @@ func TestInterruptedDuringKill(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(t.Context())
 		proc := killable{Process: nil, sent: make(chan workload.Signal)}
-		signals := make(chan os.Signal)
+		signals := make(chan workload.Signal)
 
 		go func() {
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 
 			synctest.Wait() // The kill waits now, because nobody takes it.
 
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 		}()
 
 		_, err := begin(t.Context(), signals, cancel, func() (Process, error) {
@@ -241,7 +240,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	guest, signals := newWaitingGuest(), make(chan os.Signal, 2)
+	guest, signals := newWaitingGuest(), make(chan workload.Signal, 2)
 	proc := killable{Process: nil, sent: make(chan workload.Signal, 2)}
 
 	if starts {
@@ -252,7 +251,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 		<-guest.starting
 
 		for _, event := range test.events {
-			if event == nil {
+			if event == "" {
 				cancel()
 			} else {
 				signals <- event
@@ -433,7 +432,7 @@ func (c inputCase) want() inputResult {
 func (c inputCase) run() inputResult {
 	_, event := c.times()
 	proc := newQuietProcess(c.event == ignored)
-	signals := make(chan os.Signal, 2)
+	signals := make(chan workload.Signal, 2)
 	reader, writer := io.Pipe()
 
 	var writing sync.WaitGroup
@@ -459,7 +458,7 @@ func (c inputCase) run() inputResult {
 		case loses:
 			proc.end(errInput)
 		case interrupts, ignored:
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 		}
 	})
 
@@ -556,4 +555,41 @@ func TestSilentWorkload(t *testing.T) {
 	if !errors.Is(shellErr, os.ErrDeadlineExceeded) || forShell.wait != time.Minute {
 		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
 	}
+}
+
+// A second signal ends the wait without the grace of the first one, and exec doesn't
+// say that it killed a command that may go on.
+func TestExecSecondInterruptUnanswered(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		silent := newStubborn(nil)
+		silent.mute = true
+
+		defer close(silent.killed) // It ends the wait for the command.
+
+		signals := make(chan workload.Signal)
+
+		go func() {
+			time.Sleep(time.Second) // By then, the command runs.
+
+			signals <- workload.Interrupt
+
+			signals <- workload.Interrupt
+		}()
+
+		started := time.Now()
+		local := entering(func(context.Context) (Guest, error) { return silent, nil })
+		_, err := Exec(t.Context(), local, "", nil, nil, io.Discard, io.Discard, signals)
+		took := time.Since(started)
+
+		if err == nil || err.Error() != stillRunning || took != 2*time.Second {
+			t.Errorf("a silent workload: error %v after %v", err, took)
+		}
+
+		first, second := <-silent.sent, <-silent.sent
+		if first != workload.Kill && second != workload.Kill {
+			t.Errorf("sent %s and %s, but no kill", first, second)
+		}
+	})
 }

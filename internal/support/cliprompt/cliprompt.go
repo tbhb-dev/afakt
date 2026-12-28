@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/term"
 
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 // ErrInteractiveRequired reports that there's no terminal to ask at.
@@ -99,7 +99,7 @@ func (s *Session) Confirm(ctx context.Context, question string, defaultYes bool)
 
 		_, err = io.WriteString(s.stderr, answer)
 
-		return true, err //nolint:wrapcheck // It says which file it couldn't write.
+		return true, err
 	})
 
 	return err == nil && answer == "y", err
@@ -184,7 +184,7 @@ func (s *Session) hide(terminal int) error {
 	before, err := term.MakeRaw(terminal)
 	if err == nil {
 		s.restore = func() error { return term.Restore(terminal, before) }
-		err = host.KeepLines(terminal)
+		err = terminaldriver.KeepLines(terminal)
 	}
 
 	if err != nil {
@@ -193,7 +193,7 @@ func (s *Session) hide(terminal int) error {
 
 	_, err = io.WriteString(s.stderr, marksOn)
 
-	return err //nolint:wrapcheck // It says which file it couldn't write.
+	return err
 }
 
 // ignore drops all input until pause.

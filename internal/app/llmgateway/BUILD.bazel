@@ -41,6 +41,7 @@ go_test(
         "gateway_test.go",
         "memory_test.go",
         "relay_test.go",
+        "renewal_test.go",
         "request_test.go",
         "stream_test.go",
     ],

@@ -17,7 +17,7 @@ import (
 	"oras.land/oras-go/v2/errdef"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -47,7 +47,7 @@ type Private struct {
 // stands for, whose signature Verify has checked. Its errors have only fixed words, because the
 // cause can quote the registry, a certificate, or an address.
 func (p Private) Fetch(
-	ctx context.Context, token port.SecretValue, cache, reference string,
+	ctx context.Context, token secret.Bytes, cache, reference string,
 ) (string, error) {
 	// Only the cache is wanted, and not the image's layout.
 	layout, err := os.MkdirTemp("", "afakt-image-*")
@@ -80,17 +80,17 @@ func (p Private) Fetch(
 	return signed, nil
 }
 
-func (p Private) failure(err error) *port.ImageError {
-	kind, reason := port.ErrImagePull, "the registry or the download failed"
+func (p Private) failure(err error) *workload.ImageError {
+	kind, reason := workload.ErrImagePull, "the registry or the download failed"
 
 	switch {
 	case errors.Is(err, p.Signature), errors.Is(err, ErrTooManySignatures),
 		errors.Is(err, ErrSignatureGone):
-		kind, reason = port.ErrImageUnsigned, ""
+		kind, reason = workload.ErrImageUnsigned, ""
 	case errors.Is(err, errdef.ErrNotFound):
-		kind, reason = port.ErrImageNotFound, ""
+		kind, reason = workload.ErrImageNotFound, ""
 	case errors.Is(err, registryhttp.ErrRefused):
-		kind, reason = port.ErrImageRefused, ""
+		kind, reason = workload.ErrImageRefused, ""
 	case errors.Is(err, p.Root):
 		reason = "Sigstore's trusted root can't be loaded"
 	case errors.Is(err, registryhttp.ErrOrigin):
@@ -104,5 +104,5 @@ func (p Private) failure(err error) *port.ImageError {
 		reason = "the cache can't be used"
 	}
 
-	return &port.ImageError{Kind: kind, Reason: reason}
+	return &workload.ImageError{Kind: kind, Reason: reason}
 }

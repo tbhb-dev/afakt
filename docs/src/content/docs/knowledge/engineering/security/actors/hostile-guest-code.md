@@ -39,3 +39,4 @@ The user's files and credentials on the computer, what's in the workload, or ano
 - Model credential misused ([R9](../threats/model-credential-misuse.md))
 - Attacks on other computers by a guest ([R10](../threats/attacks-on-other-computers.md))
 - GitHub packages token misused ([R11](../threats/packages-token-misuse.md))
+- Web UI used by others ([R15](../threats/web-ui-used-by-others.md))

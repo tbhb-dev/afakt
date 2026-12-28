@@ -3,7 +3,7 @@
 
 package vmprovider
 
-// These serve unmanaged workloads by ID. Unlike worker discovery, they never
+// These serve workloads by ID. Unlike worker discovery, they never
 // boot a workload, and they remove a folder only when a caller asks.
 
 import (
@@ -34,12 +34,8 @@ const (
 	lockAttempts = 20 // A reader holds the lock only for an instant.
 )
 
-var (
-	errManaged = errors.New("a worker manages this workload, so leave it to that worker: " +
-		"--local commands take only the IDs that 'afakt workload create --local' prints")
-	errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
-		"wait a moment and run the command again")
-)
+var errHeld = errors.New("a process holds its lock, so nothing was deleted: " +
+	"wait a moment and run the command again")
 
 // WaitWorker waits for a previous supervisor before this worker polls Temporal.
 func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name string) error {
@@ -63,7 +59,7 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 	return errors.Join(lock.Unlock())
 }
 
-// Lost reports whether an unmanaged workload's supervisor is gone, and then
+// Lost reports whether a workload's supervisor is gone, and then
 // deletes the boot files that a killed one leaves behind. It changes nothing else.
 // It returns [os.ErrNotExist] for an unknown ID.
 func (p Provider) Lost(workloadID string) (bool, error) {
@@ -81,8 +77,6 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 	switch {
 	case errors.Is(recordErr, os.ErrNotExist) && time.Since(info.ModTime()) < recordGrace:
 		return false, os.ErrNotExist
-	case record.Managed:
-		return false, errManaged
 	case recordErr == nil && record.Spec.Labels[idLabel] != workloadID:
 		return false, os.ErrNotExist
 	}
@@ -125,7 +119,7 @@ func discardBoot(dir string) error {
 	)
 }
 
-// Adopt returns the guest of a running unmanaged workload. It never boots one.
+// Adopt returns the guest of a running workload. It never boots one.
 // The folder stays if the supervisor ends without a kill from this handle.
 //
 //nolint:ireturn // The provider returns the Guest port.
@@ -142,8 +136,8 @@ func (p Provider) Adopt(workloadID string) (app.Guest, error) {
 	}
 
 	record, recordErr := readBoot(dir)
-	if recordErr != nil || record.Managed ||
-		len(record.Key) != control.KeySize || record.Spec.Labels[idLabel] != workloadID {
+	if recordErr != nil || len(record.Key) != control.KeySize ||
+		record.Spec.Labels[idLabel] != workloadID {
 		return nil, errors.Join(workload.ErrStopped, recordErr)
 	}
 
@@ -211,7 +205,7 @@ func (handle *guest) watch(dir string, log *os.File) {
 	close(handle.done)
 }
 
-// DiscardLost removes the folder and the disks of a lost unmanaged workload. It
+// DiscardLost removes the folder and the disks of a lost workload. It
 // refuses while a supervisor holds the lock, and holds the lock as it removes.
 func (p Provider) DiscardLost(workloadID string) error {
 	lost, err := p.Lost(workloadID)
@@ -252,11 +246,6 @@ func (p Provider) DiscardLost(workloadID string) error {
 	}
 
 	defer func() { _ = lock.Unlock() }()
-
-	_, err = os.Lstat(filepath.Join(dir, "managed"))
-	if !errors.Is(err, os.ErrNotExist) {
-		return errManaged
-	}
 
 	return removeLocal(dir, p.supervisorLog(dir), p.controlSocket(dir))
 }

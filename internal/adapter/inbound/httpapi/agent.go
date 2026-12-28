@@ -11,15 +11,15 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/app/launch"
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 // RegisterAgentLaunches accepts launches, and reads of their results, from the server's
 // own user on its Unix socket.
 func RegisterAgentLaunches(
-	mux *http.ServeMux, log *slog.Logger, launches launch.Service, uid int,
+	mux *http.ServeMux, log *slog.Logger, launches app.Service, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	if err != nil {
@@ -34,7 +34,7 @@ func RegisterAgentLaunches(
 }
 
 func submitLaunch(
-	checker *wirecheck.Checker, log *slog.Logger, launches launch.Service,
+	checker *wirecheck.Checker, log *slog.Logger, launches app.Service,
 ) secretHandler {
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
 		raw, err := readBody(writer, request, "")
@@ -48,7 +48,7 @@ func submitLaunch(
 		}
 
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(launch.SubmitLimit + timeout))
+			SetWriteDeadline(time.Now().Add(app.SubmitLimit + timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the launch response deadline", "", err}
 		}
@@ -72,12 +72,12 @@ func submitLaunch(
 }
 
 // readLaunch answers with the result of one launch, or says that it still runs.
-func readLaunch(launches launch.Service) secretHandler {
+func readLaunch(launches app.Service) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
 		launchID := request.PathValue("id")
 
 		result, err := launches.Result(request.Context(), launchID)
-		if errors.Is(err, workload.ErrLaunchPending) {
+		if errors.Is(err, agent.ErrLaunchPending) {
 			return http.StatusAccepted, serverv1.AgentLaunchPending{
 				LaunchId: launchID, Outcome: serverv1.AgentLaunchPendingOutcomeRunning,
 			}, nil
@@ -93,13 +93,13 @@ func readLaunch(launches launch.Service) secretHandler {
 }
 
 // decodeLaunch returns only an error safe to share with the caller. The launch has no ID yet.
-func decodeLaunch(checker *wirecheck.Checker, raw []byte) (workload.AgentLaunch, error) {
+func decodeLaunch(checker *wirecheck.Checker, raw []byte) (agent.Launch, error) {
 	asked, err := wirecheck.Decode[serverv1.AgentLaunchRequest](checker, "AgentLaunchRequest", raw)
 	if err != nil {
-		return workload.AgentLaunch{}, errInvalidRequest
+		return agent.Launch{}, errInvalidRequest
 	}
 
-	return workload.AgentLaunch{
+	return agent.Launch{
 		LaunchID: "", Worker: asked.Worker, Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, Prompt: asked.Prompt,
 	}, nil

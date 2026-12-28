@@ -8,7 +8,7 @@ compatibility:
   # Each constant starts with its type's name, so a later enum with the same value renames nothing.
   always-prefix-enum-values: true
 output-options:
-  # The folders have no paths, so every type would count as unused.
+  # Most types aren't in a path, and all of those would count as unused.
   skip-prune: true
   # The formatter runs the go command, which a Bazel action doesn't have. apigen -format does its work.
   skip-fmt: true
