@@ -8,9 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -82,10 +80,10 @@ func Exec(
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	code, err := execute(ctx, local, workloadID, args, stdin, stdout, stderr, signals)
-	if err != nil || code != killedStatus {
+	if err != nil || code != workload.KilledStatus {
 		return code, err
 	}
 
@@ -105,7 +103,7 @@ func execute(
 	args []string,
 	stdin io.Reader,
 	stdout, stderr io.Writer,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	guest, err := enter(ctx, local, workloadID)
 	if err != nil {
@@ -133,7 +131,7 @@ func execute(
 
 // follow waits for a command, and passes on a signal. Only its loop decides that
 // the source's end reaches the command, so a signal comes either before or after it.
-func follow(proc Process, input *inputReader, signals <-chan os.Signal) (int, error) {
+func follow(proc Process, input *inputReader, signals <-chan workload.Signal) (int, error) {
 	var (
 		exit   workload.Exit
 		err    error
@@ -180,21 +178,13 @@ func follow(proc Process, input *inputReader, signals <-chan os.Signal) (int, er
 	}
 }
 
-func guestSignal(sig os.Signal) workload.Signal {
-	if sig == syscall.SIGTERM {
-		return workload.Terminate
-	}
-
-	return workload.Interrupt
-}
-
 // begin returns the result of start. A signal or the end of ctx cancels the start,
 // and begin then waits for it to clean up. If the command has started all the same,
 // begin kills it. A second signal ends either wait.
 //
 //nolint:ireturn // Guest.Start returns the process port.
 func begin(
-	ctx context.Context, signals <-chan os.Signal, cancel func(),
+	ctx context.Context, signals <-chan workload.Signal, cancel func(),
 	start func() (Process, error),
 ) (Process, error) {
 	started, ended, signaled := async(start), ctx.Done(), false
@@ -297,11 +287,11 @@ func (r *inputReader) missing() string {
 // interrupt passes sig to the command, and kills it if it doesn't end in time
 // or a second signal arrives.
 func interrupt(
-	proc Process, sig os.Signal, done <-chan struct{}, signals <-chan os.Signal,
+	proc Process, sig workload.Signal, done <-chan struct{}, signals <-chan workload.Signal,
 ) interruption {
 	// A failed signal is followed by the kill. The send must not delay a second
 	// interrupt.
-	go func() { _ = proc.Signal(guestSignal(sig)) }()
+	go func() { _ = proc.Signal(sig) }()
 
 	wait := killGrace
 

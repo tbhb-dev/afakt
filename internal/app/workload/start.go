@@ -176,9 +176,9 @@ func (t repositoryTarget) Launch(
 func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(Boot, Start) error,
 ) (string, error) {
-	err := CheckCommand(command)
+	err := workload.CheckCommand(command)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	boot, link, err := s.Host.Open(ctx)
