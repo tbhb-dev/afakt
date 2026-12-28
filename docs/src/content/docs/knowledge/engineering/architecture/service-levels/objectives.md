@@ -115,13 +115,13 @@ Each period of five minutes is good if every heartbeat in it came and said that 
 ## How to choose
 
 1. **Start with what somebody notices.** The factory could take the start of agents and the answers of the server first. Merges of finished pulls and deployments come next.
-2. **Take few.** Five for a product are enough. Everything else stays a normal number in the web UI.
+2. **Take at most five for a product.** Everything else stays a normal number in the web UI.
 3. **One objective has one use.** A second one that warns before users notice needs another limit.
 4. **Measure for four weeks first.** During this time, the objective has the status `draft`. It leads to nothing, and shows what's normal.
 5. **Then choose the target, and rather a loose one.** Today's number is only a start. The question is at which point somebody would want it repaired before anything new gets built.
 6. **Don't ask for more than the function can get.** An agent can't start more reliably than its provider answers.
 
-**An objective needs enough results.** Its budget has to allow at least five failures in 28 days, or a few cases of bad luck use it up:
+**An objective needs enough results.** Its budget has to allow at least five failures in 28 days, or ordinary bad luck uses it up:
 
 | Target | Results needed in 28 days |
 | --- | --- |
@@ -130,7 +130,7 @@ Each period of five minutes is good if every heartbeat in it came and said that 
 | 99.5% | 1,000 |
 | 99.9% | 5,000 |
 
-A factory with 400 launches a day has about 11,000, which is enough for each of these. Deployments of one product may be too few. They get a lower target, or share an objective with other products.
+A factory with 400 launches a day has about 11,000, which is enough for each of these. One product may not have enough deployments. They get a lower target, or share an objective with other products.
 
 ### Change a target
 

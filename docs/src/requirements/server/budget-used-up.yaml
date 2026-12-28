@@ -14,7 +14,7 @@ x-afakt-ears:
 x-afakt-reason: Slow trouble doesn't raise an alarm, and without a record nobody would look for its cause.
 x-afakt-relations:
   derived-from:
-    - "../../../needs/learn-and-improve.yaml"
+    - "../../needs/learn-and-improve.yaml"
 x-afakt-verification:
   new-problem:
     method: test

@@ -14,7 +14,7 @@ x-afakt-ears:
 x-afakt-reason: A second alarm for the same cause would send another agent to the same place.
 x-afakt-relations:
   derived-from:
-    - "../../../needs/asked-only-when-needed.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
 x-afakt-verification:
   one-alarm:
     method: test

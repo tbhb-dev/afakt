@@ -14,7 +14,7 @@ x-afakt-ears:
 x-afakt-reason: Whoever has trouble with an objective could define the trouble away otherwise.
 x-afakt-relations:
   derived-from:
-    - "../../../needs/unattended-without-risk.yaml"
+    - "../../needs/unattended-without-risk.yaml"
 x-afakt-verification:
   active-alarm:
     method: test

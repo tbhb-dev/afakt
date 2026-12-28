@@ -38,7 +38,7 @@ A **burn rate** says how fast the budget shrinks. At a rate of 1, it lasts for t
 
 The first two rates come from [Google's workbook](https://sre.google/workbook/alerting-on-slos/), and the third from [Sloth](https://github.com/slok/sloth). The workbook also has a rule for a rate of 1 over three days. afakt leaves it out, because it would go off about half the time for a function that meets its target and does no better.
 
-**The workbook warns that few results make such rules unreliable.** afakt sets a lowest number for both periods. A simulation with a target of 99% shows how the rules do:
+**The workbook warns that such rules are unreliable without enough results.** afakt sets a lowest number for both periods. A simulation with a target of 99% shows how the rules do:
 
 | | 400 results a day | 60 results a day |
 | --- | --- | --- |

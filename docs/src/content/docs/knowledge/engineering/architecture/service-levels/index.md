@@ -38,7 +38,7 @@ This gives afakt two ways to notice trouble, and each covers what the other can'
 | Looks for | One known condition, such as a full disk | Bad results, whatever the reason |
 | Notices | The cause, often before anything fails | The effect on users, after some failures |
 | Knows what to do | Yes, its fault page says that | No, somebody has to find out |
-| Misses | What nobody has thought of | What few users run into |
+| Misses | What nobody has thought of | Rare failures |
 
 **Together, they show what the fault catalog lacks.** afakt compares each failure with the [faults that were active](budgets.md#known-and-unknown-causes) then. A failure without one means that a detector or a fault page is missing.
 
@@ -51,7 +51,7 @@ This gives afakt two ways to notice trouble, and each covers what the other can'
 - two agents own one workspace
 - afakt loses a record or somebody's work
 
-A budget would allow a few of them. They stay [requirements](../work-management/requirements.md), with a detector and an alarm for the first case. OpenSLO doesn't allow a target of 100% either.
+A budget would allow some of them. They stay [requirements](../work-management/requirements.md), with a detector and an alarm for the first case. OpenSLO doesn't allow a target of 100% either.
 
 **How well an agent does its task has no objective here.** If it writes bad code, afakt did its part. [Reviews](../work-management/reviews.md) judge the code.
 
@@ -106,7 +106,7 @@ Only these points are decided. Everything else on these pages is a proposal.
 
 ## Sources
 
-- The [OpenSLO specification](https://github.com/OpenSLO/OpenSLO/blob/main/website/docs/specification.md), version 1
+- The [OpenSLO specification](https://github.com/OpenSLO/OpenSLO/blob/e0259752f252276485cfa2708dac2db00c2f3464/website/docs/specification.md), version 1
 - Google's books on site reliability engineering, with chapters on [objectives](https://sre.google/sre-book/service-level-objectives/), [how to start with them](https://sre.google/workbook/implementing-slos/), [alerts](https://sre.google/workbook/alerting-on-slos/), and [a policy for budgets](https://sre.google/workbook/error-budget-policy/)
 - *[Meaningful Availability](https://www.usenix.org/conference/nsdi20/presentation/hauer)*, 2020
 - A paper on [why more nines aren't enough](https://research.google/pubs/nines-are-not-enough-meaningful-metrics-for-clouds/), 2019

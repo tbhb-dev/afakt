@@ -14,8 +14,8 @@ x-afakt-ears:
 x-afakt-reason: Detectors only find what somebody has thought of. Users notice everything else first.
 x-afakt-relations:
   derived-from:
-    - "../../../needs/keeps-running.yaml"
-    - "../../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
   unknown-cause:
     method: test

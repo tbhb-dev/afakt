@@ -14,7 +14,7 @@ x-afakt-ears:
 x-afakt-reason: An outage of the measurement would look like the best day of the month otherwise.
 x-afakt-relations:
   derived-from:
-    - "../../../needs/see-whats-going-on.yaml"
+    - "../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
   missing-hours:
     method: test

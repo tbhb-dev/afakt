@@ -4,7 +4,7 @@
 ---
 type: Constraint
 sources:
-  - resource: https://github.com/OpenSLO/OpenSLO/blob/main/website/docs/specification.md
+  - resource: https://github.com/OpenSLO/OpenSLO/blob/e0259752f252276485cfa2708dac2db00c2f3464/website/docs/specification.md
     title: OpenSLO specification
 x-afakt-id: 01mayvmqb0ep9tvq071rw403zs
 x-afakt-constraint-status: draft
