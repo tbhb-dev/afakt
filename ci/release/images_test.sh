@@ -485,6 +485,21 @@ for FAIL_ERROR in "no valid bundles exist in registry" "no signatures found"; do
   [[ $checks == 6 ]]
   if grep -q '^oras tag' calls; then exit 1; fi
 done
+FAIL_STEP=sign FAIL_DIGEST=$index
+FAIL_ERROR="signing [$repo@$index]: accessing entity: entity not found in registry, error: GET https://ghcr.io/v2/: MANIFEST_UNKNOWN"
+case_name="sign once the registry has the pushed image"
+FAIL_TIMES=2
+sign_image "$index"
+waited=$(pauses)
+[[ $waited == "2 4 " ]]
+grep -qx "oras tag $repo@$index latest" calls
+case_name="keep latest when the pushed image never appears"
+FAIL_TIMES=""
+if sign_image "$index"; then exit 1; fi
+signs=$(grep -c '^cosign sign' calls)
+[[ $signs == 6 ]]
+if grep -qE '^(cosign verify|oras tag)' calls; then exit 1; fi
+FAIL_STEP=verify FAIL_DIGEST=$amd64
 case_name="fail at once on a wrong signature"
 FAIL_ERROR="no matching attestations: failed to verify certificate identity"
 if sign_image "$index"; then exit 1; fi
