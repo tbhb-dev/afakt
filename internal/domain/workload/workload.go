@@ -105,4 +105,6 @@ const (
 	ErrFilesLeft       Error = "workload stopped, but not all its files were deleted"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrNotRemoved marks a run after which the workload may still be there.
+	ErrNotRemoved Error = "the workload's removal isn't confirmed"
 )

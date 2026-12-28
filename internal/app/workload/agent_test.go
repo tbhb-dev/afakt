@@ -193,6 +193,7 @@ func checkAgentLog(trial *rapid.T, log string, end error, reason string) {
 		}
 		if !errors.Is(end, domain.ErrNotStarted) {
 			entry["msg"], entry["afakt.result.reason"] = "agent launch ended with an error", reason
+			entry["workload"] = "id"
 		}
 
 		want = append(want, entry)
@@ -274,25 +275,39 @@ func checkAgentStatus(trial *rapid.T, actual *int, want int) {
 	}
 }
 
-// A run that gives nobody a status, after its context was canceled, is lost.
+// A run that gives nobody a status, after its context was canceled, is lost. The
+// cancel itself isn't logged. A failed removal is, and so is an end that came first.
 func TestAgentCancelled(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithCancel(t.Context())
+	for _, end := range []struct {
+		err    error
+		logged bool
+	}{
+		{context.Canceled, false},
+		{errors.Join(context.Canceled, domain.ErrNotRemoved), true},
+		{errors.Join(domain.ErrNotStarted, context.Canceled), true},
+		{io.ErrUnexpectedEOF, true},
+	} {
+		ctx, cancel := context.WithCancel(t.Context())
 
-	result := workload.Agent{Run: func(
-		runCtx context.Context, _ domain.LocalOptions, _ []string, _, _ io.Writer,
-	) (string, int, error) {
-		cancel()
+		var log strings.Builder
 
-		if !errors.Is(runCtx.Err(), context.Canceled) {
-			t.Fatalf("runner context = %v, want canceled", runCtx.Err())
+		result := workload.Agent{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
+			runCtx context.Context, _ domain.LocalOptions, _ []string, _, _ io.Writer,
+		) (string, int, error) {
+			cancel()
+
+			if !errors.Is(runCtx.Err(), context.Canceled) {
+				t.Fatalf("runner context = %v, want canceled", runCtx.Err())
+			}
+
+			return "id", -1, end.err
+		}}.Launch(ctx, launch("go"))
+
+		if result.ExitCode != nil || (log.Len() > 0) != end.logged ||
+			!errors.Is(end.err, domain.ErrNotStarted) && result.Outcome != agentrun.Lost {
+			t.Errorf("%v: %+v, and the log has %q", end.err, result, log.String())
 		}
-
-		return "id", -1, context.Canceled
-	}}.Launch(ctx, launch("go"))
-
-	if result.Outcome != agentrun.Lost || result.ExitCode != nil {
-		t.Fatalf("%+v", result)
 	}
 }

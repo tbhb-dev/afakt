@@ -6,6 +6,7 @@ package workload
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"time"
 
@@ -31,7 +32,8 @@ type Attached interface {
 }
 
 // AttendHeadless starts the main process, waits until it or ctx ends, and removes the
-// workload. With a known exit status, an error is from the removal.
+// workload. With a known exit status, an error is from the removal. An error of the
+// removal has [workload.ErrNotRemoved].
 func AttendHeadless(
 	ctx context.Context, attached Attached, stdout, stderr io.Writer,
 ) (int, error) {
@@ -52,5 +54,10 @@ func AttendHeadless(
 	defer cancel()
 
 	// The pipe closes last: a supervisor that's left then removes itself.
-	return code, errors.Join(err, attached.Remove(removal), attached.Close())
+	left := errors.Join(attached.Remove(removal), attached.Close())
+	if left != nil {
+		left = fmt.Errorf("%w: %w", workload.ErrNotRemoved, left)
+	}
+
+	return code, errors.Join(err, left)
 }

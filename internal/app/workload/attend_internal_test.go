@@ -107,7 +107,8 @@ func TestAttachedCleanup(t *testing.T) {
 		clean := attached.removeErr == nil && attached.closeErr == nil
 
 		if !slices.Equal(attached.calls, []string{"follow", "remove", "close"}) ||
-			(code == 7) != ran || (code == UnknownStatus) == ran || (err == nil) != (ran && clean) || took > cancelAt {
+			(code == 7) != ran || (code == UnknownStatus) == ran || (err == nil) != (ran && clean) ||
+			errors.Is(err, workload.ErrNotRemoved) == clean || took > cancelAt {
 			check.Fatalf("%q: %d, %v; ran %t, took %s", attached.calls, code, err, ran, took)
 		}
 	})

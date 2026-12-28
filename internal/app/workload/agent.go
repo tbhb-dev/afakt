@@ -68,11 +68,18 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 	truncated := len(stdout) > maxStdout || len(stderr) > maxStderr
 	result.Outcome, result.Reason = conclude(ctx, code, err, truncated)
 
-	if err != nil {
+	if err != nil && !canceled(ctx, err) {
 		a.logError(ctx, result, err)
 	}
 
 	return result
+}
+
+// canceled reports whether err says only that somebody canceled the launch, and the
+// workload is gone. That's no fault, so the log gets nothing.
+func canceled(ctx context.Context, err error) bool {
+	return errors.Is(ctx.Err(), context.Canceled) && errors.Is(err, context.Canceled) &&
+		!errors.Is(err, workload.ErrNotStarted) && !errors.Is(err, workload.ErrNotRemoved)
 }
 
 // logError keeps the error of a launch. The result holds only a stable word, and
@@ -88,7 +95,7 @@ func (a Agent) logError(ctx context.Context, result workload.AgentResult, err er
 
 	// Beside a failed removal, only the word says that the output was too large.
 	log.WarnContext(ctx, "agent launch ended with an error",
-		"reason", err, "afakt.result.reason", result.Reason)
+		"workload", result.WorkloadID, "reason", err, "afakt.result.reason", result.Reason)
 }
 
 // agentOutput fills a fixed-size buffer, then drains without calling another writer.

@@ -25,7 +25,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/app/workload/agent.go
-    names: [Launch, logError, conclude]
+    names: [Launch, canceled, logError, conclude]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]
   - file: internal/app/workload/start.go
@@ -64,7 +64,7 @@ The agent starts after the reader connects. The capture writers keep a fixed amo
 
 If the exit status arrives and either output exceeds its limit, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. A workload that never started leaves only `workload-not-started` in the result. The worker's log has `agent workload didn't start` with the error, under the launch ID.
 
-Every other run with an error gets `agent launch ended with an error` there. Its entry has the launch ID, the error, and the result's reason as `afakt.result.reason`, which never ends in `-workload-may-still-run`. Such runs include canceled ones, and those with the reason `exit-unknown`, `time-limit`, or `workload-not-removed`. Excess output counts only after a failed removal. This entry then says both. An agent's own exit status isn't an error, so by itself it never reaches the log.
+Every other run with an error gets `agent launch ended with an error` there. Its entry has the launch ID, the workload's ID, the error, and the result's reason as `afakt.result.reason`, which never ends in `-workload-may-still-run`. Such runs include those with the reason `exit-unknown`, `time-limit`, or `workload-not-removed`. After a cancel, only a failed removal or an earlier error leaves an entry. Excess output counts only after a failed removal. This entry then says both. An agent's own exit status isn't an error, so by itself it never reaches the log.
 
 ## Handling
 
