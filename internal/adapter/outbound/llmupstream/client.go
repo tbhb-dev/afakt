@@ -75,7 +75,7 @@ func (s *source) Read(into []byte) (int, error) {
 			return 0, fmt.Errorf("wait for the next piece: %w", err)
 		}
 
-		return s.conn.Read(into) //nolint:wrapcheck // A reader's errors pass unchanged.
+		return s.conn.Read(into)
 	}
 
 	if s.budget <= 0 {
@@ -85,7 +85,7 @@ func (s *source) Read(into []byte) (int, error) {
 	n, err := s.conn.Read(into[:min(len(into), s.budget)])
 	s.budget -= n
 
-	return n, err //nolint:wrapcheck // A reader's errors pass unchanged.
+	return n, err
 }
 
 // Send writes the request and reads the head of the answer. It never sends a

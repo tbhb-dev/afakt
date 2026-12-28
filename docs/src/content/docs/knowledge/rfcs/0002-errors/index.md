@@ -65,10 +65,10 @@ An agent sorts the unknown failures later. Some are defects, and the others belo
 ## What changes
 
 - **These rules have a new text:**
-  - **Wrapping ([`go-002`](../../../../../rules/engineering/go.yaml#go-002)):** before, every error needed a wrapper. Now, only an error from outside afakt needs one, and only if it doesn't say enough by itself. Until the linter has its new setting, it still asks for the others, and an empty one is enough.
+  - **Wrapping ([`go-002`](../../../../../rules/engineering/go.yaml#go-002)):** before, every error needed a wrapper. Now, only an error from outside afakt needs one, and only if it doesn't say enough by itself.
   - **The error line of a command ([`errors-and-exit-codes-006`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-006)):** the line also says what else failed, such as the cleanup.
 - **The standard for fault handling has an exception** for the checks of `--local` commands above.
-- **Machines refuse empty wrappers** (394 today), and ask for context only where it's missing. For that, the linter `wrapcheck` stays on with a narrower setting. It skips afakt's own errors, and calls that already name the file or address. That leaves about 50 places instead of about 500. It also differs from tbhb-dev/afakt#1810, which wants a finding for a bare `os.Open` error, and no exceptions in the code. Here, that error passes, because it already contains the path, and some exceptions stay, each with a reason.
+- **Machines refuse empty wrappers** (394 today), and ask for context only where it's missing. For that, the linter `wrapcheck` stays on with a narrower setting. It skips afakt's own errors, and calls that already name the file or address. That leaves about 50 places instead of about 500. Some exceptions stay in the code, each with a reason.
 - **The shared code comes first,** in four small steps. Then trying again no longer depends on the name, and a command can show a second failure without a secret in it or a wrong exit status. A failed `--local` start keeps its log. The command prints the log's path, and afakt keeps the last five.
 - **Then the code follows,** one area at a time, together with the refactoring that's running anyway.
 

@@ -48,7 +48,7 @@ func Open(folder string, now time.Time) (*os.File, error) {
 		//nolint:gosec // The server's own folder.
 		file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, private)
 		if !errors.Is(err, os.ErrExist) {
-			return file, err //nolint:wrapcheck // Has the path.
+			return file, err
 		}
 
 		path = fmt.Sprintf("%s-%d.txt", name, next)
