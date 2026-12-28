@@ -21,7 +21,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
@@ -211,7 +210,7 @@ func heldFolder(t *testing.T, mode files.Mode) (local.Host, string, func()) {
 		t.Fatal(err)
 	}
 
-	lock, err := host.New().TryLock(filepath.Join(dir, "owner"), mode)
+	lock, err := files.TryLock(filepath.Join(dir, "owner"), mode)
 	if err != nil {
 		panic(err) // nilaway doesn't see that t.Fatal ends the test
 	}

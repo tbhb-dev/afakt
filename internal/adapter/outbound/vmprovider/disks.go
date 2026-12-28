@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/cow"
 )
@@ -79,7 +79,7 @@ func createDisk(path string, format bool) error {
 	}
 	defer func() { _ = os.Remove(file.Name()) }()
 
-	err = host.New().MarkSparse(file)
+	err = files.MarkSparse(file)
 	if err == nil {
 		err = file.Truncate(diskSize)
 	}

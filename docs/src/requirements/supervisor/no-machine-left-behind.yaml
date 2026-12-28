@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01map5ckk4e5vr6h86maqdzkr2
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the supervisor ends before its workload
   system: supervisor

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01maqrvth7f3gthz3rhej3x9db
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a release has no valid signature from afakt's own release process, or a file differs from the signed one
   system: updater

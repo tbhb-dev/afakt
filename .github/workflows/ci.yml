@@ -41,14 +41,16 @@ env:
   BASE_SHA: >-
     ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
     github.event.merge_group.base_sha || github.event.before }}
-  # The jobs `lint` and `docs` run these targets on machines of their own, so that
-  # they don't compete with the tests. `checks` leaves out exactly these, on main
-  # with the third list.
+  # The jobs `lint`, `docs` and `vet` run these targets on machines of their own, so
+  # that they don't compete with the tests. `checks` leaves out exactly these, on main
+  # with the fourth list.
   LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:golangci_lint_test
   DOCS_TARGETS: //:cspell_test //:vale_test //docs/...
+  VET_TARGETS: //:nogo_linux_arm64_test //:nogo_windows_amd64_test
   OTHER_TARGETS: >-
     //... -//:deadcode_test -//:go_arch_lint_test -//:golangci_lint_test
     -//:cspell_test -//:vale_test -//docs/...
+    -//:nogo_linux_arm64_test -//:nogo_windows_amd64_test
   # Main's jobs save their disk caches for later runs. A result without its files
   # sends those to the slow remote cache after all, so main downloads every file.
   OUTPUTS: --remote_download_outputs=${{ github.event_name == 'push' && 'all' || 'minimal' }}
@@ -92,6 +94,14 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
+      # //ci/run:store_contracts_test starts PgBouncer from the host's package.
+      - name: Install PgBouncer
+        run: |
+          # Only downloads get another try: a failed one costs the merge queue every run behind it.
+          if ! command -v pgbouncer >/dev/null && [[ ! -x /usr/sbin/pgbouncer ]]; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install --yes pgbouncer
+          fi
       - name: Select affected targets
         if: github.event_name != 'push'
         id: affected
@@ -112,9 +122,9 @@ jobs:
         env:
           TARGETS: ${{ steps.affected.outputs.file }}
         run: |
-          # A minus leaves a target out. Neither list has a pattern that Bash expands.
+          # A minus leaves a target out. No list has a pattern that Bash expands.
           # shellcheck disable=SC2086
-          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS >>"$TARGETS"
+          printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS >>"$TARGETS"
           status=0
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
@@ -126,64 +136,6 @@ jobs:
         run: >-
           timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
           --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
-
-      - name: Run store contracts on Postgres 18
-        env:
-          TARGETS: ${{ steps.affected.outputs.file }}
-        run: |
-          target=//internal/adapter/outbound/store/postgres:postgres_test
-          if [[ $GITHUB_EVENT_NAME != push ]] && git diff --quiet "$BASE_SHA" HEAD -- internal/adapter/outbound/store \
-            internal/app/secrets/interfaces.go internal/app/ownership internal/domain/ownership \
-            internal/bootstrap/server internal/adapter/outbound/serverfiles \
-            .github/workflows/ci.yml .github/actions &&
-            ! { [[ -n "$TARGETS" ]] && grep -Fxq "$target" "$TARGETS"; }; then
-            exit 0
-          fi
-
-          # Only downloads get another try: a failed one costs the merge queue every run behind it.
-          if ! command -v pgbouncer >/dev/null && [[ ! -x /usr/sbin/pgbouncer ]]; then
-            sudo apt-get -o Acquire::Retries=3 update
-            sudo apt-get -o Acquire::Retries=3 install --yes pgbouncer
-          fi
-
-          image=postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
-          for attempt in 1 2 3; do
-            status=0
-            docker pull --quiet "$image" >/dev/null || status=$?
-            ((status == 0)) && break
-            ((attempt == 3)) && exit "$status"
-            sleep 10
-          done
-          db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
-          trap 'docker stop "$db"' EXIT
-          for _ in {1..30}; do
-            if docker exec "$db" pg_isready -h 127.0.0.1 -U postgres; then
-              break
-            fi
-            sleep 1
-          done
-          port=$(docker port "$db" 5432/tcp)
-          port=${port##*:}
-          # A server takes the whole database it's given, so its tests have their own.
-          docker exec "$db" createdb -h 127.0.0.1 -U postgres afakt_server_test
-
-          pooler=$(mktemp -d)
-          echo '"postgres" ""' >"$pooler/users"
-          printf '%s\n' '[databases]' "* = host=127.0.0.1 port=$port" '[pgbouncer]' \
-            'listen_addr = 127.0.0.1' 'listen_port = 6543' 'unix_socket_dir =' 'auth_type = trust' \
-            'auth_user = postgres' 'auth_dbname = postgres' "auth_file = $pooler/users" \
-            'pool_mode = transaction' 'default_pool_size = 4' \
-            "pidfile = $pooler/pid" "logfile = $pooler/log" >"$pooler/ini"
-          PATH="$PATH:/usr/sbin" pgbouncer --daemon "$pooler/ini"
-          trap 'kill "$(<"$pooler/pid")"; docker stop "$db"' EXIT
-
-          export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=postgres sslmode=disable"
-          export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=6543 sslmode=disable"
-          export AFAKT_TEST_SERVER_POSTGRES="${AFAKT_TEST_POSTGRES/dbname=postgres/dbname=afakt_server_test}"
-          bazel test --config=ci "$GO_ACTION_ENV" --sandbox_default_allow_network --test_env=AFAKT_TEST_POSTGRES \
-            --test_env=AFAKT_TEST_PGBOUNCER --test_env=AFAKT_TEST_SERVER_POSTGRES --nocache_test_results \
-            --test_arg=-test.v --test_output=all "$target" \
-            //internal/bootstrap/server:server_test
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
@@ -361,14 +313,15 @@ jobs:
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           //ci/run:pr_size_test
 
-  # No runner here is arm64, and Windows runs only the tests that the binary
-  # job names, so vet both from this one. Nobody waits for it on main.
+  # No other job builds the code for Linux on Arm, and Windows builds only what the
+  # binary job names. Bazel compiles both here, runs nogo, and links nothing. Checks
+  # for other systems wait for main, and nobody waits for them there.
   vet:
     name: Vet other systems
     if: github.event_name == 'push'
     runs-on: ubuntu-26.04
     environment: cache
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -383,17 +336,10 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # Go leaves testdata out of ./..., so name the probe. It exists only for Linux.
-      - name: Vet the systems that this runner isn't
-        env:
-          CGO_ENABLED: "0"
-        run: |
-          vet() { GOOS=$1 GOARCH=$2 bazel run --config=ci "$GO_ACTION_ENV" @rules_go//go -- vet "${@:3}"; }
-          # go vet reads the source tree, which lacks the generated files.
-          bazel run --config=ci "$GO_ACTION_ENV" //api:generate
-          bazel run --config=ci "$GO_ACTION_ENV" //internal/support/faults:generate
-          vet linux arm64 ./... ./internal/driver/linux/vmsandbox/testdata/guestprobe
-          vet windows amd64 ./...
+      - name: Vet the code for Arm and Windows
+        run: >-
+          timeout -k 30s 40m bazel test --config=ci "$GO_ACTION_ENV" --jobs=32
+          --test_summary=short -- ${{ env.VET_TARGETS }}
 
   # Pull requests and merge groups check whether their changes reach the other
   # systems' jobs and the kernel boot. A push asks what the merge queue passed.
@@ -647,24 +593,14 @@ jobs:
             sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Stage the pinned static BusyBox
-        run: |
-          deb=$RUNNER_TEMP/busybox-static.deb
-          pool=https://archive.ubuntu.com/ubuntu/pool/main/b/busybox
-          curl -fsSL --retry 3 "$pool/busybox-static_1.37.0-7ubuntu1_amd64.deb" -o "$deb"
-          echo "fd605342f62268753076aa7d9321ff098b36ba53e47434145a9aedc28fd141a4  $deb" | sha256sum -c -
-          dpkg-deb -x "$deb" "$RUNNER_TEMP/busybox"
-          echo "$RUNNER_TEMP/busybox/usr/bin" >>"$GITHUB_PATH"
       - name: Boot the kernel
         run: >-
-          timeout -k 30s 13m ci/release/with-btf-tools.sh amd64
-          test --config=ci --flaky_test_attempts=1 --nocache_test_results --test_output=all --test_env=PATH
+          timeout -k 30s 13m bazel test --config=ci --flaky_test_attempts=1 --nocache_test_results --test_output=all
           //images/kernel:virtio-amd64_boot_test
       - name: Build the amd64 VM image
         if: needs.choose.outputs.amd64_image != 'false'
         run: >-
-          timeout -k 30s 13m ci/release/with-btf-tools.sh amd64
-          build --config=ci //images/vm-base:amd64
+          timeout -k 30s 13m bazel build --config=ci //images/vm-base:amd64
 
   # Builds the Arm VM image as vz.yml does on main, where a push leaves it to
   # vz.yml. Nothing boots it here, so it keeps the repository's certificate, and
@@ -696,8 +632,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Build the Arm VM image
         run: >-
-          timeout -k 30s 28m ci/release/with-btf-tools.sh arm64
-          build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64
+          timeout -k 30s 28m bazel build --config=ci --remote_download_outputs=toplevel //images/vm-base:arm64
       # For a start on a Mac before the merge. Its modules have no signature, so it
       # starts only without a module pack.
       - name: Keep the Arm VM image for a day

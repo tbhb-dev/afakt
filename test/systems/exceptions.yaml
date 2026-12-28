@@ -37,7 +37,6 @@ internal/adapter/outbound/vmprovider/supervise_test.go: shares the local supervi
 internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/adapter/outbound/vz/boottest/guest_test.go: the hypervisor for macOS hosts
-internal/driver/files/host: a small job with a package for each system
 internal/driver/folders/host: a small job with a package for each system
 internal/driver/programs/host: a small job with a package for each system
 internal/driver/service/host: a small job with a package for each system

@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -36,8 +36,8 @@ func (i Installation) Add(ctx context.Context, version string, archive io.Reader
 	fresh := filepath.Join(i.Root, program.Staging, "unpacked")
 
 	// The bundle may be in the same staging folder, so the rest of it stays.
-	err := errors.Join(host.New().MakePrivate(filepath.Join(i.Root, program.Versions)),
-		host.New().MakePrivate(filepath.Dir(fresh)), os.RemoveAll(fresh))
+	err := errors.Join(files.MakePrivate(filepath.Join(i.Root, program.Versions)),
+		files.MakePrivate(filepath.Dir(fresh)), os.RemoveAll(fresh))
 	if err == nil {
 		// If this fails, the next call tries again and reports it.
 		defer func() { _ = os.RemoveAll(fresh) }()

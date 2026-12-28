@@ -24,7 +24,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
@@ -166,7 +165,7 @@ func holdSlot(t *testing.T, path string) func() error {
 		t.Fatal(err)
 	}
 
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	lock, err := files.TryLock(path, files.Exclusive)
 	if err != nil || lock == nil {
 		t.Fatal(err)
 
