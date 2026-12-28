@@ -47,6 +47,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [A main process ends while people use the workload](../../faults/main-process-ends-first.md)
 - [A program of the release is missing](../../faults/release-incomplete.md)
 - [afakt can't copy a repository](../../faults/repository-copy-fails.md)
+- [afakt doesn't get an absolute home folder](../../faults/no-absolute-home.md)
 - [The run command loses its connection](../../faults/run-client-disconnects.md)
 - [The reader of a command's output stalls](../../faults/run-output-blocked.md)
 - [A change to the schedule is cut short](../../faults/schedule-change-cut-short.md)
@@ -68,6 +69,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [A running workload is older than afakt](../../faults/workload-older-than-afakt.md)
 - [afakt can't read a workload's boot record](../../faults/workload-record-damaged.md)
 - [A workload's workspace fills up](../../faults/workspace-full.md)
+- [A process holds the lock of a workload without a supervisor](../../faults/workload-lock-held.md)
 - [Something damages the blank workspace disk](../../faults/workspace-template-damaged.md)
 
 An agent launch sometimes only says that its workload didn't start, and the reason is in the worker's log. Whoever reads the result still knows that something is wrong. If each launch on a worker fails, [the alarm for that worker](definitions.md) comes.
