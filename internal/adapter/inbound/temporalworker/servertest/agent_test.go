@@ -51,6 +51,7 @@ const (
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
 	slotCancel    = "slot-cancel"
+	timeLimit     = "time-limit"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
@@ -73,6 +74,8 @@ func launchFor(target string) agent.Launch {
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt:      "reply with ready",
+
+		TimeLimitSeconds: agent.DefaultTimeLimit,
 	}
 }
 
@@ -211,8 +214,8 @@ func assertAgentHistory(
 
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
-				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
+				activity.GetStartToCloseTimeout().AsDuration() != 31*time.Minute ||
+				activity.GetScheduleToStartTimeout().AsDuration() > time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}
@@ -292,7 +295,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	case agentLost, cancelRun:
 		want.Outcome, want.Reason = agent.Lost, exitUnknown
 	case agentDeadline:
-		want.Outcome, want.Reason = agent.TimedOut, "time-limit"
+		want.Outcome, want.Reason = agent.TimedOut, timeLimit
 	}
 
 	got, err := harness.RunHarness(ctx, request)
@@ -331,7 +334,7 @@ func runAgentWithin(heartbeat time.Duration) func(
 ) (agent.Result, error) {
 	var limits sdkworkflow.ActivityOptions
 
-	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.StartToCloseTimeout, limits.ScheduleToStartTimeout = 2*time.Second, 4*time.Second
 	limits.HeartbeatTimeout = heartbeat
 
 	return func(ctx sdkworkflow.Context, launch agent.Launch) (agent.Result, error) {
@@ -523,7 +526,7 @@ func TestAgentSlotWait(t *testing.T) {
 	}{
 		{"slot-ok", agent.Succeeded, ""},
 		{"slot-failed", agent.Failed, "harness-failed"},
-		{"slot-timeout", agent.TimedOut, "time-limit"},
+		{"slot-timeout", agent.TimedOut, timeLimit},
 		{"slot-lost", agent.Lost, exitUnknown},
 		{slotCancel, agent.Lost, exitUnknown},
 		{"slot-cleanup", agent.Failed, "workload-not-removed"},
