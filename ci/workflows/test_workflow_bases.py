@@ -289,14 +289,21 @@ def test_only_main_saves_a_disk_cache_for_the_jobs_that_restore_it() -> None:
     for (workflow, _), save in saves.items():
         push = " && github.event_name == 'push'" if workflow == "ci.yml" else ""
         assert save["if"] == f"${{{{ !cancelled(){push} }}}}"
-    keys = [
-        used["with"]["key"]
+    caches = [
+        used
         for action in ("remote-cache", "save-disk-cache")
         for used in action_steps(action)
         if used.get("uses", "").startswith("actions/cache/")
     ]
-    assert len(keys) == 2
-    assert keys[0] == keys[1]
+    restore, lookup, save = (cache["with"] for cache in caches)
+    assert restore["key"] == save["key"]
+    # A lookup with another path finds nothing, and the job passes anyway.
+    assert lookup["path"] == save["path"] == restore["path"]
+    assert lookup["restore-keys"] == "bazel-disk-macOS-"
+    # A real restore would put these files into the cache that gets saved next.
+    assert lookup["lookup-only"] is True
+    # On a Mac, it would keep the old cache in use, too.
+    assert caches[1]["if"] == "runner.os == 'Linux'"
 
 
 def action_steps(name: str) -> list[dict[str, Any]]:

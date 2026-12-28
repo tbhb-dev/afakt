@@ -66,6 +66,7 @@ filegroup(
         ":rule_files",
     ],
     visibility = [
+        "//ci/run:__pkg__",
         "//ci/workflows:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
@@ -353,6 +354,7 @@ exports_files(
 exports_files(
     ["go.mod"],
     visibility = [
+        "//ci/run:__pkg__",
         "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
@@ -493,6 +495,7 @@ aspect_gazelle(
     name = "gazelle",
     extra_args = ["-exclude=vendor"],
     languages = ["js"],
+    visibility = ["//ci/run:__pkg__"],
     with_check = True,
 )
 
@@ -502,4 +505,5 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
+    visibility = ["//ci/run:__pkg__"],
 )

@@ -16,8 +16,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/releasebundle/releasebundle.go
     names: [imageIdentity, VerifyImage]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [PullImage]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch]
 x-afakt-requirements:
   - id: only-the-publisher
     text: A signature by another workflow, from another branch, or for another image doesn't count.
@@ -36,7 +36,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmimage/image_test.go#TestImageSignatureOfCachedDigest
         shows: stand-in
-      - test: internal/bootstrap/localworkload/local_test.go#TestPullImage
+      - test: internal/adapter/outbound/vmimage/private_test.go#TestPrivate
         shows: stand-in
 ---
 
@@ -58,7 +58,7 @@ The workflow that publishes afakt's private image also signs it. The server turn
 | --- | --- |
 | A signature by another workflow, from another branch, or for another image doesn't count. | `TestImageSignature` |
 | An image without a good signature doesn't get into the cache, not even in part. | `TestImageSignatures`, `TestPullImageUnsigned` |
-| The server checks the signature on every download, also for an image in the cache. | `TestImageSignatureOfCachedDigest`, `TestPullImage` |
+| The server checks the signature on every download, also for an image in the cache. | `TestImageSignatureOfCachedDigest`, `TestPrivate` |
 
 ## Limits
 
@@ -70,4 +70,4 @@ The workflow that publishes afakt's private image also signs it. The server turn
 
 ## Source files
 
-`VerifyImage` in [`releasebundle.go`](../../../../../../../../internal/adapter/outbound/releasebundle/releasebundle.go) checks the signature, and `PullImage` in [`local.go`](../../../../../../../../internal/bootstrap/localworkload/local.go) downloads the image.
+`VerifyImage` in [`releasebundle.go`](../../../../../../../../internal/adapter/outbound/releasebundle/releasebundle.go) checks the signature, and `Fetch` in [`private.go`](../../../../../../../../internal/adapter/outbound/vmimage/private.go) downloads the image.
