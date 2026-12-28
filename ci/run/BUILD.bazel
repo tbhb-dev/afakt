@@ -30,7 +30,10 @@ sh_test(
     name = "merge_queue_test",
     size = "small",
     srcs = ["merge-queue_test.sh"],
-    data = ["merge-queue.sh"],
+    data = [
+        "merge-queue.sh",
+        "//.github:workflows/ci.yml",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
@@ -87,10 +90,70 @@ sh_test(
     ],
 )
 
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "lint_baselines_test",
+    size = "small",
+    srcs = ["lint_baselines.sh"],
+    args = ["$(rootpath @afakt_rules//lint:lint_baselines_python)"],
+    data = ["@afakt_rules//lint:lint_baselines_python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
 # CI passes the pull request's merge commit, and the test measures it against its first parent.
 sh_test(
     name = "pr_size_test",
+    size = "small",
     srcs = ["pr_size.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# Gazelle in diff mode reads the repository's files, which the test declares, so Bazel reuses a
+# result until one of them changes. It exits 1 when a BUILD file would change.
+sh_test(
+    name = "gazelle_go_test",
+    size = "small",
+    srcs = ["gazelle_go.sh"],
+    args = [
+        "$(rootpath //:gazelle_go)",
+        "$(rootpath @afakt_rules_go//:gazelle)",
+    ],
+    data = [
+        "//:all_files",
+        "//:gazelle_go",
+        "//:go.mod",
+        "//:go.sum",
+        "@afakt_rules_go//:gazelle",
+    ],
+)
+
+sh_test(
+    name = "gazelle_js_test",
+    size = "small",
+    srcs = ["gazelle_js.sh"],
+    args = ["$(rootpath //:gazelle.check)"],
+    data = [
+        "//:all_files",
+        "//:gazelle.check",
+    ],
+)
+
+# CI runs this after the job's own tests, with the same flags, so that bazel-testlogs still holds
+# the go.cover file that each test wrote. The commits and the profiles decide the result, and
+# Bazel runs the test again for each commit.
+sh_test(
+    name = "coverage_test",
+    size = "small",
+    srcs = ["coverage.sh"],
     args = ["$(rootpath //cmd/af)"],
     data = ["//cmd/af"],
     tags = [

@@ -8,10 +8,7 @@ repo_files()
 
 go_library(
     name = "worker",
-    srcs = [
-        "doc.go",
-        "run.go",
-    ],
+    srcs = ["worker.go"],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -20,25 +17,23 @@ go_library(
         "//internal/app/workload",
         "//internal/bootstrap/localworkload",
         "//internal/config",
-        "//internal/domain/workload",
-        "//internal/workflow",
         "//internal/workflow/activities",
-        "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
     ],
 )
 
+# The linked test binary exceeds the 64 MiB upload limit on bazel-r2-cache.
 go_test(
     name = "worker_test",
-    srcs = ["run_test.go"],
+    srcs = ["worker_internal_test.go"],
     embed = [":worker"],
+    tags = ["no-remote-cache-upload"],
     deps = [
+        "//internal/adapter/outbound/temporalserver",
+        "//internal/adapter/outbound/vmprovider",
         "//internal/config",
+        "//internal/domain/agentrun",
         "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
-        "//vendor/go.temporal.io/sdk/client",
-        "//vendor/go.temporal.io/sdk/worker",
-        "//vendor/pgregory.net/rapid",
+        "//internal/driver/files",
+        "//internal/driver/programs/host",
     ],
 )

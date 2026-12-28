@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/mod/semver"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 // Vendor describes a program and the versions that afakt accepts.
@@ -41,7 +41,7 @@ func InstallFolders(personHome string) []string {
 
 // Find locates the first installed program and checks it before use.
 func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
-	if !host.Groups() || filepath.Base(v.Name) != v.Name {
+	if !process.Groups() || filepath.Base(v.Name) != v.Name {
 		return Tool{path: ""}, v.untested(ctx)
 	}
 
@@ -65,7 +65,7 @@ func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 
 	detail := fmt.Sprintf("%s not found in %s", v.Name, strings.Join(v.Folders, ", "))
 
-	return Tool{path: ""}, failure(ctx, port.SecretToolMissing, detail)
+	return Tool{path: ""}, failure(ctx, secret.ToolMissing, detail)
 }
 
 // check returns the tool at path, or why afakt doesn't use it.
@@ -86,7 +86,7 @@ func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
 
 	switch {
 	case status != 0 || answer == "":
-		return Tool{path: ""}, failure(ctx, port.SecretToolFailed, v.Name+" didn't say its version")
+		return Tool{path: ""}, failure(ctx, secret.ToolFailed, v.Name+" didn't say its version")
 	case !v.accepts(answer):
 		return Tool{path: ""}, v.untested(ctx)
 	}
@@ -106,16 +106,16 @@ func (v Vendor) trusted(ctx context.Context, path string) bool {
 }
 
 func (v Vendor) untested(ctx context.Context) error {
-	return failure(ctx, port.SecretToolUntested,
+	return failure(ctx, secret.ToolUntested,
 		fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before))
 }
 
 // signed reports whether afakt may run the file at path. Linux checks no signature, so
 // there the other checks have to do. Any other failure refuses the file.
 func signed(ctx context.Context, path, requirement string) bool {
-	ok, err := host.Signed(ctx, path, requirement)
+	ok, err := process.Signed(ctx, path, requirement)
 
-	return ok || host.Groups() && errors.Is(err, errors.ErrUnsupported)
+	return ok || process.Groups() && errors.Is(err, errors.ErrUnsupported)
 }
 
 func (v Vendor) accepts(answer string) bool {

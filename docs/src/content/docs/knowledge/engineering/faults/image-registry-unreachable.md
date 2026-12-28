@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPinnedImageGone"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -42,8 +42,8 @@ x-afakt-code:
     names: [cachedDescriptor]
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchVM, fetchContainer]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [PullImage, pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch, failure]
 ---
 
 # The image registry doesn't answer
@@ -69,7 +69,7 @@ A registry can also answer that it no longer has the VM image of an older afakt.
 - **The VM image** boots from the cache without the registry, once it's there.
 - **A container image by digest** does too, such as `--image debian@sha256:` with the rest of the digest.
 - **A container image by tag** always needs the registry.
-- **afakt's private image** always needs it too, even by digest, because each pull checks the signature again. The check also needs the public keys of `sigstore`. afakt saves a copy of them, and uses it while it's valid. No command pulls this image yet.
+- **afakt's private image** always needs it too, even by digest, because each pull checks the signature again. The check also needs the public keys of `sigstore`. afakt saves a copy of them, and uses it while it's valid. `create` and `run` get it through the server, so they need the server for each start too.
 
 ## Detection
 

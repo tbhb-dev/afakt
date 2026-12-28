@@ -30,18 +30,13 @@ ci.yml:
   Run store contracts on Postgres 18: Starts Postgres and PgBouncer, then runs bazel test against them.
   Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
   Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
-  Report the 20 slowest tests: Writes the job summary and checks nothing.
-  Check coverage of the changed lines: Reads the coverage that this job's test run wrote.
-  Report coverage: Writes the job summary and checks nothing.
   Choose the file checks: Chooses what the next steps check.
   Check the pinned VM images: Verifies the pinned images' signatures against the public transparency log.
   Check vendored Go sources and BUILD files: "part 2 of #894"
-  Check Go BUILD files: "part 2 of #894"
-  Check JS BUILD files: "part 2 of #894"
-  Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers and skips images/, so go vet stays.
+  Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers,
+    and //:go_targets leaves out images/**, so go vet stays.
   Choose the jobs: Chooses which jobs run.
-  Choose the binary jobs' runners: Chooses the runners.
-  Require all Go lint parts: Checks the results of the workflow's own jobs.
+  Leave out what the merge queue passed: Chooses which jobs run.
   Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.
   Build the workload supervisor with a second Bazel server: Passes a startup option to use a separate output base.
   Allow the runner user to open /dev/kvm: Prepares the machine.

@@ -27,7 +27,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -59,6 +59,12 @@ type Provider struct {
 	// Telemetry records the calls of image fetches. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
+
+	// PullImage has the server download afakt's private image into Cache, and
+	// returns the digest whose signature it checked. Without it, only a named worker
+	// starts that image, from its cache.
+	//exhaustruct:optional
+	PullImage func(ctx context.Context, reference string) (digest string, err error)
 
 	//exhaustruct:optional
 	Link string // The server's link.sock, for a workload with a profile.
@@ -396,7 +402,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 		cmd.Stdout, cmd.Stderr = output, output
 	}
 
-	processhost.Detach(cmd)
+	process.Detach(cmd)
 
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
@@ -417,7 +423,7 @@ func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
 	images.fetcher.Progress.Out = p.Progress
-	images.fetcher.Telemetry = p.Telemetry
+	images.fetcher.Telemetry, images.pull = p.Telemetry, p.PullImage
 
 	return images
 }

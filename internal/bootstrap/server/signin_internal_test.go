@@ -23,12 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
@@ -123,14 +122,19 @@ func (s slowStore) endSave(t *testing.T, enough <-chan time.Time, stopped <-chan
 	}
 }
 
-// stateFolder returns a folder for a server, by a path without links.
+// stateFolder returns a folder for a server, by a path without links. A server makes its
+// folder private when it takes the lock, and a test that opens the database first
+// needs it to be there.
 func stateFolder(t *testing.T) string {
 	t.Helper()
 
 	folder, err := filepath.EvalSymlinks(socketFolder(t)) // On a Mac, /tmp is a link.
 	requireOK(t, err)
 
-	return filepath.Join(folder, "state")
+	state := filepath.Join(folder, "state")
+	requireOK(t, os.Mkdir(state, 0o700))
+
+	return state
 }
 
 // noProvider is for a server that gets no model requests.
@@ -159,10 +163,12 @@ func startSignIns(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	providers := secretProviders()
+	providers := secretProviders("")
 	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
+	var noImages secrets.Pull
+
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
 
 	for range 2 {
 		select {
@@ -282,7 +288,7 @@ func TestDryRunStoresNothing(t *testing.T) {
 	requireOK(t, stop())
 	checkNoValue(t, state, logs.String(), answer, refusal)
 
-	store, err := openStore(t.Context(), state)
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
 	requireOK(t, err)
 
 	defer func() { _ = store.Close() }()
@@ -487,7 +493,7 @@ func checkSavedCodex(
 	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
 	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
 
-	database, err := sql.Open("sqlite", filepath.Join(state, databaseFile))
+	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, database.Close()) })
 
@@ -507,37 +513,6 @@ func codexAuthJSON(seconds int64) (string, string) {
 	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
 
 	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
-}
-
-func TestCodexCheckExpiry(t *testing.T) {
-	t.Parallel()
-
-	provider := secretProviders()[secret.CodexLogin]
-
-	rapid.Check(t, func(run *rapid.T) {
-		seconds := rapid.Int64Range(1, 3600).Draw(run, "seconds to expiry")
-		rapid.SyncTest(run, func(run *rapid.T) {
-			now := time.Now()
-			want := now.Add(time.Duration(seconds) * time.Second)
-			raw, _ := codexAuthJSON(want.Unix())
-
-			account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			if err != nil || account.Name != "" || !account.Expires.Equal(want) {
-				run.Fatal("the provider did not return only the expected expiry")
-			}
-
-			raw, _ = codexAuthJSON(now.Unix())
-			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			failure, ok := errors.AsType[*port.SecretError](err)
-
-			const claim = "tokens.access_token.exp "
-
-			if !ok || failure.Code != port.SecretValueInvalid ||
-				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
-				run.Fatal("the provider did not reject an ended sign-in with a field error")
-			}
-		})
-	})
 }
 
 func TestSignInNeedsDisk(t *testing.T) {
@@ -568,7 +543,10 @@ func TestSignInNeedsDisk(t *testing.T) {
 func TestServersShareFolder(t *testing.T) {
 	t.Parallel()
 
-	var logs, refused bytes.Buffer
+	var (
+		logs, refused bytes.Buffer
+		noImages      secrets.Pull
+	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	homes, goOn := make(chan string), make(chan struct{})
@@ -586,14 +564,13 @@ func TestServersShareFolder(t *testing.T) {
 	}()
 
 	home := <-homes
-
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	cfg.PostgresURL = nothingListens
 
-	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
-	before, _ := filepath.Glob(files)
-	err := run(t.Context(), log, cfg, values, nil, provider(), nil)
+	log := slog.New(slog.NewTextHandler(&refused, nil))
+	before, _ := filepath.Glob(filepath.Join(state, "*"))
+	err := run(t.Context(), log, cfg, values, nil, provider(), noImages)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
 	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
@@ -605,7 +582,7 @@ func TestServersShareFolder(t *testing.T) {
 	requireOK(t, err)
 
 	// An empty file for a stack dump is among them, and a server that starts deletes those.
-	after, _ := filepath.Glob(files)
+	after, _ := filepath.Glob(filepath.Join(state, "*"))
 	if !slices.Equal(before, after) {
 		t.Errorf("the second server made %v of %v", after, before)
 	}

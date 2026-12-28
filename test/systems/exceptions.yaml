@@ -3,6 +3,8 @@
 
 # The files that hold code for one system outside internal/driver, and why. Each
 # entry leaves this list with the change that moves its code (tbhb-dev/afakt#899).
+# The folders in internal/driver pick a driver for a small job, and leave it when the
+# job becomes one package.
 # Add none: put new code for one system into internal/driver.
 ---
 internal/adapter/outbound/cloudhypervisor/boottest/boot_linux_test.go: the hypervisor for Linux hosts
@@ -35,9 +37,10 @@ internal/adapter/outbound/vmprovider/supervise_test.go: shares the local supervi
 internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/adapter/outbound/vz/boottest/guest_test.go: the hypervisor for macOS hosts
-internal/bootstrap/localworkload/local.go: local workloads run on macOS and Linux
-internal/bootstrap/localworkload/local_other.go: reports unsupported local workloads on other systems
-internal/bootstrap/localworkload/local_other_test.go: reports unsupported local workloads on other systems
-internal/bootstrap/localworkload/local_test.go: local workloads run on macOS and Linux
+internal/driver/folders/host: a small job with a package for each system
+internal/driver/programs/host: a small job with a package for each system
+internal/driver/service/host: a small job with a package for each system
+internal/driver/sockets/host: a small job with a package for each system
+internal/driver/terminal/host: a small job with a package for each system
 test/e2e/afakt/afakt_test.go: asks if the host has a socket for the server
 test/e2e/bundle/bundle_test.go: names the bundle for the host

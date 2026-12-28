@@ -120,27 +120,31 @@ func (p *Page) CodeFiles() []string {
 	return stringsIn(files)
 }
 
-// CodeKey returns the key under which the page names the file or folder at name,
-// or an empty string. A folder under x-afakt-paths covers everything below it,
-// and a file also counts for the folder that it's directly in.
-func (p *Page) CodeKey(name string) string {
-	name = strings.TrimSuffix(name, "/")
-	isFile := func(file string) bool { return name == file || name == path.Dir(file) }
+// CodeKey returns the key under which the page names the file or folder at name, and
+// the entry itself. Both are empty if there's none. A folder under x-afakt-paths covers
+// everything below it, and a folder at name finds every entry below that one.
+func (p *Page) CodeKey(name string) (string, string) {
+	asked := strings.TrimPrefix(path.Clean(name)+"/", "./")
+	named := func(entry string) bool {
+		folder := strings.TrimSuffix(entry, "/") + "/"
+
+		return strings.HasPrefix(folder, asked) ||
+			folder == entry && strings.HasPrefix(asked, folder)
+	}
 
 	for _, entry := range p.Paths() {
-		folder, isFolder := strings.CutSuffix(entry, "/")
-
-		below := isFolder && (name == folder || strings.HasPrefix(name, entry))
-		if below || !isFolder && isFile(entry) {
-			return "x-afakt-paths"
+		if named(entry) {
+			return "x-afakt-paths", entry
 		}
 	}
 
-	if slices.ContainsFunc(p.CodeFiles(), isFile) {
-		return "x-afakt-code"
+	for _, entry := range p.CodeFiles() {
+		if named(entry) {
+			return "x-afakt-code", entry
+		}
 	}
 
-	return ""
+	return "", ""
 }
 
 // ID reads the declared page identifier.

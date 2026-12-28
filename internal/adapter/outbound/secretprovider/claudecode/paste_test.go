@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -41,7 +42,7 @@ func oauthToken(length int) string { return oauthStart + "01-" + strings.Repeat(
 func checkPaste(paste, detail string) error {
 	result, err := claudecode.New(claudecode.Claude("")).Clean(port.NewSecretValue([]byte(paste)))
 	if detail != "" {
-		return checkDetail(err, port.SecretValueInvalid, detail)
+		return checkDetail(err, secret.ValueInvalid, detail)
 	}
 
 	if kept := string(result.Value.Reveal()); err != nil || kept != strings.TrimSpace(paste) {
@@ -51,8 +52,8 @@ func checkPaste(paste, detail string) error {
 	return nil
 }
 
-func checkDetail(err error, code port.SecretCode, detail string) error {
-	got, ok := errors.AsType[*port.SecretError](err)
+func checkDetail(err error, code secret.Code, detail string) error {
+	got, ok := errors.AsType[*secret.Error](err)
 	if !ok || got.Code != code || got.Detail != detail {
 		return fmt.Errorf("want %s: %s\ngot %w", code, detail, err)
 	}
@@ -175,11 +176,11 @@ func TestRefusalAdvice(t *testing.T) {
 		"oauth_org_not_allowed": "Claude refused the token",
 		"account_on_hold":       "Claude refused the token",
 	} {
-		for status, want := range map[string]port.SecretError{
-			"401": {Code: port.SecretValueRefused, Detail: advice},
-			"403": {Code: port.SecretValueRefused, Detail: advice},
+		for status, want := range map[string]secret.Error{
+			"401": {Code: secret.ValueRefused, Detail: advice},
+			"403": {Code: secret.ValueRefused, Detail: advice},
 			"500": {
-				Code: port.SecretCheckFailed, Detail: "Claude could not check the token",
+				Code: secret.CheckFailed, Detail: "Claude could not check the token",
 			},
 		} {
 			home := t.TempDir()

@@ -52,6 +52,10 @@ Each rule also gets an automatic check (proposed), together with the code that i
 
 When a check covers its rule, the rule names it under `verification`.
 
+## Code that turns an error into a result
+
+Some code stops passing an error on, and returns a result such as `lost` or `unavailable`. **That code makes sure that there's a report,** because nobody after it sees the error. It doesn't write a second one if the code that found the fault already reports it. There's [an example](../architecture/fdir/examples.md#from-an-error-to-a-result).
+
 ## Code that goes around the shared code
 
 The checks also have to find code that should use the shared code and doesn't. Code can wait, leave its process, or destroy something in only a limited number of ways. That lets the checks refuse those ways everywhere else (proposed):

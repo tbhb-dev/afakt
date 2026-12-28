@@ -64,6 +64,33 @@ func check(t *testing.T, dir string, present bool, names ...string) {
 	}
 }
 
+// While the server uses the cache, no cleanup removes anything. Its error names no path.
+func TestCacheUse(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+
+	release, err := imagecache.Cache{}.Use(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	write(t, filepath.Join(dir, "blobs/one"), 1)
+	clean(t, dir, 0)
+	check(t, dir, true, "blobs/one")
+	release()
+	clean(t, dir, 0)
+	check(t, dir, false, "blobs/one")
+
+	file := filepath.Join(dir, "file")
+	write(t, file, 1)
+
+	_, err = imagecache.Cache{}.Use(t.Context(), file)
+	if err == nil || err.Error() != "image-pull-failed: the cache can't be used" {
+		t.Errorf("a file as the cache: %v", err)
+	}
+}
+
 func TestOldestGoesFirst(t *testing.T) {
 	t.Parallel()
 
