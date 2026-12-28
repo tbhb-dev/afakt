@@ -601,11 +601,12 @@ func TestServerLongSocket(t *testing.T) {
 func checkWebListen(t *testing.T, load func(string) config.Server, defaults config.Server) {
 	t.Helper()
 
+	off := defaults.WebListen() // Without web_origin.
 	defaults.WebOrigin = "https://a"
 	set := load("[server]\nweb_origin='https://a'\nweb_addresses=['10.1.2.3']\nweb_port=9")
 
-	got := fmt.Sprint(defaults.WebListen(), set.WebListen())
-	if got != "[127.0.0.1:8082 [::1]:8082] [10.1.2.3:9]" {
+	got := fmt.Sprint(off, defaults.WebListen(), set.WebListen())
+	if got != "[] [127.0.0.1:8082 [::1]:8082] [10.1.2.3:9]" {
 		t.Error("the web UI listens on", got)
 	}
 }
