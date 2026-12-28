@@ -106,19 +106,6 @@ func TestSignedImages(t *testing.T) {
 
 		var pending []pendingPull
 
-		defer func() {
-			for _, pull := range pending {
-				pull.cancel()
-
-				pull.end <- ending{"", errDown}
-
-				err := <-pull.done
-				if !errors.Is(err, context.Canceled) {
-					t.Errorf("a pull that nobody ended: %v", err)
-				}
-			}
-		}()
-
 		run.Repeat(map[string]func(*rapid.T){
 			"start": func(run *rapid.T) {
 				references := []string{"latest", imageA, imageB, imageC}
@@ -138,6 +125,10 @@ func TestSignedImages(t *testing.T) {
 			},
 			"": func(run *rapid.T) { checkOpen(run, images, good) },
 		})
+
+		for _, pull := range pending {
+			endPull(run, pull, good)
+		}
 	})
 }
 

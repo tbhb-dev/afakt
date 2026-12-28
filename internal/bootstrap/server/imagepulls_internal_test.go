@@ -250,19 +250,18 @@ func TestUnlistedPartReadsAsMissing(t *testing.T) {
 	digest, err := signed.Fetch(t.Context(), "latest")
 	requireOK(t, err)
 
-	open := func(part string) string {
-		file, err := signed.Open(part)
-		if err != nil {
-			return err.Error()
-		}
-
-		requireOK(t, file.Close())
-
-		return "open " + file.MediaType
-	}
 	expect := func(want string, parts ...string) {
 		for _, part := range parts {
-			if got := open(part); got != want {
+			file, err := signed.Open(part)
+			got := "open " + file.MediaType
+
+			if err != nil {
+				got = err.Error()
+			} else {
+				requireOK(t, file.Close())
+			}
+
+			if got != want {
 				t.Errorf("%s: %s, want %s", part, got, want)
 			}
 		}
