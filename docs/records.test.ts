@@ -12,11 +12,11 @@ import { parse } from "yaml"
 import { malformedException } from "./src/records/exceptions.ts"
 import { COMES_FROM } from "./src/records/target.ts"
 
-const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules" }
+const folders = { alarms: "Alarm", requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules" }
 type Doc = Record<string, any>
 
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["definitions", "common", "relations", "requirement", "rules"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["definitions", "common", "relations", "requirement", "rules", "alarm"].map(name => `docs/cue/${name}.cue`)
 
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
@@ -226,7 +226,28 @@ x-afakt-rules:
       - method: inspection
         shows: Each file has a name.
 `
+const alarm = `type: Alarm
+title: A disk is almost full
+description: The disk has little space left.
+${id("r")}x-afakt-alarm-status: approved
+x-afakt-alarm-level: today
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the disk has enough space again
+x-afakt-consequence: No workload starts.
+x-afakt-relations:
+  detects: [../faults/example.md]
+  handled-by: [../alarms/example.md]
+`
 for (const [source, from, to, want] of [
+  [alarm, "", "", undefined],
+  [alarm, "  handled-by: [../alarms/example.md]\n", "", /handled-by/],
+  [alarm, /approved([\s\S]*) {2}handled-by.*\n/, "draft$1", undefined],
+  [alarm, "  detects: [../faults/example.md]\n", "", /x-afakt-alarm-without-fault/],
+  [alarm, "  detects: [../faults/example.md]\n", "  suppressed-by: [other.yaml]\n", /x-afakt-alarm-without-fault/],
+  [alarm, "x-afakt-relations:\n  detects: [../faults/example.md]", "x-afakt-alarm-without-fault: Nobody has written the page.\nx-afakt-relations:", undefined],
+  [alarm, "x-afakt-relations:", "x-afakt-alarm-without-fault: Nobody has written the page.\nx-afakt-relations:", /doesn't need this/],
+  [alarm, "level: today", "level: summary", /alarm-level/],
+  [alarm, "title: A disk is almost full", `title: ${"a".repeat(61)}`, /title/],
   [requirement, "", "", undefined],
   [requirement, "approved", "stable", /requirement-status/],
   [requirement, /x-afakt-verification:[\s\S]*/, "", /x-afakt-verification/],
@@ -237,6 +258,14 @@ for (const [source, from, to, want] of [
   [requirement, "system: delete", "system: the delete", /system/],
   [requirement, "remove every", "remove it and shall say", /shall/],
   [requirement, "method: test", "method: guess", /method/],
+  [requirement, "    level: whole\n", "", /level/],
+  ...["model-checking", "review-of-design", "proof"].flatMap(method => [
+    [requirement, /$/, `  design:\n    method: ${method}\n    shows: The rules can't leave a file.\n`, undefined],
+    [requirement, /    method: test\n.*\n.*\n/, `    method: ${method}\n`, /needs at least one check of the product/],
+    [requirement, "method: test", `method: ${method}`, /a check of the design has no level/],
+    [requirement, "method: test\n    level: whole", `method: ${method}`, /a check of the design has no platforms/],
+  ] as const),
+  [requirement, /approved([\s\S]*)    method: test\n.*\n.*\n/, "draft$1    method: model-checking\n", undefined],
   [requirement, "macOS, Linux", "Plan 9", /platforms/],
   [requirement, "../needs/example.yaml", "needs/example", /derived-from/],
   [requirement, "[../needs/example.yaml]", "[]", /derived-from/],
@@ -297,7 +326,7 @@ const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in
 if (recordNames.error) throw recordNames.error
 assert.equal(recordNames.status, 0, recordNames.stderr)
 assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
-const samples = { requirements: requirement, constraints: constraint, needs: need, systems: system, rules }
+const samples = { alarms: alarm, requirements: requirement, constraints: constraint, needs: need, systems: system, rules }
 for (const [folder, source] of Object.entries(samples)) {
   const check = (input: string) => {
     const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records.${folder}`], { input, encoding: "utf8" })

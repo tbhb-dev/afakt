@@ -1,1 +1,1 @@
-export * from './AppShell'
+export * from './AppShellParts'

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+outside: Outside {
+  people: People
+  github: GitHub
+}
+
+cluster: Kubernetes cluster {
+  route: Gateway and route
+  server: afakt-server, one pod
+}
+
+services: In the cluster or outside {
+  postgres: PostgreSQL {shape: cylinder}
+  temporal: Temporal
+  nats: NATS
+}
+
+host: Worker host {
+  worker: afakt-worker
+  sup: afakt-workload
+}
+
+outside.people -> cluster.route: web UI
+outside.github -> cluster.route: webhooks
+cluster.route -> cluster.server
+cluster.server -> services.postgres
+cluster.server -> services.temporal
+cluster.server -> services.nats
+host.worker -> services.temporal: polls for jobs
+host.worker -> cluster.server: link (proposed) {style.stroke-dash: 4}
+host.sup -> cluster.server: link (proposed) {style.stroke-dash: 4}

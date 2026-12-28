@@ -62,7 +62,7 @@ func (g Guest) WriteInitrd(source, target string) (err error) {
 		_, err = file.Write(append(padding(copied), g.archive()...))
 	}
 
-	return err //nolint:wrapcheck // The deferred function wraps it.
+	return err
 }
 
 // archive is a cpio archive of g's files, in the format "newc".

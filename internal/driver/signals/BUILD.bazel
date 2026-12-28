@@ -15,6 +15,7 @@ go_library(
     ],
     importpath = "go.tbhb.dev/afakt/internal/driver/signals",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/workload"],
 )
 
 go_test(

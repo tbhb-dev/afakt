@@ -8,11 +8,11 @@ package(default_visibility = ["//design/packages/ui:__subpackages__"])
 design_project(
     name = "AppShell",
     srcs = [
-        "AppShell.tsx",
-        "IssuesShell.example.tsx",
+        "AppShellParts.tsx",
+        "ServerPage.example.tsx",
         "index.ts",
     ],
-    assets = ["AppShell.css"],
+    assets = ["AppShellParts.css"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -20,17 +20,12 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        "//design:node_modules/@types/react",
         "//design/packages/tokens",
         "//design/packages/ui:node_modules/@radix-ui/react-icons",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/radix-ui",
         "//design/packages/ui:node_modules/react",
-        "//design/packages/ui/AccountControl",
-        "//design/packages/ui/AlarmBadge",
-        "//design/packages/ui/AlarmCounts",
         "//design/packages/ui/Button",
-        "//design/packages/ui/Time",
-        "//design/packages/ui/Tooltip",
     ],
 )
 
@@ -46,9 +41,8 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":AppShell",
-        "//design:node_modules/@types/react",
         "//design:node_modules/storybook",
-        "//design/packages/fixtures",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
     ],
 )
