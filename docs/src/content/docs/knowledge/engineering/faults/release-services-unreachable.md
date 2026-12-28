@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/releasebundle/trust_test.go#TestTrustedRootNamesHost"
     shows: stand-in
-  - test: "internal/cmd/afaktup/afaktup/slow_test.go#TestSlowDownload"
+  - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallAndUpdate"
     shows: stand-in
   - test: "test/e2e/afaktup/install_test.go#TestInstallAfterADrop"
     shows: stand-in

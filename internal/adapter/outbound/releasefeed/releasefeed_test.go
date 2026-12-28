@@ -197,8 +197,8 @@ func TestReaderNamesHost(t *testing.T) {
 		false: "could not download the release list: releases.test: unexpected EOF",
 		true:  `could not download the release list: Get "storage.test": `,
 	} {
-		//nolint:exhaustruct_v5 // Defaults.
-		client := &http.Client{Transport: broken{redirect}}
+		client := new(http.Client)
+		client.Transport = broken{redirect}
 		root := newFixture(t, time.Now()).root
 
 		reader, err := releasefeed.New(t.TempDir(), "https://releases.test/afakt", root, client)

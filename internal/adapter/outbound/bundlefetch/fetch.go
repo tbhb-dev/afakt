@@ -219,8 +219,8 @@ func (f Fetcher) repository(address string) (*remote.Repository, *hosts, error) 
 	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
-	asked := &hosts{next: client.Client.Transport} //nolint:exhaustruct_v5 // Nothing asked yet.
-	client.Client.Transport = asked
+	asked := new(hosts)
+	asked.next, client.Client.Transport = client.Client.Transport, asked
 
 	return repo, asked, nil
 }

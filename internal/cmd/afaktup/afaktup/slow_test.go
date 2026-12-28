@@ -6,6 +6,7 @@ package afaktup_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -50,7 +51,7 @@ func (r *relay) RoundTrip(request *http.Request) (*http.Response, error) {
 	outside, err := http.NewRequestWithContext(
 		context.Background(), request.Method, request.URL.String(), nil)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // As a transport does.
+		return nil, errors.Join(err)
 	}
 
 	outside.Header = request.Header.Clone()
@@ -64,49 +65,53 @@ func (r *relay) RoundTrip(request *http.Request) (*http.Response, error) {
 	if strings.HasSuffix(request.URL.Path, "/blobs/"+r.bundle) {
 		const pieces = 45
 
+		rest, err := io.ReadAll(response.Body)
 		response.Body = &trickle{
-			ctx: request.Context(), data: response.Body,
-			piece: max(int(response.ContentLength)/pieces, 1), cut: r.cut, sent: 0,
-			size: int(response.ContentLength),
+			done: request.Context().Done(), rest: rest, cut: r.cut,
+			piece: max(len(rest)/pieces, 1), left: len(rest) / 2,
 		}
+
+		return response, errors.Join(err)
 	}
 
 	return response, nil
 }
 
 type trickle struct {
-	ctx               context.Context //nolint:containedctx // It lives as long as the body.
-	data              io.ReadCloser
-	piece, sent, size int
-	cut               bool
+	done        <-chan struct{} // The request's.
+	rest        []byte
+	piece, left int // left is what still comes before a cut.
+	cut         bool
 }
 
 func (t *trickle) Read(data []byte) (int, error) {
 	select {
-	case <-t.ctx.Done():
-		return 0, t.ctx.Err() //nolint:wrapcheck // As a body does.
+	case <-t.done:
+		return 0, io.ErrClosedPipe
 	case <-time.After(20 * time.Second): // Less than the 30 seconds of silence.
 	}
 
-	if t.cut && t.sent > t.size/2 {
+	switch {
+	case t.cut && t.left < 0:
 		return 0, io.ErrUnexpectedEOF
+	case len(t.rest) == 0:
+		return 0, io.EOF
 	}
 
-	count, err := t.data.Read(data[:min(len(data), t.piece)])
-	t.sent += count
+	count := copy(data[:min(len(data), t.piece)], t.rest)
+	t.rest, t.left = t.rest[count:], t.left-count
 
-	return count, err //nolint:wrapcheck // The end stays the end.
+	return count, nil
 }
 
-func (t *trickle) Close() error { return t.data.Close() } //nolint:wrapcheck // As a body does.
+func (*trickle) Close() error { return nil }
 
-// A download that keeps receiving data finishes, however short the limit of the
-// command is. An interrupt ends it at once, long after that limit, and sets no
-// wait. A connection that breaks then is the host's failure, not the limit's.
-//
-//nolint:paralleltest // It sets HOME.
-func TestSlowDownload(t *testing.T) {
-	site := releasetest.New(t)
+// slowDownloads checks that a download that keeps receiving data finishes, however
+// short the limit of the command is. An interrupt ends it at once, long after that
+// limit, and sets no wait. A connection that breaks then is the host's failure, not
+// the limit's.
+func slowDownloads(t *testing.T, site *releasetest.Site) {
+	t.Helper()
 	emptyHome(t, site)
 
 	slow := &relay{
