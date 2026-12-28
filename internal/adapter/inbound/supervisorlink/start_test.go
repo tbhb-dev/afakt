@@ -230,7 +230,7 @@ func TestStartFolderMode(t *testing.T) {
 	fake := newFakes(t, new(listening))
 	folder := filepath.Dir(fake.Path)
 
-	err := os.Chmod(folder, 0o755) // #nosec G302 -- Exercise the repair.
+	err := os.Chmod(folder, 0o755) // #nosec G302 -- The test makes a folder that others can read, to see it repaired.
 	if err != nil {
 		t.Fatal(err)
 	}
