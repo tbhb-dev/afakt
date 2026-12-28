@@ -6,7 +6,7 @@ x-afakt-id: 01maz56fv4ehfskc44agz7eg5r
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - no origin of a work item may start work of this risk alone, and the operator hasn't said yes to it
+    - no origin of a work item may start work of this risk alone, and the operator hasn't said yes to it at this risk
   system: work service
   shall: hold back all work on it, and show it in the operator's list
 x-afakt-reason: A program that looks for improvements can find more work than anybody needs.
@@ -34,12 +34,24 @@ x-afakt-verification:
   low-risk:
     method: test
     level: part
-    shows: An item from the same run has a low risk. The approval of another agent is enough for it.
+    shows: The operator lets the daily run start work with a low risk alone. For its next item with that risk, the approval of an agent outside the loop is enough.
+  approval-from-the-loop:
+    method: test
+    level: part
+    shows: Another launch of the same loop approves one of its items. The service refuses that approval.
+  part-of-an-item:
+    method: test
+    level: part
+    shows: Somebody splits an item that waits for the operator into three children. They all wait for the yes too.
+  origin-from-the-loop:
+    method: test
+    level: part
+    shows: A launch of the loop reports the same finding as stuck work. That doesn't count as a second origin, and the item still waits.
   risk-goes-up:
     method: test
     level: part
-    shows: A build for this item also changes a rule for reviews. Its pull waits for the operator, although both the item and the pull have an approval.
+    shows: A build for an item with a low risk also changes a rule for reviews. Its pull waits for the operator, although both the item and the pull have an approval.
   right-gets-lost:
     method: test
     level: part
-    shows: The operator lets the daily run start work with a medium risk alone. One of its changes causes an incident. The next item with a medium risk waits again.
+    shows: A change by a loop that may start work alone causes an incident. Its next item waits, and the pull of an earlier one doesn't merge without a yes.

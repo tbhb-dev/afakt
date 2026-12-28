@@ -48,36 +48,49 @@ Nobody asked for an improvement, so its risk decides who has to agree. As for [c
 | --- | --- | --- |
 | It alters who may do something, or how afakt judges work: reviews, checks, limits, or the loop itself | `high` | The operator, every time |
 | Going back to the commit before doesn't undo it, for example because it converts stored data | `high` | The operator, every time |
-| Users, agents, or other programs notice a difference | `medium` | The operator, until the loop has [the right to start it](#more-rights-for-a-loop) |
-| None of these | `low` | Another agent |
+| Users, agents, or other programs notice a difference | `medium` | The operator, unless the loop [may start it alone](#rights-of-a-loop) |
+| None of these | `low` | The operator, unless the loop may start it alone |
 
-- **If a fact is unknown, the stricter row counts.** An agent can raise the risk of an item. It can't lower it.
-- **The files decide in the end.** The [knowledge base](../project-management/products.md#knowledge-bases) of a product says which files belong to which row. A file that isn't in the list is `high`, and so is the list. For each new [head](pulls.md#heads), afakt works out the risk again. If it's higher than what somebody agreed to, the merge waits.
+- **An item from a loop lists the files that it's going to change.** Otherwise, nobody could know its risk before the build. The [knowledge base](../project-management/products.md#knowledge-bases) of the product says which files belong to which row. If a file isn't in that list, the risk is `high`, and so is a change to the list.
+- **The pull shows whether that was right.** For each new [head](pulls.md#heads), afakt works out the risk again from the files that it changes.
+- **A yes counts for one risk.** If the risk goes up later, the merge waits for another yes.
+- **An agent can raise the risk of an item,** and never lower it.
 - **A stricter control counts as `medium`** when a program can show that nothing else changes. That works for a lower limit, for example.
 
-### More rights for a loop
+### Rights of a loop
 
-Each improvement has a criterion with the measurement that should get better. A merge doesn't show that it did.
+For each loop, the operator sets what it may start alone: nothing, `low`, or `medium` too. It begins with nothing.
 
-Once 20 improvements with `medium` risk are `done`, afakt asks the operator whether the loop may start such work alone. The [question](questions.md) says how often the measurement got better, and what went wrong. Only the operator can say yes.
+Each improvement has a criterion with the measurement that should get better, because a merge doesn't show that it did. After 20 improvements that are `done`, afakt asks the operator whether the loop may start more alone. The [question](questions.md) says how often the measurement got better, and what went wrong.
 
-**The loop loses this right by itself.** That happens when one of its changes causes an incident, or when somebody has to undo one. To get it back, it starts over with the next 20.
+**The loop loses this right by itself.** That happens when one of its changes causes an incident, or when somebody has to undo one. Then nothing new starts without a yes, and what's under way needs one before the merge.
+
+### Attempts to get around it
+
+Agents try whatever works. These rules keep the risk and the limits in force:
+
+- **Whoever approves an item isn't part of the loop.** Another launch of the same loop doesn't count as another agent.
+- **A part of an item has the same origin.** Suppose that an item from a loop gets children. They wait like the item itself, although a goal can otherwise start its children.
+- **The loop can't add a second origin.** What one of its launches reports doesn't count as one. A message from a person does.
 
 ## Limits for improvements
 
-Every improvement takes launches and attention away from other work, even one with a low risk. So a loop also has [limits](../../../../../../requirements/server/work-service/improvement-limits.yaml), whatever the risk is:
+Every improvement takes launches and attention away from other work, even one with a low risk. All loops of a project share these limits, whatever the risk is:
 
-| Limit | First value | Reason |
+| Limit | First value | At the limit |
 | --- | --- | --- |
-| Its share of the project's running launches | 30%, but at least one | Other work comes first |
-| Its items that wait for the operator | 5 | Nobody reads a longer list |
-| Its open items about the same [system](requirements.md#systems) | 1 | With two at once, nobody can tell which one made the difference |
+| [Running launches](../../../../../../requirements/server/work-service/loops-share-of-launches.yaml) of the project | 30%, but at least one | The next launch for a loop waits |
+| [Items](../../../../../../requirements/server/work-service/loops-open-items.yaml) that wait for the operator | 5 | A loop can't write another item |
+| Open items about the same [system](requirements.md#systems) | 1, together with its children | A loop can't write another item about it |
 
-All three numbers are first guesses, and the operator sets them for each project.
+Nobody reads a long list, and with two changes to one system, nobody can tell which one made the difference. The numbers are first guesses, and the operator sets them for each project.
 
-**At a limit, the loop writes no more work items.** It keeps a list of what it has found, and estimates the benefit and the cost of each. When there's room again, the best one comes next. During an incident, it starts nothing new for that product.
+**An item from a loop has to name its systems.** If its pull changes files of another one that already has an open item, the merge waits until that item is over.
+
+A loop that can't write an item keeps a list of what it has found, and estimates the benefit and the cost of each. When there's room again, the best one comes next. During an incident, it starts nothing new for that product.
 
 ## Open questions
 
 1. **Do other automations need limits too?** The proposal is no. An incident or a missed target doesn't happen more often because an agent looks for one.
 2. **Does a loop need one limit for tokens or money instead of a share?** A share is easier to understand. But 30% of an idle project is almost nothing, although there would be room for more.
+3. **Where does a loop begin?** The proposal is that it may start nothing alone, so that the operator sees its first items. It could also begin with `low`.

@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz5ww95fnyrqf3ax6pbf9se
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a loop that looks for improvements writes a work item without a system, or one that's over the limit for its open or waiting items
+  system: work service
+  shall: refuse the item, and say why
+x-afakt-reason: Nobody reads a long list, and two changes to one system hide which of them helped.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  waiting-for-the-operator:
+    method: test
+    level: part
+    shows: The operator hasn't answered five items from the loops of a project. The service refuses the sixth. After one answer, it takes another.
+  same-system:
+    method: test
+    level: part
+    shows: One item about a system is open, and the service refuses a second one about it. Work on the first one goes on.
+  no-system:
+    method: test
+    level: part
+    shows: A loop writes an item without a system. The service refuses it, and says what's missing.
+  other-files:
+    method: test
+    level: part
+    shows: The pull of an item changes files of another system, which already has an open item from a loop. The merge waits until that item is over.
