@@ -92,7 +92,7 @@ func TestHookSettings(t *testing.T) {
 func TestCodexHookAfterCrash(t *testing.T) {
 	t.Parallel()
 
-	sh, err := exec.LookPath("sh")
+	_, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip(err) // Windows doesn't have this shell.
 	}
@@ -100,7 +100,7 @@ func TestCodexHookAfterCrash(t *testing.T) {
 	command := readHook(t, ".codex/hooks.json", "hooks").Hooks[0].Command
 
 	// A function stands in for an af that crashes.
-	shell := exec.CommandContext(t.Context(), sh)
+	shell := exec.CommandContext(t.Context(), "sh")
 	shell.Stdin = strings.NewReader("af() { return 2; }\n" + command)
 
 	err = shell.Run()
