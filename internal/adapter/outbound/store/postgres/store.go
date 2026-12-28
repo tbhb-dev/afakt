@@ -19,7 +19,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 )
 
-// Store persists workloads and their messages.
+// Store persists the server's records.
 type Store = records.Store
 
 // openTimeout bounds a server's wait for the database and for its turn to

@@ -173,7 +173,6 @@ GO
 
 # Accepted.
 imports internal/domain/workload/values.go net/netip net/url
-imports internal/domain/port/port.go context net
 file "internal/$secretstoretest/doc.go" </dev/null
 imports internal/app/secrets/fake_test.go "$afakt/$secretstoretest"
 imports internal/app/secrets/context.go context net/http

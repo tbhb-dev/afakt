@@ -44,7 +44,7 @@ type first struct {
 	code    uint32
 	pipes   cio.IO
 	input   *os.File     // for the program
-	held    *os.File     // the same pipe, which containerd holds open until CloseIO
+	held    *os.File     // the same pipe, which containerd holds open until CloseIO or Delete
 	pty     *os.File     // master of the terminal, when pipes.Config().Terminal is true
 	tty     *os.File     // slave of the terminal, closed in parent once the child starts
 	created bool         // NewTask spawns a sleeping process to mimic a Created task
@@ -243,7 +243,9 @@ func (f *first) Delete(context.Context, ...client.ProcessDeleteOpts) (*client.Ex
 		f.pipes.Wait() // As containerd's shim, but without its limit of 10 seconds.
 	}
 
-	for _, file := range []*os.File{f.tty, f.pty} {
+	// Like containerd's shim, it holds the input open until now. Without a reader, the
+	// client's writer would wait in a system call, where a test's fake clock stops.
+	for _, file := range []*os.File{f.tty, f.pty, f.held} {
 		if file != nil {
 			_ = file.Close()
 		}
@@ -368,10 +370,6 @@ func (f *first) run(ctx context.Context) error {
 
 	go func() {
 		_ = child.Wait()
-
-		if f.held != nil {
-			_ = f.held.Close()
-		}
 
 		<-copied
 

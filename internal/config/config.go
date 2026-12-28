@@ -5,6 +5,7 @@ package config
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -21,7 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
 // Config holds the server settings, port and its origin, and the version of the
@@ -73,9 +73,21 @@ func defaults(defaultPort uint16) Config {
 	}
 }
 
+// Resolver finds the folders and config files of a system.
+type Resolver interface {
+	Resolve(
+		lookup folders.Lookup, assets folders.Assets, includeLocal bool,
+	) (folders.Folders, error)
+	Local(
+		ctx context.Context, lookup folders.Lookup, assets folders.Assets,
+	) (folders.Folders, error)
+	HostConfigFiles(lookup folders.Lookup) ([]string, error)
+	AllowRelativeAssets() bool
+}
+
 // Loader reads settings from the files that its driver finds.
 type Loader struct {
-	Folders folders.Resolver
+	Folders Resolver
 }
 
 // LoadFlags resolves settings with the driver of this system. It emits no parser
@@ -86,7 +98,7 @@ func LoadFlags(
 	defaultPort uint16,
 	_ io.Writer,
 ) (Config, error) {
-	return Loader{Folders: host.New()}.LoadFlags(changed, lookup, defaultPort)
+	return Loader{Folders: folders.Resolver{}}.LoadFlags(changed, lookup, defaultPort)
 }
 
 // LoadFlags resolves settings from flags the caller explicitly set, keyed without

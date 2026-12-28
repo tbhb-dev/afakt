@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/term"
 
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 // ErrInteractiveRequired reports that there's no terminal to ask at.
@@ -184,7 +184,7 @@ func (s *Session) hide(terminal int) error {
 	before, err := term.MakeRaw(terminal)
 	if err == nil {
 		s.restore = func() error { return term.Restore(terminal, before) }
-		err = host.KeepLines(terminal)
+		err = terminaldriver.KeepLines(terminal)
 	}
 
 	if err != nil {

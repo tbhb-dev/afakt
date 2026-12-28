@@ -32,10 +32,11 @@ func Own(assets Assets) Folders {
 	return folders
 }
 
-// Local resolves the folders for local workloads. In the operator's own folder
-// for the assets, their state is in a folder of its own, and they have no logs.
-func Local(resolver Resolver, lookup Lookup, assets Assets) (Folders, error) {
-	folders, err := resolver.Resolve(lookup, assets, true)
+// workloads resolves the folders for local workloads, as far as all systems agree.
+// In the operator's own folder for the assets, their state is in a folder of its
+// own, and they have no logs.
+func workloads(lookup Lookup, assets Assets) (Folders, error) {
+	folders, err := resolve(lookup, assets, true)
 	if err != nil {
 		return folders, err
 	}
