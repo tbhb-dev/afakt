@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -81,8 +80,8 @@ func New(client *http.Client, now func() time.Time) *Provider {
 var tokenFormat = regexp.MustCompile(`^ghp_[A-Za-z0-9]{36,251}$`)
 
 // Clean refuses anything but a classic token, by its format.
-func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	raw := value.Reveal()
 	defer clear(raw)
@@ -92,16 +91,16 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 		return result, invalidToken()
 	}
 
-	result.Value = port.NewSecretValue(token)
+	result.Value = secret.NewBytes(token)
 
 	return result, nil
 }
 
 // Check asks GitHub to confirm the token's account, scope and expiration.
 func (p *Provider) Check(
-	ctx context.Context, _ string, value port.SecretValue,
-) (port.SecretAccount, error) {
-	var none port.SecretAccount
+	ctx context.Context, _ string, value secret.Bytes,
+) (secret.Account, error) {
+	var none secret.Account
 
 	raw := value.Reveal()
 	defer clear(raw)

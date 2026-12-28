@@ -32,7 +32,7 @@
   grid-area: content;
   overflow: auto;
   padding: var(--afakt-space-24);
-  background: linear-gradient(var(--afakt-color-surface-canvas) 0 0) center / calc(100% - var(--afakt-space-24)) 100% no-repeat, var(--afakt-surface-grid-pattern), var(--afakt-color-surface-canvas);
+  background: var(--afakt-color-surface-canvas);
 }
 .shell-panel {
   overflow: auto;

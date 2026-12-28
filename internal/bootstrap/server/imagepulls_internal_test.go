@@ -28,7 +28,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -45,7 +44,9 @@ func serveImagePulls(
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	api := newAPI(cfg, serverfiles.New(nil))
+	api, err := newAPI(cfg, serverfiles.New(nil))
+	requireOK(t, err)
+
 	api.Webhook = webhook.Handler(ctx, log, nil)
 	api.Pull = pull
 
@@ -203,7 +204,7 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	var fetcher vmimage.Fetcher
 
 	fetcher.Transport = site
-	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
+	token := secret.NewBytes([]byte(vmimagetest.PrivateToken))
 
 	pull := privateImage(slog.New(slog.DiscardHandler), fetcher)
 

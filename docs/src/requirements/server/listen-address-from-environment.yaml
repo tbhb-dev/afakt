@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maz2n7gsf5etc7h4ba56m1wb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the operator sets the server's address and its allowlist of addresses in environment variables
+  system: server
+  shall: use them in place of the ones in configuration files, and check them in the same way
+x-afakt-reason: A container platform can give a program its address only when it starts, so no file can hold it. A second source of the address mustn't open a way around the checks.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  variables:
+    method: test
+    level: part
+    shows: Beside a file with other values, the server takes both from the variables, and an empty variable leaves the value of the file.
+  same-checks:
+    method: test
+    level: part
+    shows: The server refuses an address outside the allowlist, `0.0.0.0`, and a public address, also when the variable for the allowlist names them.

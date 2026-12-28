@@ -17,7 +17,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -63,9 +62,9 @@ func New(agy vendortool.Vendor) *Provider { return &Provider{agy: agy} }
 // renews without saving, and Google may accept a refresh token only once. Only the file says
 // what happened, so a new sign-in isn't lost if agy then fails or hangs.
 func (p *Provider) Refresh(
-	ctx context.Context, home string, value port.SecretValue,
-) (port.SecretResult, error) {
-	var none port.SecretResult
+	ctx context.Context, home string, value secret.Bytes,
+) (secret.Result, error) {
+	var none secret.Result
 
 	raw := value.Reveal()
 	defer clear(raw)
@@ -78,7 +77,7 @@ func (p *Provider) Refresh(
 	// Before the file exists, so that the run for the version has no sign-in.
 	tool, err := p.agy.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Finding agy already chose the code that a person sees.
+		return none, err
 	}
 
 	err = writeSignIn(filepath.Join(home, signInFile), raw)
@@ -107,13 +106,13 @@ func (p *Provider) Refresh(
 func writeSignIn(path string, value []byte) error {
 	err := os.MkdirAll(filepath.Dir(path), folderPerm)
 	if err != nil {
-		return err //nolint:wrapcheck // The caller drops the text.
+		return err
 	}
 
 	//nolint:gosec // The path is inside the private folder of this call.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, tokenPerm)
 	if err != nil {
-		return err //nolint:wrapcheck // As above.
+		return err
 	}
 
 	_, err = file.Write(value)
@@ -122,17 +121,17 @@ func writeSignIn(path string, value []byte) error {
 }
 
 // renewed returns the sign-in in path, if it replaces old.
-func renewed(old secret.AgySignIn, path string) (port.SecretResult, error) {
+func renewed(old secret.AgySignIn, path string) (secret.Result, error) {
 	data, expiry, ok := readRenewed(path, old)
 	if !ok {
-		return port.SecretResult{}, failure(secret.ToolFailed, "agy didn't renew the sign-in")
+		return secret.Result{}, failure(secret.ToolFailed, "agy didn't renew the sign-in")
 	}
 
 	defer clear(data)
 
-	return port.SecretResult{
-		Value:         port.NewSecretValue(data),
-		Account:       port.SecretAccount{Name: "", Expires: time.Time{}},
+	return secret.Result{
+		Value:         secret.NewBytes(data),
+		Account:       secret.Account{Name: "", Expires: time.Time{}},
 		Expires:       time.Time{},
 		AccessExpires: expiry,
 	}, nil
@@ -170,8 +169,8 @@ func failure(code secret.Code, detail string) error {
 }
 
 // Clean keeps the bytes of the whole file, without space at either end.
-func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	raw := value.Reveal()
 	defer clear(raw)
@@ -185,16 +184,16 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 			"the file antigravity-oauth-token-unified, unchanged")
 	}
 
-	result.Value = port.NewSecretValue(trimmed)
+	result.Value = secret.NewBytes(trimmed)
 
 	return result, nil
 }
 
 // Check always fails, so only a request that skips the check can save a sign-in.
 func (*Provider) Check(
-	context.Context, string, port.SecretValue,
-) (port.SecretAccount, error) {
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, &secret.Error{
+	context.Context, string, secret.Bytes,
+) (secret.Account, error) {
+	return secret.Account{Name: "", Expires: time.Time{}}, &secret.Error{
 		Code:   secret.CheckFailed,
 		Detail: "afakt can't check an agy sign-in yet",
 	}

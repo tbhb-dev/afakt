@@ -3,7 +3,7 @@ type: Fault
 title: The server runs without its socket for model requests
 description: Agents can't get to a running server, because the socket for their requests is missing or refused.
 x-afakt-id: 01mamyhpqmeyft348qzgd1yk34
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T02:16:24Z"
@@ -47,6 +47,8 @@ x-afakt-code:
     names: [connect, NewLocal]
   - file: internal/bootstrap/workload/workload.go
     names: [ConnectModel]
+  - file: internal/config/folders.go
+    names: [CheckModelSocket]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
 ---
@@ -67,10 +69,11 @@ New connections from supervisors to the server fail. Agents see the same as if [
 
 - **Something deletes the file,** such as a cleaning program. Reproduced at `00763aa28` with `afakt server start`.
 - **The path is too long.** A Mac allows at most 103 bytes, and the name of the home folder counts too. Reproduced in the same way.
+- **`AFAKT_STORAGE_ASSETS` isn't an absolute path.** There's then no path for the socket. On Linux, the same happens without the variable if afakt has no state folder, because `HOME`, `XDG_STATE_HOME`, and `STATE_DIRECTORY` are all missing. Reproduced at `0b39c537c` on Linux with the built `afakt` and a stand-in for the server, which answered with a ready profile. On a Mac, this comes from reading the code.
 - **Other users can open the folder,** or it belongs to one of them. The supervisor then refuses to use the socket. Tests in the repository reproduce this.
 - **The server has another folder than the workload.** `AFAKT_STORAGE_ASSETS` moves the socket. If only the server has that variable, the supervisor looks in the usual place. A test in the repository reproduces the refusal by `create`'s check.
 - **The server has no lock on its database,** because it reaches PostgreSQL through a connection pool such as PgBouncer. It then takes no model requests. A test in the repository reproduces this.
-- **The server isn't allowed to use Unix sockets,** because [`unauthenticated_binds`](../../../manual/reference/commands/afakt/afakt.toml.5.md) doesn't have `unix`. A test in the repository reproduces this too.
+- **The server isn't allowed to use Unix sockets,** because [`unauthenticated_binds`](../../../manual/reference/commands/afakt/afakt.toml.5.md), or `AFAKT_SERVER_UNAUTHENTICATED_BINDS` in its place, doesn't have `unix`. A test in the repository reproduces this too.
 - **A remote worker has no forwarded `link.sock`.** Only a server creates the `run` folder, so a person has to create it on a worker without one. OpenSSH also leaves `link.sock` behind after a disconnect, and refuses the next forward until a person deletes that file.
 
 Nobody has seen any of these in use, so probability is a guess.
@@ -83,6 +86,7 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check the
 
 - **An agent's program** shows ``server-unavailable: the afakt server can't be reached. If it isn't running, start it with `afakt server start`. If it's running, restart it``.
 - **`create` and `run` with `--llm-profile`** ask the server for the profile first. If that works, they fail with `model-socket-missing` and `the server's socket for model requests is missing, or not private to you. Leave the server running, and run this command with the server's value of AFAKT_STORAGE_ASSETS, or without the variable if the server has none. If that doesn't help, the server's log has the reason`. For an `AFAKT_STORAGE_ASSETS` that's too long, the error has the path and its length, and ends with `set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME`.
+- **Without an absolute path for the socket,** `create` and `run` with `--llm-profile` ask the server for the profile, and then fail with `an LLM profile needs an absolute AFAKT_STORAGE_ASSETS`. The message is the same on Linux without the variable, if afakt has no state folder.
 - **Without `unix`, or if `HOME` makes the path too long,** the server has no `server.sock` either. `create` and `run` with `--llm-profile` then fail with `server-unreachable: No afakt server answers on this computer`, although the server runs.
 - **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
 - **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
@@ -105,7 +109,7 @@ The server goes on without the socket. It checks `link.sock` at each request to 
 
 ### What to do
 
-First, look for the server's process with `pgrep -x afakt-server`. If there's none, [start the server](server-crash.md#what-to-do), and leave the socket alone.
+First, look for the server's process with `pgrep -x afakt-server` on the server's Mac. On the computer of a remote worker, it's normal that this finds none. If there's none on the server's Mac, [start the server](server-crash.md#what-to-do), and leave the socket alone.
 
 If it runs, look at the folder and the socket:
 
@@ -116,13 +120,14 @@ ls -la "${AFAKT_STORAGE_ASSETS:-$HOME/Library/Application Support/dev.afakt}/run
 Some causes don't need a restart of the server:
 
 - **You moved the socket:** move the original file back. A copy doesn't help.
+- **`AFAKT_STORAGE_ASSETS` isn't an absolute path:** run the command with the absolute path of the folder that the server uses, or without the variable if the server has none. If the server has the relative value too, restart it as below, with the absolute path of the same folder. On Linux without the variable, set `HOME` to an absolute path.
 - **The server has another `AFAKT_STORAGE_ASSETS` than your command:** run the command with the server's value, or without the variable if the server has none.
 - **The folder is yours, but its mode isn't `0700`:** run `chmod 700` on it.
 - **The workload is on a remote worker without its own server:** create the folder there with mode `0700`, and delete an old `link.sock`. Then [connect the forward again](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
 
 Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the results that you need first. Workloads keep running, and their next model request works again.
 
-1. Fix the reason in the server's log. Shorten a path that's too long, and move away a file that isn't a socket. With PgBouncer, set `AFAKT_POSTGRES_DIRECT_URL` to the database's direct address. If `unauthenticated_binds` doesn't have `unix`, add it.
+1. Fix the reason in the server's log. Shorten a path that's too long, and move away a file that isn't a socket. With PgBouncer, set `AFAKT_POSTGRES_DIRECT_URL` to the database's direct address. If `unauthenticated_binds` doesn't have `unix`, add it, to `AFAKT_SERVER_UNAUTHENTICATED_BINDS` if the server has that variable.
 2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. Its database is in the `run` folder too. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value.
 
 ### Not built yet

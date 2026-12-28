@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+{{- $webhook := ((.Values.webhooks).github).secret }}
+{{- /* A change of the ConfigMap restarts the pod. */}}
+{{- $config := include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  {{- include "afakt-server.metadata" . | nindent 2 }}
+spec:
+  # A second server on the same database refuses to start.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "afakt-server.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "afakt-server.selector" . | nindent 8 }}
+      annotations:
+        {{- merge (dict "checksum/config" $config) (.Values.podAnnotations | default dict) | toYaml | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Release.Name | quote }}
+      automountServiceAccountToken: false
+      # A Service named afakt-server would otherwise set AFAKT_SERVER_PORT.
+      enableServiceLinks: false
+      # The server finishes its requests and saves.
+      terminationGracePeriodSeconds: 120
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: server
+          image: {{ printf "%s@%s" .Values.image.repository .Values.image.digest | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: AFAKT_CONFIG
+              value: /etc/afakt/config.toml
+            - name: AFAKT_SERVER_PORT
+              value: "8080"
+            - name: AFAKT_SERVER_API_ADDRESS
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: AFAKT_SERVER_UNAUTHENTICATED_BINDS
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+            - name: AFAKT_POSTGRES_URL
+              value: {{ .Values.postgres.url | quote }}
+            {{- with .Values.postgres.directUrl }}
+            - name: AFAKT_POSTGRES_DIRECT_URL
+              value: {{ . | quote }}
+            {{- end }}
+            - name: AFAKT_POSTGRES_PASSWORD_FILE
+              value: /run/secrets/afakt/postgres/password
+            - name: AFAKT_TEMPORAL_ADDRESS
+              value: {{ .Values.temporal.address | quote }}
+            - name: AFAKT_TEMPORAL_NAMESPACE
+              value: {{ .Values.temporal.namespace | quote }}
+            - name: AFAKT_NATS_URL
+              value: {{ .Values.nats.url | quote }}
+            - name: AFAKT_NATS_CREDENTIALS_FILE
+              value: /run/secrets/afakt/nats/credentials
+            {{- if $webhook }}
+            - name: AFAKT_WEBHOOKS_GITHUB_SECRET_FILE
+              value: /run/secrets/afakt/webhooks-github/secret
+            {{- end }}
+          # The server updates the database before it listens: up to 10 minutes.
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 60
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            failureThreshold: 6
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - {name: config, mountPath: /etc/afakt, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: state, mountPath: /var/lib/afakt}
+            - {name: postgres-password, mountPath: /run/secrets/afakt/postgres, readOnly: true}
+            - {name: nats-credentials, mountPath: /run/secrets/afakt/nats, readOnly: true}
+            {{- if $webhook }}
+            - {name: webhook-secret, mountPath: /run/secrets/afakt/webhooks-github, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name | quote }}
+        - name: tmp
+          emptyDir: {}
+        - name: state
+          emptyDir: {}
+        - name: postgres-password
+          secret:
+            secretName: {{ .Values.postgres.passwordSecret.name | quote }}
+            defaultMode: 0440
+            items:
+              - {key: {{ .Values.postgres.passwordSecret.key | quote }}, path: password}
+        - name: nats-credentials
+          secret:
+            secretName: {{ .Values.nats.credentialsSecret.name | quote }}
+            defaultMode: 0440
+            items:
+              - {key: {{ .Values.nats.credentialsSecret.key | quote }}, path: credentials}
+        {{- with $webhook }}
+        - name: webhook-secret
+          secret:
+            secretName: {{ .name | quote }}
+            defaultMode: 0440
+            items:
+              - {key: {{ .key | quote }}, path: secret}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

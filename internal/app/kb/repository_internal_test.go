@@ -47,8 +47,8 @@ func onDisk(files map[string]string) *repository {
 	}}
 }
 
-func commitView(id string) kb.ViewSpec {
-	return kb.ViewSpec{Root: "/", Commit: id, Kind: kb.CommitView}
+func commitView() kb.ViewSpec {
+	return kb.ViewSpec{Root: "/", Commit: headCommit, Kind: kb.CommitView}
 }
 
 func (*repository) Root(_ context.Context, dir, tree string) (string, error) {

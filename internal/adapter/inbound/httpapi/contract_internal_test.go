@@ -1,0 +1,262 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package httpapi
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"maps"
+	"mime"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
+)
+
+// operation is what the test reads of an operation in gen/openapi.json.
+type operation struct {
+	OperationID string      `json:"operationId"`
+	Parameters  []parameter `json:"parameters"`
+	Responses   map[string]struct {
+		Content map[string]struct {
+			Schema struct {
+				Ref string `json:"$ref"`
+			} `json:"schema"`
+		} `json:"content"`
+	} `json:"responses"`
+}
+
+// parameter is what the test reads of a parameter.
+type parameter struct {
+	Name     string `json:"name"`
+	In       string `json:"in"`
+	Required bool   `json:"required"`
+	Schema   struct {
+		Type string `json:"type"`
+	} `json:"schema"`
+}
+
+// types returns the type of each answer, under its status and content type.
+func (o operation) types() map[string]string {
+	types := map[string]string{}
+
+	for status, answer := range o.Responses {
+		for media, body := range answer.Content {
+			types[status+" "+media] = strings.TrimPrefix(body.Schema.Ref, "#/components/schemas/")
+		}
+	}
+
+	return types
+}
+
+// asked is a request for one operation, and the state of the server that it meets.
+type asked struct {
+	query              string
+	stranger, stopping bool
+	fails              error // Of the service.
+	status             int   // Without one, any success does.
+}
+
+// otherAnswers has the requests that get each operation's answers beside its success.
+func otherAnswers() map[string][]asked {
+	const failed, down = http.StatusInternalServerError, http.StatusServiceUnavailable
+
+	return map[string][]asked{
+		"listLLMProfiles": {
+			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
+			{"", true, false, nil, http.StatusForbidden},
+			{"", false, false, errors.ErrUnsupported, failed},
+			{"", false, false, context.Canceled, down},
+			{"", false, true, nil, down},
+			{"", false, false, context.DeadlineExceeded, http.StatusGatewayTimeout},
+		},
+	}
+}
+
+// listing has one profile with every field, and fails with err. It keeps the secret that a
+// request filters by.
+type listing struct {
+	LLMProfileService
+
+	err    error
+	filter string
+}
+
+func (l *listing) List(_ context.Context, _, secretID string) ([]llmprofile.View, error) {
+	l.filter = secretID
+
+	var view llmprofile.View
+
+	view.State, view.Reason = llmprofile.StateReady, llmprofile.ReasonSecretRefused
+	view.Record.SecretName = "work"
+	view.Record.Profile.ID = "llm_profile_01kc000000e008000000000001"
+	view.Record.Profile.SecretID = "secret_01kc000000e008000000000001"
+	view.Record.Profile.Ref = llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "primary"}
+	view.Record.Profile.Revision = 1
+
+	return []llmprofile.View{view}, l.err
+}
+
+// answer sends a request to the server's handler, as its own user on its socket does,
+// unless the caller is a stranger. It also returns the filter that the service got.
+func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+
+	server := new(Server)
+	profiles := &listing{nil, ask.fails, ""}
+	server.Profiles = profiles
+	server.Requests, server.Checks = new(Requests), Checks{}
+	server.Webhook = http.NotFoundHandler()
+	recorder := httptest.NewRecorder()
+
+	handler, err := server.routes(t.Context(), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+
+		return recorder, ""
+	}
+
+	if ask.stopping {
+		server.Requests.Drain(func() {})
+	}
+
+	uid := os.Geteuid()
+	if ask.stranger {
+		uid++
+	}
+
+	caller := context.WithValue(t.Context(), callerKey{}, uid)
+	verb, target := strings.ToUpper(method), route+ask.query
+	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(caller, verb, target, nil))
+
+	return recorder, profiles.filter
+}
+
+// matches checks a body against the type of this name. A plain text is a string.
+func matches(checker *wirecheck.Checker, name, media, body string) error {
+	var (
+		value any
+		err   error
+	)
+
+	if media == "text/plain" {
+		value = body
+	} else {
+		err = json.Unmarshal([]byte(body), &value)
+	}
+
+	return errors.Join(err, checker.Validate(name, value))
+}
+
+// verify sends an operation's requests. Every answer needs a status that the contract lists,
+// and a body of the type that it gives for that status and content type. Each listed answer
+// has to come.
+func verify(t *testing.T, checker *wirecheck.Checker, method, route string, contract operation) {
+	t.Helper()
+
+	types, got := contract.types(), map[string]bool{}
+	success := asked{"", false, false, nil, 0}
+
+	for _, ask := range append([]asked{success}, otherAnswers()[contract.OperationID]...) {
+		recorder, _ := answer(t, method, route, ask)
+		media, _, _ := mime.ParseMediaType(recorder.Header().Get("Content-Type"))
+		status, body := recorder.Code, recorder.Body.String()
+		kind := strconv.Itoa(status) + " " + media
+		got[kind] = true
+
+		wanted := status == ask.status || ask.status == 0 && status/100 == 2
+		if !wanted || types[kind] == "" {
+			t.Errorf("%s %s%s: got %s %q, want status %d (0 is a success) in the contract",
+				method, route, ask.query, kind, body, ask.status)
+
+			continue
+		}
+
+		err := matches(checker, types[kind], media, body)
+		if err != nil {
+			t.Errorf("%s %s%s: %q isn't a %s: %v",
+				method, route, ask.query, body, types[kind], err)
+		}
+	}
+
+	for _, kind := range slices.Sorted(maps.Keys(types)) {
+		if !got[kind] {
+			t.Errorf("%s %s: no request got the answer %s of the contract", method, route, kind)
+		}
+	}
+}
+
+// verifyQuery sends each query parameter under the name that the contract gives it. The
+// service has to get its value, because the server ignores a name that it doesn't know.
+func verifyQuery(t *testing.T, method, route string, contract operation) {
+	t.Helper()
+
+	const secretID = "secret_01kc000000e008000000000001"
+
+	// The server reads the filter only as one optional string in the query.
+	filter := parameter{"secret_id", "query", false, struct {
+		Type string `json:"type"`
+	}{"string"}}
+	if contract.OperationID == "listLLMProfiles" && !slices.Contains(contract.Parameters, filter) {
+		t.Errorf("%s %s: got the parameters %+v, want %+v among them",
+			method, route, contract.Parameters, filter)
+	}
+
+	for _, given := range contract.Parameters {
+		if given.In != "query" {
+			continue
+		}
+
+		ask := asked{"?" + given.Name + "=" + secretID, false, false, nil, http.StatusOK}
+
+		recorder, got := answer(t, method, route, ask)
+		if recorder.Code != ask.status || got != secretID {
+			t.Errorf("%s %s%s: got %d, and the service got the filter %q",
+				method, route, ask.query, recorder.Code, got)
+		}
+	}
+}
+
+// Each operation of the contract goes to the server's handler, which has to have it.
+func TestContract(t *testing.T) {
+	t.Parallel()
+
+	var contract struct {
+		Paths map[string]map[string]operation `json:"paths"`
+	}
+
+	// The build generates it from api/server/v1.
+	data, err := fs.ReadFile(os.DirFS("../../../../api/server/v1/gen"), "openapi.json")
+	if err == nil {
+		err = json.Unmarshal(data, &contract)
+	}
+
+	if err != nil || len(contract.Paths) == 0 {
+		t.Fatal("no contract with paths:", err)
+	}
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	for route, methods := range contract.Paths {
+		for method, operation := range methods {
+			verify(t, checker, method, route, operation)
+			verifyQuery(t, method, route, operation)
+		}
+	}
+}

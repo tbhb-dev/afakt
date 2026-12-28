@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+package(default_visibility = ["//:__pkg__"])
+
+repo_files()
+
+# The systems that have a pinned Helm program. The test skips on any other.
+HELM = {
+    "@rules_go//go/platform:" + system: "@helm_%s//:helm" % system
+    for system in [
+        "darwin_arm64",
+        "linux_amd64",
+        "linux_arm64",
+    ]
+}
+
+go_test(
+    name = "chart_test",
+    size = "small",
+    srcs = ["chart_test.go"],
+    data = glob(["testdata/*"]) + ["//deploy:afakt_server_chart"] + select(
+        {system: [helm] for system, helm in HELM.items()} | {"//conditions:default": []},
+    ),
+    env = select(
+        {system: {"HELM": "$(rootpath %s)" % helm} for system, helm in HELM.items()} |
+        {"//conditions:default": {"HELM": "none"}},
+    ),
+    rundir = ".",
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+        "//vendor/go.yaml.in/yaml/v3:yaml",
+    ],
+)

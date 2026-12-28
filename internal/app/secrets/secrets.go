@@ -8,23 +8,37 @@ import (
 	"errors"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
 const (
-	checkLimit = 2 * time.Minute
-	// A provider can report a saved replacement after this deadline.
-	refreshLimit = 45 * time.Second
+	checkLimit      = 2 * time.Minute
+	agyRenewalLimit = 45 * time.Second
+	// Codex 0.171.0 ends after 20 seconds if its first renewal request gets no answer.
+	codexRenewalLimit = 5 * time.Minute
 )
+
+// refreshLimit is how long a renewal of a sign-in of this type can take, and zero for a
+// type that the server doesn't renew.
+func refreshLimit(kind secret.Type) time.Duration {
+	if kind == secret.AgyLogin {
+		return agyRenewalLimit
+	}
+
+	if kind == secret.CodexLogin {
+		return codexRenewalLimit
+	}
+
+	return 0
+}
 
 // Clean has the provider clean a value that a person supplied. Every error is a
 // *secret.Error.
 func Clean(
-	ctx context.Context, provider Provider, value port.SecretValue,
-) (port.SecretResult, error) {
-	return guarded(ctx, 0, func(context.Context) (port.SecretResult, error) {
+	ctx context.Context, provider Provider, value secret.Bytes,
+) (secret.Result, error) {
+	return guarded(ctx, 0, func(context.Context) (secret.Result, error) {
 		return provider.Clean(value)
 	})
 }
@@ -32,22 +46,23 @@ func Clean(
 // Check gives the provider at most 2 minutes to validate the value. Every error
 // is a *secret.Error.
 func Check(
-	ctx context.Context, provider Provider, home string, value port.SecretValue,
-) (port.SecretAccount, error) {
-	return guarded(ctx, checkLimit, func(ctx context.Context) (port.SecretAccount, error) {
+	ctx context.Context, provider Provider, home string, value secret.Bytes,
+) (secret.Account, error) {
+	return guarded(ctx, checkLimit, func(ctx context.Context) (secret.Account, error) {
 		return provider.Check(ctx, home, value)
 	})
 }
 
-// Refresh asks the provider to stop after 45 seconds and waits for its result.
+// Refresh asks the provider to stop after limit and waits for its result.
 // A replacement returned at the deadline must still be saved.
 func Refresh(
-	ctx context.Context, refresher Refresher, home string, value port.SecretValue,
-) (port.SecretResult, error) {
+	ctx context.Context, refresher Refresher, limit time.Duration, home string,
+	value secret.Bytes,
+) (secret.Result, error) {
 	wait := context.WithoutCancel(ctx)
 
-	return guarded(wait, 0, func(run context.Context) (port.SecretResult, error) {
-		run, stop := context.WithTimeout(run, refreshLimit)
+	return guarded(wait, 0, func(run context.Context) (secret.Result, error) {
+		run, stop := context.WithTimeout(run, limit)
 		defer stop()
 		defer context.AfterFunc(ctx, stop)()
 

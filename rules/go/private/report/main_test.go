@@ -4,6 +4,8 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -21,7 +23,8 @@ func drive() string {
 	return ""
 }
 
-func report(t *testing.T, json string, exit int, log string) string {
+// report returns the report, or the error if there is none.
+func report(t *testing.T, json string, exit int, log string) (string, error) {
 	t.Helper()
 
 	json = strings.ReplaceAll(json, "{D}", drive())
@@ -40,34 +43,28 @@ func report(t *testing.T, json string, exit int, log string) string {
 	}
 
 	out := filepath.Join(dir, "report.txt")
-	if err := run(in, exit, logFile, drive()+"/ws", out); err != nil {
-		t.Fatal(err)
-	}
+	failed := run(in, exit, logFile, drive()+"/ws", out)
 
 	data, err := os.ReadFile(out)
+	if failed != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("a failed run left a report %q (%v)", data, err)
+		}
+
+		return "", failed
+	}
+
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return string(data)
+	return string(data), nil
 }
 
 type reportCase struct {
 	name, json string
 	exit       int
 	log, want  string
-	prefix     bool // The report only starts with want.
-}
-
-func (tc reportCase) check(t *testing.T) {
-	t.Helper()
-
-	got := report(t, tc.json, tc.exit, tc.log)
-	want := strings.ReplaceAll(tc.want, "{D}", drive())
-
-	if got != want && (!tc.prefix || !strings.HasPrefix(got, want)) {
-		t.Errorf("report = %q, want %q (prefix: %t)", got, want, tc.prefix)
-	}
 }
 
 func TestReport(t *testing.T) {
@@ -102,13 +99,18 @@ func TestReport(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tc.check(t)
+
+			got, err := report(t, tc.json, tc.exit, tc.log)
+			if err != nil || got != tc.want {
+				t.Errorf("report = %q, %v, want %q", got, err, tc.want)
+			}
 		})
 	}
 }
 
-// TestReportIncomplete has a case for each way in which a run doesn't complete.
-// An empty report would pass as "no issues".
+// TestReportIncomplete has a case for each way in which a run doesn't complete. It
+// must fail and leave no report: an empty one would pass as "no issues", and Bazel
+// would keep any other.
 func TestReportIncomplete(t *testing.T) {
 	t.Parallel()
 
@@ -122,37 +124,47 @@ func TestReportIncomplete(t *testing.T) {
 					"Pos":{"Filename":"{D}/execroot/external/dep/d.go","Line":122,"Column":21}}
 			]}`,
 			exit: 1,
-			want: "golangci-lint did not complete: a dependency did not type-check: " +
-				"{D}/execroot/external/dep/d.go:122:21: undefined: rand.New\n",
+			want: "a dependency did not type-check: " +
+				"{D}/execroot/external/dep/d.go:122:21: undefined: rand.New",
 		},
 		{
-			name: "failed run",
+			name: "crash",
 			json: clean,
+			exit: 2,
+			log:  "fatal error: concurrent map read and map write\n\ngoroutine 919 [running]:\n",
+			want: "exit status 2\nfatal error: concurrent map read and map write\n\ngoroutine 919",
+		},
+		{
+			name: "rejected config",
 			exit: 3,
 			log:  "Error: unknown linters\n",
-			want: "golangci-lint did not complete: exit status 3\nError: unknown linters\n",
+			want: "exit status 3\nError: unknown linters",
 		},
 		{
-			name:   "no output",
-			want:   "golangci-lint did not complete: open",
-			prefix: true,
+			name: "no output",
+			want: "open",
 		},
 		{
-			name:   "unreadable output",
-			json:   `{"Issues":[`,
-			want:   "golangci-lint did not complete: unreadable JSON output: ",
-			prefix: true,
+			name: "unreadable output",
+			json: `{"Issues":[`,
+			want: "unreadable JSON output: ",
 		},
 		{
 			name: "error in the report",
 			json: `{"Issues":[],"Report":{"Error":"context loading failed"}}`,
 			exit: 1,
-			want: "golangci-lint did not complete: context loading failed\n",
+			want: "context loading failed",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tc.check(t)
+
+			_, err := report(t, tc.json, tc.exit, tc.log)
+			want := "golangci-lint did not complete: " + strings.ReplaceAll(tc.want, "{D}", drive())
+
+			if !errors.Is(err, errIncomplete) || !strings.HasPrefix(err.Error(), want) {
+				t.Errorf("error = %v, want %q", err, want)
+			}
 		})
 	}
 }

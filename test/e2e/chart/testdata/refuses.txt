@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# Each command changes the small values, and Helm names what it refuses. No
+# message has a password.
+
+# No address of PostgreSQL, and an empty one.
+! helm template $CHART -f $DATA/small.values.yaml --set postgres.url=null
+stderr '/postgres.: missing property .url'
+
+! helm template $CHART -f $DATA/small.values.yaml --set postgres.url=
+stderr /postgres/url
+
+# No address or namespace of Temporal.
+! helm template $CHART -f $DATA/small.values.yaml --set temporal.address=null
+stderr '/temporal.: missing property .address'
+
+! helm template $CHART -f $DATA/small.values.yaml --set temporal.namespace=
+stderr /temporal/namespace
+
+# No address of NATS.
+! helm template $CHART -f $DATA/small.values.yaml --set nats.url=null
+stderr '/nats.: missing property .url'
+
+# No key or name of a Secret.
+! helm template $CHART -f $DATA/small.values.yaml --set postgres.passwordSecret.key=null
+stderr 'missing property .key'
+
+! helm template $CHART -f $DATA/small.values.yaml --set nats.credentialsSecret.name=
+stderr /nats/credentialsSecret/name
+
+# The repository's values have no digest, and a release sets it.
+! helm template $CHART
+stderr /image/digest
+
+# A digest that's too short, and an image with a tag.
+! helm template $CHART -f $DATA/small.values.yaml --set image.digest=sha256:0123
+stderr /image/digest
+
+! helm template $CHART -f $DATA/small.values.yaml --set image.repository=example.com/a:latest
+stderr /image/repository
+
+# A password in the user part, also with a slash, and for the direct address.
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=postgres://u:hunter2@db/a'
+stderr /postgres/url
+! stderr hunter2
+
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=postgres://u:hunter2/@db/a'
+stderr /postgres/url
+! stderr hunter2
+
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.directUrl=postgres://:hunter2@db'
+stderr /postgres/directUrl
+! stderr hunter2
+
+# A password in the query, in any case and with an encoded key.
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=postgres://db/a?password=hunter2'
+stderr /postgres/url
+! stderr hunter2
+
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=postgres://db/a?x=1&PassWord=hunter2'
+stderr /postgres/url
+! stderr hunter2
+
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=postgres://db?%70assword=hunter2'
+stderr /postgres/url
+! stderr hunter2
+
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=postgres://db?sslpassword=hunter2'
+stderr /postgres/url
+! stderr hunter2
+
+# Not a URL.
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'postgres.url=host=db password=hunter2'
+stderr /postgres/url
+! stderr hunter2
+
+# A user of NATS, with or without a password.
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'nats.url=nats://hunter2@nats:4222'
+stderr /nats/url
+! stderr hunter2
+
+! helm template $CHART -f $DATA/small.values.yaml --set-string 'nats.url=nats://u:hunter2@nats:4222'
+stderr /nats/url
+! stderr hunter2
+
+# Unknown values, at each level.
+! helm template $CHART -f $DATA/small.values.yaml --set 'replicas=2'
+stderr 'additional properties .replicas. not allowed'
+! helm template $CHART -f $DATA/small.values.yaml --set 'postgres.password=hunter2'
+stderr 'additional properties .password. not allowed'
+! stderr hunter2
+! helm template $CHART -f $DATA/small.values.yaml --set 'image.tag=latest'
+stderr 'additional properties .tag. not allowed'
+! helm template $CHART -f $DATA/small.values.yaml --set 'temporal.tls=true'
+stderr 'additional properties .tls. not allowed'
+! helm template $CHART -f $DATA/small.values.yaml --set 'nats.token=hunter2'
+stderr 'additional properties .token. not allowed'
+! stderr hunter2
+! helm template $CHART -f $DATA/small.values.yaml --set 'webhooks.gitlab.secret=a'
+stderr 'additional properties .gitlab. not allowed'
+! helm template $CHART -f $DATA/small.values.yaml --set 'webhooks.github.secret.name=a,webhooks.github.secret.key=b,webhooks.github.secret.value=hunter2'
+stderr 'additional properties .value. not allowed'
+! stderr hunter2
+! helm template $CHART -f $DATA/small.values.yaml --set 'resources.request.cpu=1'
+stderr 'additional properties .request. not allowed'
+! helm template $CHART -f $DATA/small.values.yaml --set 'tolerations[0].keys=a'
+stderr 'additional properties .keys. not allowed'
