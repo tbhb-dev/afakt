@@ -38,17 +38,6 @@ func TestLaunchValidate(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, seconds := range []int{-1, 0, 59, 60, 7200, 7201} {
-		limited := valid
-		limited.TimeLimitSeconds = seconds
-
-		got := limited.Validate()
-		if want := seconds >= 60 && seconds <= 7200; (got == nil) != want ||
-			!want && !strings.HasSuffix(fmt.Sprint(got), ": time_limit_seconds") {
-			t.Errorf("limit %d: %v", seconds, got)
-		}
-	}
-
 	changed := valid
 
 	for field, check := range map[string]struct {
@@ -77,6 +66,29 @@ func TestLaunchValidate(t *testing.T) {
 				!strings.HasSuffix(fmt.Sprint(got), ": "+field) {
 				t.Errorf("%s %.20q: %v", field, value, got)
 			}
+		}
+	}
+}
+
+// Safety: a launch is valid only with a time limit from 60 to 7200 seconds.
+func TestLaunchTimeLimit(t *testing.T) {
+	t.Parallel()
+
+	launch := agent.Launch{
+		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
+		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
+		Prompt: "a", TimeLimitSeconds: 0,
+	}
+
+	for seconds, valid := range map[int]bool{
+		-1: false, 0: false, 59: false, 60: true, 7200: true, 7201: false,
+	} {
+		launch.TimeLimitSeconds = seconds
+
+		got := launch.Validate()
+		if (got == nil) != valid ||
+			!valid && !strings.HasSuffix(fmt.Sprint(got), ": time_limit_seconds") {
+			t.Errorf("limit %d: %v", seconds, got)
 		}
 	}
 }

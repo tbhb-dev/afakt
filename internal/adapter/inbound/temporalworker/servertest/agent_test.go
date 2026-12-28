@@ -51,6 +51,7 @@ const (
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
 	slotCancel    = "slot-cancel"
+	timeLimit     = "time-limit"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
@@ -293,7 +294,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	case agentLost, cancelRun:
 		want.Outcome, want.Reason = agent.Lost, exitUnknown
 	case agentDeadline:
-		want.Outcome, want.Reason = agent.TimedOut, "time-limit"
+		want.Outcome, want.Reason = agent.TimedOut, timeLimit
 	}
 
 	got, err := harness.RunHarness(ctx, request)
@@ -524,7 +525,7 @@ func TestAgentSlotWait(t *testing.T) {
 	}{
 		{"slot-ok", agent.Succeeded, ""},
 		{"slot-failed", agent.Failed, "harness-failed"},
-		{"slot-timeout", agent.TimedOut, "time-limit"},
+		{"slot-timeout", agent.TimedOut, timeLimit},
 		{"slot-lost", agent.Lost, exitUnknown},
 		{slotCancel, agent.Lost, exitUnknown},
 		{"slot-cleanup", agent.Failed, "workload-not-removed"},

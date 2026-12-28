@@ -351,33 +351,46 @@ func TestLaunchTimeLimit(t *testing.T) {
 			}),
 			rapid.Map(rapid.IntRange(-9000, 9000), strconv.Itoa),
 		).Draw(trial, "limit")
-		asked := launchBody
-
-		if field != "" {
-			asked = strings.Replace(asked, "{", `{"time_limit_seconds":`+field+",", 1)
-		}
-
-		want := 1800
-		if field != "" {
-			want, _ = strconv.Atoi(field) // Anything but a number counts as 0.
-		}
 
 		for len(started) > 0 {
 			<-started // A failed draw leaves its launch, which would block the next one.
 		}
 
+		asked := limitedBody(field)
 		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
-		valid := want >= 60 && want <= 7200 && !strings.ContainsAny(field, ".e")
+		want, starts := startedLimit(field)
 
 		switch {
-		case valid && status == http.StatusAccepted && len(started) == 1:
+		case !starts && status == http.StatusBadRequest && len(started) == 0:
+		case starts && status == http.StatusAccepted && len(started) == 1:
 			if got := <-started; got.TimeLimitSeconds != want {
 				trial.Fatalf("%q started with %d", field, got.TimeLimitSeconds)
 			}
-		case valid || status != http.StatusBadRequest || len(started) != 0:
+		default:
 			trial.Fatalf("%q got %d %s and %d starts", field, status, body, len(started))
 		}
 	})
+}
+
+// limitedBody is a request with this text as its time limit, or with none.
+func limitedBody(field string) string {
+	if field == "" {
+		return launchBody
+	}
+
+	return strings.Replace(launchBody, "{", `{"time_limit_seconds":`+field+",", 1)
+}
+
+// startedLimit returns the limit of the launch that a request with this field starts, and
+// whether it starts one.
+func startedLimit(field string) (int, bool) {
+	if field == "" {
+		return 1800, true
+	}
+
+	seconds, err := strconv.Atoi(field)
+
+	return seconds, err == nil && seconds >= 60 && seconds <= 7200
 }
 
 func expectLaunchReply(

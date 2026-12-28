@@ -4,6 +4,7 @@
 package workflow
 
 import (
+	"errors"
 	"time"
 
 	"go.temporal.io/sdk/temporal"
@@ -20,7 +21,7 @@ func WorkerQueue(name string) string { return "agents/" + name }
 func AgentLauncher(
 	ctx workflow.Context, launch agent.Launch,
 ) (agent.Result, error) {
-	if launch.Validate() != nil {
+	if errors.Is(launch.Validate(), agent.ErrInvalidLaunch) {
 		return unscheduled(launch, agent.Failed, "invalid-launch"), nil
 	}
 

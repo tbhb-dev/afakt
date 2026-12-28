@@ -59,7 +59,7 @@ func TestAgentTimeLimit(t *testing.T) {
 			check(t, err)
 
 			took, want := time.Since(began), time.Duration(seconds+30)*time.Second
-			if got.Outcome != agent.TimedOut || got.Reason != "time-limit" || took != want ||
+			if got.Outcome != agent.TimedOut || got.Reason != timeLimit || took != want ||
 				ctx.Err() != nil {
 				t.Errorf("limit %d: %+v after %v, %v", seconds, got, took, ctx.Err())
 			}
@@ -71,7 +71,7 @@ func TestAgentTimeLimit(t *testing.T) {
 type launchTimes struct {
 	activity *history.ActivityTaskScheduledEventAttributes // Nil if none was scheduled.
 	workflow time.Duration                                 // Its execution timeout.
-	passed   time.Duration // From the submission to the task that scheduled the activity.
+	passed   time.Duration                                 // From the submission to the task that scheduled the activity.
 }
 
 func timesOf(
@@ -198,22 +198,38 @@ func TestAgentUncheckedLimit(t *testing.T) {
 	}
 
 	// These don't fit the launch's number, so the workflow can't even read its input.
-	for _, seconds := range []string{"1800.5", "99999999999999999999"} {
+	checkUnreadableLimits(ctx, t, conn, "1800.5", "99999999999999999999")
+}
+
+func checkUnreadableLimits(
+	ctx context.Context,
+	t *testing.T,
+	conn client.Client,
+	limits ...string,
+) {
+	t.Helper()
+
+	for _, seconds := range limits {
 		launch := launchFor(agentAlpha)
 		data, err := json.Marshal(launch)
 		check(t, err)
 
-		raw := json.RawMessage(strings.Replace(string(data), `seconds":1800`, `seconds":`+seconds, 1))
+		raw := json.RawMessage(
+			strings.Replace(string(data), `seconds":1800`, `seconds":`+seconds, 1),
+		)
 
 		var opts client.StartWorkflowOptions
 
-		opts.TaskQueue, opts.WorkflowExecutionTimeout = workflow.WorkerQueue(agentAlpha), 5*time.Second
+		opts.TaskQueue = workflow.WorkerQueue(agentAlpha)
+		opts.WorkflowExecutionTimeout = 5 * time.Second
+
 		run, err := conn.ExecuteWorkflow(ctx, opts, "AgentLauncher", raw)
 		if err != nil || run == nil {
 			panic(err) // The analyzer needs a terminating path.
 		}
 
 		failed := run.Get(ctx, nil)
+
 		if scheduled := timesOf(ctx, t, conn, run).activity; scheduled != nil || failed == nil {
 			t.Errorf("limit %s: %v, %v", seconds, scheduled, failed)
 		}
@@ -250,12 +266,17 @@ func TestAgentWait(t *testing.T) {
 
 		<-finish
 
-		return agent.Result{}
+		var done agent.Result
+
+		done.Outcome = agent.Succeeded
+
+		return done
 	}
 
 	pollAgent(t, conn, entry, &harness, nil, t.Fail, noSlotWait)
 
 	first := runAgent(ctx, conn, launchFor(agentAlpha), entry, time.Minute)
+
 	<-taken
 
 	second := runAgent(ctx, conn, launchFor(agentAlpha), entry, time.Minute)
