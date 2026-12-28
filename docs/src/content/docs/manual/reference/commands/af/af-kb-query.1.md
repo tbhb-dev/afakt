@@ -44,6 +44,8 @@ Any other file without a title shows its path as the title.
 
 The words between the parts come from `docs/src/records/texts.json`. Without that file, requirements and constraints show their path as the title, and needs have no description. If the file isn't valid JSON, the command fails and names it.
 
+A result that `id` found by a rule has one more line, with the rule. For an active rule, it has the ID, `active`, the level, and the text. For a retired rule, which has no text any more, it has only the ID and `retired`, and the path above it names the file that lists it.
+
 If nothing matches, the command still succeeds. It then prints a line for each filter that matches no file even alone, which often points to a typing mistake. The exception is `without`, because every file having a value for a field is fine. When each filter matches some files, but they have none in common, the output has only the number of results.
 
 The output lists unreadable files apart from the results, because filters skip them. Run [`af kb check`](af-kb-check.1.md) to see what's wrong with them.
@@ -63,7 +65,7 @@ The first colon ends the name, so a value can contain colons. A value has to be 
 : Files with this status, such as `draft` or `approved`. Use it once.
 
 `id:VALUE`
-: Files with this permanent ID (`x-afakt-id`). Use it once.
+: Files with this permanent ID (`x-afakt-id`), and the file of a topic with a rule of this ID, such as `go-layout-003`. The rule is one under `x-afakt-rules` or `x-afakt-retired-rules`, and a file whose status is `retired` has only retired ones. Use it once.
 
 `tag:VALUE`
 : Files with this tag. With more than one `tag` filter, a file needs all the tags.
@@ -135,6 +137,8 @@ One object with these fields:
 `results`
 : The matching files, each with `id`, `path`, `type`, `status`, `title`, and `description`. The title and description can be a sentence or a path, as in the text output. A field without a value is `""`.
 
+A result that `id` found by a rule also has `rule`, with the rule's `id` and its `state`, which is `active` or `retired`. An active rule also has `level` and `text`. No other result has `rule`.
+
 ## Exit status
 
 `0`
@@ -157,6 +161,12 @@ Constitution of the factory
   Policy, draft, no ID
   docs/src/content/docs/knowledge/policies/factory-constitution.md
   The full text of the factory constitution, from the Laws to the rules for reading it.
+```
+
+Read one rule.
+
+```sh
+af kb query id:go-layout-003
 ```
 
 Search for a type that no file has.
