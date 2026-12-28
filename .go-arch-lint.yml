@@ -261,6 +261,7 @@ components:
   boot_server: {in: internal/bootstrap/server}
   boot_afaktup: {in: internal/bootstrap/afaktup}
   boot_releasesigner: {in: internal/bootstrap/releasesigner}
+  boot_afakt: {in: internal/bootstrap/afakt}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
@@ -677,9 +678,8 @@ deps:
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
   afakt:
-    mayDependOn: [afakt_factory, afakt_root, boot_localworkload, afakt, cmdutil, config,
-                  out_serverapi, s_cliprompt, s_faults, s_program, s_telemetry, s_testkit,
-                  service]
+    mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
+                  s_program, s_telemetry, s_testkit, service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version, afakt_workload,
@@ -767,6 +767,7 @@ deps:
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
                   out_watchdogrecord]
+  boot_afakt: {mayDependOn: [app_workload, boot_afakt, boot_localworkload, config, out_serverapi, s_faults]}
   boot_localworkload:
     mayDependOn: [domain_workload, app_workload, config, driver_programs_host,
                   driver_signals, out_gitbundle, out_hostresources, out_llmlink, out_terminaltool, out_vmprovider,

@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+# The fields of an event that hold prose. tests/event.yaml has a word to find in each.
+---
+engine: dasel
+scopes:
+  - name: title
+    expr: title
+    type: md
+  - name: description
+    expr: description
+    type: md
+  - name: sent-when
+    expr: x-afakt-event-sent-when
+    type: md
