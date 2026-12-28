@@ -13,11 +13,21 @@ import (
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
-const (
-	checkLimit = 2 * time.Minute
-	// A provider can report a saved replacement after this deadline.
-	refreshLimit = 45 * time.Second
-)
+const checkLimit = 2 * time.Minute
+
+// refreshLimit is how long a renewal of a sign-in of this type can take, and zero for a
+// type that the server doesn't renew. Codex waits 20 seconds for an answer and then tries
+// again.
+func refreshLimit(kind secret.Type) time.Duration {
+	switch {
+	case kind == secret.AgyLogin:
+		return 45 * time.Second
+	case kind == secret.CodexLogin:
+		return 5 * time.Minute
+	default:
+		return 0
+	}
+}
 
 // Clean has the provider clean a value that a person supplied. Every error is a
 // *secret.Error.
@@ -39,15 +49,16 @@ func Check(
 	})
 }
 
-// Refresh asks the provider to stop after 45 seconds and waits for its result.
+// Refresh asks the provider to stop after limit and waits for its result.
 // A replacement returned at the deadline must still be saved.
 func Refresh(
-	ctx context.Context, refresher Refresher, home string, value port.SecretValue,
+	ctx context.Context, refresher Refresher, limit time.Duration, home string,
+	value port.SecretValue,
 ) (port.SecretResult, error) {
 	wait := context.WithoutCancel(ctx)
 
 	return guarded(wait, 0, func(run context.Context) (port.SecretResult, error) {
-		run, stop := context.WithTimeout(run, refreshLimit)
+		run, stop := context.WithTimeout(run, limit)
 		defer stop()
 		defer context.AfterFunc(ctx, stop)()
 

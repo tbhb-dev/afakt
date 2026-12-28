@@ -6,6 +6,7 @@ package codexlogin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -43,8 +44,8 @@ func Codex(personHome string) vendortool.Vendor {
 type Provider struct{ codex vendortool.Vendor }
 
 type signIn struct {
-	account string
-	expiry  time.Time
+	account, refresh string
+	expiry           time.Time
 }
 
 // New returns a provider for codex-login secrets.
@@ -87,7 +88,7 @@ func (p *Provider) Refresh(
 
 	_ = runErr
 
-	return renewed(home, signIn{account, expiry})
+	return renewed(home, signIn{account, refreshToken(raw), expiry})
 }
 
 func writePrivate(dir, name string, value []byte) bool {
@@ -134,18 +135,29 @@ func renewed(home string, old signIn) (port.SecretResult, error) {
 		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 
-	best, bestExp := []byte(nil), time.Time{}
+	best, bestExp, unusable := []byte(nil), time.Time{}, false
 
 	for _, entry := range entries {
-		if data, exp := readRenewed(dir, entry.Name(), old); exp.After(bestExp) {
+		data, exp := readRenewed(dir, entry.Name(), old)
+		if exp.After(bestExp) {
 			clear(best)
 			best, bestExp = data, exp
-		} else {
-			clear(data)
+
+			continue
 		}
+
+		// Codex has spent the saved refresh token if it wrote another one.
+		fresh := refreshToken(data)
+		unusable = unusable || len(data) > signInLimit || fresh != "" && fresh != old.refresh
+		clear(data)
 	}
 
-	if best == nil {
+	switch {
+	case best != nil:
+	case unusable:
+		return port.SecretResult{}, fail(secret.SignInUnusable,
+			"Codex saved a new sign-in that afakt can't use")
+	default:
 		return port.SecretResult{}, fail(secret.ToolFailed, errNotRenew)
 	}
 	defer clear(best)
@@ -176,6 +188,23 @@ func readRenewed(dir *os.Root, name string, old signIn) ([]byte, time.Time) {
 	return parseRenewed(file, old)
 }
 
+// refreshToken returns the refresh token in an auth.json, or "" if there's none to read.
+func refreshToken(data []byte) string {
+	var file struct {
+		Tokens struct {
+			RefreshToken string `json:"refresh_token"` //nolint:tagliatelle // Codex's name.
+		} `json:"tokens"`
+	}
+
+	if json.Unmarshal(data, &file) != nil {
+		return ""
+	}
+
+	return file.Tokens.RefreshToken
+}
+
+// parseRenewed returns what the file has. A time comes only with a sign-in that can
+// replace the old one.
 func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 	stat, err := file.Stat()
 	if err != nil || !stat.Mode().IsRegular() {
@@ -190,9 +219,7 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 		}
 	}
 
-	clear(data)
-
-	return nil, time.Time{}
+	return data, time.Time{}
 }
 
 func fail(code secret.Code, detail string) error {
@@ -208,29 +235,20 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	return result, nil
 }
 
-// Check reads the access token's expiry locally. It sends nothing to ChatGPT.
+// Check reads the file locally and sends nothing to ChatGPT. It reports no end, because
+// the server renews the access token, whose end isn't the sign-in's.
 func (*Provider) Check(
 	_ context.Context, _ string, value port.SecretValue,
 ) (port.SecretAccount, error) {
-	var (
-		account port.SecretAccount
-		detail  string
-	)
+	var account port.SecretAccount
 
 	raw := value.Reveal()
 	defer clear(raw)
 
-	_, _, expiry, err := secret.ParseCodexLogin(raw)
-	switch {
-	case err != nil:
-		detail = err.Error()
-	case !time.Now().Before(expiry):
-		detail = "tokens.access_token.exp has passed. Sign in to Codex again."
-	default:
-		account.Expires = expiry
-
-		return account, nil
+	_, _, _, err := secret.ParseCodexLogin(raw)
+	if err != nil {
+		return account, fail(secret.ValueInvalid, err.Error())
 	}
 
-	return account, &secret.Error{Code: secret.ValueInvalid, Detail: detail}
+	return account, nil
 }

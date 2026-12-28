@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package secrets_test
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+)
+
+// signInEnding is a made-up sign-in of this type whose access token ends at end.
+func signInEnding(kind secret.Type, end time.Time) string {
+	if kind == secret.AgyLogin {
+		return fmt.Sprintf(`{"token":{"access_token":"made-up-a","refresh_token":"made-up-r",`+
+			`"expiry":%q},"unified":true}`, end.UTC().Format(time.RFC3339))
+	}
+
+	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, end.Unix()))
+
+	return `{"auth_mode":"chatgpt","tokens":{"access_token":"e30.` + claims + `.made-up",` +
+		`"account_id":"a","refresh_token":"made-up-r","id_token":"made-up-i"}}`
+}
+
+// signedIn has a sign-in with the ID "due" that vendor renews.
+func signedIn(
+	ctx context.Context, out interface{ Fatal(args ...any) }, kind secret.Type,
+	left time.Duration, vendor provider,
+) (fixture, *secrets.Creator) {
+	fix := newFixture()
+
+	var record secret.Secret
+
+	record.ID, record.Type, record.State, record.Version = "due", kind, secret.Ready, 1
+	fix.database.records[record.ID] = record
+	value := signInEnding(kind, time.Now().Add(left))
+
+	_, err := fix.values.Put(ctx, secret.Key("d1", record.ID, 1), []byte(value))
+	if err != nil {
+		out.Fatal(err)
+	}
+
+	providers := map[secret.Type]secrets.Provider{kind: vendor}
+
+	return fix, secrets.NewCreator(fix.service, providers, new(fakeHomes), nil)
+}
+
+// A Codex sign-in is renewed only when less than four minutes are left, however long ago
+// its access token ended. Any other starts no renewal and logs nothing.
+func TestCodexRenewalDue(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		const day = 24 * 3600
+
+		left := time.Duration(rapid.OneOf(
+			rapid.Just(int64(240)), rapid.Just(int64(239)), rapid.Just(int64(day)),
+			rapid.Int64Range(-14*day, day),
+		).Draw(run, "seconds left")) * time.Second
+
+		rapid.SyncTest(run, func(run *rapid.T) {
+			calls := 0
+			fix, creator := signedIn(run.Context(), run, secret.CodexLogin, left,
+				func(context.Context) error { calls++; return nil })
+			err := creator.Refresh(run.Context(), "due", 1)
+			due := left < 4*time.Minute
+
+			if err != nil || calls == 1 != due || calls > 1 || fix.output.Len() != 0 {
+				run.Fatalf("%s left: %d renewals, %v, log %q", left, calls, err, fix.output)
+			}
+		})
+	})
+}
+
+// A renewal can take five minutes for Codex and 45 seconds for agy, also after the
+// request that waited for it has given up.
+func TestRenewalLimit(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		kind    secret.Type
+		answer  time.Duration
+		version uint64 // Once it's over.
+	}{
+		{secret.CodexLogin, 50 * time.Second, 2},
+		{secret.CodexLogin, 5*time.Minute - time.Second, 2},
+		{secret.CodexLogin, 5*time.Minute + time.Second, 1},
+		{secret.AgyLogin, 44 * time.Second, 2},
+		{secret.AgyLogin, 46 * time.Second, 1},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			fix, creator := signedIn(t.Context(), t, test.kind, 0,
+				func(ctx context.Context) error {
+					select {
+					case <-time.After(test.answer):
+						return nil
+					case <-ctx.Done():
+						return fmt.Errorf("stopped: %w", ctx.Err())
+					}
+				})
+
+			waiting, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+
+			gaveUp := creator.Refresh(waiting, "due", 1)
+
+			time.Sleep(10 * time.Minute)
+			synctest.Wait()
+
+			got := fix.database.records["due"].Version
+			if gaveUp == nil || got != test.version {
+				t.Errorf("%s after %s: version %d, %v", test.kind, test.answer, got, gaveUp)
+			}
+		})
+	}
+}
+
+// The log tells a new sign-in that afakt can't use apart from no new one, and has no
+// token either way.
+func TestRenewalWarning(t *testing.T) {
+	t.Parallel()
+
+	for code, message := range map[secret.Code]string{
+		secret.SignInUnusable: "msg=new-sign-in-probably-needed secret_id=due ",
+		secret.ToolFailed:     "msg=sign-in-not-renewed secret_id=due ",
+	} {
+		fix, creator := signedIn(t.Context(), t, secret.CodexLogin, 0,
+			func(context.Context) error { return &secret.Error{Code: code, Detail: ""} })
+		failed := creator.Refresh(t.Context(), "due", 1)
+
+		log := fix.output.String()
+		if !hasCode(failed, code) || !strings.Contains(log, message) ||
+			strings.Count(log, "\n") != 1 || strings.Contains(log, "made-up") {
+			t.Errorf("%s: %v, log %q", code, failed, log)
+		}
+	}
+}

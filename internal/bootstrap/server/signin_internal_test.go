@@ -6,7 +6,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -434,8 +433,8 @@ func TestCodexSignIn(t *testing.T) {
 
 	t.Cleanup(func() { requireOK(t, stop()) })
 
-	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
-	raw, claims := codexAuthJSON(expires.Unix())
+	// The access token has ended. The sign-in hasn't.
+	raw, claims := codexAuthJSON(time.Now().Add(-14 * 24 * time.Hour).Unix())
 	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
 	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
 	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
@@ -468,7 +467,7 @@ func TestCodexSignIn(t *testing.T) {
 	checkKept(t, state, values, 0)
 
 	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
-		`"state":"ready"`, `"expiry":"exact"`, expires.Format(time.RFC3339))
+		`"state":"ready"`, `"expiry":"unknown"`)
 
 	var record struct {
 		ID string `json:"id"`
@@ -501,22 +500,12 @@ func checkSavedCodex(
 	const (
 		profiles = "/api/v1/llm-profiles"
 		ref      = profiles + "/codex:trial"
-		expire   = "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?"
 	)
 
 	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
 	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
 	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
-
-	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, database.Close()) })
-
-	_, err = database.ExecContext(t.Context(), expire, secretID)
-	requireOK(t, err)
-
-	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
-	expect("GET "+profiles, "", http.StatusOK, `"state":"needs-rotation"`)
+	expect("GET "+profiles, "", http.StatusOK, `"state":"ready"`)
 }
 
 func codexAuthJSON(seconds int64) (string, string) {

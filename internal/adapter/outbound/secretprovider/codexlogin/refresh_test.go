@@ -54,11 +54,20 @@ func TestRefresh(t *testing.T) {
 		delta := rapid.SampledFrom(deltas).Draw(gen, "d")
 		size := rapid.SampledFrom(sizes).Draw(gen, "s")
 		st := strconv.Itoa(rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "e"))
+		spent := rapid.Bool().Draw(gen, "a new refresh token")
 		mustWrite(gen, home, "status", st)
-		want, exp := stage(gen, home, kind, acct, delta, size)
+		want, exp := stage(gen, home, kind, acct, delta, size, spent)
 		res, err := prov.Refresh(gen.Context(), home, port.NewSecretValue([]byte(old)))
 
-		if !okResult(want, exp, res, err) ||
+		// A sign-in that afakt doesn't take is its own failure if it's too large, or has
+		// another refresh token, which means that Codex has spent the saved one.
+		written := kind == newVal || kind == tempVal
+		code := secret.ToolFailed
+		if written && (size > limit || spent) {
+			code = secret.SignInUnusable
+		}
+
+		if !okResult(want, code, exp, res, err) ||
 			strings.Contains(fmt.Sprintf("%v %+v %#v", err, res, res), marker) ||
 			read(home, "seen-auth") != old || read(home, "seen-config") != wantCfg ||
 			read(home, "args") != "mcp\nlist\n--json\n" {
@@ -67,8 +76,13 @@ func TestRefresh(t *testing.T) {
 	})
 }
 
-func stage(gen *rapid.T, home, kind, acct string, delta int64, size int) (string, time.Time) {
+func stage(
+	gen *rapid.T, home, kind, acct string, delta int64, size int, spent bool,
+) (string, time.Time) {
 	content := authJSON(newVal, acct, oldUnix+delta, size)
+	if spent {
+		content = strings.Replace(content, marker+"-r", marker+"-2", 1) // As long as before.
+	}
 
 	switch kind {
 	case newVal, tempVal:
@@ -112,7 +126,7 @@ func TestRefreshEnds(t *testing.T) {
 
 	res, err := fakeProvider(t).Refresh(ctx, home, port.NewSecretValue([]byte(old)))
 	if ctx.Err() != nil || read(home, "args") == "" ||
-		!okResult(fresh, time.Unix(oldUnix+3600, 0).UTC(), res, err) {
+		!okResult(fresh, "", time.Unix(oldUnix+3600, 0).UTC(), res, err) {
 		t.Fatalf("err=%v ctx=%v", err, ctx.Err())
 	}
 }
@@ -154,11 +168,13 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 	return codexlogin.New(vendor)
 }
 
-func okResult(want string, wantExp time.Time, res port.SecretResult, err error) bool {
+func okResult(
+	want string, code secret.Code, wantExp time.Time, res port.SecretResult, err error,
+) bool {
 	if want == "" {
 		failed, ok := errors.AsType[*secret.Error](err)
 
-		return ok && failed.Code == secret.ToolFailed &&
+		return ok && failed.Code == code &&
 			!strings.Contains(err.Error(), marker) &&
 			string(res.Value.Reveal()) == "" && res.AccessExpires.IsZero()
 	}

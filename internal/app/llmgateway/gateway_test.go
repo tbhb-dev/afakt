@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -53,7 +54,9 @@ type backing struct {
 	secrets.AuditLog
 	*secretstoretest.Fake
 
+	service                         *secrets.Service
 	profiles                        *llmprofiles.Service
+	moved                           atomic.Uint64 // How far the secret's version has moved.
 	kind                            secret.Type  // The secret's.
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
@@ -69,8 +72,8 @@ func newBacking(t *testing.T) *backing {
 	back.Fake = secretstoretest.NewFake(0)
 	back.atProfile, back.atSecret = secret.Ready, secret.Ready
 	back.kind = secret.ClaudeCodeOAuthToken
-	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
-	back.profiles = llmprofiles.New(&back, &back, service)
+	back.service = secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
+	back.profiles = llmprofiles.New(&back, &back, back.service)
 
 	_, err := back.Put(t.Context(), secret.Key("d1", secretID, 1), []byte(token))
 	if err != nil {
@@ -97,7 +100,7 @@ func (b *backing) ReadLLMProfile(
 	}
 
 	record.Profile.ID, record.Profile.Ref, record.Profile.SecretID = "profile", key.Ref, secretID
-	record.SecretVersion, record.SecretState = 1, b.atProfile
+	record.SecretVersion, record.SecretState = 1+b.moved.Load(), b.atProfile
 
 	return record, b.profileErr
 }
@@ -106,9 +109,17 @@ func (b *backing) ReadSecret(context.Context, string) (secret.Secret, error) {
 	var record secret.Secret
 
 	record.ID, record.Type = secretID, b.kind
-	record.Version, record.State = 1, b.atSecret
+	record.Version, record.State = 1+b.moved.Load(), b.atSecret
 
 	return record, b.secretErr
+}
+
+func (b *backing) MoveSecretVersion(
+	_ context.Context, _ string, _ uint64, value secret.Value,
+) error {
+	b.moved.Store(value.Version - 1)
+
+	return nil
 }
 
 func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {

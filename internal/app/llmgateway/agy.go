@@ -57,19 +57,22 @@ func checkExpiry(profile llmprofile.Ref, expiresAt time.Time) *RefusalError {
 func signInNotRenewed(profile llmprofile.Ref) *RefusalError {
 	return finalRefusal(http.StatusForbidden, "sign-in-not-renewed",
 		"LLM profile "+profile.String()+": afakt couldn't renew its sign-in. "+
-			"Check the server log, keychain, network, and agy. agy must be 1.6.4 or newer. "+
+			"Check the server log, keychain, network, and "+string(profile.Provider)+". "+
 			"If renewal still fails, sign in again and update the profile")
 }
 
-func (g *Gateway) renewAgy(
+// renew renews a sign-in that's about to end, and returns what the profile then names.
+// Only the sign-ins of agy and Codex have an end.
+func (g *Gateway) renew(
 	ctx context.Context, out *callerWriter, resolved llmprofiles.Resolved,
 ) (llmprofiles.Resolved, error) {
-	signIn, err := secret.ParseAgySignIn(resolved.Value())
-	if err != nil || !signIn.Due(time.Now()) {
+	ref, started := out.binding.Profile, time.Now()
+
+	cred, err := credentialOf(ref, string(resolved.Value()))
+	if err != nil || cred.ExpiresAt.IsZero() || !secret.Due(cred.ExpiresAt, started) {
 		return resolved, nil // Credential parsing reports an unreadable sign-in.
 	}
 
-	ref, started := out.binding.Profile, time.Now()
 	defer func() { out.renewalTime = time.Since(started) }()
 
 	selection, cancel := context.WithTimeout(ctx, time.Minute)
