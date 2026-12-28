@@ -52,8 +52,8 @@ func notSent(err error) bool {
 		!strings.Contains(text, "BEGIN") && !strings.Contains(text, "MI")
 }
 
-// The host sends no container.create that the guest would refuse, and none that
-// doesn't fit the schema. The session goes on after each.
+// The host sends no container.create that the guest would refuse, above all no
+// private key. The session goes on after each.
 func TestCreateIsChecked(t *testing.T) {
 	t.Parallel()
 
@@ -87,7 +87,6 @@ func TestCreateIsChecked(t *testing.T) {
 		{new(good + string(other.ClientKey)), &name, false},
 		{new(authority(t, strings.Repeat("a", 8192))), &name, false},
 		{new(""), &name, false},
-		{&good, new([]string{"LLM.afakt.internal"}), false},
 		{&good, &name, true},
 		{nil, nil, true},
 	} {

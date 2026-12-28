@@ -42,7 +42,6 @@ go_library(
         "//internal/app/ownership",
         "//internal/domain/ownership",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/driver/folders/host",
         "//internal/support/atomicfile",
         "//vendor/modernc.org/sqlite",

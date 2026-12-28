@@ -236,11 +236,16 @@ func withinPoll(at, from time.Duration) bool {
 }
 
 // misordered reports whether process 1 didn't get TERM within a poll of the end
-// of the last command, or of the deadline if that came first.
+// of the last command, or of the deadline if that came first. Without a command
+// it gets TERM as the stop begins.
 func (v *virtual) misordered(finished, deadline time.Duration) bool {
 	terms := v.all[0].terms
 
-	return finished >= 0 && (len(terms) == 0 || !withinPoll(terms[0], min(finished, deadline)))
+	if finished < 0 {
+		return len(terms) == 0 || terms[0] > 0
+	}
+
+	return len(terms) == 0 || !withinPoll(terms[0], min(finished, deadline))
 }
 
 // endings is how the processes of a container ended.
@@ -358,6 +363,7 @@ func TestStopGivesTime(t *testing.T) {
 	for name, all := range map[string][]fake{
 		"slow delivery":            {main, slow},
 		"ignores TERM":             {newFake(false, 30*milli), newFake(true, never)}, // such as a shell
+		"idle":                     {main},
 		"idle with an orphan":      {main, orphan},
 		"command leaves an orphan": {main, newFake(true, 100*milli), orphan},
 	} {

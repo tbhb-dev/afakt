@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 const (
@@ -34,7 +34,7 @@ func trustedPath(path string) (string, error) {
 			return "", fmt.Errorf("inspect the folder: %w", err)
 		}
 
-		owner, known := host.Owner(info)
+		owner, known := files.Owner(info)
 		if unsafe(owner, known, info.Mode()) {
 			return "", fmt.Errorf("%q isn't safe from other users: %w", next, secrets.ErrOpenFolder)
 		}

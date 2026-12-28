@@ -3,7 +3,7 @@ type: Fault
 title: The server gets another program's database
 description: The server takes the database for its own, and can change it.
 x-afakt-id: 01mafp273hexqs2cxkphe1gb8j
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T07:31:20Z"
@@ -36,16 +36,16 @@ Someone gives the server a wrong PostgreSQL address, or shares one database betw
 
 What happens depends on what the other program keeps there:
 
-- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. If one fails, as after number 3 or 7, the database [undoes them all](migration-interrupted.md), and the server stops. After number 0, they all work. The server then starts. It has added its tables and put its own number into the other program's record, and that program may refuse to start.
-- **The same table at afakt's newest number.** The server starts, but it has none of its own tables.
+- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. After any number but 0, one of them fails, because it needs a table from an earlier step. The database [undoes them all](migration-interrupted.md), and the server stops. After number 0, or if the table is empty, they can all work. The server then starts. It has added its tables and put its own number into the other program's record, and that program may refuse to start.
+- **The same table at afakt's newest number.** The server starts, but none of its own tables exist, so it can't use secrets.
 - **The same table at a higher number than afakt knows, or with other columns.** The server stops without a change to the database.
-- **No such table.** The server adds its tables next to the other program's.
+- **No such table.** The server adds its tables next to the other program's. If the other program already uses one of the names, the server stops without a change.
 
 Severity is 3 because a person has to repair the other program's record.
 
 ## Cause
 
-A mistake in the address, or a shared database. The real server with PostgreSQL 18 reproduced the first case at `50bab31a4`, and the others at `579dec05`. The probability is a guess, because nobody has counted.
+A mistake in the address, or a shared database. The real server with PostgreSQL 18 reproduced the first case at `50bab31a4`, and the others at `579dec05`. The first trial covered the failures after number 3 and 7. The other numbers above 0, a name in use, and the error about secrets come only from the code at `83f511828`. The probability is a guess, because nobody has counted.
 
 ## Prevention
 
@@ -53,7 +53,9 @@ None. The server's manual page doesn't say that afakt needs a database of its ow
 
 ## Detection
 
-If the server stops, its error doesn't mention another program. Examples are `0004_create_workspaces.up.sql: ERROR: relation "projects" does not exist` and `the database is newer than this afakt`. With other columns, it says only `cannot open PostgreSQL database`. If the server starts, it doesn't show an error.
+If the server stops, its error doesn't mention another program. Examples are `ERROR: relation "projects" does not exist`, `ERROR: relation "secrets" does not exist`, and `the database is newer than this afakt`. If the table has no column `version` with a number, the error says only that the server can't open the database.
+
+If the server starts without its own tables, it logs `secrets unavailable: the database didn't give its ID`. If it added them, it doesn't show an error.
 
 ## Handling
 

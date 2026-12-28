@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - health
 x-afakt-id: 01make6jvafjzs10wwj63pkefw
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a newer afakt has changed the database in a way that this version can't use
   system: server

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mamaf9x5e1g8sh85nhsh0tvt
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the container image of a new workload isn't on the computer, and the command can't download it
   system: create command

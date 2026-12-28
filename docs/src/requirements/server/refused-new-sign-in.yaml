@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - credentials
 x-afakt-id: 01maqwwttee8yrvqwzms7jza9m
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a model provider refuses a new sign-in, or doesn't answer while the server checks it
   system: server

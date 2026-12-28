@@ -64,8 +64,7 @@ bazel() {
 }
 export -f bazel
 
-checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor
-  vm_pins)
+checks=(binary mac kernel amd64_image arm_image hostile boot agents)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
 git config user.name Test
@@ -122,15 +121,14 @@ change internal/adapter/inbound/temporalworker/slots.go binary mac
 change internal/adapter/inbound/temporalworker/servertest/agent_test.go binary mac
 # One page.
 change docs/src/content/docs/page.md
-change go.mod binary mac vendor
-change vendor/example.org/mod/mod.go vendor
+change go.mod binary mac
+change vendor/example.org/mod/mod.go
 # The VM image, the guest in it, the kernel's two builds and the hypervisor's driver.
 change images/vm-base/build.sh kernel amd64_image arm_image
 change internal/guest/hostconn/session.go kernel amd64_image arm_image
 change images/kernel/common.config kernel amd64_image arm_image
 change images/kernel/amd64.config kernel amd64_image
 change images/kernel/vz-arm64.config arm_image
-change ci/release/with-btf-tools.sh binary kernel amd64_image arm_image
 # The host's code boots the kernel, but it isn't in the image.
 change internal/driver/linux/cloudhypervisor/vm.go kernel
 change internal/driver/linux/cloudhypervisor/vm_test.go kernel
@@ -140,9 +138,9 @@ change internal/driver/linux/vmsandbox/launcher.go hostile boot
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change test/e2e/workload/workload_test.go boot
 change cmd/afakt-workload/main.go binary boot
-change internal/adapter/outbound/vmimage/images.txt boot vm_pins
-change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins
-change ci/release/vm-images.sh binary vm_pins
+change internal/adapter/outbound/vmimage/images.txt boot
+change internal/adapter/outbound/vmimage/hyperv/images.txt boot
+change ci/release/vm-images.sh binary
 change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents
 change design/a.tsx
 change ci/release/prune.py binary
@@ -156,7 +154,7 @@ change cmd/af/main.go binary agents
 change .github/workflows/ci.yml "${checks[@]}"
 change README.md
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
-  chosen binary mac kernel hostile boot agents vendor vm_pins
+  chosen binary mac kernel hostile boot agents
 # A push of another branch chooses by its diff and still picks mac.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 
@@ -196,7 +194,7 @@ git rm -q internal/byname/disk_darwin_arm64_test.go
 git commit -qm delete
 chosen mac
 # The Mac's drivers and what every system's drivers share, but not Linux's own.
-change internal/driver/macos/files/files_darwin.go mac
+change internal/driver/macos/programs/programs_darwin.go mac
 change internal/driver/files/files.go mac
 change internal/support/atomicfile/atomicfile.go mac
 change internal/driver/service/service.go mac
@@ -210,8 +208,8 @@ change internal/bootstrap/watchdog/watchdog.go mac
 change internal/cmd/afakt-watchdog/afakt-watchdog/writer.go mac
 change test/e2e/afakt-watchdog/testdata/check.txt mac
 change internal/app/watchdog/watchdog.go
-change internal/driver/linux/files/files_linux.go
-change internal/driver/windows/files/files_windows.go
+change internal/driver/linux/programs/programs_linux.go
+change internal/driver/windows/programs/programs_windows.go
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change ci/release/macos-sign.sh binary mac
@@ -237,7 +235,7 @@ change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
 change rules/go/BUILD.bazel binary mac agents
 change rules/go/defs.bzl binary mac agents
-change rules/go/go.mod binary mac agents vendor
+change rules/go/go.mod binary mac agents
 change rules/go/go.sum binary mac agents
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.

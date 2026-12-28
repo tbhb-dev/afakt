@@ -20,6 +20,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -28,7 +29,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -69,6 +69,26 @@ func TestBootRecordAllowPrivate(t *testing.T) {
 			t.Fatalf("allowed=%v: boot record=%s err=%v", allowed, data, err)
 		}
 	}
+}
+
+func TestExitShutdownWait(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const drain = 20 * time.Second
+
+		tried, output := make(chan struct{}), make(chan struct{})
+		close(tried)
+		time.AfterFunc(drain, func() { close(output) })
+
+		began := time.Now()
+
+		stopAfterExit(tried, nil, output, func() {
+			if took := time.Since(began); took != drain {
+				t.Errorf("shutdown after %v, want %v", took, drain)
+			}
+		})
+	})
 }
 
 // fakeSupervisor ignores SIGTERM and has a managed boot's records and socket.
@@ -333,7 +353,7 @@ func TestRemoveReportsFilesLeft(t *testing.T) {
 	undeletable(t, dir)
 	end()
 
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", ":")
 
 	err = errors.Join(err, cmd.Start())
@@ -390,7 +410,7 @@ func TestManagedDisksStay(t *testing.T) {
 // startLockHolder starts a stand-in worker, whose supervisor kills it and holds
 // the locks until stdin closes.
 func startLockHolder(
-	ctx context.Context, provider Provider, lock files.Lock,
+	ctx context.Context, provider Provider, lock *files.Lock,
 ) (io.WriteCloser, func() error, error) {
 	const script = `exec 9<&0; sh -c 'kill -KILL "$1" && echo && read line' sh "$$" <&9 & wait`
 
@@ -421,8 +441,7 @@ func startLockHolder(
 	return stdin, cmd.Wait, nil
 }
 
-//nolint:ireturn // As the driver.
-func createExclusiveLock(t *testing.T, path string) files.Lock {
+func createExclusiveLock(t *testing.T, path string) *files.Lock {
 	t.Helper()
 
 	err := atomicfile.Create(path)
@@ -430,7 +449,7 @@ func createExclusiveLock(t *testing.T, path string) files.Lock {
 		t.Fatal(err)
 	}
 
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	lock, err := files.TryLock(path, files.Exclusive)
 	if err != nil || lock == nil {
 		t.Fatalf("lock: %v", err)
 
@@ -443,7 +462,7 @@ func createExclusiveLock(t *testing.T, path string) files.Lock {
 func assertLockHeld(t *testing.T, path string) {
 	t.Helper()
 
-	held, err := host.New().TryLock(path, files.Shared)
+	held, err := files.TryLock(path, files.Shared)
 	if !errors.Is(err, files.ErrLocked) {
 		if held != nil {
 			_ = held.Unlock()

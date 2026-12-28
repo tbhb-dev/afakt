@@ -16,7 +16,7 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TypedDict, cast
+from typing import TypedDict
 
 CHECKS = ("types", "imports", "raw_values", "use")
 VERDICTS = {"PASSED", "FAILED", "FLAKY", "TIMEOUT"}
@@ -59,9 +59,9 @@ class Run(TypedDict):
 
 
 def write_briefs(options: Options, answers: Path) -> None:
-    instructions = options.instructions.read_text(encoding="utf-8")
-    task = options.task.read_text(encoding="utf-8")
-    pages = [page.read_text(encoding="utf-8") for page in options.pages]
+    instructions = options.instructions.read_text()
+    task = options.task.read_text()
+    pages = [page.read_text() for page in options.pages]
     reduced = [PROPS.subn("", TSX.sub("", page)) for page in pages]
     if not any(count for _, count in reduced):
         message = "The documentation has no Props section."
@@ -72,7 +72,7 @@ def write_briefs(options: Options, answers: Path) -> None:
         ("brief-noprops.md", [page for page, _ in reduced]),
     ):
         brief = "\n\n".join(part.strip() for part in [instructions, *docs, task])
-        (answers / name).write_text(brief + "\n", encoding="utf-8")
+        (answers / name).write_text(brief + "\n")
         print(options.answers / name)
 
 
@@ -99,16 +99,14 @@ def bazel_env() -> dict[str, str]:
 
 def read_summaries(events: Path) -> Summaries:
     summaries: Summaries = {}
-    with events.open(encoding="utf-8") as stream:
+    with events.open() as stream:
         for line in stream:
-            event = cast("dict[str, object]", json.loads(line))
+            event = json.loads(line)
             if "testSummary" in event:
-                event_id = cast("dict[str, dict[str, str]]", event["id"])
-                summary = cast("dict[str, object]", event["testSummary"])
-                logs = cast("list[dict[str, str]]", summary.get("failed", []))
-                summaries[event_id["testSummary"]["label"]] = (
-                    str(summary.get("overallStatus", "")),
-                    [log["uri"] for log in logs],
+                summary = event["testSummary"]
+                summaries[event["id"]["testSummary"]["label"]] = (
+                    summary.get("overallStatus"),
+                    [log["uri"] for log in summary.get("failed", [])],
                 )
     return summaries
 
@@ -124,7 +122,8 @@ def test_answers(workspace: Path, labels: list[str]) -> Summaries:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            check=False,
+            # None and a missing value mean the same as False.
+            check=False,  # pragma: no mutate
         )
         if result.returncode not in (0, 3):
             message = f"Bazel exited {result.returncode}.\n{result.stdout.rstrip()}"
@@ -141,7 +140,7 @@ def show_logs(name: str, check: str, uris: list[str]) -> None:
     for uri in uris:
         print(f"\n{name} / {check}")
         try:
-            log = Path.from_uri(uri).read_text(encoding="utf-8", errors="replace")
+            log = Path.from_uri(uri).read_text(errors="replace")
             print(log, end="")
         except OSError, ValueError:
             print(f"Test log unavailable at {uri}")
@@ -189,13 +188,12 @@ def check_answers(
 def show_failures(labels: dict[str, dict[str, str]], summaries: Summaries) -> None:
     for name, checks in labels.items():
         for check, label in checks.items():
-            if summaries[label][0] != "PASSED":
-                show_logs(name, check, summaries[label][1])
+            show_logs(name, check, summaries[label][1])
 
 
 def finish(options: Options, answers: Path, runs: list[Run], **more: object) -> None:
     result = {"component": options.component, "runs": runs} | more
-    (answers / "result.json").write_text(json.dumps(result, indent=2) + "\n", "utf-8")
+    (answers / "result.json").write_text(json.dumps(result, indent=2) + "\n")
 
 
 def exit_code(runs: list[Run], *, failed: bool) -> int:
@@ -210,9 +208,9 @@ def tbhbdev(workspace: Path, *args: str) -> tuple[int, str]:
         cwd=workspace,
         env=bazel_env(),
         capture_output=True,
-        text=True,
         errors="replace",
-        check=False,
+        # None and a missing value mean the same as False.
+        check=False,  # pragma: no mutate
         start_new_session=True,  # Ctrl-C must not cut a launch in half.
     )
     return result.returncode, result.stdout
@@ -223,7 +221,7 @@ def save_answer(folder: Path, reply: str) -> dict[str, str]:
     if len(blocks) != 1:
         return {folder.name: "no single tsx block"}
     folder.mkdir()
-    (folder / "answer.tsx").write_text(blocks[0][1], encoding="utf-8")
+    (folder / "answer.tsx").write_text(blocks[0][1])
     return {}
 
 
@@ -350,7 +348,8 @@ def main(argv: list[str]) -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--brief", action="store_true", help="write both briefs")
     modes.add_argument("--check", action="store_true", help="check saved answers")
-    options = parser.parse_args(argv, namespace=Options())
+    options = Options()
+    parser.parse_args(argv, options)
     try:
         workspace = Path(os.environ["BUILD_WORKSPACE_DIRECTORY"])
         answers = workspace / options.answers
