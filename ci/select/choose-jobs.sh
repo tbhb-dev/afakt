@@ -159,8 +159,8 @@ needs() {
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
       touches '.github/workflows/*' '.github/actions/*' \
-        'ci/release/macos-sign*' ci/run/fetch-retry.{ps1,sh} \
-        ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh '*.bzl' go.mod go.sum \
+        'ci/release/macos-sign*' ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh \
+        '*.bzl' go.mod go.sum \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
