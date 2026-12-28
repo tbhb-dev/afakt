@@ -72,7 +72,6 @@ func Secrets(t *testing.T, store, writer secrets.Records, database *sql.DB) {
 
 	// The schema allows every secret type.
 	for _, kind := range secret.Types() {
-		// #nosec G202 -- The list of types is the only input.
 		execute(t, database, "UPDATE secrets SET type='"+string(kind)+"' WHERE state<>'deleted'")
 	}
 

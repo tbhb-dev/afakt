@@ -65,6 +65,7 @@ func (p *Parser) Parse(name string, src []byte) *kb.Page {
 
 	for line := range bytes.Lines(rest) {
 		if string(bytes.TrimRight(line, "\r\n")) == "---" {
+			page.Body = src[end+len(line):]
 			if p.frontmatter(page, src[start:end], start) {
 				p.markdown(page, end+len(line))
 			}
