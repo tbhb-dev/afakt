@@ -122,6 +122,7 @@ func TestDetachInJob(t *testing.T) {
 		var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
 
 		info.BasicLimitInformation.LimitFlags = limits
+		//nolint:gosec // The library takes these limits only as a bare address.
 		_, err = windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation,
 			uintptr(unsafe.Pointer(&info)), uint32(unsafe.Sizeof(info)))
 		check(t, err)
@@ -129,12 +130,12 @@ func TestDetachInJob(t *testing.T) {
 		helper := command(t, detach)
 		answer := startParent(t, helper)
 
-		//nolint:gosec // A process ID fits in 32 bits.
-		member, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE,
-			false, uint32(helper.Process.Pid))
-		check(t, err)
-		check(t, windows.AssignProcessToJobObject(job, member))
-		check(t, windows.CloseHandle(member))
+		var joined error
+
+		check(t, helper.Process.WithHandle(func(member uintptr) {
+			joined = windows.AssignProcessToJobObject(job, windows.Handle(member))
+		}))
+		check(t, joined)
 
 		got := answer()
 		// This ends the helper, and whatever it started that's still in the job.

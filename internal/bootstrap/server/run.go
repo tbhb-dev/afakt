@@ -38,6 +38,11 @@ import (
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
 )
 
+const (
+	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
+	lockCheckInterval = 15 * time.Second
+)
+
 // Run returns what starts the server with its resolved configuration. With a pull
 // function and a cache folder, the server also pulls afakt's private image.
 func Run(pull port.ImagePuller) func(context.Context, *slog.Logger, config.Config) error {

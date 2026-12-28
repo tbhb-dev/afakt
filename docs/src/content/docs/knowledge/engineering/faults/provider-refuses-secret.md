@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexCheckExpiry"
+  - test: "internal/adapter/outbound/secretprovider/codexlogin/check_test.go#TestCheckExpiry"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
