@@ -16,7 +16,7 @@ import (
 )
 
 // Attached is a new workload whose main process this command waits for. It is
-// that process's [port.Process] once [Attached.Follow] has been called.
+// that process's [app.Process] once [Attached.Follow] has been called.
 type Attached struct {
 	*task
 

@@ -13,7 +13,6 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -89,7 +88,7 @@ func finished(err error) bool {
 //
 //nolint:cyclop,gocognit // One loop over all that can happen to a main process.
 func wait(
-	proc port.Process, start func() error, terminal Terminal, stdin io.Reader,
+	proc Process, start func() error, terminal Terminal, stdin io.Reader,
 	signals <-chan os.Signal,
 ) (_ int, _ bool, err error) {
 	//nolint:exhaustruct_v5 // Remaining fields hold wait state populated as events arrive.
@@ -141,7 +140,7 @@ func wait(
 }
 
 type mainWait struct {
-	proc     port.Process
+	proc     Process
 	terminal Terminal
 	stdin    io.Reader
 

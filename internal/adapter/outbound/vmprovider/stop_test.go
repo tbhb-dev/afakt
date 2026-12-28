@@ -26,7 +26,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -523,13 +523,13 @@ func TestTerminateKeepsWork(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		result byte
-		end    func(port.Guest, context.Context) error
+		end    func(app.Guest, context.Context) error
 		want   error
 		kept   bool
 	}{
-		"saved":       {'s', port.Guest.Shutdown, nil, true},
-		"unconfirmed": {'u', port.Guest.Shutdown, workload.ErrUnsaved, true},
-		"revoked":     {'s', port.Guest.Kill, nil, false},
+		"saved":       {'s', app.Guest.Shutdown, nil, true},
+		"unconfirmed": {'u', app.Guest.Shutdown, workload.ErrUnsaved, true},
+		"revoked":     {'s', app.Guest.Kill, nil, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -557,7 +557,7 @@ func TestTerminateKeepsWork(t *testing.T) {
 // the workspace disk's.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func adopted(t *testing.T, result byte) (port.Guest, string) {
+func adopted(t *testing.T, result byte) (app.Guest, string) {
 	t.Helper()
 
 	// t.TempDir is too long for a socket address under Bazel.

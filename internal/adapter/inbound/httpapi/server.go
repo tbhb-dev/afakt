@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/launch"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
@@ -48,7 +47,7 @@ type Server struct {
 	Socket  string // The path of the Unix socket, which most routes need.
 	Runtime string // The folder for afakt's own sockets.
 
-	Secrets  *secrets.Service
+	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
 	Launches launch.Service
@@ -150,7 +149,7 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 
 	if err != nil {
 		for _, opened := range listeners {
-			_ = opened.Close()
+			err = errors.Join(err, opened.Close())
 		}
 
 		return nil, fmt.Errorf("listen on %s: %w", s.Socket, err)

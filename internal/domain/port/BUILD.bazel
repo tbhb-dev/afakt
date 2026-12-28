@@ -12,11 +12,9 @@ go_library(
         "doc.go",
         "images.go",
         "secretprovider.go",
-        "vmprovider.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/domain/workload"],
 )
 
 go_test(
