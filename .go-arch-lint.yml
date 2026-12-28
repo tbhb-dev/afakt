@@ -209,10 +209,6 @@ components:
   driver_macos_signals: {in: internal/driver/macos/signals}
   driver_windows_signals: {in: internal/driver/windows/signals}
   driver_diskspace: {in: internal/driver/diskspace}
-  driver_diskspace_host: {in: internal/driver/diskspace/host}
-  driver_linux_diskspace: {in: internal/driver/linux/diskspace}
-  driver_macos_diskspace: {in: internal/driver/macos/diskspace}
-  driver_windows_diskspace: {in: internal/driver/windows/diskspace}
   driver_terminal_host: {in: internal/driver/terminal/host}
   driver_linux_terminal: {in: internal/driver/linux/terminal}
   driver_macos_terminal: {in: internal/driver/macos/terminal}
@@ -468,7 +464,9 @@ deps:
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
-  in_temporalworker: {mayDependOn: [in_temporalworker], canUse: [temporal_sdk, rapid]}  # Only a test can use rapid.
+  in_temporalworker:
+    mayDependOn: [in_temporalworker, domain_workload, workflow, activities]
+    canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
   in_temporalworker_server:
     mayDependOn: [in_temporalworker, domain_agentrun, domain_typeid, domain_workload, app_launch, app_workload,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, drv_files_host, s_atomicfile]
@@ -533,7 +531,8 @@ deps:
                   driver_process_host, driver_terminal_host]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [domain_port, out_vendortool, driver_process, driver_process_host, s_capture]
+    mayDependOn: [app_secrets, domain_port, domain_secret, drv_files_host, drv_folders_host, out_vendortool,
+                  driver_process, driver_process_host, s_capture]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host, s_atomicfile], canUse: [rapid]}  # Only a test can use these.
@@ -571,11 +570,7 @@ deps:
   driver_linux_signals: {mayDependOn: [driver_signals]}
   driver_macos_signals: {mayDependOn: [driver_signals]}
   driver_windows_signals: {mayDependOn: [driver_signals, driver_windows_signals]}
-  driver_diskspace: {mayDependOn: [driver_diskspace, driver_diskspace_host]}
-  driver_diskspace_host: {mayDependOn: [driver_linux_diskspace, driver_macos_diskspace, driver_windows_diskspace]}
-  driver_linux_diskspace: {mayDependOn: [driver_linux_diskspace], canUse: [xsys]}
-  driver_macos_diskspace: {mayDependOn: [driver_macos_diskspace], canUse: [xsys]}
-  driver_windows_diskspace: {mayDependOn: [driver_windows_diskspace], canUse: [xsys]}
+  driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
   driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
   driver_macos_terminal: {mayDependOn: [driver_macos_terminal], canUse: [xsys]}
@@ -795,7 +790,7 @@ deps:
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore,
                   out_secretstoretest, out_vendortool, out_secretprovider_agylogin, out_secretprovider_claudecode,
-                  out_secretprovider_codexlogin, out_secretprovider_githubpackages, drv_files_host, out_serverapi,
+                  out_secretprovider_codexlogin, out_secretprovider_githubpackages, out_serverapi,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults,
                   out_serverfiles, driver_signals_host, driver_sockets, driver_sockets_host]
@@ -818,8 +813,7 @@ deps:
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
-    canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
+    canUse: [oci_registry]
   boot_worker:
-    mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
-                  boot_localworkload]
-    canUse: [temporal_sdk, rapid]
+    mayDependOn: [config, in_httpapi, in_temporalworker, app_workload, activities, boot_localworkload, boot_worker,
+                  drv_files, drv_files_host]

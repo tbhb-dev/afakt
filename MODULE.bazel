@@ -105,7 +105,7 @@ vendor_manifest = use_repo_rule("//:files.bzl", "vendor_manifest")
 
 vendor_manifest(name = "vendor_manifest")
 
-# The Go packages whose lint and go fix findings the tests check.
+# The Go packages whose lint findings the tests check.
 lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
 
 lint_selection(name = "lint_selection")

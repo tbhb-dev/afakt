@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,9 +21,14 @@ import (
 
 const (
 	outputLimit = 1 << 20
-	pipeDelay   = 200 * time.Millisecond
-	pathEnv     = "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
-	langEnv     = "LANG=en_US.UTF-8"
+	// outputDelay is for the output of a tool that ended by itself. On a busy computer it can
+	// come late, and a child of the tool can still write it, or keep it open for good.
+	outputDelay = 10 * time.Second
+	// killDelay is for the rest of the output of a tool that afakt ended. A renewal has only 2
+	// seconds left then.
+	killDelay = 200 * time.Millisecond
+	pathEnv   = "PATH=/usr/bin:/bin:/usr/sbin:/sbin"
+	langEnv   = "LANG=en_US.UTF-8"
 )
 
 // The errortype analyzer needs this to know how exec.ExitError is used.
@@ -46,28 +52,77 @@ func (t Tool) Output(
 		return nil, -1, err
 	}
 
-	var captured bytes.Buffer
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, -1, failure(ctx, port.SecretToolFailed, "could not collect tool output")
+	}
+	defer func() { _ = reader.Close() }()
 
-	cmd.Stdout = capture.Limit(&captured, outputLimit+1)
-
+	cmd.Stdout = writer
 	err = start(ctx, cmd, home)
+	_ = writer.Close()
+
 	if err != nil {
 		return nil, -1, err
 	}
 
-	waitErr := cmd.Wait()
-	killErr := host.KillGroup(ctx, cmd.Process.Pid)
+	out, inTime, err := collect(ctx, cmd, reader)
 
-	if ctx.Err() != nil || killErr != nil || captured.Len() > outputLimit {
+	_, exited := errors.AsType[*exec.ExitError](err)
+
+	switch {
+	case ctx.Err() != nil || len(out) > outputLimit:
 		return nil, -1, failure(ctx, port.SecretToolFailed, "tool output incomplete")
-	}
-
-	_, exited := errors.AsType[*exec.ExitError](waitErr)
-	if waitErr != nil && !exited && !errors.Is(waitErr, exec.ErrWaitDelay) {
+	case err != nil && !exited:
 		return nil, -1, failure(ctx, port.SecretToolFailed, "could not collect tool output")
+	case !inTime && len(out) == 0:
+		return nil, -1, failure(ctx, port.SecretToolFailed, "the tool didn't answer in time")
 	}
 
-	return captured.Bytes(), cmd.ProcessState.ExitCode(), nil
+	return out, cmd.ProcessState.ExitCode(), nil
+}
+
+// collect waits for the end of the tool and of its output, and then ends the tool's children.
+// It returns what arrived, and whether that's everything.
+func collect(ctx context.Context, cmd *exec.Cmd, reader *os.File) ([]byte, bool, error) {
+	var captured bytes.Buffer
+
+	ended := make(chan struct{})
+
+	go func() {
+		defer close(ended)
+
+		_, _ = io.Copy(capture.Limit(&captured, outputLimit+1), reader)
+	}()
+
+	err := cmd.Wait()
+	inTime := within(ctx, ended, outputDelay)
+
+	killErr := host.KillGroup(ctx, cmd.Process.Pid)
+	if killErr != nil {
+		err = killErr
+	}
+
+	_ = inTime || within(context.WithoutCancel(ctx), ended, killDelay)
+
+	_ = reader.Close()
+
+	<-ended
+
+	return captured.Bytes(), inTime, err
+}
+
+// within reports whether ended comes before the end of ctx and of the time limit.
+func within(ctx context.Context, ended <-chan struct{}, limit time.Duration) bool {
+	ctx, stop := context.WithTimeout(ctx, limit)
+	defer stop()
+
+	select {
+	case <-ended:
+		return true
+	case <-ctx.Done():
+		return false
+	}
 }
 
 func (t Tool) command(ctx context.Context, home string, env, args []string) (*exec.Cmd, error) {
@@ -88,7 +143,7 @@ func (t Tool) command(ctx context.Context, home string, env, args []string) (*ex
 	cmd.Dir = work
 
 	cmd.Env = append([]string{"HOME=" + home, "TMPDIR=" + tmp, pathEnv, langEnv}, env...)
-	cmd.WaitDelay = pipeDelay
+	cmd.WaitDelay = killDelay
 	host.Detach(cmd)
 	host.Group(cmd)
 

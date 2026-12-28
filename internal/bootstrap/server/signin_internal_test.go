@@ -23,8 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
@@ -32,7 +30,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
-	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -40,11 +37,12 @@ import (
 )
 
 const (
-	createRoute = "POST /api/v1/secrets"
-	dryRunRoute = createRoute + "?dry_run=true"
-	newSignIn   = `{"name":"claude","type":"claude-code-oauth-token"`
-	private     = 0o700
-	tcpAddress  = "tcp-address" // A file.
+	createRoute  = "POST /api/v1/secrets"
+	dryRunRoute  = createRoute + "?dry_run=true"
+	newSignIn    = `{"name":"claude","type":"claude-code-oauth-token"`
+	private      = 0o700
+	signInFolder = "sign-ins"    // Beside the database.
+	tcpAddress   = "tcp-address" // A file.
 )
 
 func signIn() string {
@@ -509,37 +507,6 @@ func codexAuthJSON(seconds int64) (string, string) {
 	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
 }
 
-func TestCodexCheckExpiry(t *testing.T) {
-	t.Parallel()
-
-	provider := secretProviders()[secret.CodexLogin]
-
-	rapid.Check(t, func(run *rapid.T) {
-		seconds := rapid.Int64Range(1, 3600).Draw(run, "seconds to expiry")
-		rapid.SyncTest(run, func(run *rapid.T) {
-			now := time.Now()
-			want := now.Add(time.Duration(seconds) * time.Second)
-			raw, _ := codexAuthJSON(want.Unix())
-
-			account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			if err != nil || account.Name != "" || !account.Expires.Equal(want) {
-				run.Fatal("the provider did not return only the expected expiry")
-			}
-
-			raw, _ = codexAuthJSON(now.Unix())
-			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			failure, ok := errors.AsType[*port.SecretError](err)
-
-			const claim = "tokens.access_token.exp "
-
-			if !ok || failure.Code != port.SecretValueInvalid ||
-				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
-				run.Fatal("the provider did not reject an ended sign-in with a field error")
-			}
-		})
-	})
-}
-
 func TestSignInNeedsDisk(t *testing.T) {
 	temporary := socketFolder(t)
 	t.Setenv("TMPDIR", temporary)
@@ -625,128 +592,5 @@ func TestServersShareFolder(t *testing.T) {
 
 	if lock != nil {
 		requireOK(t, lock.Release())
-	}
-}
-
-func TestSignInHomes(t *testing.T) {
-	t.Parallel()
-
-	root := stateFolder(t)
-	moved := filepath.Join(root, "moved")
-	requireOK(t, os.MkdirAll(moved, private))
-
-	open := func(folder string) error {
-		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
-	}
-
-	const good, symlink = "good", "link"
-
-	cases := map[string]struct {
-		prepare  func(store string) error
-		noFolder bool
-		postgres string
-		wantErr  error
-	}{
-		good: {func(string) error { return nil }, false, "", nil},
-		symlink: {func(store string) error {
-			homes, target := filepath.Join(store, signInFolder), filepath.Join(root, "target")
-
-			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
-		}, false, "", secret.ErrSecretStoreUnavailable},
-		"open parent": {func(store string) error {
-			return open(filepath.Dir(store))
-		}, false, "", secrets.ErrOpenFolder},
-		"open parent of a link": {func(store string) error {
-			return errors.Join(
-				os.Rename(store, moved+"/run"), os.Symlink("../moved/run", store), open(moved),
-			)
-		}, false, "", secrets.ErrOpenFolder},
-		"postgres": {
-			func(string) error { return nil }, false, "postgres://db", secrets.ErrPostgres,
-		},
-		"postgres no folder": {
-			func(string) error { return nil }, true, "postgres://db", secrets.ErrPostgres,
-		},
-		"memory": {func(string) error { return nil }, true, "", secrets.ErrMemoryDatabase},
-	}
-
-	for name, test := range cases {
-		store := filepath.Join(root, name, "run")
-		left := filepath.Join(store, signInFolder, "home-left")
-		requireOK(t, os.MkdirAll(left, private))
-		requireOK(t, errors.Join(os.WriteFile(store+"/link.sock", nil, 0o600), test.prepare(store)))
-
-		cfg, want := listenerConfig("", ""), "{}"
-		if !test.noFolder {
-			cfg.Folders.Store = store
-		}
-
-		cfg.PostgresURL = test.postgres
-
-		if name == good {
-			want = "{" + filepath.Dir(left) + "}"
-		}
-
-		checkSignInCase(t, name, name == good, name == symlink, cfg, root, store, left, want,
-			test.wantErr)
-	}
-}
-
-func checkSignInCase(
-	t *testing.T, name string, isGood, isLink bool, cfg config.Config,
-	root, store, left, want string, wantErr error,
-) {
-	t.Helper()
-
-	var logs bytes.Buffer
-
-	homes, gotErr := signInHomes(t.Context(), slog.New(slog.NewTextHandler(&logs, nil)), cfg)
-	if fmt.Sprint(homes) != want || !errors.Is(gotErr, wantErr) {
-		t.Errorf("%s: got %v, %v, want %s, %v", name, homes, gotErr, want, wantErr)
-	}
-
-	if isLink && errors.Is(gotErr, secrets.ErrOpenFolder) {
-		t.Errorf("%s: symlink must not report ErrOpenFolder: %v", name, gotErr)
-	}
-
-	if gotErr != nil && strings.Contains(gotErr.Error(), root) {
-		t.Errorf("%s: error must not contain path: %v", name, gotErr)
-	}
-
-	deletes := isGood || (cfg.PostgresURL != "" && cfg.Folders.Store != "")
-	checkSignInLeft(t, name, deletes, cfg.Folders.Store != "", store, left, logs.String())
-}
-
-func checkSignInLeft(
-	t *testing.T, name string, deletes, hasStore bool, store, left, text string,
-) {
-	t.Helper()
-
-	_, err := os.Stat(left)
-	_, linkErr := os.Stat(store + "/link.sock")
-
-	if errors.Is(err, fs.ErrNotExist) != deletes || linkErr != nil {
-		t.Errorf("%s: left %v, link %v", name, err, linkErr)
-	}
-
-	named := strings.Contains(text, "hold a token") && strings.Contains(text, filepath.Dir(left))
-	if named != (!deletes && hasStore) || (deletes && text != "") {
-		t.Errorf("%s: only a folder that stays is in the log: %s", name, text)
-	}
-}
-
-func TestTrustedPath(t *testing.T) {
-	t.Parallel()
-
-	loop := filepath.Join(filepath.Dir(stateFolder(t)), "loop")
-	requireOK(t, os.Symlink(loop, loop))
-
-	_, err := trustedPath(loop)
-	if !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("a loop of links: %v", err)
-	}
-
-	if replaceable(os.Geteuid(), private) || !replaceable(os.Geteuid()+1, private) {
-		t.Error("another user's folder has to be unsafe, and only that one")
 	}
 }
