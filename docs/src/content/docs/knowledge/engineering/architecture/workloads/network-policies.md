@@ -281,9 +281,9 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 
 | Record | When | If writing it fails |
 | --- | --- | --- |
-| The first lookup of a name in a launch, or while none runs. [Later ones](../audit/events.md#network) have none | Before the query leaves the host | The lookup fails |
+| The first lookup of a name in a launch, or while none runs. [Later ones](../audit/actions.md#network) have none | Before the query leaves the host | The lookup fails |
 | A permitted connection | Before connecting. The host's disk has it by then | The connection fails |
-| A refused lookup or connection | After the decision. The same one again [only counts](../audit/events.md#refusals) | It's refused anyway |
+| A refused lookup or connection | After the decision. The same one again [only counts](../audit/actions.md#refusals) | It's refused anyway |
 | A connection that closes | At its end, with the number of bytes | It closes anyway |
 
 **A missing record can stop a grant, and never a refusal.** A full disk would otherwise keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and the version of the rules. A new revision doesn't have a record here, because the change of the rules has one in the server. If the guest has sent [process information](process-identity.md#process-information), that's in it too, as a [claim](../audit/claims.md) of the guest. Records never change later. [If somebody else changes one, it shows](../audit/integrity.md).

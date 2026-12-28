@@ -153,7 +153,7 @@ An example:
 
 - **Without a match, a claim gets `contradicts` only if an honest guest could never send it,** judged by the host's own facts. Otherwise the result is `not-possible`, such as for a hash that isn't in the list.
 - **No result says `true` or `verified`.** The guest's own `process.verified` means that the guest has checked something, and stays an ordinary claim.
-- **Nobody changes a record later.** A later check has a pair of records of its own, [`workloads.examine`](events.md#life-of-a-workload). Its `resources` have the ID of the first record, and its outcome has the claim with the check.
+- **Nobody changes a record later.** A later check has a pair of records of its own, [`workloads.examine`](actions.md#life-of-a-workload). Its `resources` have the ID of the first record, and its outcome has the claim with the check.
 
 **Each view shows both,** such as `/usr/bin/gh (says the workload; its image has a file with this path and hash)`.
 

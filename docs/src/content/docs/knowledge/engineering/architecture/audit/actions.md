@@ -1,7 +1,7 @@
 ---
 type: Architecture
-title: Audited events
-description: The events that afakt records in each area, with their writers and kinds, how refusals count together, and the number of records on a normal day.
+title: Audited actions
+description: The actions that afakt records in each area, with their writers and kinds, how refusals count together, and the number of records on a normal day.
 x-afakt-id: 01mang7tc3fmbb5q8c4rwraa2k
 x-afakt-architecture-status: wip
 generated:
@@ -13,7 +13,7 @@ generated:
       model: anthropic:claude-opus-5-6
       at: "2026-12-25T04:53:12Z"
 tags: [afakt, audit, architecture]
-sidebar: {label: Events, order: 3}
+sidebar: {label: Actions, order: 3}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
@@ -25,13 +25,13 @@ x-afakt-relations:
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Audited events
+# Audited actions
 
-This page lists what gets into the audit log, area by area. It's for people and agents who build a part of afakt and want to know what it has to record. The page is a proposal, except for the two events for secrets that [exist today](index.md#today).
+This page lists what gets into the audit log, area by area. It's for people and agents who build a part of afakt and want to know what it has to record. The page is a proposal, except for the two actions for secrets that [exist today](index.md#today).
 
 ## What gets in, and what doesn't
 
-**An event is on the list if one of the [questions](index.md#the-questions) needs it.** That gives four rules:
+**An action is on the list if one of the [questions](index.md#the-questions) needs it.** That gives four rules:
 
 1. **Every change by somebody** to what others can do. Examples are a policy, a role, a secret, and a published port.
 2. **Every use of a right** that has an effect outside afakt, such as a connection, a command, or a push to a forge.
@@ -49,13 +49,13 @@ These stay out:
 
 **Kind** says whether the record or the effect comes first. [Record and effect](writing.md#one-rule-for-each-branch) explains the four. An `act` has two records, an intent and an outcome, and each other kind has one.
 
-**A refusal is one record with the action `Denied`,** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
+**A refusal is one record with the action `Denied` in the terms of OCSF,** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
 
 The server writes everything, except where the table says supervisor.
 
 ### Secrets and credentials
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `secrets.create`, `secrets.rotate` | Somebody stores a value, or a refresh brings a new one | `act` | Secret, type, version |
 | `secrets.update` | Somebody changes the description or the date | `change` | Which fields, and the old date |
@@ -66,17 +66,17 @@ The server writes everything, except where the table says supervisor.
 
 ### Operations of the API
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
-| The operation's permission, such as `llm-profiles.create` | An operation changes something | `change`, or `act` | Object, changed fields, revisions |
+| The operation's permission, such as `llm-profiles.create` or `subscriptions.create` | An operation changes something | `change`, or `act` | Object, changed fields, revisions |
 | `workspaces.files.read`, `agent-sessions.read`, `workloads.execs.read` | Somebody looks at files, transcripts, or output | `hand-over` | Object |
 | `tool-calls.approve` | A person approves what an agent asked for. If they don't, that's a refusal | `change` | Launch, tool, and the approval's end |
 
-Each operation [states](adding-an-event.md#statement-of-an-api-operation) which of these it writes. A decision has no record of its own beside the action, because it's in the [action's own record](record.md#the-decision).
+Each operation [states](adding-an-action.md#statement-of-an-api-operation) which of these it writes. A decision has no record of its own beside the action, because it's in the [action's own record](record.md#the-decision).
 
 ### Commands in workloads
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `workloads.exec`, `workloads.debug`, `workloads.editor.start` | A command, a debug container, or an editor starts | `act` | Command ID, program, number of arguments, names of variables, and a running launch. At the end, the time that it took, and the exit code as a [claim](claims.md) |
 | `workloads.execs.attach` | Somebody watches or types | `hand-over` | Command ID, and whether they can type |
@@ -87,7 +87,7 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 ### Network
 
-| Event | Writer | When | Kind | Holds |
+| Action | Writer | When | Kind | Holds |
 | --- | --- | --- | --- | --- |
 | `network.resolve` | Supervisor | The first lookup of a name in a launch, or while none runs | `hand-over` | Name and type |
 | `network.connect`, `network.associate` | Supervisor | A connection or a stream of UDP packets starts | `act` | Name, address, port, protocol. At the end, the bytes and the reason, such as a new version of the rules |
@@ -101,7 +101,7 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 ### Life of a workload
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `agent-launches.create` | Somebody or something asks for a launch. The launch's history has its end | `change` | Agent, profile, repository |
 | `agent-launches.cancel` | Somebody stops it | `after` | Launch, and the reason |
@@ -116,7 +116,7 @@ If the supervisor starts a quarantine by itself, it writes the record. The serve
 
 ### Policy, configuration, and updates
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `policies.update` | Somebody changes a rule, a role, or an agent's profile | `change` | Old and new version, and the SHA-256 of the new text |
 | `configuration.load` | The server finds other settings than last time | `after` | Hash of the settings, and the names of those that changed |
@@ -128,7 +128,7 @@ A person can edit the server's configuration file with any editor. afakt can't r
 
 ### Sign-ins
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `sessions.create`, `tokens.create` | A person signs in, or makes a token | `change` | Method, computer, for what, and until when |
 | `sessions.delete`, `tokens.delete` | A sign-in ends, or somebody withdraws a token | `after` | Session or token ID |
@@ -137,32 +137,49 @@ A person can edit the server's configuration file with any editor. afakt can't r
 
 ### GitHub
 
-Agents never act on GitHub themselves. afakt does it with its own token, and writes there only after a run.
+Agents never act on GitHub themselves. afakt does it with its own token. Commits and pulls follow after a launch, and questions and comments can go out while it runs.
 
-| Event | When | Kind | Holds |
+| Action | When | Kind | Holds |
 | --- | --- | --- | --- |
 | `forge.fetch` | afakt opens the way to a private repository | `act` | Repository, and the bytes |
 | `forge.push` | afakt pushes the commits that it has signed | `act` | Branch, the old commit, and each new one |
 | `forge.open-pull-request`, `forge.comment`, `forge.review` | afakt writes on GitHub for an agent | `act` | Repository, kind, and the number |
+| `forge.merge` | afakt asks the forge to merge a pull | `act` | Repository, pull, head, and the verdicts and checks that allowed it |
+| `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
 
 - **The actor is the launch,** and `afakt.grant_uid` leads to the credential.
 - **A push has its commits as objects,** so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
 - **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
 
+### Changes, releases, and incidents
+
+| Action | When | Kind | Holds |
+| --- | --- | --- | --- |
+| `changes.run-step` | A step or a way back alters a target | `act` | Change, attempt, step, target, and the grant |
+| `releases.publish` | An attempt starts at a destination | `act` | Release, destination, channel, and the digests |
+| `releases.withdraw` | A release leaves a destination, or afakt marks it as bad there | `after` | Release, destination, and the reason |
+| `questions.answer` | The operator's answer allows a change or a publication that needs their yes | `change` | Question, the version that it allows, and how they proved that they're there |
+| `incidents.contain` | The server stops, revokes, or isolates something for an incident | `after` | Incident, operation, target, and who asked |
+| `product-logs.read` | Somebody gets logs of a product | `hand-over` | Product, environment, the time that they cover, and the incident or problem |
+| `safe-mode.start` | Somebody or a fault puts afakt into [safe mode](../fdir/responses.md#safe-mode) | `after` | The reason |
+| `safe-mode.end` | The operator ends it | `change` | What was still active, and how they proved that they're there |
+
+**A stop never waits for its record,** so each action here that takes something away is an `after`. A merge, a step, and a publication give something to others, and they wait.
+
 ### The audit log itself
 
-| Event | Writer | When | Kind | Holds |
+| Action | Writer | When | Kind | Holds |
 | --- | --- | --- | --- | --- |
-| `audit.read` | Server | An operator queries or exports | [`after`](writing.md#kind-of-a-new-event) | Filter, and list, view, or export |
+| `audit.read` | Server | An operator queries or exports | [`after`](writing.md#kind-of-a-new-action) | Filter, and list, view, or export |
 | `audit.expire` | Server | Records go because of their age | `change` | [Where the log begins now](storage.md#expiry), and the hashes of the rules that other records refer to |
 | `audit.gap` | Both | A record is missing | `after` | Chain, start, end, number, and reason |
 | `audit.close` | Supervisor | Its chain ends | `after` | The reason |
 
 ## Classes
 
-**Each event is of a class that the Open Cybersecurity Schema Framework (OCSF) already has.** A tool that knows OCSF finds a connection where it finds everybody's connections. The class and the activity come from the event's name, and a caller can't choose them.
+**Each action is of a class that the Open Cybersecurity Schema Framework (OCSF) already has.** A tool that knows OCSF finds a connection where it finds everybody's connections. The class and the activity come from the action's name, and a caller can't choose them.
 
-| Events | Class | Activity |
+| Actions | Class | Activity |
 | --- | --- | --- |
 | `network.connect`, `network.associate`, `ports.open` | [Network Activity](https://schema.ocsf.io/1.10.0/classes/network_activity) (4001) | `Open` for the intent, `Close` for the outcome, `Fail` if nothing opened, `Refuse` for a refusal |
 | `network.resolve` | [DNS Activity](https://schema.ocsf.io/1.10.0/classes/dns_activity) (4003) | `Query` |
@@ -176,7 +193,7 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 - **In a refusal, the activity is what somebody wanted,** except for connections, where OCSF has `Refuse`.
 - **A refusal by the server is API Activity,** also for a command, because Process Activity needs a process. Only a refused sign-in keeps its class, Authentication.
 - **Application Lifecycle needs `application`.** That's the program that starts or changes. Event Log Activity needs `log_name`, which is `afakt-audit`. In Authentication, `service` is afakt's server.
-- **[`events.yaml`](adding-an-event.md#list-of-events) has the class and the activity of each event.**
+- **[`actions.yaml`](adding-an-action.md#list-of-actions) has the class and the activity of each action.**
 
 ## Refusals
 
@@ -184,7 +201,7 @@ A program can try the same forbidden address 64 times a second, all day. One rec
 
 - **The first refusal gets a record at once.**
 
-- **The same one again only counts.** Same means the same event, actor, object, and rule or reason. For an unknown actor, the address counts as the actor. Once a minute, one record has the last refusal, the number of refusals, and the time of the first:
+- **The same one again only counts.** Same means the same action, actor, object, and rule or reason. For an unknown actor, the address counts as the actor. Once a minute, one record has the last refusal, the number of refusals, and the time of the first:
 
   ```json
   "count": 412,

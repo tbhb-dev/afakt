@@ -79,7 +79,7 @@ The fingerprints alone wouldn't be enough. The observer never sees a record, so 
 | Somebody cut off the end of a supervisor's chain | There's no `audit.close`. Each answer then calls its end `pending` or `unknown` |
 | Somebody deleted a supervisor's whole chain | `certificates.issue` in the server's chain names it, and no [`audit.expire`](storage.md#expiry) does |
 | Somebody made the server's chain again, with new fingerprints | `verify` gets another running hash than the observer's checkpoints have. If the new chain is shorter than the observer's number, the observer raises an alarm by itself |
-| No one ever wrote the record | It doesn't. The [tests](adding-an-event.md#tests) have to prevent that |
+| No one ever wrote the record | It doesn't. The [tests](adding-an-action.md#tests) have to prevent that |
 
 **A checkpoint says nothing about the records after it.** Somebody can change those unnoticed. With everything working, they're from about a minute. If the observer is away for a day, they're from a day. `verify` shows the real age.
 

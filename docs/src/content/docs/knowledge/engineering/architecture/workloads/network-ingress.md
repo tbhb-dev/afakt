@@ -446,7 +446,7 @@ The calls count as the launch's. The server finds out which launch it's, and the
 3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
 4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
-Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/events.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
+Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/actions.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
 ### MCP servers
 
