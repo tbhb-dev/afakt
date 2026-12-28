@@ -32,7 +32,7 @@ The agents layer uses these parts of workloads:
 
 - **A workload from a spec,** with an image, a command, a user, variables, ports, a security level, an LLM profile, and a workspace.
 - **Its main process,** which the layer starts and waits for. On `main`, that's `Service.RunMain` in `internal/app/workload/start.go`.
-- **Its files,** to write `/input` and `/context` with `writeRunFiles`, and to read `/output` with `extractChanges` (proposed).
+- **Its files,** to write `/input` and `/context` with `writeRunFiles`, and the copy of `/output` that it sends when its main process ends (proposed).
 - **Its view and its deletion.**
 - **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch. The table below has the alternative.
 - **The proof of each stream to the server.** It proves the workload and its boot.

@@ -44,7 +44,7 @@ Requests from the guest go to the server over the supervisor's connection, which
 
 1. **While a launch runs in the workload's boot, the request is that launch's,** and its agent's. Otherwise, it's the workload's, and counts for whoever created it.
 2. **The server looks up the launch at each new stream.** The guest can't influence that lookup. When the launch ends, the server cancels its streams.
-3. **A workload never gets more than its launch.** Without a launch, it may read its own record and report its ports and its telemetry. Its access to models through the LLM profile from its creation is an [open question](index.md#open-questions). After the end of a launch, what still runs in its last moments gains nothing.
+3. **A workload never gets more than its launch.** Without a launch, it may read its own record and report its ports and its telemetry. It also has access to models through the LLM profile from its creation, as [Layers](index.md#layers) decides. After the end of a launch, what still runs in its last moments gains nothing.
 4. **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest.
 5. **Agents that an agent starts share its identity.** afakt shows which subagent did something if the harness reports it, and never grants a permission because of it.
 

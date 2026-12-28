@@ -155,7 +155,7 @@ These steps are the same for an agent that works on one task alone, and for one 
 2. Its virtual machine boots, unless it's there already.
 3. The agents layer has the workload write `/input` and `/context` with `writeRunFiles` (proposed).
 4. It has the workload create the main container with the command, the user, the variables, and the port list of this launch, and start it.
-5. When the program ends, the workload is `exited`. Next, the agents layer reads `/output` with `extractChanges` into the launch's result. Output and changes in the workspace are on the host.
+5. When the program ends, the workload sends its output, the changes in the workspace, and a copy of `/output` to the host, and is `exited`. The agents layer puts the copy of `/output` into the launch's result.
 
 #### The run's folders
 
@@ -167,28 +167,29 @@ A launch gets material in two folders and leaves drafts in a third. Their names 
 | Variable | `AFAKT_INPUT_DIR` | `AFAKT_CONTEXT_DIR` | `AFAKT_OUTPUT_DIR` |
 | Who fills it | The agents layer, from the caller's request, before the main process starts | The agents layer, from the caller's request and the workspace's setup log | The agent |
 | Who may write | Nobody in a container. The files belong to root, and the mount is read-only | The same | The run user |
-| Who reads it, and when | The agent, during the launch | The agent, during the launch | The agents layer, after the main process has ended (proposed) |
-| Size | Together with `/context`, up to 64 MiB in the archive (proposed). A larger request fails before the workload starts | See `/input` | Up to 64 MiB as an archive (proposed). Above that, the launch is `failed` with `output-too-large` |
-| After the launch | The next launch's files replace it | The same. Only `/context/setup.log` stays | The agents layer keeps a copy with the launch's result, and then empties the folder (proposed) |
+| Who reads it, and when | The agent, during the launch | The agent, during the launch | The agents layer, from the copy that the workload sends to the host when its main process has ended |
+| Size | Up to 32 regular files and 8 MiB for each launch (proposed). A larger request fails before the workload starts | The same limits as `/input` | The workload's limit for the copy at its end, and a lower one from the agent's profile (proposed) |
+| After the launch | The next launch's files replace it | The same. Only `/context/setup.log` stays | It stays on the workspace's disk for the next launch, and the launch's result keeps a copy |
 
-**Each launch sees only its own drafts** (proposed). After the main process has ended, the agents layer reads `/output` and keeps it with the result. Before the next launch, it empties the folder. The earlier design kept `/output` across launches, so a later launch saw the drafts of an earlier one. Now the result keeps them, and the next launch can't change them.
+**`/output` stays from one launch to the next.** A continuation revises its earlier drafts in place. If each launch started with an empty folder, a continuation would have to write each draft again, and would lose what a fixing turn left alone. A stale draft still can't pass as new. For each declared file, the agents layer records its SHA-256 and whether this launch changed it, and `get` shows both. A missing draft fails the launch with `output-missing`, and one that fails its schema with `output-invalid`.
 
-**When a launch fails,** the result still gets `/output`. A launch that ends as `lost` or `timed-out` may not get it at once. The workspace keeps `/output` on its disk when the workload ends, and the agents layer adds that copy to the launch's result later, marked as incomplete. [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
+**When a launch fails,** its result still gets `/output`. The workload sends a copy when the main process ends, as [Exit](../workloads/lifecycle.md#exit) describes. If that copy is missing, as after a lost workload, the files are still on the workspace's disk. The agents layer adds them to the launch's result later, marked as incomplete. [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
 
 **A hostile run can't harm the host through these folders:**
 
 - It can read `/input` and `/context`. Only material for the task goes there, and never a credential.
 - It can't change them as the run user. Root in the guest can, but nothing on the host reads them back.
-- It can write anything into `/output`, such as files larger than the disk, links, devices, or names with control characters. The host counts the bytes and stops at the limit. It unpacks the archive without absolute paths, `..`, links, or devices. Commands show names and contents with control characters as visible text.
+- It can write anything into `/output`, such as files larger than the disk, links, devices, or names with control characters. The host counts the bytes and stops at the limit. It unpacks the copy without absolute paths, `..`, links, or devices. Commands show names and contents with control characters as visible text.
+- It can change the drafts of an earlier launch in the folder, but not the copy in that launch's result.
 - It can write a draft that looks right and isn't, such as a review verdict. A draft is the agent's claim. The workflow checks it against its schema, and never runs it.
 
 **Each side has its part:**
 
 | Part | Side |
 | --- | --- |
-| The mounts, `writeRunFiles`, `extractChanges`, ownership, and modes | Workloads. They know folders, and not what's in them |
-| `/output` on the workspace disk, and its copy when a workload ends | Workspaces |
-| What goes into `/input` and `/context`, when to write and read, the limits, the checks of declared drafts, and the copy in the result | Agents |
+| The mounts, `writeRunFiles`, the copy at the end, ownership, and modes | Workloads. They know folders, and not what's in them |
+| `/output` on the workspace's disk | Workspaces |
+| What goes into `/input` and `/context`, when to write them, the limits, the checks of declared drafts, and the copy in the result | Agents |
 
 On `main`, every container gets `/result`, and none of the three. `internal/guest/runtime/container_linux.go` binds `/work/result` to `/result`, and `internal/guest/runtime/workload_linux.go` lets Landlock allow writes there. `internal/guest/pid1/init_linux.go` makes `/work/result` as root with mode `0750`, and gives only the workspace to the run user. The run user can't write to `/result`. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
 
