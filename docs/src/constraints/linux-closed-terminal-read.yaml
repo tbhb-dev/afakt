@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://github.com/torvalds/linux/blob/87b69755cfd30f028f8f8822a7f1ea88036f7d88/drivers/tty/n_tty.c#L2140-L2143
+    title: "Linux 7.4, n_tty.c: a read that waits for input"
+  - resource: https://github.com/torvalds/linux/blob/87b69755cfd30f028f8f8822a7f1ea88036f7d88/drivers/tty/tty_io.c#L418-L421
+    title: "Linux 7.4, tty_io.c: a read after the hangup"
+x-afakt-id: 01mayfstxcevf8ad04kdag19g1
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Linux
+  fact: allows a read of a closed terminal to fail with `EIO` instead of ending the input
+x-afakt-consequence: A program that knows a closed terminal only by the end of its input takes `EIO` for another fault. On Linux 7.0, a window closed 2,000 times while a program waited for a key with `poll`. The read after that failed with `EIO` once, and gave the end of the input 1,991 times. A signal interrupted the other 8.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A change to how Linux closes the terminal of a window

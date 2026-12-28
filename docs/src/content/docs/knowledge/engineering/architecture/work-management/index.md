@@ -25,7 +25,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 
 [Agent launches](launches.md) aren't in this picture, because a line would go from them to nearly every box. The next one has them in the middle, by kind of work. On the left is what a launch works on, and on the right is what it leaves.
 
-![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
+![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to each finding. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
 
 - **A [work item](work-items.md) is something that somebody wants done.** It includes the reason, and the criteria that show when it's `done`.
 - **A [goal](work-items.md#goals) is a work item that its children deliver.** Initiatives and epics are goals.

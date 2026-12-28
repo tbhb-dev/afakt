@@ -27,7 +27,7 @@ afaktup update
 
 ## Description
 
-Updates `afakt` and `afaktup` for the current user. Run [`afaktup install`](afaktup-install.1.md) first. The command needs a network connection and has a ten-minute deadline.
+Updates `afakt` and `afaktup` for the current user. Run [`afaktup install`](afaktup-install.1.md) first. The command needs a network connection. It has ten minutes before it downloads a release, and ten more after that. A slow download doesn't count toward them, and goes on while data keeps coming, for up to six hours. [afaktup(1)](afaktup.1.md#time-limits) has the details.
 
 Each of the two moves to a newer release only after its own trial succeeds. If one trial fails, the other can still move. Running programs keep using the version they started with.
 
@@ -47,7 +47,7 @@ During the wait, `update` reports the minutes left, rounded up, and the local re
 : The installed `afakt` and `afaktup` are each on the newest release, or on a version that's newer than the list.
 
 `1`
-: The update failed, its deadline passed, or the release is waiting for another attempt.
+: The update failed, a time limit passed, or the release is waiting for another attempt.
 
 `2`
 : An interrupt stopped the update.

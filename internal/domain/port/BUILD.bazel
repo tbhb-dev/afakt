@@ -10,7 +10,6 @@ go_library(
     name = "port",
     srcs = [
         "doc.go",
-        "images.go",
         "secretprovider.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
@@ -19,10 +18,7 @@ go_library(
 
 go_test(
     name = "port_test",
-    srcs = [
-        "images_test.go",
-        "secretprovider_test.go",
-    ],
+    srcs = ["secretprovider_test.go"],
     visibility = [
         "//:__pkg__",
         "//internal/domain:__pkg__",
