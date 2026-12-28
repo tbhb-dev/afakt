@@ -63,7 +63,7 @@ Where it says *run*, somebody ran the real code with a failure like this one. Th
 | [`errors-and-exit-codes-006`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-006) | Report each failure as one line on `stderr` in the form `error: <code>: <message>` […] | The same text, followed by one sentence. Report a second failure, such as a failed cleanup, on the same line as the first, under the first failure's code. |
 
 - **`go-002` no longer lists the fields of a structured error.** [`ux-cli-agent-009`](../../../../../rules/design/ux-cli-agent.yaml#ux-cli-agent-009) already asks for the code, the message, the hint, and the exit class. The exit status is up to [`errors-and-exit-codes-001`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-001) alone. After an interruption, it's 2, even if the cleanup fails too. An attached `run` still returns 125 for afakt's own failures.
-- **`wrapcheck` still flags every error from another package without a wrapper.** Until its [setting](#the-setting-of-wrapcheck) changes, an exception to `go-002` allows an empty one. The setting's pull request deletes the exception, and corrects what `go-002` says about the linter.
+- **`go-002` has no exception for `wrapcheck`.** With its [setting](#the-setting-of-wrapcheck), the linter accepts an error that already says enough, so nobody needs an empty wrapper for it.
 - **[`fault-handling-001`](../../../../../rules/engineering/fault-handling.yaml#fault-handling-001) and `-002` have the same text as before.** They already ask for the fault's name in the code, and for a report of every fault. Their scope has the one exception. The checks of a `--local` command run before its workload has a record. They show a fault, and don't report it. Everything after that reports as before, including downloads. `reports.md` already has such an exception for commands that use the server.
 - **The adapter adds the fault's name, not the driver,** because the layer rules don't let a driver import `faults`. A driver returns an error of its own, such as the one for a locked keychain, and the adapter that calls it adds the name. Not every adapter may import `faults` yet, so each area's change also opens that in `.go-arch-lint.yml`.
 - **Code that turns an error into a result** has to make sure that there's a report, because later code can't write one. The [guide](../../engineering/guides/fault-handling.md#code-that-turns-an-error-into-a-result) says so, with an example.
@@ -110,11 +110,11 @@ Findings in production code, on a copy of main (`ea1060c36`) without the empty w
 
 **What's exempt in the proposal:**
 
-- **Calls whose errors contain the file or the address,** such as `os.Open` and `net.Listen`
+- **Calls whose errors contain the file or the address,** such as `os.Open` and `net.ListenConfig.Listen`
 - **Readers, writers, and connections,** because their callers compare the error itself, such as `io.EOF`
-- **`context`, `cmp.Or`, writes to a terminal, and `json.Marshal` of afakt's own types**
+- **`context`, `cmp.Or`, writes with `fmt.Fprint`, and `json.Marshal`,** whose error names the type
 
-This differs from tbhb-dev/afakt#1810 in two ways. Its AC1 and V1 want a finding for a bare `os.Open` error, and here that error passes. Its AC2 wants no `nolint:wrapcheck` comment at all, and here some stay, each with a reason. The issue has to change before the setting does.
+Some `nolint:wrapcheck` comments stay, each with a reason. tbhb-dev/afakt#1810 has the criteria for this.
 
 `io.Copy` and `os.Pipe` aren't exempt. The image cache has two bare `io.Copy` errors where you can't tell afterward which copy failed. Both become test cases of the change.
 

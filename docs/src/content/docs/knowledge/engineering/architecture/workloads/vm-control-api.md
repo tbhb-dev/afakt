@@ -112,7 +112,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
  "params": {"task_id": "workload_exec_01jfq3k6y8t2m4n6p8r0s2v4w6", "code": 0}}
 ```
 
-- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. The contract reserves `g_` for requests from the guest. There aren't any. The recipient doesn't answer a request with a numeric, `null`, or otherwise wrong `id` (proposed), because an error needs a valid one. The host's call waits until its time runs out.
+- **IDs are strings:** `c_` and a [ULID](https://github.com/ulid/spec), unique in the workload. The contract reserves `g_` for requests from the guest. There aren't any. The guest doesn't answer a request with a numeric, `null`, or otherwise wrong `id` (proposed), because an error needs a valid one. The host's call waits until its time runs out.
 - **`jsonrpc` is always `"2.0"`.** A method's name has up to 64 characters. It has letters only, with at most one dot, and may start with `$/`. Each part starts with a lowercase letter.
 - **`params` is always there and always an object,** even an empty one. Batches aren't valid.
 - **An answer has either `result` or `error`.**
@@ -174,7 +174,6 @@ One reason applies to any method: `too_many_calls` (`-32004`). The guest returns
 
 | Reason | Code | When |
 | --- | --- | --- |
-| `bad_response` | `-32603` | The answer doesn't fit the schema |
 | `transfer_mismatch` | `-32603` | The size or the digest of a transfer is wrong |
 | `guest_rebooted` | `-32006` | The guest came back with another boot ID |
 | `quarantined` | `-32006` | The workload is in quarantine |
@@ -227,7 +226,7 @@ The guest sends **notifications,** which have no answer:
 | `portChanged` | A port opened or closed | While a watch runs, up to 64 a second |
 | `fs.changed` | A file changed | While a watch runs, up to 64 a second |
 
-**The host has no method for the guest to call.** It answers each request from the guest with `-32601`. Where the guest needs something, it uses the network like any other program, and the [network rules](network-egress.md) apply. If such a method ever exists, the limit for requests from the guest covers it too, and at most 16 of them run at a time. Only an editor in a container of its own would need one, and [Network ingress](network-ingress.md#open-questions) has that question.
+**The host has no method for the guest to call.** A request from the guest ends the session, because only a broken or hostile guest sends one ([C4](../../security/controls/one-kind-of-guest-request.md)). Where the guest needs something, it uses the network like any other program, and the [network rules](network-egress.md) apply. Only an editor in a container of its own would need one, and [Network ingress](network-ingress.md#open-questions) has that question.
 
 **Nothing that the guest says allows an action on the host.** The guest can answer calls or leave them open. It can also make up its output. It can't start a command, open a port for somebody, or get a file from the host.
 
@@ -876,7 +875,7 @@ For a workload on a server, a command or a port also has to get from the host to
 | Frames without data | 4,096 a second | Session ends |
 | New streams | 512 a second | Session ends |
 | `RST_STREAM`, `SETTINGS`, `PING` | 1,056, 16, and 32 a second | Session ends |
-| Requests from the guest | 10 a second, with bursts of 10 | Session ends |
+| Requests from the guest | None | Session ends |
 | Retained abandoned call IDs | 4,096 oldest-first | Oldest evicted. An answer for an evicted, unknown, or duplicate ID ends the session |
 | `portChanged`, and `fs.changed` | 64 a second each | The guest drops the rest and catches up |
 | Pending `exec` cancel notices, including a write in progress | 16, one per occupied call slot | New calls that need a slot wait until a slot is free |
@@ -918,12 +917,12 @@ Each message goes through these steps in the proxy, in this order. A step only r
 | What's wrong | Result |
 | --- | --- |
 | Too large, invalid UTF-8, broken JSON, or too deep | The session ends |
-| A repeated name, in any message | Dropped, and counted. For an answer, the call waits until its time runs out |
-| An unknown name, or a wrong value, in a notification | Dropped, and counted |
-| The same in an answer | The call fails with `bad_response` |
+| A repeated name, an unknown name, or a wrong value, in any message | The session ends |
 | An answer without a waiting call | The host drops one late answer for a retained abandoned ID. Any other answer ends the session |
-| News about a task, start, or watch that the host doesn't know | Dropped, and counted |
-| A request from the guest | The error `-32601`, within its limit |
+| News about a task, start, or watch that the host doesn't know | The session ends |
+| A request from the guest | The session ends |
+
+**The host doesn't allow for older guests,** because the guest and the supervisor come from the same version of afakt. [C6](../../security/controls/guest-message-limits.md) has the limits.
 
 - **Go's older `encoding/json` isn't enough.** Names match regardless of case, and the decoder takes the last of two equal ones. A guest could then show a checker one value and the program another.
 - **`encoding/json/v2` isn't enough either.** The newer decoder refuses repeated and unknown names, but doesn't check lengths, patterns, or missing fields. Alone, it accepted 13 of 19 bad messages in a test. The decoder itself allows up to 10,000 levels.
@@ -1062,9 +1061,9 @@ An honest guest can be slow, but it doesn't break the format. The host tells the
 | --- | --- | --- |
 | Time ran out | No hello after the handshake | No |
 | Late, repeated, or unknown | A tunnel after its time, with a reused ID, or with one that the host never issued | No, and the session stays |
-| Wrong format | A message above 64 KiB, invalid UTF-8, an unknown channel, a length of 0 | Yes |
-| Wrong order | A stream before the hello, a second control stream, `GET` on the control path | Yes |
-| Too much | Frames or requests above their rate, or an answer without a pending or retained abandoned call | Yes |
+| Wrong format | A message above 64 KiB or outside its schema, invalid UTF-8, an unknown channel, a length of 0 | Yes |
+| Wrong order | A stream before the hello, a second control stream, `GET` on the control path, a request from the guest | Yes |
+| Too much | Frames above their rate, or an answer without a pending or retained abandoned call | Yes |
 
 Each violation ends the session, and gets an audit record with the workload and the launch. **The third one in 10 minutes puts the workload into [quarantine](containment.md).** The supervisor counts them, and starts again with each boot (proposed).
 
@@ -1096,11 +1095,11 @@ Most of them need a hostile guest: a program that completes authentication and t
 | A length, and then one byte at a time | The session stays, and each call fails at its own time limit | Not tested |
 | A guest that never reads, or keeps its window at 0 | The same, and the use of memory and goroutines on the host has a limit | Not tested with a hostile guest |
 | A second control stream, or `GET` and `PUT` on its path | The session ends with one violation | Passed |
-| Repeated names, and names in capitals | Dropped, and nothing acts on them | Passed |
+| Repeated names, and names in capitals | The session ends | Not tested, and an earlier version dropped them |
 | Floods of bad notifications, unknown answers, and cancels | The session ends | 52 to 197 ms |
-| 2 repeated answers, or an ID of `null` | The session stays | Passed |
-| 44 requests from the guest, 9 each second | 44 times `-32601`, and the session stays | Passed |
-| 11 requests at once | The session ends | 50 to 55 ms |
+| A repeated answer | The session ends | Passed on the main branch |
+| An ID of `null` | The session ends | Not tested, and the session stayed in an earlier version |
+| A request from the guest | The session ends | Passed on the main branch |
 | The table of methods that a guest may call | It's empty | |
 | **Frames** | | |
 | Floods of resets, empty `DATA`, `SETTINGS`, and `PING`, header frames above the limit, and a frame that's too large | The session ends within 100 ms | 51 to 78 ms |
@@ -1156,7 +1155,7 @@ At the host's end are sessions, calls on the control stream, and the two streams
 - **At the end, the supervisor sends `shutdown` once,** with a grace period of 500 ms. It waits for at most 10 seconds in all. An answer with `workspace` in `saved` is the only one that counts as a save, and the host then ends the session. Any other result is an error that leaves the session open, and the workspace may or may not be on its disk. The supervisor on a Mac then turns the virtual machine off anyway.
 - **Regular health checks tell the log about silence.** The supervisor writes one line when the guest stops answering, and another one when it answers again. An error is an answer too. The usual wait is five seconds. After each check without an answer, the next one waits a quarter longer so a guest that comes back has fewer late answers to send.
 - **A live clock correction follows an answered health check.** The guest has one second to set the time and the host waits up to two seconds. The host accepts a successful answer if the sample is less than two seconds old and the elapsed wall and monotonic times during the call differ by less than one second. An error or a stale answer leaves the correction due after the next health answer. If the guest refuses the clock for a reason other than a timeout or `too_many_calls`, the supervisor logs one line for that episode until a later correction succeeds.
-- **Checks:** the host keeps up to 4,096 sent-and-abandoned call IDs (evicting the oldest first). It drops one late answer for each retained ID without clearing expected container exits, and any unknown, evicted, or duplicate answer ends the session at once. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session. That's stricter than [Checks on the host](#checks-on-the-host).
+- **Checks:** the host keeps up to 4,096 sent-and-abandoned call IDs (evicting the oldest first). It drops one late answer for each retained ID without clearing expected container exits, and any unknown, evicted, or duplicate answer ends the session at once. The host also takes `container.exited` from the guest, for a `container.start` of this session and its container. A message that doesn't fit its schema, or anything else from the guest, ends the session.
 - **The session that opens its control stream first is the only one.** When it ends, the supervisor first gets the exit reports that had arrived, and then learns of the end. Whoever reads a command's output still gets everything that had arrived, with the exit code.
 
 Other methods and notifications are still to come.
@@ -1171,6 +1170,7 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 - **How does a guest agent keep its key when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. In an earlier measurement before the host tracked abandoned call IDs, dropped messages at a high rate slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed, and a burst below 200 would have ended it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.
+- **What happens to news from a watch after the host has ended it?** The guest can send it before it reads `unwatchPorts` or `fs.unwatch`, and an honest guest would then lose its session. Recommendation: a watch ends for the host when the guest's answer to that call arrives. After its answer, the guest doesn't send news of the watch anymore. Until then, news still counts, within its rate. News after the answer ends the session.
 - **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** A task has two. Recommendation for ports: one at first. The pair would count as one of its 32. Decide when somebody measures a port that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.

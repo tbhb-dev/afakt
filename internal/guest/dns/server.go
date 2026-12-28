@@ -79,7 +79,7 @@ func (l *limitListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := l.Listener.Accept()
 		if err != nil {
-			return nil, err //nolint:wrapcheck // the server looks for net.ErrClosed
+			return nil, err
 		}
 
 		select {
@@ -102,7 +102,7 @@ type slotConn struct {
 func (c *slotConn) Close() error {
 	defer c.free()
 
-	return c.Conn.Close() //nolint:wrapcheck // a Conn passes its errors through unchanged
+	return c.Conn.Close()
 }
 
 // Addr returns the address that the server listens on.

@@ -119,7 +119,7 @@ func (c *checker) skip(ctx context.Context) (bool, error) {
 	case strings.HasPrefix(c.getenv("PRE_COMMIT_REMOTE_BRANCH"), "refs/tags/"):
 		_, err := io.WriteString(c.stderr, "skipped, because this pushes a tag\n")
 
-		return true, err //nolint:wrapcheck // The caller stops either way.
+		return true, err
 	case pushed == "":
 		return false, nil
 	}
@@ -133,7 +133,7 @@ func (c *checker) skip(ctx context.Context) (bool, error) {
 
 	_, err = io.WriteString(c.stderr, "skipped, because this doesn't push what's checked out\n")
 
-	return true, err //nolint:wrapcheck // As above.
+	return true, err
 }
 
 // check runs every check, and goes on after one that fails.
@@ -185,7 +185,7 @@ func (c *checker) check(ctx context.Context, ref string) error {
 		c.reportEdits(ctx)
 	}
 
-	return ctx.Err() //nolint:wrapcheck // Exit reads the cancellation as it is.
+	return ctx.Err()
 }
 
 // checkDocs checks the knowledge base if the branch changes a page or its schema.

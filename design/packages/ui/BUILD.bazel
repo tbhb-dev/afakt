@@ -27,6 +27,7 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
+        "//design/packages/tokens",
         "//design/packages/ui/Accordion",
         "//design/packages/ui/AccountControl",
         "//design/packages/ui/AlarmBadge",

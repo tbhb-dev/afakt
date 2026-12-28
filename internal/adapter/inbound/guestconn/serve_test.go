@@ -85,7 +85,7 @@ func (g gated) Read(data []byte) (int, error) {
 		<-*gate
 	}
 
-	return count, err //nolint:wrapcheck // as it is
+	return count, err
 }
 
 func start(t *testing.T) *workload {

@@ -248,7 +248,7 @@ func (m *Machine) Pause(length time.Duration) { m.Until.Store(new(time.Now().Add
 type Upstream struct{ net.Conn }
 
 // CloseWrite closes the whole connection, because a pipe has no half that closes.
-func (u Upstream) CloseWrite() error { return u.Close() } //nolint:wrapcheck // as it is
+func (u Upstream) CloseWrite() error { return u.Close() }
 
 // DialFunc is a function that connects a tunnel, as a [guestconn.Dialer].
 type DialFunc func(ctx context.Context, name string, port uint16) (guestconn.Conn, error)

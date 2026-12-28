@@ -4,6 +4,7 @@
 # A page that imports one component by its own path, built as an app builds it:
 # from the @afakt/ui package in the node_modules of a package that depends on it.
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
 load("@afakt_rules_typescript//:defs.bzl", "vite_build")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//design:vite/package_json.bzl", vite_bin = "bin")
@@ -27,4 +28,14 @@ js_test(
     chdir = "design/agent-use/bundle",
     data = [":dist"],
     entry_point = "check.mjs",
+)
+
+playwright_js_test(
+    name = "page_test",
+    chdir = "design/agent-use/bundle",
+    data = [
+        ":dist",
+        "//design:node_modules/playwright",
+    ],
+    entry_point = "page.test.mjs",
 )

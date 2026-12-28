@@ -95,7 +95,7 @@ func attempt(verb, object string) error {
 		_, err = new(net.ListenConfig).Listen(context.Background(), "tcp4", "127.0.0.1:"+object)
 	}
 
-	return err //nolint:wrapcheck // The caller looks at the number alone.
+	return err
 }
 
 func TestLandlock(t *testing.T) {

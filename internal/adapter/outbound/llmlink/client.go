@@ -145,8 +145,6 @@ type socket struct {
 
 // Read gives the peer time to answer an idle ping while detecting silence even
 // if the ping can't be written. The socket times out before Go's ping timer.
-//
-//nolint:wrapcheck // Pass through the socket's errors.
 func (s *socket) Read(data []byte) (int, error) {
 	err := s.SetReadDeadline(time.Now().Add(linkTimeout))
 	if err != nil {
@@ -183,7 +181,6 @@ type answerBody struct {
 	once   sync.Once //exhaustruct:optional
 }
 
-//nolint:wrapcheck // Preserve the underlying body's read errors.
 func (b *answerBody) Read(p []byte) (int, error) {
 	read, err := b.ReadCloser.Read(p)
 	if err == nil || errors.Is(err, io.EOF) || !b.conn.stalled() {
@@ -200,7 +197,6 @@ func (b *answerBody) Read(p []byte) (int, error) {
 	return read, fmt.Errorf("%w: %w", llm.ErrModelServerHung, err)
 }
 
-//nolint:wrapcheck // Preserve the underlying body's close error.
 func (b *answerBody) Close() error {
 	defer b.cancel()
 

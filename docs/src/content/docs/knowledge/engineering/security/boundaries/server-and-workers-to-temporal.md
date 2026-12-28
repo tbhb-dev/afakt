@@ -41,7 +41,7 @@ Anyone who can connect to the service can use it. With the built-in one, that's 
 
 Use only computers where you trust every account. Never put a secret into a prompt.
 
-A stranger's run has limits, because the worker checks each run again before it starts anything. `TestAgentLaunchValidate` covers that check:
+A run that somebody starts past the server still has limits, because the worker checks each run again before it starts anything. `TestLaunchValidate` covers that check:
 
 - Only Claude Code runs, in a version of afakt's private image.
 - A run can't have a repository or open a private address.

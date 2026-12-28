@@ -79,14 +79,13 @@ func RegisterNewSecret(
 			//nolint:contextcheck // As below.
 			tool, err := creator.Prepare(use, asked.Record, asked.SkipCheck)
 
-			//nolint:wrapcheck // No answer holds an error's text.
 			return http.StatusOK, serverv1.NewSecretDryRun{Tool: tool}, err
 		}
 
 		//nolint:contextcheck // The request's context, which ctx also ends.
 		record, err := creator.Create(use, asked)
 		if err != nil {
-			return 0, nil, err //nolint:wrapcheck // No answer holds an error's text.
+			return 0, nil, err
 		}
 
 		writer.Header().Set("Location", "/api/v1/secrets/"+record.ID)
