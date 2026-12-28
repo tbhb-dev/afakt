@@ -234,10 +234,9 @@ func TestUnlistedPartReadsAsMissing(t *testing.T) {
 	manifest, layer := site.Registry.Image(t, vmimagetest.PrivateRepo, runtime.GOARCH)
 	log, values := slog.New(slog.DiscardHandler), secretstoretest.NewFake(0)
 
-	var (
-		fetcher vmimage.Fetcher
-		verdict error
-	)
+	var fetcher vmimage.Fetcher
+
+	var verdict error
 
 	fetcher.Transport = site
 	images := vmimage.Private{
