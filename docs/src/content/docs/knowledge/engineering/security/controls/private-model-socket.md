@@ -20,6 +20,8 @@ x-afakt-code:
     names: [SameUser]
   - file: internal/adapter/inbound/supervisorlink/serve.go
     names: [Serve]
+  - file: internal/adapter/inbound/supervisorlink/start.go
+    names: [Start]
 x-afakt-requirements:
   - id: supervisor-checks
     text: The supervisor sends nothing to a socket or server of another user, or through a folder that others can open.
