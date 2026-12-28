@@ -49,9 +49,9 @@ x-afakt-requirements:
 
 ## How it works
 
-On a Mac, the guest has no console. On Linux, it has a serial port that only takes its output, since the launcher doesn't receive standard input. That text goes to a console file in the workload's folder, capped at 1 MiB. If the hypervisor fails, the supervisor's log quotes the end of that file. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
+A guest on a Mac has no console. Linux gives it a serial port that only takes its output, since the launcher doesn't receive standard input. That text goes to a console file in the workload's folder, capped at 1 MiB. If the hypervisor fails, the supervisor's log quotes the end of that file. Cloud Hypervisor enables the serial port with `--serial tty` and disables its separate console device with `--console off`.
 
-On both systems, the guest has no shared folder, display, or network interface. It reaches other computers through [the supervisor](one-kind-of-guest-request.md).
+The guest has no shared folder, display, or network interface on either system. It reaches other computers through [the supervisor](one-kind-of-guest-request.md).
 
 Each device is code on the host that reads what the guest sends. A short list leaves less to attack.
 
@@ -64,7 +64,7 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 ## Limits
 
-- On Linux, the guest also has a source of random numbers. Cloud Hypervisor always adds it, so it isn't in the list of what afakt asks for. No test looks at the devices that a guest on Linux really has.
+- On Linux, the guest also has a source of random numbers. Cloud Hypervisor always adds it, so it isn't in the list of what afakt asks for. No test looks at the devices of a real guest on Linux.
 - The guest can still interact with each attached device. On a Mac, `TestTrial` checks the devices listed in `/sys/bus/virtio/devices`. Platform devices outside that bus are beyond the test's scope.
 
 ## Source files
