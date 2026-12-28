@@ -37,7 +37,7 @@ The [list of GitHub's events](https://docs.github.com/en/webhooks/webhook-events
 | `pull_request_review_comment`, for a comment on a line of code | `review-comment` | The comment's ID | The pull | The commit that it's about |
 | `issues` | `issue` | Its number | | |
 
-Each event also has the repository's ID, the installation's ID, and the time of the change if GitHub says it.
+Each event also has the repository's ID, the installation's ID, and the time of the change if GitHub says it. The build of a workspace image will start from a `branch` event (planned).
 
 - **A merge has no kind of its own.** It arrives as a change of the pull request, and so does its way through a merge queue.
 - **For a check, the reader reads all check runs, check suites, and statuses of the commit.** GitHub's API can [list the statuses of a commit](https://docs.github.com/en/rest/commits/statuses), but can't look one up by its ID.
