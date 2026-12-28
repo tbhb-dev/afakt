@@ -3,16 +3,35 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@rules_go//go:def.bzl", "go_library", "go_test")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 
 repo_files()
+
+pkg_tar(
+    name = "app",
+    srcs = ["//web:dist"],
+)
+
+# As a tool, the app gets built for the computer that builds it. A release builds the server
+# for every system on one computer, and Vite only runs with the native code for that one.
+genrule(
+    name = "page",
+    outs = ["page.tar"],
+    cmd = "cp $(execpath :app) $@",
+    tools = [":app"],
+)
 
 go_library(
     name = "web",
     srcs = [
         "doc.go",
+        "files.go",
         "web.go",
     ],
-    embedsrcs = ["page.html"],
+    embedsrcs = [
+        "page.html",
+        ":page",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/web",
     visibility = ["//:__subpackages__"],
 )

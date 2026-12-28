@@ -120,9 +120,9 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 ## The web UI
 
-This build has no web UI yet: the address shows a page that says so. There's no sign-in either, so anyone who can reach the addresses can open it.
+The address shows afakt's web app, which has no screens yet. The app is inside `afakt-server`, so both always have the same version. There's no sign-in, so anyone who can reach the addresses can open it.
 
-`GET` gets the page, and any other method gets status 405. No route of the API answers here: every path below `/api/` and `/assets/` gets status 404.
+`GET` gets the page at every path, except for the page's own files below `/assets/`. Browsers keep those for a year, because a new version of a file gets a new name. Any other method gets status 405. No route of the API answers here: every path below `/api/` gets status 404, and so does one below `/assets/` that isn't a file of the page.
 
 A request gets status 403 if its `Host` isn't the host and port of `web_origin`, or if it has an `Origin` other than `web_origin`. Below `/api/`, so does a request without `Sec-Fetch-Site: same-origin`. Such checks protect against other web pages in your browser. Since a program can send any header, only the listening address keeps programs out.
 

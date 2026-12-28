@@ -29,13 +29,27 @@ type sent struct {
 	origins, sites     []string
 }
 
+// listen returns the listener with the web app that Bazel built.
+func listen(t *testing.T) http.Handler {
+	t.Helper()
+
+	listener, err := web.New(origin)
+	if err != nil {
+		t.Error(err)
+
+		return http.NotFoundHandler()
+	}
+
+	return listener
+}
+
 // ask sends one request to the listener.
-func ask(ctx context.Context, request sent) *httptest.ResponseRecorder {
+func ask(ctx context.Context, listener http.Handler, request sent) *httptest.ResponseRecorder {
 	req := httptest.NewRequestWithContext(ctx, request.method, "/", nil)
 	req.URL.Path, req.Host = request.path, request.host
 	req.Header = http.Header{"Origin": request.origins, "Sec-Fetch-Site": request.sites}
 	answer := httptest.NewRecorder()
-	web.New(origin).ServeHTTP(answer, req)
+	listener.ServeHTTP(answer, req)
 
 	return answer
 }
@@ -91,8 +105,10 @@ func model(request sent) int {
 func TestEveryRequest(t *testing.T) {
 	t.Parallel()
 
+	listener := listen(t)
+
 	for _, request := range every() {
-		answer := ask(t.Context(), request)
+		answer := ask(t.Context(), listener, request)
 		if status := model(request); answer.Code != status {
 			t.Fatalf("%q: %d, want %d", request, answer.Code, status)
 		}
@@ -165,15 +181,11 @@ func TestEveryAPIRoute(t *testing.T) {
 func refusesRoutes(t *testing.T, patterns []string) {
 	t.Helper()
 
+	listener := listen(t)
 	send := func(method, path string) *httptest.ResponseRecorder {
-		return ask(t.Context(), sent{method, path, host, nil, []string{same}})
+		return ask(t.Context(), listener, sent{method, path, host, nil, []string{same}})
 	}
 	page := send(http.MethodGet, "/").Body.String()
-
-	styled := regexp.MustCompile(`<script|<style|style=`)
-	if !strings.Contains(page, "no web UI yet") || styled.MatchString(page) {
-		t.Error("not a page without a script or a style:", page)
-	}
 
 	for _, pattern := range patterns {
 		method, path, named := strings.Cut(strings.Trim(pattern, `"`), " ")
@@ -193,6 +205,55 @@ func refusesRoutes(t *testing.T, patterns []string) {
 
 		if !closed {
 			t.Errorf("%s: %d %s", pattern, answer.Code, answer.Body)
+		}
+	}
+}
+
+// The page comes from the web app. It loads its files from here, and a browser may keep them.
+func TestApp(t *testing.T) {
+	t.Parallel()
+
+	listener := listen(t)
+	send := func(method, path string) *httptest.ResponseRecorder {
+		return ask(t.Context(), listener, sent{method, path, host, nil, nil})
+	}
+	page := send(http.MethodGet, "/").Body.String()
+
+	// The policy refuses a script or a style inside the page.
+	if regexp.MustCompile(`<style|style=|<script[^>]*>[^<]`).MatchString(page) {
+		t.Error("a script or a style inside the page:", page)
+	}
+
+	for ending, kind := range map[string]string{"js": "text/javascript", "css": "text/css"} {
+		link := regexp.MustCompile(`"(/assets/[^"]*\.` + ending + `)"`).FindStringSubmatch(page)
+		if link == nil {
+			t.Fatalf("the page loads no %s: %s", kind, page)
+		}
+
+		answer := send(http.MethodGet, link[1])
+		if answer.Code != http.StatusOK || answer.Body.Len() == 0 ||
+			answer.Header().Get("Content-Type") != kind+"; charset=utf-8" ||
+			answer.Header().Get("Cache-Control") != "max-age=31536000, immutable" {
+			t.Errorf("%s: %d %v", link[1], answer.Code, answer.Header())
+		}
+
+		if code := send(http.MethodPost, link[1]).Code; code != http.StatusMethodNotAllowed {
+			t.Errorf("POST %s: %d", link[1], code)
+		}
+	}
+}
+
+// A name that isn't in the app never gets the page.
+func TestNoSuchFile(t *testing.T) {
+	t.Parallel()
+
+	listener := listen(t)
+
+	for _, name := range []string{"", "nobody.js", "../index.html", "%2e%2e/index.html", "/index.html"} {
+		request := sent{http.MethodGet, "/assets/" + name, host, nil, nil}
+
+		if code := ask(t.Context(), listener, request).Code; code != http.StatusNotFound {
+			t.Errorf("%s: %d", request.path, code)
 		}
 	}
 }

@@ -158,6 +158,12 @@ func runLocked(
 	profiles := llmprofiles.New(store, store, service)
 
 	api := newAPI(cfg, files)
+
+	api.Web, err = web.New(cfg.Server.WebOrigin)
+	if err != nil {
+		return fmt.Errorf("web UI: %w", err)
+	}
+
 	api.Secrets, api.Creator, api.Profiles = service, creator, profiles
 	api.Launches.Profiles = profiles
 	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
@@ -190,7 +196,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
 	api.Host, api.Port = cfg.Server.API, cfg.Port
-	api.Web, api.WebAddresses = web.New(cfg.Server.WebOrigin), cfg.Server.WebListen()
+	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
 
