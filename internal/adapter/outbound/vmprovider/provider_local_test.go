@@ -94,7 +94,10 @@ func TestRestoreControlSocket(t *testing.T) {
 
 	reports := reportList{}
 
-	stop, err := plan.listen(&reports, func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) })
+	stop, err := plan.listen(
+		&reports,
+		func(conn net.Conn, op byte) { _, _ = conn.Write([]byte{op}) },
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,76 +157,77 @@ func (l *reportList) states() []faults.State {
 func TestControlSocketReports(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp") // Keep the test path short under Bazel.
 
-	var plan boot
-
 	reports := reportList{}
+	repair := newRepair(t, &reports)
+	socket := repair.plan.Socket
+	folder := filepath.Dir(socket)
 
-	folder := filepath.Join(t.TempDir(), "run", "id")
-	plan.Socket = filepath.Join(folder, "control")
-	plan.Key = make([]byte, control.KeySize)
+	repair.check()
+	wantStates(t, reports) // The socket is in place.
 
-	closeSocket, err := plan.bind(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	repair := &socketRepair{
-		plan: plan, handle: nil, reporter: &reports, close: closeSocket,
-		listening: true, lost: nil,
-	}
-	defer func() { repair.close() }()
-
-	repair.check(t.Context())
-
-	if len(reports) != 0 {
-		t.Fatalf("reports for a socket in place: %+v", reports)
-	}
-
-	// The supervisor refuses to make a socket in a folder that others can open.
-	err = errors.Join(os.Remove(plan.Socket), os.Chmod(folder, 0o755))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// The supervisor refuses to make a socket in a folder that's a link.
+	requireNoError(t, errors.Join(os.RemoveAll(folder), os.Symlink(t.TempDir(), folder)))
 
 	for range 10 {
-		repair.check(t.Context())
+		repair.check()
 	}
 
-	if len(reports) != 1 {
-		t.Fatalf("reports after ten failed repairs: %+v", reports)
-	}
+	wantStates(t, reports, faults.Handling)
 
 	first := reports[0]
-	if first.Fault != faults.ControlSocketRemoved || first.State != faults.Handling ||
-		first.Subject != "id" || first.Tries != 1 || !strings.Contains(first.LastError, "mode 0700") {
+	if first.Fault != faults.ControlSocketRemoved || first.Subject != "id" ||
+		first.Tries != 1 || !strings.Contains(first.LastError, "open folder") {
 		t.Errorf("the report of the start: %+v", first)
 	}
 
 	// Another file at the path isn't the supervisor's socket.
-	err = os.WriteFile(plan.Socket, nil, privateFile)
-	if err != nil {
-		t.Fatal(err)
-	}
+	requireNoError(t, os.WriteFile(socket, nil, privateFile))
+	repair.check()
+	wantStates(t, reports, faults.Handling)
 
-	repair.check(t.Context())
-
-	if len(reports) != 1 {
-		t.Fatalf("reports with another file at the path: %+v", reports)
-	}
-
-	err = errors.Join(os.Remove(plan.Socket), os.Chmod(folder, privateDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	repair.check(t.Context())
-	repair.check(t.Context())
-
-	if got := reports.states(); !slices.Equal(got, []faults.State{faults.Handling, faults.Ended}) {
-		t.Fatalf("the reports after the repair: %+v", reports)
-	}
+	requireNoError(t, errors.Join(os.Remove(socket), os.Remove(folder)))
+	repair.check()
+	repair.check()
+	wantStates(t, reports, faults.Handling, faults.Ended)
 
 	if ended := reports[1]; ended.Tries != 11 || ended.Since != first.Since {
 		t.Errorf("the report of the end: %+v", ended)
+	}
+}
+
+// newRepair opens a control socket, as a supervisor does, that reports to reporter.
+func newRepair(t *testing.T, reporter faults.Reporter) *socketRepair {
+	t.Helper()
+
+	var plan boot
+
+	plan.Socket = filepath.Join(t.TempDir(), "run", "id", "control")
+	plan.Key = make([]byte, control.KeySize)
+
+	closeSocket, err := plan.bind(nil)
+	requireNoError(t, err)
+
+	repair := &socketRepair{
+		plan: plan, handle: nil, reporter: reporter, close: closeSocket,
+		listening: true, lost: nil,
+	}
+	t.Cleanup(func() { repair.close() })
+
+	return repair
+}
+
+func requireNoError(t *testing.T, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func wantStates(t *testing.T, reports reportList, want ...faults.State) {
+	t.Helper()
+
+	if !slices.Equal(reports.states(), want) {
+		t.Fatalf("got the reports %+v, want the states %v", reports, want)
 	}
 }

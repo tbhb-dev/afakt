@@ -9,6 +9,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -52,6 +53,9 @@ func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 	return func() { cancel(); _ = listener.Close() }, nil
 }
 
+// supervisorReporter writes the supervisor's reports to its log.
+func supervisorReporter() faults.Reporter { return faults.LogReporter{Log: slog.Default()} }
+
 // listen replaces a socket removed by temporary directory cleanup, and reports that
 // to reporter. Closing the old listener leaves requests on established connections
 // alone.
@@ -78,7 +82,7 @@ func (plan boot) listen(reporter faults.Reporter, handle func(net.Conn, byte)) (
 
 				return
 			case <-time.After(time.Second):
-				repair.check(context.Background())
+				repair.check()
 			}
 		}
 	}()
@@ -98,10 +102,10 @@ type socketRepair struct {
 
 // check makes the socket again if something removed it. It reports the fault once
 // when it starts, and once when the socket is back.
-func (s *socketRepair) check(ctx context.Context) {
+func (s *socketRepair) check() {
 	_, err := os.Lstat(s.plan.Socket)
 	if errors.Is(err, os.ErrNotExist) {
-		s.restore(ctx)
+		s.restore()
 		_, err = os.Lstat(s.plan.Socket)
 	}
 
@@ -111,12 +115,12 @@ func (s *socketRepair) check(ctx context.Context) {
 	}
 
 	s.lost.State = faults.Ended
-	s.reporter.Report(ctx, *s.lost)
+	s.reporter.Report(context.Background(), *s.lost)
 	s.lost = nil
 }
 
 // restore tries once to open the socket again.
-func (s *socketRepair) restore(ctx context.Context) {
+func (s *socketRepair) restore() {
 	found := time.Now()
 
 	s.close()
@@ -125,6 +129,7 @@ func (s *socketRepair) restore(ctx context.Context) {
 	s.listening = err == nil
 
 	reason := "someone removed the control socket"
+
 	if s.listening {
 		s.close = replacement
 	} else {
@@ -147,5 +152,5 @@ func (s *socketRepair) restore(ctx context.Context) {
 		State: faults.Handling, Since: found, Tries: 1, LastError: reason,
 		Source: "vmprovider.listen",
 	}
-	s.reporter.Report(ctx, *s.lost)
+	s.reporter.Report(context.Background(), *s.lost)
 }
