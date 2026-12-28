@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01maka3484ephbjg2nj58h3f1n
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the computer sleeps while a workload runs, and wakes before the workload's time to live is over
   system: supervisor

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3z6f4s8z619yg9q57fa
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: "`run` ends before the command and nobody asked to detach, or `run` doesn't answer for 30 seconds while the workload's computer is awake"
   system: supervisor
