@@ -190,6 +190,44 @@ func TestCheck(t *testing.T) {
 			},
 			without: []string{"deleted.go", "testdata", "knowledge base"},
 		},
+		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
+		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
+		"unformatted Go": {
+			diff: goFile, args: []string{hookFlag}, fail: "golangci_fmt_tool",
+			want: []string{"FAIL Go formatting\n", "FAIL no other edits\n", "push again:\np/p.go"},
+		},
+	} {
+		t.Run(name, test.verify)
+	}
+}
+
+// verify runs the command, and looks for what the case wants and doesn't.
+func (s scenario) verify(t *testing.T) {
+	t.Helper()
+
+	got, err := run(t, s)
+
+	if (err != nil) != (s.fail != "") {
+		t.Errorf("unexpected error result: %v", err)
+	}
+
+	for _, text := range slices.Concat(s.want, s.without) {
+		if strings.Contains(got, text) != slices.Contains(s.want, text) {
+			t.Errorf("%q is missing or unwanted in:\n%s", text, got)
+		}
+	}
+}
+
+//nolint:paralleltest,exhaustruct_v5 // Chdir sets the folder, and a case names what it changes.
+func TestNamesTests(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, test := range map[string]scenario{
 		"tests that didn't pass": {
 			diff: goFile, args: []string{hookFlag}, fail: "-- //p:p_test",
 			events: summary("//p:slow_test", "TIMEOUT") + otherEvents +
@@ -211,26 +249,8 @@ func TestCheck(t *testing.T) {
 			want:    []string{"FAIL linters and formatting\n//:format_test failed\nerror: "},
 			without: []string{"busy"},
 		},
-		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
-		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
-		"unformatted Go": {
-			diff: goFile, args: []string{hookFlag}, fail: "golangci_fmt_tool",
-			want: []string{"FAIL Go formatting\n", "FAIL no other edits\n", "push again:\np/p.go"},
-		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got, err := run(t, test)
-
-			if (err != nil) != (test.fail != "") {
-				t.Errorf("unexpected error result: %v", err)
-			}
-
-			for _, text := range slices.Concat(test.want, test.without) {
-				if strings.Contains(got, text) != slices.Contains(test.want, text) {
-					t.Errorf("%q is missing or unwanted in:\n%s", text, got)
-				}
-			}
-		})
+		t.Run(name, test.verify)
 	}
 }
 
