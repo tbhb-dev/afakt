@@ -115,7 +115,7 @@ A **line** is a series of versions that gets fixes of its own, such as version 4
 
 - **An older line gets its branch with its first fix.** The branch starts at the newest release of that line.
 - **Each line needs a pull of its own.** The fix goes to the main branch first, or the next major version would have the defect again. If the code exists only in the old line, the pull goes straight there.
-- **It's still one work item,** with a criterion for each line.
+- **It's still one work item,** with a criterion for each line. Each of them [holds](../work-management/requirements.md#verifications) once the fix works on the branch of its line.
 - **A new major version can end the support of the oldest line.** Its notes say so. Nobody withdraws the old releases for that.
 
 **Who still uses an old version?** For the factory's own products, the contained products answer that. afakt can't know it about people outside, and only has the notes to tell them.

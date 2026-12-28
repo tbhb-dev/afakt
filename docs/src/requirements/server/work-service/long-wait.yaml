@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01may3vqh9fpbtmr8pxc8jy5wv
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a work item or a pull waits longer than the limit for this kind of wait
+  if: a work item, a pull, a change, or a release waits longer than the limit for this kind of wait
   system: work service
   shall: tell whoever has to act, and the operator if nobody has ended the wait by the end of the day
 x-afakt-reason: Work that waits is easy to forget, because nothing fails.

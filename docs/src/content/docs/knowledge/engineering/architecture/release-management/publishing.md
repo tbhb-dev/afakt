@@ -78,7 +78,7 @@ An **attempt** is one try to change what a destination has. It can put a release
 
 - **A review by a store is part of the attempt.** It's `running` until the store answers. After a no, it has `failed`, with the store's reasons.
 - **Each attempt uses the same artifacts.** If one of them is wrong, only a new release helps.
-- **After a lost answer, afakt looks first.** If the destination has this version with the same digest, the attempt succeeded. With another digest, afakt stops and tells the operator, because somebody else may have published there. Stores make [files of their own](https://developer.android.com/guide/app-bundle) from an upload, so there afakt compares the version and the number of the build.
+- **After a lost answer, afakt looks first.** If the destination has this version with the same digest, the artifacts are there. For a channel or a withdrawal, afakt also reads the tag, the list, or the mark. With another digest, afakt stops and tells the operator, because somebody else may have published there. Stores make [files of their own](https://developer.android.com/guide/app-bundle) from an upload, so there afakt compares the version and the number of the build.
 - **A channel moves last.** At each destination, the artifacts are there before the channel points to them.
 
 ## When only a part gets out

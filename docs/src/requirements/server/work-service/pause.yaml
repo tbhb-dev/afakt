@@ -6,9 +6,9 @@ x-afakt-id: 01maxh0bhheevvgft0getgyxy8
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - somebody has paused a work item or a pull
+    - somebody has paused a work item, a pull, a change, a problem, or an incident
   system: work service
-  shall: hold back each new launch and merge for whatever the pause covers, which includes the items below it, and a pull with its reviews if the pause covers each item of the pull
+  shall: hold back each new launch, merge, and attempt of a change for whatever the pause covers, which includes the items below it, and a pull with its reviews if the pause covers each item of the pull
 x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
 x-afakt-relations:
   derived-from:

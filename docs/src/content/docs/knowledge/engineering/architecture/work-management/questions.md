@@ -28,7 +28,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Recommendation | What the asker would do, and why | 1, or none if only the person can know |
 | Choices | Answers to pick from. The person can always write their own | Any |
 | Subject | What it's about, such as a goal, a plan, or a pull, each in the version that the asker saw | Any |
-| Waiting work | The work items and pulls that stop until there's an answer | Any, and often none |
+| Waiting work | The records that stop until there's an answer, such as a work item, a pull, or a [change](../change-management/changes.md) | Any, and often none |
 | Asker | The [launch](launches.md) that asks, or afakt itself | 1 |
 | Addressee | The person who has to answer. For now, that's always the operator | 1 |
 | [Answers](#answers) | What the person said | Any, and the newest counts |
@@ -61,7 +61,7 @@ An answer is a record of its own, because it can come from somewhere else than t
 
 ## While a question is open
 
-Only the waiting work stops. For each part of it, afakt shows that it [waits for this person](waiting.md). An agent lists an item or a pull there only if it can't go on with its own recommendation and undo the work later.
+Only the waiting work stops. For each part of it, afakt shows that it [waits for this person](waiting.md). An agent lists a record there only if it can't go on with its own recommendation and undo the work later.
 
 A person finds their open questions in [one list](waiting.md#the-list-for-one-person), across projects. Before an agent asks, it looks for an earlier answer about the same subject.
 

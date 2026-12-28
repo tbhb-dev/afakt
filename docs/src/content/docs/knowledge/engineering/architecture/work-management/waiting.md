@@ -59,7 +59,7 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
 
-- **No new launch starts.** One that runs already can finish.
+- **No new launch starts, and no attempt of a change.** What runs already can finish.
 - **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
 - **Verdicts, checks, and answers still arrive.** They count after the pause as they would have before.
 - **Some clocks stand still.** Launches, fixes, and merges can't go on during a pause, so the time doesn't count for them.

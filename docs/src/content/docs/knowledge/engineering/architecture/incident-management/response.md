@@ -114,4 +114,4 @@ If a `respond` launch ends without a result, the next one gets the timeline.
 ## Open questions
 
 1. **May an agent publish a notice about a bad release by itself?** The proposal is yes, with a fixed form for the versions, the effect, and the way out. The operator writes everything else that strangers read.
-2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator.
+2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator. With it, the [requirement for such texts](../../../../../../requirements/server/work-service/text-from-strangers.yaml) needs the same one.
