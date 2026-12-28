@@ -749,18 +749,19 @@ def test_a_rule_whose_dashes_align_with_rules_may_go(
     assert bool(errors) == refused
 
 
+@pytest.mark.parametrize("blank", ["\n", ""])
 @pytest.mark.parametrize("aligned", [True, False])
-def test_the_last_rule_may_go_and_leave_the_blank_line_before_the_next_key(
-    repo: Path, aligned: bool
+def test_the_last_rule_may_go_with_or_without_the_blank_line_after_it(
+    repo: Path, aligned: bool, blank: str
 ) -> None:
     dash = "    " if aligned else "      "
     cont = dash + "  "
     head = 'version: "2"\nlinters:\n  exclusions:\n    rules:\n'
     rule_a = f"{dash}- path: '^a/'\n{cont}linters: [forbidigo]\n"
     rule_b = f"{dash}- path: '^b/'\n{cont}linters: [depguard]\n"
-    tail = "\n    paths: ['^vendor/']\n"
-    write(repo, ".golangci.yml", head + rule_a + rule_b + tail)
+    tail = "    paths: ['^vendor/']\n"
+    write(repo, ".golangci.yml", head + rule_a + rule_b + "\n" + tail)
     base = commit(repo)
-    write(repo, ".golangci.yml", head + rule_a + tail)
+    write(repo, ".golangci.yml", head + rule_a + blank + tail)
     write(repo, "main.go", "package main\n")
     assert check(repo, base, commit(repo)) == []

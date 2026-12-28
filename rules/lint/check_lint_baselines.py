@@ -739,20 +739,19 @@ def _block_end(lines: list[str], start: int) -> int:
     """Return the line after the block of the `rules:` key at `start`.
 
     YAML lets a list's dashes sit at the indent of their key, and a comment between
-    two such rules belongs to the block when a dash follows it. The blank lines after
-    the last rule stay outside, so a rule can go and leave the separator.
+    two such rules belongs to the block when a dash follows it.
     """
     indent = _indent(lines[start])
     end = start + 1
     pending = end
     while end < len(lines):
         line = lines[end].lstrip()
-        if line and _indent(lines[end]) <= indent:
+        if _indent(lines[end]) <= indent:
             if line.startswith("- ") and _indent(lines[end]) == indent:
                 pending = end + 1
             elif not (line.startswith("#") and _indent(lines[end]) == indent):
                 break
-        elif line:
+        else:
             pending = end + 1
         end += 1
     return pending
@@ -797,8 +796,14 @@ def _exclusion_rules(
 
 
 def _shrinks(old: bytes, new: bytes) -> bool:
-    """Say whether the new golangci text is the old one with whole rules deleted."""
-    old_lines, new_lines = old.decode().splitlines(), new.decode().splitlines()
+    """Say whether the new golangci text is the old one with whole rules deleted.
+
+    Blank lines don't count, so the one after a deleted rule can go or stay.
+    """
+    old_lines, new_lines = (
+        [line for line in text.decode().splitlines() if line.strip()]
+        for text in (old, new)
+    )
     split = _exclusion_rules(old_lines)
     if split is None:
         return False
