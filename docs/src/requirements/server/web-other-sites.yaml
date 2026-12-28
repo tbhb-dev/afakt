@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayjwfgxef7b0g0x6qqxkt8a
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: the web UI is turned on
+  where: the server has a web UI
   if: a request to the web UI's API comes from another page than the web UI
   system: server
   shall: refuse the request
@@ -21,4 +21,4 @@ x-afakt-verification:
   no-header:
     method: test
     level: part
-    shows: A request without the header that names its origin gets the status 403.
+    shows: A request without the header about its origin (`Sec-Fetch-Site`) gets the status 403.

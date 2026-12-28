@@ -28,16 +28,16 @@ x-afakt-relations:
 
 ## Attack
 
-This needs a server with the [web UI](../../architecture/web-ui/index.md) turned on, which isn't built yet. There are four ways:
+This needs a server with the [web UI](../../architecture/web-ui/index.md) turned on, which isn't built yet. The attack can come from:
 
 - **A page in the same browser.** A program in a workload serves a page, and the user opens it through a port forward. The page then sends requests to the web UI. A page from the internet can do the same, or point its own name at the server's address.
-- **A program on the web UI's port.** While the server is down, another account listens there. It can show a false web UI. It can also leave a script in the browser that answers later in place of the server.
+- **A program on the web UI's port.** Another account can listen there while the server is down. It can show a false web UI. It can also leave a script in the browser that answers later in place of the server.
 - **A script inside the web UI's own page.** It comes in with text that the web UI shows, such as a name that an agent chose.
 - **Another account, or another device in the private network.** It opens the web UI like the user does, because there's no sign-in.
 
 ## Controls
 
-None yet. The design of the [web UI's backend](../../architecture/web-ui/bff.md#checks-of-each-request) has them: a check of the name and the origin of each request, a content security policy, and a closed list of routes that only read.
+None yet. In the design, the [web UI's backend](../../architecture/web-ui/bff.md#checks-of-each-request) checks the name and the origin of each request. Its page has a policy for scripts, and its short list of routes only reads.
 
 ## Residual
 

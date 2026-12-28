@@ -54,7 +54,7 @@ x-afakt-rules:
     reason: Navigation, pending UI, and revalidation share one lifecycle. [React-Router](https://reactrouter.com/start/data/route-object)
     verification:
       - method: inspection
-        shows: The route's `loader` asks the shared cache for the server data that its components show. They read the same entry of the cache, and none of them requests data in another way, for example in an effect.
+        shows: The route's `loader` asks the shared cache for the server data that its components show. The components read the same entry of the cache. No component requests data in another way, for example in an effect.
   web-008:
     level: must
     rule: Send route mutations through actions or fetchers.
@@ -244,15 +244,15 @@ x-afakt-rules:
         shows: In the built site, the `html` element of every page has a `lang`, and no two pages have the same `title`.
   web-042:
     level: must
-    rule: Wire a browser app together in its entry file alone, and decide nothing there.
-    reason: Logic that grows in the wiring can't be tested or reused without the whole app.
+    rule: Wire a browser app together in its entry file alone, and keep every decision out of that file.
+    reason: Nobody can test or reuse logic in the wiring without the whole app.
     verification:
       - method: inspection
         shows: Only `src/main.tsx` creates the client, the cache, and the router. It passes them on, and has no condition, loop, component, or hook.
   web-043:
     level: must
     rule: Talk to the server only through the client in `src/api/`.
-    reason: Every request gets the same checks, and every failure the same meaning.
+    reason: One place then handles sign-in and errors for the whole app.
     verification:
       - method: inspection
         shows: No other file in the source of the app calls `fetch` or `XMLHttpRequest`, or opens a `WebSocket` or an `EventSource`.

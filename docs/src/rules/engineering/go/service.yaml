@@ -53,8 +53,8 @@ x-afakt-rules:
         shows: Apart from the exception, each `http.Server` in the code sets all four timeouts, and no code uses `http.ListenAndServe` or `http.DefaultServeMux`.
   go-service-007:
     level: must
-    rule: Match each route on both method and exact path, answer an unknown route with 404 and a known route with another method with 405, and cap the request body size. A listener that sends a browser app answers an unknown path outside its API and its files with the app's page.
-    reason: A service exposes the routes it declares and can't buffer an unbounded body. A browser app knows its own addresses, and says itself when one doesn't exist.
+    rule: Match each route on both method and exact path, answer an unknown route with 404 and a known route with another method with 405, and cap the request body size. For a browser app, the listener returns the app's page for an unknown path outside its API and its files.
+    reason: A service exposes the routes it declares and can't buffer an unbounded body. Only the app has the list of its own addresses, and can say that one doesn't exist.
     verification:
       - method: inspection
         shows: The pattern of each route has a method and an exact path, a request with another method gets 405, an unknown path gets 404, and `http.MaxBytesHandler` or `http.MaxBytesReader` caps each body.

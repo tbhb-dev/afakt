@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mayjwem9erdrx76htf5nbyqx
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: the web UI is turned on
+  where: the server has a web UI
   if: a request to the web UI names another host than the web UI's address
   system: server
   shall: refuse the request
@@ -17,4 +17,4 @@ x-afakt-verification:
   other-name:
     method: test
     level: part
-    shows: A request with the right address but another `Host` gets the status 403, for the page and for the API. The same request with the right name gets an answer.
+    shows: A request with the right address but another `Host` gets the status 403. That holds for the page and the API. The same request with the right name gets an answer.

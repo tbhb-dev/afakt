@@ -5,11 +5,11 @@ tags:
 x-afakt-id: 01mayjwdwtf80stbcq8sw6tv2w
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: the web UI is turned on
+  where: the server has a web UI
   when: a person opens the web UI
   system: server
   shall: show its version, and whether its database and each service that it's connected to answer
-x-afakt-reason: A person can see at a glance whether afakt works, without a terminal and without asking an agent.
+x-afakt-reason: A person can see at a glance whether afakt works. For that, nobody has to open a terminal or start an agent.
 x-afakt-relations:
   derived-from:
     - "../../needs/see-whats-going-on.yaml"
