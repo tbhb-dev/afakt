@@ -35,16 +35,24 @@ func Run(
 		}
 
 		own = own.With("worker", cfg.WorkerName)
-		workloads, here := localworkload.New(lookup, nil)
-		agent := app.Agent{Run: workloads.RunMain, Log: own}
 
-		return temporalworker.Run(ctx, log, temporalworker.Options{
-			Name: cfg.WorkerName, Version: cfg.Version,
-			Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
-			Slot: here, Log: own,
-			Harness: &activities.AgentHarness{
-				Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: own, Beat: 0,
-			},
-		}, func(ctx context.Context) error { return httpapi.Serve(ctx, own, cfg.Port) })
+		return temporalworker.Run(ctx, log, connect(lookup, cfg, own),
+			func(ctx context.Context) error { return httpapi.Serve(ctx, own, cfg.Port) })
+	}
+}
+
+// connect joins the parts of a worker that runs its launches as local workloads.
+func connect(
+	lookup func(string) (string, bool), cfg config.Config, log *slog.Logger,
+) temporalworker.Options {
+	workloads, here := localworkload.New(lookup, nil)
+	agent := app.Agent{Run: workloads.RunMain, Log: log}
+
+	return temporalworker.Options{
+		Name: cfg.WorkerName, Version: cfg.Version,
+		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
+		Slot: here, Log: log, Harness: &activities.AgentHarness{
+			Worker: cfg.WorkerName, Run: agent.Launch, View: workloads.View, Log: log, Beat: 0,
+		},
 	}
 }
