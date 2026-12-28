@@ -154,6 +154,9 @@ The worker gives these reasons:
 `workload-not-started`, `invalid-launch`, `wrong-worker`
 : The agent didn't run. The worker's log says why a workload didn't start.
 
+`repository-unavailable`, `repository-not-copied`
+: The worker didn't get the launch's repository, or couldn't check it out. The agent didn't run.
+
 `workload-not-removed`
 : The agent ended, but the worker couldn't confirm that its workload is gone.
 

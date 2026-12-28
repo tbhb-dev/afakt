@@ -48,7 +48,7 @@ const maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can m
 
 var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// Launch asks a worker to run a coding agent once, in an empty workload.
+// Launch asks a worker to run a coding agent once, in a new workload.
 //
 //nolint:tagliatelle // afakt's formats use snake_case (naming-004).
 type Launch struct {
@@ -58,6 +58,10 @@ type Launch struct {
 	LLMProfile  string `json:"llm_profile"` // As PROVIDER:NAME.
 	ImageDigest string `json:"image_digest"`
 	Prompt      string `json:"prompt"`
+
+	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
+	//exhaustruct:optional
+	RepositoryCommit string `json:"repository_commit,omitempty"`
 }
 
 // Result is how a [Launch] ended.
@@ -89,6 +93,10 @@ func (l Launch) Validate() error {
 		{l.Harness == "claude", "harness"},
 		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
+		{
+			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
+			"repository_commit",
+		},
 		{
 			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
 				!strings.ContainsRune(l.Prompt, 0),

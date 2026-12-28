@@ -12,15 +12,34 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
-// Safety: a launch with any field outside its limit is refused, by the field's name.
-func TestLaunchValidate(t *testing.T) {
-	t.Parallel()
-
-	valid := agent.Launch{
+func validLaunch() agent.Launch {
+	return agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
 		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt: strings.Repeat("a", 256<<10),
 	}
+}
+
+// A launch can name a commit by its whole ID, in either format.
+func TestLaunchCommit(t *testing.T) {
+	t.Parallel()
+
+	for _, digits := range []int{40, 64} {
+		named := validLaunch()
+		named.RepositoryCommit = strings.Repeat("a", digits)
+
+		err := named.Validate()
+		if err != nil {
+			t.Errorf("a commit with %d digits: %v", digits, err)
+		}
+	}
+}
+
+// Safety: a launch with any field outside its limit is refused, by the field's name.
+func TestLaunchValidate(t *testing.T) {
+	t.Parallel()
+
+	valid := validLaunch()
 
 	// Ordinary prompts such as Markdown lists may start with a hyphen.
 	for _, prompt := range []string{"-p", "- first item"} {
@@ -57,6 +76,10 @@ func TestLaunchValidate(t *testing.T) {
 		"image_digest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
+		},
+		"repository_commit": {
+			&changed.RepositoryCommit,
+			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
 		"prompt": {
 			&changed.Prompt,
