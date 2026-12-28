@@ -94,7 +94,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 64 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 64 KiB. Set each one. Only `time_limit_seconds` takes an integer, and you can leave it out. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -110,6 +110,9 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 `prompt`
 : At most 4096 bytes of UTF-8, not blank, and without a NUL character. It may start with a hyphen.
+
+`time_limit_seconds`
+: The longest that the run may take, as a whole number from 60 to 7200. Without it, the server puts in 1800, which is 30 minutes. The time counts from the moment when the worker takes the launch, so it includes the start of the workload. A run that reaches the limit has the outcome `timed-out` and the reason `time-limit`, and time spent [waiting for the worker](afakt-worker-start.1.md#how-long-a-launch-can-wait) doesn't count toward it.
 
 A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
@@ -250,17 +253,17 @@ You need a Mac with a ready profile `claude-code:primary`, and [a worker](afakt-
 socket="$HOME/Library/Application Support/dev.afakt/run/server.sock"
 location=$(jq -n --arg image "$image" '{worker: "alpha", harness: "claude",
     llm_profile: "claude-code:primary", image_digest: $image,
-    prompt: "Reply with exactly READY-A"}' |
+    prompt: "Reply with exactly READY-A", time_limit_seconds: 600}' |
   curl --silent --show-error --max-time 60 --unix-socket "$socket" --json @- \
     --output /dev/stderr --write-out '%header{location}' \
     http://localhost/api/v1/agent-launch-requests)
 ```
 
-Read until the launch ends. The loop stops when the server says how the launch ended, or that it doesn't know the launch (404). After any other error, such as a 503 because Temporal was slow, it reads again. It gives up after 1300 reads. While the launch runs, they take longer than the 61 minutes that it can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
+Read until the launch ends. The loop stops when the server says how the launch ended, or that it doesn't know the launch (404). After any other error, such as a 503 because Temporal was slow, it reads again. It gives up after 3700 reads. While a launch runs, they take longer than the 3 hours and 2 minutes that any launch can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
 
 ```sh
 if [ -n "$location" ]; then
-  for read in $(seq 1300); do
+  for read in $(seq 3700); do
     answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
       --unix-socket "$socket" "http://localhost$location")
     case $answer in *200 | *404) break ;; esac

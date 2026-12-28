@@ -64,7 +64,7 @@ A new `exec` or `shell` prints nothing for 60 seconds. Then it says `it's runnin
 
 ### What afakt does
 
-The guest waits for its supervisor without a limit. But a command that starts right before a pause of more than a minute loses its output, and runs on. That comes from reading the code. After a shorter pause of the supervisor, commands and their output go on afterward. A new `exec` or `shell` fails after 60 seconds, and has started nothing. `delete` works: after a short wait, it ends the supervisor by force. An agent launch ends at its time limit of 5 minutes, and then the worker deletes the workload in the same way.
+The guest waits for its supervisor without a limit. But a command that starts right before a pause of more than a minute loses its output, and runs on. That comes from reading the code. After a shorter pause of the supervisor, commands and their output go on afterward. A new `exec` or `shell` fails after 60 seconds, and has started nothing. `delete` works: after a short wait, it ends the supervisor by force. An agent launch ends at its time limit, and then the worker deletes the workload in the same way.
 
 ### What to do
 
