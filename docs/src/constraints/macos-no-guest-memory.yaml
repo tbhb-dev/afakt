@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://developer.apple.com/documentation/virtualization/vzvirtualmachine
+    title: VZVirtualMachine, with everything that a program can do with a virtual machine
+x-afakt-id: 01mayhfwr6ftqbpfkn2s7kv4wc
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: the Virtualization framework of macOS
+  fact: doesn't provide a way to read the memory of a virtual machine, except in a saved file without a described format
+x-afakt-consequence: afakt can't look for the programs of a running guest from outside on a Mac.
+x-afakt-platforms:
+  - macOS
+x-afakt-look-again: A new release of macOS

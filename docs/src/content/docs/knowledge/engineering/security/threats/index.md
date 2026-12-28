@@ -32,6 +32,7 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 | [R12](repository-code-on-the-host.md) | Code from a repository run on the computer | Critical | `Unlikely` | High | [C17](../controls/no-programs-from-a-repository.md) |
 | [R13](telemetry-read-by-others.md) | Telemetry read by others | Low | `Unlikely` | Low | [C19](../controls/telemetry-off-by-default.md) |
 | [R14](agent-runs-through-temporal.md) | Agent runs started, read, or faked through Temporal | Medium | `Possible` | Medium | None |
+| [R15](web-ui-used-by-others.md) | Web UI used by others | Low | `Possible` | Low | None |
 
 ## Not registered
 
