@@ -62,6 +62,7 @@ go_test(
         "image_test.go",
         "pinned_test.go",
         "private_test.go",
+        "progress_test.go",
     ],
     data = glob(["testdata/**"]),
     embed = [":vmimage"],

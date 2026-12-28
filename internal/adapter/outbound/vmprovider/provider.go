@@ -54,8 +54,10 @@ type Provider struct {
 	Binary, Assets, State string
 	Cache, Logs, Sockets  string
 
-	// Progress gets the progress of image fetches, for a person. Nil keeps quiet.
+	// Progress gets the progress of image fetches. Nil keeps quiet.
 	Progress io.Writer
+	// Redraw overwrites the line of progress, for a person at a terminal.
+	Redraw bool //exhaustruct:optional
 	// Telemetry records the calls of image fetches. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
@@ -405,7 +407,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 func (p Provider) imageSource() source {
 	images := p.images
 	images.fetcher.Progress = new(vmimage.Progress)
-	images.fetcher.Progress.Out = p.Progress
+	images.fetcher.Progress.Out, images.fetcher.Progress.Redraw = p.Progress, p.Redraw
 	images.fetcher.Telemetry, images.pull = p.Telemetry, p.PullImage
 
 	return images

@@ -106,7 +106,7 @@ func TestProgress(t *testing.T) {
 		line Progress
 	)
 
-	line.Out = &out
+	line.Out, line.Redraw = &out, true
 	first := &meter{line: &line, total: 0, done: 0}
 	second := &meter{line: &line, total: 0, done: 0}
 	source := io.MultiReader(strings.NewReader("sizes"), iotest.ErrReader(wrap(errRaw)))

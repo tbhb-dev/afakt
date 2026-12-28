@@ -23,7 +23,10 @@ const (
 // fetched at the same time share it, so its total grows as their sizes become
 // known. It writes nothing when every part is cached.
 type Progress struct {
-	Out io.Writer // A terminal, because the line is redrawn, or else nil.
+	Out io.Writer // Nil writes nothing.
+	// Redraw overwrites the line, for a person at a terminal. Without it, there's one
+	// whole line when bytes first arrive and one at the end.
+	Redraw bool //exhaustruct:optional
 
 	mu          sync.Mutex
 	total, done int64
@@ -41,7 +44,7 @@ func (p *Progress) Finish() {
 
 	if !p.drawn.IsZero() {
 		p.draw()
-		_, _ = fmt.Fprintln(p.Out)
+		p.end()
 	}
 }
 
@@ -55,13 +58,13 @@ func (p *Progress) Say(text string) {
 	defer p.mu.Unlock()
 
 	if !p.drawn.IsZero() {
-		_, _ = fmt.Fprintln(p.Out)
+		p.end()
 	}
 
 	_, _ = fmt.Fprintln(p.Out, text)
 }
 
-// count moves the line. Only bytes that arrive redraw it.
+// count moves the line. Only bytes that arrive draw it.
 func (p *Progress) count(total, done int64, arrived bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -69,7 +72,7 @@ func (p *Progress) count(total, done int64, arrived bool) {
 	p.total += total
 	p.done += done
 
-	if arrived && time.Since(p.drawn) >= redrawAfter {
+	if arrived && (p.drawn.IsZero() || p.Redraw && time.Since(p.drawn) >= redrawAfter) {
 		p.draw()
 	}
 }
@@ -80,8 +83,21 @@ func (p *Progress) draw() {
 	}
 
 	p.drawn = time.Now()
-	_, _ = fmt.Fprintf(p.Out, "\rFetching images: %.1f of %.1f MB",
+	line := fmt.Sprintf("Fetching images: %.1f of %.1f MB",
 		float64(min(p.done, p.total))/megabyte, float64(p.total)/megabyte)
+
+	if p.Redraw {
+		_, _ = fmt.Fprint(p.Out, "\r"+line)
+	} else {
+		_, _ = fmt.Fprintln(p.Out, line)
+	}
+}
+
+// end closes a line that gets overwritten. A whole line has its end already.
+func (p *Progress) end() {
+	if p.Redraw {
+		_, _ = fmt.Fprintln(p.Out)
+	}
 }
 
 // meter counts one image's part of the line. One goroutine at a time uses it.

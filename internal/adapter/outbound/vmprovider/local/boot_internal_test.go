@@ -175,12 +175,13 @@ func TestOpen(t *testing.T) {
 		return paths, nil
 	}
 	here.Progress = func() io.Writer { return io.Discard }
+	here.Redraw = true
 	here.Telemetry = new(faults.Telemetry)
 	here.PullImage = func(context.Context, string) (string, error) { return "", errPull }
 
 	want.Assets, want.State, want.Logs = "/assets", "/state", "/logs"
 	want.Cache, want.Sockets, want.Link = "/cache", "/sockets", "/link.sock"
-	want.Progress, want.Telemetry = io.Discard, here.Telemetry
+	want.Progress, want.Telemetry, want.Redraw = io.Discard, here.Telemetry, true
 
 	opened, link, err := here.Open(t.Context())
 	got, passed := opened.(*boot)

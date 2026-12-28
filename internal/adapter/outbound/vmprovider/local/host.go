@@ -31,8 +31,10 @@ func Unavailable() error { return errors.Join(host.Driver{}.CheckWorkloads()) }
 type Host struct {
 	// Folders resolves the folders for local workloads. Each call of a method asks once.
 	Folders func(context.Context) (folders.Folders, error)
-	// Progress returns where a person sees the progress of a start, or nil if nobody does.
+	// Progress returns where the progress of a start goes, or nil for nowhere.
 	Progress func() io.Writer
+	// Redraw says that a person watches it in a terminal that can overwrite a line.
+	Redraw bool
 	// Telemetry records the calls of image fetches. Nil records nothing.
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	// PullImage has the server download afakt's private image, for a command. A named worker
@@ -51,6 +53,7 @@ func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
 	}
 
 	provider.Progress, provider.Telemetry = h.Progress(), h.Telemetry
+	provider.Redraw = h.Redraw
 	provider.PullImage = h.PullImage
 
 	return &boot{provider: provider}, provider.Link, nil

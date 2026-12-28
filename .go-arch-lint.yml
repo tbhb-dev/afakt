@@ -686,8 +686,8 @@ deps:
                   afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory:
-    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload]
-    canUse: [cobra, term]
+    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, afakt_factory]
+    canUse: [cobra, term, pty]  # Only a test can use pty.
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
   afakt_config_show: {mayDependOn: [afakt_factory, cmdutil, afakt_config_show], canUse: [cobra]}

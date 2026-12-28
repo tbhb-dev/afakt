@@ -25,15 +25,16 @@ import (
 // slot. lookup finds the settings in the environment, and each call uses the current
 // ones. Without telemetry, nobody records the calls of an image fetch. pull has the server
 // download afakt's private image. It's nil for a worker, which takes that image from its cache.
+// redraw lets a start overwrite its line of progress, for a person who watches it.
 func New(
 	lookup func(string) (string, bool), telemetry *faults.Telemetry,
-	pull func(ctx context.Context, reference string) (digest string, err error),
+	pull func(ctx context.Context, reference string) (digest string, err error), redraw bool,
 ) (app.Service, local.Host) {
 	host := local.Host{
 		Folders: func(ctx context.Context) (folders.Folders, error) {
 			return config.LocalFolders(ctx, lookup)
 		},
-		Progress: terminaltool.Progress, Telemetry: telemetry, PullImage: pull,
+		Progress: terminaltool.Progress, Redraw: redraw, Telemetry: telemetry, PullImage: pull,
 	}
 
 	return app.Service{

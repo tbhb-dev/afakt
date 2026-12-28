@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 
 	var opts workload.LocalOptions
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil, false)
 
 	_, err := workloads.Create(context.Background(), opts, nil, io.Discard)
 	if err != nil {
@@ -121,7 +121,7 @@ func TestFolders(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.toml")
 	env := newEnvironment("")
 	env[homeEnv], env["AFAKT_CONFIG"] = "/Users/"+strings.Repeat("u", 31), file
-	_, here := localworkload.New(env.lookup, nil, nil)
+	_, here := localworkload.New(env.lookup, nil, nil, false)
 
 	err := os.WriteFile(file, nil, 0o600)
 	found, load := here.Folders(t.Context())
@@ -148,13 +148,25 @@ func TestFolders(t *testing.T) {
 	}
 }
 
+// The host takes over whether a start may overwrite its line of progress.
+func TestRedraw(t *testing.T) {
+	t.Parallel()
+
+	for _, redraw := range []bool{false, true} {
+		_, here := localworkload.New(os.LookupEnv, nil, nil, redraw)
+		if here.Redraw != redraw {
+			t.Errorf("redraw %t: the host has %t", redraw, here.Redraw)
+		}
+	}
+}
+
 // A later caller of New doesn't change the settings of an earlier one.
 func TestSeparateSettings(t *testing.T) {
 	t.Parallel()
 	skipUnavailable(t)
 
-	_, here := localworkload.New(newEnvironment("/ours").lookup, nil, nil)
-	_, _ = localworkload.New(newEnvironment("/theirs").lookup, nil, nil)
+	_, here := localworkload.New(newEnvironment("/ours").lookup, nil, nil, false)
+	_, _ = localworkload.New(newEnvironment("/theirs").lookup, nil, nil, false)
 
 	found, err := here.Folders(t.Context())
 	if err != nil || found.State != "/ours/local" {
@@ -170,7 +182,7 @@ func TestCreateRefusesLink(t *testing.T) {
 
 	env := newEnvironment("")
 	opts := workload.LocalOptions{Image: "", LLMProfile: "claude-code:try"}
-	workloads, _ := localworkload.New(env.lookup, nil, nil)
+	workloads, _ := localworkload.New(env.lookup, nil, nil, false)
 
 	for _, assets := range []string{"relative", "/" + strings.Repeat("a", 100)} {
 		env[assetsEnv] = assets
@@ -199,7 +211,7 @@ func TestLocalWiring(t *testing.T) {
 	skipUnavailable(t)
 
 	assets := t.TempDir()
-	workloads, here := localworkload.New(newEnvironment(assets).lookup, nil, nil)
+	workloads, here := localworkload.New(newEnvironment(assets).lookup, nil, nil, false)
 
 	var provider vmprovider.Provider
 
@@ -297,7 +309,7 @@ func TestUnsupported(t *testing.T) {
 		t.Errorf("read %s", name)
 
 		return "", false
-	}, nil, nil)
+	}, nil, nil, false)
 
 	_, err := workloads.List(t.Context())
 	if !strings.Contains(fmt.Sprint(err), want) {
@@ -321,7 +333,7 @@ func TestLocalControlKey(t *testing.T) {
 
 	var opts workload.LocalOptions
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil, false)
 
 	workloadID, err := workloads.Create(ctx, opts, nil, io.Discard)
 	if err != nil {
@@ -378,7 +390,7 @@ func TestRunMain(t *testing.T) {
 
 	var opts workload.LocalOptions
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil, false)
 
 	for script, want := range map[string]int{
 		"env; echo err >&2; exit 7":        7,
@@ -440,7 +452,7 @@ func TestPinnedImage(t *testing.T) {
 		stdout, stderr bytes.Buffer
 	)
 
-	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
+	workloads, _ := localworkload.New(os.LookupEnv, nil, nil, false)
 
 	defer func() {
 		// Run names the workload first, also when it fails later.

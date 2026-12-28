@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -95,30 +96,39 @@ func checkReads(t *testing.T, console app.Console, master *os.File) {
 	}
 }
 
-// Only a person at a terminal sees progress. For a script, it's a nil writer, and not
-// a writer that holds a nil file.
+// A terminal and a file get progress, and nothing else does. For a pipe, it's a nil
+// writer, and not a writer that holds a nil file.
 //
 //nolint:paralleltest // It replaces the standard error of the process.
 func TestProgress(t *testing.T) {
 	_, terminal := openSized(t)
+	reader, pipe, pipeErr := os.Pipe()
+	file, fileErr := os.Create(filepath.Join(t.TempDir(), "stderr"))
+	null, nullErr := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 
-	reader, pipe, err := os.Pipe()
+	err := errors.Join(pipeErr, fileErr, nullErr)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	stderr := os.Stderr
 
-	t.Cleanup(func() { os.Stderr = stderr; _, _ = reader.Close(), pipe.Close() })
+	t.Cleanup(func() {
+		os.Stderr = stderr
+		_, _, _, _ = reader.Close(), pipe.Close(), file.Close(), null.Close()
+	})
 
-	os.Stderr = terminal
-	if terminaltool.Progress() != io.Writer(terminal) {
-		t.Error("a person at a terminal sees no progress")
+	for _, shown := range []*os.File{terminal, file} {
+		os.Stderr = shown
+		if terminaltool.Progress() != io.Writer(shown) {
+			t.Errorf("no progress on %s", shown.Name())
+		}
 	}
 
-	os.Stderr = pipe
-
-	if terminaltool.Progress() != nil {
-		t.Error("a script gets progress")
+	for _, quiet := range []*os.File{pipe, null} {
+		os.Stderr = quiet
+		if terminaltool.Progress() != nil {
+			t.Errorf("progress on %s", quiet.Name())
+		}
 	}
 }

@@ -405,7 +405,7 @@ func TestFetchTogether(t *testing.T) {
 	var out bytes.Buffer
 
 	reg.from.fetcher.Progress = new(vmimage.Progress)
-	reg.from.fetcher.Progress.Out = &out
+	reg.from.fetcher.Progress.Out, reg.from.fetcher.Progress.Redraw = &out, true
 
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -417,6 +417,23 @@ func TestFetchTogether(t *testing.T) {
 
 	if strings.Count(out.String(), "\n") != 1 || !strings.HasSuffix(out.String(), "\n") {
 		t.Fatalf("progress isn't one line: %q", out.String())
+	}
+}
+
+// A boot's line of progress goes where the provider says, and as it says.
+func TestImageSourceProgress(t *testing.T) {
+	t.Parallel()
+
+	var (
+		provider Provider
+		out      bytes.Buffer
+	)
+
+	provider.Progress, provider.Redraw = &out, true
+
+	line := provider.imageSource().fetcher.Progress
+	if line.Out != &out || !line.Redraw {
+		t.Errorf("the line has %v, redraw %t", line.Out, line.Redraw)
 	}
 }
 
