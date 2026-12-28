@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -70,8 +71,10 @@ func serveImagePulls(
 	return answers.String()
 }
 
-// imageTokenService has this packages token in the default project.
-func imageTokenService(t *testing.T, log *slog.Logger, token string) *secrets.Service {
+// imageTokenService has this packages token in the default project, and its value in values.
+func imageTokenService(
+	t *testing.T, log *slog.Logger, values *secretstoretest.Fake, token string,
+) *secrets.Service {
 	t.Helper()
 
 	store, err := openStore(t.Context(), "")
@@ -84,7 +87,7 @@ func imageTokenService(t *testing.T, log *slog.Logger, token string) *secrets.Se
 	record.Type, record.State = secret.GitHubPackagesToken, secret.Ready
 	record.Expiry, record.ExpiresAt = secret.ExpiryExact, time.Now().Add(24*time.Hour)
 
-	service := secrets.New(store, secretstoretest.NewFake(0), store, &fakeLock{nil}, log,
+	service := secrets.New(store, values, store, &fakeLock{nil}, log,
 		deploymentOf(t, store))
 	_, err = service.Create(t.Context(), "tester", record, []byte(token))
 	requireOK(t, err)
@@ -117,7 +120,7 @@ func TestImagePull(t *testing.T) {
 		cache     = t.TempDir()
 		addresses = make(chan string, 2)
 		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
-		service   = imageTokenService(t, log, token)
+		service   = imageTokenService(t, log, secretstoretest.NewFake(0), token)
 	)
 
 	fetcher.Transport, fetcher.Reporter = site, faults.LogReporter{Log: log}
@@ -151,6 +154,38 @@ func TestImagePull(t *testing.T) {
 	answers = serveImagePulls(t, log, addresses, nil, "latest")
 	if !strings.HasPrefix(answers, "404 ") {
 		t.Errorf("without a pull: %s", answers)
+	}
+}
+
+// The error of a store can quote a value. Neither the answer nor the log repeats it.
+func TestImagePullStoreFails(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	token := "ghp_" + strings.Repeat("Z", 36)
+	encoded := base64.StdEncoding.EncodeToString([]byte(token))
+
+	var (
+		logs      bytes.Buffer
+		fetcher   vmimage.Fetcher
+		addresses = make(chan string, 2)
+		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+		values    = secretstoretest.NewFake(0)
+		service   = imageTokenService(t, log, values, token)
+	)
+
+	values.Fail(fmt.Errorf("%s %s from the vendor: %w", token, encoded, errors.ErrUnsupported))
+
+	pull := privateImage(fetcher).Route(service, defaultProject, t.TempDir())
+	answers := serveImagePulls(t, log, addresses, pull, "latest")
+
+	if !strings.HasPrefix(answers, "500 ") {
+		t.Errorf("got %s", answers)
+	}
+
+	for _, needle := range []string{token, encoded, "vendor"} {
+		if strings.Contains(answers+logs.String(), needle) {
+			t.Errorf("%q is in %s %s", needle, answers, &logs)
+		}
 	}
 }
 
