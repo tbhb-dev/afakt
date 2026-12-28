@@ -4,10 +4,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -135,5 +139,46 @@ func TestRunRefusesWildcard(t *testing.T) {
 	case address := <-addresses:
 		t.Errorf("refused listener started on %s", address)
 	default:
+	}
+}
+
+// NATS can't use a folder that's a file, so it can't keep the stream.
+func TestServerStartsWithoutStream(t *testing.T) {
+	t.Parallel()
+
+	state := stateFolder(t)
+	requireOK(t, os.WriteFile(filepath.Join(state, "nats"), nil, 0o600))
+
+	var logs bytes.Buffer
+
+	addresses := make(chan string, 1)
+	log := slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = state
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	done := make(chan error, 1)
+
+	go func() { done <- Run("")(ctx, log, cfg) }()
+
+	select {
+	case address := <-addresses:
+		status, _ := caller(t, "tcp", address)("GET /healthz", "")
+		if status != http.StatusOK {
+			t.Error("healthz:", status)
+		}
+	case err := <-done:
+		t.Fatal("the server didn't start:", err)
+	case <-time.After(time.Minute):
+		t.Fatal("no listener")
+	}
+
+	stop()
+	requireOK(t, <-done)
+
+	if !strings.Contains(logs.String(), "fault=event-stream-unavailable") {
+		t.Error("no report of the fault:", logs.String())
 	}
 }
