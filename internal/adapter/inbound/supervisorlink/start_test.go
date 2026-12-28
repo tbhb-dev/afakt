@@ -228,15 +228,16 @@ func TestStartFolderMode(t *testing.T) {
 	t.Parallel()
 
 	fake := newFakes(t, new(listening))
-	folder := filepath.Dir(fake.Path)
+	folder := filepath.Join(filepath.Dir(fake.Path), "run")
+	fake.Path = filepath.Join(folder, "link.sock")
 
-	err := os.Chmod(folder, 0o755) // #nosec G302 -- The test makes a folder that others can read, to see it repaired.
+	err := os.Mkdir(folder, 0o750)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	before, err := os.Stat(folder)
-	if err != nil || before.Mode().Perm() != 0o755 {
+	if err != nil || before.Mode().Perm() != 0o750 {
 		t.Skipf("no such modes here: %v", err)
 	}
 
