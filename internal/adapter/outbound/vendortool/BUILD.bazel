@@ -21,7 +21,7 @@ go_library(
         "//internal/app/secrets",
         "//internal/domain/port",
         "//internal/domain/secret",
-        "//internal/driver/files/host",
+        "//internal/driver/files",
         "//internal/driver/folders/host",
         "//internal/driver/process",
         "//internal/driver/process/host",

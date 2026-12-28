@@ -37,7 +37,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/workflow"
@@ -443,7 +442,7 @@ func lockSlotFile(t *testing.T, path string) func() error {
 
 	check(t, atomicfile.Create(path))
 
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	lock, err := files.TryLock(path, files.Exclusive)
 	if err != nil || lock == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}
@@ -525,11 +524,10 @@ func lockWaiter(
 	lockPath string, waiting chan<- struct{}, expire <-chan struct{},
 ) func(context.Context) error {
 	contended := sync.OnceFunc(func() { close(waiting) })
-	fs := host.New()
 
 	return func(ctx context.Context) error {
 		return files.Poll(ctx, func() error {
-			lock, err := fs.TryLock(lockPath, files.Exclusive)
+			lock, err := files.TryLock(lockPath, files.Exclusive)
 			switch {
 			case err == nil:
 				return errors.Join(lock.Unlock())

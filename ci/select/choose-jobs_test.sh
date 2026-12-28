@@ -180,7 +180,7 @@ git rm -q internal/byname/disk_darwin_arm64_test.go
 git commit -qm delete
 chosen mac gazelle
 # The Mac's drivers and what every system's drivers share, but not Linux's own.
-change internal/driver/macos/files/files_darwin.go mac gazelle
+change internal/driver/macos/process/process_darwin.go mac gazelle
 change internal/driver/files/files.go mac gazelle
 change internal/support/atomicfile/atomicfile.go mac gazelle
 change internal/driver/service/service.go mac gazelle
@@ -194,8 +194,8 @@ change internal/bootstrap/watchdog/watchdog.go mac gazelle
 change internal/cmd/afakt-watchdog/afakt-watchdog/writer.go mac gazelle
 change test/e2e/afakt-watchdog/testdata/check.txt mac
 change internal/app/watchdog/watchdog.go gazelle
-change internal/driver/linux/files/files_linux.go gazelle
-change internal/driver/windows/files/files_windows.go gazelle
+change internal/driver/linux/process/process_linux.go gazelle
+change internal/driver/windows/process/process_windows.go gazelle
 # What signs a Mac program, the rules and the workflows.
 change images/vm-base/vz.plist mac
 change ci/release/macos-sign.sh binary mac

@@ -29,7 +29,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -76,7 +75,7 @@ func TestPullImage(t *testing.T) {
 	) error {
 		checked = append(checked, digest+" "+string(bytes.Join(bundles, nil)))
 
-		_, err := host.New().TryLock(filepath.Join(cache, "lock"), files.Exclusive)
+		_, err := files.TryLock(filepath.Join(cache, "lock"), files.Exclusive)
 		if !errors.Is(err, files.ErrLocked) || trustDir != filepath.Join(cache, "sigstore") {
 			t.Errorf("%s, and the cache's lock: %v", trustDir, err)
 		}

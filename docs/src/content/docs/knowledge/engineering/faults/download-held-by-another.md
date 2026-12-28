@@ -24,7 +24,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [download]
-  - file: internal/driver/files/portable.go
+  - file: internal/driver/files/locks.go
     names: [Poll]
 ---
 

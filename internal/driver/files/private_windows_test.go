@@ -13,15 +13,13 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"go.tbhb.dev/afakt/internal/driver/windows/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // Three rules are left, for SYSTEM, Administrators and this account, and what's made
 // inside inherits them. Both functions make a folder, and a second call changes nothing.
 func TestPrivateFolder(t *testing.T) {
 	t.Parallel()
-
-	var driver files.FS
 
 	root := t.TempDir()
 
@@ -44,7 +42,7 @@ func TestPrivateFolder(t *testing.T) {
 	want := []string{"(A;OICI;FA;;;SY)", "(A;OICI;FA;;;BA)", "(A;OICI;FA" + account}
 
 	for call, closes := range []func(string) error{
-		driver.MakePrivate, driver.MakePrivate, driver.OwnedDir, driver.OwnedDir,
+		files.MakePrivate, files.MakePrivate, files.OwnedDir, files.OwnedDir,
 	} {
 		folder := filepath.Join(root, strconv.Itoa(call/2))
 
@@ -76,8 +74,6 @@ func TestPrivateFolder(t *testing.T) {
 func TestOwnedDirRefuses(t *testing.T) {
 	t.Parallel()
 
-	var driver files.FS
-
 	root := t.TempDir()
 	file, link := filepath.Join(root, "file"), filepath.Join(root, "link")
 	refused := map[string]error{
@@ -98,7 +94,7 @@ func TestOwnedDirRefuses(t *testing.T) {
 	}
 
 	for path, want := range refused {
-		err = driver.OwnedDir(path)
+		err = files.OwnedDir(path)
 		if !errors.Is(err, want) {
 			t.Errorf("%s: got %v, want %v", path, err, want)
 		}
@@ -109,16 +105,14 @@ func TestOwnedDirRefuses(t *testing.T) {
 func TestWindowsOwnedUnsupported(t *testing.T) {
 	t.Parallel()
 
-	var driver files.FS
-
 	folder := t.TempDir()
 
-	err := driver.MakePrivate(folder)
+	err := files.MakePrivate(folder)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	err = driver.CheckOwnedDir(folder)
+	err = files.CheckOwnedDir(folder)
 	if !errors.Is(err, errors.ErrUnsupported) {
 		t.Errorf("a private folder: %v", err)
 	}

@@ -37,7 +37,6 @@ go_library(
     deps = [
         "//internal/adapter/outbound/registryhttp",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
         "//internal/support/cow",
         "//internal/support/faults",

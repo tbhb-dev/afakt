@@ -13,7 +13,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
     ],
 )
@@ -25,7 +24,6 @@ go_test(
     deps = [
         ":imagecache",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
     ],
 )

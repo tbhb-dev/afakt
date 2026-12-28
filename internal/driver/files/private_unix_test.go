@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build unix
+
 package files_test
 
 import (
@@ -9,19 +11,17 @@ import (
 	"path/filepath"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/macos/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // A new folder and one that was open both end up closed to other accounts.
 func TestMakePrivate(t *testing.T) {
 	t.Parallel()
 
-	var driver files.FS
-
 	folder := filepath.Join(t.TempDir(), "state")
 
 	for range 2 {
-		err := driver.MakePrivate(folder)
+		err := files.MakePrivate(folder)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -48,27 +48,25 @@ func TestMakePrivate(t *testing.T) {
 func TestOwnedDir(t *testing.T) {
 	t.Parallel()
 
-	var driver files.FS
-
 	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
 
-	missing := driver.CheckOwnedDir(dir)
+	missing := files.CheckOwnedDir(dir)
 
 	_, err := os.Lstat(dir)
 	if !errors.Is(missing, os.ErrNotExist) || !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("expected refusal of a missing folder, which stays missing", missing, err)
 	}
 
-	err = errors.Join(driver.OwnedDir(dir), os.Symlink(dir, link))
+	err = errors.Join(files.OwnedDir(dir), os.Symlink(dir, link))
 
-	orphan := driver.OwnedDir(filepath.Join(dir, "no", "parent"))
-	if err != nil || driver.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
+	orphan := files.OwnedDir(filepath.Join(dir, "no", "parent"))
+	if err != nil || files.OwnedDir(link) == nil || !errors.Is(orphan, os.ErrNotExist) {
 		t.Fatal("expected refusal of a symbolic link and of a missing parent", err, orphan)
 	}
 
 	//nolint:gosec // Check that a directory open to others fails.
 	err = os.Chmod(dir, 0o755)
-	if err != nil || !errors.Is(driver.OwnedDir(dir), os.ErrPermission) {
+	if err != nil || !errors.Is(files.OwnedDir(dir), os.ErrPermission) {
 		t.Fatal("expected refusal of a shared directory", err)
 	}
 }
@@ -78,13 +76,11 @@ func TestOwnedDir(t *testing.T) {
 func TestLinkedPrivateModes(t *testing.T) {
 	t.Parallel()
 
-	var driver files.FS
-
 	dir, link := filepath.Join(t.TempDir(), "afakt"), filepath.Join(t.TempDir(), "link")
 
 	err := errors.Join(
 		os.Mkdir(dir, 0o750),
-		os.Chmod(dir, 0o750), //nolint:gosec // The umask narrows what Mkdir sets, but not Chmod.
+		os.Chmod(dir, 0o750), //nolint:gosec // Mkdir would subtract the umask here.
 		os.Symlink(dir, link),
 	)
 	if err != nil {
@@ -102,17 +98,17 @@ func TestLinkedPrivateModes(t *testing.T) {
 		return info.Mode().Perm()
 	}
 
-	linked, open := driver.CheckOwnedDir(link), driver.CheckOwnedDir(dir)
+	linked, open := files.CheckOwnedDir(link), files.CheckOwnedDir(dir)
 	if linked == nil || !errors.Is(open, os.ErrPermission) || mode() != 0o750 {
 		t.Errorf("CheckOwnedDir: link %v, open folder %v, mode %v", linked, open, mode())
 	}
 
-	err = driver.MakePrivate(link)
+	err = files.MakePrivate(link)
 	if err != nil || mode() != 0o700 {
 		t.Errorf("MakePrivate through a link: %v, mode %v", err, mode())
 	}
 
-	err = driver.CheckOwnedDir(dir)
+	err = files.CheckOwnedDir(dir)
 	if err != nil {
 		t.Errorf("CheckOwnedDir of a private folder: %v", err)
 	}

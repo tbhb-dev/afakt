@@ -74,7 +74,6 @@ go_test(
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
             "//internal/driver/files",
-            "//internal/driver/files/host",
         ]
         for system in _LOCAL_SYSTEMS
     } | {"//conditions:default": []}),
