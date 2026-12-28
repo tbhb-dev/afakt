@@ -69,7 +69,7 @@ A reviewer needs the intent. It lets them ask whether the result is what the per
 
 Intent is a part of the work item, without a record of its own. Some intents take more than one piece of work. Then the item at the top has the intent, and its children are the pieces.
 
-**Repairs have a standing intent:** what worked before has to work again. The operator gave it once, for every product. It covers a `defect` from an incident or a problem, a patch of a dependency, and a security fix. Another agent still has to approve the item. Anything new needs an intent of its own, and so does a major update.
+**Repairs have a standing intent:** what worked before has to work again. The operator gave it once, for every product. It covers a `defect` from an incident, a problem, or a failed check on a target branch, a patch of a dependency, and a security fix. Another agent still has to approve the item. Anything new needs an intent of its own, and so does a major update.
 
 ## Criteria
 

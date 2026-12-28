@@ -27,7 +27,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | It waits for | Who has to act | The clock starts when | Limit |
 | --- | --- | --- | --- |
 | The answer to a [question](questions.md) | The person it's addressed to | The agent asks | 1 day |
-| Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days |
+| Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days, or 1 day for a report about a release |
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
 | A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |

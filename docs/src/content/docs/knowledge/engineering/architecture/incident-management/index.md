@@ -71,4 +71,5 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 - **Incidents across projects.** Each project has its own record for now, even if one outage affects two of them.
 - **A public status page** for products with users outside.
+- **Reports without a wait.** A `reproduce` launch could read a stranger's report before anybody has accepted it, because it has no secrets and answers only with a form. That loosens a [protection](../../../../../../requirements/server/work-service/text-from-strangers.yaml), so it needs a yes from the operator.
 - **Exercises.** A test could cause an incident on purpose, as [alarms](../alarms/definitions.md#trying-out-a-new-alarm) already plan for their faults.
