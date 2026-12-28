@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused"
     shows: stand-in
-  - test: "internal/bootstrap/workload/workload_test.go#TestLocalEgress"
+  - test: "internal/bootstrap/workload/workload_internal_test.go#TestLocalEgress"
     shows: stand-in
   - test: "internal/app/supervisor/dial_internal_test.go#TestDialPublic"
     shows: stand-in
@@ -41,7 +41,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/supervisor/refusals_internal_test.go#TestRefusalsKeepTheRule"
     shows: stand-in
-  - test: "internal/bootstrap/workload/workload_test.go#TestRefusedAtOnce"
+  - test: "internal/bootstrap/workload/workload_internal_test.go#TestRefusedAtOnce"
     shows: stand-in
   - test: "internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse"
     shows: stand-in
@@ -67,7 +67,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, connectAny, defaultTimeout]
   - file: internal/bootstrap/workload/workload.go
-    names: [ConnectPublic]
+    names: [connectPublic]
   - file: internal/app/supervisor/dial.go
     names: [PublicDialer]
   - file: internal/adapter/inbound/guestconn/connect.go

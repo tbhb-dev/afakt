@@ -26,8 +26,6 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/llmlink/local_internal_test.go#TestRefusedSockets
         shows: stand-in
-      - test: internal/bootstrap/workload/workload_test.go#TestModelProxy
-        shows: stand-in
   - id: server-checks
     text: The server closes a connection that isn't from its own user.
     evidence:
@@ -49,7 +47,7 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 
 | What must be true | Tests |
 | --- | --- |
-| The supervisor sends nothing to a socket or server of another user, or through a folder that others can open. | `TestRefusedSockets`, `TestModelProxy` |
+| The supervisor sends nothing to a socket or server of another user, or through a folder that others can open. | `TestRefusedSockets` |
 | The server closes a connection that isn't from its own user. | `TestOwn` |
 
 ## Limits

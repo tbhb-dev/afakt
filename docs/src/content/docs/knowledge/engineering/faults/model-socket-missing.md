@@ -41,7 +41,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/llmlink/local.go
     names: [connect, NewLocal]
   - file: internal/bootstrap/workload/workload.go
-    names: [ConnectModel]
+    names: [connectModel]
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
 ---

@@ -384,7 +384,7 @@ A program in the container sees this:
 
 **The host connects each tunnel:**
 
-- **`ConnectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
+- **`connectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
 - **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
 - **`ModelDialer` in `internal/app/supervisor` decides for a workload with an LLM profile.** It sends only this name on port 443, in this one spelling, to the model proxy, and every other target to the public dialer. A failed connection to the model never goes there. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
 - **An idle connection has no time limit.** A write that can't go on resets the connection after 2 minutes, or 5 for the model.
