@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -93,17 +92,18 @@ func TestHookSettings(t *testing.T) {
 func TestCodexHookAfterCrash(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("The stand-in for af needs a Unix shell.")
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip(err) // Windows doesn't have this shell.
 	}
 
 	command := readHook(t, ".codex/hooks.json", "hooks").Hooks[0].Command
 
 	// A function stands in for an af that crashes.
-	shell := exec.CommandContext(t.Context(), "sh")
+	shell := exec.CommandContext(t.Context(), sh)
 	shell.Stdin = strings.NewReader("af() { return 2; }\n" + command)
 
-	err := shell.Run()
+	err = shell.Run()
 
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 {
