@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mam9vhwwfg38n298jbxxv71g
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: a launch ends without a result that its request asked for
   system: server
