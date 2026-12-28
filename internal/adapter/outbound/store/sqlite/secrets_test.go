@@ -206,7 +206,11 @@ func TestServersShareStore(t *testing.T) {
 	first, _ = start(folders[0])
 
 	grant, err := first.GrantForProfile(t.Context(), record.ID)
-	if err != nil || string(grant.Value()) != "made-up-value-41d2" {
-		t.Errorf("the first server read %q, %v", grant.Value(), err)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if string(grant.Value()) != "made-up-value-41d2" {
+		t.Errorf("the first server read %q", grant.Value())
 	}
 }
