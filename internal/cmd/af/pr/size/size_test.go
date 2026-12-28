@@ -53,6 +53,7 @@ func TestLimits(t *testing.T) {
 					Changed:  nil,
 					Query:    nil,
 					Assemble: nil,
+					RunTests: nil,
 				},
 				mode,
 				measure,

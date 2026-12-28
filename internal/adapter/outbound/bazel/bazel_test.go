@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package pr
+package bazel_test
 
 import (
 	"errors"
@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/bazel"
 )
 
-// TestRunTests has a shell in place of Bazel, which then runs the file test.
-func TestRunTests(t *testing.T) {
+// TestReturnsEvents has a shell in place of Bazel, which then runs the file test.
+func TestReturnsEvents(t *testing.T) {
 	shell, err := exec.LookPath("sh")
 	if err != nil {
 		t.Skip(err) // Windows doesn't have this shell.
@@ -34,7 +36,7 @@ func TestRunTests(t *testing.T) {
 	for status, want := range map[string]string{"0": "", "3": "event\n"} {
 		var out strings.Builder
 
-		events, err := runTests(t.Context(), &out, "//p:p_test", status)
+		events, err := bazel.Test(t.Context(), &out, "//p:p_test", status)
 		if events != want || (err != nil) != (status == "3") || out.String() != "//p:p_test\n" {
 			t.Errorf("status %s: events %q, output %q, %v", status, events, out.String(), err)
 		}
