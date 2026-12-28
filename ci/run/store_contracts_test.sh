@@ -16,7 +16,14 @@ die() {
 store=${1:?} server=${2:?}
 export PATH="$PATH:/usr/sbin:/usr/bin"
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/store.XXXXXX")
-pooler_port=6543
+pooler_pid=
+
+# fail_pooler WHY: say why PgBouncer isn't up, with what it wrote, and fail.
+fail_pooler() {
+  echo "$1" >&2
+  cat "$scratch/stdout" "$scratch/log" >&2 2>/dev/null || true
+  exit 1
+}
 
 command -v docker >/dev/null || die "docker is missing"
 command -v pgbouncer >/dev/null || die "pgbouncer is missing: install Ubuntu's package"
@@ -32,9 +39,11 @@ for attempt in 1 2 3; do
 done
 
 db=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust "$image")
-pooler_pid=
 cleanup() {
-  [[ -z $pooler_pid ]] || kill "$pooler_pid" 2>/dev/null || true
+  if [[ -n $pooler_pid ]]; then
+    kill "$pooler_pid" 2>/dev/null || true
+    wait "$pooler_pid" 2>/dev/null || true
+  fi
   docker stop "$db" >/dev/null
 }
 trap cleanup EXIT
@@ -54,23 +63,38 @@ port=${port##*:}
 # A server takes the whole database it's given, so its tests have their own.
 docker exec "$db" createdb -h 127.0.0.1 -U postgres afakt_server_test
 
+# Ubuntu's package starts a pgbouncer.service of its own, so take a port that nothing
+# listens on, and not a fixed one.
+candidates=$(shuf -i 20000-29999 -n 50)
+pooler_port=
+for candidate in $candidates; do
+  if ! (exec 3<>"/dev/tcp/127.0.0.1/$candidate") 2>/dev/null; then
+    pooler_port=$candidate
+    break
+  fi
+done
+[[ -n $pooler_port ]] || die "no free port for PgBouncer"
+
 echo '"postgres" ""' >"$scratch/users"
 printf '%s\n' '[databases]' "* = host=127.0.0.1 port=$port" '[pgbouncer]' \
   'listen_addr = 127.0.0.1' "listen_port = $pooler_port" 'unix_socket_dir =' 'auth_type = trust' \
   'auth_user = postgres' 'auth_dbname = postgres' "auth_file = $scratch/users" \
   'pool_mode = transaction' 'default_pool_size = 4' \
-  "pidfile = $scratch/pid" "logfile = $scratch/log" >"$scratch/ini"
-pgbouncer --daemon "$scratch/ini"
-pooler_pid=$(<"$scratch/pid")
+  "logfile = $scratch/log" >"$scratch/ini"
+# Not as a daemon: the parent of a daemon returns before the child has written anything,
+# and this way the script knows its process and sees it end.
+pgbouncer "$scratch/ini" >"$scratch/stdout" 2>&1 &
+pooler_pid=$!
 listening=false
 for _ in {1..30}; do
+  kill -0 "$pooler_pid" 2>/dev/null || fail_pooler "PgBouncer ended at its start"
   if (exec 3<>"/dev/tcp/127.0.0.1/$pooler_port") 2>/dev/null; then
     listening=true
     break
   fi
   sleep 1
 done
-$listening || die "PgBouncer isn't listening, see its log in $scratch/log"
+$listening || fail_pooler "PgBouncer isn't listening on port $pooler_port"
 
 export AFAKT_TEST_POSTGRES="host=127.0.0.1 port=$port user=postgres dbname=postgres sslmode=disable"
 export AFAKT_TEST_PGBOUNCER="host=127.0.0.1 port=$pooler_port sslmode=disable"
