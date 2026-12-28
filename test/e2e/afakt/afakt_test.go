@@ -29,7 +29,7 @@ import (
 	"github.com/rogpeppe/go-internal/testscript"
 	"golang.org/x/term"
 
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
@@ -262,7 +262,7 @@ func (s *serviceProcess) kill() {
 
 // killTree ends afakt and its server.
 func killTree(cmd *exec.Cmd) error {
-	if !processhost.Groups() {
+	if !process.Groups() {
 		// There, afakt runs the server beside itself, and it outlives afakt.
 		pid := strconv.Itoa(cmd.Process.Pid)
 		//nolint:gosec // The ID is a number.
@@ -279,7 +279,7 @@ func (s *serviceProcess) stop(t *testing.T, script *testscript.TestScript) {
 		script.Fatalf("no running service")
 	}
 
-	if !processhost.Groups() {
+	if !process.Groups() {
 		t.Log("Skipped SIGTERM check because Windows cannot send SIGTERM to a child process.")
 		s.kill()
 

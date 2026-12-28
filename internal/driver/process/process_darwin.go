@@ -8,6 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
+
+	"golang.org/x/sys/unix"
 )
 
 // The errortype analyzer needs this to know how exec.ExitError is used.
@@ -15,9 +18,17 @@ var _ error = (*exec.ExitError)(nil)
 
 var errNotChecked = errors.New("could not check the signature")
 
-// Signed reports whether the file at path meets an Apple code requirement. Every file
-// meets an empty one.
-func (System) Signed(ctx context.Context, path, requirement string) (bool, error) {
+// allEnded reports whether no process of the group still runs. macOS refuses a signal to
+// such a group until somebody has collected its processes.
+func allEnded(group int) bool {
+	members, err := unix.SysctlKinfoProcSlice("kern.proc.pgrp", group)
+
+	return err == nil && !slices.ContainsFunc(members, func(member unix.KinfoProc) bool {
+		return member.Proc.P_stat != zombie && member.Proc.P_flag&exiting == 0
+	})
+}
+
+func signed(ctx context.Context, path, requirement string) (bool, error) {
 	if requirement == "" {
 		return true, nil
 	}

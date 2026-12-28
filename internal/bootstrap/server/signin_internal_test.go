@@ -163,10 +163,12 @@ func startSignIns(
 	addresses, done := make(chan string, 2), make(chan error, 1)
 	log := slog.New(listenerLog{slog.NewTextHandler(logs, nil), addresses})
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
-	providers := secretProviders()
+	providers := secretProviders("")
 	providers[secret.ClaudeCodeOAuthToken] = claude
 
-	go func() { done <- run(ctx, log, cfg, values, providers, upstream, nil) }()
+	var noImages secrets.Pull
+
+	go func() { done <- run(ctx, log, cfg, values, providers, upstream, noImages) }()
 
 	for range 2 {
 		select {
@@ -541,7 +543,10 @@ func TestSignInNeedsDisk(t *testing.T) {
 func TestServersShareFolder(t *testing.T) {
 	t.Parallel()
 
-	var logs, refused bytes.Buffer
+	var (
+		logs, refused bytes.Buffer
+		noImages      secrets.Pull
+	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	homes, goOn := make(chan string), make(chan struct{})
@@ -559,14 +564,13 @@ func TestServersShareFolder(t *testing.T) {
 	}()
 
 	home := <-homes
-
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	cfg.PostgresURL = nothingListens
 
-	log, files := slog.New(slog.NewTextHandler(&refused, nil)), filepath.Join(state, "*")
-	before, _ := filepath.Glob(files)
-	err := run(t.Context(), log, cfg, values, nil, provider(), nil)
+	log := slog.New(slog.NewTextHandler(&refused, nil))
+	before, _ := filepath.Glob(filepath.Join(state, "*"))
+	err := run(t.Context(), log, cfg, values, nil, provider(), noImages)
 
 	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
 	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
@@ -578,7 +582,7 @@ func TestServersShareFolder(t *testing.T) {
 	requireOK(t, err)
 
 	// An empty file for a stack dump is among them, and a server that starts deletes those.
-	after, _ := filepath.Glob(files)
+	after, _ := filepath.Glob(filepath.Join(state, "*"))
 	if !slices.Equal(before, after) {
 		t.Errorf("the second server made %v of %v", after, before)
 	}

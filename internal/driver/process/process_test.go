@@ -18,13 +18,14 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/driver/process"
-	"go.tbhb.dev/afakt/internal/driver/process/host"
 )
 
 const (
 	roleKey = "AFAKT_TEST_CHILD"
-	sleeper = "sleep"  // Waits until something ends it.
-	parent  = "parent" // Starts a sleeper, and prints its ID.
+	sleeper = "sleep"    // Waits until something ends it.
+	parent  = "parent"   // Starts a sleeper, and prints its ID.
+	detach  = "detacher" // Starts a detached sleeper, and prints its ID or why it can't.
+	denied  = "denied"   // A job on Windows forbids a detached start.
 )
 
 // TestMain is also the child.
@@ -34,8 +35,11 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	if role == parent {
+	switch role {
+	case parent:
 		startSleeper()
+	case detach:
+		startDetached()
 	}
 
 	// An empty select would end at once: Go calls it a deadlock.
@@ -46,6 +50,21 @@ func startSleeper() {
 	child := itself(context.Background(), sleeper) // It has to outlive this one.
 
 	if child.Start() == nil {
+		fmt.Println(child.Process.Pid)
+	}
+}
+
+func startDetached() {
+	// Wait for the input to close: the test may have to put this process in a job.
+	_, _ = io.ReadAll(os.Stdin)
+
+	child := itself(context.Background(), sleeper) // It has to outlive this one.
+
+	process.Detach(child)
+
+	if errors.Is(child.Start(), os.ErrPermission) {
+		fmt.Println(denied)
+	} else if child.Process != nil {
 		fmt.Println(child.Process.Pid)
 	}
 }
@@ -101,7 +120,7 @@ func waitGone(t *testing.T, pid int) {
 
 		time.Sleep(10 * time.Millisecond)
 
-		_, err = host.Identity(ended(t), pid)
+		_, err = process.Identity(ended(t), pid)
 	}
 }
 
@@ -111,25 +130,25 @@ func TestIdentityAndTerminate(t *testing.T) {
 	child := command(t, sleeper)
 	check(t, child.Start())
 
-	first, err := host.Identity(ended(t), child.Process.Pid)
+	first, err := process.Identity(ended(t), child.Process.Pid)
 	check(t, err)
 
-	again, _ := host.Identity(ended(t), child.Process.Pid)
+	again, _ := process.Identity(ended(t), child.Process.Pid)
 
-	other, _ := host.Identity(ended(t), os.Getpid())
+	other, _ := process.Identity(ended(t), os.Getpid())
 	if again != first || other == "" || other == first {
 		t.Errorf("identities %q, then %q; this process has %q", first, again, other)
 	}
 
 	// An ID that can't be looked up is a failure, and not a process that's gone.
 	for _, pid := range []int{0, -1} {
-		_, err = host.Identity(ended(t), pid)
+		_, err = process.Identity(ended(t), pid)
 		if !errors.Is(err, os.ErrInvalid) || errors.Is(err, process.ErrGone) {
 			t.Errorf("process %d gave %v; want os.ErrInvalid", pid, err)
 		}
 	}
 
-	check(t, host.Terminate(ended(t), child.Process))
+	check(t, process.Terminate(ended(t), child.Process))
 	// Gone before this process, its parent, collects it, and after.
 	waitGone(t, child.Process.Pid)
 
@@ -147,7 +166,7 @@ func TestKillGroupInvalidPID(t *testing.T) {
 	}
 
 	for _, pid := range pids {
-		err := host.KillGroup(ended(t), pid)
+		err := process.KillGroup(ended(t), pid)
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("KillGroup(%d) = %v; want os.ErrInvalid", pid, err)
 		}
@@ -159,14 +178,14 @@ func TestKillGroupInvalidPID(t *testing.T) {
 func TestKillGroupEnded(t *testing.T) {
 	t.Parallel()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("this system can't end a process group")
 	}
 
 	for _, script := range []string{"echo 0", "sleep 60 >&- & echo $!"} {
 		leader := exec.CommandContext(t.Context(), "/bin/sh")
 		leader.Stdin = strings.NewReader(script)
-		host.Group(leader)
+		process.Group(leader)
 
 		output, err := leader.StdoutPipe()
 		check(t, err)
@@ -178,7 +197,7 @@ func TestKillGroupEnded(t *testing.T) {
 		child, err := strconv.Atoi(strings.TrimSpace(string(answer)))
 		check(t, err)
 		waitGone(t, leader.Process.Pid)
-		check(t, host.KillGroup(t.Context(), leader.Process.Pid))
+		check(t, process.KillGroup(t.Context(), leader.Process.Pid))
 
 		if child != 0 {
 			waitGone(t, child)
@@ -191,14 +210,14 @@ func TestKillGroupEnded(t *testing.T) {
 func TestDetach(t *testing.T) {
 	t.Parallel()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		t.Skip("this system has no process groups")
 	}
 
 	for _, prepare := range [][]func(*exec.Cmd){
-		{host.Detach},
-		{host.Detach, host.Group},
-		{host.Group, host.Detach},
+		{process.Detach},
+		{process.Detach, process.Group},
+		{process.Group, process.Detach},
 	} {
 		child := command(t, sleeper)
 		for _, apply := range prepare {
@@ -207,7 +226,7 @@ func TestDetach(t *testing.T) {
 
 		check(t, child.Start())
 		// This ends the child only if it leads its own group.
-		check(t, host.KillGroup(ended(t), child.Process.Pid))
+		check(t, process.KillGroup(ended(t), child.Process.Pid))
 		waitGone(t, child.Process.Pid)
 	}
 }
@@ -215,9 +234,9 @@ func TestDetach(t *testing.T) {
 func TestGroup(t *testing.T) {
 	t.Parallel()
 
-	if !host.Groups() {
+	if !process.Groups() {
 		child := command(t, sleeper)
-		host.Group(child)
+		process.Group(child)
 		check(t, child.Start())
 		check(t, child.Cancel()) // Still Go's own, which ends the child alone.
 		waitGone(t, child.Process.Pid)
@@ -226,7 +245,7 @@ func TestGroup(t *testing.T) {
 	}
 
 	child := command(t, parent)
-	host.Group(child)
+	process.Group(child)
 
 	output, err := child.StdoutPipe()
 	check(t, err)
@@ -239,5 +258,5 @@ func TestGroup(t *testing.T) {
 	waitGone(t, grandchild)
 
 	_ = child.Wait()
-	check(t, host.KillGroup(ended(t), child.Process.Pid))
+	check(t, process.KillGroup(ended(t), child.Process.Pid))
 }

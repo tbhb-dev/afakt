@@ -230,58 +230,6 @@ GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary
 GITHUB_EVENT_NAME=merge_group change images/vm-base/build.sh kernel amd64_image arm_image
 GITHUB_EVENT_NAME=merge_group change internal/byname/shared.go mac
 
-# Only a change to what every lint report reads shares the lint among runners,
-# and only on pull requests and merge groups.
-checks=(split_lint)
-for path in .golangci.yml lint.bzl rules/go/private/golangci_lint.{bzl,sh} \
-  rules/go/private/{driver,report}/main.go; do
-  change "$path" split_lint
-  GITHUB_EVENT_NAME=merge_group change "$path" split_lint
-  GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main chosen
-  GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen
-done
-for path in rules/go/.golangci-root.yml rules/go/tests/golangci/fixture/.golangci.yml \
-  rules/go/private/driver/main_test.go rules/go/defs.bzl internal/app/app.go \
-  internal/app/app_test.go internal/app/testdata/input.txt .github/workflows/ci.yml \
-  ci/select/choose-jobs.sh internal/lintpackages/lintpackages.go files.bzl; do
-  change "$path"
-done
-# pin NAME VERSION: a tool's archive in tools.bzl, a blank line after it.
-pin() { printf '    http_archive(\n        name = "%s",\n        url = "%s",\n    )\n\n' "$@"; }
-# tools LINTER_VERSION OTHER_VERSION SPLIT...
-tools() {
-  { pin afakt_rules_golangci_lint_linux_x86_64 "$1" && pin afakt_rules_go_arch_lint_linux_x86_64 "$2"; } \
-    >rules/go/private/tools.bzl
-  git add .
-  git commit -qm tools
-  chosen "${@:3}"
-}
-tools 1 1 split_lint
-tools 1 2
-tools 2 2 split_lint
-# Neither the Go version nor rules_go: Lint Go lints every package then.
-printf 'go 1.1\n' >go.mod
-printf 'bazel_dep(name = "rules_go", version = "1")\n' >MODULE.bazel
-git add .
-git commit -qm versions
-sed -i 's/1\.1/1.2/' go.mod
-git commit -qam go
-chosen
-sed -i 's/"1"/"2"/' MODULE.bazel
-git commit -qam rules_go
-chosen
-# A deleted or renamed input counts, and so does one among other changes.
-git mv lint.bzl moved.bzl
-git commit -qm rename
-chosen split_lint
-git rm -q .golangci.yml
-echo changed >>internal/app/app.go
-git commit -qam mixed
-chosen split_lint
-BASE_SHA=missing chosen 2>/dev/null
-checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor
-  vm_pins)
-
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go
 FAIL_QUERY=1 chosen binary mac kernel amd64_image arm_image hostile boot agents

@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 // The server has this long to answer /healthz, with at most this many bytes.
@@ -72,10 +72,10 @@ func (s Server) Ask(ctx context.Context) (int, bool) {
 
 // Identity tells a running process apart from a later one with the same ID.
 func (Server) Identity(ctx context.Context, pid int) (string, error) {
-	identity, err := host.Identity(ctx, pid)
+	identity, err := process.Identity(ctx, pid)
 
 	return identity, errors.Join(err)
 }
 
 // Paused reports whether a signal or a debugger has stopped the process.
-func (Server) Paused(ctx context.Context, pid int) bool { return host.Paused(ctx, pid) }
+func (Server) Paused(ctx context.Context, pid int) bool { return process.Paused(ctx, pid) }
