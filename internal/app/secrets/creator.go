@@ -361,7 +361,7 @@ func (c *Creator) renew(ctx context.Context, secretID string, version uint64, ru
 
 	end, err := accessEnd(current.Type, grant.Value())
 	if err != nil || !secret.Due(end, time.Now()) {
-		return errors.Join(err)
+		return err
 	}
 
 	return c.refreshGrant(ctx, current.Type, grant, run)
@@ -369,15 +369,24 @@ func (c *Creator) renew(ctx context.Context, secretID string, version uint64, ru
 
 // accessEnd returns when the access token of a sign-in that the server renews ends.
 func accessEnd(kind secret.Type, value []byte) (time.Time, error) {
-	if kind == secret.CodexLogin {
-		_, _, end, err := secret.ParseCodexLogin(value)
+	var (
+		end    time.Time
+		signIn secret.AgySignIn
+		err    error
+	)
 
-		return end, err //nolint:wrapcheck // Names the field, and never its value.
+	if kind == secret.CodexLogin {
+		_, _, end, err = secret.ParseCodexLogin(value)
+	} else {
+		signIn, err = secret.ParseAgySignIn(value)
+		end = signIn.Expiry
 	}
 
-	signIn, err := secret.ParseAgySignIn(value)
+	if err != nil {
+		return end, fmt.Errorf("read sign-in: %w", err) // Names a field, and no value.
+	}
 
-	return signIn.Expiry, err //nolint:wrapcheck // As above.
+	return end, nil
 }
 
 func (c *Creator) refreshGrant(

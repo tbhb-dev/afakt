@@ -196,26 +196,30 @@ func readRenewed(dir *os.Root, name string, old signIn) ([]byte, time.Time) {
 	return parseRenewed(file, old)
 }
 
-// readSignIn returns what tells a sign-in from the one that replaces it.
+// readSignIn returns what tells a sign-in from the one that replaces it. Its error names a
+// field of auth.json, and never a value.
 func readSignIn(raw []byte) (signIn, error) {
 	_, account, expiry, err := secret.ParseCodexLogin(raw)
+	if err != nil {
+		return signIn{}, fail(secret.ValueInvalid, err.Error())
+	}
 
-	return signIn{account, refreshToken(raw), expiry}, err //nolint:wrapcheck // Names a field.
+	return signIn{account, refreshToken(raw), expiry}, nil
 }
 
 // refreshToken returns the refresh token in an auth.json, or "" if there's none to read.
 func refreshToken(data []byte) string {
 	var file struct {
-		Tokens struct {
-			RefreshToken string `json:"refresh_token"` //nolint:tagliatelle // Codex's name.
-		} `json:"tokens"`
+		Tokens map[string]any `json:"tokens"`
 	}
 
 	if json.Unmarshal(data, &file) != nil {
 		return ""
 	}
 
-	return file.Tokens.RefreshToken
+	token, _ := file.Tokens["refresh_token"].(string)
+
+	return token
 }
 
 // parseRenewed returns what the file has. A time comes only with a sign-in that can
@@ -261,9 +265,6 @@ func (*Provider) Check(
 	defer clear(raw)
 
 	_, err := readSignIn(raw)
-	if err != nil {
-		return account, fail(secret.ValueInvalid, err.Error())
-	}
 
-	return account, nil
+	return account, err
 }
