@@ -24,6 +24,8 @@ const (
 	ErrInvalidLaunch Error = "invalid agent launch"
 	// ErrPromptTooLarge is a launch with a prompt over 256 KiB.
 	ErrPromptTooLarge Error = "the prompt is over 256 KiB"
+	// ErrUnsupportedRepository means that the server can't read the launch's commit.
+	ErrUnsupportedRepository Error = "can't use the repository"
 	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
 	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.

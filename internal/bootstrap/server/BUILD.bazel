@@ -21,6 +21,7 @@ go_library(
         "//internal/adapter/inbound/web",
         "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/egress",
+        "//internal/adapter/outbound/gitbundle",
         "//internal/adapter/outbound/imagecache",
         "//internal/adapter/outbound/llmupstream",
         "//internal/adapter/outbound/nats",

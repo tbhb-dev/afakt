@@ -435,7 +435,7 @@ func expectEndings(
 func launches(conn client.Client) app.Service {
 	starter := temporalserver.AgentStarter{Client: conn}
 
-	return app.Service{ProjectID: "", Profiles: nil, Launches: starter}
+	return app.Service{ProjectID: "", Profiles: nil, Launches: starter, Repositories: nil}
 }
 
 // expectResult reads a workflow that ended without a result.

@@ -94,7 +94,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. Set each one. Only `time_limit_seconds` takes an integer, and you can leave it out. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `time_limit_seconds` and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -114,9 +114,12 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 `time_limit_seconds`
 : The longest that the run may take, as a whole number from 60 to 7200. Without it, the server puts in 1800, which is 30 minutes. The time counts from the moment when the worker takes the launch, so it includes the start of the workload. A run that reaches the limit has the outcome `timed-out` and the reason `time-limit`, and time spent [waiting for the worker](afakt-worker-start.1.md#how-long-a-launch-can-wait) doesn't count toward it.
 
+`repository`
+: Optional: an object with the strings `folder`, the absolute path of a Git repository on the server's computer, and `commit`, the whole ID of one of its commits. The agent then starts in a checkout of that commit. All files of the commit go into the workload, without its history, the repository's settings, uncommitted changes, and the files of submodules. Leave the folder and the commit in place until the agent runs, because the worker fetches them only when it starts the launch. If they're gone by then, the launch fails with `repository-unavailable`.
+
 The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. It doesn't start the Model Context Protocol (MCP) servers that a repository names.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. The profile check may wait for the keychain. Without an answer after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 

@@ -54,7 +54,7 @@ The server takes model requests on a Unix socket of its own, `link.sock`, in a f
 
 ## Limits
 
-- The check is about the user, not the program. Any program of the user's account can send model requests for any workload ID and any LLM profile.
+- The check is about the user, not the program. Any program of the user's account can send model requests for any workload ID and any LLM profile. It can also fetch the repository of a launch that waits for its worker.
 - A worker with a name starts agents, one at a time, for whoever can connect to its Temporal service. That service has no sign-in, so another account on the computer can use the model through it ([R14](../threats/agent-runs-through-temporal.md)).
 - `TestOwn` uses a stand-in for the other user.
 

@@ -71,6 +71,7 @@ func (g countedGateway) Serve(
 func startModels(
 	ctx context.Context, log *slog.Logger, cfg config.Config, gateway *llmgateway.Gateway,
 	requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	repositories supervisorlink.Repositories,
 ) func() {
 	if gateway == nil || !cfg.ModelsEnabled() {
 		return func() {}
@@ -106,7 +107,7 @@ func startModels(
 		defer close(done)
 
 		err := supervisorlink.Serve(ctx, log, listener, sockets.New().SameUser,
-			countedGateway{gateway, requests}, nil)
+			countedGateway{gateway, requests}, repositories)
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)

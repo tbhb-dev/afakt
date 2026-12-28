@@ -78,7 +78,7 @@ These apply to `create --repo`.
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-host.md) | Yes |
-| [C18](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
+| [C18](only-the-checked-out-commit.md) | Only the chosen commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
 
 ## Telemetry
 
