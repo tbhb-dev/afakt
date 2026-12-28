@@ -120,7 +120,7 @@ ls -la "${AFAKT_STORAGE_ASSETS:-$HOME/Library/Application Support/dev.afakt}/run
 Some causes don't need a restart of the server:
 
 - **You moved the socket:** move the original file back. A copy doesn't help.
-- **`AFAKT_STORAGE_ASSETS` isn't an absolute path:** run the command with the absolute path of the folder that the server uses, or without the variable if the server has none. If the server has the relative value too, restart it as below, with the absolute path of the same folder. On Linux without the variable, set `HOME` to an absolute path.
+- **`AFAKT_STORAGE_ASSETS` isn't an absolute path:** run the command with the absolute path of the folder that the server uses, or without the variable if the server has none. A running server never has a relative value, because it doesn't start with one. On Linux without the variable, set `HOME` to an absolute path.
 - **The server has another `AFAKT_STORAGE_ASSETS` than your command:** run the command with the server's value, or without the variable if the server has none.
 - **The folder is yours, but its mode isn't `0700`:** run `chmod 700` on it.
 - **The workload is on a remote worker without its own server:** create the folder there with mode `0700`, and delete an old `link.sock`. Then [connect the forward again](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
