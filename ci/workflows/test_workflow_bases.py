@@ -420,7 +420,8 @@ def test_the_tests_wait_for_the_caches() -> None:
     assert caches["uses"] == "./.github/actions/remote-cache"
     assert wait["wait"] == caches["id"]
     assert "continue-on-error" not in caches | wait
-    first = next(step for step in steps if "bazel " in step.get("run", ""))
+    # A fetch uses no results, so main's can overlap with the caches.
+    first = next(s for s in steps if re.search("bazel (?!fetch)", s.get("run", "")))
     order = [caches, step("checks", "Select affected targets"), wait, first]
     assert order == sorted(order, key=steps.index)
 
