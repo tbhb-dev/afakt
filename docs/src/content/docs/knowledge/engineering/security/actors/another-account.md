@@ -35,3 +35,4 @@ The user's workloads.
 - GitHub packages token misused ([R11](../threats/packages-token-misuse.md))
 - Telemetry read by others ([R13](../threats/telemetry-read-by-others.md))
 - Agent runs started, read, or faked through Temporal ([R14](../threats/agent-runs-through-temporal.md))
+- Web UI used by others ([R15](../threats/web-ui-used-by-others.md))

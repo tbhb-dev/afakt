@@ -201,6 +201,21 @@ def test_the_other_jobs_all_count(event: str) -> None:
     assert conclude(event, {"checks": {"result": "skipped"}}) == 1
 
 
+def test_only_a_pull_request_leaves_jobs_to_its_merge_group() -> None:
+    assert step("choose", "Choose the jobs")["env"] == {
+        "OWN_FILES_ONLY": "${{ github.event_name == 'pull_request' }}"
+    }
+    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
+    chosen = {
+        name for name, job in ci()["jobs"].items() if job.get("needs") == "choose"
+    }
+    assert chosen == {"binary", "kernel-boot", "arm-image", "agent-image"}
+    for name in chosen:
+        assert re.search(
+            rf"needs\.choose\.outputs\.\w+ == 'false' && '{name}'", skippable
+        )
+
+
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 @pytest.mark.parametrize("name", ["lint", "docs", "smoke"])
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "abandoned"])

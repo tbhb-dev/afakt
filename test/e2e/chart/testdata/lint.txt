@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+helm lint --strict $CHART -f $DATA/small.values.yaml
+helm lint --strict $CHART -f $DATA/full.values.yaml
