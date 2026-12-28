@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Alarm
+title: To terminate one
+description: To terminate two.
+x-afakt-id: terminate  # not prose
+x-afakt-alarm-needs-person: To terminate three.
+x-afakt-alarm-ends-when: programs terminate
+x-afakt-alarm-without-fault: To terminate four.
+x-afakt-consequence: Programs terminate.

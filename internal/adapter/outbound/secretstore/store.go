@@ -50,7 +50,7 @@ func (s *store) Put(
 			err = s.driver.Put(ctx, key, item)
 		}
 
-		return struct{}{}, err //nolint:wrapcheck // translate gives it its kind.
+		return struct{}{}, err
 	}, settled)
 
 	select {

@@ -203,7 +203,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 
 	err := folders.PrepareDirectory(s.Runtime)
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	after, _ := os.Lstat(s.Runtime)
