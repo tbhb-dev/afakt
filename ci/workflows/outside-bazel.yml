@@ -37,7 +37,7 @@ ci.yml:
   Vet the systems that this runner isn't: nogo runs 5 of go vet's analyzers,
     and //:go_targets leaves out images/**, so go vet stays.
   Choose the jobs: Chooses which jobs run.
-  Choose the binary jobs' runners: Chooses the runners.
+  Leave out what the merge queue passed: Chooses which jobs run.
   Check workload supervisor cache keys: Reads Bazel action keys and environment from the first server.
   Build the workload supervisor with a second Bazel server: Passes a startup option to use a separate output base.
   Allow the runner user to open /dev/kvm: Prepares the machine.

@@ -10,7 +10,7 @@ trap 'rm -rf "$scratch"' EXIT
 export PATH="$scratch:$PATH" GITHUB_OUTPUT=$scratch/output GITHUB_REPOSITORY=o/r GITHUB_SHA=abc
 export WAIT_SECONDS=0 POLL_SECONDS=0
 
-# One run, with the one job that JOB names.
+# One run, with the jobs that JOB names, one on each line.
 cat >"$scratch/gh" <<'MOCK'
 #!/usr/bin/env bash
 [[ -z ${FAIL_GH:-} ]] || exit 1
@@ -26,24 +26,38 @@ MOCK
 chmod +x "$scratch/gh"
 
 all='os=["ubuntu-26.04","macos-latest","windows-latest"]'
-rest='os=["ubuntu-26.04","windows-latest"]'
-# matrix EVENT WANT
-matrix() {
-  local got
-  got=$(GITHUB_EVENT_NAME=$1 bash "$script" matrix)
-  diff -u <(echo "$2") <(echo "$got")
+# rest WANT...: the lines that a push writes to GITHUB_OUTPUT.
+rest() {
+  : >"$GITHUB_OUTPUT"
+  bash "$script" rest >"$scratch/log"
+  diff -u <(printf '%s\n' "$@") "$GITHUB_OUTPUT"
 }
 # A skipped matrix job keeps the unexpanded name.
 # shellcheck disable=SC2016 # GitHub's expression, not a variable.
 skipped='completed skipped afakt (${{ matrix.os }})'
 export JOB='completed success afakt (macos-latest)'
-matrix push "$rest"
-matrix merge_group "$all"
-FAIL_GH=1 matrix push "$all"
-JOB='completed failure afakt (macos-latest)' matrix push "$all"
-JOB=$skipped matrix push "$all"
-JOB='completed skipped afakt (macos-latest)' matrix push "$all"
-JOB=$'completed success afakt (ubuntu-26.04)\ncompleted success afakt (windows-latest)' matrix push "$all"
+rest 'os=["ubuntu-26.04","windows-latest"]'
+grep -Fxq 'main leaves out "afakt (macos-latest)": the merge queue passed it on this commit' "$scratch/log"
+FAIL_GH=1 rest "$all"
+JOB='completed failure afakt (macos-latest)' rest "$all"
+JOB=$skipped rest "$all"
+JOB='completed skipped afakt (macos-latest)' rest "$all"
+JOB='in_progress null afakt (macos-latest)' rest "$all"
+binaries=$'completed success afakt (ubuntu-26.04)\ncompleted success afakt (windows-latest)'
+JOB=$binaries rest 'os=["macos-latest"]'
+FAIL_JOBS=1 JOB=$binaries rest "$all"
+JOB=$binaries$'\n'$JOB rest 'os=[]' binary=false
+JOB='completed success Boot the kernel on both hypervisors' rest "$all" kernel=false
+JOB='completed failure Boot the kernel on both hypervisors' rest "$all"
+# The agents' image counts only when both systems passed.
+agents="completed success Test the agents' image (ubuntu-26.04)"
+JOB=$agents rest "$all"
+JOB="$agents"$'\n'"${agents/26.04/26.04-arm}" rest "$all" agents=false
+# The names are those of the jobs in ci.yml.
+# shellcheck disable=SC2016 # GitHub's expressions, not variables.
+for name in 'afakt (${{ matrix.os }})' 'Boot the kernel on both hypervisors' "Test the agents' image (\${{ matrix.runner }})"; do
+  grep -Fxq "    name: $name" .github/workflows/ci.yml || { echo "ci.yml has no job $name" >&2 && exit 1; }
+done
 
 # busy WANT: whether the wait ran out of time.
 busy() {
