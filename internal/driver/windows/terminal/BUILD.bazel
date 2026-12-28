@@ -8,12 +8,16 @@ repo_files()
 
 go_library(
     name = "terminal",
-    srcs = ["terminal_windows.go"],
+    srcs = [
+        "decode_windows.go",
+        "terminal_windows.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/driver/windows/terminal",
     target_compatible_with = ["@platforms//os:windows"],
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//vendor/github.com/charmbracelet/x/windows",
             "//vendor/golang.org/x/sys/windows",
         ],
         "//conditions:default": [],
@@ -22,7 +26,10 @@ go_library(
 
 go_test(
     name = "terminal_test",
-    srcs = ["terminal_windows_test.go"],
+    srcs = [
+        "decode_internal_test.go",
+        "terminal_windows_test.go",
+    ],
     args = [
         "-rapid.checks=1000",
         "-rapid.nofailfile",
@@ -32,6 +39,7 @@ go_test(
     target_compatible_with = ["@platforms//os:windows"],
     deps = select({
         "@rules_go//go/platform:windows": [
+            "//vendor/github.com/charmbracelet/x/windows",
             "//vendor/golang.org/x/sys/windows",
             "//vendor/pgregory.net/rapid",
         ],

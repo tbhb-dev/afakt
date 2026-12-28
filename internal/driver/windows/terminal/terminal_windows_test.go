@@ -1,199 +1,126 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package terminal
+package terminal_test
 
 import (
-	"bytes"
 	"context"
-	"errors"
+	"encoding/binary"
 	"os"
 	"os/exec"
-	"slices"
-	"strings"
 	"syscall"
 	"testing"
 	"time"
-	"unicode/utf16"
-	"unicode/utf8"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"pgregory.net/rapid"
+
+	console "github.com/charmbracelet/x/windows"
+
+	"go.tbhb.dev/afakt/internal/driver/windows/terminal"
 )
 
-const (
-	childEnv       = "AFAKT_WINDOWS_CONSOLE_CHILD"
-	focusEventType = 0x0010
-)
+const childEnv = "AFAKT_WINDOWS_CONSOLE_CHILD"
 
-var (
-	errFakeRead       = errors.New("fake console failure")
-	writeConsoleInput = kernel32.NewProc("WriteConsoleInputW")
-)
+// The test starts itself again with a console of its own, because CI has none.
+func TestConsole(t *testing.T) {
+	t.Parallel()
 
-func must(t *testing.T, err error) {
-	t.Helper()
+	if os.Getenv(childEnv) != "" {
+		readConsole(t)
+
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
+	program, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-}
 
-func keyDown(c uint16) inputRecord {
-	return inputRecord{eventType: windows.KEY_EVENT, keyDown: 1, repeat: 1, char: c}
-}
+	cmd := exec.CommandContext(ctx, program, "-test.run=^TestConsole$")
 
-func fakeAPI(recs []inputRecord, batches []int, fail int) (console, *int, *[]time.Duration) {
-	pos, bidx, left, calls, now, waits := 0, 0, 0, 0, time.Time{}, []time.Duration(nil)
-	return console{
-		wait: func(d time.Duration) (bool, error) {
-			waits = append(waits, d)
-			if pos < len(recs) {
-				return true, nil
-			}
-			now = now.Add(d)
-			return false, nil
-		},
-		events: func() (uint32, error) {
-			n := len(recs) - pos
-			if bidx < len(batches) {
-				n, bidx = min(n, batches[bidx]), bidx+1
-			}
-			left = n
-			return uint32(n), nil
-		},
-		next: func() (inputRecord, error) {
-			if left <= 0 {
-				return inputRecord{}, errConsole
-			}
-			if calls++; calls == fail {
-				return inputRecord{}, errFakeRead
-			}
-			left, pos = left-1, pos+1
-			return recs[pos-1], nil
-		},
-		now: func() time.Time { return now },
-	}, &pos, &waits
-}
+	cmd.Env = append(os.Environ(), childEnv+"=1")
+	cmd.SysProcAttr = new(syscall.SysProcAttr)
+	cmd.SysProcAttr.CreationFlags = windows.CREATE_NEW_CONSOLE
 
-func TestDecodeProperties(t *testing.T) {
-	t.Parallel()
-	rapid.Check(t, func(rt *rapid.T) {
-		recs, units := []inputRecord(nil), []uint16(nil)
-		for _, c := range rapid.SliceOfN(rapid.Uint16(), 0, 40).Draw(rt, "u") {
-			switch c % 5 {
-			case 0:
-				recs = append(recs, inputRecord{eventType: windows.KEY_EVENT, char: 'x'})
-			case 1:
-				recs = append(recs, inputRecord{eventType: focusEventType})
-			case 2:
-				hi, lo := 0xD800+(c&0x3FF), 0xDC00+(c&0x3FF)
-				recs, units = append(recs, keyDown(hi), keyDown(lo)), append(units, hi, lo)
-			default:
-				recs = append(recs, keyDown(c))
-				if c != 0 {
-					units = append(units, c)
-				}
-			}
-		}
-		buf, pend := make([]byte, rapid.IntRange(utf8.UTFMax, 24).Draw(rt, "buf")), uint16(0)
-		api, pos, _ := fakeAPI(recs, rapid.SliceOfN(rapid.IntRange(1, 6), 1, 8).Draw(rt, "b"), 0)
-		var got bytes.Buffer
-		for *pos < len(recs) || pend != 0 {
-			n, err := api.read(20*time.Millisecond, buf, &pend)
-			if err != nil {
-				rt.Fatalf("read: %v", err)
-			}
-			got.Write(buf[:n])
-		}
-		if want := string(utf16.Decode(units)); got.String() != want {
-			rt.Fatalf("got %q, want %q", got.String(), want)
-		}
-	})
-}
-
-func TestErrorsAndSurrogates(t *testing.T) {
-	t.Parallel()
-	recs, buf, pend := []inputRecord(nil), make([]byte, 32), uint16(0)
-	for _, r := range "XYZ9Q!" {
-		recs = append(recs, keyDown(uint16(r)))
-	}
-	api, _, _ := fakeAPI(recs, nil, 4)
-	n, err := api.read(time.Second, buf, &pend)
-	if n != 0 || !errors.Is(err, errFakeRead) || !bytes.Equal(buf, make([]byte, 32)) ||
-		strings.ContainsAny(err.Error(), "XYZ9Q!") {
-		t.Fatalf("read() = (%d, %v), buf=%q", n, err, buf)
-	}
-	split := []inputRecord{keyDown(0xD83D), {eventType: focusEventType}, keyDown(0xDE00)}
-	api, _, _ = fakeAPI(split, []int{1, 1, 1}, 0)
-	if n, err = api.read(200*time.Millisecond, buf, &pend); err != nil || string(buf[:n]) != "😀" {
-		t.Fatalf("split pair: %q (%v)", buf[:n], err)
-	}
-	if Check(-1) == nil || waitMillis(-time.Second) != 0 ||
-		waitMillis(500*time.Microsecond) != 1 || waitMillis(1<<63-1) != 1<<32-2 {
-		t.Fatal("Check or waitMillis failed")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("test in a console of its own: %v\n%s", err, out)
 	}
 }
 
-func TestConsoleLiveness(t *testing.T) {
-	t.Parallel()
-	const wait = 150 * time.Millisecond
-	buf := make([]byte, 32)
-	focus := inputRecord{eventType: focusEventType}
-	up := inputRecord{eventType: windows.KEY_EVENT, char: 'z'}
-	mixed := []inputRecord{focus, up, keyDown('a'), keyDown(0xD83D), keyDown(0xDE00)}
-	cases := []struct {
-		waits []time.Duration
-		recs  []inputRecord
-		want  string
+func readConsole(t *testing.T) {
+	t.Helper()
+
+	input, err := os.OpenFile("CONIN$", os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = input.Close() }()
+
+	handle := int(input.Fd())
+
+	err = terminal.Check(handle)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var focus console.InputRecord
+
+	focus.EventType = console.FOCUS_EVENT
+
+	for _, test := range []struct {
+		events []console.InputRecord
+		want   string
 	}{
-		{[]time.Duration{wait}, []inputRecord{focus}, ""},
-		{[]time.Duration{100 * time.Millisecond}, nil, ""},
-		{[]time.Duration{wait}, mixed, "a😀"},
-		{[]time.Duration{wait, pairWait}, []inputRecord{keyDown(0xD83D)}, "\uFFFD"},
+		{nil, ""},
+		{[]console.InputRecord{focus}, ""},
+		{[]console.InputRecord{focus, key('z', false), key('a', true), key(0xD83D, true), key(0xDE00, true)}, "a😀"},
+		{[]console.InputRecord{key(0xD83D, true)}, "\uFFFD"},
+	} {
+		if len(test.events) > 0 {
+			press(t, input.Fd(), test.events)
+		}
+
+		buf := make([]byte, 32)
+
+		count, err := terminal.Read(handle, 150*time.Millisecond, buf)
+		if string(buf[:count]) != test.want || err != nil {
+			t.Errorf("read %q: %v; want %q", buf[:count], err, test.want)
+		}
 	}
-	if os.Getenv(childEnv) != "1" {
-		for _, tc := range cases {
-			api, _, waits := fakeAPI(tc.recs, nil, 0)
-			n, err := api.read(tc.waits[0], buf, new(uint16))
-			if err != nil || string(buf[:n]) != tc.want || !slices.Equal(*waits, tc.waits) {
-				t.Fatalf("read() = (%q, %v), waits %v, case %+v", buf[:n], err, *waits, tc)
-			}
-		}
-		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-		defer cancel()
-		exe, err := os.Executable()
-		must(t, err)
-		cmd := exec.CommandContext(ctx, exe, "-test.run=^TestConsoleLiveness$")
-		cmd.Env = append(os.Environ(), childEnv+"=1")
-		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_CONSOLE}
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("console child: %v\n%s", err, out)
-		}
-		return
+}
+
+// key returns the event of a key with a UTF-16 unit, as KEY_EVENT_RECORD lays it out.
+func key(unit uint16, down bool) console.InputRecord {
+	var event console.InputRecord
+
+	event.EventType = console.KEY_EVENT
+	event.Event[4] = 1 // How often the key repeats.
+
+	if down {
+		event.Event[0] = 1
 	}
-	name, err := windows.UTF16PtrFromString("CONIN$")
-	must(t, err)
-	h, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE,
-		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
-	must(t, err)
-	defer func() { _ = windows.CloseHandle(h) }()
-	must(t, Check(int(h)))
-	for _, tc := range cases {
-		if len(tc.recs) > 0 {
-			var w uint32
-			r1, _, callErr := writeConsoleInput.Call(
-				uintptr(h), uintptr(unsafe.Pointer(&tc.recs[0])),
-				uintptr(len(tc.recs)), uintptr(unsafe.Pointer(&w)),
-			)
-			if uint32(r1) == 0 || int(w) != len(tc.recs) {
-				t.Fatalf("WriteConsoleInputW wrote %d/%d: %v", w, len(tc.recs), callErr)
-			}
-		}
-		n, readErr := Read(int(h), tc.waits[0], buf)
-		if readErr != nil || string(buf[:n]) != tc.want {
-			t.Fatalf("Read() = (%q, %v), want %q", buf[:n], readErr, tc.want)
-		}
+
+	binary.LittleEndian.PutUint16(event.Event[10:], unit)
+
+	return event
+}
+
+// press puts events into the queue of a console, as a keyboard does.
+func press(t *testing.T, input uintptr, events []console.InputRecord) {
+	t.Helper()
+
+	var written uint32
+
+	done, _, err := windows.NewLazySystemDLL("kernel32.dll").NewProc("WriteConsoleInputW").Call(
+		input, uintptr(unsafe.Pointer(&events[0])), uintptr(len(events)), uintptr(unsafe.Pointer(&written)),
+	)
+	if done == 0 || int(written) != len(events) {
+		t.Fatalf("wrote %d of %d events: %v", written, len(events), err)
 	}
 }

@@ -36,11 +36,9 @@ func Main(ctx context.Context, version string, args []string, stdout, stderr io.
 	if err != nil {
 		// The line can end up in a workload's log file, so it starts with the time.
 		_, _ = fmt.Fprintln(stderr, time.Now().Format("2006/01/02 15:04:05"), err)
-
-		return 1
 	}
 
-	return 0
+	return workload.Status(err)
 }
 
 // run runs the command that args start with, or else supervises one workload.

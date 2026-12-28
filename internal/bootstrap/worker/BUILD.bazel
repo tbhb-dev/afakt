@@ -17,6 +17,7 @@ go_library(
         "//internal/app/workload",
         "//internal/bootstrap/localworkload",
         "//internal/config",
+        "//internal/driver/programs/host",
         "//internal/workflow/activities",
     ],
 )
