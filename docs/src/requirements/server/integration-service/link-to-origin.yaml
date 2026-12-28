@@ -20,4 +20,4 @@ x-afakt-verification:
   deleted:
     method: test
     level: part
-    shows: Somebody deletes the issue on the forge. The work item still shows the author, the time, and the address.
+    shows: Somebody deletes the issue on the forge. The work item still shows the author and the address.

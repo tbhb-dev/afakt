@@ -18,7 +18,7 @@ x-afakt-verification:
   finish:
     method: test
     level: part
-    shows: All criteria of an item hold, and one child is open. After that child is over, the item becomes `done`, and not before.
+    shows: All criteria of a `feature` hold, and one child is open. After that child is over, the `feature` becomes `done`, and not before.
   drop:
     method: test
     level: part

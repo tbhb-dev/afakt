@@ -6,7 +6,7 @@ x-afakt-id: 01maxh0be7ecx8mzrs7x5c16dd
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - a criterion of a work item has no verification that passed for its current wording
+    - the current wording of a criterion has no verification, or its newest one failed
   system: work service
   shall: refuse to finish the item, even if all its pulls have merged
 x-afakt-reason: Merged code can still miss what somebody asked for.

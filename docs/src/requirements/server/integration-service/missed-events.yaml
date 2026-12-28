@@ -22,4 +22,4 @@ x-afakt-verification:
   after-outage:
     method: test
     level: part
-    shows: The forge is down for an hour, and its events from that hour never arrive. Within 15 minutes after it answers again, afakt has the changes.
+    shows: The forge is down for an hour, and its events from that hour never arrive. Within 15 minutes after it answers again, afakt has the changes that the forge still knows.

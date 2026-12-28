@@ -26,7 +26,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | --- | --- | --- |
 | [Work item](work-items.md) | Would this fulfill the [intent](work-items.md#intent)? | The version of its text |
 | [Plan](work-items.md#plan) | Does it reach the criteria, and is there a simpler way? | The versions of the plan and the item |
-| [Pull](pulls.md) | Does the change do what the work item and the plan say? | The [head](pulls.md#heads), and the versions of the item and the plan |
+| [Pull](pulls.md) | Does the change do what the work item and the plan say? | The [head](pulls.md#heads), and the versions of the items and the plan |
 
 **A changed work item needs new reviews.** Somebody approved the plan and the code for the old criteria. After a change there, both wait for a review again, even without a new commit.
 
@@ -34,7 +34,7 @@ Each review has a verdict, `approved` or `changes-requested`, and its findings. 
 
 Agents and people write reviews in afakt, and an [integration](../project-management/integrations.md#events-from-outside) brings in those from a forge. They're all the same kind of record, so whatever waits for a review doesn't need to know where it came from. A review on the forge without a verdict becomes a [comment](index.md#parts-of-every-record).
 
-**An approval counts only if the reviewer may approve in this project.** On a public repository, anybody can write a review.
+**A review counts only if the reviewer may judge work in this project.** On a public repository, anybody can write one. For an approval from a forge, afakt also has to know which versions of the work items and the plan the reviewer saw.
 
 **A reviewer never judges their own work.** For an agent, both the launch and the session have to be different from the ones behind that version. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
 
@@ -49,3 +49,4 @@ A review can't overrule a failed check. Each merge keeps the reviews and checks 
 1. **How often does a version need an approval?** The proposal is once, with a setting for projects that want more. A reviewer who asked for changes has to approve too.
 2. **Does a new head always need a new review?** The proposal is yes. A head that only merges the target branch could be an exception, if afakt can show that the pull's own change is still the same.
 3. **Which checks does a merge need?** The proposal is to follow the forge's own rules for the target branch.
+4. **How does afakt know what a reviewer on a forge saw?** The proposal is to take the versions that the forge showed when they wrote the review.

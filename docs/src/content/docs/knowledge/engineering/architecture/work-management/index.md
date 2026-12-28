@@ -92,7 +92,7 @@ afakt stores the whole model in its own database. For some parts, the forge has 
 | The launch behind a plan, a head, or a review | afakt |
 | Verifications and validations | afakt |
 | Needs, constraints, and requirements | Files in a repository |
-| Reviews that somebody writes in afakt | afakt, which also posts them on the forge |
+| Reviews that somebody writes in afakt | afakt |
 | The reviews and checks that allowed a merge | afakt |
 | Repositories, pulls, heads, merges, and the merge queue | The forge. afakt reads it again before it acts |
 | Checks, and reviews that somebody writes on the forge | The forge |

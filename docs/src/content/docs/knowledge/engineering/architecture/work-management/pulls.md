@@ -70,7 +70,7 @@ A **merge** is one attempt to bring one head of a pull into the target branch. W
 | Tested commit | The commit that the queue made and tested, with its own checks |
 | Result | The new commit on the target branch, after a success |
 
-The queue can test two or more pulls together. Their merges then have the same tested commit, so afakt doesn't need a record for the group. If that commit fails, each of these merges fails, and nobody knows yet which pull was the reason. A second attempt with each pull alone shows it. Without a queue, a merge goes straight to `merged` or `failed`.
+The queue can test two or more pulls together. Their merges then have the same tested commit, so afakt doesn't need a record for the group. If it fails, they all fail. Without a queue, a merge goes straight to `merged` or `failed`.
 
 The forge does the merging. afakt asks for it, and then reads what happened. A merge that somebody starts on the forge gets a record too.
 

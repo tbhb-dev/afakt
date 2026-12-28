@@ -18,7 +18,7 @@ sidebar: {order: 4}
 
 A requirement says what a product must do for as long as the product exists. [Work items](work-items.md) are over at some point. Because of that, the two are separate records, and a work item refers to a requirement instead of repeating it.
 
-Most of this page is a proposal. [Requirements management](../../../processes/requirements-management/index.md) describes how people and agents write needs and requirements. A project can also do without them, and its work items then have only criteria of their own.
+This page is a proposal, except for the [settled points](index.md#settled-points). [Requirements management](../../../processes/requirements-management/index.md) describes how people and agents write needs and requirements. A project can also do without them, and its work items then have only criteria of their own.
 
 ## The links
 
@@ -77,9 +77,9 @@ A **validation** is one judgment on whether the result is what somebody needed. 
 
 A validation compares a [goal](work-items.md#goals) with its intent and its needs, and doesn't look at the criteria. It comes last. The answer is a yes or a no, with the reason, the author, and the time.
 
-Whoever does it had no part in the work. An agent gets the intent, the needs, and a way to try the result.
+An agent that validates a goal had no part in the work. It gets the intent, the needs, and a way to try the result.
 
-- **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer.
+- **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer. The person's yes counts even if they did some of the work.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
 - **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria and the children.
 - **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Then the goal gets another child. afakt asks for the next validation only after such a change.

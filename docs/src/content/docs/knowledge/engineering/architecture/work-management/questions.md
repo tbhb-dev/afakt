@@ -18,7 +18,7 @@ sidebar: {order: 5}
 
 With a **question**, an agent gets a decision or a fact from a person. It's a record of its own and not a [work item](work-items.md), because an answer is enough to finish it. Plans, pulls, and criteria would have no use there.
 
-The rest of this page is a proposal.
+This page is a proposal, except for the [settled points](index.md#settled-points).
 
 ## Parts of a question
 

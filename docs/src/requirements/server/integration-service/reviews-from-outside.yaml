@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: somebody reviews a pull on the forge
   system: integration service
-  shall: record the review in afakt in the same form as one written there
+  shall: record the review in afakt like one written there, with the versions that the reviewer saw
 x-afakt-reason: People review where they already are, and nobody has to copy the verdict.
 x-afakt-relations:
   derived-from:
@@ -20,4 +20,4 @@ x-afakt-verification:
   without-permission:
     method: test
     level: part
-    shows: An account that may not approve in this project approves a pull on the forge. afakt shows the approval, and the pull still waits for a review.
+    shows: An account without permission approves one pull on the forge, and asks for changes on another. afakt shows both reviews, and counts none of them. An approval also doesn't count if afakt can't tell which criteria the reviewer saw.

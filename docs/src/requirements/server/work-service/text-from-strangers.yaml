@@ -21,10 +21,6 @@ x-afakt-verification:
     method: test
     level: part
     shows: After the operator accepts the issue, the agent gets the text.
-  later-change:
-    method: test
-    level: part
-    shows: The stranger changes the issue after the operator has accepted it. Agents get the old text until the operator accepts the new one.
   comment:
     method: test
     level: part

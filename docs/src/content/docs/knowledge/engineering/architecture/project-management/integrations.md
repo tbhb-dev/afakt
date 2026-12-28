@@ -57,7 +57,7 @@ An **external record** is what stands for a record of afakt in an outside system
 | Integration | Which system it's in |
 | External ID and address | Where to find it there |
 | Versions | The last version that afakt has seen on each side |
-| State | `current`, `behind`, or `gone` |
+| Gone | Whether somebody deleted it there |
 
 A record has at most one external record in each integration, and none of them stands for two records. They can come and go. When both sides change at once, afakt keeps the change from the side with the last word. The [source](../work-management/index.md#parts-of-every-record) of a record never changes, even after somebody deletes the original.
 
@@ -81,7 +81,7 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 
 **Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless a child is still open.
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because that has to come from somebody with access. Such a person accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, pulls, and later changes to the issue wait for somebody with access too, if a stranger wrote them.
+**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because that has to come from somebody with access. Such a person accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
 
 ## Outages
 

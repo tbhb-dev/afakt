@@ -5,10 +5,9 @@ tags:
 x-afakt-id: 01maxh0bjmephb9nfgxbzw97gk
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  where: a project has integrations with two or more outside systems
-  when: somebody lists its work items or pulls
+  when: somebody lists the work items or pulls of a project
   system: work service
-  shall: show those from each of the systems in one list
+  shall: show them in one list, wherever they come from
 x-afakt-reason: With a list for each system, people miss what's in the other one.
 x-afakt-relations:
   derived-from:

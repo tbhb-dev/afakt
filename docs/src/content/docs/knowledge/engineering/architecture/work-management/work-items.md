@@ -73,7 +73,7 @@ A criterion is one statement that somebody can check, such as “half of all tes
 
 **A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the newest one counts.
 
-**A changed criterion starts over.** Earlier evidence was about other words. That's also true for a build that began before the change and ends after it.
+**A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
 
 A criterion can also [refer to a requirement](requirements.md#criteria-that-refer-to-a-requirement). Then it needs every verification that the requirement expects.
 
@@ -95,7 +95,8 @@ afakt makes a [ready](#progress) item `done` as soon as it meets these condition
 
 1. Each criterion [holds](#criteria).
 2. Its children are all `done` or `dropped`.
-3. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
+3. Its blockers are all `done`.
+4. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
 
 A merged pull isn't on the list, and neither is a launch that ended well.
 
@@ -127,7 +128,7 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 
 **Ready isn't a state,** because it follows from the reviews. An open item is ready when somebody else has [approved](reviews.md#reviews) its current intent, description, and criteria. Work can start then. After a change to one of these, the item needs another approval before anything new starts, even if it's a small one.
 
-**Paused isn't one either.** Somebody can pause an open item, with a reason. That stops new launches for it and for the items below it.
+**Paused isn't one either.** Somebody can pause an open item, with a reason. That holds back every launch for it or for an item below it, unless it runs already.
 
 ## Who has to act
 
