@@ -73,11 +73,11 @@ Somebody can pause a work item or a pull, with a reason. That's also possible fo
 
 **Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
 
-**Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. If afakt ends a launch by itself, nothing pauses.
+**Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
 
-**Stopping everything doesn't pause each piece of work.** [Safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
+**Only the operator can end a pause of their own.**
 
-**Only the operator can end a pause of their own.** Anybody who may work in the project can end any other.
+**An agent never ends the pause of another agent.** Otherwise, one that did damage could start itself again. A pause from [containment](../change-management/permission.md#containment) ends with its incident, or when the operator says so. Whoever set any other pause can end it, and so can a person who may work in the project.
 
 ## The list for one person
 

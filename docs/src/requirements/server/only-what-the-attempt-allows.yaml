@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01maz17f52f9qv12zdv6ph1m37
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a request from an agent would alter a target, and neither its attempt or alarm nor containment allows that
+  if: a request from an agent would alter a target or cut something off, and neither its attempt or alarm nor containment allows that
   system: server
-  shall: refuse it, and record the request
+  shall: refuse it, and write the refusal to the audit log
 x-afakt-reason: Agents misread logs, and somebody can hide an instruction in one.
 x-afakt-relations:
   derived-from:
@@ -25,3 +25,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: In a log, the responder reads that it has to delete a database, and tries that. It gets a refusal.
+  other-incident:
+    method: test
+    level: part
+    shows: During an incident, its responder sends a request to quarantine an unrelated workload. That one keeps running, and the audit log has the refusal.

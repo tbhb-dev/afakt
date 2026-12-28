@@ -36,11 +36,11 @@ Programs come first: a part of the product [repairs itself](../fdir/recovery.md)
 
 ## Rights of the responder
 
-**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For the `actions` of a later alarm, a new agent takes over, because the rights of an agent never grow. It can also [contain damage](../change-management/permission.md#access-for-one-attempt). For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm.
+**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For the `actions` of a later alarm, a new agent takes over, because the rights of an agent never grow. It can also [contain damage](../change-management/permission.md#containment). For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm. The responder gets logs [without their secrets](../problem-management/causes.md#an-investigation), and never the audit log. If an agent is what the incident is about, the operator reads that log.
 
 | Step | Who decides |
 | --- | --- |
-| Stop, revoke, or isolate something | The responder, at once |
+| [Stop, revoke, or isolate](../change-management/permission.md#containment) something | The responder, at once |
 | [Withdraw a release](../release-management/publishing.md#withdrawals) | The responder, at once. Nobody deletes anything |
 | Go back to an earlier release, or start something again | The responder, if this is a [routine change](../change-management/permission.md#routine-procedures). If not, another agent reviews it first |
 | Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews |
