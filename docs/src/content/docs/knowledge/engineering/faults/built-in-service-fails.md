@@ -75,7 +75,7 @@ It answers those requests with an error. It doesn't start the service again.
 1. If the disk is full, [free some space](mac-disk-full.md#what-to-do) and try again. A restart doesn't free any.
 2. If that doesn't help, read the results that you need, if the server still returns them. A restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md).
 3. Restart the server.
-4. Start the workers again with [the new address and namespace](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) from the server's log.
+4. With the built-in Temporal, also restart the workers, with [the new address and namespace](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) from the server's log. That ends the runs that they still have, but nobody could read those results anymore. With a Temporal service of your own, leave the workers alone.
 
 ### Not built yet
 

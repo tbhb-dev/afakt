@@ -104,7 +104,8 @@ If the worker itself ends a run as `timed-out` or `lost` and knows the workload'
 2. If the reason, a warning, or the slot error says that a workload may remain, look for it [on the worker's computer](workload-left-running.md#what-to-do). You can't undo `delete`, which ends everything in it and removes its files, so [copy what you need](main-process-ends-first.md#what-to-do) first.
 3. Check that the worker runs and polls the right queue in the server's current Temporal namespace. With the built-in Temporal, the address and namespace change each time the server starts, and the server's log lines have the current `temporal` and `namespace`. It also [loses earlier launches](agent-result-lost.md) then.
 4. A restart can end a run that the worker still has. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. Launches still in the queue run after that, if they have time left.
-5. Send the launch again if you still want the work. Unless the reason is `activity-not-started`, the agent may have done part of it already.
+5. Read the result again. As long as the answer has status 202, the launch is still in the queue or at work, so don't send another one: both would run.
+6. If the launch has ended without the result that you need, you can send it again. Unless the reason is `activity-not-started`, the agent may have done part of it already.
 
 ### Not built yet
 

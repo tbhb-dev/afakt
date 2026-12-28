@@ -77,6 +77,8 @@ It only reports the lost file, and goes on until someone stops it. It doesn't en
 
 ### What to do
 
+If you came here with `server-unreachable`, ask `/readyz` at the server's network address. An answer with `"socket":false` means that the server runs and its socket is missing, so go on here. If nothing answers, [the server has ended](server-crash.md#what-to-do).
+
 Move the file back if you moved it. A copy doesn't help, because the server still has the first file open.
 
 If the file no longer exists, the server has to restart. Stopping it breaks off open model requests, and you also lose:
