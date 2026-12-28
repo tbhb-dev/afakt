@@ -84,7 +84,7 @@ func TestImagePullAnswers(t *testing.T) {
 		shown.WriteString(text)
 
 		if got != status || calls != wantCalls ||
-			header.Get("Cache-Control") != "no-store" || !holds(text, want...) {
+			header.Get("Cache-Control") != noStore || !holds(text, want...) {
 			t.Errorf("%s %s: got %d %s (%d calls), want %d %v",
 				target, body, got, text, calls, status, want)
 		}

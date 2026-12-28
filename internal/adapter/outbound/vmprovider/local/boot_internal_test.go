@@ -22,8 +22,8 @@ import (
 
 var errPull = errors.New("the test pulls no image")
 
-// newBoot returns a boot whose folders are in folders of the test, and its disk has 7
-// bytes left. The folder for the assets is open to others.
+// newBoot returns a boot whose folders are in folders of the test. The folder for the
+// assets is open to others.
 func newBoot(t *testing.T) *boot {
 	t.Helper()
 
@@ -37,14 +37,6 @@ func newBoot(t *testing.T) *boot {
 	made.provider.Assets, made.provider.Cache = t.TempDir(), t.TempDir()
 	made.provider.State = filepath.Join(made.provider.Assets, "local")
 	made.provider.Sockets = "/" + strings.Repeat("a", 69) // The longest that fits.
-
-	made.free = func(folder string) (uint64, error) {
-		if folder != made.provider.State {
-			t.Errorf("asked for the disk of %q", folder)
-		}
-
-		return 7, nil
-	}
 
 	//nolint:gosec // The folders start open to others.
 	err = errors.Join(os.Chmod(made.provider.Assets, 0o755), os.Chmod(made.provider.Cache, 0o755))
@@ -64,7 +56,7 @@ func TestStorage(t *testing.T) {
 		made.provider.Logs = logs
 
 		disk, err := made.storage()
-		if err != nil || disk.Free != 7 ||
+		if err != nil || disk.Folder != made.provider.State ||
 			disk.Template != filepath.Join(made.provider.Assets, "workspace.ext4") {
 			t.Fatal(disk, err)
 		}
@@ -85,8 +77,7 @@ func TestStorage(t *testing.T) {
 	}
 }
 
-// A socket folder that's too deep is refused before anything gets made. Without a
-// number, nobody knows whether the disk has space, and the error names no fault.
+// A socket folder that's too deep is refused before anything gets made.
 func TestStorageRefuses(t *testing.T) {
 	t.Parallel()
 
@@ -98,14 +89,6 @@ func TestStorageRefuses(t *testing.T) {
 
 	if !errors.Is(err, os.ErrInvalid) || !errors.Is(made, os.ErrNotExist) {
 		t.Errorf("a deep folder: %v, %v", err, made)
-	}
-
-	unread := newBoot(t)
-	unread.free = func(string) (uint64, error) { return workload.MinFreeSpace, os.ErrPermission }
-
-	_, err = unread.storage()
-	if fault, named := faults.Of(err); named || !errors.Is(err, os.ErrPermission) {
-		t.Errorf("unreadable space: %v, %v", fault, err)
 	}
 }
 
