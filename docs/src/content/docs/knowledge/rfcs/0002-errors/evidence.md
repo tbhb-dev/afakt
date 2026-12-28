@@ -57,16 +57,16 @@ Where it says *run*, somebody ran the real code with a failure like this one. Th
 
 ## The rules
 
-| Rule | Text now | New text |
+| Rule | Before | Now |
 | --- | --- | --- |
 | [`go-002`](../../../../../rules/engineering/go.yaml#go-002) | Return wrapped errors with `%w` or structured error types carrying code, message, fix hint, and exit class. | Add context with `%w` to an error from outside afakt, but only what it doesn't already say. Use fixed words or a known error such as `io.ErrUnexpectedEOF` instead if its text could contain a secret or unchecked text from outside. Return an error from afakt's own packages unchanged, unless the function knows a fact that it lacks. |
 | [`errors-and-exit-codes-006`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-006) | Report each failure as one line on `stderr` in the form `error: <code>: <message>` […] | The same text, followed by one sentence. Report a second failure, such as a failed cleanup, on the same line as the first, under the first failure's code. |
 
 - **`go-002` no longer lists the fields of a structured error.** [`ux-cli-agent-009`](../../../../../rules/design/ux-cli-agent.yaml#ux-cli-agent-009) already asks for the code, the message, the hint, and the exit class. The exit status is up to [`errors-and-exit-codes-001`](../../../../../rules/engineering/errors-and-exit-codes.yaml#errors-and-exit-codes-001) alone. After an interruption, it's 2, even if the cleanup fails too. An attached `run` still returns 125 for afakt's own failures.
-- **The text under `go-002` that says what `wrapcheck` checks changes too.** Today, it promises that the linter finds every unchanged error from another package.
-- **[`fault-handling-001`](../../../../../rules/engineering/fault-handling.yaml#fault-handling-001) and `-002` don't change.** They already ask for the fault's name in the code, and for a report of every fault. Their scope gets the one exception. The checks of a `--local` command run before its workload has a record. They show a fault, and don't report it. Everything after that reports as before, including downloads. `reports.md` already has such an exception for commands that use the server.
+- **`wrapcheck` still flags every error from another package without a wrapper.** Until its [setting](#the-setting-of-wrapcheck) changes, an exception to `go-002` allows an empty one. The setting's pull request deletes the exception, and corrects what `go-002` says about the linter.
+- **[`fault-handling-001`](../../../../../rules/engineering/fault-handling.yaml#fault-handling-001) and `-002` have the same text as before.** They already ask for the fault's name in the code, and for a report of every fault. Their scope has the one exception. The checks of a `--local` command run before its workload has a record. They show a fault, and don't report it. Everything after that reports as before, including downloads. `reports.md` already has such an exception for commands that use the server.
 - **The adapter adds the fault's name, not the driver,** because the layer rules don't let a driver import `faults`. A driver returns an error of its own, such as the one for a locked keychain, and the adapter that calls it adds the name. Not every adapter may import `faults` yet, so each area's change also opens that in `.go-arch-lint.yml`.
-- **Code that turns an error into a result** has to make sure that there's a report, because later code can't write one. The page about fault handling needs a sentence and an example.
+- **Code that turns an error into a result** has to make sure that there's a report, because later code can't write one. The [guide](../../engineering/guides/fault-handling.md#code-that-turns-an-error-into-a-result) says so, with an example.
 - **The command that fixes a failure goes into the hint,** as [`ux-cli-agent-015`](../../../../../rules/design/ux-cli-agent.yaml#ux-cli-agent-015) asks. Today, `CodeError` and `faults.Wrap` have no place for one, so `space.go`, for example, puts the command into the message. [Text errors should end with that command, too](../../design/cli/errors-and-tone.mdx), but `Exit` doesn't print it there yet.
 
 ## Steps for the shared code
@@ -122,7 +122,7 @@ In about 30 of the 50 on Linux, the function knows something that the error does
 
 ## The order of the work
 
-1. **The rules,** once the operator approves the RFC.
+1. **The rules.** They have their new text.
 2. **The shared code,** the four steps above. The API's missing 503 can go at any time.
 3. **`wrapcheck`'s setting,** in a pull request of its own, with the comments that it makes useless. Then the check for empty wrappers, with its list.
 4. **Agent launches.** The refusal of a profile that isn't ready gets its reason, in fixed words. The empty wrappers that tbhb-dev/afakt#2050 still adds go away. `agent-result-lost` doesn't get a name in the code yet, because a lost result and a wrong ID look the same to the server.

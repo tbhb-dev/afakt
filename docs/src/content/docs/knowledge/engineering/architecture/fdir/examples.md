@@ -221,6 +221,32 @@ return []faults.Result{{Subject: computer, Status: status}}, nil
 
 The [detector contract](detectors.md#the-contract) keeps the check read-only. A shared test takes the data away from each detector and expects `Unknown`, as `fault-handling-016` requires.
 
+## From an error to a result
+
+**Bad:** the caller gets a state and no error, so nobody can report the fault anymore.
+
+```go
+value, err := store.Load(ctx, id)
+if err != nil {
+	return View{State: Unavailable}, nil
+}
+```
+
+**Good:** `Call` reports the fault that `load` names. After that, a state is enough.
+
+```go
+err := faults.Call(ctx, faults.Options{
+	Operation: "secret.load", Subject: subject, Limit: time.Minute, Reporter: reporter,
+}, load)
+if fault, known := faults.Of(err); known {
+	return View{State: Unavailable, Reason: fault.String()}, nil
+}
+
+return view, err // Any other error stays one.
+```
+
+**Rule:** 002. Only a reviewer sees that a result hides a fault.
+
 ## In the supervisor, from a workload
 
 **Bad:** the workload chooses the fault and its owner.
