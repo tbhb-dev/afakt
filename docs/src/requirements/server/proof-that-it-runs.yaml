@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mapypaghft9vth8ka8rv4z2f
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: agents have finished the software that a person asked for
   system: server

@@ -36,7 +36,25 @@ const (
 	modelLogLimit = 1_000_000_000
 	// blockSize is the least that a file counts, so that empty ones reach the limit too.
 	blockSize = 4 << 10
+
+	// unrecorded is the process status of a supervisor for errUnrecorded. Unlike a
+	// file, it works on a full disk.
+	unrecorded = 3
 )
+
+var errUnrecorded = errors.New("the main process has ended, and its exit status couldn't be saved")
+
+// Status is the process status of a supervisor whose [Serve] returned err.
+func Status(err error) int {
+	switch {
+	case err == nil:
+		return 0
+	case errors.Is(err, errUnrecorded):
+		return unrecorded
+	default:
+		return 1
+	}
+}
 
 // modelLogName has the name of a workload's folder before modelLogEnd.
 var modelLogName = regexp.MustCompile(`^[0-9a-f]{24}\.model\.log$`)

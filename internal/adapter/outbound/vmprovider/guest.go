@@ -31,6 +31,9 @@ var (
 
 const askAgain = 100 * time.Millisecond // Between two questions to a silent guest.
 
+// notSent is the supervisor's reason for a call that never reached the guest.
+const notSent = "not_sent"
+
 // unixNet is the network of a control socket.
 const unixNet = "unix"
 
@@ -66,8 +69,8 @@ func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
 	return handle.answers(ctx, limit, handle.health)
 }
 
-// answers asks until the guest answers. An error is an answer too: the next call
-// says what's wrong. A supervisor that hangs up gets no second question.
+// answers asks until the guest answers. The guest's error is an answer too: the
+// next call says what's wrong. A supervisor that hangs up gets no second question.
 func (g *guest) answers(
 	ctx context.Context, limit time.Duration, ask func(context.Context) error,
 ) error {
@@ -76,7 +79,7 @@ func (g *guest) answers(
 
 	for {
 		err := ask(wait)
-		_, answered := errors.AsType[*control.Error](err)
+		answer, answered := errors.AsType[*control.Error](err)
 
 		switch {
 		case err == nil:
@@ -85,7 +88,7 @@ func (g *guest) answers(
 			return g.explain(ctx, workload.ErrStopped)
 		case wait.Err() != nil:
 			return errors.Join(cmp.Or(ctx.Err(), errUnanswered))
-		case answered:
+		case answered && !fromSupervisor(answer):
 			return nil
 		case errors.Is(err, control.ErrNoReply):
 			err = g.explain(ctx, err)
@@ -100,6 +103,12 @@ func (g *guest) answers(
 				err, record.Spec.Labels[idLabel])
 		}
 	}
+}
+
+// fromSupervisor reports whether the supervisor answered in place of a guest that
+// didn't get the question or didn't answer it in time.
+func fromSupervisor(answer *control.Error) bool {
+	return answer.Code == guestv1.ErrorCodeDeadlineExceeded || answer.Data.Reason == notSent
 }
 
 // Start starts a command. If ctx ends before Start has returned, Start kills the
@@ -150,7 +159,7 @@ func (g *guest) Start(
 func mayHaveRun(err error) bool {
 	if answer, ok := errors.AsType[*control.Error](err); ok {
 		if answer.Code == guestv1.ErrorCodeUnavailable &&
-			(answer.Data.Reason == "not_sent" || answer.Data.Reason == "shutting_down") {
+			(answer.Data.Reason == notSent || answer.Data.Reason == "shutting_down") {
 			return false
 		}
 
@@ -374,6 +383,8 @@ func (i taskInput) Close() error {
 
 func (g *guest) Done() <-chan struct{} { return g.done }
 
+// ready waits for the first answer of the supervisor. A command of create can end
+// before that, and the supervisor with it. Then the launch has worked, too.
 func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 	timeout := time.NewTimer(limit)
 	defer timeout.Stop()
@@ -385,6 +396,10 @@ func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 
 		select {
 		case <-g.done:
+			if g.keepsFiles() {
+				return nil
+			}
+
 			return g.failed(workload.ErrStopped)
 		case <-ctx.Done():
 			_ = g.Kill(context.WithoutCancel(ctx))

@@ -345,6 +345,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "taken"))
 	cfg.Folders.Store, cfg.Folders.Link = state, link
+	cfg.TemporalAddress, cfg.TemporalNamespace = "", "" // The only embedded Temporal here.
 
 	taken, err := listen.Listen(ctx, unixNetwork, cfg.Server.Socket)
 	if taken == nil {
@@ -405,7 +406,7 @@ func TestModelSocketReadiness(t *testing.T) {
 
 	finish(t, next, ask(http.StatusOK, "one "))
 	checkProbe(t, send, "/readyz", http.StatusOK,
-		`{"database":true,"model_socket":true,"socket":true}`)
+		`{"database":true,"model_socket":true,"socket":true,"temporal":true}`)
 
 	requireOK(t, os.Rename(link, away))
 	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)

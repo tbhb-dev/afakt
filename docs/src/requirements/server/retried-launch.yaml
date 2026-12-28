@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - agents
 x-afakt-id: 01mam9vhxgfmw8mfdhekkgbjnc
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a new launch repeats one that ended as `lost`
   system: server

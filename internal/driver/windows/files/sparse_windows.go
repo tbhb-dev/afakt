@@ -4,11 +4,11 @@
 package files
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -17,6 +17,9 @@ import (
 
 // Tells the errortype analyzer that windows.Errno is compared by value.
 var _ error = windows.Errno(0)
+
+// rangeSize is the size of Windows's FILE_ALLOCATED_RANGE_BUFFER.
+const rangeSize = 16
 
 // CloneFile always asks for a copy of the data, because NTFS has no clone.
 func (FS) CloneFile(*os.File, string) error { return files.ErrNoClone }
@@ -29,9 +32,6 @@ func (FS) MarkSparse(file *os.File) error {
 		windows.Handle(file.Fd()), windows.FSCTL_SET_SPARSE, nil, 0, nil, 0, &size, nil,
 	))
 }
-
-// allocatedRange is Windows's FILE_ALLOCATED_RANGE_BUFFER.
-type allocatedRange struct{ offset, length int64 }
 
 // NextData returns the first offset at or after offset where file holds data, and
 // [io.EOF] when there's none.
@@ -46,16 +46,20 @@ func (FS) NextData(file *os.File, offset int64) (int64, error) {
 		return 0, io.EOF
 	}
 
-	query := allocatedRange{offset: offset, length: info.Size() - offset}
-
+	// Windows takes and returns a FILE_ALLOCATED_RANGE_BUFFER: an offset and a length.
 	var (
-		first allocatedRange
-		size  uint32
+		query, answer [rangeSize]byte
+		first         [2]int64
+		size          uint32
 	)
 
+	_, err = binary.Encode(query[:], binary.LittleEndian, [2]int64{offset, info.Size() - offset})
+	if err != nil {
+		return 0, fmt.Errorf("find data: %w", err)
+	}
+
 	err = windows.DeviceIoControl(windows.Handle(file.Fd()), windows.FSCTL_QUERY_ALLOCATED_RANGES,
-		(*byte)(unsafe.Pointer(&query)), uint32(unsafe.Sizeof(query)),
-		(*byte)(unsafe.Pointer(&first)), uint32(unsafe.Sizeof(first)), &size, nil)
+		&query[0], rangeSize, &answer[0], rangeSize, &size, nil)
 	// There's room for one range only, so more of them is no failure.
 	if err != nil && !errors.Is(err, windows.ERROR_MORE_DATA) {
 		return 0, fmt.Errorf("find data: %w", err)
@@ -65,8 +69,13 @@ func (FS) NextData(file *os.File, offset int64) (int64, error) {
 		return 0, io.EOF
 	}
 
+	_, err = binary.Decode(answer[:], binary.LittleEndian, &first)
+	if err != nil {
+		return 0, fmt.Errorf("find data: %w", err)
+	}
+
 	// A range is made of whole clusters, so it can start before offset.
-	return max(first.offset, offset), nil
+	return max(first[0], offset), nil
 }
 
 // Used returns the size of the file of info. Windows doesn't say there how much
