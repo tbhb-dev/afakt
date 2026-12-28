@@ -15,6 +15,11 @@ generated:
       at: "2026-12-23T04:44:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Failures, order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/locked-credential-store.yaml
+    - ../../../../../../requirements/server/refused-sign-in.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

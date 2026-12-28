@@ -15,6 +15,11 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 19}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../constraints/cookies-shared-by-ports.yaml
+    - ../../../../../../constraints/http2-client-starts.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

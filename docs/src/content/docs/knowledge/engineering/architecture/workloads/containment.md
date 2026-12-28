@@ -17,6 +17,13 @@ generated:
       at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 5}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../../../../../constraints/windows-vm-pause-disconnects.yaml
+    - ../../security/controls/fixed-machine-size.md
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

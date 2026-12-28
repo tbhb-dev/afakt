@@ -22,7 +22,6 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../requirements/server/secrets-stay-inside.yaml
-    - ../../../../../../requirements/server/sign-in-too-large.yaml
     - ../../../../../../requirements/server/taken-profile-name.yaml
 ---
 
