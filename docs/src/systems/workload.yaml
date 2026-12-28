@@ -1,9 +1,9 @@
 ---
 type: System
 title: workload
-description: Where a job runs, such as an agent's. Each one is a small virtual machine, and nothing in it is trusted.
+description: Where a job runs, such as an agent's. Each one runs in a small virtual machine of its own, and nothing in it is trusted.
 x-afakt-id: 01mafy08ppfwms7qqxcy08wbys
-x-afakt-system-status: draft
+x-afakt-system-status: approved
 x-afakt-relations:
   part-of:
     - afakt.yaml

@@ -33,3 +33,9 @@ x-afakt-verification:
     method: test
     level: part
     shows: "`TestCreateRepository` checks that bundling and the notice with quoted submodules finish before launch. It also checks that the ID comes back only after success, and that `create` deletes the workload after any failed or canceled copy."
+  on-a-mac:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: "In `images/vm-base/supervisor-test.sh`, the built `afakt` copies a repository from a subfolder into a real workload. `exec` starts in `/workspace` and finds the committed files without the uncommitted one. A command there can run and change them, and the repository stays the same. With an image without Git, `create` fails with a message about Git. It doesn't print an ID, and it deletes the workload."
