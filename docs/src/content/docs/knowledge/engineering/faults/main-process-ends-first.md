@@ -80,7 +80,7 @@ The supervisor records the exit status, then asks the guest to save its disks an
 
 **After:** don't run `delete` yet, because you can't undo it, and the files go too. `afakt workload view --local ID` shows the folder. The files from `/workspace` are in its file `work`, a Linux disk image that macOS can't open by itself. At the end, the guest saves that disk before the virtual machine stops. The save [can fail or take too long](last-save-fails.md), and then the newest files can be missing or incomplete. In that case, the supervisor's log, whose path `view` shows too, has a line that starts with `save:`.
 
-**With `run --rm`,** the files are gone once `run` returns, and sometimes before that. If it hasn't returned yet, such as when [its output is stuck](run-output-blocked.md#what-to-do), copy `work` right away. The virtual machine still runs then, so the newest files can be missing or incomplete.
+**With `run --rm`,** afakt deletes the files when `run` returns, and sometimes earlier. If it hasn't returned yet, such as when [its output is stuck](run-output-blocked.md#what-to-do), copy `work` right away. The virtual machine still runs then, so the newest files can be missing or incomplete.
 
 In every other case, wait about 15 seconds after the end, so that the virtual machine has stopped. If the command came from `run`, count from the moment when `run` returned.
 
