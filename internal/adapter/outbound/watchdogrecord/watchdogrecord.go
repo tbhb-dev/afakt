@@ -16,7 +16,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -28,7 +27,7 @@ var _ error = syscall.Errno(0)
 // File is the record in a folder. Between Lock and Unlock, one check has it alone.
 type File struct {
 	folder string
-	lock   files.Lock
+	lock   *files.Lock
 }
 
 // New returns the record in the folder.
@@ -44,7 +43,7 @@ func (f *File) Lock() error {
 		return err
 	}
 
-	f.lock, err = host.New().TryLock(lock, files.Exclusive)
+	f.lock, err = files.TryLock(lock, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return watchdog.ErrBusy
 	}

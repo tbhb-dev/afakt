@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
@@ -34,7 +34,7 @@ func (plan boot) bind(handle func(net.Conn, byte)) (func(), error) {
 
 		// Check each parent before creating anything inside it.
 		for _, folder := range []string{runtime, dir} {
-			err := host.New().OwnedDir(folder)
+			err := files.OwnedDir(folder)
 			if err != nil {
 				return nil, errors.Join(err)
 			}

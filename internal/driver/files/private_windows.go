@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package files keeps afakt's files on Windows.
 package files
 
 import (
@@ -12,12 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-// FS is the files driver for Windows.
-type FS struct{}
-
-// OwnedDir makes folder unless it exists, refuses a link or a file in its place,
-// and closes it as [FS.MakePrivate] does. Its parent must exist.
-func (f FS) OwnedDir(folder string) error {
+func ownedDir(folder string) error {
 	err := os.Mkdir(folder, 0) // Windows doesn't use the mode.
 	if err != nil && !errors.Is(err, os.ErrExist) {
 		return wrap("make folder", err)
@@ -32,16 +26,15 @@ func (f FS) OwnedDir(folder string) error {
 		return fmt.Errorf("%q isn't a folder: %w", folder, os.ErrPermission)
 	}
 
-	return f.MakePrivate(folder)
+	return makePrivate(folder)
 }
 
-// CheckOwnedDir fails, because this package can't tell who can open a folder on Windows.
-func (FS) CheckOwnedDir(string) error { return errors.ErrUnsupported }
+// Nothing here can tell who can open a folder on Windows.
+func checkOwnedDir(string) error { return errors.ErrUnsupported }
 
-// MakePrivate makes folder, or closes it to other accounts if it exists. This
-// account, SYSTEM and Administrators get full control, as in a profile folder.
+// This account, SYSTEM and Administrators get full control, as in a profile folder.
 // SYSTEM's services start the VMs.
-func (FS) MakePrivate(folder string) error {
+func makePrivate(folder string) error {
 	const doing = "make a private folder"
 
 	err := os.MkdirAll(folder, 0) // Windows doesn't use the mode.
@@ -74,10 +67,4 @@ func (FS) MakePrivate(folder string) error {
 	))
 }
 
-func wrap(what string, err error) error {
-	if err != nil {
-		return fmt.Errorf("%s: %w", what, err)
-	}
-
-	return nil
-}
+func owner(os.FileInfo) (int, bool) { return 0, false }
