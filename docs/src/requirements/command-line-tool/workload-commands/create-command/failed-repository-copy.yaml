@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstwvehttm8vchc86vzm2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: some files of a repository from `--repo` don't arrive in the new workload
+  system: create command
+  shall: fail, and delete the workload
+x-afakt-reason: Without an error, an agent would work on a part of the repository.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/agents-have-what-they-need.yaml"
+    - "../../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  read-error:
+    method: test
+    level: part
+    shows: After a read error in the middle of the copy, `create` fails without printing an ID, and `list` doesn't show the workload.
+  too-slow:
+    method: test
+    level: part
+    shows: "`create` fails and deletes the workload if the copy takes longer than its limit."
+  interrupt:
+    method: test
+    level: part
+    shows: After an interrupt during the copy, `list` doesn't show the workload.

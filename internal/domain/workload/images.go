@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package port
-
-import "errors"
+package workload
 
 // The kinds of an ImageError.
-var (
-	ErrImageNotFound = errors.New("image-not-found")
-	ErrImageRefused  = errors.New("image-token-refused")
-	ErrImageUnsigned = errors.New("image-not-signed")
-	ErrImagePull     = errors.New("image-pull-failed")
+const (
+	ErrImageNotFound Error = "image-not-found"
+	ErrImageRefused  Error = "image-token-refused"
+	ErrImageUnsigned Error = "image-not-signed"
+	ErrImagePull     Error = "image-pull-failed"
 )
 
 // ImageError says why a pull failed. A log can have all of it, so whoever makes one
