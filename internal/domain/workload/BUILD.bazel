@@ -13,6 +13,7 @@ go_library(
         "local.go",
         "machine.go",
         "privateimage.go",
+        "worker.go",
         "workload.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/workload",
@@ -30,6 +31,7 @@ go_test(
         "agent_test.go",
         "private_test.go",
         "privateimage_test.go",
+        "worker_test.go",
     ],
     visibility = [
         "//:__pkg__",
