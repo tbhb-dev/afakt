@@ -161,6 +161,7 @@ func TestIsRecord(t *testing.T) {
 		name string
 		want bool
 	}{
+		{"docs/src/alarms/one.yaml", true},
 		{"docs/src/constraints/one.yaml", true},
 		{"docs/src/needs/one.yaml", true},
 		{"docs/src/requirements/team/deep/one.yaml", true},
