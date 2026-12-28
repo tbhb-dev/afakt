@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -45,9 +46,10 @@ func TestPortTaken(t *testing.T) {
 	}
 
 	text := string(output)
-	if !strings.Contains(text, "listen on "+address+": ") ||
-		strings.Contains(text, "server-already-running") {
-		t.Errorf("want only an error with %s: %s", address, text)
+	// One line has both the address and the advice.
+	advice := regexp.MustCompile("listen on " + regexp.QuoteMeta(address) + ": .*--port")
+	if !advice.MatchString(text) || strings.Contains(text, "server-already-running") {
+		t.Errorf("want only an error with %s and --port: %s", address, text)
 	}
 
 	got, err := testkit.Get(t.Context(), address, "/")
