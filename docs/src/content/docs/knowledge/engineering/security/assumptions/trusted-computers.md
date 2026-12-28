@@ -20,7 +20,7 @@ x-afakt-relations:
 
 The user trusts their own computers, and every account on them. That's the computer with the server, and each one with a worker. They also trust everybody who can connect to their [Temporal service](../zones/temporal-service.md), because Temporal has no sign-in.
 
-For that reason, no threat in this model starts with one of these accounts. [TB4](../boundaries/local-process-to-supervisor.md), [TB6](../boundaries/supervisor-to-server.md), and [TB12](../boundaries/server-and-workers-to-temporal.md) rely on that.
+The model has no threat that starts with one of these accounts. [TB4](../boundaries/local-process-to-supervisor.md), [TB6](../boundaries/supervisor-to-server.md), and [TB12](../boundaries/server-and-workers-to-temporal.md) rely on that.
 
 afakt still closes its files and sockets to other accounts. That's a precaution, and nothing in this model depends on it.
 

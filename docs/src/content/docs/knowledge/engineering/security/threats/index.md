@@ -34,7 +34,7 @@ On each page, **Taxonomy** gives the threat's number in the Agentic Security Ini
 ## Not registered
 
 - **Root inside the guest.** No guarantee rests on anything inside the guest. Root there matters as a step toward [R1](host-process-takeover.md) or [R2](virtual-machine-process-takeover.md).
-- **Accounts and programs on the user's computers.** The model trusts them ([A1](../assumptions/trusted-computers.md)). The user's own programs can read a workload's key and stop its supervisor. The server also takes their model requests and starts agents for them.
+- **Accounts and programs on the user's computers.** The model trusts them ([A1](../assumptions/trusted-computers.md)). The user's own programs can read a workload's key and stop its supervisor. The server also takes their model requests. It starts agents for them too, and returns the results.
 
 ---
 
