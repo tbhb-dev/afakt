@@ -79,16 +79,6 @@ biome_test(
     config = "biome.json",
 )
 
-test_suite(
-    name = "docs",
-    tests = [
-        "//:cspell_test",
-        "//:markdown_wrap_test",
-        "//:rumdl_test",
-        "//:vale_test",
-    ],
-)
-
 ts_config(
     name = "tsconfig",
     src = "tsconfig.json",
