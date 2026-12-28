@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mayjn6s9f0mrg4kvhzc0kve1
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server commits a change to a record that has change events
+  system: server
+  shall: send the event for it, even if the server ends right after the commit
+x-afakt-reason: Otherwise the web UI goes on showing the old state, and nobody can see that something is missing.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  ends-after-commit:
+    method: test
+    level: part
+    shows: The server ends between the commit and the publishing. After the restart, a reader gets the event.
+  late-commit:
+    method: test
+    level: part
+    shows: One transaction starts before another and commits after it. A reader gets the events of both.

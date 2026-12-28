@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01mayjn6sxegpv7sz7f9ev5fbc
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: NATS comes back after an outage of any length
+  system: server
+  shall: connect to it again, and send the events for every change since the outage began
+x-afakt-reason: Without this, a person has to restart the server after an outage of NATS.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  long-outage:
+    method: test
+    level: part
+    shows: NATS is away for longer than the server's present limit for reconnecting, and records change meanwhile. The changes succeed. After NATS is back, a reader gets an event for each, and nobody restarted the server.
