@@ -53,7 +53,7 @@ x-afakt-rules:
     verification:
       - method: test
         program: //design:boundaries_test
-        shows: In the `.ts` and `.tsx` files below `design/packages`, no relative import leads out of its package, and each import of an `@afakt` package is the package's name alone.
+        shows: In the `.ts` and `.tsx` files below `design/packages`, no relative import leads out of its package, and each import of an `@afakt` package is the package's name alone or with a component's folder, such as `@afakt/ui/Button`.
       - method: inspection
         shows: In all other code, such as an `.mjs`, `.astro`, or `.mdx` file, an import from another package starts with that package's name.
       - method: inspection
