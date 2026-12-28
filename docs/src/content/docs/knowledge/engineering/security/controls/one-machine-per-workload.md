@@ -72,7 +72,7 @@ Each workload has its own supervisor, and each supervisor creates one virtual ma
 - **A `seccomp` filter** refuses internet sockets, `io_uring`, tracing, new links, new namespaces, and signals to other processes.
 - **Cloud Hypervisor** adds a Landlock layer of its own.
 
-afakt runs only the Bubblewrap at `/usr/bin/bwrap`. If a layer is missing, the virtual machine doesn't start.
+afakt runs only the Bubblewrap at `/usr/bin/bwrap`, and if a layer is missing, the virtual machine doesn't start.
 
 ## Requirements
 

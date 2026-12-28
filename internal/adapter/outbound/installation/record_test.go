@@ -7,7 +7,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"runtime"
 	"testing"
 	"time"
 
@@ -80,7 +79,7 @@ func TestSaveRecord(t *testing.T) {
 			continue
 		}
 		// The driver reports ownership where files have Unix permissions.
-		if runtime.GOOS != "windows" && info.Mode().Perm() != mode {
+		if unixModes(t) && info.Mode().Perm() != mode {
 			t.Errorf("%s has mode %o, want %o", name, info.Mode().Perm(), mode)
 		}
 	}
