@@ -92,6 +92,39 @@ func TestStorageRefuses(t *testing.T) {
 	}
 }
 
+// A folder that can't be closed to others, or a workspace disk that's damaged, stops
+// the start. TestStorage is the same start without either.
+func TestStorageFails(t *testing.T) {
+	t.Parallel()
+
+	open, damaged := newBoot(t), newBoot(t)
+	open.provider.Cache = filepath.Join(open.provider.Cache, "file")
+	disk := filepath.Join(damaged.provider.Assets, "workspace.ext4")
+
+	err := errors.Join(
+		os.WriteFile(open.provider.Cache, nil, 0o600),
+		os.WriteFile(disk, []byte("data"), 0o600),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for want, made := range map[string]*boot{
+		open.provider.Cache: open, disk + " is damaged": damaged,
+	} {
+		got, err := made.storage()
+		if err == nil || !strings.Contains(err.Error(), want) || got.Folder != "" {
+			t.Errorf("without %q: %+v, %v", want, got, err)
+		}
+	}
+
+	// No disk is made in assets that stayed open.
+	_, err = os.Stat(filepath.Join(open.provider.Assets, "workspace.ext4"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a disk beside an open folder: %v", err)
+	}
+}
+
 func TestResolve(t *testing.T) {
 	t.Parallel()
 
