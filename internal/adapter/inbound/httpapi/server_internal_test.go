@@ -66,6 +66,7 @@ func TestFailedListener(t *testing.T) {
 	err = server.serveAll(ctx, slog.New(slog.DiscardHandler), []net.Listener{failed, other},
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 			_ = failed.Close()
+
 			<-time.After(50 * time.Millisecond)
 			ended.Store(true)
 		}))
