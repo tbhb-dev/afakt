@@ -7,7 +7,7 @@ sidebar:
 description: "The parts of a local workload that afakt trusts differently."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 ---
 
 # Trust zones
@@ -24,6 +24,7 @@ Everything inside a zone has the same trust. Data that moves between zones cross
 | [Z6](internet.md) | Internet | External |
 | [Z7](signature-services.md) | The token and signature services | External |
 | [Z8](telemetry-collector.md) | Telemetry collector | External |
+| [Z9](temporal-service.md) | Temporal service | External |
 
 ---
 
