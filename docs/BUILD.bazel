@@ -49,8 +49,7 @@ tree_check_test(
     size = "small",
     srcs = [
         ":repo_files",
-        ":schema",
-        ":shared_cue_schema",
+        "//:docs_schemas",
     ],
     min_files = 1,
     output_guard = r"^  docs/src/content/docs/knowledge/policies/factory-constitution\.md$",
@@ -72,8 +71,7 @@ tree_check_test(
         size = "small",
         srcs = [
             ":repo_files",
-            ":schema",
-            ":shared_cue_schema",
+            "//:docs_schemas",
         ],
         output_guard = "^  docs/src/{}$".format(page),
         tool = "//cmd/af",
@@ -147,6 +145,11 @@ SITE = glob(
 astro_build(
     name = "dist",
     srcs = SITE,
+    # Bazel would send all files of the site, about 3,500, to the remote cache after
+    # each build, also those that the cache has. Tests that end meanwhile wait to
+    # send their results. The disk cache still keeps the site. As a tag, this would
+    # also mark the steps that copy the sources, and conflict there.
+    execution_requirements = {"no-remote-cache-upload": ""},
     node_modules = ":node_modules",
     visibility = ["//design/agent-use:__pkg__"],
 )
@@ -217,19 +220,9 @@ RECORDS = glob(
     allow_empty = True,
 )
 
-genrule(
-    name = "shared_cue_schema",
-    srcs = ["@afakt_rules//docs/schemas:docs.cue"],
-    outs = ["cue/shared.cue"],
-    cmd = "cp $< $@",
-)
-
 filegroup(
     name = "cue_schemas",
-    srcs = glob(["cue/*.cue"]) + [
-        ":schema",
-        ":shared_cue_schema",
-    ],
+    srcs = glob(["cue/*.cue"]) + ["//:docs_schemas"],
     visibility = [
         "//internal/adapter/outbound/kbcue:__pkg__",
         "//internal/cmd/af/kb/generate-id:__pkg__",
@@ -240,8 +233,8 @@ filegroup(
 js_test(
     name = "kb_examples_test",
     size = "small",
-    data = [
-        ":cue_schemas",
+    data = glob(["cue/*.cue"]) + [
+        "//:docs_schemas",
         "//cmd/af",
     ],
     entry_point = "kb-examples.test.ts",
@@ -267,12 +260,12 @@ js_test(
 js_test(
     name = "record_text_test",
     size = "small",
-    data = RECORDS + [
+    data = RECORDS + glob(["cue/*.cue"]) + [
         "src/records/sentences.yaml",
         "src/records/text.ts",
         "src/records/texts.json",
-        ":cue_schemas",
         ":node_modules/yaml",
+        "//:docs_schemas",
         "//cmd/af",
     ],
     entry_point = "record-text.test.ts",

@@ -64,7 +64,7 @@ func TestWhyKilled(t *testing.T) {
 			start := time.Now()
 			err = whyKilled(t.Context(), exiting(func() (int, bool, error) {
 				return mainStatus, time.Since(start) >= delay, nil
-			}), "", 137, errMemory)
+			}), "", errMemory)
 			elapsed = time.Since(start)
 		})
 
@@ -90,17 +90,12 @@ func TestWhyKilledFallback(t *testing.T) {
 			start := time.Now()
 			exited := exiting(func() (int, bool, error) { return 0, false, readErr })
 
-			err := whyKilled(t.Context(), exited, "", 7, errMemory)
-			if err != nil || time.Since(start) != 0 {
-				t.Fatalf("status 7: %v after %s", err, time.Since(start))
-			}
-
 			want := time.Second
 			if readErr != nil {
 				want = 0
 			}
 
-			err = whyKilled(t.Context(), exited, "", 137, errMemory)
+			err := whyKilled(t.Context(), exited, "", errMemory)
 			if !errors.Is(err, errMemory) || time.Since(start) != want {
 				t.Fatalf(
 					"record error %v: %v after %s, want %s",

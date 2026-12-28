@@ -10,14 +10,6 @@ def vendored_library(**kwargs):
     """Keep platform-specific dependencies out of wildcard builds."""
     go_library(tags = ["manual"], **kwargs)
 
-    # go_fix_test collects srcs through deps, but needs embedded data too.
-    if "embedsrcs" in kwargs:
-        native.filegroup(
-            name = "embed_files",
-            srcs = kwargs["embedsrcs"],
-            visibility = ["//:__pkg__"],
-        )
-
 def vendored_binary(name, embed, **_generated):
     """Build a program of containerd for the guest, on each of its CPU types.
 

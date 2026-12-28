@@ -2,6 +2,8 @@
 
 Check DTCG inputs with `tokens_test` and generate CSS with `tokens_css`. The Radix helpers supply palette files.
 
+`tokens_test` can also keep raw values in the files that you name with `raw_values`, and report a new text color that no contrast entry checks with `contrast_covers`.
+
 `tokens_css` emits sRGB hex colors with six or eight digits and sets `color-scheme` for each mode. In a nested mode, string tokens resolve their CSS custom properties again. A reference with the configured prefix must point to a token.
 
 Use `tokens_values` to write `values.json` and `values.mjs`. Both contain `light` and `dark` maps keyed by token ID, in the order of the source files. Colors are sRGB hex and typography is an object of CSS strings. Modifiers other than `mode_modifier` use their default contexts.

@@ -225,7 +225,7 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 	c.report.add("size", out.String(), err)
 }
 
-// checkLint runs the fault handling, architecture and format tests, and the two Go linters
+// checkLint runs the fault handling, architecture and format tests, and the Go linter
 // outside the hook.
 func (c *checker) checkLint(ctx context.Context, base string) error {
 	args := []string{
@@ -235,7 +235,7 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 
 	if !c.hook {
 		args = append(args, "--repo_env=AFAKT_LINT_PACKAGES="+c.lint(ctx, base),
-			"//:golangci_lint_test", "//:go_fix_test")
+			"//:golangci_lint_test")
 	}
 
 	return c.bazel(ctx, "test", args...)

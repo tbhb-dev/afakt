@@ -94,8 +94,8 @@ stderr '^error: usage: made-for: no readable page or record has the ID "docs/x" 
 ! stdout .
 stderr '^error: usage: no file has the key "x-afakt-test"$'
 
-# A wrong filter fails before anything loads, unless only the files can tell.
-! af kb query --root missing --plain Policy
+# A wrong filter is a usage error.
+! af kb query --root . --plain Policy
 ! stdout .
 stderr '^error: usage: "Policy" isn''t a filter\. Write NAME:VALUE, such as tag:docs$'
 ! af kb query --root . --plain folder:../x

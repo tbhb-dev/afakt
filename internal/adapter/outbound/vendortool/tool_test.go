@@ -6,11 +6,13 @@ package vendortool_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -47,8 +49,14 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// script writes a program. Linux can't start one that another process has open for writing, and
+// a child that a parallel test starts would have it open for a moment.
 func script(t *testing.T, path, body string) {
 	t.Helper()
+
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
 	//nolint:gosec // This file is the test executable.
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body), fixtureMode))
 }
@@ -123,6 +131,44 @@ func TestFind(t *testing.T) {
 	}
 }
 
+// The version can come late, from a child of the tool, and then it still counts. Without one, the
+// error doesn't blame the version. The silent child holds the output open until afakt ends it.
+func TestFindWaits(t *testing.T) {
+	t.Parallel()
+
+	if !host.Groups() {
+		t.Skip("process groups unavailable")
+	}
+
+	const silent = "tool-failed: fixture didn't say its version"
+
+	for body, want := range map[string]string{
+		"(sleep 1; echo '1.2.3 (fixture)') &": "",
+		"sleep 60 &":                          "tool-failed: the tool didn't answer in time",
+		"exit 0":                              silent,
+		"exit 1":                              silent,
+		"echo '" + privateMarker + "' >&2; exit 1": silent,
+	} {
+		t.Run(body, func(t *testing.T) {
+			t.Parallel()
+
+			spec := vendor(t)
+			script(t, filepath.Join(spec.Folders[0], spec.Name), body)
+
+			got := ""
+
+			_, err := spec.Find(t.Context(), t.TempDir())
+			if err != nil {
+				got = err.Error()
+			}
+
+			if got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
 func fixture(t *testing.T) (vendortool.Tool, string) {
 	t.Helper()
 
@@ -160,31 +206,49 @@ func TestOutput(t *testing.T) {
 	requireCode(t, err, port.SecretToolFailed)
 }
 
+// The tool of a child has ended by itself, and the other one waits. The end of the call doesn't
+// wait for the output that the child holds open.
 func TestOutputEndsChildren(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []string{"child", "wait"} {
-		t.Run(mode, func(t *testing.T) {
+	for _, test := range []struct {
+		mode    string
+		cancels bool
+	}{{"child", false}, {"child", true}, {"wait", true}} {
+		t.Run(fmt.Sprint(test), func(t *testing.T) {
 			t.Parallel()
 			tool, home := fixture(t)
 
-			ctx, cancel := context.WithTimeout(t.Context(), waitLimit)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 
 			done := make(chan error, 1)
 
 			go func() {
-				_, _, err := tool.Output(ctx, home, nil, mode)
+				out, _, err := tool.Output(ctx, home, nil, test.mode)
+				if err == nil && string(out) != "ok\n" {
+					err = errors.New("the output is " + string(out)) //nolint:err113 // Only here.
+				}
+
 				done <- err
 			}()
 
 			pid := childPID(ctx, t, home)
 
-			if mode == "wait" {
-				cancel()
-				requireCode(t, <-done, port.SecretCancelled)
-			} else {
+			if !test.cancels {
 				must(t, <-done)
+				waitGone(t, pid)
+
+				return
+			}
+
+			began := time.Now()
+
+			cancel()
+			requireCode(t, <-done, port.SecretCancelled)
+
+			if took := time.Since(began); took > waitLimit {
+				t.Errorf("the end took %s", took)
 			}
 
 			waitGone(t, pid)

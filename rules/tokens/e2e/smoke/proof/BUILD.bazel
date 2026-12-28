@@ -399,6 +399,110 @@ expect_failure_test(
     test = ":proof_alias_value",
 )
 
+# A color that contrast_covers names has to be the foreground of an entry.
+# color.fg.strong isn't. patterns_test above checks all of them.
+tokens_test(
+    name = "proof_contrast_covers",
+    srcs = PATTERN_TOKENS,
+    contrast = [{
+        "background": "color.surface.page",
+        "foreground": "color.fg.body",
+    }],
+    contrast_covers = [
+        "color.fg.*",
+        "!color.fg.faint",
+    ],
+    resolver = "patterns/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_contrast_covers_fails",
+    pattern = "proof/patterns/tokens.resolver.json: color.fg.strong matches contrast_covers, but isn't the foreground of any contrast entry",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_contrast_covers",
+)
+
+# Raw values in the files that may hold them. The modes hold only aliases,
+# and text.body is made of nothing else.
+RAW_TOKENS = glob(["raw/*.tokens.json"])
+
+tokens_test(
+    name = "raw_test",
+    srcs = RAW_TOKENS,
+    raw_values = [
+        "base.tokens.json",
+        "sem*.tokens.json",
+    ],
+    resolver = "raw/tokens.resolver.json",
+)
+
+tokens_test(
+    name = "proof_raw",
+    srcs = RAW_TOKENS,
+    raw_values = "base.tokens.json",
+    resolver = "raw/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+# Both modes override this color, so no resolved set holds its raw value.
+expect_failure_test(
+    name = "proof_raw_overridden_fails",
+    pattern = "proof/raw/semantic.tokens.json: color.overridden has a raw value, which raw_values allows only in base.tokens.json",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_raw",
+)
+
+# One raw part is enough.
+expect_failure_test(
+    name = "proof_raw_part_fails",
+    pattern = "proof/raw/semantic.tokens.json: text.partly has a raw value, which raw_values allows only in base.tokens.json",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_raw",
+)
+
+# Only those two: text.body and the aliases in both modes pass.
+expect_failure_test(
+    name = "proof_raw_count_fails",
+    pattern = "^tokens check: 2 problems$",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_raw",
+)
+
+tokens_test(
+    name = "proof_raw_no_file",
+    srcs = RAW_TOKENS,
+    raw_values = [
+        "*.tokens.json",
+        "radix/*",
+    ],
+    resolver = "raw/tokens.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_raw_no_file_fails",
+    pattern = r"proof/raw/tokens.resolver.json: raw_values: radix/\* matches no file",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_raw_no_file",
+)
+
+# An inline group has no file to name, so it may hold only aliases.
+tokens_test(
+    name = "proof_raw_inline",
+    srcs = RAW_TOKENS,
+    raw_values = "*",
+    resolver = "raw/inline.resolver.json",
+    tags = ["manual"],
+)
+
+expect_failure_test(
+    name = "proof_raw_inline_fails",
+    pattern = r"proof/raw/inline.resolver.json \(set base, source 2\): badge has a raw value, which raw_values allows only in \*",
+    target_compatible_with = NOT_WINDOWS,
+    test = ":proof_raw_inline",
+)
+
 # Pruning follows aliases out of kept scales: brand.10 aliases red, and the
 # shadow's color part names glow.9, which aliases blue. Every var() the CSS
 # writes must be declared, and only the unused scale is left out.

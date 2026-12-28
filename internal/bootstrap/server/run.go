@@ -24,7 +24,10 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/app/launch"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
@@ -33,6 +36,11 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	signals "go.tbhb.dev/afakt/internal/driver/signals/host"
+)
+
+const (
+	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
+	lockCheckInterval = 15 * time.Second
 )
 
 // Run returns what starts the server with its resolved configuration. With a pull
@@ -55,7 +63,18 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	hold, release, err := takeLocks(ctx, log, cfg)
+	var database ownership.Acquire // The built-in one has the lock of the folder.
+
+	if cfg.PostgresURL != "" {
+		database = postgres.Direct{
+			DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
+			PasswordFile: cfg.PostgresPasswordFile, Log: log,
+		}.Acquire
+	}
+
+	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
+
+	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
@@ -94,12 +113,13 @@ func runLocked(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	service, err := startSecrets(ctx, log, store, hold, values)
+	service, err := secrets.Start(ctx, log, store, hold.Lock, hold.Sole, values)
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}
 
-	creator := newCreator(ctx, log, cfg, service, providers)
+	homes, refusal := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store, cfg.PostgresURL != "")
+	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
@@ -242,7 +262,7 @@ func serve(
 	ctx context.Context, log *slog.Logger, cfg config.Config, checks httpapi.Checks,
 	secret []byte, service *secrets.Service, creator *secrets.Creator,
 	profiles *llmprofiles.Service, requests *httpapi.Requests, files *serverfiles.Files,
-	pull port.ImagePuller, starter httpapi.AgentStarter,
+	pull port.ImagePuller, starter temporalserver.AgentStarter,
 ) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -307,15 +327,17 @@ func serve(
 
 func registerLaunchRoutes(
 	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
-	profiles *llmprofiles.Service, starter httpapi.AgentStarter,
+	profiles *llmprofiles.Service, starter temporalserver.AgentStarter,
 ) error {
 	if profiles == nil {
 		return nil
 	}
 
+	launches := launch.Service{ProjectID: defaultProject, Profiles: profiles, Launches: starter}
+
 	return errors.Join(
 		httpapi.RegisterLLMProfiles(ctx, mux, log, defaultProject, profiles, os.Geteuid()),
-		httpapi.RegisterAgentLaunches(mux, log, defaultProject, profiles, starter, os.Geteuid()),
+		httpapi.RegisterAgentLaunches(mux, log, launches, os.Geteuid()),
 	)
 }
 

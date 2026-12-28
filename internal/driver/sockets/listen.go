@@ -36,8 +36,8 @@ var (
 		"in a folder of yours with mode 0700: check that no server uses it, then delete it")
 )
 
-// Listen is [Driver.Listen] for systems where a refused connection shows that nobody
-// has the socket open. owned reports whether a file belongs to this process's user.
+// Listen opens a Unix socket at path for this user alone, on a system where a refused
+// connection shows that nobody has the socket open. owned reports whether a file belongs to this process's user.
 //
 // It deletes a file only if that's a socket that refuses a connection, and is still
 // the same one afterward, with this user as the owner, in a folder of this user with

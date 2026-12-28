@@ -87,10 +87,4 @@ internal/adapter/inbound/guestconn/control.go abandonedSet.len
 internal/adapter/outbound/store/postgres/store.go Await
 internal/adapter/outbound/store/postgres/store.go await
 internal/adapter/outbound/store/postgres/store.go checkVersion
-internal/domain/workload/id.go NewID
-internal/domain/workload/id.go NewWorkspaceID
-internal/domain/workload/id.go ParseID
-internal/domain/workload/id.go ParseWorkspaceID
-internal/domain/workload/state.go States
-internal/domain/workload/workload.go NewWorkload
 internal/guest/dns/server.go Server.Addr

@@ -4,7 +4,6 @@
 package workload
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -43,24 +42,10 @@ const (
 // Local reaches the workloads on this computer.
 type Local interface {
 	// Enter returns the guest of a live workload whose main process hasn't ended. It
-	// gives a silent one until wait to answer.
+	// gives a silent one until wait to answer. The end of ctx only ends that wait.
 	Enter(ctx context.Context, workloadID string, wait time.Duration) (port.Guest, error)
 	// Exited returns the status of the workload's main process, if that has ended.
 	Exited(ctx context.Context, workloadID string) (int, bool, error)
-}
-
-// workspaceGuest starts a command in the workspace, unless the command names a folder.
-type workspaceGuest struct{ port.Guest }
-
-//nolint:ireturn // Guest.Start returns the process port.
-func (g workspaceGuest) Start(
-	ctx context.Context, command workload.Command, stdout, stderr io.Writer,
-) (port.Process, error) {
-	command.Dir = cmp.Or(command.Dir, workspaceDir)
-
-	proc, err := g.Guest.Start(ctx, command, stdout, stderr)
-
-	return proc, errors.Join(err)
 }
 
 // interruption reports a signal to the CLI. It counts as a canceled context,
@@ -71,16 +56,22 @@ func (i interruption) Error() string { return string(i) }
 
 func (interruption) Is(target error) bool { return target == context.Canceled }
 
-// enter returns a guest that starts commands in the workspace.
+// enter waits for the workload's guest until ctx ends, as it does at a signal. Enter
+// may not look at ctx yet, such as while it reads a configured file that's a pipe.
 //
-//nolint:ireturn // It wraps whatever guest the Local returns.
+//nolint:ireturn // It returns whatever guest the Local has.
 func enter(ctx context.Context, local Local, workloadID string) (port.Guest, error) {
-	guest, err := local.Enter(ctx, workloadID, answerWait)
-	if err != nil {
-		return nil, errors.Join(err)
+	select {
+	case found := <-async(func() (port.Guest, error) {
+		return local.Enter(ctx, workloadID, answerWait)
+	}):
+		if ctx.Err() == nil {
+			return found.value, found.err
+		}
+	case <-ctx.Done():
 	}
 
-	return workspaceGuest{Guest: guest}, nil
+	return nil, ErrInterrupted
 }
 
 // Exec runs args in a live workload. A nil stdin gives the command an empty input.
@@ -105,7 +96,7 @@ func Exec(
 		workloadID,
 	)
 
-	return code, whyKilled(ctx, local, workloadID, code, memory)
+	return code, whyKilled(ctx, local, workloadID, memory)
 }
 
 func execute(
@@ -117,14 +108,7 @@ func execute(
 	stdout, stderr io.Writer,
 	signals <-chan os.Signal,
 ) (int, error) {
-	// Canceling a launch would stop the workload itself.
-	guest, err := await(ctx, signals, func() (port.Guest, error) {
-		return enter(context.WithoutCancel(ctx), local, workloadID)
-	})
-	if ctx.Err() != nil {
-		return 0, ErrInterrupted
-	}
-
+	guest, err := enter(ctx, local, workloadID)
 	if err != nil {
 		return 0, err
 	}
@@ -136,7 +120,7 @@ func execute(
 
 	var command workload.Command
 
-	command.Args = args
+	command.Args, command.Dir = args, workspaceDir
 
 	proc, err := begin(ctx, signals, cancel, func() (port.Process, error) {
 		return guest.Start(running, command, stdout, stderr)
@@ -243,26 +227,6 @@ func begin(
 
 		cancel()
 	}
-}
-
-// await returns the guest that call connects to. A signal or the end of ctx
-// abandons the call, which can go on.
-//
-//nolint:ireturn // It passes on the result of call.
-func await(
-	ctx context.Context, signals <-chan os.Signal, call func() (port.Guest, error),
-) (port.Guest, error) {
-	select {
-	case found := <-async(call):
-		// The end of ctx can fail the call before it's seen here.
-		if found.err == nil || ctx.Err() == nil {
-			return found.value, found.err
-		}
-	case <-signals:
-	case <-ctx.Done():
-	}
-
-	return nil, ErrInterrupted
 }
 
 // inputReader passes standard input on to a command, and keeps a failure to read

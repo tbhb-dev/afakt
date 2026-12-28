@@ -20,6 +20,10 @@ import (
 
 const idPrefix = "llm_profile"
 
+// LoadLimit is how long a view of a profile may take, because loading its secret can wait
+// for a person, who has 30 seconds to answer a prompt.
+const LoadLimit = 35 * time.Second
+
 var namePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 
 // Provider names an LLM provider that profiles can target.
@@ -72,6 +76,9 @@ const (
 	StateSecretDeleted State = "secret-deleted"
 )
 
+// Ready says whether an agent can start with the profile now.
+func (s State) Ready() bool { return s == StateReady }
+
 // Reason explains a profile's state, or what's wrong with a secret that's still in use.
 type Reason string
 
@@ -93,6 +100,7 @@ const (
 var (
 	ErrNotFound            = errors.New("LLM profile not found")
 	ErrExists              = errors.New("LLM profile already exists in the project")
+	ErrNotReady            = errors.New("LLM profile is not ready")
 	ErrStale               = errors.New("the LLM profile changed or was deleted")
 	ErrUnknownProvider     = errors.New("unknown LLM provider")
 	ErrInvalidName         = errors.New("invalid LLM profile name")

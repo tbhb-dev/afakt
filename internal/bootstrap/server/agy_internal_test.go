@@ -40,7 +40,9 @@ const (
 	agyRefresh  = "made-up-refresh-token"
 	agySignIn   = `{"token":{"access_token":"` + routeValue +
 		`","refresh_token":"` + agyRefresh + `","expiry":"2099-01-01T00:00:00Z"},"unified":true}`
-	agyHead = " HTTP/1.1\r\nHost: " + network.ModelName + "\r\nAuthorization: Bearer placeholder\r\n"
+	agyHead    = " HTTP/1.1\r\nHost: " + network.ModelName + "\r\nAuthorization: Bearer placeholder\r\n"
+	agyRequest = "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
+		"Content-Length: 2\r\n\r\n{}"
 )
 
 func createAgyProfile(t *testing.T, folder string, values secrets.ValueStore) {
@@ -71,9 +73,7 @@ type fakeAgyRefresher struct {
 	release chan struct{}
 }
 
-func (*fakeAgyRefresher) Create(
-	context.Context, string, secrets.Person, port.SecretOptions,
-) (port.SecretResult, error) {
+func (*fakeAgyRefresher) Clean(port.SecretValue) (port.SecretResult, error) {
 	return port.SecretResult{}, secret.ErrSecretStoreUnavailable
 }
 
@@ -244,8 +244,6 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		tokenReq   = "POST /token HTTP/1.1\r\nHost: " + network.AgyOAuthHost + "\r\n" +
 			"Content-Type: application/x-www-form-urlencoded\r\nContent-Length: 43\r\n\r\n" +
 			"grant_type=refresh_token&refresh_token=fake"
-		modelReq = "POST /v1internal:streamGenerateContent?alt=sse" + agyHead +
-			"Content-Length: 2\r\n\r\n{}"
 	)
 
 	var (
@@ -283,7 +281,7 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		t.Fatalf("token: %d %q upstream=%d", tok.status, tok.body, upstreamCalls.Load())
 	}
 
-	answers := sendTwoModelRequests(ask, modelReq, send, refresher)
+	answers := sendTwoModelRequests(ask, agyRequest, send, refresher)
 
 	requireOK(t, stop())
 

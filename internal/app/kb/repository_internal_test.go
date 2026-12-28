@@ -25,15 +25,11 @@ const (
 	unreadable = "page.unreadable"
 	badValue   = "page.bad-value"
 	brokenLink = "link.broken"
-	linkToGone = `{"Links": [{"Target": "gone.md"}]}`
-	baseCommit = "base"
+	linkToGone = `{"Links": [{"Target": "gone.md", "At": {"Start": 1}}]}`
 	headCommit = "c0ffee"
 )
 
-var (
-	errNoAncestor = errors.New("no ancestor")
-	errNoView     = errors.New("no such view")
-)
+var errNoView = errors.New("no such view")
 
 // repository has one view of each kind and commit. It takes every name as a path
 // from its root, and records what it was asked.
@@ -78,7 +74,7 @@ func (r *repository) Relative(_ context.Context, paths kb.Paths) ([]string, erro
 	return paths.Names, nil
 }
 
-func (r *repository) HasFolder(_ context.Context, _, name string) bool {
+func (r *repository) HasFolder(_, name string) bool {
 	for file := range r.views[kb.ViewSpec{Root: "/", Commit: "", Kind: kb.WorktreeView}] {
 		if strings.HasPrefix(file, name+"/") {
 			return true
@@ -90,14 +86,6 @@ func (r *repository) HasFolder(_ context.Context, _, name string) bool {
 
 func (*repository) ResolveCommit(context.Context, string, string) (string, error) {
 	return headCommit, nil
-}
-
-func (r *repository) MergeBase(_ context.Context, _, rev string) (string, error) {
-	if _, ok := r.views[commitView(baseCommit)]; !ok || rev != "origin/main" {
-		return "", errNoAncestor
-	}
-
-	return baseCommit, nil
 }
 
 //nolint:ireturn // The interface Sources asks for a View.

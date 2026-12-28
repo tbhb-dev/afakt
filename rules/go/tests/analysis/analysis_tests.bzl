@@ -10,7 +10,7 @@ load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
 load("@rules_testing//lib:util.bzl", "util")
-load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
+load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
 load("//tests/golangci:linters.bzl", "fixture_lint", "fixture_lint_test")
@@ -54,6 +54,27 @@ def _expect_reports(*names):
 def _test_library(name):
     util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/clean"])
     analysis_test(name = name, impl = _expect_reports("clean"), target = name + "_subject")
+
+def _test_library_linted_once(name):
+    """A library with a test, in builds with and without cgo, takes one full lint."""
+    _expect_read(name, ["builds:builds_test", "builds/pure"], ["builds cgo", "builds_test", "pure"])
+
+def _test_untested_library_linted_once(name):
+    """Without a test, one of the two builds takes the full lint."""
+    _expect_read(name, ["builds", "builds/pure"], ["builds", "builds cgo", "pure"])
+
+def _expect_read(name, srcs, reports):
+    util.helper_target(fixture_lint_test, name = name + "_subject", srcs = ["{}/{}".format(FIXTURE, t) for t in srcs])
+
+    def impl(env, target):
+        read = [
+            f.basename.partition(".golangci-lint-")[0] + (" cgo" if f.basename.endswith(".cgo.txt") else "")
+            for f in target[DefaultInfo].default_runfiles.files.to_list()
+            if ".golangci-lint-" in f.basename and f.extension == "txt"
+        ]
+        env.expect.that_collection(read).contains_exactly(reports)
+
+    analysis_test(name = name, impl = impl, target = name + "_subject")
 
 def _test_follows_deps_and_embed(name):
     util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
@@ -405,52 +426,6 @@ def _test_mutation_oses_bad_name(name):
         expect_failure = True,
     )
 
-def _test_fix_without_go_sources(name):
-    util.helper_target(
-        go_fix_test,
-        name = name + "_subject",
-        srcs = [FIXTURE + ":repo_files"],
-        go_mod = FIXTURE + ":go.mod",
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _expect_failure("srcs reach no Go source of the main repository"),
-        target = name + "_subject",
-        expect_failure = True,
-    )
-
-def _test_fix_source_outside_module(name):
-    util.helper_target(
-        go_fix_test,
-        name = name + "_subject",
-        srcs = ["//tests/gofix/outdated"],
-        go_mod = "//tests/gofix/modern:go.mod",
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _expect_failure("tests/gofix/outdated/outdated.go is not in the module directory *tests/gofix/modern/"),
-        target = name + "_subject",
-        expect_failure = True,
-    )
-
-def _test_fix_proxy_not_a_proxy(name):
-    util.helper_target(
-        go_fix_test,
-        name = name + "_subject",
-        srcs = ["//tests/gofix/modern"],
-        go_mod = "//tests/gofix/modern:go.mod",
-        proxy = "//tests/gofix/modern:go.mod",
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _expect_failure("proxy must be a go_mod_proxy repository's :proxy target"),
-        target = name + "_subject",
-        expect_failure = True,
-    )
-
 # The fixture packages that each part reads, in order. The roots of the second
 # set add two packages to the first, and leave no part empty.
 _FEW_PARTS = [["a"], ["b"], ["clean"], []]
@@ -544,9 +519,6 @@ def analysis_test_suite(name):
             _test_arch_lint_without_go_sources,
             _test_binary_without_sources,
             _test_deadcode_without_go_targets,
-            _test_fix_proxy_not_a_proxy,
-            _test_fix_source_outside_module,
-            _test_fix_without_go_sources,
             _test_follows_deps_and_embed,
             _test_go_targets_darwin,
             _test_go_targets_linux,
@@ -561,12 +533,14 @@ def analysis_test_suite(name):
             _test_report_parts_more_roots,
             _test_report_parts_none,
             _test_library,
+            _test_library_linted_once,
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_rule_kinds,
             _test_scopes_to_go_mod,
             _test_skip_macos_darwin,
             _test_skip_macos_linux,
+            _test_untested_library_linted_once,
             _test_scan_source_outside_module,
             _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,

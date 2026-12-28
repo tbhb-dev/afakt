@@ -21,9 +21,9 @@ chmod +x bazel
 
 git init -q repo
 cd repo
-mkdir -p ci/run a/testdata/fuzz/FuzzBad b docs/cue rules/docs/schemas vendor
+mkdir -p ci/run a/testdata/fuzz/FuzzBad b vendor
 cp "$script" ci/run/fuzz.sh
-touch rules/docs/schemas/{frontmatter.schema.json,docs.cue} a/testdata/fuzz/FuzzBad/seed
+touch a/testdata/fuzz/FuzzBad/seed
 echo 'func FuzzBad(f *testing.F) {' >a/a_test.go
 echo 'func FuzzGood(f *testing.F) {' >b/b_test.go
 echo 'func FuzzVendor(f *testing.F) {' >vendor/c_test.go
@@ -41,7 +41,6 @@ grep -Fqx found ../out/a/testdata/fuzz/FuzzBad/0a1b || fail 'the input that fail
 [[ ! -e ../out/a/testdata/fuzz/FuzzBad/seed ]] || fail 'a seed counts as an input that failed'
 grep -Fq "bazelisk test --test_filter='^FuzzBad\$' //a:all" ../out/repeat.txt || fail 'the command is missing'
 [[ -e ../out/a-FuzzBad.log && ! -e ../out/b-FuzzGood.log ]] || fail 'only a failure keeps its log'
-[[ ! -e docs/cue/shared.cue ]] || fail 'a generated file is left over'
 
 bash ci/run/fuzz.sh ../good b/b_test.go >../log 2>&1 || fail 'a target that passes has to pass'
 rmdir ../good || fail 'a run that passes leaves nothing'
