@@ -1,0 +1,1 @@
+{"/x": {"get": {"operationId": "a", "responses": {"200": {"description": "d", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/A"}}}}}, "x-afakt-audit": {"records": ["audit-entry"], "when": "w", "holds": "h", "never_holds": "n", "on_failure": "f"}}}}

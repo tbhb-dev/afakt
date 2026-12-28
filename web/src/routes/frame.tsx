@@ -1,5 +1,5 @@
-import { AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton } from '@afakt/ui/AppShell'
 import '@afakt/ui/styles.css'
+import { AppShell, AppShellContent, AppShellHeader, AppShellLeftPanel, AppShellPanelButton } from '@afakt/ui/AppShell'
 import { Outlet } from 'react-router'
 
 export function Frame() {

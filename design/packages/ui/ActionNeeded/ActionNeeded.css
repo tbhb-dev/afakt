@@ -1,0 +1,32 @@
+.action-needed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--afakt-space-12);
+  margin-block-end: var(--afakt-space-16);
+  padding: var(--afakt-space-16);
+  border: var(--afakt-stroke-rule-width) solid var(--afakt-color-state-decision-border);
+  border-radius: var(--afakt-shape-panel-corner);
+  background: var(--afakt-color-surface-level-1);
+  overflow-wrap: anywhere;
+}
+.action-needed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--afakt-space-16);
+}
+.action-needed h2,
+.action-needed p {
+  min-width: 0;
+  margin: 0;
+}
+/* A long state wraps too, and leaves the heading half of the row. */
+.action-needed-row > .chip {
+  max-width: 50%;
+}
+.action-needed-row > .chip > b {
+  flex: none;
+}
+.action-needed .afakt-code-block {
+  background: var(--afakt-color-surface-canvas);
+}
