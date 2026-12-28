@@ -21,6 +21,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+const newToken, oldToken = "new", "old"
+
 // codexEnding returns an auth.json and its access token, which ends after left.
 func codexEnding(left time.Duration) (string, string) {
 	claims := fmt.Appendf(nil, `{"exp":%d}`, time.Now().Add(left).Unix())
@@ -36,10 +38,10 @@ func TestGatewayCodexRenewal(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []renewalCase{
-		{-14 * 24 * time.Hour, nil, 1, "new"},
-		{2 * time.Minute, errDatabase, 1, "old"},
+		{-14 * 24 * time.Hour, nil, 1, newToken},
+		{2 * time.Minute, errDatabase, 1, oldToken},
 		{10 * time.Second, errDatabase, 1, ""}, // It ends during the renewal.
-		{24 * time.Hour, nil, 0, "old"},
+		{24 * time.Hour, nil, 0, oldToken},
 	} {
 		synctest.Test(t, test.check)
 	}
@@ -84,10 +86,10 @@ func (test renewalCase) check(t *testing.T) {
 	gateway := llmgateway.NewGateway(back.profiles, forwarder, project, renew)
 	answer := httptest.NewRecorder()
 
-	gateway.Serve(
-		t.Context(), answer, strings.NewReader(post(credential, "")), "workload", codexName)
+	message := strings.NewReader(post(credential, ""))
+	gateway.Serve(t.Context(), answer, message, "workload", codexName)
 
-	want := map[string]string{"new": "Bearer " + fresh, "old": "Bearer " + old}[test.sends]
+	want := map[string]string{newToken: "Bearer " + fresh, oldToken: "Bearer " + old}[test.sends]
 	refused := answer.Header().Get("Afakt-Llm-Gateway-Error") == "sign-in-not-renewed"
 
 	if renewals != test.renewals || sent != want || refused != (test.sends == "") {
