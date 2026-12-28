@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package agentrun says how a run of a coding agent ends.
-package agentrun
+// Package agent has what a launch of a coding agent asks for, and how it ends.
+package agent
 
 // Outcome is how a run ended.
 type Outcome string
