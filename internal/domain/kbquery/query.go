@@ -39,7 +39,7 @@ type Filter struct {
 	Path string // The path that Add needs a Place for, as typed. Empty if it needs none.
 
 	name, text, value string
-	kind        kind
+	kind              kind
 }
 
 // Place says what the path of a filter means in the repository.

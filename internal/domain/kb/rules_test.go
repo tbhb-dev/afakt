@@ -13,27 +13,39 @@ import (
 func TestRules(t *testing.T) {
 	t.Parallel()
 
-	const record, retired = "docs/src/rules/a.yaml", "x-afakt-retired-rules[0]"
+	const (
+		record, topic = "docs/src/rules/a.yaml", "Rules"
+		statusKey     = "x-afakt-rules-status"
+		words         = "Do it."
+		ruleKey       = "rule"
+		typeKey       = "type"
+		approved      = "approved"
+	)
 
-	active := kb.Rule{ID: "a-002", Key: "x-afakt-rules.a-002", Retired: false, Level: "must", Text: "Do it."}
-	gone := kb.Rule{ID: "a-001", Key: retired, Retired: true, Level: "", Text: ""}
+	active := kb.Rule{
+		ID: "a-002", Key: "x-afakt-rules.a-002", Retired: false, Level: "must", Text: words,
+	}
+	gone := kb.Rule{
+		ID: "a-001", Key: "x-afakt-retired-rules[0]", Retired: true, Level: "", Text: "",
+	}
 
 	for name, row := range map[string]struct {
 		path, kind, status, unreadable string
 		want                           []kb.Rule
 	}{
-		"both":          {record, "Rules", "approved", "", []kb.Rule{active, gone}},
-		"retired topic": {record, "Rules", "retired", "", []kb.Rule{gone}},
-		"unreadable":    {record, "Rules", "approved", "Empty.", nil},
-		"a page":        {"docs/src/content/docs/a.md", "Rules", "approved", "", nil},
-		"another type":  {record, "Guide", "approved", "", nil},
+		"both":          {record, topic, approved, "", []kb.Rule{active, gone}},
+		"retired topic": {record, topic, "retired", "", []kb.Rule{gone}},
+		"unreadable":    {record, topic, approved, "Empty.", nil},
+		"a page":        {"docs/src/content/docs/a.md", topic, approved, "", nil},
+		"another type":  {record, "Policy", approved, "", nil},
 	} {
 		var page kb.Page
 
-		page.Kind.StatusKey, page.Path, page.Unreadable = "status", row.path, row.unreadable
+		page.Kind.StatusKey, page.Path, page.Unreadable = statusKey, row.path, row.unreadable
+		fields := map[string]any{"level": "must", ruleKey: words}
 		page.Data = map[string]any{
-			"type": row.kind, "status": row.status,
-			"x-afakt-rules":         map[string]any{"a-002": map[string]any{"level": "must", "rule": "Do it."}},
+			typeKey: row.kind, statusKey: row.status,
+			"x-afakt-rules":         map[string]any{active.ID: fields},
 			"x-afakt-retired-rules": []any{"a-001", 7},
 		}
 

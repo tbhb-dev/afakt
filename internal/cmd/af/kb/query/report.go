@@ -118,7 +118,7 @@ func (r report) text() []byte {
 	return out.Bytes()
 }
 
-func writeRule(out io.Writer, rule *kbquery.Rule) {
+func writeRule(out *bytes.Buffer, rule *kbquery.Rule) {
 	if rule == nil {
 		return
 	}
