@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
@@ -77,7 +78,7 @@ func imageTokenService(
 ) *secrets.Service {
 	t.Helper()
 
-	store, err := openStore(t.Context(), "")
+	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 

@@ -171,3 +171,68 @@ func TestWatchLogsLostFile(t *testing.T) {
 		}
 	})
 }
+
+// The database's files stay in place: the file, and the lock if the server names one.
+func TestForDatabase(t *testing.T) {
+	t.Parallel()
+
+	for _, tracked := range []bool{true, false} {
+		for _, lost := range []string{"server.db", "server.db.lock"} {
+			folder, lockPath := t.TempDir(), ""
+			database := filepath.Join(folder, "server.db")
+			requireOK(t, os.WriteFile(database, nil, 0o600))
+			requireOK(t, os.WriteFile(database+".lock", nil, 0o600))
+
+			if tracked {
+				lockPath = database + ".lock"
+			}
+
+			files, err := serverfiles.ForDatabase(nil, database, lockPath)
+			if err != nil || files == nil {
+				t.Fatalf("files %v, %v", files, err)
+
+				return
+			}
+
+			before := files.Present(t.Context())
+			requireOK(t, os.Remove(filepath.Join(folder, lost)))
+
+			// A lock that the server didn't name isn't one of its files.
+			want := !tracked && lost == "server.db.lock"
+			if after := files.Present(t.Context()); !before || after != want {
+				t.Errorf("lock named %t, lost %s: before %t, after %t, want %t",
+					tracked, lost, before, after, want)
+			}
+		}
+	}
+}
+
+// A server without a file, as with PostgreSQL or a database in memory, watches none, and
+// never takes a server.db from the folder it runs in. It changes the working folder, so
+// it isn't parallel.
+func TestForNoDatabase(t *testing.T) {
+	t.Chdir(t.TempDir())
+	requireOK(t, os.WriteFile("server.db", nil, 0o600))
+
+	files, err := serverfiles.ForDatabase(nil, "", "")
+	if err != nil || files == nil {
+		t.Fatalf("files %v, %v", files, err)
+
+		return
+	}
+
+	requireOK(t, os.Remove("server.db"))
+
+	if !files.Present(t.Context(), serverfiles.Database) {
+		t.Error("a database that isn't a file of the server was missed")
+	}
+}
+
+func TestForMissingDatabase(t *testing.T) {
+	t.Parallel()
+
+	_, err := serverfiles.ForDatabase(nil, filepath.Join(t.TempDir(), "server.db"), "")
+	if err == nil || !strings.Contains(err.Error(), "watch the database's files") {
+		t.Errorf("a database that isn't there: %v", err)
+	}
+}
