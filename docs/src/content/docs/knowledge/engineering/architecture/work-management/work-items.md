@@ -85,7 +85,9 @@ Another agent approves every item before work on it starts. For some sources, th
 | A program or an agent that looks for improvements | A daily run finds the same code in three places | Yes, until this source has proved itself |
 | A stranger | An issue in a public repository | A person with access [accepts it](../project-management/integrations.md#edits-from-outside) |
 
-**A new source starts with “yes”.** The operator can change that for each source in a project, and take it back at any time. For each source, afakt counts the items that reviewers approved, and those that were `done` in the end.
+**afakt checks the source that an item names.** An incident that's over doesn't count, and neither does one from another project. Otherwise, an agent could get around the yes with a link to any incident.
+
+**A new source starts with “yes”.** The operator can change that for each source in a project, and take it back at any time. To help with that, afakt counts the approved items of each source, and how often they were `done` in the end.
 
 ## Criteria
 
