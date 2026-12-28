@@ -42,7 +42,7 @@ The server doesn't stop when its store fails. `GET /api/v1/secrets` and `GET /ap
 | What stops | What happens |
 | --- | --- |
 | The command, during a `create` | The [request](access.md#creating-a-secret) ends with its client. The server stops the check and doesn't store the value. If the save has already started, the server finishes it |
-| The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. For `agy`, the server saves a usable replacement before it removes the temporary home |
+| The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. For `agy` and Codex, the server saves a usable replacement before it removes the temporary home |
 | The server, during a check | The person sends the value again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
@@ -57,9 +57,9 @@ The gateway answers in the form of Anthropic's errors. Claude Code and Codex bot
 
 | Situation | Status and code | The server pauses the launch |
 | --- | --- | --- |
-| An `agy` sign-in is due for renewal | The request waits up to 60 seconds for renewal and another profile read | No |
+| An `agy` or Codex sign-in is due for renewal | The request waits up to 60 seconds for renewal and another profile read | No |
 | Renewal fails while the previous token still works | The gateway can send the request with that token | No |
-| The gateway has no usable `agy` token after renewal | `403`, [`sign-in-not-renewed`](../../faults/sign-in-not-renewed.md) | No |
+| The gateway has no usable access token after renewal | `403`, [`sign-in-not-renewed`](../../faults/sign-in-not-renewed.md) | No |
 | Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
 | Store didn't answer in time, and the gateway doesn't have the value in memory | `503`, `secret-store-unanswered` | Yes |
 | Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |

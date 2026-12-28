@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/app/workload/agent_test.go#TestAgentCapture"
+  - test: "internal/app/agent/run_test.go#TestRunnerCapture"
     shows: stand-in
   - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
     shows: stand-in
@@ -24,7 +24,7 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
-  - file: internal/app/workload/agent.go
+  - file: internal/app/agent/run.go
     names: [Launch, conclude]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]

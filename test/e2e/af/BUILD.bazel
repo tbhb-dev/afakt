@@ -19,13 +19,8 @@ go_test(
         "//:.agents/hooks.json",
         "//:.claude/settings.json",
         "//:.codex/hooks.json",
-        "//:.pre-commit-config.yaml",
         "//cmd/af",
-    ] + select({
-        "@platforms//os:linux": ["@prek_linux//:prek"],
-        "@platforms//os:macos": ["@prek_mac//:prek"],
-        "//conditions:default": [],
-    }),
+    ],
     embedsrcs = [
         "testdata/kb-assemble.txt",
         "testdata/kb-check.txt",
@@ -38,16 +33,10 @@ go_test(
         "testdata/version.txt",
         "testdata/pr-size.txt",
         "testdata/pr-check.txt",
-        "testdata/pr-check-hook.txt",
     ],
     env = {
         "AF_TEST_BINARY": "$(rootpath //cmd/af)",
-        "PRECOMMIT_CONFIG": "$(rootpath //:.pre-commit-config.yaml)",
-    } | select({
-        "@platforms//os:linux": {"PREK_TEST_BINARY": "$(rootpath @prek_linux//:prek)"},
-        "@platforms//os:macos": {"PREK_TEST_BINARY": "$(rootpath @prek_mac//:prek)"},
-        "//conditions:default": {},
-    }),
+    },
     rundir = ".",
     deps = [
         "//internal/support/testkit",

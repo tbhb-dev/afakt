@@ -73,7 +73,9 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 
 As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
-An `agy` access token lasts about an hour. When a workload sends a request with less than four minutes left, the server runs `agy` to renew the sign-in and saves the new token. Install `agy` 1.6.4 or newer on the server's computer. If the token expires and renewal fails, see [The server can't renew an agy sign-in](../../../../knowledge/engineering/faults/sign-in-not-renewed.md).
+### Renewal
+
+An `agy` access token lasts about an hour, and a Codex one about ten days. When a workload sends a request with less than four minutes left, or after the token has ended, the server runs `agy` or `codex` to renew the sign-in and saves the new one. Install `agy` 1.6.4 or newer, or `codex` 0.171.0 or newer, on the server's computer. If the token has ended and renewal fails, see [The server can't renew a sign-in](../../../../knowledge/engineering/faults/sign-in-not-renewed.md).
 
 ## Arguments
 
@@ -161,7 +163,7 @@ In these cases, the profile exists, but the server can't use its secret:
 : You or macOS refused access to the secret. Restart the server. The next time something uses the profile, choose **Always Allow**.
 
 `secret-needs-rotation`
-: The secret needs replacement. For `codex`, the saved access token has expired. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
+: The secret needs replacement. Save a new secret and create another profile, or [point this profile to the new secret](afakt-server-start.1.md#description).
 
 `secret-missing`, `secret-deleted`
 : The keychain no longer has the value. Save a new secret, and create a profile with another name.
