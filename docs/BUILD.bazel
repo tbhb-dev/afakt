@@ -220,19 +220,9 @@ RECORDS = glob(
     allow_empty = True,
 )
 
-genrule(
-    name = "shared_cue_schema",
-    srcs = ["@afakt_rules//docs/schemas:docs.cue"],
-    outs = ["cue/shared.cue"],
-    cmd = "cp $< $@",
-)
-
 filegroup(
     name = "cue_schemas",
-    srcs = glob(["cue/*.cue"]) + [
-        ":schema",
-        ":shared_cue_schema",
-    ],
+    srcs = glob(["cue/*.cue"]) + ["//:docs_schemas"],
     visibility = [
         "//internal/adapter/outbound/kbcue:__pkg__",
         "//internal/cmd/af/kb/generate-id:__pkg__",
@@ -467,6 +457,7 @@ CONTROL_CODE = [
     "//internal/adapter/outbound/vz/boottest:repo_files",
     "//internal/driver/linux/cloudhypervisor:repo_files",
     "//internal/driver/linux/vmsandbox:repo_files",
+    "//internal/driver/linux/vmsandbox/hostile:repo_files",
     "//internal/driver/macos/vz:repo_files",
     "//internal/driver/sockets:repo_files",
     "//internal/adapter/supervisor/guesttest:repo_files",
