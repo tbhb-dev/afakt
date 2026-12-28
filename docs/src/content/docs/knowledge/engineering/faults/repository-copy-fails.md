@@ -3,7 +3,7 @@ type: Fault
 title: afakt can't copy a repository
 description: A failure while preparing or copying a repository into a workload.
 x-afakt-id: 01map6wnv2fkfawz8f2z6yvymk
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T08:58:29Z"
@@ -34,6 +34,8 @@ x-afakt-tests:
   - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepositoryError"
     shows: stand-in
   - test: "internal/app/workload/repository_internal_test.go#TestCreateRepository"
+    shows: stand-in
+  - test: "internal/app/workload/repository_internal_test.go#TestSendRepositoryLimit"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
@@ -72,9 +74,10 @@ The caller gets an error, so there's nothing to copy, and afakt changes nothing 
 - afakt can't use Git's answer. It's longer than 64 KiB, or the path of the repository's object folder has a line break.
 - An object of the checked-out commit is missing, such as in a partial clone. afakt doesn't fetch it.
 - Making the bundle fails while creating the temporary folder, the bundle file, or the copy of the commit.
-- Git hangs, such as on a network folder that doesn't answer. This one comes from reading the code.
+- Git hangs, such as on a network folder that doesn't answer.
+- The `git` on `PATH` can't run, such as on a Mac without Apple's Command Line Tools.
 
-At commit `c884d8e1c`, the listed tests reproduced the other causes on Linux. Stand-ins played the old Git, the other owner, and the long answer. How often any of this happens is a guess.
+At commit `c884d8e1c`, tests on Linux reproduced the first six causes, except a missing `git`. Stand-ins played the old Git, the other owner, and the long answer. `TestMissingObject` covers a missing object, and `TestBundleCleanup` covers a Git command that fails while making the bundle. The rest comes from reading the code. How often any of this happens is a guess.
 
 An image needs Git to unpack the bundle. Unpacking also fails when the bundle ends before Git has all its objects. Tests reproduce both failures with real Git and a simulated guest. They also cover a read error and a stopped shell. The code shows where unpacking fails when the disk fills.
 
@@ -90,15 +93,21 @@ Look for one of these texts in the error:
 | --- | --- |
 | `find git` | No usable `git` on `PATH` |
 | `afakt needs Git 2.45.0 or newer` | An old Git, or one with no readable version |
+| `git version:` | A `git` that can't run |
 | `dubious ownership` | A repository of another user |
 | `not a git repository` | A folder outside a repository |
 | `there's no commit yet` | A branch with no commit |
 | `can't use this answer from Git` | A long answer, or a line break in a folder's name |
+| `read the repository in` | Another failure while reading the commit, such as a folder that doesn't exist. The reason follows. |
 | `bundle commit` | A missing object, or another failure while packing the commit |
+| `copy repository into workload: --repo needs an image with sh and git` | An image without `sh` or `git` |
+| `copy repository into workload` | Another failure while unpacking |
 
 afakt keeps at most 256 bytes of Git's text. With a long path, that can cut off the command that Git suggests.
 
-For an unpacking error, afakt reports the exit status and can show the end of Git's diagnostic as quoted text.
+The last message goes on with the reason. If a command in the workload failed, that's the exit status and the end of its diagnostic as quoted text. It can also be a timeout after five minutes.
+
+If Git hangs on the computer, `create` keeps waiting without saying that it's copying the commit.
 
 ## Handling
 
@@ -111,15 +120,16 @@ When reading the bundle fails, afakt tries to stop the command, and then drops t
 ### What to do
 
 - For a missing or old Git, install 2.45.0 or newer in a folder that `PATH` names by its full path.
+- For a `git` that can't run on a Mac without Apple's Command Line Tools, install them with `xcode-select --install`. Otherwise, put a working Git 2.45.0 or newer first on `PATH`.
 - For a folder outside a repository, choose a folder inside one.
 - For a branch with no commit, make a commit first.
 - For a line break, rename the folder.
-- For another owner, first make sure that you trust that user, because the repository's settings can then run programs as you. Then run `git config --global --add safe.directory FOLDER`.
+- For a missing object, make a full clone and copy that.
+- For a Git that hangs, press Ctrl-C and check the disk or network folder with the repository.
+- For another owner, first make sure that you trust that user, because the repository's settings can then run programs as you. Then run `git config --global --add safe.directory FOLDER`. `FOLDER` is the folder that Git's message names, such as the top folder of the repository.
 
 For an unpacking failure, choose an image with `sh` and `git` or address the cause in the diagnostic. Allow space for the bundle, Git objects, and checked-out files in the [workspace](workspace-full.md).
 
 ### Not built yet
 
 Nobody has decided on a time limit for Git. Only the caller's own limit ends a Git that hangs.
-
-The boot test on a Mac waits for a later change.

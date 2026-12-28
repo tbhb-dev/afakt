@@ -25,7 +25,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -65,7 +64,7 @@ func TestStartAdopts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	held, err := host.New().TryLock(lock, files.Exclusive)
+	held, err := files.TryLock(lock, files.Exclusive)
 	if err != nil || held == nil {
 		t.Fatal(err)
 
@@ -97,7 +96,7 @@ func TestOwnerLockIsReleased(t *testing.T) {
 
 	for name, use := range map[string]func(Provider, *guest){
 		"reap": func(_ Provider, handle *guest) {
-			lock, _ := host.New().TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
+			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
 			go handle.reap(new(exec.Cmd), handle.dir, lock, nil) // Its supervisor is gone.
 
 			<-handle.done
@@ -183,7 +182,7 @@ func checkReleased(t *testing.T, path string, use func()) {
 		use()
 		calls.Add(1)
 
-		lock, err := host.New().TryLock(path, files.Exclusive)
+		lock, err := files.TryLock(path, files.Exclusive)
 		if err != nil || lock == nil {
 			t.Fatalf("the lock isn't free after %d copies: %v", seen, err)
 
@@ -410,18 +409,20 @@ func TestShortCommand(t *testing.T) {
 		script   string
 		status   int
 		recorded bool
+		reason   error
 	}{
-		"recorded": {"printf 7 >exited", 7, true},
-		"no space": {fmt.Sprint("exit ", Status(errUnrecorded)), 0, false},
+		"recorded":   {"printf 7 >exited", 7, true, nil},
+		"no space":   {fmt.Sprint("exit ", Status(errUnrecorded)), 0, false, nil},
+		"unreadable": {"mkdir exited", 0, false, syscall.EISDIR},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			checkShortCommand(t, test.script, test.status, test.recorded)
+			checkShortCommand(t, test.script, test.status, test.recorded, test.reason)
 		})
 	}
 }
 
-func checkShortCommand(t *testing.T, script string, want int, recorded bool) {
+func checkShortCommand(t *testing.T, script string, want int, recorded bool, reason error) {
 	t.Helper()
 
 	provider := standInProvider(t, newFixtureRegistry(t), "touch work; "+script)
@@ -436,9 +437,11 @@ func checkShortCommand(t *testing.T, script string, want int, recorded bool) {
 
 	_, workErr := os.Stat(filepath.Join(provider.Folder("short"), workDisk))
 
-	err = errors.Join(err, exitErr, globErr, workErr)
-	if err != nil || status != want || ended != recorded || len(failed) != 0 {
-		t.Fatalf("status %d, ended %t, logs of failed starts %q: %v", status, ended, failed, err)
+	err = errors.Join(err, globErr, workErr)
+	if err != nil || status != want || ended != recorded || !errors.Is(exitErr, reason) ||
+		len(failed) != 0 {
+		t.Fatalf("status %d, ended %t, %v, logs of failed starts %q: %v",
+			status, ended, exitErr, failed, err)
 	}
 }
 

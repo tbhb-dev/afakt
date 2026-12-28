@@ -27,7 +27,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -180,7 +179,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
 	}
 
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		err = handle.adoptKey(dir, plan)
 		if err == nil {
@@ -238,15 +237,16 @@ func (handle *guest) keepsFiles() bool {
 		return true
 	}
 
-	_, exited, _ := readExit(handle.dir)
+	_, exited, err := readExit(handle.dir)
 
-	return exited
+	return exited || err != nil // A status that can't be read is one, too.
 }
 
 // monitor waits for the adopted supervisor to drop its owner lock.
 func (handle *guest) monitor(dir string) {
-	lock, err := host.New().
-		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
+	path := filepath.Join(dir, ownerLock)
+
+	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
 	if err == nil {
 		handle.removeFiles(dir)
 
@@ -257,7 +257,7 @@ func (handle *guest) monitor(dir string) {
 }
 
 // reap waits for the spawned supervisor and removes its boot assets.
-func (handle *guest) reap(cmd *exec.Cmd, dir string, lock files.Lock, log *os.File) {
+func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.File) {
 	_ = cmd.Wait()
 
 	if cmd.ProcessState.ExitCode() == unrecorded { // The main process may have left work.
@@ -349,7 +349,7 @@ func (handle *guest) adoptKey(dir string, plan boot) error {
 	return nil
 }
 
-func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, plan boot) error {
+func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, plan boot) error {
 	dir := handle.dir
 
 	err := discardBoot(dir)

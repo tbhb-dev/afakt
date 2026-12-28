@@ -58,7 +58,10 @@ go_test(
         "-rapid.nofailfile",
     ],
     embed = [":postgres"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
     deps = [
         "//internal/adapter/outbound/store/records",
         "//internal/adapter/outbound/store/storetest",

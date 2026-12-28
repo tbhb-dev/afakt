@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -34,7 +33,7 @@ func Open(dir string) (Cache, error) {
 		return Cache{}, errors.Join(err)
 	}
 
-	held, err := host.New().TryLock(name, files.Exclusive)
+	held, err := files.TryLock(name, files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
 		return Cache{dir}, nil
 	}
@@ -67,7 +66,7 @@ func Publish(ctx context.Context, name string, layers ...Layer) error {
 		return errors.Join(err)
 	}
 
-	held, err := host.New().WaitLock(ctx, lock, files.Shared)
+	held, err := files.WaitLock(ctx, lock, files.Shared)
 	if err != nil {
 		return errors.Join(err)
 	}

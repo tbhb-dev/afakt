@@ -17,7 +17,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/release",
-        "//internal/driver/files/host",
+        "//internal/driver/files",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/config",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",

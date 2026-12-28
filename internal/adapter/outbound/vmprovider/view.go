@@ -13,7 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 var errEmpty = errors.New("it's empty")
@@ -177,7 +177,7 @@ func viewDisks(view *workload.LocalView, dir string) {
 			continue
 		}
 
-		used := host.New().Used(info)
+		used := files.Used(info)
 		view.Disks = append(view.Disks,
 			workload.LocalDisk{Name: disk[0], SizeBytes: info.Size(), UsedBytes: used})
 	}

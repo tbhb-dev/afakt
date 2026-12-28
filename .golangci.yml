@@ -179,9 +179,37 @@ linters:
               desc: "use a maintained library, or add this package to the list with a reason"
             - pkg: unsafe$
               desc: "use a maintained library, or add this package to the list with a reason"
+    # Rule go-002: an error from outside afakt needs context, but only if it doesn't say enough already.
+    wrapcheck:
+      ignore-package-globs:
+        # afakt's own errors have their context.
+        - go.tbhb.dev/afakt
+        - go.tbhb.dev/afakt/*
+      ignore-sig-regexps:
+        # The caller compares the error itself, such as io.EOF, net.ErrClosed, or context.Canceled.
+        - '\(io\.[A-Z][A-Za-z]*\)\.(Close|Read|ReadAt|ReadByte|ReadRune|Seek|UnreadByte|UnreadRune)\('
+        - '\(io\.[A-Z][A-Za-z]*\)\.(Write|WriteAt|WriteByte|WriteString)\('
+        - '\(\*io\.PipeWriter\)\.Close'
+        - '\(net\.(Conn|Listener)\)\.'
+        - '\(context\.Context\)\.Err\('
+        # A failed write to the output, a client, or an archive says it all.
+        - ' fmt\.(Fp|P)rint(f|ln)?\('
+        - ' io\.WriteString\('
+        - '\(net/http\.ResponseWriter\)\.'
+        - 'net/http\.ResponseController\)\.'
+        # The error names the file or the address.
+        - '\(\*os\.Root\)\.'
+        - '\(\*os\.File\)\.(Chdir|Chmod|Chown|Close|Read|ReadAt|ReadDir|Readdir|Readdirnames|Seek|Stat)\('
+        - '\(\*os\.File\)\.(Sync|Truncate|Write|WriteString)\('
+        - ' os\.(Chmod|Chown|Chtimes|Create|CreateTemp|Link|Lstat|Mkdir|MkdirAll|MkdirTemp|Open|OpenFile|OpenRoot)\('
+        - ' os\.(ReadDir|ReadFile|Readlink|Remove|RemoveAll|Rename|Stat|Symlink|Truncate|WriteFile)\('
+        - 'net\.ListenConfig\)\.Listen'
   exclusions:
     paths: ['^vendor/']
     rules:
+      # Reason: the new wrapcheck setting needs fewer comments. The change that removes them ends this.
+      - linters: [nolintlint]
+        text: 'is unused for linter "wrapcheck"'
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'
@@ -286,9 +314,5 @@ linters:
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
       # Reason: calls Linux Landlock syscalls with struct pointers
       - path: '(^|/)internal/guest/launch/[^/]+\.go$'
-        linters: [depguard]
-        text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"
-      # Reason: calls Windows ReadConsoleInputW, which x/sys lacks
-      - path: '(^|/)internal/driver/windows/terminal/[^/]+\.go$'
         linters: [depguard]
         text: "^import '(unsafe)' is not allowed from list 'crypto building blocks'"

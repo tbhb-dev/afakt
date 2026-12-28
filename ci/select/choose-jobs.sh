@@ -164,13 +164,13 @@ needs() {
     ;;
   # What goes into the x86 guest images, and the Linux hypervisor's driver.
   kernel)
-    global || touches ci/release/with-btf-tools.sh ||
+    global ||
       feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
         //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
     ;;
   # What goes into one guest image.
-  amd64_image) global || touches ci/release/with-btf-tools.sh || feeds //images/vm-base:amd64 ;;
-  arm_image) global || touches ci/release/with-btf-tools.sh || feeds //images/vm-base:arm64 ;;
+  amd64_image) global || feeds //images/vm-base:amd64 ;;
+  arm_image) global || feeds //images/vm-base:arm64 ;;
   hostile) global || feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
   # The Linux guest boot and local workload tests.
   boot)
@@ -185,14 +185,6 @@ needs() {
       feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
         //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
         //images/base-ubuntu:af_arm64_v8_test'
-    ;;
-  vendor)
-    touches go.mod go.sum 'vendor/*' third_party/vendor.sh third_party/analyzers.go rules/go/go.mod
-    ;;
-  # The signatures of the VM images that the two images.txt pin, and their check.
-  vm_pins)
-    touches internal/adapter/outbound/vmimage/images.txt \
-      internal/adapter/outbound/vmimage/hyperv/images.txt ci/release/vm-images.sh
     ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
