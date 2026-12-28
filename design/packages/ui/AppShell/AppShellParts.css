@@ -52,10 +52,6 @@
   width: var(--afakt-layout-width-lane);
   border-left: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
 }
-.shell[data-narrow='true'] > .shell-header {
-  gap: var(--afakt-space-8);
-  padding: var(--afakt-space-8);
-}
 .shell[data-narrow='true'] > .shell-content {
   padding: var(--afakt-space-16);
 }

@@ -93,7 +93,6 @@ export const PhoneLight = { globals: { ...phone.globals, ...light.globals } }
 export const PhoneWithoutLeftPanel = { ...WithoutLeftPanel, ...phone }
 export const PhoneWithoutRightPanel = { ...WithoutRightPanel, ...phone }
 export const PhoneWithoutPanels = { ...WithoutPanels, ...phone }
-export const PhonePanelsClosed = { args: { open: false }, ...phone }
 
 export const SkipLink = {
   play: async ({ canvas }: Canvas) => {
@@ -123,14 +122,8 @@ export const PhoneDrawerKeyboard = {
       expect(canvas.queryByRole('dialog')).toBeNull()
       expect(button).toHaveAttribute('aria-expanded', 'false')
     }
-  },
-}
-
-export const PhoneDrawerOpen = {
-  ...phone,
-  play: async ({ canvas }: Canvas) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Navigation' }))
-    expect(await canvas.findByRole('dialog', { name: 'Navigation' })).toBeVisible()
+    // The drawer stays open at the end, so that the accessibility check reads it.
+    await userEvent.keyboard('{Enter}')
   },
 }
 

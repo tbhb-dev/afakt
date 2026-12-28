@@ -90,20 +90,18 @@ function Panel({ side, label, children, defaultOpen, open, onOpenChange }: Panel
   const { id, narrow, show, toggles } = useShell()
   // A narrow screen has its own state, so the wide screen keeps the reader's choice.
   const [wide, setWide] = useState(defaultOpen)
+  // It starts closed there, even for a controlled panel, until a reader or the page opens it.
   const [sheet, setSheet] = useState(false)
-  // A controlled panel stays closed on a narrow screen until somebody asks for it there.
-  const [held, setHeld] = useState(true)
   const [last, setLast] = useState({ narrow, open })
   if (last.narrow !== narrow || last.open !== open) {
     setLast({ narrow, open })
-    setHeld(last.narrow !== narrow)
-    if (last.narrow !== narrow) setSheet(false)
+    setSheet(last.narrow === narrow && !!open)
   }
-  const shown = !!(narrow ? (open === undefined ? sheet : open && !held) : (open ?? wide))
+  const shown = !!(narrow ? sheet && (open ?? true) : (open ?? wide))
   const change = (next: boolean) => {
-    const set = narrow ? setSheet : setWide
-    set(next)
-    setHeld(false)
+    if (!narrow) setWide(next)
+    // A controlled sheet closes when its page says so.
+    else if (next || open === undefined) setSheet(next)
     onOpenChange?.(next)
   }
   useLayoutEffect(() => {
