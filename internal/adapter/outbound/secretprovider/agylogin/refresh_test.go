@@ -21,7 +21,6 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/testkit"
 )
@@ -102,7 +101,7 @@ func TestRefresh(t *testing.T) {
 		home, left := filepath.Join(root, strconv.Itoa(runs)), draw(test)
 		leave(test, home, left)
 
-		result, err := provider.Refresh(test.Context(), home, port.NewSecretValue([]byte(old)))
+		result, err := provider.Refresh(test.Context(), home, secret.NewBytes([]byte(old)))
 		verify(test, left, result, err)
 		noLeak(test, logs, err, result)
 
@@ -117,7 +116,7 @@ func TestRefresh(t *testing.T) {
 	home, end := t.TempDir(), oldExpiry().Add(time.Hour)
 	left := after{kindNew, signIn(newToken, end, limit), 1, false, end}
 	leave(t, home, left)
-	result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
+	result, err := provider.Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
 	verify(t, left, result, err)
 	noLeak(t, logs, err, result)
 }
@@ -145,7 +144,7 @@ func leave(test fataler, home string, left after) {
 	}
 }
 
-func verify(test fataler, left after, result port.SecretResult, err error) {
+func verify(test fataler, left after, result secret.Result, err error) {
 	test.Helper()
 
 	got := string(result.Value.Reveal())
@@ -170,7 +169,7 @@ func TestRefreshRun(t *testing.T) {
 	t.Setenv("AFAKT_PRIVATE", "private")
 
 	home, old := t.TempDir(), signIn(oldToken, oldExpiry(), 0)
-	_, err := fakeProvider(t).Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
+	_, err := fakeProvider(t).Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
 	requireCode(t, err, secret.ToolFailed)
 
 	var names []string
@@ -218,7 +217,7 @@ func TestRefreshRefuses(t *testing.T) {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
 
-		result, err := provider.Refresh(t.Context(), home, port.NewSecretValue([]byte(tc.value)))
+		result, err := provider.Refresh(t.Context(), home, secret.NewBytes([]byte(tc.value)))
 		requireCode(t, err, tc.code)
 		noLeak(t, logs, err, result)
 
@@ -246,7 +245,7 @@ func TestRefreshEnds(t *testing.T) {
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 
-		result, err := provider.Refresh(ctx, home, port.NewSecretValue([]byte(old)))
+		result, err := provider.Refresh(ctx, home, secret.NewBytes([]byte(old)))
 
 		if ctx.Err() != nil || read(home, "args") == "" {
 			t.Fatalf("%s: agy didn't run, or Refresh took all the time", left.kind)
@@ -298,7 +297,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &logs
 }
 
-func noLeak(t fataler, logs *bytes.Buffer, err error, result port.SecretResult) {
+func noLeak(t fataler, logs *bytes.Buffer, err error, result secret.Result) {
 	t.Helper()
 
 	out := fmt.Sprintf("%v %+v %#v %s", err, result, result, logs)
