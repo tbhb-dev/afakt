@@ -190,6 +190,14 @@ def test_every_checkout_gives_up_on_a_slow_connection() -> None:
     assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
+def test_the_last_job_fetches_only_its_action() -> None:
+    # Every other job has passed by then, and a slow checkout would lose them all.
+    checkout = step("conclusion", "Check out the repository")["with"]
+    action = step("conclusion", "Require successful checks")["uses"]
+    assert checkout["sparse-checkout"] == action.removeprefix(".") + "/"
+    assert checkout["sparse-checkout-cone-mode"] is False
+
+
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 def test_the_other_jobs_all_count(event: str) -> None:
     jobs = ci()["jobs"]
