@@ -43,10 +43,14 @@ entries 4 >"$list" && run 1
   entries 3
   printf '  Another: Reason.\n'
 } >"$list" && run 1
-# A shorter list in one workflow doesn't pay for a longer one in another.
+# One step swapped for another in a second workflow keeps the count, and two don't.
 {
   entries 2
   printf '  Another: Reason.\n'
+} >"$list" && run 0
+{
+  entries 2
+  printf '  Another: Reason.\n  A third: Reason.\n'
 } >"$list" && run 1
 {
   entries 2
