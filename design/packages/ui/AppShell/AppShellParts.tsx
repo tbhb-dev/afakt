@@ -115,8 +115,11 @@ function Panel({ side, label, children, defaultOpen, open, onOpenChange }: Panel
       {children}
     </aside>
   )
+  // Radix would keep a closed drawer, and its focus trap, for one more render. A page
+  // that focuses its heading in that render would lose the focus to the trap.
+  if (!shown) return null
   return (
-    <Dialog.Root open={shown} onOpenChange={change} modal={side === 'left'}>
+    <Dialog.Root open onOpenChange={change} modal={side === 'left'}>
       <Dialog.Overlay className="shell-scrim" />
       <Dialog.Content
         id={`${id}-${side}`}
@@ -130,7 +133,7 @@ function Panel({ side, label, children, defaultOpen, open, onOpenChange }: Panel
         // The button isn't a `Dialog.Trigger`, so Radix doesn't know where to return the focus.
         onCloseAutoFocus={(event) => {
           event.preventDefault()
-          opener.current?.focus()
+          if (document.activeElement === document.body) opener.current?.focus()
         }}
         // The page beside the sheet stays usable, so using it doesn't close the sheet.
         onInteractOutside={side === 'right' ? (event) => event.preventDefault() : undefined}

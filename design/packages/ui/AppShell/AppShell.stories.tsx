@@ -1,13 +1,21 @@
 import { expect, userEvent, waitFor, type within } from 'storybook/test'
-import React, { useState } from 'react'
+import React, { useLayoutEffect, useRef, useState } from 'react'
 import * as S from './AppShellParts'
 
 type Canvas = { canvas: ReturnType<typeof within> }
 
 // The links act as a router's do: they change the page without loading one.
-const link = (name: string) => <a href={'/' + name.toLowerCase()} onClick={(e) => e.preventDefault()}>{name}</a>
+const link = (name: string, show?: (page: string) => void) => <a href={'/' + name.toLowerCase()} onClick={(e) => { e.preventDefault(); show?.(name) }}>{name}</a>
 
-function Page({ left = true, right = true, open }: { left?: boolean; right?: boolean; open?: boolean }) {
+function Page({ left = true, right = true, open, takes }: { left?: boolean; right?: boolean; open?: boolean; takes?: 'now' | 'later' }) {
+  const [page, setPage] = useState('Server')
+  const heading = useRef<HTMLHeadingElement>(null)
+  // Another page can take the focus to its heading, in the render that shows it or later.
+  useLayoutEffect(() => {
+    const focus = () => page !== 'Server' && heading.current!.focus()
+    if (takes === 'now') focus()
+    if (takes === 'later') setTimeout(focus, 100)
+  }, [page, takes])
   return (
     <S.AppShell>
       <S.AppShellHeader>
@@ -15,20 +23,11 @@ function Page({ left = true, right = true, open }: { left?: boolean; right?: boo
         <strong>afakt</strong>
         <S.AppShellPanelButton panel="right" label="Details" />
       </S.AppShellHeader>
-      {left && (
-        <S.AppShellLeftPanel label="Navigation" defaultOpen={open}>
-          <nav aria-label="Main">{link('Server')} {link('Clients')}</nav>
-        </S.AppShellLeftPanel>
-      )}
-      <S.AppShellContent>
-        <h1>Server</h1>
-        <p>One server is running.</p>
-      </S.AppShellContent>
-      {right && (
-        <S.AppShellRightPanel label="Details" defaultOpen={open}>
-          {link('Log')}
-        </S.AppShellRightPanel>
-      )}
+      {left && <S.AppShellLeftPanel label="Navigation" defaultOpen={open}>
+        <nav aria-label="Main">{link('Server', setPage)} {link('Clients', setPage)}</nav>
+      </S.AppShellLeftPanel>}
+      <S.AppShellContent><h1 key={page} ref={heading} tabIndex={-1}>{page}</h1><p>One server is running.</p></S.AppShellContent>
+      {right && <S.AppShellRightPanel label="Details" defaultOpen={open}>{link('Log')}</S.AppShellRightPanel>}
     </S.AppShell>
   )
 }
@@ -37,17 +36,13 @@ function ControlledPage() {
   const [open, setOpen] = useState(true)
   return (
     <S.AppShell>
-      <S.AppShellHeader>
-        <S.AppShellPanelButton panel="right" label="Details" />
-      </S.AppShellHeader>
+      <S.AppShellHeader><S.AppShellPanelButton panel="right" label="Details" /></S.AppShellHeader>
       <S.AppShellContent>
         <h1>Server</h1>
         <p>The page says the details are {open ? 'open' : 'closed'}.</p>
         <button type="button" onClick={() => setOpen(true)}>Show details</button>
       </S.AppShellContent>
-      <S.AppShellRightPanel label="Details" open={open} onOpenChange={setOpen}>
-        {link('Log')}
-      </S.AppShellRightPanel>
+      <S.AppShellRightPanel label="Details" open={open} onOpenChange={setOpen}>{link('Log')}</S.AppShellRightPanel>
     </S.AppShell>
   )
 }
@@ -58,12 +53,10 @@ export default {
   component: S.AppShell,
   parameters: {
     layout: 'fullscreen',
-    viewport: {
-      options: {
-        phone: { name: 'Phone', styles: { width: '390px', height: '900px' } },
-        desktop: { name: 'Desktop', styles: { width: '77rem', height: '48rem' } },
-      },
-    },
+    viewport: { options: {
+      phone: { name: 'Phone', styles: { width: '390px', height: '900px' } },
+      desktop: { name: 'Desktop', styles: { width: '77rem', height: '48rem' } },
+    } },
   },
   globals: { viewport: { value: 'desktop' } },
   render: Page,
@@ -107,25 +100,29 @@ export const SkipLink = {
 
 export const PhoneDrawerKeyboard = {
   ...phone,
-  play: async ({ canvas }: Canvas) => {
+  play: async ({ canvas, args }: Canvas & { args: { takes?: string } }) => {
     const button = canvas.getByRole('button', { name: 'Navigation' })
     expect(canvas.queryByRole('dialog')).toBeNull()
-    button.focus()
-    // Escape closes the drawer, and so does a router's link. Both return the focus.
-    for (const keys of ['{Escape}', '{Tab}{Enter}']) {
+    // Escape closes the drawer, and so does a link. The focus returns unless the next page takes it.
+    for (const keys of ['{Escape}', '{Tab}{Tab}{Enter}']) {
+      button.focus()
       await userEvent.keyboard('{Enter}')
       // Radix focuses the drawer itself when it holds only links, and Tab reaches the first one.
       await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Navigation' })).toHaveFocus())
       expect(button).toHaveAttribute('aria-expanded', 'true')
       await userEvent.keyboard(keys)
-      await waitFor(() => expect(button).toHaveFocus())
-      expect(canvas.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(canvas.queryByRole('dialog')).toBeNull())
       expect(button).toHaveAttribute('aria-expanded', 'false')
+      // Radix returns the focus in a timer after the drawer is gone, so let that one run first.
+      await new Promise((done) => setTimeout(done, 200))
+      expect(args.takes && keys !== '{Escape}' ? canvas.getByRole('heading', { name: 'Clients' }) : button).toHaveFocus()
     }
     // The drawer stays open at the end, so that the accessibility check reads it.
-    await userEvent.keyboard('{Enter}')
+    await userEvent.click(button)
   },
 }
+export const PhoneLinkToHeading = { ...PhoneDrawerKeyboard, args: { takes: 'now' } }
+export const PhoneLinkToHeadingLater = { ...PhoneDrawerKeyboard, args: { takes: 'later' } }
 
 export const PhoneSheet = {
   ...phone,
