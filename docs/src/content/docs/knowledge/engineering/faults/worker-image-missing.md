@@ -66,12 +66,12 @@ The launch ends as `failed`, and the worker doesn't try it again. It stays ready
 ### What to do
 
 1. On the server's Mac, [run the image once](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) with the digest from the launch. This checks the signature, and downloads what's missing there.
-2. If the worker is on another Mac or runs as another user, copy the whole folder `~/Library/Caches/dev.afakt/blobs` from the server's user to the same path in the home folder of the worker's user. If there's an old `blobs` folder, rename it first, while no launch is running. The files in it are read-only, so a plain copy can't replace them. This works only between Macs with the same processor type. Make sure that the worker's user can read the files.
+2. If the worker is on another Mac or runs as another user, copy the whole folder `~/Library/Caches/dev.afakt/blobs` from the server's user to the same path in the home folder of the worker's user. If there's an old `blobs` folder, rename it first, while no launch is running. The files in it are read-only, so a plain copy can't replace them. This works only between Macs with the same processor type. Make sure that the copied folder belongs to the worker's user.
 3. Submit the launch again, without a restart of the worker.
-4. Once the launch works, you can delete the renamed folder. It has every image that this worker had, and maybe one that no other computer has. The worker downloads public images again by itself.
+4. The renamed folder has every image that this worker had. Unless you still need an old private one that no other computer has, delete the folder once the launch works. The worker downloads public images again by itself.
 
 Copy the folder only from the Mac that ran step 1, because the worker doesn't check the signature.
 
 ### Not built yet
 
-A named worker is going to get this image through the server, as `create` and `run` with `--local` do already.
+The plan is that a named worker gets this image through the server, as `create` and `run` with `--local` do already.
