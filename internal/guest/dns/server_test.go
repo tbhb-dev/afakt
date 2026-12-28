@@ -353,7 +353,7 @@ func ask(conn net.Conn, message []byte) error {
 		_, err = conn.Read(make([]byte, 512)) // the server writes it at once
 	}
 
-	return err //nolint:wrapcheck // the test looks at what it wraps
+	return err
 }
 
 func dialTCP(t *testing.T, address string) net.Conn {

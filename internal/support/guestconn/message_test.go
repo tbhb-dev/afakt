@@ -98,7 +98,7 @@ type largestRead struct {
 func (l *largestRead) Read(buffer []byte) (int, error) {
 	l.size = max(l.size, len(buffer))
 
-	return l.reader.Read(buffer) //nolint:wrapcheck // The reader under test must see io.EOF itself.
+	return l.reader.Read(buffer)
 }
 
 func TestLengthAloneAllocatesLittle(t *testing.T) {

@@ -93,7 +93,7 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
 
-		return http.StatusOK, body, err //nolint:wrapcheck // No answer holds an error's text.
+		return http.StatusOK, body, err
 	})
 	handle("GET /api/v1/secrets/{id}", func(
 		_ http.ResponseWriter, r *http.Request,

@@ -194,7 +194,7 @@ func handshake(t *testing.T, leaf tls.Certificate, roots *x509.CertPool, name st
 
 	<-done
 
-	return err //nolint:wrapcheck // The test inspects the TLS error.
+	return err
 }
 
 // The guest gets the certificate of the CA that signed the proxy's own.
