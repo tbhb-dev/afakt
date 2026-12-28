@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01maymxydve8zvncjet84a1g8t
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a record changes
+  system: server
+  shall: send the event only to clients that may read this record
+x-afakt-reason: Even without content, an event says that a record exists and when somebody works on it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  lost-rights:
+    method: test
+    level: part
+    shows: A client loses its rights to a project while it listens. It doesn't get the next event from there.
+  deleted:
+    method: test
+    level: part
+    shows: Somebody deletes a record. Only clients with rights to its project get the event.
+  two-clients:
+    method: test
+    level: part
+    shows: A record changes while a client of its project and a client of another project listen. Only the first one gets the event.

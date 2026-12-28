@@ -1,7 +1,4 @@
-import './Base/Base.css'
-import './Disabled/Disabled.css'
-import './Designed/Designed.css'
-import './Controls/Controls.css'
+import './styles'
 export type { Account } from './AccountControl'
 export type { Alarm } from './AlarmList'
 export type { AlarmLevel, AlarmState } from './AlarmBadge'

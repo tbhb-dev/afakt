@@ -20,7 +20,6 @@ go_library(
     deps = [
         "//internal/domain/workload",
         "//internal/driver/folders",
-        "//internal/driver/folders/host",
         "//vendor/github.com/pelletier/go-toml/v2:go-toml",
     ],
 )
