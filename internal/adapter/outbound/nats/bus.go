@@ -68,7 +68,8 @@ func Connect(address, credsFile string) (Bus, error) {
 		return Start()
 	}
 
-	var opts []nats.Option
+	// The client's default gives up after two minutes, for good.
+	opts := []nats.Option{nats.MaxReconnects(-1)}
 	if credsFile != "" {
 		opts = append(opts, nats.UserCredentials(credsFile))
 	}
