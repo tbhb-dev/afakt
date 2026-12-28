@@ -60,7 +60,7 @@ In a key binding, uppercase the key, replace each dot with `_`, and add the pref
 
 A key binding supplies a setting, a loader control guides the selection of a file or path, and a command override applies to a command without a file key. An entry of the kind run environment passes from afakt to a workload or build and never supplies process configuration.
 
-A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. `main` doesn't check that yet. If the file belongs to `root`, the server's own group may read it, because Kubernetes mounts a Secret that way with `fsGroup` and the mode `0440`. For the GitHub webhook, it can also be a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. Each host selects the adapter, and the first one uses the operating system's keychain.
+A `_FILE` binding supplies a path. The loader checks that the file exists. For the GitHub webhook, it can also be a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. Each host selects the adapter, and the first one uses the operating system's keychain.
 
 For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL or `AFAKT_TOKEN` for the token. Each variable takes precedence over the corresponding value in the selected context. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
 

@@ -22,7 +22,7 @@ x-afakt-rules:
         shows: A program makes its logger in one place, from an `otelslog` handler whose exporter sends `OTLP` to the collector, and before a release, one log line in the store leads to its trace.
   go-observability-003:
     level: must
-    rule: Never log raw `argv`, raw configuration values, credentials, file paths from a request, request bodies, or signatures. An error in the log can name one of afakt's own files. Record the value of a flag, an argument, or a setting only through its type, as `observability-018` says. Cap and sanitize each request-supplied value you do log.
+    rule: Never log raw `argv`, raw configuration values, credentials, file paths from a request, request bodies, or signatures. An error in the log can have the path of one of afakt's own files. Record the value of a flag, an argument, or a setting only through its type, as `observability-018` says. Cap and sanitize each request-supplied value you do log.
     reason: A sender can't leak a secret or forge a log line.
     verification:
       - method: inspection
