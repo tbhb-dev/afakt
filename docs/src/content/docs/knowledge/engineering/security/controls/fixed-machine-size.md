@@ -15,7 +15,9 @@ x-afakt-relations:
     - ../threats/host-exhaustion.md
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/serve.go
-    names: [machine, defaultMemory, growDisk]
+    names: [machine, defaultMemory]
+  - file: internal/adapter/outbound/vmprovider/disks.go
+    names: [growDisk]
   - file: internal/domain/workload/disks.go
     names: [scratchSize, workspaceSize, MaxDiskSize]
 x-afakt-values:
@@ -43,6 +45,8 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/outbound/vmprovider/serve_test.go#TestStorageSizes
         shows: stand-in
+      - test: internal/adapter/outbound/vmprovider/serve_test.go#TestGrowthLimits
+        shows: stand-in
 ---
 
 # Fixed size for each virtual machine (C11)
@@ -60,7 +64,7 @@ The guest can write to its scratch disk and its workspace disk.
 | What must be true | Tests |
 | --- | --- |
 | Each virtual machine gets 4 processors and 6 GiB of memory. | None |
-| The workspace disk defaults to 32 GiB and the scratch disk to 64 GiB. Each has a limit of 1 TiB. | `TestStorageSizes` |
+| The workspace disk defaults to 32 GiB and the scratch disk to 64 GiB. Each has a limit of 1 TiB. | `TestStorageSizes`, `TestGrowthLimits` |
 
 ## Limits
 
