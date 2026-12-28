@@ -8,7 +8,7 @@ x-afakt-constraint-status: approved
 x-afakt-constraint:
   imposed-by: The cookie standard
   fact: allows each port of a host to read the cookies of the others
-x-afakt-consequence: Services on different ports of `localhost` see each other's cookies. A separate host name for each keeps them apart, as long as no cookie has a shared parent as its `Domain`.
+x-afakt-consequence: Services on different ports of `localhost` see each other's cookies. With a separate host name for each, and no cookie that has a shared parent as its `Domain`, a browser keeps the cookies apart. But a page can send the browser to the other service's name on its own port, and that port then gets the other service's cookie. Chromium 161, Firefox 162, and WebKit 27.2 did so in a test on macOS, also with `SameSite=Strict`.
 x-afakt-platforms:
   - macOS
   - Linux

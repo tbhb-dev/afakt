@@ -40,7 +40,7 @@ func printDisk(disk string) error {
 		_, err = fmt.Println(device)
 	}
 
-	return err //nolint:wrapcheck // It names the disk.
+	return err
 }
 
 func deviceOf(disk string) (string, error) {

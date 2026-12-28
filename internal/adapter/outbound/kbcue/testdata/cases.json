@@ -11,7 +11,7 @@
   {"name": "bad package", "want": "schema: docs/cue/b.cue:1:1: package", "set": {"docs/cue/b.cue": "package other\nx: 1"}},
   {"name": "no index", "want": "\"Index\"", "delete": ["docs/cue/index.cue"]},
   {"name": "conflict between two files", "want": "schema: docs/cue/b.cue:2:37: pages.Fault", "set": {"docs/cue/b.cue": "package docs\npages: \"Fault\": {frontmatter: type: \"Other\"}"}},
-  {"name": "bad records", "want": "schema: docs/cue/b.cue:2:10: records", "set": {"docs/cue/b.cue": "package docs\nrecords: 1"}},
+  {"name": "bad records", "want": "schema: docs/cue/a.cue:2:10: records", "set": {"docs/cue/a.cue": "package docs\nrecords: 1"}},
   {"name": "records conflict", "want": "needs", "set": {"docs/cue/b.cue": "package docs\nrecords: needs: {type: \"Wrong\"}"}},
   {"name": "generic conflict", "want": "schema: docs/cue/a.cue:2:14: generic.a", "clear": true, "set": {"rules/docs/schemas/frontmatter.schema.json": "{\"properties\":{\"type\":{\"enum\":[\"Guide\"]}}}", "docs/cue/a.cue": "package docs\ngeneric: {a: int & string}\npages: {}\nrecords: {}"}},
   {"name": "first error without a place", "want": "schema: docs/cue/b.cue:2:14: generic.a", "set": {"docs/cue/b.cue": "package docs\ngeneric: a: (1 | 2) & 3"}},
