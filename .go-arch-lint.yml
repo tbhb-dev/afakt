@@ -426,7 +426,8 @@ deps:
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
   domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
-  app_launch: {mayDependOn: [app_launch, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]}
+  app_launch:
+    mayDependOn: [app_launch, domain_agentrun, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
   app_llmgateway:
     mayDependOn: [domain_llm, domain_llmprofile, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
                   s_faults, s_httphead, out_secretstoretest]
@@ -456,8 +457,8 @@ deps:
                   s_program, s_wire, api_guest]
     canUse: [rapid]
   supervisor_guesttest:
-    mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress, out_vmprovider,
-                  boot_workload, guest_hostconn, guest_tasklog, s_guestconn, api_guest]
+    mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress,
+                  guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
@@ -468,8 +469,8 @@ deps:
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
   in_temporalworker: {mayDependOn: [in_temporalworker], canUse: [temporal_sdk, rapid]}  # Only a test can use rapid.
   in_temporalworker_server:
-    mayDependOn: [in_temporalworker, domain_agentrun, domain_typeid, domain_workload, app_workload, workflow,
-                  activities, out_temporalserver, s_idbytes, drv_files, drv_files_host, s_atomicfile]
+    mayDependOn: [in_temporalworker, domain_agentrun, domain_typeid, domain_workload, app_launch, app_workload,
+                  workflow, activities, out_temporalserver, s_idbytes, drv_files, drv_files_host, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_webhook: {mayDependOn: [in_webhook]}
   in_guestconn:
@@ -804,7 +805,8 @@ deps:
                   out_releasebundle, out_releasefeed]
   boot_workload:
     mayDependOn: [boot_workload, app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy,
-                  drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor, s_faults]
+                  drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor,
+                  supervisor_test, guest_hostconn, s_faults]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
