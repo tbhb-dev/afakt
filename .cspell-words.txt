@@ -727,6 +727,7 @@ synoacltool
 synoshare
 synouser
 synowebapi
+syscalls
 sysctls
 syslimits
 sysrq
