@@ -51,6 +51,8 @@ var (
 	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
 )
 
+const webPort = 8082 // The web UI's default, beside the server's 8080 and the worker's 8081.
+
 func defaults(defaultPort uint16) Config {
 	var paths folders.Folders
 
@@ -71,7 +73,7 @@ func defaults(defaultPort uint16) Config {
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
 			WebOrigin:            "",
 			WebAddresses:         []string{"127.0.0.1", "::1"}, // Browsers try both.
-			WebPort:              8082,
+			WebPort:              webPort,
 		},
 	}
 }

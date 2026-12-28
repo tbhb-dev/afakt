@@ -4,14 +4,14 @@
 package web
 
 import (
-	"bytes"
 	"context"
-	_ "embed" // For the page.
 	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	_ "embed" // For the page.
 )
 
 // All that a page from here may load is what this listener sends.
@@ -33,7 +33,8 @@ var page []byte
 // write any header, so only the listener's address keeps programs out.
 func New(origin string, health http.Handler) http.Handler {
 	_, host, _ := strings.Cut(origin, "://")
-	cached := &reused{next: health}
+	cached := new(reused)
+	cached.next = health
 
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		api := strings.HasPrefix(request.URL.Path, "/api/")
@@ -110,7 +111,7 @@ func (r *reused) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 
 	writer.Header().Set("Content-Type", last.header.Get("Content-Type"))
 	writer.WriteHeader(last.status)
-	_, _ = writer.Write(last.body.Bytes())
+	_, _ = writer.Write(last.body)
 }
 
 func (r *reused) get(request *http.Request) answer {
@@ -118,7 +119,9 @@ func (r *reused) get(request *http.Request) answer {
 	defer r.mu.Unlock()
 
 	if time.Since(r.at) >= fresh {
-		next := answer{header: http.Header{}, status: http.StatusOK}
+		var next answer
+
+		next.header, next.status = http.Header{}, http.StatusOK
 		// Others get this answer too, so one who leaves mustn't make the checks fail.
 		r.next.ServeHTTP(&next, request.WithContext(context.WithoutCancel(request.Context())))
 		r.at, r.last = time.Now(), next
@@ -131,11 +134,15 @@ func (r *reused) get(request *http.Request) answer {
 type answer struct {
 	header http.Header
 	status int
-	body   bytes.Buffer
+	body   []byte
 }
 
 func (a *answer) Header() http.Header { return a.header }
 
-func (a *answer) Write(data []byte) (int, error) { return a.body.Write(data) }
+func (a *answer) Write(data []byte) (int, error) {
+	a.body = append(a.body, data...)
+
+	return len(data), nil
+}
 
 func (a *answer) WriteHeader(status int) { a.status = status }

@@ -59,6 +59,41 @@ func (s Server) Validate() error {
 // An origin as a browser writes it in Origin, apart from what validateWeb checks.
 var webOrigin = regexp.MustCompile(`^(http|https)://([a-z0-9._-]+|\[[0-9a-f:.]+\])(:[1-9][0-9]*)?$`)
 
+// canonicalHost says whether a browser leaves an IPv6 address as it is.
+func canonicalHost(host string) bool {
+	inner, bracketed := strings.CutPrefix(host, "[")
+	address, err := netip.ParseAddr(strings.TrimSuffix(inner, "]"))
+
+	return !bracketed || err == nil && address.Is6() && "["+address.String()+"]" == host
+}
+
+// canonicalPort says whether a browser keeps the port, which is empty or starts with a colon.
+func canonicalPort(scheme, port string) bool {
+	if port == "" {
+		return true
+	}
+
+	_, err := strconv.ParseUint(port[1:], 10, 16)
+
+	defaulted := scheme == "http" && port == ":80" || scheme == "https" && port == ":443"
+
+	return err == nil && !defaulted
+}
+
+// WebListen returns where the web UI listens: nowhere without web_origin.
+func (s Server) WebListen() []string {
+	if s.WebOrigin == "" {
+		return nil
+	}
+
+	listen := make([]string, 0, len(s.WebAddresses))
+	for _, address := range s.WebAddresses {
+		listen = append(listen, net.JoinHostPort(address, strconv.Itoa(int(s.WebPort))))
+	}
+
+	return listen
+}
+
 // validateWeb checks the web UI's settings. Its listener compares Host and Origin with
 // web_origin byte for byte, so only the form that browsers send can work.
 func (s Server) validateWeb() error {
@@ -83,39 +118,6 @@ func (s Server) validateWeb() error {
 	}
 
 	return nil
-}
-
-// canonicalHost says whether a browser leaves an IPv6 address as it is.
-func canonicalHost(host string) bool {
-	inner, bracketed := strings.CutPrefix(host, "[")
-	address, err := netip.ParseAddr(strings.TrimSuffix(inner, "]"))
-
-	return !bracketed || err == nil && address.Is6() && "["+address.String()+"]" == host
-}
-
-// canonicalPort says whether a browser keeps the port, which is empty or starts with a colon.
-func canonicalPort(scheme, port string) bool {
-	if port == "" {
-		return true
-	}
-
-	_, err := strconv.ParseUint(port[1:], 10, 16)
-
-	return err == nil && !(scheme == "http" && port == ":80" || scheme == "https" && port == ":443")
-}
-
-// WebListen returns where the web UI listens: nowhere without web_origin.
-func (s Server) WebListen() []string {
-	if s.WebOrigin == "" {
-		return nil
-	}
-
-	listen := make([]string, 0, len(s.WebAddresses))
-	for _, address := range s.WebAddresses {
-		listen = append(listen, net.JoinHostPort(address, strconv.Itoa(int(s.WebPort))))
-	}
-
-	return listen
 }
 
 func (s Server) allowed(host netip.Addr) bool {

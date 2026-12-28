@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/config"
@@ -29,7 +28,9 @@ import (
 
 const (
 	unixNetwork = "unix"
-	webMark     = "web " // Before the address of the web UI's listener.
+	webMark     = "web "    // Before the address of the web UI's listener.
+	routeMark   = "routes " // Before the patterns of the API's routes, one on each line.
+	ownComputer = "127.0.0.1"
 )
 
 // Capture the actual ephemeral ports without reserving and releasing a port.
@@ -42,6 +43,16 @@ type listenerLog struct {
 func (l listenerLog) Handle(ctx context.Context, record slog.Record) error {
 	// First, because a test that has the addresses can read the log.
 	err := l.Handler.Handle(ctx, record)
+
+	// Only a test that logs debug records gets this far with them.
+	if record.Message == "serving routes" {
+		record.Attrs(func(attr slog.Attr) bool {
+			patterns, _ := attr.Value.Any().([]string)
+			l.addresses <- routeMark + strings.Join(patterns, "\n")
+
+			return true
+		})
+	}
 
 	mark, web := "", record.Message == "listening for the web UI"
 	if web {
@@ -131,6 +142,7 @@ func listenerConfig(host, socket string) config.Config {
 		Server: config.Server{
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+			WebOrigin:            "", WebAddresses: nil, WebPort: 0,
 		},
 	}
 }
@@ -161,17 +173,18 @@ func webConfig(t *testing.T) config.Config {
 	t.Helper()
 
 	state := stateFolder(t)
-	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
+	cfg := listenerConfig(ownComputer, filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store, cfg.Folders.Cache = state, state
 	cfg.Server.WebOrigin = "http://afakt.localhost:8082"
-	cfg.Server.WebAddresses = []string{"127.0.0.1"}
+	cfg.Server.WebAddresses = []string{ownComputer}
 
 	return cfg
 }
 
 // runWeb runs a whole server with cfg until ctx ends.
 func runWeb(ctx context.Context, cfg config.Config, addresses chan string) error {
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	debug := &slog.HandlerOptions{AddSource: false, Level: slog.LevelDebug, ReplaceAttr: nil}
+	log := slog.New(listenerLog{slog.NewTextHandler(os.Stderr, debug), addresses})
 
 	var noImages secrets.Pull
 
@@ -179,13 +192,13 @@ func runWeb(ctx context.Context, cfg config.Config, addresses chan string) error
 		noImages)
 }
 
-// The web UI's listener has a closed list of routes. This sends it each route of the API,
-// also one that a later change adds, because the list comes from the API's own muxes.
+// The web UI's listener has a closed list of routes. This sends it each route that the same
+// server has on the API, also one that a later change adds, because the server lists them.
 func TestWebListenerRoutes(t *testing.T) {
 	t.Parallel()
 
 	cfg := webConfig(t)
-	addresses, done := make(chan string, 3), make(chan error, 1)
+	addresses, done := make(chan string, 4), make(chan error, 1)
 	ctx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 
 	go func() { done <- runWeb(ctx, cfg, addresses) }()
@@ -195,25 +208,25 @@ func TestWebListenerRoutes(t *testing.T) {
 		requireOK(t, <-done)
 	})
 
-	var web string
-	for web == "" {
+	var (
+		web      string
+		patterns []string
+	)
+
+	for web == "" || patterns == nil {
 		select {
-		case address := <-addresses:
-			web, _ = strings.CutPrefix(address, webMark)
-			if web == address {
-				web = ""
+		case message := <-addresses:
+			if address, found := strings.CutPrefix(message, webMark); found {
+				web = address
+			}
+
+			if list, found := strings.CutPrefix(message, routeMark); found {
+				patterns = strings.Split(list, "\n")
 			}
 		case err := <-done:
 			t.Fatal(err)
 		}
 	}
-
-	api := newAPI(cfg, serverfiles.New(nil))
-	api.Webhook = http.NotFoundHandler()
-	api.Pull = func(context.Context, string) (string, error) { return "", nil }
-
-	patterns, err := api.Routes(ctx, slog.Default())
-	requireOK(t, err)
 
 	for _, known := range []string{
 		"POST /api/v1/secrets", "GET /api/v1/server", "POST /webhooks/github", "GET /readyz",
@@ -226,12 +239,12 @@ func TestWebListenerRoutes(t *testing.T) {
 	refusesRoutes(t, web, patterns)
 }
 
-// refusesRoutes sends each pattern to the web listener as its own page would, which
+// webSender returns what sends a request to the web listener as its own page would, which
 // passes every check, so that only the closed list is left to refuse it.
-func refusesRoutes(t *testing.T, web string, patterns []string) {
+func webSender(t *testing.T, web string) func(method, path string) (int, string) {
 	t.Helper()
 
-	send := func(method, path string) (int, string) {
+	return func(method, path string) (int, string) {
 		t.Helper()
 
 		req, err := http.NewRequestWithContext(t.Context(), method, "http://"+web+path, nil)
@@ -241,7 +254,11 @@ func refusesRoutes(t *testing.T, web string, patterns []string) {
 		req.Header.Set("Sec-Fetch-Site", "same-origin")
 
 		resp, err := http.DefaultTransport.RoundTrip(req)
-		requireOK(t, err)
+		if err != nil {
+			t.Fatal(err)
+
+			return 0, ""
+		}
 
 		defer func() { _ = resp.Body.Close() }()
 
@@ -250,6 +267,12 @@ func refusesRoutes(t *testing.T, web string, patterns []string) {
 
 		return resp.StatusCode, string(body)
 	}
+}
+
+func refusesRoutes(t *testing.T, web string, patterns []string) {
+	t.Helper()
+
+	send := webSender(t, web)
 	_, page := send(http.MethodGet, "/")
 	wildcard := regexp.MustCompile(`\{[^}]*\}`)
 
@@ -267,22 +290,25 @@ func refusesRoutes(t *testing.T, web string, patterns []string) {
 
 		for _, method := range methods {
 			status, body := send(method, path)
-			closed := status == http.StatusNotFound
-
-			switch {
-			case pattern == "GET /api/v1/health":
-				closed = status == http.StatusOK && body != page
-			case strings.HasPrefix(path, "/api/"):
-			case method == http.MethodGet:
-				closed = status == http.StatusOK && body == page
-			default:
-				closed = status == http.StatusMethodNotAllowed
-			}
-
-			if !closed {
+			if !closed(pattern, method, path, status, body, page) {
 				t.Errorf("%s %s of %q: %d %s", method, path, pattern, status, body)
 			}
 		}
+	}
+}
+
+// closed says whether the web listener's answer to a route of the API is the right one.
+// Only health is the API's answer. Outside /api/, a GET gets the page.
+func closed(pattern, method, path string, status int, body, page string) bool {
+	switch {
+	case pattern == "GET /api/v1/health":
+		return status == http.StatusOK && body != page
+	case strings.HasPrefix(path, "/api/"):
+		return status == http.StatusNotFound
+	case method == http.MethodGet:
+		return status == http.StatusOK && body == page
+	default:
+		return status == http.StatusMethodNotAllowed
 	}
 }
 
@@ -290,9 +316,9 @@ func refusesRoutes(t *testing.T, web string, patterns []string) {
 func TestWebListenerAllOrNone(t *testing.T) {
 	t.Parallel()
 
-	var lc net.ListenConfig
+	var listening net.ListenConfig
 
-	free, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	free, err := listening.Listen(t.Context(), "tcp", ownComputer+":0")
 	if err != nil {
 		t.Fatal(err)
 
@@ -304,7 +330,7 @@ func TestWebListenerAllOrNone(t *testing.T) {
 
 	cfg := webConfig(t)
 	// The second one finds the port in use.
-	cfg.Server.WebAddresses = []string{"127.0.0.1", "127.0.0.1"}
+	cfg.Server.WebAddresses = []string{ownComputer, ownComputer}
 	_, port, err := net.SplitHostPort(address)
 	requireOK(t, err)
 
@@ -322,7 +348,7 @@ func TestWebListenerAllOrNone(t *testing.T) {
 	}
 
 	for network, left := range map[string]string{"tcp": address, unixNetwork: cfg.Server.Socket} {
-		again, err := lc.Listen(t.Context(), network, left)
+		again, err := listening.Listen(t.Context(), network, left)
 		if err != nil {
 			t.Fatal(err)
 

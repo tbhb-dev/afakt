@@ -56,7 +56,7 @@ type Server struct {
 	// Web alone answers at WebAddresses, the web UI's host:port pairs.
 	Web          http.Handler
 	WebAddresses []string
-	Pull     func(ctx context.Context, reference string) (digest string, err error)
+	Pull         func(ctx context.Context, reference string) (digest string, err error)
 
 	Requests *Requests
 	Checks   Checks
@@ -85,10 +85,14 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return s.Files.Present(ctx, socketCheck)
 	})
 
-	handler, _, err := s.routes(ctx, log)
+	handler, routes, err := s.routes(ctx, log)
 	if err != nil {
 		return err
 	}
+
+	// ServeListener adds these to each of the API's listeners.
+	probes(ctx, listedMux{http.NewServeMux(), &routes}, s.Checks)
+	log.DebugContext(ctx, "serving routes", "patterns", routes)
 
 	listeners, err := s.listen(ctx, log)
 	if err != nil {
@@ -101,14 +105,6 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	}
 
 	return s.serveAll(ctx, log, listeners, handler, web)
-}
-
-// Routes returns the pattern of each route that Serve puts on the API's listeners.
-func (s *Server) Routes(ctx context.Context, log *slog.Logger) ([]string, error) {
-	_, list, err := s.routes(ctx, log)
-	probes(ctx, listedMux{http.NewServeMux(), &list}, s.Checks)
-
-	return list, err
 }
 
 // routes returns the handler of the API's listeners, and the patterns of its routes. Every

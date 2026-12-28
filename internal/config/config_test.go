@@ -47,6 +47,7 @@ const (
 	homeEnv      = "HOME"
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
+	publicIP     = "8.8.8.8"
 	portKey      = "port"
 	assetsEnv    = "AFAKT_STORAGE_ASSETS"
 	relativeDir  = "relative"
@@ -535,16 +536,6 @@ func TestServerBinds(t *testing.T) {
 
 	checkListeners(t, defaults)
 
-	defaults.WebOrigin = "https://a"
-	if got := strings.Join(defaults.WebListen(), " "); got != "127.0.0.1:8082 [::1]:8082" {
-		t.Error("listens by default on", got)
-	}
-
-	web := load("[server]\nweb_origin='https://a'\nweb_addresses=['10.1.2.3']\nweb_port=9")
-	if got := strings.Join(web.WebListen(), " "); got != "10.1.2.3:9" {
-		t.Error("listens on", got)
-	}
-
 	custom := load(`[server]
 api_address="fd00::1"
 unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
@@ -561,7 +552,7 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 
 	custom.Socket = ""
-	for _, host := range []string{"8.8.8.8", "::", "100.64.1.2"} {
+	for _, host := range []string{publicIP, "::", "100.64.1.2"} {
 		custom.API = host
 		if !errors.Is(custom.Validate(), config.ErrBind) {
 			t.Errorf("accepted %s", host)
@@ -569,36 +560,44 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 }
 
-func TestWebSettings(t *testing.T) {
-	t.Parallel()
-
-	web := config.Server{
-		API: loopbackIP, UnauthenticatedBinds: []string{"loopback"},
+// webServer is the settings of a server with a web UI.
+func webServer() config.Server {
+	return config.Server{
+		API: loopbackIP, Socket: "", UnauthenticatedBinds: []string{"loopback"},
+		WebOrigin:    "http://afakt.localhost:8082",
 		WebAddresses: []string{loopbackIP, "::1"}, WebPort: 8082,
 	}
+}
 
-	// Without web_origin, nothing listens, and its other settings don't count.
-	off := web
-	off.UnauthenticatedBinds = []string{"100.64.0.0/10"}
-	off.API = "100.64.0.1"
+func TestWebDefaults(t *testing.T) {
+	t.Parallel()
 
-	if err := off.Validate(); err != nil || off.WebListen() != nil {
-		t.Error("without web_origin:", err, off.WebListen())
-	}
+	path := filepath.Join(t.TempDir(), "config.toml")
+	lookup := func(key string) (string, bool) { return path, key == configEnv }
 
-	check := func(change func(*config.Server), want, named string) {
-		t.Helper()
+	for body, want := range map[string]string{
+		"":                                 "",
+		"[server]\nweb_origin='https://a'": "127.0.0.1:8082 [::1]:8082",
+		"[server]\nweb_origin='https://a'\nweb_addresses=['10.1.2.3']\nweb_port=9": "10.1.2.3:9",
+	} {
+		err := os.WriteFile(path, []byte(body), 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-		server := web
-		server.WebOrigin = "http://afakt.localhost:8082"
-		change(&server)
+		cfg, err := config.LoadFlags(map[string]string{portKey: "0"}, lookup, 8080, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
 
-		err := server.Validate()
-		if want == "" && err != nil ||
-			want != "" && (err == nil || !strings.Contains(err.Error(), want+named)) {
-			t.Errorf("%q %q: got %v, want %q", server.WebOrigin, server.WebAddresses, err, want)
+		if got := strings.Join(cfg.Server.WebListen(), " "); got != want {
+			t.Errorf("%q listens on %q, want %q", body, got, want)
 		}
 	}
+}
+
+func TestWebOrigin(t *testing.T) {
+	t.Parallel()
 
 	for origin, allowed := range map[string]bool{
 		"http://afakt.localhost:8082": true, "https://afakt.example.com": true,
@@ -610,20 +609,48 @@ func TestWebSettings(t *testing.T) {
 		"http://a:65536": false, "http://[0::1]": false, "http://[127.0.0.1]": false,
 		"http://a b": false,
 	} {
-		want := "server.web_origin"
-		if allowed {
-			want = ""
+		server := webServer()
+		server.WebOrigin = origin
+
+		err := server.Validate()
+		if (err == nil) != allowed ||
+			err != nil && !strings.Contains(err.Error(), "server.web_origin") {
+			t.Errorf("%q: %v", origin, err)
 		}
+	}
+}
 
-		check(func(s *config.Server) { s.WebOrigin = origin }, want, "")
+func TestWebAddresses(t *testing.T) {
+	t.Parallel()
+
+	// Without web_origin, nothing listens, and its other settings don't count.
+	off := webServer()
+	off.WebOrigin, off.API = "", "100.64.0.1"
+	off.UnauthenticatedBinds = []string{"100.64.0.0/10"}
+
+	err := off.Validate()
+	if err != nil || off.WebListen() != nil {
+		t.Error("without web_origin:", err, off.WebListen())
 	}
 
-	for _, address := range []string{"0.0.0.0", "::", "8.8.8.8", "10.0.0.1", "localhost", ""} {
-		check(func(s *config.Server) { s.WebAddresses = []string{loopbackIP, address} },
-			"unauthenticated-bind: server.web_addresses ", fmt.Sprintf("%q", address))
+	for _, address := range []string{"0.0.0.0", "::", publicIP, "10.0.0.1", "localhost", ""} {
+		server := webServer()
+		server.WebAddresses = []string{loopbackIP, address}
+		want := fmt.Sprintf("unauthenticated-bind: server.web_addresses %q", address)
+
+		err = server.Validate()
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("got %v, want %q", err, want)
+		}
 	}
 
-	check(func(s *config.Server) { s.WebAddresses = nil }, "server.web_addresses is empty", "")
+	server := webServer()
+	server.WebAddresses = nil
+
+	err = server.Validate()
+	if !errors.Is(err, config.ErrBind) {
+		t.Error("without an address:", err)
+	}
 }
 
 func TestServerLongSocket(t *testing.T) {
@@ -632,11 +659,9 @@ func TestServerLongSocket(t *testing.T) {
 	// Windows needs a volume, and 103 bytes fits on all three systems.
 	root := filepath.VolumeName(t.TempDir()) + string(filepath.Separator)
 
-	server := config.Server{
-		API:                  loopbackIP,
-		Socket:               root + strings.Repeat("s", 103-len(root)),
-		UnauthenticatedBinds: []string{"loopback", "unix"},
-	}
+	server := webServer()
+	server.WebOrigin, server.Socket = "", root+strings.Repeat("s", 103-len(root))
+	server.UnauthenticatedBinds = []string{"loopback", "unix"}
 
 	err := server.Validate()
 	if err != nil {
@@ -764,7 +789,7 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		{"::ffff:0.0.0.0", false},
 		{"100.63.255.255", false},
 		{"100.128.0.0", false},
-		{"8.8.8.8", false},
+		{publicIP, false},
 		{"2606:4700:4700::1111", false},
 		{"192.168.0.1", false},
 		{"fd00::1", false},

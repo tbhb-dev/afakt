@@ -26,14 +26,15 @@ const (
 	host   = "afakt.localhost:8082"
 	health = "/api/v1/health"
 	same   = "same-origin"
+	fetch  = "Sec-Fetch-Site"
 )
 
 // ask sends one request. An empty value of headers leaves the header out.
 func ask(
-	handler http.Handler, method, path, to string, headers http.Header,
+	ctx context.Context, handler http.Handler, method, path, host string, headers http.Header,
 ) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(method, "/", nil)
-	request.URL.Path, request.Host, request.Header = path, to, headers
+	request := httptest.NewRequestWithContext(ctx, method, "/", nil)
+	request.URL.Path, request.Host, request.Header = path, host, headers
 	answer := httptest.NewRecorder()
 	handler.ServeHTTP(answer, request)
 
@@ -58,9 +59,9 @@ func counted(runs *atomic.Int32) http.Handler {
 func TestChecks(t *testing.T) {
 	t.Parallel()
 
-	own := func(site ...string) http.Header { return http.Header{"Sec-Fetch-Site": site} }
+	own := func(site ...string) http.Header { return http.Header{fetch: site} }
 	from := func(values ...string) http.Header {
-		return http.Header{"Sec-Fetch-Site": {same}, "Origin": values}
+		return http.Header{fetch: {same}, "Origin": values}
 	}
 
 	for name, test := range map[string]struct {
@@ -99,72 +100,101 @@ func TestChecks(t *testing.T) {
 	} {
 		var runs atomic.Int32
 
-		answer := ask(web.New(origin, counted(&runs)), "GET", test.path, test.host, test.headers)
+		answer := ask(t.Context(), web.New(origin, counted(&runs)), "GET", test.path, test.host,
+			test.headers)
 		if answer.Code != test.status || test.status != 200 && runs.Load() != 0 {
 			t.Errorf("%s: %d after %d runs, want %d", name, answer.Code, runs.Load(), test.status)
 		}
 	}
 }
 
-// Whatever a request holds, it gets the answer of this model, which is the table of routes
-// and checks, and each answer has the headers.
+// sent is what a request of TestAnyRequest holds.
+type sent struct {
+	method, path, host string
+	origins, sites     []string
+}
+
+// drawRequest draws mostly right values, so that many requests reach the routes.
+func drawRequest(draw *rapid.T) sent {
+	values := func(name, good string) []string {
+		one := rapid.SampledFrom([]string{good, "", "same-site", "http://evil.example"})
+
+		return rapid.OneOf(rapid.Just([]string{good}), rapid.SliceOfN(one, 0, 2)).Draw(draw, name)
+	}
+
+	hosts := []string{host, host, host, "", "evil.example"}
+
+	return sent{
+		method: rapid.SampledFrom([]string{"GET", "HEAD", "POST", "DELETE", "OPTIONS"}).
+			Draw(draw, "method"),
+		path: rapid.OneOf(
+			rapid.SampledFrom([]string{health, health + "/", "/api/v1/secrets", "/assets/a.js"}),
+			rapid.StringMatching(`/(api|assets|x)?(/[a-z0-9.]{0,6}){0,3}`),
+		).Draw(draw, "path"),
+		host:    rapid.SampledFrom(hosts).Draw(draw, "host"),
+		origins: values("origin", origin),
+		sites:   values("site", same),
+	}
+}
+
+// passes says whether a request passes the checks.
+func (s sent) passes() bool {
+	return s.host == host &&
+		(!strings.HasPrefix(s.path, "/api/") || slices.Equal(s.sites, []string{same})) &&
+		!slices.ContainsFunc(s.origins, func(value string) bool { return value != origin })
+}
+
+// model says which status a request gets, and whether it runs the health route. It's the
+// table of routes and checks.
+func (s sent) model() (int, int32) {
+	below := strings.HasPrefix(s.path, "/api/")
+
+	switch {
+	case !s.passes():
+		return http.StatusForbidden, 0
+	case s.path != health && (below || strings.HasPrefix(s.path, "/assets/")):
+		return http.StatusNotFound, 0
+	case s.method != "GET":
+		return http.StatusMethodNotAllowed, 0
+	case s.path == health:
+		return http.StatusOK, 1
+	default:
+		return http.StatusOK, 0
+	}
+}
+
+// Whatever a request holds, it gets the answer of the model, with the headers.
 func TestAnyRequest(t *testing.T) {
 	t.Parallel()
 
-	rapid.Check(t, func(t *rapid.T) {
-		method := rapid.SampledFrom([]string{"GET", "HEAD", "POST", "DELETE", "OPTIONS"}).
-			Draw(t, "method")
-		path := rapid.OneOf(
-			rapid.SampledFrom([]string{health, health + "/", "/api/v1/secrets", "/assets/a.js"}),
-			rapid.StringMatching(`/(api|assets|x)?(/[a-z0-9.]{0,6}){0,3}`),
-		).Draw(t, "path")
-		// Mostly the right values, so that many requests pass the checks and reach the routes.
-		to := rapid.SampledFrom([]string{host, host, host, "", "evil.example"}).Draw(t, "host")
-		values := func(name, good string) []string {
-			one := rapid.SampledFrom([]string{good, "", "same-site", "http://evil.example"})
-
-			return rapid.OneOf(rapid.Just([]string{good}), rapid.SliceOfN(one, 0, 2)).Draw(t, name)
-		}
-		origins, sites := values("origin", origin), values("site", same)
+	rapid.Check(t, func(draw *rapid.T) {
+		request := drawRequest(draw)
 		headers := http.Header{}
 
-		if len(origins) > 0 {
-			headers["Origin"] = origins
+		if len(request.origins) > 0 {
+			headers["Origin"] = request.origins
 		}
 
-		if len(sites) > 0 {
-			headers["Sec-Fetch-Site"] = sites
+		if len(request.sites) > 0 {
+			headers[fetch] = request.sites
 		}
 
 		var runs atomic.Int32
 
-		answer := ask(web.New(origin, counted(&runs)), method, path, to, headers)
+		answer := ask(draw.Context(), web.New(origin, counted(&runs)), request.method,
+			request.path, request.host, headers)
 
-		below := strings.HasPrefix(path, "/api/")
-		passes := to == host && (!below || slices.Equal(sites, []string{same})) &&
-			!slices.ContainsFunc(origins, func(value string) bool { return value != origin })
-		want, wantRuns := http.StatusOK, int32(0)
-
-		switch {
-		case !passes:
-			want = http.StatusForbidden
-		case path != health && (below || strings.HasPrefix(path, "/assets/")):
-			want = http.StatusNotFound
-		case method != "GET":
-			want = http.StatusMethodNotAllowed
-		case path == health:
-			wantRuns = 1
-		}
-
+		want, wantRuns := request.model()
 		if answer.Code != want || runs.Load() != wantRuns {
-			t.Fatalf("%d after %d runs, want %d after %d", answer.Code, runs.Load(), want, wantRuns)
+			draw.Fatalf("%d after %d runs, want %d after %d",
+				answer.Code, runs.Load(), want, wantRuns)
 		}
 
-		checkHeaders(t, answer.Header(), below)
+		checkHeaders(draw, answer.Header(), strings.HasPrefix(request.path, "/api/"))
 	})
 }
 
-func checkHeaders(t *rapid.T, got http.Header, api bool) {
+func checkHeaders(draw *rapid.T, got http.Header, api bool) {
 	cache := map[bool]string{true: "no-store", false: "no-cache"}[api]
 
 	for name, want := range map[string]string{
@@ -178,7 +208,7 @@ func checkHeaders(t *rapid.T, got http.Header, api bool) {
 		"Access-Control-Allow-Origin":  "",
 	} {
 		if got.Get(name) != want {
-			t.Fatalf("%s: %q, want %q", name, got.Get(name), want)
+			draw.Fatalf("%s: %q, want %q", name, got.Get(name), want)
 		}
 	}
 }
@@ -187,7 +217,7 @@ func checkHeaders(t *rapid.T, got http.Header, api bool) {
 func TestPage(t *testing.T) {
 	t.Parallel()
 
-	answer := ask(web.New(origin, nil), "GET", "/", host, nil)
+	answer := ask(t.Context(), web.New(origin, nil), "GET", "/", host, nil)
 	body := answer.Body.String()
 
 	if answer.Header().Get("Content-Type") != "text/html; charset=utf-8" ||
@@ -213,7 +243,7 @@ func TestHealthReused(t *testing.T) {
 		get := func(ctx context.Context, want string) {
 			request := httptest.NewRequestWithContext(ctx, "GET", health, nil)
 			request.Host = host
-			request.Header.Set("Sec-Fetch-Site", same)
+			request.Header.Set(fetch, same)
 
 			answer := httptest.NewRecorder()
 			handler.ServeHTTP(answer, request)
@@ -228,9 +258,9 @@ func TestHealthReused(t *testing.T) {
 		left, leave := context.WithCancel(t.Context())
 		leave()
 		get(left, "1")
-		time.Sleep(time.Second - 1)
+		time.Sleep(time.Second - time.Nanosecond)
 		get(t.Context(), "1")
-		time.Sleep(1)
+		time.Sleep(time.Nanosecond)
 		get(t.Context(), "2")
 	})
 }
@@ -251,7 +281,7 @@ func TestHealthOnceForAll(t *testing.T) {
 
 	for range 10 {
 		waiting.Go(func() {
-			ask(handler, "GET", health, host, http.Header{"Sec-Fetch-Site": {same}})
+			ask(t.Context(), handler, "GET", health, host, http.Header{fetch: {same}})
 		})
 	}
 
