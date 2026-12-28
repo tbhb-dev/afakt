@@ -40,7 +40,9 @@ try {
   assert.deepEqual(architectureItems, [[
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
-    "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "Audit log", "FDIR", "Observability", "Alarms",
+    "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "Audit log", "FDIR", "Observability", "Web UI", "Alarms",
+    "Events",
+    "Project management", "Work management",
     "Events",
     "Project management", "Work management",
   ]])
