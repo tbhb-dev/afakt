@@ -39,7 +39,7 @@ The command prints nothing on standard output. If the system's service manager r
 
 On a Mac, `enable` writes a LaunchAgent at `~/Library/LaunchAgents/dev.afakt.updater.plist` and loads it with `launchctl`. If no user holds a screen session, it writes the file and succeeds with a note that the updater starts at the next sign-in. On Linux and Windows, this command isn't supported yet and fails with an error.
 
-`enable` refuses to replace a service definition file that `afaktup` didn't write, and refuses a command path containing a control character on a Mac.
+`enable` refuses to replace a service definition file that `afaktup` didn't write.
 
 ## Exit status
 
