@@ -14,13 +14,12 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // fakeAttached ends its start and its main process after a time, unless ctx ends first.
 type fakeAttached struct {
-	port.Process
+	Process
 
 	starts, runs                            time.Duration
 	followErr, waitErr, removeErr, closeErr error
