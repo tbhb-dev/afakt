@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/driver/windows/signals"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 )
 
 func TestSignals(t *testing.T) {

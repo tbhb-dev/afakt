@@ -12,7 +12,7 @@ updated: "2026-12-28"
 
 # afakt security controls
 
-`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. Two of them, [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md), only matter when the server downloads afakt's private image. They need a saved packages token, and the controls for model requests need a saved model credential. The server can save either one only on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
+`afakt workload --local` applies these controls on a Mac and on Linux. Where the two differ, the page says so. [C15](private-image-signature.md) and [C16](packages-token-stays-with-github.md) apply to afakt's private image: `create` and `run` ask the server to check and download it each time, and a named worker doesn't. Both need a saved packages token, and the controls for model requests need a saved model credential. The server can save either one only on a Mac. Each one has a page that says how it works, where it stops, and which tests check it. Only the host side counts as a control.
 
 - **Satisfies** links to the [host guarantees](../guarantees/).
 - **Mitigates** links to the [threats](../threats/).

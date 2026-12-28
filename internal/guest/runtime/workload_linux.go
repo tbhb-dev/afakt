@@ -295,6 +295,37 @@ func (w *Workload) Stop(ctx context.Context) error {
 	}
 }
 
+// Held is what StopContainers has to know of a held container. Call it only after
+// Stop has returned nil. Stop waits for the starts, so failed and Process are
+// safe to read then, as in endLingering.
+func (w *Workload) Held() Held {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	var held Held
+
+	if !w.create.Hold || w.process == nil {
+		return held
+	}
+
+	held.Holder = int(w.process.Pid())
+
+	// A start that Stop waited for can still have settled open, so don't ask that.
+	for _, task := range w.tasks {
+		if task == w.main || task.failed != nil {
+			continue
+		}
+
+		select {
+		case <-task.ended: // What it left running can still hold its output open.
+		default:
+			held.Commands = append(held.Commands, int(task.Pid()))
+		}
+	}
+
+	return held
+}
+
 // mainIO prepares containerd's IO creator for process 1.
 func (w *Workload) mainIO(
 	ctx context.Context, main *running, params guestv1.ContainerStartParams,

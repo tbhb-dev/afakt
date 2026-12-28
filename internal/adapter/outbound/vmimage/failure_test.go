@@ -61,7 +61,7 @@ func TestClassify(t *testing.T) {
 		unreachable bool
 	}{
 		{wrap(faults.ErrSilent), faults.ErrSilent.Error(), true},
-		{answer(http.StatusForbidden), "403 Forbidden: only public images work", false},
+		{answer(http.StatusForbidden), "403 Forbidden: only public images and afakt's private image work", false},
 		{wrap(registryhttp.ErrOrigin), registryhttp.ErrOrigin.Error(), false},
 		{answer(http.StatusBadGateway), "the registry answered 502 Bad Gateway", true},
 		{answer(http.StatusRequestTimeout), "408 Request Timeout", true},
@@ -112,7 +112,10 @@ func TestProgress(t *testing.T) {
 	source := io.MultiReader(strings.NewReader("sizes"), iotest.ErrReader(wrap(errRaw)))
 	body := &transfer{t.Context(), io.NopCloser(source), "ghcr.io", first}
 
-	// Nothing is written before the size of an image is known.
+	new(Progress).Say("nobody reads this")
+
+	// Without a size, only what Say gets is written.
+	line.Say("server")
 	first.move(1, true)
 	line.Finish()
 	first.begin(2e6)
@@ -122,17 +125,18 @@ func TestProgress(t *testing.T) {
 		t.Fatalf("transfer: %v", err)
 	}
 
-	want := "\rFetching images: 0.0 of 2.0 MB"
+	want := "server\n\rFetching images: 0.0 of 2.0 MB"
 	if out.String() != want {
 		t.Fatalf("progress at the failure: %q", out.String())
 	}
 
+	line.Say("server") // Below the line that's there.
 	second.begin(4e6)
 	second.move(1e6, false)
 	first.move(2e6, true) // Too soon after the last time to redraw.
 	line.Finish()
 
-	want += "\rFetching images: 3.0 of 6.0 MB\n"
+	want += "\nserver\n\rFetching images: 3.0 of 6.0 MB\n"
 	if out.String() != want {
 		t.Fatalf("progress: %q, want %q", out.String(), want)
 	}

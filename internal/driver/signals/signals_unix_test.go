@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
+//go:build unix
 
-package host_test
+package signals_test
 
 import (
 	"context"
@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/signals/host"
+	"go.tbhb.dev/afakt/internal/driver/signals"
 )
 
 const (
@@ -78,7 +78,7 @@ func TestSignals(t *testing.T) {
 		return
 	}
 
-	driver := host.New()
+	driver := signals.Driver{}
 
 	interrupts, ignore := driver.Interrupts()
 	// Both fit, before anyone reads one.
@@ -147,7 +147,7 @@ func TestHangupIgnored(t *testing.T) {
 	parent, end := context.WithCancel(t.Context())
 	defer end()
 
-	ctx, cancel, heard := host.New().Hangup(parent)
+	ctx, cancel, heard := signals.Driver{}.Hangup(parent)
 	// A subscription would take the signal from here on, and could still be slow to cancel.
 	if !signal.Ignored(syscall.SIGHUP) {
 		t.Error("the program doesn't ignore SIGHUP anymore")
