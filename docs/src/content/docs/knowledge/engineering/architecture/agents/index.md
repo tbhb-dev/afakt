@@ -32,11 +32,16 @@ The agents layer uses these parts of workloads:
 
 - **A workload from a spec,** with an image, a command, a user, variables, ports, a security level, an LLM profile, and a workspace.
 - **Its main process,** which the layer starts and waits for. On `main`, that's `Service.RunMain` in `internal/app/workload/start.go`.
-- **Its files,** to write `/input` and `/context` and to read `/output` (proposed).
+- **Its files,** to write `/input` and `/context` with `writeRunFiles`, and to read `/output` with `extractChanges` (proposed).
 - **Its view and its deletion.**
-- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch.
+- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch. The table below has the alternative.
 - **The proof of each stream to the server.** It proves the workload and its boot.
 - **A place on a worker.** Workers, their names, and their slots belong to workloads.
+
+| Access to models | Why |
+| --- | --- |
+| A capability of the workload, fixed at its creation (this design) | A raw workload with an LLM profile has access without a launch. When a launch runs, the agent's rights can only narrow it |
+| A capability of the launch (the alternative) | A raw workload would need a launch for each model request. Otherwise it couldn't use a model |
 
 **A workload never knows launches, harnesses, prompts, agents, their identities, sessions, or agent profiles** (proposed). The workload's record and spec have no field for any of them. [The boundary](#the-boundary) lists where `main` and the pages still mix them.
 
@@ -64,15 +69,16 @@ These places mix agents with workloads. Each row says which side the thing belon
 
 | Place | What it has | Side | Proposal |
 | --- | --- | --- | --- |
-| `internal/domain/workload/agent.go`, `internal/app/workload/agent.go` | The launch's types, and the run of the harness | Agents | Agent packages of their own, which call the workload service through a port |
-| `internal/app/launch`, `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | Admission, the workflow, the worker's queue, and the routes | Agents | They stay, and workload code never imports them |
+| `internal/domain/workload/agent.go`, `internal/app/workload/agent.go` | The launch's types, and the run of the harness | Agents | `internal/domain/agent` and `internal/app/agent`, which call the workload service through a port |
+| `internal/app/launch` | Admission and the trust of a result | Agents | It goes into `internal/app/agent` |
+| `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Agents | They stay, and workload code never imports them |
 | `internal/domain/agentrun` | `Outcome`, and types that only `agentstore` uses | Agents | `Outcome` stays with the agents. No package imports `agentstore`, so it goes with the rest of `agentrun` |
 | `.go-arch-lint.yml` | `domain_workload` and `app_workload` may depend on `domain_agentrun` | Agents | No workload or workspace package imports an agent package |
-| `ValidWorkerName`, `CheckWorkerPlatform`, the worker's slot, `LocalOptions.Worker` | The placement of a workload | Workloads | Unchanged. The agents layer only picks the worker |
+| `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | Unchanged. The agents layer only picks the worker |
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
-| Migration `0005`: `workloads.type` allows `agent` | A type for workloads of agents | Agents | It goes, with the unused table, and a launch points to its workload |
-| Migration `0006`: `workload_execs.agent_launch_id` | A launch's ID, which no code writes | Agents | It goes |
-| `secret_audit_events.launch_id` | The launch of a use of a secret | Agents | It stays, and the server's join fills it |
+| Migration `0005`: `workloads.type` allows `agent` | A type for workloads of agents | Agents | It goes with the unused table, which a change in progress drops. A launch points to its workload |
+| Migration `0006`: `workload_execs.agent_launch_id` | A launch's ID, which no code writes | Agents | It goes with its table in the same change |
+| `secret_audit_events.launch_id` | The launch of a use of a secret. Only `GrantModelRequests` sets it, and nothing calls that | Agents | It can go with that function, and comes back when the server's join fills it |
 | `llmlink` sends `Afakt-Workload-Id` and `Afakt-Profile`, and `supervisorlink` believes them | The workload's ID without proof | Workloads | The supervisor's connection proves the workload and its boot |
 | `/result` in `internal/guest/runtime`, and `/input`, `/context`, `/output` in the Landlock rules | Folders for a run | Workloads mount them, agents fill them | [The run's folders](execution.md#the-runs-folders) |
 | [Workload model](../workloads/model.md), with the type `agent`, a field `profile`, `run_files`, a main process that comes from a launch, and the states `idle` and `busy` | Words for launches and profiles | Workloads | A workload is `busy` while its main process runs. The type and the field go, and whoever creates the workload supplies the command and the folders |
@@ -98,18 +104,18 @@ For telemetry, the agents layer passes a [trace context](https://www.w3.org/TR/t
 
 ## Records
 
-The design describes these existing records, and the requirements for `afakt agent exec` come in a change of their own.
+The design describes these records. This change brings the drafts for the agent commands.
 
-- **Systems.** They're the [server](../../../../../../systems/server.yaml) and [worker](../../../../../../systems/worker.yaml).
+- **Systems.** They're the [server](../../../../../../systems/server.yaml), the [worker](../../../../../../systems/worker.yaml), and the [agent commands](../../../../../../systems/agent-commands.yaml), whose requirements are in `requirements/command-line-tool/agent-commands/`.
 - **Requirements of the server.** They're [accepted launch](../../../../../../requirements/server/accepted-launch.yaml), [launch without a result](../../../../../../requirements/server/launch-without-result.yaml), [result without a worker](../../../../../../requirements/server/result-without-worker.yaml), [cause of a failed start](../../../../../../requirements/server/cause-of-failed-start.yaml), [records after a restart](../../../../../../requirements/server/records-after-restart.yaml), [retried launch](../../../../../../requirements/server/retried-launch.yaml), [silent worker](../../../../../../requirements/server/silent-worker.yaml), [no worker fits](../../../../../../requirements/server/no-worker-fits.yaml), and [worker that fits](../../../../../../requirements/server/worker-that-fits.yaml).
 - **Requirement of the worker.** It's [files of this launch](../../../../../../requirements/worker/files-of-this-launch.yaml).
+- **Rules.** The rule `go-boundaries-016` in [Go boundaries](../../../../../../rules/engineering/go/boundaries.yaml) keeps agent packages out of workload packages.
 - **Threats.** They're [agent runs through Temporal](../../security/threats/agent-runs-through-temporal.md) and [model credential misused](../../security/threats/model-credential-misuse.md).
 
 It doesn't need these kinds of new records:
 
 - **Needs.** [Agents have what they need](../../../../../../needs/agents-have-what-they-need.yaml) already covers the layer.
 - **Constraints.** The boundary is afakt's own choice, and no vendor or system forces it.
-- **Rules.** No workload package may import an agent package, and `.go-arch-lint.yml` already holds rules of that kind.
 - **Security controls.** [One connection for each boot](../../security/controls/one-connection-per-boot.md) covers the boot, and a control for the join waits for its code.
 - **Terms.** The glossary already has the agent launch and the agent harness, with the launch binding.
 
@@ -117,8 +123,7 @@ It doesn't need these kinds of new records:
 
 These change the design. Each has a recommendation.
 
-- **Does access to models belong to the workload or to the agent?** One ruling ties the brokerage of the model's credential to the agent's identity in a workload. A later milestone gives a raw `workload run`, with no agent, the token. Recommendation: the workload's LLM profile opens access, from the workload's creation. When a launch runs, the server adds the agent to each request, and the agent's rights can only narrow it.
 - **What's the subject of the launch token, and may the workload read it?** The ruling puts a token for each launch on the outer streams, and decided the subject `workload/ID/launch/ID`, under the workload. Recommendation: the subject `agent/ID/launch/ID`, and the supervisor adds the token without reading it. Until a verifier outside the server needs the token, the server's records are enough.
-- **Who fixes the principal of a boot?** The reading of the same ruling says that the host fixes it, and that the same agent may launch again in the same boot. In this design, each launch boots a new virtual machine, which the host starts without knowing the agent. Recommendation: the server fixes it in its records when the boot's first stream opens, and the host only numbers boots. A new launch of the same agent starts the same workload again, which is what the ruling's own words allow.
+- **Who fixes the principal of a boot?** The reading of the ruling on rights fixed at creation says that the host fixes it, and that the same agent may launch again in the same boot. In this design, each launch boots a new virtual machine, which the host starts without knowing the agent. Recommendation: the server fixes it in its records when the boot's first stream opens, and the host only numbers boots. A new launch of the same agent starts the same workload again, which is what the ruling's own words allow.
 - **Does the workload API accept a launch's ID?** An answer of the agent commands says that a launch's ID works as a workload's ID. Recommendation: `afakt` accepts it and resolves it to the workload. The workload API never sees it.
 - **Does the worker run code of the agents layer?** On `main`, `RunHarness` runs on the worker, and the worker runs the harness. Recommendation: the launch's workflow runs on the server's queue, and asks the worker only for workload operations. A new harness then doesn't need a new worker.

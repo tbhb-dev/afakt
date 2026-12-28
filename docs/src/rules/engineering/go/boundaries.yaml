@@ -142,11 +142,22 @@ x-afakt-rules:
       - method: test
         program: //test/layers:layers_test
         shows: An interface in `internal/domain` names only its own types and the types of other domain packages, `cmp`, `iter`, `time`, `net/netip`, and `net/url`, and also `json.RawMessage` and `fs.FileMode`.
+  go-boundaries-016:
+    level: must
+    rule: Keep the code for agents, such as launches, harnesses, and sessions, in packages of its own, such as `internal/domain/agent` and `internal/app/agent`. Don't import them from a package for workloads or workspaces.
+    reason: Workloads run any program and never know that one is an agent. An import from below would tie a workload to launches, and the layers above could no longer change on their own.
+    verification:
+      - method: test
+        program: //:go_arch_lint_test
+        shows: The test fails for a workload or workspace package that imports an agent package, because its component's list doesn't have one.
+      - method: inspection
+        shows: For workloads and workspaces, `.go-arch-lint.yml` doesn't list an agent component as a dependency.
 x-afakt-retired-rules:
   - go-boundaries-004
 x-afakt-exceptions:
   - "`go-boundaries-011` to `go-boundaries-015` allow what `test/layers/exceptions.yaml` lists, which was there before the test. New code doesn't go on that list. Whoever fixes an entry deletes it there."
   - "`go-boundaries-001` and `go-boundaries-003`: `internal/domain/port` still declares interfaces and imports `context`. Don't add one there. They move to the packages that call them."
+  - "`go-boundaries-016`: `internal/domain/workload` and `internal/app/workload` still have the types of a launch and the run of a harness, and import `internal/domain/agentrun`. Don't add to them. They move to `internal/domain/agent` and `internal/app/agent`."
   - "`go-boundaries-001`: `faultgen`, `lint-packages`, and `vulnscan` have only their entry package, `internal/cmd/<binary>/<binary>/`. Each does one small job for Bazel. The entry package handles its wiring and files, and starts a child process if the job needs one. A layer for command leaves or a domain would be empty."
   - "`go-boundaries-001`: `internal/apigen`, `internal/lintpackages`, and `internal/prsize` are outside the layers. Each has the code of one repository tool: `apigen`, `lint-packages`, or `af pr size`."
   - "`go-boundaries-001`: the programs in `rules/go` have no layers. Each is one package, with at most one small library beside it, such as `private/scratch`. Each does one small job for Bazel, and a layer for command leaves or a domain would be empty."

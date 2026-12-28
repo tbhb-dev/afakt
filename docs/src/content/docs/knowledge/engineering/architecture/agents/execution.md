@@ -27,6 +27,7 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
     - ../../../../../../systems/worker.yaml
+    - ../../../../../../systems/agent-commands.yaml
     - ../../../../../../requirements/server/accepted-launch.yaml
     - ../../../../../../requirements/server/launch-without-result.yaml
     - ../../../../../../requirements/server/result-without-worker.yaml
@@ -100,9 +101,21 @@ These steps come in this order. In each one, the agents layer uses the APIs of w
 
 ### The command `afakt agent exec`
 
-`afakt agent exec` queues a launch that nobody steers. It sends the request that a person sends with `curl` today, and then waits until the launch has ended (proposed). Output: the launch's ID first, the result last. The exit code is 0 for `succeeded`, and 1 for any other outcome. Flags set the LLM profile, by a name such as `claude-code:primary`, the model, and the effort, and there are no presets. Until the server places launches by itself, a flag picks the worker too.
+`afakt agent exec` queues a launch that nobody steers, with the request that a person sends with `curl` today. The [agent commands](../../../../../../systems/agent-commands.yaml) have draft requirements for it, and these rules follow from them:
 
-- **`list`, `get`, `result`, and `kill`** follow it. They work for both modes. Whether `get` or `view` shows one launch is still open, because the workload commands use `view`.
+- **Each field of the request is a required option:** `--worker`, `--harness`, `--llm-profile` with a name such as `claude-code:primary`, and the image's digest. With a tag, the command fails and says to give the digest. Workers only read the image cache of their own Mac, so the tag has nothing to resolve against. Tags work once images come through the server.
+- **There's no `--model`,** because the API has no field for one.
+- **The prompt** comes as text, from a file, or on standard input, and [goes unchanged](../../../../../../requirements/command-line-tool/agent-commands/agent-prompt.yaml).
+- **Without `--wait`,** the command prints the launch's ID and ends with status 0 while the agent runs.
+- **With `--wait`,** the ID goes to standard error first. When the launch ends, the agent's own output goes to standard output and standard error. The status is 0 only for `succeeded`, and 1 for any other outcome or failure.
+- **Ctrl+C during `--wait` ends only the wait,** with status 2. The agent goes on, and the message shows the command that reads its result.
+- **`afakt agent result LAUNCH`** comes in the same step. It shows what `exec --wait` would have shown, or says that the agent hasn't finished.
+- **If nobody knows whether the launch started,** the command doesn't send the request again. It warns that the agent may be running, with any ID that the server gave.
+- **Text from an agent or its workload** shows each control character and control sequence as visible text.
+
+For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../faults/agent-launch-unacknowledged.md) and [A remote worker is unavailable](../../faults/remote-worker-unavailable.md) are the fault pages. For its end, they're [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) and [Temporal loses an agent launch's result](../../faults/agent-result-lost.md).
+
+- **`list`, `get`, and `kill`** follow later. They work for both modes. Whether `get` or `view` shows one launch is still open, because the workload commands use `view`.
 - **A launch doesn't push, open pull requests, or post reviews,** and doesn't get credentials for a forge. The workflow around it does those steps. The agent may commit checkpoints for the workflow to squash. Its drafts go to `/output`.
 - **A workload command can take a launch's ID** (proposed). `afakt` asks the agents API for the launch's workload, and then calls the workload API with that workload's ID. The workload API never accepts a launch's ID.
 
@@ -110,14 +123,14 @@ These steps come in this order. In each one, the agents layer uses the APIs of w
 
 ![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows. The launcher gets a workspace from the workspaces layer and a workload from the workloads layer, and runs the harness there. The guest's model and tool requests go to the server.](./launch-planned.d2)
 
-1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
+1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store. After the commit of the request, it starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
 2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
 3. The launcher gets a workspace from the workspaces layer, and a workload with it from the workloads layer. [A repository](#a-repository-and-more-than-five-minutes) has the steps.
 4. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
 5. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers and ends the launch's gateway access. Each launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
 6. Afterwards, the caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
-Each change of a launch's state commits in one transaction with an agent launch event and an outbox row. Any change from a state that the launch has left fails a guarded update. Temporal then keeps only the running workflows, and a restart of the server loses nothing that it confirmed.
+Each change of a launch's state commits in one transaction with an agent launch event, and sends one of afakt's events. The design of events in `architecture/events/` says how (proposed). Any change from a state that the launch has left fails a guarded update. Temporal then keeps only the running workflows, and a restart of the server loses nothing that it confirmed.
 
 | Table | Holds |
 | --- | --- |
@@ -140,28 +153,44 @@ These steps are the same for an agent that works on one task alone, and for one 
 
 1. First, the launch creates a workload, or claims one of its agent that's `created` or `exited`.
 2. Its virtual machine boots, unless it's there already.
-3. The agents layer writes `/input` and `/context` through the workload's file operations (proposed).
+3. The agents layer has the workload write `/input` and `/context` with `writeRunFiles` (proposed).
 4. It has the workload create the main container with the command, the user, the variables, and the port list of this launch, and start it.
-5. When the program ends, the workload is `exited`. Next, the agents layer copies `/output` into the launch's result. Output and changes in the workspace are on the host.
+5. When the program ends, the workload is `exited`. Next, the agents layer reads `/output` with `extractChanges` into the launch's result. Output and changes in the workspace are on the host.
 
 #### The run's folders
 
-A launch gets material and leaves drafts in three folders. Their names, contents, and places are still open for design. This is the proposal:
+A launch gets material in two folders and leaves drafts in a third. Their names and their number come from the operator's ruling, which is open again for this design. This design keeps all three. `/input` holds what the task works on, and `/context` only explains the task, so one folder for both would lose that difference. With fewer folders, nothing gets simpler, because the workload mounts all three with the same mechanism.
 
-| Folder | Contents | Access | Variable |
+| | `/input` | `/context` | `/output` |
 | --- | --- | --- | --- |
-| `/input` | What the task works on, such as an attachment, a data file, or a specification. It comes from the caller | Read-only | `AFAKT_INPUT_DIR` |
-| `/context` | Background, so that the agent understands the task. That's a copy of the issue, the data of the pull request, and earlier reviews | Read-only | `AFAKT_CONTEXT_DIR` |
-| `/output` | What the launch leaves for the caller. That's a draft such as `commit-msg.md`, `pr-body.md`, or `pr-review.json`, and each file that the agent's profile declares | Read and write | `AFAKT_OUTPUT_DIR` |
+| Contents | What the task works on, such as an attachment, a data file, or a specification | Background for the task, such as the text of the issue, the data of the pull request, and earlier reviews | Drafts for the caller, such as `commit-msg.md`, `pr-body.md`, or `pr-review.json`, and each file that the agent's profile declares |
+| Variable | `AFAKT_INPUT_DIR` | `AFAKT_CONTEXT_DIR` | `AFAKT_OUTPUT_DIR` |
+| Who fills it | The agents layer, from the caller's request, before the main process starts | The agents layer, from the caller's request and the workspace's setup log | The agent |
+| Who may write | Nobody in a container. The files belong to root, and the mount is read-only | The same | The run user |
+| Who reads it, and when | The agent, during the launch | The agent, during the launch | The agents layer, after the main process has ended (proposed) |
+| Size | Together with `/context`, up to 64 MiB in the archive (proposed). A larger request fails before the workload starts | See `/input` | Up to 64 MiB as an archive (proposed). Above that, the launch is `failed` with `output-too-large` |
+| After the launch | The next launch's files replace it | The same. Only `/context/setup.log` stays | The agents layer keeps a copy with the launch's result, and then empties the folder (proposed) |
 
-- **They're outside the repository,** so nothing in them gets into a commit by accident.
-- **The workload only mounts folders.** The agents layer writes `/input` and `/context` before the main process starts, and reads `/output` after it has ended. A workload offers both through its file operations, and doesn't interpret the files.
-- **Each launch starts with empty folders** (proposed). Before this design, `/output` was on the workspace disk, a suspend kept it, and a later launch saw the files of an earlier one. Now the launch's result keeps them, and a suspend doesn't have to.
-- **`/context/setup.log`** has the log of the workspace's setup script.
-- **afakt doesn't write text of its own into them.** A raw run gets the vendor's program and the token, and no text from afakt.
-- **None of them has a credential.** Credentials stay on the host. See [Network credentials](../workloads/network-credentials.md).
+**Each launch sees only its own drafts** (proposed). After the main process has ended, the agents layer reads `/output` and keeps it with the result. Before the next launch, it empties the folder. The earlier design kept `/output` across launches, so a later launch saw the drafts of an earlier one. Now the result keeps them, and the next launch can't change them.
 
-On `main`, every container gets `/result`, and not these three: `internal/guest/runtime/container_linux.go` mounts it, and `internal/guest/runtime/workload_linux.go` lets the run user write there. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
+**When a launch fails,** the result still gets `/output`. A launch that ends as `lost` or `timed-out` may not get it at once. The workspace keeps `/output` on its disk when the workload ends, and the agents layer adds that copy to the launch's result later, marked as incomplete. [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) covers that case.
+
+**A hostile run can't harm the host through these folders:**
+
+- It can read `/input` and `/context`. Only material for the task goes there, and never a credential.
+- It can't change them as the run user. Root in the guest can, but nothing on the host reads them back.
+- It can write anything into `/output`, such as files larger than the disk, links, devices, or names with control characters. The host counts the bytes and stops at the limit. It unpacks the archive without absolute paths, `..`, links, or devices. Commands show names and contents with control characters as visible text.
+- It can write a draft that looks right and isn't, such as a review verdict. A draft is the agent's claim. The workflow checks it against its schema, and never runs it.
+
+**Each side has its part:**
+
+| Part | Side |
+| --- | --- |
+| The mounts, `writeRunFiles`, `extractChanges`, ownership, and modes | Workloads. They know folders, and not what's in them |
+| `/output` on the workspace disk, and its copy when a workload ends | Workspaces |
+| What goes into `/input` and `/context`, when to write and read, the limits, the checks of declared drafts, and the copy in the result | Agents |
+
+On `main`, every container gets `/result`, and none of the three. `internal/guest/runtime/container_linux.go` binds `/work/result` to `/result`, and `internal/guest/runtime/workload_linux.go` lets Landlock allow writes there. `internal/guest/pid1/init_linux.go` makes `/work/result` as root with mode `0750`, and gives only the workspace to the run user. The run user can't write to `/result`. The Landlock rules in `internal/guest/launch/landlock_linux.go` already name `/output`, `/input`, and `/context`.
 
 ### Codex and agy
 

@@ -50,6 +50,18 @@ Requests from the guest go to the server over the supervisor's connection, which
 
 The [rules for every request from a workload](../workloads/identity.md#from-the-workload-to-the-server) apply too. For example, afakt removes the guest's own credentials before a request goes on.
 
+## Who is calling
+
+In the web UI's design, `architecture/web-ui/auth.md` gives the server one small type for whoever sends a request. It has a kind and an ID. Each way in sets it, never the request. For agents, it looks like this (proposed):
+
+| Way in | Kind | ID |
+| --- | --- | --- |
+| The supervisor's connection | `workload` | The workload's ID, after the connection has proven the workload and its boot |
+
+**A launch isn't a kind of caller.** For a route that needs it, such as the model gateway, the gateway for tools, or a call of `af` to the API, the agents layer looks up the running launch of the caller's workload and boot. Its answer has the launch and its agent, and the route checks their rights too. That keeps launches out of the type. Only the agents layer knows them.
+
+**A model request gets its launch this way.** The proxy sends it over the supervisor's connection, so the way in sets `workload` and the ID. Then the agents layer looks up the launch for the gateway. With one, the gateway records the launch with the use of the secret. Without one, the request counts for the workload alone.
+
 ## Rights fixed at creation
 
 afakt fixes an agent's rights when it creates the agent. It stores the agent's profile, its policy and grants, and whom it acts for. From then on, the rights can only shrink. A revocation shrinks them, and so does an alarm or a change to a policy that removes access.
