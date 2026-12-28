@@ -88,8 +88,8 @@ jobs:
         run: |
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
-      # Restoring the disk cache takes minutes, and choosing the targets doesn't need
-      # it, so the two overlap. The cache runs in the background and not the
+      # Restoring the disk cache takes minutes. Neither choosing the targets nor main's
+      # fetch needs it, so they overlap. The cache runs in the background and not the
       # selection: if it fails, the step that waits for it fails the job, and the
       # selection's outputs are the same as without an overlap.
       - name: Configure the remote cache
@@ -116,11 +116,11 @@ jobs:
         with:
           bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
           build: 'true'
-      - name: Wait for the caches
-        wait: caches
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
         run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
+      - name: Wait for the caches
+        wait: caches
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets
