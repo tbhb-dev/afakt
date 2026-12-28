@@ -11,8 +11,6 @@ import (
 	"os"
 
 	"golang.org/x/sys/windows"
-
-	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // Tells the errortype analyzer that windows.Errno is compared by value.
@@ -21,11 +19,11 @@ var _ error = windows.Errno(0)
 // rangeSize is the size of Windows's FILE_ALLOCATED_RANGE_BUFFER.
 const rangeSize = 16
 
-// CloneFile always asks for a copy of the data, because NTFS has no clone.
-func (FS) CloneFile(*os.File, string) error { return files.ErrNoClone }
+// NTFS has no clone.
+func cloneFile(*os.File, string) error { return ErrNoClone }
 
-// MarkSparse marks file as sparse. Without the mark, Windows stores every byte of it.
-func (FS) MarkSparse(file *os.File) error {
+// Without the mark, Windows stores every byte of the file.
+func markSparse(file *os.File) error {
 	var size uint32
 
 	return errors.Join(windows.DeviceIoControl(
@@ -33,9 +31,7 @@ func (FS) MarkSparse(file *os.File) error {
 	))
 }
 
-// NextData returns the first offset at or after offset where file holds data, and
-// [io.EOF] when there's none.
-func (FS) NextData(file *os.File, offset int64) (int64, error) {
+func nextData(file *os.File, offset int64) (int64, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return 0, fmt.Errorf("find data: %w", err)
@@ -78,6 +74,5 @@ func (FS) NextData(file *os.File, offset int64) (int64, error) {
 	return max(first[0], offset), nil
 }
 
-// Used returns the size of the file of info. Windows doesn't say there how much
-// of a sparse file is allocated.
-func (FS) Used(info os.FileInfo) int64 { return info.Size() }
+// Windows doesn't say here how much of a sparse file is allocated.
+func used(info os.FileInfo) int64 { return info.Size() }

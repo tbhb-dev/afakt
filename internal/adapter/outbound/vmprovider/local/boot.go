@@ -13,7 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -103,7 +103,7 @@ func (b *boot) storage() (app.Disk, error) {
 		}
 
 		// A folder that was already there may be open to others.
-		err = host.New().MakePrivate(folder)
+		err = files.MakePrivate(folder)
 		if err != nil {
 			return disk, errors.Join(err)
 		}

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01make6jvqe2nrvccqvntx1a3z
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the first or second try to start a new workload fails and nobody has asked to end the workload
   system: worker

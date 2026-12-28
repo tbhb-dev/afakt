@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build unix
+
 package files
 
 import (
@@ -11,29 +13,15 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
-
-	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 // Tells the errortype analyzer that unix.Errno is compared by value.
 var _ error = unix.Errno(0)
 
-// CloneFile makes the new file dest, which keeps the mode of source.
-func (FS) CloneFile(source *os.File, dest string) error {
-	err := unix.Fclonefileat(int(source.Fd()), unix.AT_FDCWD, dest, 0)
-	if errors.Is(err, unix.ENOTSUP) || errors.Is(err, unix.EXDEV) {
-		return files.ErrNoClone
-	}
+// A file needs no mark here to have holes.
+func markSparse(*os.File) error { return nil }
 
-	return errors.Join(err)
-}
-
-// MarkSparse does nothing, because a file needs no mark here to have holes.
-func (FS) MarkSparse(*os.File) error { return nil }
-
-// NextData returns the first offset at or after offset where file holds data, and
-// [io.EOF] when there's none. It can move the file's read and write position.
-func (FS) NextData(file *os.File, offset int64) (int64, error) {
+func nextData(file *os.File, offset int64) (int64, error) {
 	next, err := unix.Seek(int(file.Fd()), offset, unix.SEEK_DATA)
 
 	switch {
@@ -58,9 +46,7 @@ func (FS) NextData(file *os.File, offset int64) (int64, error) {
 	return offset, nil
 }
 
-// Used returns the bytes that the file of info takes on its disk, which is less
-// than its size when it has holes.
-func (FS) Used(info os.FileInfo) int64 {
+func used(info os.FileInfo) int64 {
 	// The blocks of a file are counted in units of 512 bytes.
 	const block = 512
 

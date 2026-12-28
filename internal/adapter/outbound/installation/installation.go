@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -39,7 +38,7 @@ func New(folders programs.Folders, driver programs.Driver) Installation {
 }
 
 // lock is held until its Unlock.
-type lock struct{ held files.Lock }
+type lock struct{ held *files.Lock }
 
 func (l lock) Unlock(context.Context) { _ = l.held.Unlock() }
 
@@ -50,13 +49,13 @@ func (l lock) Unlock(context.Context) { _ = l.held.Unlock() }
 func (i Installation) Lock(ctx context.Context, notices update.Notices) (update.Lock, error) {
 	path := filepath.Join(i.Root, "lock")
 
-	err := errors.Join(host.New().MakePrivate(i.Root), atomicfile.Create(path))
+	err := errors.Join(files.MakePrivate(i.Root), atomicfile.Create(path))
 	if err != nil {
 		return nil, fmt.Errorf("prepare %q: %w", i.Root, err)
 	}
 
 	for first := true; ; first = false {
-		held, err := host.New().TryLock(path, files.Exclusive)
+		held, err := files.TryLock(path, files.Exclusive)
 		if err == nil {
 			return lock{held}, nil
 		}
@@ -125,7 +124,7 @@ func (i Installation) Clean(_ context.Context, next string) error {
 func (i Installation) emptyStaging() (string, error) {
 	folder := filepath.Join(i.Root, program.Staging)
 
-	err := errors.Join(os.RemoveAll(folder), host.New().MakePrivate(folder))
+	err := errors.Join(os.RemoveAll(folder), files.MakePrivate(folder))
 	if err != nil {
 		return "", fmt.Errorf("empty %q: %w", folder, err)
 	}
@@ -165,7 +164,7 @@ func (i Installation) clean(next string) error {
 func (i Installation) remove(version string) error {
 	folder := i.Folder(version)
 
-	lock, err := host.New().TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
+	lock, err := files.TryLock(filepath.Join(folder, program.InUse), files.Exclusive)
 
 	switch {
 	case errors.Is(err, files.ErrLocked):
@@ -179,7 +178,7 @@ func (i Installation) remove(version string) error {
 	away := filepath.Join(i.Root, program.Staging, program.Removed+version)
 
 	// A cleanup that stopped may have left the same version there.
-	err = errors.Join(host.New().MakePrivate(filepath.Dir(away)), os.RemoveAll(away))
+	err = errors.Join(files.MakePrivate(filepath.Dir(away)), os.RemoveAll(away))
 	if err == nil {
 		err = os.Rename(folder, away)
 	}
