@@ -241,8 +241,8 @@ func heldSocket(t *testing.T) (local.Host, string, net.Listener, func()) {
 	return here, dir, listener, end
 }
 
-// ignore takes each request without an answer, as a supervisor does whose guest
-// is silent. It passes on the operation, and accepts a kill.
+// ignore takes each request without an answer, as a supervisor does that hangs. It
+// passes on the operation, and accepts a kill.
 func ignore(t *testing.T, listener net.Listener, asked chan<- byte, end func()) {
 	t.Helper()
 
