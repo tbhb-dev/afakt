@@ -6,10 +6,11 @@ package local_test
 import (
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
@@ -19,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
-	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	app "go.tbhb.dev/afakt/internal/app/workload"
@@ -223,8 +222,7 @@ func keepDisks(t *testing.T, dir string, disks []string) func() {
 		t.Helper()
 
 		for _, disk := range disks {
-			//nolint:gosec // A disk that this test wrote into its own folder.
-			data, err := os.ReadFile(filepath.Join(dir, disk))
+			data, err := fs.ReadFile(os.DirFS(dir), disk)
 			if err != nil || string(data) != disk {
 				t.Errorf("%s: %q, %v", disk, data, err)
 			}
@@ -345,24 +343,26 @@ func TestSilentWorkload(t *testing.T) {
 	}
 }
 
-// standIn answers a health request as a guest does. If an exit status waits in ends,
-// it saves that before the answer, as the supervisor of a main process that just ended.
-type standIn struct {
-	control.Backend // Nothing asks it for more than its health.
+// answerHealthy replies to one question as a healthy guest does. If an exit status
+// waits in ends, it saves that first, as the supervisor of a main process that just
+// ended.
+func answerHealthy(conn net.Conn, record string, ends <-chan string) {
+	defer func() { _ = conn.Close() }()
 
-	record string
-	ends   <-chan string
-}
-
-func (s standIn) Health(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
-	result := guestv1.HealthResult{UptimeMs: 1, ContainerdReady: new(true)}
+	asked := make([]byte, 33+4) // The key, the operation and the question's length.
+	_, _ = io.ReadFull(conn, asked)
+	_, _ = io.CopyN(io.Discard, conn, int64(binary.BigEndian.Uint32(asked[33:])))
 
 	select {
-	case status := <-s.ends:
-		return result, os.WriteFile(s.record, []byte(status), 0o600)
+	case status := <-ends:
+		_ = os.WriteFile(record, []byte(status), 0o600) // The test sees if it's missing.
 	default:
-		return result, nil
 	}
+
+	const reply = `{"jsonrpc":"2.0","id":"c_00000000000000000000000000",` +
+		`"result":{"uptime_ms":1,"containerd_ready":true}}`
+
+	_, _ = conn.Write(append(binary.BigEndian.AppendUint32(nil, uint32(len(reply))), reply...))
 }
 
 // answeringSocket is heldSocket with a stand-in that answers as a guest does. An exit
@@ -373,17 +373,9 @@ func answeringSocket(t *testing.T) (local.Host, string, chan<- string) {
 	here, dir, listener, _ := heldSocket(t)
 	ends, record := make(chan string, 1), filepath.Join(dir, "exited")
 
-	router, err := control.NewRouter(
-		standIn{Backend: nil, record: record, ends: ends}, slog.New(slog.DiscardHandler),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	go func() {
 		for conn, err := listener.Accept(); err == nil && conn != nil; conn, err = listener.Accept() {
-			_, _ = io.ReadFull(conn, make([]byte, 33)) // The key and the operation.
-			router.Serve(t.Context(), conn)
+			answerHealthy(conn, record, ends)
 		}
 	}()
 
