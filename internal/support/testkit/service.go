@@ -101,7 +101,9 @@ func unreadableText(logs io.Reader, read []byte, cause error) string {
 			count, err := logs.Read(chunk)
 
 			lock.Lock()
+
 			text = append(text, chunk[:count]...)
+
 			lock.Unlock()
 
 			if err != nil {
