@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  forge: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+project: Project
+launch: Agent launch
+item: Work item {
+  style.bold: true
+}
+plan: Plan
+review: Review
+repository: Repository {
+  class: forge
+}
+pull: Pull {
+  class: forge
+}
+head: Head {
+  class: forge
+}
+check: Check {
+  class: forge
+}
+
+project -> item: has
+project -> repository: has
+launch -> item: works on
+item -> plan: has
+item <-> pull: "any number,\nboth ways"
+repository -> pull: has
+pull -> head: "one at\na time"
+review -> plan: judges
+review -> head: judges
+check -> head: ran on
