@@ -208,10 +208,11 @@ def run_bazel(
     """
     tmp_path.mkdir(exist_ok=True)
     (tmp_path / "bazel").write_text(
-        "#!/usr/bin/env bash\n"
+        "#!/usr/bin/env bash\n[[ $1 != run ]] || { echo only:a; exit; }\n"
         "for arg; do [[ $arg != --target_pattern_file=* ]] || "
         'cp "${arg#*=}" got; done\n'
         "[[ -f got ]] || printf '%s\\n' \"$@\" | sed '1,/^--$/d' >got\n"
+        "printf '%s\\n' \"$@\" >all\n"
         f"exit {status}\n"
     )
     (tmp_path / "bazel").chmod(0o755)
@@ -250,6 +251,9 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
+    assert "--repo_env=AFAKT_LINT_PACKAGES=only:a" in (
+        (tmp_path / "lint/all").read_text().splitlines()
+    )
     others = [f"-{target}" for target in lint[1] + docs[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
@@ -262,6 +266,9 @@ def test_main_splits_every_target_in_the_same_way(tmp_path: Path, name: str) -> 
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
     assert "//:golangci_lint_test" in lint[1]
+    assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
+        (tmp_path / "lint/all").read_text().splitlines()
+    )
     others = [f"-{target}" for target in lint[1] + docs[1]]
     got = run_bazel(tmp_path / "tests", ("checks", name), None)
     assert got == (0, ["//...", *others])
