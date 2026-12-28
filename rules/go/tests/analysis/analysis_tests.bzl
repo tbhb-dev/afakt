@@ -49,8 +49,10 @@ def _test_library_linted_once(name):
     _lints_test(name, [FIXTURE + "/builds:builds_test", FIXTURE + "/builds/pure"], ["builds rest", "builds_test", "pure"])
 
 def _test_untested_library_linted_once(name):
-    # Without a test, one of the two builds checks it whole.
-    _lints_test(name, [FIXTURE + "/builds", FIXTURE + "/builds/pure"], ["builds", "builds rest", "pure"])
+    # Without a test, one of the two builds checks it whole. The library has no cgo
+    # setting of its own, and `.bazelrc` turns cgo off for tests on a Mac.
+    with_cgo = {str(Label("@rules_go//go/config:pure")): False}
+    _lints_test(name, [FIXTURE + "/builds", FIXTURE + "/builds/pure"], ["builds", "builds rest", "pure"], config_settings = with_cgo)
 
 def _test_library_tested_in_another_build(name):
     # The test takes its library's files, also from another system's build.
