@@ -36,7 +36,7 @@ Programs come first: a part of the product [repairs itself](../fdir/recovery.md)
 
 ## Rights of the responder
 
-**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm.
+**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For the `actions` of a later alarm, a new agent takes over, because the rights of an agent never grow. It can also [contain damage](../change-management/permission.md#access-for-one-attempt). For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm.
 
 | Step | Who decides |
 | --- | --- |
@@ -60,7 +60,7 @@ If the operator has to decide something, they get a [question](../work-managemen
 
 ## Agents that may be the cause
 
-**An agent never responds to an incident that it may have caused.** afakt compares the responder with the launches and sessions behind each suspect. If one of them is the same, a different agent starts.
+**An agent never responds to an incident that it may have caused.** afakt compares the responder with the agents behind each suspect. If one of them is the same, a different agent starts.
 
 It's worse if an agent may have done something without permission. That's [one of the five cases](../alarms/index.md#levels) with the level `now`. afakt ends the launch and its access, and an agent from another provider responds, if there's one.
 
@@ -94,8 +94,8 @@ A user reports in the tracker that the newest version of a library deletes files
 | What's left | Record |
 | --- | --- |
 | Nobody knows the cause, or it happened before | A [problem](../problem-management/problems.md) |
-| The cause is clear, and another agent agrees | A `defect` |
-| Something temporary is still in place, such as a hold on new releases | A change or a work item that ends it |
+| The cause is clear, and another agent agrees | A `defect`, under the [standing intent](../work-management/work-items.md#intent) for repairs |
+| Something temporary is still in place, such as a hold on an environment | A change or a work item that ends it |
 | afakt noticed it late, or a step was missing | A work item for the alarm, the check, or the step |
 | None of these | Nothing new. An example is an outage outside that a problem already covers |
 
@@ -114,5 +114,4 @@ If a `respond` launch ends without a result, the next one gets the timeline.
 ## Open questions
 
 1. **May an agent publish a notice about a bad release by itself?** The proposal is yes, with a fixed form for the versions, the effect, and the way out. The operator writes everything else that strangers read.
-2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator.
-3. **Who approves a `defect` from an incident?** It needs an [intent](../work-management/work-items.md#intent) from a person. The proposal is one standing intent for each product: what worked before has to work again.
+2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator. With it, the [requirement for such texts](../../../../../../requirements/server/work-service/text-from-strangers.yaml) needs the same one.

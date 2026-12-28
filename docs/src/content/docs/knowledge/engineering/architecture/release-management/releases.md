@@ -95,11 +95,11 @@ afakt publishes a release only under these conditions:
 
 ## Who decides
 
-**Releases don't need a person.** Other agents have reviewed each pull, and programs check the rest. If an agent requests a release, that's enough.
+**Releases don't need a person.** Other agents have reviewed each pull, and programs check the rest. If an agent requests a release, that's enough. That's also true for the first release of a product, and for a new public place.
 
 A person decides only in these cases:
 
-- **A channel can require a yes.** For an app in a store, that makes sense, because another company judges it under the operator's name. afakt gets it with a [question](../work-management/questions.md), and the answer is for this one release.
+- **An app for everybody in a store needs a yes,** because another company judges it under the operator's name. Any other channel can require one too. afakt gets it with a [question](../work-management/questions.md), and the answer is for this one release.
 - **Only the operator can remove that condition.** An agent that did it would give itself their authority.
 - **Only the operator can delete a version that people may use, or take a whole app out of a store.** Nobody can bring back a deleted version.
 
@@ -115,7 +115,7 @@ A **line** is a series of versions that gets fixes of its own, such as version 4
 
 - **An older line gets its branch with its first fix.** The branch starts at the newest release of that line.
 - **Each line needs a pull of its own.** The fix goes to the main branch first, or the next major version would have the defect again. If the code exists only in the old line, the pull goes straight there.
-- **It's still one work item,** with a criterion for each line.
+- **It's still one work item,** with a criterion for each line. Each of them [holds](../work-management/requirements.md#verifications) once the fix works on the branch of its line.
 - **A new major version can end the support of the oldest line.** Its notes say so. Nobody withdraws the old releases for that.
 
 **Who still uses an old version?** For the factory's own products, the contained products answer that. afakt can't know it about people outside, and only has the notes to tell them.

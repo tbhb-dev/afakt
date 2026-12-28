@@ -67,6 +67,7 @@ These are exceptions to the rule that whatever alters something outside a reposi
 - **A program that keeps something the way that somebody decided.** Some restart a service or add copies under load. Others renew a sign-in, or put back what somebody edited by hand. The decision behind it had a pull or a change already.
 - **The [recovery actions](../fdir/recovery.md) of the fault manager.** They bring back the normal way, with limits of their own. They also have to work while afakt can't store a change.
 - **An action that the [definition of an alarm](../alarms/definitions.md) allows.** The definition had its review as a pull, and the history of the alarm shows each use. It can't allow anything [reserved](permission.md#who-decides).
+- **[Containment](permission.md#access-for-one-attempt) during an incident.** The incident has the record. Bringing the thing back is a change.
 - **What happens inside a workload, and edits to afakt's own records.** A workload goes away, and a record has its history.
 
 Whatever else an agent or a person does to a target is a change, even a restart.
@@ -99,7 +100,7 @@ That a change has a record of its own is a proposal.
 
 - **Change** always means this record. An edit to a file is part of a pull.
 - **Steps** say what one change does. A [plan](../work-management/work-items.md#plan) says how to do a work item, and may contain changes.
-- **Hold** keeps attempts away from a target. A [pause](../work-management/work-items.md#progress) is for a work item, and a [restriction](../fdir/responses.md#restrictions) for a function of afakt.
+- **Hold** keeps attempts away from a target. A [pause](../work-management/waiting.md#pauses) is for the work on a record, and a [restriction](../fdir/responses.md#restrictions) for a function of afakt.
 
 ## Later
 

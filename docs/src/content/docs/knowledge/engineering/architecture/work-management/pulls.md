@@ -24,6 +24,8 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change.
 
+Branches have records too, with an ID of their own. The record has the name and the newest commit. A new commit there can start other work, such as the build of a workspace image.
+
 ## Parts of a pull
 
 | Part | Meaning | Number |
