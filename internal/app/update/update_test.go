@@ -180,7 +180,7 @@ func TestUpdateRemembersAfterItsTimeIsUp(t *testing.T) {
 	host.failAt = download
 	updater := on(host)
 	updater.Limit = func(ctx context.Context) (context.Context, context.CancelFunc) {
-		return context.WithTimeout(ctx, 0)
+		return context.WithTimeout(context.WithValue(ctx, bounded{}, true), 0)
 	}
 
 	_, err := updater.Update(t.Context())

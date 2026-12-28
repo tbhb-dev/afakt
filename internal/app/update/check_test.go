@@ -63,12 +63,17 @@ type host struct {
 	staged, downloaded, updaterReady bool
 	tried                            release.Program // It passed, and isn't in use yet.
 	told                             []string
-	wrong                            []string                      // What a caller must never do.
-	note                             func(context.Context, string) // Sees a step's context.
+	wrong                            []string // What a caller must never do.
+	expire                           func()   // The newest limit passes, as in a long download.
 }
 
+// bounded marks the context of a step that has a limit.
+type bounded struct{}
+
+var errOutlasted = errors.New("the download outlasted the limit")
+
 func (h *host) Newest(ctx context.Context) (release.Release, error) {
-	h.note(ctx, list)
+	h.step(ctx, list)
 
 	var listed release.Release
 
@@ -102,7 +107,7 @@ func (h *host) Save(ctx context.Context, record release.Record) error {
 }
 
 func (h *host) Signature(ctx context.Context, _ release.Release, system string) ([]byte, error) {
-	h.note(ctx, sign)
+	h.step(ctx, sign)
 
 	return []byte("of " + system), h.call(sign)
 }
@@ -123,7 +128,7 @@ func (h *host) Verify(
 
 //nolint:ireturn // As the port does.
 func (h *host) Lock(ctx context.Context, _ update.Notices) (update.Lock, error) {
-	h.note(ctx, "lock")
+	h.step(ctx, "lock")
 
 	err := h.call("lock")
 	h.busy, h.verified, h.tried = err == nil, false, ""
@@ -141,7 +146,7 @@ func (h *host) Unlock(ctx context.Context) {
 
 //nolint:ireturn // As the port does.
 func (h *host) Stage(ctx context.Context) (update.Stage, error) {
-	h.note(ctx, stage)
+	h.step(ctx, stage)
 
 	h.downloaded = false
 	err := h.do(stage, h.verified, func() {})
@@ -153,7 +158,8 @@ func (h *host) Stage(ctx context.Context) (update.Stage, error) {
 func (h *host) Path() string { return "bundle" }
 
 func (h *host) Archive(ctx context.Context, _ release.Release, system, path string) error {
-	h.note(ctx, download)
+	h.step(ctx, download)
+	h.expire()
 
 	allowed := h.staged && system == platform && path == h.Path()
 
@@ -161,7 +167,7 @@ func (h *host) Archive(ctx context.Context, _ release.Release, system, path stri
 }
 
 func (h *host) Add(ctx context.Context, version string) error {
-	h.note(ctx, add)
+	h.step(ctx, add)
 
 	return h.do(add, h.downloaded && version == h.listed, func() { h.installed = true })
 }
@@ -175,8 +181,7 @@ func (h *host) Clear(ctx context.Context) {
 }
 
 func (h *host) Try(ctx context.Context, program release.Program, version string) error {
-	h.note(ctx, "try")
-
+	h.step(ctx, "try")
 	h.tried = ""
 
 	err := h.do("try "+string(program), h.has(version), func() {})
@@ -199,7 +204,7 @@ func (h *host) Use(_ context.Context, program release.Program, version string) e
 
 // Link adds a command. With something in the way of either one, it adds none.
 func (h *host) Link(ctx context.Context, program release.Program) error {
-	h.note(ctx, "link")
+	h.step(ctx, "link")
 
 	name, allowed, made := "link "+string(program), h.current != "", &h.ready
 	if program == release.Updater {
@@ -234,6 +239,22 @@ func (h *host) Downloading(_ context.Context, version string, size int64) {
 }
 
 func (h *host) Warning(_ context.Context, text string) { h.told = append(h.told, text) }
+
+func (h *host) limit(ctx context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancelCause(context.WithValue(ctx, bounded{}, true))
+	h.expire = func() { cancel(errOutlasted) }
+
+	return ctx, func() { cancel(nil) }
+}
+
+// step looks at the context of a step. Each has a limit that hasn't passed, apart
+// from a download, which has none.
+func (h *host) step(ctx context.Context, name string) {
+	limited := ctx.Value(bounded{}) != nil
+	if limited == (name == download) || errors.Is(context.Cause(ctx), errOutlasted) {
+		h.wrong = append(h.wrong, "limit of "+name)
+	}
+}
 
 // tidy reports whether a run did nothing wrong, and left no lock and no download.
 func (h *host) tidy() bool { return !h.busy && !h.staged && len(h.wrong) == 0 }
@@ -276,8 +297,7 @@ func newHost(current, updater string) *host {
 	//nolint:exhaustruct_v5 // Nothing has happened yet.
 	return &host{
 		listed: newest, current: current, updater: updater,
-		stop: func() {}, now: time.Unix(1_800_000_000, 0).UTC(),
-		note: func(context.Context, string) {},
+		stop: func() {}, expire: func() {}, now: time.Unix(1_800_000_000, 0).UTC(),
 	}
 }
 
@@ -285,10 +305,7 @@ func on(host *host) update.Updater {
 	return update.Updater{
 		Releases: host, Bundles: host, Verifier: host, Installation: host, State: host,
 		Notices: host, Platform: platform, Path: "/bin",
-		Now: func() time.Time { return host.now },
-		Limit: func(ctx context.Context) (context.Context, context.CancelFunc) {
-			return context.WithTimeout(ctx, limit)
-		},
+		Now: func() time.Time { return host.now }, Limit: host.limit,
 	}
 }
 

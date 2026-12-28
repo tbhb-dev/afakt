@@ -26,7 +26,6 @@ go_test(
     srcs = [
         "check_test.go",
         "install_test.go",
-        "limit_test.go",
         "update_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
