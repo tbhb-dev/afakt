@@ -3,19 +3,22 @@
 
 import re
 import sys
+lazy from collections.abc import Mapping
 lazy from pathlib import Path
 
 import pytest
 
 from lint.check_lint_baselines import (
     ACTIVE_COPIES,
+    GREP_PATTERN,
     SETTING_NAMES,
     SETTING_PATHS,
+    _base_suppressions,
     check,
     main,
     scan_suppressions,
 )
-from lint.private.git_read import git_output
+from lint.private.git_read import GitError, git_output
 
 MAX_LINES = 5
 GOOD_REASON = "matches upstream protocol field name exactly"
@@ -324,6 +327,70 @@ def test_bad_reason_fails(repo: Path, reason: str, expected: str) -> None:
     errors = check(repo, base, commit(repo))
     assert_helpful(errors)
     assert expected in "\n".join(errors)
+
+
+def test_base_scan_of_changed_files_equals_a_whole_scan(repo: Path) -> None:
+    # A path with glob characters and a different case, beside files that stay.
+    write(repo, "stay.go", f"package p\n//nolint:gosec // {GOOD_REASON}\n")
+    write(repo, "a[1].py", "x = 1  # NOQA: S603  # fixed command takes no user input\n")
+    write(repo, "a1.py", "y = 2  # noqa: S603  # another fixed command in this file\n")
+    write(repo, "gone.go", "package p //nolint:mnd // spare\n")
+    base = commit(repo)
+    write(repo, "a[1].py", "x = 1\n")
+    (repo / "gone.go").unlink()
+    write(
+        repo, "new.go", "package p //nolint:errcheck // a brand new reason of words\n"
+    )
+    head = commit(repo)
+    head_items = scan_suppressions(repo, head)
+    assert sorted(_base_suppressions(repo, base, head, head_items)) == sorted(
+        scan_suppressions(repo, base)
+    )
+    assert scan_suppressions(repo, base, set()) == []
+    assert {s.path for s in scan_suppressions(repo, base, {"a[1].py"})} == {"a[1].py"}
+
+
+def test_both_pattern_flavors_list_the_same_files(repo: Path) -> None:
+    write(repo, "a.go", f"package p //nolint:gosec // {GOOD_REASON}\n")
+    write(repo, "b.py", "x = 1  # NoQA: S603  # fixed command takes no user input\n")
+    write(repo, "c.md", "<!--\tvale   Google.Quotes = NO -->\n")
+    write(repo, "d.txt", "no directive here\n")
+    head = commit(repo)
+    found = {}
+    for flavor in ("-E", "-P"):
+        try:
+            found[flavor] = git_output(
+                repo, "grep", "-I", "-i", "-z", "-l", flavor, GREP_PATTERN, head
+            )
+        except GitError as error:
+            if flavor == "-E" or error.returncode == 1:
+                raise
+            pytest.skip("this Git has no Perl-compatible patterns")
+    assert found["-E"] == found["-P"]
+    assert found["-E"].count(b"\0") == 3
+
+
+def test_a_git_without_perl_patterns_falls_back(
+    repo: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(repo, "a.go", f"package p //nolint:gosec // {GOOD_REASON}\n")
+    head = commit(repo)
+    wanted = scan_suppressions(repo, head)
+    real = git_output
+
+    def refuse_perl(
+        root: Path,
+        *args: str,
+        input_bytes: bytes | None = None,
+        env: Mapping[str, str] | None = None,
+    ) -> bytes:
+        if "-P" in args:
+            raise GitError(128, ["git", *args])
+        return real(root, *args, input_bytes=input_bytes, env=env)
+
+    monkeypatch.setattr("lint.check_lint_baselines.git_output", refuse_perl)
+    assert scan_suppressions(repo, head) == wanted
+    assert len(wanted) == 1
 
 
 def test_exclusions_and_prose_do_not_count(repo: Path) -> None:
