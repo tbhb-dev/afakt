@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestInstallKeepsWhatWorks"
     shows: stand-in
+  - test: "internal/adapter/outbound/installation/try_test.go#TestTryProgramsWithOneFault"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
 x-afakt-code:
@@ -56,13 +58,13 @@ Reproduced at `9dfdb7b98` on Linux with a real `afakt` alone in a folder. The ot
 
 ## Prevention
 
-`afaktup` installs all files of a release together. Before `afakt` moves to a new version, `afakt` and `afakt-workload` have to be there, and each program except `afaktup` has to start. Before `afaktup` moves, the new `afaktup` has to run `check --json` in an empty home folder with a copy of the state, and find and verify a release. A failed trial leaves its link on the old version. `afaktup` doesn't notice a release without `afakt-server`, `afakt-worker`, or, on Linux, Cloud Hypervisor.
+`afaktup` installs all files of a release together. Before `afakt` moves to a new version, `afakt`, `afakt-server`, `afakt-worker`, and `afakt-workload` have to be there. Each program except `afaktup` has to start and report the release's version. Cloud Hypervisor, another vendor's program, only has to start. Before `afaktup` moves, the new `afaktup` has to run `check --json` in an empty home folder with a copy of the state, and find and verify a release. A failed trial leaves its link on the old version. `afaktup` doesn't notice a release for Linux without Cloud Hypervisor.
 
 ## Detection
 
 The error names `afakt-server`, `afakt-worker`, or `afakt-workload`, then says `is missing from` with the folder path, followed by `install the release again`.
 
-If a new release lacks `afakt` or `afakt-workload`, `afaktup` names the program and the version, then says `it's missing or can't run`.
+If a new release lacks `afakt`, `afakt-server`, `afakt-worker`, or `afakt-workload`, `afaktup` names the program and the version, then says `it's missing or can't run`. If a program of the release is from another build, `afaktup` names it the same way, then says `it gives another version`.
 
 Cloud Hypervisor, which is part of a release for Linux, has [an error of its own](virtualization-unavailable.md#detection).
 
@@ -80,8 +82,8 @@ Run `afaktup install`. It downloads the newest release and restores what's missi
 
 The command repairs only what `afaktup` installed. If a worker from the Python script reports that `afakt-workload` is missing, put that program from the same release beside the worker. Repeat that after each update, because the script replaces only the worker.
 
-If `afaktup install` itself says that a program is missing, the release is incomplete. Your older version, if you had one, stays in use. A release is also incomplete if its install succeeds and the installed `afakt` still reports a missing program. Wait for the next release, then run `afaktup install` again.
+If `afaktup install` itself says that a program is missing, the release is incomplete. Your older version, if you had one, stays in use. A release for Linux is also incomplete if its install succeeds and the installed `afakt` still reports that Cloud Hypervisor is missing. Wait for the next release, then run `afaktup install` again.
 
 ### Not built yet
 
-The plan is that `afaktup` keeps `afakt` on the old version if the new release lacks a program other than `afaktup`.
+The plan is that `afaktup` keeps `afakt` on the old version if a new release for Linux lacks Cloud Hypervisor.

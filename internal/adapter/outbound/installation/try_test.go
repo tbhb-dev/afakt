@@ -8,7 +8,9 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/release"
@@ -23,6 +25,12 @@ type script struct {
 
 func (s script) write(t *testing.T, path string) {
 	t.Helper()
+
+	// A program that another test starts meanwhile would keep this file open for
+	// writing, and then Linux can refuse to run it: "text file busy".
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
 	write(t, path, "#!/bin/sh\n"+s.body+"\n")
 	check(t, os.Chmod(path, s.mode))
 }
@@ -92,8 +100,17 @@ func TestTryPrograms(t *testing.T) {
 		"no afakt": {
 			map[string]script{afakt: missing}, "afakt of v1: it's missing or can't run",
 		},
+		"no afakt-server": {
+			map[string]script{"afakt-server": missing}, "afakt-server of v1: it's missing or can't run",
+		},
+		"no afakt-worker": {
+			map[string]script{"afakt-worker": missing}, "afakt-worker of v1: it's missing or can't run",
+		},
 		"no afakt-workload": {
 			map[string]script{workload: missing}, "afakt-workload of v1: it's missing or can't run",
+		},
+		"a new program of afakt's with a wrong version": {
+			map[string]script{"afakt-example": {echoV2, programMode}}, `afakt-example of v1: it gives another version: "v2\n"`,
 		},
 		"afakt-workload without its execute bit": {
 			map[string]script{workload: {works.body, fileMode}},
@@ -102,13 +119,53 @@ func TestTryPrograms(t *testing.T) {
 	} {
 		// Starting afaktup or the README, or the folder beside them, fails each case.
 		scripts := map[string]script{
-			afakt: works, workload: works,
+			afakt: works, "afakt-server": works, "afakt-worker": works, workload: works,
 			updater: {"exit 1", programMode}, "README": {"exit 1", fileMode},
 		}
 		maps.Copy(scripts, test.change)
 
 		if got := try(t, scripts); got != test.want {
 			t.Errorf("%s: %q, want %q", name, got, test.want)
+		}
+	}
+}
+
+// Every release with one fault in one program, against what has to hold for it.
+func TestTryProgramsWithOneFault(t *testing.T) {
+	t.Parallel()
+
+	if (host.Driver{}).Executable(updater) != updater {
+		t.Skip("a shell script is no program here")
+	}
+
+	const vendor, other = "cloud-hypervisor", "afakt-example"
+
+	own := []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload"}
+	all := append(slices.Clone(own), other, vendor)
+	faults := map[string]script{
+		"is missing":            {"", 0},
+		"exits with an error":   {"echo v1; exit 1", programMode},
+		"gives another version": {"echo v2", programMode},
+		"has no fault":          {"echo v1", programMode},
+	}
+
+	for _, name := range all {
+		for fault, broken := range faults {
+			scripts := map[string]script{}
+			for _, program := range all {
+				scripts[program] = faults["has no fault"]
+			}
+
+			scripts[name] = broken
+
+			passes := fault == "has no fault" ||
+				fault == "is missing" && !slices.Contains(own, name) ||
+				fault == "gives another version" && name == vendor
+
+			got := try(t, scripts)
+			if (got == "") != passes || !passes && !strings.HasPrefix(got, name+" of v1: ") {
+				t.Errorf("%s %s: %q, want it to pass: %t", name, fault, got, passes)
+			}
 		}
 	}
 }

@@ -37,26 +37,24 @@ func (i Installation) Try(ctx context.Context, link release.Program, version str
 }
 
 // tryPrograms runs each program in the folder of version with --version and
-// requires a successful exit. afakt, afakt-server, afakt-worker, and
-// afakt-workload must also report the release version. It leaves out afaktup,
-// which has to show more than its version before it replaces the running one.
+// requires a successful exit. Each program must also report the release version,
+// apart from those of other vendors. It leaves out afaktup, which has to show more
+// than its version before it replaces the running one.
 func (i Installation) tryPrograms(ctx context.Context, version string) error {
 	names, err := i.programs(version)
 	if err != nil {
 		return err
 	}
 
+	// The other vendors' programs that ci/release/bundle.py packs into a release.
+	vendored := []string{i.driver.Executable("cloud-hypervisor")}
+
 	for _, name := range names {
 		path := filepath.Join(i.Folder(version), name)
 
 		answer, err := tryProgram(ctx, os.Environ(), path, "--version")
-
-		switch name {
-		case i.driver.Executable("afakt"), i.driver.Executable("afakt-server"),
-			i.driver.Executable("afakt-worker"), i.driver.Executable("afakt-workload"):
-			if err == nil && strings.TrimSpace(answer) != version {
-				err = fmt.Errorf("%w: %.100q", errAnswer, answer)
-			}
+		if err == nil && !slices.Contains(vendored, name) && strings.TrimSpace(answer) != version {
+			err = fmt.Errorf("%w: %.100q", errAnswer, answer)
 		}
 
 		if err != nil {
@@ -68,8 +66,8 @@ func (i Installation) tryPrograms(ctx context.Context, version string) error {
 }
 
 // programs returns the file names of the programs of version, apart from afaktup.
-// It fails without the two that nobody can work without, so an empty version
-// doesn't pass.
+// It fails without one of afakt's own that a release has on every system, so an
+// empty version doesn't pass.
 func (i Installation) programs(version string) ([]string, error) {
 	entries, err := os.ReadDir(i.Folder(version))
 	if err != nil {
@@ -89,7 +87,7 @@ func (i Installation) programs(version string) ([]string, error) {
 		}
 	}
 
-	for _, name := range []string{"afakt", "afakt-workload"} {
+	for _, name := range []string{"afakt", "afakt-server", "afakt-worker", "afakt-workload"} {
 		file := i.driver.Executable(name)
 		if !slices.Contains(names, file) {
 			return nil, fmt.Errorf("%s of %s: %w", file, version, errMissing)
