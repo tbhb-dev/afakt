@@ -3,6 +3,7 @@
 """Update an installed worker from the release workflow's OCI bundle."""
 
 # ruff: noqa: INP001
+import ctypes
 import json
 import logging
 import os
@@ -86,16 +87,38 @@ def download(tag: str, directory: Path) -> Path:
     return candidate
 
 
+def windows_pid() -> str:
+    """Ask Windows for the numbers, because sc.exe translates its text.
+
+    The service's own account can't look for the process by its path instead: Windows
+    hides that from it.
+    """
+    if sys.platform != "win32":
+        return ""
+    connect, query_status, running = 1, 4, 4
+    api = ctypes.WinDLL("advapi32", use_last_error=True)
+    api.OpenSCManagerW.restype = api.OpenServiceW.restype = ctypes.c_void_p
+    # Windows closes both handles when this script ends.
+    manager = ctypes.c_void_p(api.OpenSCManagerW(None, None, connect))
+    worker = ctypes.c_void_p(api.OpenServiceW(manager, "afakt-worker", query_status))
+    # SERVICE_STATUS_PROCESS has nine numbers. The state is the second, and the
+    # process ID the eighth.
+    status = (ctypes.c_uint32 * 9)()
+    size = ctypes.c_uint32()
+    if not worker or not api.QueryServiceStatusEx(
+        worker, 0, status, ctypes.sizeof(status), ctypes.byref(size)
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return str(status[7]) if status[1] == running else ""
+
+
 def service(action: str) -> str:
     if WINDOWS:
+        if action == "pid":
+            return windows_pid()
         command = {
             "stop": "Stop-Service afakt-worker",
             "start": "Start-Service afakt-worker",
-            # Windows hides the paths of the service's processes from its own account.
-            "pid": (
-                "(sc.exe queryex afakt-worker | "
-                "Select-String 'PID\\s*: (\\d+)').Matches.Groups[1].Value"
-            ),
         }[action]
         return run(
             "powershell.exe",
