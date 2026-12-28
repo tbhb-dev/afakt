@@ -218,9 +218,6 @@ runs:
           echo
           echo "common --remote_cache=${CACHE_URL}"
           echo "common --credential_helper=${host}=${dir}/credential-helper"
-          # If the cache goes away during a build, don't wait long for it.
-          echo "common --remote_timeout=15"
-          echo "common --remote_retries=1"
           if [[ -n "${PULL_REQUEST_HEADER}" ]]; then
             # A pull request only reads. Its results would help nobody but its
             # own next push, and each test waits until its result is sent.
