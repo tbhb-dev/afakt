@@ -32,11 +32,11 @@ x-afakt-relations:
   can-cause: [schedule-change-cut-short.md]
 x-afakt-code:
   - file: internal/app/workload/space.go
-    names: [checkSpace]
+    names: [checkDisk, checkSpace]
   - file: internal/adapter/outbound/vmimage/private.go
     names: [failure]
-  - file: internal/adapter/outbound/vmprovider/local/boot.go
-    names: [storage]
+  - file: internal/adapter/outbound/hostresources/hostresources.go
+    names: [Free]
   - file: internal/adapter/outbound/vmprovider/disks.go
     names: [createDisk, scratchSize, workspaceSize]
   - file: internal/adapter/outbound/vmprovider/serve.go

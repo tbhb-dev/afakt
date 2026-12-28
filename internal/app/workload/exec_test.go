@@ -18,7 +18,6 @@ import (
 	"time"
 
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -32,7 +31,7 @@ const (
 
 // hostGuest runs its commands on this computer, and records the signals sent to them.
 type hostGuest struct {
-	port.Guest
+	app.Guest
 
 	sent    chan workload.Signal
 	waiting chan struct{} // Closed once the caller waits for its command.
@@ -47,7 +46,7 @@ func newHostGuest() *hostGuest {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *hostGuest) Start(
 	ctx context.Context, cmd workload.Command, stdout, stderr io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	//nolint:gosec // The tests' own commands.
 	command := exec.CommandContext(ctx, cmd.Args[0], cmd.Args[1:]...)
 	command.Stdout, command.Stderr = stdout, stderr
@@ -60,7 +59,7 @@ func (g *hostGuest) Start(
 // started starts a command that the test then waits for.
 //
 //nolint:ireturn // Guest.Start returns the process port.
-func (g *hostGuest) started(t *testing.T, stdout io.Writer, args ...string) port.Process {
+func (g *hostGuest) started(t *testing.T, stdout io.Writer, args ...string) app.Process {
 	t.Helper()
 
 	var command workload.Command
@@ -108,10 +107,10 @@ func (p hostProcess) Signal(sig workload.Signal) error {
 }
 
 // inside is an app.Local with one guest, whose main process goes on.
-type inside struct{ port.Guest }
+type inside struct{ app.Guest }
 
 //nolint:ireturn // It gives back the guest that the test put inside.
-func (i inside) Enter(context.Context, string, time.Duration) (port.Guest, error) {
+func (i inside) Enter(context.Context, string, time.Duration) (app.Guest, error) {
 	return i.Guest, nil
 }
 
