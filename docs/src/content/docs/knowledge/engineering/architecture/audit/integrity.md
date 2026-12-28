@@ -28,7 +28,7 @@ x-afakt-relations:
 
 An audit log with holes that nobody notices answers no question. This page says how a missing or changed record shows, and which changes nobody would notice. It's for people who review the design, and for people and agents who build it. The whole page is a proposal.
 
-**The log guards against faults, and against guests.** A bug, a damaged disk, or a restored backup has to show, and so does a record that a guest keeps from the server. It doesn't guard against the server's own user, because the user's computers and every account on them are [trusted](../../security/assumptions/trusted-computers.md).
+**The log guards against faults, and against guests.** A bug, a damaged disk, or a restored backup has to show, and so does a record that a guest keeps from the server. It doesn't guard against the server's own user, because the threat model counts the user's computers and every account on them as [trusted](../../security/assumptions/trusted-computers.md).
 
 ## The chain
 
@@ -76,7 +76,7 @@ An audit log with holes that nobody notices answers no question. This page says 
 
 ## What lost
 
-- **Checkpoints of the server's chain on another computer.** The [observer](../fdir/observer.md) could sign one each minute, and a rewritten log would then show. But only somebody who controls the server can rewrite it, and its accounts are trusted. That leaves a guest that took it over, and such a guest could also write wrong records from then on. It would need another key and a protocol, and each restore would raise an alarm. If the log ever has to convince somebody else, this can [come later](index.md#left-for-later) without a change to the records.
+- **Checkpoints of the server's chain on another computer.** The [observer](../fdir/observer.md) could sign one each minute, and a rewritten log would then show. But only somebody who controls the server can rewrite it, and the threat model counts its accounts as trusted. That leaves a guest that took it over, and such a guest could also write wrong records from then on. It would need another key and a protocol, and each restore would raise an alarm. If the log ever has to convince somebody else, this can [come later](index.md#left-for-later) without a change to the records.
 - **A signature by the server.** OCSF has a field for one in each record. But the key would be where the attacker is.
 - **A record in the server's chain for each supervisor's latest hash, every minute.** The supervisor's own signature proves the same, with 1,440 fewer records a day for each workload.
 - **A tree of hashes,** as in [Certificate Transparency](https://www.rfc-editor.org/rfc/rfc9162.html). It gives a short proof for one record among billions. Here, somebody reads the whole chain in seconds, and the code for a chain is much smaller.

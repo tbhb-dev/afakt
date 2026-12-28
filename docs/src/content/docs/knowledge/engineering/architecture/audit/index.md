@@ -94,7 +94,7 @@ Everything else is a proposal.
 | Decision | Recommendation | What it changes |
 | --- | --- | --- |
 | [How long does afakt keep records?](storage.md#how-long-records-stay) | 90 days for the chains of supervisors, a year for everything else | 4.7 GB with 100 launches a day. A year for all is 13.8 GB. After its time, nobody can look a record up anymore |
-| [Does another computer sign the state of the server's log?](integrity.md#what-lost) | Not now | Whoever controls the server can rewrite the log unnoticed. The server's computer and its accounts are trusted, so that leaves a guest that took the server over |
+| [Does another computer sign the state of the server's log?](integrity.md#what-lost) | Not now | Whoever controls the server can rewrite the log unnoticed. The threat model counts the server's computer and its accounts as trusted, so that leaves a guest that took the server over |
 | [Which actions fail without a record, and what can wait?](writing.md#open-questions) | Whatever gives something fails. Ends, refusals, and outcomes go ahead. Their records wait, and over a limit afakt only counts them | A full disk stops new work, but never a stop |
 | [Does a workload lose its network if its records don't reach the server?](writing.md#open-questions) | Yes, after 5 minutes | A fault on the way of the records stops the workload. Otherwise, a guest could send data and hide it |
 | [Does a connection wait for the disk?](writing.md#cost-of-a-sync) | Yes, after a measurement on a Mac | 0.4 to 6 ms for each connection on Linux, and probably about 7 on a Mac |
