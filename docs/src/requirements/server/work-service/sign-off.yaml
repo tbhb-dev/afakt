@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maxh0bepe63ttgf8gex0ytwx
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a goal without a parent has met its criteria and has no open children
+  when: a goal without a parent has met its criteria and has no open children or blockers
   system: work service
   shall: ask the operator to sign it off, and finish it only after a yes
 x-afakt-reason: Each check can pass although the result isn't what the operator meant.

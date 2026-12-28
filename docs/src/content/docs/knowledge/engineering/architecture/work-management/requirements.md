@@ -38,7 +38,7 @@ Dashed boxes are files in a repository, and afakt keeps the rest.
 
 An [intent](work-items.md#intent) is what one person said at one time. Needs are more lasting, because they say what a person or an agent has to be able to do, whoever asked for it. Often there's one already that fits the intent. Otherwise, somebody writes a new one.
 
-Needs and requirements are files in a repository, so they change through [pulls](pulls.md). The first pull of a work item can add a requirement, and the next one the code for it. A review of that first pull also judges whether the new text says what the person meant.
+Needs and requirements are files in a repository, so they change through [pulls](pulls.md). The first pull of a work item can add a requirement, and the next one the code for it. In the review of that first pull, somebody also judges whether the new text says what the person meant.
 
 The files never say whether the product meets a requirement. That changes with each commit, so afakt works it out and keeps the answer.
 
@@ -81,7 +81,7 @@ An agent that validates a goal had no part in the work. It gets the intent, the 
 
 - **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer. The person's yes counts even if they did some of the work.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
-- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria and the children.
+- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, and the blockers.
 - **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Then the goal gets another child. afakt asks for the next validation only after such a change.
 
 ## Open questions

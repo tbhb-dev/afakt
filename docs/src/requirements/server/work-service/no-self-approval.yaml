@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maxh0bf7egbsr5557jk0j98n
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a review or a verification comes from the person, the launch, or the session behind the work
+  if: a verdict or a verification comes from the person, the launch, or the session behind the work
   system: work service
   shall: refuse it, and say why
 x-afakt-reason: Whoever did the work overlooks their own mistakes.

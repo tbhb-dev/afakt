@@ -16,42 +16,44 @@ classes: {
 direction: right
 
 project: Project
-launch: Agent launch
+repository: Repository {
+  class: forge
+}
+integration: Integration
 item: Work item {
   style.bold: true
 }
 plan: Plan
-question: Question
-integration: Integration
-review: Review
-repository: Repository {
-  class: forge
-}
 pull: Pull {
   class: forge
 }
 head: Head {
   class: forge
 }
-check: Check {
-  class: forge
-}
 merge: Merge {
   class: forge
 }
+check: Check {
+  class: forge
+}
+review: Review
+verdict: Verdict
+question: Question
+answer: Answer
 
-project -> item: has
-project -> repository: has
 project -> integration: has
-item -> question: can wait for
-launch -> item: works on
+project -> repository: has
+project -> item: has
 item -> plan: has
 item <-> pull: "any number,\nboth ways"
 repository -> pull: has
 pull -> head: "one at\na time"
-review -> item: judges
-review -> plan: judges
-review -> head: judges
-check -> head: ran on
-check -> merge: ran on
-merge -> head: brings in
+head <- merge: brings in
+head <- check: ran on
+merge <- check: ran on
+item <- review: asks about
+plan <- review: asks about
+head <- review: asks about
+review -> verdict: gets
+item -> question: can wait for
+question -> answer: gets

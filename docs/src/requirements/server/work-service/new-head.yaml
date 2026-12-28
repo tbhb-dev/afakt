@@ -7,7 +7,7 @@ x-afakt-requirement-status: wip
 x-afakt-ears:
   when: a pull gets a new head
   system: work service
-  shall: stop counting the reviews and checks of its earlier heads
+  shall: stop counting the verdicts and checks of its earlier heads
 x-afakt-reason: Nobody has looked at the new code yet, and an old approval says nothing about it.
 x-afakt-relations:
   derived-from:
@@ -16,4 +16,4 @@ x-afakt-verification:
   after-approval:
     method: test
     level: part
-    shows: An approved pull gets a new head. The service refuses to merge it until the new head has a review and checks of its own.
+    shows: An approved pull gets a new head. The service refuses to merge it until the new head has an approval and checks of its own.

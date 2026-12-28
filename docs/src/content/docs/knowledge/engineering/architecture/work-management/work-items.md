@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Work items
-description: The parts of a work item, and how afakt knows that it's done. Covers types, goals, intent, criteria, parents and children, plans, launches, progress, and who has to act.
+description: The parts of a work item, and how afakt knows that it's done. Covers types, goals, intent, criteria, parents and children, plans, progress, and who has to act.
 x-afakt-id: 01maxde6r0fgctecsnn8pp55pr
 x-afakt-architecture-status: wip
 generated:
@@ -33,7 +33,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Blockers | Items that have to be `done` first. They can't form a circle | Any |
 | [Plan](#plan) | How to do it | 0 or 1 |
 | [Pulls](pulls.md) | The changes to code | Any, and none for a goal |
-| [Launches](#launches) | The agent runs that worked on it | Any |
+| [Launches](launches.md#the-work-items-of-a-launch) | The agent runs that worked on it, or on something that belongs to it | Any |
 
 An item can begin without an intent or criteria. It needs both before anybody can approve it.
 
@@ -108,17 +108,11 @@ Dropping is different, because there's no result to judge. It takes a reason, an
 
 A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. A fix inside one package doesn't need a plan. A new package, dependency, or interface does.
 
-The plan is a record of its own with versions, because it changes separately from the item. Each version says which version of the item it's for, and a [review](reviews.md) counts for one version only.
-
-## Launches
-
-An [agent launch](../../../terms/agent-launch.md) works on one work item or on none. It has one kind of work, such as a plan, a build, or a review. afakt records what came out of it, such as a version of the plan or a head of a pull, and which versions of the item and the plan it started from. An [agent session](../../../terms/agent-session.md) doesn't belong to an item, because one conversation can be about any number of them.
-
-When the item changes while a launch runs, the launch can finish. A review then compares its result with the new text.
+The plan is a record of its own with versions, because it changes separately from the item. Each version says which version of the item it's for, and a [verdict](reviews.md#verdicts) counts for one version only.
 
 ## Progress
 
-A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the launches, the reviews, and the pulls instead. The item stores only what isn't recorded anywhere else:
+A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. The item stores only what isn't recorded anywhere else:
 
 | State | Meaning |
 | --- | --- |
@@ -126,9 +120,9 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 | `done` | The item meets [the conditions](#conditions-for-done) |
 | `dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
 
-**Ready isn't a state,** because it follows from the reviews. An open item is ready when somebody else has [approved](reviews.md#reviews) its current intent, description, and criteria. Work can start then. After a change to one of these, the item needs another approval before anything new starts, even if it's a small one.
+**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then. After a change to one of these, even a small one, the item needs another approval before anything new starts.
 
-**Paused isn't one either.** Somebody can pause an open item, with a reason. That holds back every launch for it or for an item below it, unless it runs already.
+**Paused isn't one either.** Somebody can pause an open item, with a reason. That [holds back its launches](launches.md#the-work-items-of-a-launch), unless they run already.
 
 ## Who has to act
 
@@ -142,4 +136,3 @@ The server works this out in one place, and screens, commands, and notifications
 2. **Are these the right types?** The trial covers only `goal`, and the others are proposals.
 3. **Can a goal have a plan?** The proposal is yes. Its plan describes the children and their order.
 4. **What's the short name of an item?** People need something to say and type. `AF-12` would have a prefix from the project and a number.
-5. **How do work items and work keys fit together?** A [work key](../../../terms/work-key.md) keeps two launches from doing the same work at once. The proposal is the item and the kind of work, so that a review can run while a build does.

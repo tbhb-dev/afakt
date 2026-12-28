@@ -51,11 +51,11 @@ The forge has the last word about the state. A pull in the merge queue is still 
 
 ## Heads
 
-The **head** is the commit that a pull proposes right now. Each push makes a new one. afakt keeps every head that it has seen, with the time and the launch behind it, if there was one.
+The **head** is the commit that a pull proposes right now. Each push makes a new one. afakt keeps every head that it has seen, with the time and the [launch](launches.md) behind it, if there was one.
 
 An agent never pushes. After the launch has ended, afakt makes the signed commit and pushes it. Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
 
-[Reviews and checks](reviews.md) belong to a head and not to the pull.
+[Verdicts and checks](reviews.md) belong to a head and not to the pull.
 
 ## Merges
 
@@ -64,7 +64,7 @@ A **merge** is one attempt to bring one head of a pull into the target branch. W
 | Part | Meaning |
 | --- | --- |
 | Head | The commit that it merges |
-| Reason | The reviews and checks that allowed it, or what was missing when somebody merged on the forge anyway |
+| Reason | The verdicts and checks that allowed it, or what was missing when somebody merged on the forge anyway |
 | Requester | Who asked for it. That can also be somebody on the forge |
 | State | `queued`, `merged`, or `failed`. A failure has its cause, or a note that the forge no longer has it |
 | Tested commit | The commit that the queue made and tested, with its own checks |
@@ -74,7 +74,7 @@ The queue can test two or more pulls together. Their merges then have the same t
 
 The forge does the merging. afakt asks for it, and then reads what happened. A merge that somebody starts on the forge gets a record too.
 
-**afakt can't undo a merge.** Suppose that somebody merges on the forge although a review asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
+**afakt can't undo a merge.** Suppose that somebody merges on the forge although a verdict asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
 
 ## Work items of a pull
 

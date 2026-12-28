@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: somebody changes the intent, the description, or the criteria of a work item
   system: work service
-  shall: stop counting the reviews that relied on the earlier text
+  shall: stop counting the verdicts that relied on the earlier text
 x-afakt-reason: The reviewer approved a plan or some code for criteria that don't exist any more.
 x-afakt-relations:
   derived-from:

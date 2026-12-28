@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Questions
-description: How an agent gets an answer from a person, and what happens to the work in the meantime. Covers the parts of a question, its states, sign-offs, and questions as issues.
+description: How an agent gets an answer from a person, and what happens to the work in the meantime. Covers the parts of a question and an answer, the states, sign-offs, and questions as issues.
 x-afakt-id: 01maxfqyktfwxa1tc7k687b4vv
 x-afakt-architecture-status: wip
 generated:
@@ -16,7 +16,7 @@ sidebar: {order: 5}
 
 # Questions
 
-With a **question**, an agent gets a decision or a fact from a person. It's a record of its own and not a [work item](work-items.md), because an answer is enough to finish it. Plans, pulls, and criteria would have no use there.
+With a **question**, an agent gets a decision or a fact from a person. The **answer** is what the person says. A question is a record of its own and not a [work item](work-items.md), because an answer is enough to finish it. Plans, pulls, and criteria would have no use there.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -29,9 +29,9 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Choices | Answers to pick from. The person can always write their own | Any |
 | Subject | What it's about, such as a goal, a plan, or a pull | Any |
 | Waiting items | The work items that stop until there's an answer | Any, and often none |
-| Asker | The launch that asks, or afakt itself | 1 |
+| Asker | The [launch](launches.md) that asks, or afakt itself | 1 |
 | Addressee | The person who has to answer. For now, that's always the operator | 1 |
-| Answer | The person's own words. afakt adds their name and the time | 0 or 1 |
+| [Answers](#answers) | What the person said | Any, and the newest counts |
 
 ## States
 
@@ -41,7 +41,21 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | `answered` | It has an answer |
 | `withdrawn` | The asker doesn't need the answer any more, and says why |
 
-People change their minds. A new answer replaces the old one, and afakt keeps both. Work may have started from the first answer by then, so each item that waited for it shows the change.
+## Answers
+
+An answer is a record of its own, because it can come from somewhere else than the question, and more than one can follow.
+
+| Part | Meaning | Number |
+| --- | --- | --- |
+| Text | The person's own words | 1, or none if a choice says it all |
+| Choice | The one that they picked | 0 or 1 |
+| Author | The person who answered. Never an agent | 1 |
+| Time | When they answered | 1 |
+| [Source](index.md#parts-of-every-record) | Where they answered, such as in afakt or in a comment on GitHub | 1 |
+
+**The newest answer counts.** People change their minds, and afakt keeps every answer. Work may have started from an earlier one by then, so each item that waited for it shows the change.
+
+**An agent reads the answer and not a summary of it.** The launch that goes on with the work gets the question and the person's own words.
 
 ## While a question is open
 

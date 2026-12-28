@@ -39,12 +39,12 @@ For each kind of record, the integration says which way it goes and which system
 | Integration | Records | Direction | Last word |
 | --- | --- | --- | --- |
 | GitHub | Repositories, pulls, merges, and checks | Both | GitHub |
-| GitHub | Reviews of pulls | Both | The side where somebody wrote it |
-| GitHub | Questions, as issues | Both | afakt |
+| GitHub | Reviews of pulls, with their verdicts | Both | The side where somebody gave the verdict |
+| GitHub | Questions as issues, and answers as comments there | Both | afakt |
 | A second forge | Repositories, pulls, merges, and checks | Both | That forge |
 | An issue tracker | Work items | Both | afakt |
 
-**Each record has one system with the last word,** for all the parts that sync. If two systems shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the reviews that allowed a merge. Those don't sync.
+**Each record has one system with the last word,** for all the parts that sync. If two systems shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
 **For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `done`.
 
@@ -69,7 +69,7 @@ A record has at most one external record in each integration, and none of them s
 4. That change starts whatever comes next in afakt, as if somebody had made it here.
 5. From time to time, the integration compares both sides to find what the events missed.
 
-Take a review that somebody writes on GitHub. It becomes a [review](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a review by an agent, or by a person in afakt's own UI. It never sees GitHub's event.
+Take a review that somebody writes on GitHub. It becomes a [review with a verdict](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a verdict from an agent, or by a person in afakt's own UI. It never sees GitHub's event.
 
 afakt recognizes its own changes when they come back as events, and doesn't send them out again.
 
