@@ -66,6 +66,7 @@ Each device is code on the host that reads what the guest sends. A short list le
 
 - On Linux, the guest also has a source of random numbers. Cloud Hypervisor always adds it, so it isn't in the list of what afakt asks for. No test looks at the devices of a real guest on Linux.
 - The guest can still interact with each attached device. On a Mac, `TestTrial` checks the devices listed in `/sys/bus/virtio/devices`. Platform devices outside that bus are beyond the test's scope.
+- The list leaves out what the hypervisor builds in, such as a clock.
 
 ## Source files
 

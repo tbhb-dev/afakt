@@ -99,7 +99,7 @@ import (
 	"x-afakt-relations"!: #Relations & {#type: "Trust Boundary", #retired: S == "deprecated"} & {
 		"goes-from"!:    [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
 		"goes-to"!:      [_] & [...=~"^\\.\\./zones/\(#PageFile)"]
-		"protected-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
+		"protected-by"!: list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
 	}
 }
 
@@ -127,7 +127,7 @@ import (
 	"x-afakt-asset-class"!: "internal" | "confidential" | "restricted"
 	"x-afakt-relations"!: #Relations & {#type: "Asset", #retired: S == "deprecated"} & {
 		crosses?:        [_, ...] & list.UniqueItems() & [...=~"^\\.\\./boundaries/\(#PageFile)"]
-		"protected-by"!: [_, ...] & list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
+		"protected-by"!: list.UniqueItems() & [...=~"^\\.\\./controls/\(#PageFile)"]
 	}
 }
 

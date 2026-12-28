@@ -75,8 +75,8 @@ The virtual machine has four disks, a socket device, and a source of random numb
 1. **Launch.** Registry → `afakt`, which checks digests → the workload's folder → supervisor → guest. The guest's kernel comes in this way.
 2. **Guest output.** Guest → supervisor, which reads and checks the frames → `afakt`, which reads them again → the user's terminal.
 3. **Guest requests.** Guest → supervisor, which looks up the name and checks each address → a public address, or a private one that the user allowed. Answers take the same way back.
-4. **Model requests.** With an LLM profile: guest → supervisor → `afakt-server`, which adds the credential → model provider. Answers come back along the same path.
-5. **Private image.** Registry → `afakt-server`, which checks the signature → the image cache.
+4. **Model requests.** With an LLM profile, which needs a Mac: guest → supervisor → `afakt-server`, which adds the credential → model provider. Answers come back along the same path.
+5. **Private image.** On a Mac: registry → `afakt-server`, which checks the signature → the image cache.
 6. **Repository.** With `--repo`: the user's Git → `afakt` → supervisor → guest. A script in the guest unpacks the files.
 7. **Stop.** `afakt` → supervisor → the virtual machine process.
 8. **Agent launch.** Same-user caller → server API, which checks the request's LLM profile → Temporal → named worker. The prompt and profile name cross both links. The profile credential stays in the server and goes to the model provider on the model request path.
