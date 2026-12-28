@@ -3,16 +3,16 @@ type: Fault
 title: An agent launch ends without a valid result
 description: The workflow of an agent launch fails, or ends with a result that the server can't read or trust.
 x-afakt-id: 01mawx618cfpkb5zhabs9z863s
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-27T23:25:44Z"
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 1
-x-afakt-fault-criticality: 3
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/launch/launch_test.go#TestTrust"
@@ -34,13 +34,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 1 | 4, critical | Reproduced | Stand in |
 
 A worker reports the result of a launch through Temporal. The workflow can also end without a result, or with one that the server refuses.
 
 ## Effect
 
-The caller doesn't learn what the agent did, and gets neither its output nor its exit status. The workload may still run. Severity is 3 because someone may have to repeat the run and its model requests.
+The caller doesn't learn what the agent did, and gets neither its output nor its exit status. The workload may still run. Severity is 4 because people can lose the agent's work, and someone may have to repeat the run.
 
 ## Cause
 
