@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: Somebody who controls the server's computer then can't change old records without a trace.
 x-afakt-relations:
   derived-from:
-    - ../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+    - ../../content/docs/knowledge/engineering/security/threats/host-process-takeover.md
 x-afakt-verification:
   rewritten-chain:
     method: test
