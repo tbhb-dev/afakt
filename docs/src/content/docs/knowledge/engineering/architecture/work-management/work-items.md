@@ -73,7 +73,7 @@ Intent is a part of the work item, without a record of its own. Some intents tak
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
 
-**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the newest one counts.
+**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts, and for the same commit, the one that began last.
 
 **A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
 
@@ -95,7 +95,7 @@ A parent has criteria of its own, so finished children alone don't finish it.
 
 ## Blockers
 
-A blocker holds back the start of work, and also the end. Work that has begun already can go on. **A dropped blocker doesn't hold anything back,** but if another item replaces it, that one becomes the blocker.
+A blocker holds back the plan and the builds of an item, and also its end. It doesn't hold back a pull that exists already, because the item and its blocker can share one. **A dropped blocker doesn't hold anything back,** but if another item replaces it, that one becomes the blocker.
 
 **Nothing can wait for itself.** A goal waits for its children, an item for its pulls and blockers, and a pull for other pulls. Each of these links can be harmless, and together they can still form a circle. For example, a child waits for an item that waits for the goal above the child. afakt refuses a link that would close such a circle, and moving an item is no exception.
 

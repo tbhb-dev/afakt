@@ -94,7 +94,7 @@ A [check](reviews.md#checks) gives one result for a whole job. Each test in it t
 - **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item and of the items below it. If these are in two repositories, it looks at one commit from each. After another merge there, afakt starts a new verification, even if the last one passed.
 - **Missing isn't failed.** Without a verification, the item isn't `done`, but nobody has to build anything again.
 - **A new test has to fail without the change.** If it also passes on the commit before the merge, it doesn't show that the work made a difference.
-- **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit.
+- **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit. If somebody changes the text of the requirement later, and the product doesn't meet it, that's new work too.
 
 ## Validations
 
@@ -109,7 +109,7 @@ An agent that validates a goal had no part in the work. It gets the intent, the 
 - **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer. The person's yes counts even if they did some of the work.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
 - **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, the pulls, and the blockers.
-- **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Then the goal gets another child. afakt asks for the next validation only after such a change.
+- **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Often, the goal then gets another child. afakt asks for the next validation only after the goal or something below it has changed.
 
 ## Open questions
 
