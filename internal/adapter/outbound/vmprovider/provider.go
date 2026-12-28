@@ -28,7 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -397,7 +397,7 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock files.Lock, pla
 		cmd.Stdout, cmd.Stderr = output, output
 	}
 
-	processhost.Detach(cmd)
+	process.Detach(cmd)
 
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {

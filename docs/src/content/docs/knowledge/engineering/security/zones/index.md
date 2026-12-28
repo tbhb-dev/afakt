@@ -7,7 +7,7 @@ sidebar:
 description: "The parts of a local workload that afakt trusts differently."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 ---
 
 # Trust zones
@@ -17,7 +17,7 @@ Everything inside a zone has the same trust. Data that moves between zones cross
 | ID | Zone | Trust |
 | --- | --- | --- |
 | [Z1](guest.md) | Guest | Untrusted |
-| [Z2](virtual-machine-process.md) | Apple's virtual machine process | Lost once a guest escapes |
+| [Z2](virtual-machine-process.md) | Virtual machine process | Lost once a guest escapes |
 | [Z3](user-account.md) | The user's account | Trusted |
 | [Z4](image-registry.md) | GitHub's container registry | External |
 | [Z5](model-provider.md) | Model provider | External |
