@@ -32,11 +32,12 @@ go_test(
     name = "temporalserver_test",
     srcs = [
         "agent_test.go",
+        "export_test.go",
         "running_test.go",
         "server_test.go",
     ],
+    embed = [":temporalserver"],
     deps = [
-        ":temporalserver",
         "//internal/domain/agentrun",
         "//internal/domain/typeid",
         "//internal/domain/workload",
