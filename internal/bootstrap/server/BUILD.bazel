@@ -13,7 +13,6 @@ go_library(
         "listeners.go",
         "models.go",
         "run.go",
-        "secrets.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
