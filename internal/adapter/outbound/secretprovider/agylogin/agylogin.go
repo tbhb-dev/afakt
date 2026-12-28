@@ -78,7 +78,7 @@ func (p *Provider) Refresh(
 	// Before the file exists, so that the run for the version has no sign-in.
 	tool, err := p.agy.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // Already a secret.Error with its final code.
+		return none, err //nolint:wrapcheck // Finding agy already chose the code that a person sees.
 	}
 
 	err = writeSignIn(filepath.Join(home, signInFile), raw)

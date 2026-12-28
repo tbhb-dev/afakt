@@ -164,8 +164,8 @@ func TestKillGroupEnded(t *testing.T) {
 	}
 
 	for _, script := range []string{"echo 0", "sleep 60 >&- & echo $!"} {
-		//nolint:gosec // Both scripts are the ones above.
-		leader := exec.CommandContext(t.Context(), "/bin/sh", "-c", script)
+		leader := exec.CommandContext(t.Context(), "/bin/sh")
+		leader.Stdin = strings.NewReader(script)
 		host.Group(leader)
 
 		output, err := leader.StdoutPipe()
