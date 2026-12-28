@@ -113,6 +113,6 @@ Everything else on these pages is a proposal.
 
 ## Today
 
-afakt has no alarms. Failures show in logs, in `GET /readyz`, and in the output of the command that failed.
+afakt doesn't raise alarms yet. Their [definitions](definitions.md) come first. Failures show in logs, in `GET /readyz`, and in the output of the command that failed.
 
 The [design system](/knowledge/design/patterns/alarms/) has displays for the two levels and the five states. No screen shows real alarms yet.

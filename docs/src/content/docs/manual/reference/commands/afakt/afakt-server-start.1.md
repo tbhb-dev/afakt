@@ -44,6 +44,8 @@ On Linux and macOS, `afakt-server` takes the place of `afakt` and keeps its proc
 
 The server can also listen on a Unix socket, which only your user can open. On a Mac, it does so by default, at the path under [Files](#files). On Linux and Windows, it needs the `socket` key in [the `[server]` table](afakt.toml.5.md#the-server-table).
 
+With the `web_origin` key in that table, the server also listens for [the web UI](afakt.toml.5.md#the-web-ui), on port 8082 of `127.0.0.1` and `::1` by default. It doesn't start if it can't open each of those addresses.
+
 The routes for secrets, LLM profiles, agent launches, and the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
 
 `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
@@ -82,7 +84,7 @@ With `--postgres-url`, the server brings the database up to date before it liste
 
 On `SIGHUP`, the server goes on taking requests, and stops at the first moment when `requests` in its status is 0. If a request arrives while the server stops, it gets status 503. This way, a service manager can start another version without cutting off an answer. The server ignores more of these signals while it waits. Closing its terminal also sends `SIGHUP`, unless you started the server with `nohup`. Before the server listens, and once it has closed its sockets, the signal ends it at once.
 
-Log entries go to standard error, one JSON object per line. The `listening` entry shows the address.
+Log entries go to standard error, one JSON object per line. The `listening` entry shows the address, and `listening for the web UI` shows each address of the web UI.
 
 If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If the database is in memory, the signal ends the server. Windows doesn't have this signal.
 
@@ -302,7 +304,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `OTEL_TRACES_EXPORTER`
-: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces.
+: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces. An empty value counts as unset.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).

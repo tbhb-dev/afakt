@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization
+    title: Repository roles for an organization
+  - resource: https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories
+    title: About repositories
+x-afakt-id: 01mayhyv7cexaaw9yt8wv97edy
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows everybody with an account to open issues and review pull requests in a public repository
+x-afakt-consequence: Text and verdicts from strangers arrive in the same way as those from the operator. afakt has to look at the account behind each one.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to the roles of a repository on GitHub

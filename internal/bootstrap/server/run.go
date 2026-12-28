@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
@@ -126,7 +127,7 @@ func runLocked(
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
-		return err //nolint:wrapcheck // ReadSecret already names the setting.
+		return err
 	}
 
 	store, path, err := records.Connect(ctx, open)
@@ -189,6 +190,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
 	api.Host, api.Port = cfg.Server.API, cfg.Port
+	api.Web, api.WebAddresses = web.New(cfg.Server.WebOrigin), cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
 
@@ -206,7 +208,7 @@ func runServer(
 		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
 	)
 	if err != nil {
-		return err //nolint:wrapcheck // Open already names what failed in its message.
+		return err
 	}
 	defer srv.Stop()
 

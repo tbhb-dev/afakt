@@ -17,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const (
@@ -234,12 +235,13 @@ func copyScript(t *testing.T, folder string) string {
 	t.Helper()
 
 	path := filepath.Join(folder, "claude")
+
 	script, err := os.ReadFile("testdata/claude.sh")
-	//nolint:gosec // The made-up tool has to be executable.
-	err = errors.Join(err, os.WriteFile(path, script, 0o700))
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	testkit.WriteProgram(t, path, script)
 
 	return path
 }
@@ -251,7 +253,7 @@ func check(ctx context.Context, provider *claudecode.Provider, home, token strin
 		return provider.Check(ctx, home, port.NewSecretValue([]byte(token)))
 	})
 
-	return err //nolint:wrapcheck // The test looks at the provider's own error.
+	return err
 }
 
 func write(t *testing.T, home, name, content string) {

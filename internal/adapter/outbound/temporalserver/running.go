@@ -12,6 +12,8 @@ import (
 	"go.temporal.io/sdk/client"
 )
 
+const tracesExporter = "OTEL_TRACES_EXPORTER"
+
 // Running is the Temporal that a server uses, embedded or at an address.
 type Running struct {
 	conn               client.Client
@@ -25,6 +27,15 @@ func Open(ctx context.Context, address, namespace, version string) (Running, err
 	var run Running
 
 	if address == "" {
+		// The embedded Temporal reads this itself and panics on an empty value, which
+		// OpenTelemetry treats as unset. Without the variable, it exports no traces.
+		if exporter, ok := os.LookupEnv(tracesExporter); ok && exporter == "" {
+			err := os.Unsetenv(tracesExporter)
+			if err != nil {
+				return run, fmt.Errorf("unset %s: %w", tracesExporter, err)
+			}
+		}
+
 		embedded := Start(version)
 		run.conn = embedded.GetDefaultClient()
 		run.address, run.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
@@ -34,7 +45,7 @@ func Open(ctx context.Context, address, namespace, version string) (Running, err
 		// its data on disk, this has to be embedded.Stop in both cases.
 		run.stop = run.conn.Close
 		// Temporal reads this too, and accepts only "otlp" and "none".
-		if strings.Contains(os.Getenv("OTEL_TRACES_EXPORTER"), "otlp") {
+		if strings.Contains(os.Getenv(tracesExporter), "otlp") {
 			run.stop = embedded.Stop
 		}
 

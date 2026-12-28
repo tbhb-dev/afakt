@@ -32,7 +32,6 @@ func Status(err error) int { return vmprovider.Status(err) }
 func Run() error {
 	connect := vmprovider.Connect{Local: ConnectPublic, Model: ConnectModel}
 
-	//nolint:wrapcheck // Launch says what failed.
 	return supervisor.Launch(func(launcher string) error {
 		return vmprovider.Serve(connect, func(dir string) hypervisor.Driver {
 			return host.New(launcher, dir)

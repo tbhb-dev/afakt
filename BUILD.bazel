@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 # gazelle:js_pnpm_lockfile pnpm-lock.yaml
+# web/ has its targets by hand, because each check takes the whole package.
+# gazelle:exclude web
 
 load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_nogo_test")
-load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
@@ -20,11 +21,6 @@ load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
 npm_link_all_packages(name = "node_modules")
-
-python_tool(
-    name = "preflight",
-    main = "@afakt_rules//lint:preflight/preflight.py",
-)
 
 stage_rules(
     name = "rule_files",
@@ -156,6 +152,7 @@ repo_layout_test(
         "rules",
         "test",
         "third_party",
+        "web",
     ],
 )
 
@@ -353,6 +350,7 @@ exports_files(
     [
         ".agents/hooks.json",
         ".claude/settings.json",
+        ".codex/hooks.json",
     ],
     visibility = ["//test/e2e/af:__pkg__"],
 )
@@ -528,6 +526,7 @@ vale_test(
     include = [
         "*.md",
         "*.mdx",
+        "docs/src/alarms/*.yaml",
         "docs/src/constraints/*.yaml",
         "docs/src/needs/*.yaml",
         "docs/src/requirements/*.yaml",

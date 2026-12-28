@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: right
+
+validation: Validation
+goal: Goal
+item: Work item
+criterion: Criterion
+knowledge: Knowledge base {
+  label.near: top-left
+  style.font-size: 16
+  need: Need
+  requirement: Requirement
+  system: System
+}
+verification: Verification
+product: Product
+
+validation -> goal: judges
+goal -> knowledge.need: serves
+goal -> item: has
+item -> criterion: has
+item -> knowledge.system: is about
+criterion -> knowledge.requirement: refers to
+knowledge.requirement -> knowledge.need: derives from
+knowledge.requirement -> knowledge.system: is about
+knowledge.system -> product: is part of
+verification -> knowledge.requirement: is about
+verification -> criterion: is about
