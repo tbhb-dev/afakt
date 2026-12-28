@@ -109,6 +109,11 @@ func run(
 	}
 
 	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
+	// A stop while waiting for the database's lock is a clean one.
+	if errors.Is(err, records.ErrStopped) {
+		return nil
+	}
+
 	if err != nil {
 		return fmt.Errorf("server: %w", err)
 	}

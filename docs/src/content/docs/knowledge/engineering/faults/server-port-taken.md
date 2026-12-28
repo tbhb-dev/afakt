@@ -60,7 +60,7 @@ For the web UI, the settings are part of the message:
 server: listen on [::1]:8082 of server.web_addresses and server.web_port: listen tcp [::1]:8082: bind: address already in use
 ```
 
-If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
+If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`. The error about the database comes after up to 45 seconds, because the new server [waits for the lock](../../../manual/reference/commands/afakt/afakt-server-start.1.md) first.
 
 ## Handling
 

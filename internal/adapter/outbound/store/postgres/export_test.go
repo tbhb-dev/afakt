@@ -3,7 +3,17 @@
 
 package postgres
 
-import "embed"
+import (
+	"embed"
+	"time"
+)
 
 // Migrations returns the files that a start applies.
 func Migrations() embed.FS { return migrations }
+
+// WithWait returns d with another limit for the wait for a held lock.
+func (d Direct) WithWait(wait time.Duration) Direct {
+	d.wait = wait
+
+	return d
+}

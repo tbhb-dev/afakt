@@ -40,9 +40,9 @@ sidebar: {label: Chart, order: 1}
 
 The server takes a lock in PostgreSQL, and [a second server on the same schema refuses to start](../../../../../requirements/server/one-server-per-database.yaml). An update that starts the new pod first would never finish.
 
-`Recreate` orders [only updates](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment). When someone deletes a pod, or a node drains, the replacement can start while the old pod still has the lock. It then ends with `server-already-running`, and Kubernetes starts it again after a growing pause. The lock still prevents two servers, and the cost is time. In [a rehearsal](steps.md#results-of-a-rehearsal), the server answered again after about four seconds.
+`Recreate` orders [only updates](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#recreate-deployment). When someone deletes a pod, or a node drains, the replacement can start while the old pod still has the lock. It then waits up to 45 seconds for the lock. If the old pod keeps it for longer, the new one ends with `server-already-running`, and Kubernetes starts it again after a growing pause. The lock still prevents two servers, and the cost is time. In [a rehearsal](steps.md#results-of-a-rehearsal) with a server that didn't wait yet, it answered again after about four seconds.
 
-An update can meet a lock that's left over, too. When the old server's connection doesn't close properly, PostgreSQL keeps its lock for up to 40 seconds. That happened twice in the rehearsal, and took 41 and 50 seconds. Today, a new server then ends at once. In step 1, it [waits up to 45 seconds for the lock](https://github.com/tbhb-dev/afakt/issues/2400), which avoids Kubernetes' pauses.
+An update can meet a lock that's left over, too. When the old server's connection doesn't close properly, PostgreSQL keeps its lock for up to 40 seconds. That happened twice in the rehearsal, before the server waited, and took 41 and 50 seconds. A new server now [waits up to 45 seconds for the lock](https://github.com/tbhb-dev/afakt/issues/2400), which avoids Kubernetes' pauses.
 
 ### The pod
 

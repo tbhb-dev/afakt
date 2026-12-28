@@ -60,7 +60,7 @@ How often any of them happens is a guess.
 
 A step can still fail. The shared transaction keeps it from leaving anything behind.
 
-Only one server at a time can open a database. On PostgreSQL, a second one exits with `server-already-running: another afakt server uses this database`. With the built-in database, the error has the path of the folder instead. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
+Only one server at a time can open a database. On PostgreSQL, a second one waits up to 45 seconds for the first one to end, and then exits with `server-already-running: another afakt server uses this database`. With the built-in database, it exits at once, and the error has the path of the folder instead. Behind PgBouncer or a similar service, and without `AFAKT_POSTGRES_DIRECT_URL`, nothing keeps it off. In that case, servers take turns when they update the tables, as they do on SQLite.
 
 Both stores have tests for a failed migration, concurrent first starts, and the server's lock.
 

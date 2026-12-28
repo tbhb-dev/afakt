@@ -188,13 +188,39 @@ func checkRefused(t *testing.T, cfg config.Config) {
 		t.Errorf("same folder: %v, want ErrServerRunning", err)
 	}
 
-	if cfg.PostgresDirectURL == "" {
-		return
+	if cfg.PostgresDirectURL != "" {
+		checkWaits(t, other)
 	}
+}
 
-	err = tryStart(t, other)
-	if !errors.Is(err, ownership.ErrServerRunning) {
-		t.Errorf("same database: %v, want ErrServerRunning", err)
+// writerFunc is a function that gets what's written.
+type writerFunc func([]byte) (int, error)
+
+func (w writerFunc) Write(data []byte) (int, error) { return w(data) }
+
+// checkWaits expects a server to wait for the database's lock, and to end without an
+// error when somebody stops it then. The wait is too long for a test to sit it out.
+func checkWaits(t *testing.T, cfg config.Config) {
+	t.Helper()
+
+	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+
+	var logged strings.Builder
+
+	// The server logs from this goroutine, and stops at the line about the wait.
+	log := slog.New(slog.NewTextHandler(writerFunc(func(line []byte) (int, error) {
+		if bytes.Contains(line, []byte("another server has the lock")) {
+			stop()
+		}
+
+		return logged.Write(line)
+	}), nil))
+
+	err := Run("")(ctx, log, cfg)
+	if err != nil || !errors.Is(ctx.Err(), context.Canceled) ||
+		strings.Contains(logged.String(), "msg=listening") {
+		t.Errorf("same database: %v, %v, log %s", err, ctx.Err(), &logged)
 	}
 }
 

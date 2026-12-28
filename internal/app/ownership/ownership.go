@@ -25,8 +25,8 @@ type Lock interface {
 	Release() error
 }
 
-// Acquire takes one lock without waiting. It also returns the path of the lock's file, or
-// "" for a lock without one.
+// Acquire takes one lock. It can wait a while for one that another server holds. It also
+// returns the path of the lock's file, or "" for a lock without one.
 type Acquire func(ctx context.Context) (Lock, string, error)
 
 // Unavailable stands for the lock of a server that reaches PostgreSQL only through a

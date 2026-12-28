@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
@@ -176,9 +177,134 @@ func lockServer(ctx context.Context, address string) (app.Lock, error) {
 	direct := postgres.Direct{
 		DirectURL: address, URL: nowhere, PasswordFile: "", Log: slog.New(slog.DiscardHandler),
 	}
-	lock, _, err := direct.Acquire(ctx)
+	// The contract expects a refusal at once.
+	lock, _, err := direct.WithWait(time.Nanosecond).Acquire(ctx)
 
 	return lock, err
+}
+
+// logLines gets each line that a [postgres.Direct] logs.
+type logLines chan string
+
+func (l logLines) Write(line []byte) (int, error) {
+	l <- string(line)
+
+	return len(line), nil
+}
+
+// startWaiting starts to take a held lock, and returns once the start says that it waits.
+// Its result comes on the channel, and the lines that it logs after that on lines.
+func startWaiting(
+	ctx context.Context, t *testing.T, direct postgres.Direct,
+) (<-chan error, logLines) {
+	t.Helper()
+
+	lines, result := make(logLines, 100), make(chan error, 1)
+	direct.Log = slog.New(slog.NewTextHandler(lines, nil))
+
+	go func() {
+		lock, _, err := direct.Acquire(ctx)
+		if err == nil {
+			err = lock.Release()
+		}
+
+		result <- err
+	}()
+
+	select {
+	case line := <-lines:
+		if !strings.Contains(line, "waiting up to 45 seconds") {
+			t.Fatalf("logged %s", line)
+		}
+	case err := <-result:
+		t.Fatalf("it didn't wait: %v", err)
+	}
+
+	return result, lines
+}
+
+// A start waits while another server holds the lock. It's refused if the holder stays, a
+// stop or another failure ends the wait, and it gets the lock soon after the holder.
+func TestServerLockWait(t *testing.T) {
+	t.Parallel()
+
+	const (
+		// A pause between tries is a second, so a stop has to take less than that.
+		atOnce, soon = 900 * time.Millisecond, 5 * time.Second
+		twoTries     = 1500 * time.Millisecond
+		refused      = "AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: " +
+			"lock server: server-already-running: another afakt server uses this database"
+	)
+
+	path := emptySchema(t)
+
+	holder, err := lockServer(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	direct := postgres.Direct{DirectURL: path, URL: nowhere, PasswordFile: "", Log: nil}
+
+	result, lines := startWaiting(t.Context(), t, direct)
+
+	time.Sleep(twoTries)
+
+	if len(result) != 0 || len(lines) != 0 {
+		t.Fatalf("while the holder stays: %d results, %d lines", len(result), len(lines))
+	}
+
+	err = holder.Release()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	began := time.Now()
+
+	if err = <-result; err != nil || time.Since(began) > soon {
+		t.Errorf("after the holder: %v after %v", err, time.Since(began))
+	}
+
+	holder, err = lockServer(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	defer func() { _ = holder.Release() }()
+
+	result, lines = startWaiting(t.Context(), t, direct.WithWait(twoTries))
+	if err = <-result; err == nil || err.Error() != refused || len(lines) != 0 {
+		t.Errorf("the holder stays: %v, and %d more lines", err, len(lines))
+	}
+
+	ctx, stop := context.WithCancel(t.Context())
+	result, _ = startWaiting(ctx, t, direct)
+	began = time.Now()
+
+	stop()
+
+	if err = <-result; !errors.Is(err, records.ErrStopped) || time.Since(began) > atOnce {
+		t.Errorf("a stop: %v after %v", err, time.Since(began))
+	}
+
+	result, _ = startWaiting(t.Context(), t, direct)
+	// The path ends with the name of its role, which can't connect again after this.
+	role, admin := path[strings.LastIndex(path, "=")+1:], os.Getenv("AFAKT_TEST_POSTGRES")
+
+	_, err = storetest.OpenSQL(t, "pgx", admin).ExecContext(t.Context(), "ALTER ROLE "+role+" NOLOGIN") // #nosec G202
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	began = time.Now()
+	err = <-result
+
+	if !strings.Contains(fmt.Sprint(err), "cannot open PostgreSQL database") || time.Since(began) > soon {
+		t.Errorf("another failure: %v after %v", err, time.Since(began))
+	}
 }
 
 func TestServerLockHolder(t *testing.T) {

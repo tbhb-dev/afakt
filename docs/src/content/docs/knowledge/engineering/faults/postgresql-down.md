@@ -63,7 +63,7 @@ Before that, while PostgreSQL is away, `/readyz` answers 503 with `"postgresql":
 
 ### What afakt does
 
-The server's lock on the database lasts as long as one connection. The server checks that connection every 15 seconds, and a check takes 5 seconds at most. If the connection is gone, the server stops on purpose, because another server could have the lock by now. Docker starts it again. On a Mac, nothing does.
+The server's lock on the database lasts as long as one connection. The server checks that connection every 15 seconds, and a check takes 5 seconds at most. If the connection is gone, the server stops on purpose, because another server could have the lock by now. Docker starts it again. On a Mac, nothing does. After a network problem, PostgreSQL can still have the old lock for up to 40 seconds, and the next server waits up to 45 seconds for it.
 
 There's one exception. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. It then keeps running and connects again. A stand-in showed that at `202186ead`.
 

@@ -14,12 +14,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
 
-// lockTimeout bounds each exchange on the lock's connection.
-const lockTimeout = 5 * time.Second
+const (
+	// lockTimeout bounds each exchange on the lock's connection.
+	lockTimeout = 5 * time.Second
+	// lockWait is how long a start waits while another server holds the lock. PostgreSQL
+	// drops a dead holder after 40 seconds (tcp_user_timeout in takeLock), so it's 45.
+	lockWait = 45 * time.Second
+	// lockPause is the time between two tries.
+	lockPause = time.Second
+)
 
 var errPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
 
@@ -28,6 +36,7 @@ var errPooled = errors.New("the server's lock needs a connection to PostgreSQL w
 type Direct struct {
 	DirectURL, URL, PasswordFile string
 	Log                          *slog.Logger
+	wait                         time.Duration // Zero means lockWait. Only tests set it.
 }
 
 // Open connects to the database over URL for all other work. It returns no path, because
@@ -38,12 +47,14 @@ func (d Direct) Open(ctx context.Context) (Store, string, error) {
 	return store, "", err
 }
 
-// Acquire takes the lock that keeps a second server off the database. It returns none if
-// the operator named only a URL, and that one reaches a pooler. It's an [app.Acquire].
+// Acquire takes the lock that keeps a second server off the database, and waits a while
+// for one that's held. It returns none if the operator named only a URL, and that one
+// reaches a pooler. If ctx ends the wait, the error wraps [records.ErrStopped]. It's an
+// [app.Acquire].
 //
 //nolint:ireturn // The lock of a session, or none behind a pooler.
 func (d Direct) Acquire(ctx context.Context) (app.Lock, string, error) {
-	lock, err := lockServer(ctx, cmp.Or(d.DirectURL, d.URL), d.PasswordFile)
+	lock, err := d.awaitLock(ctx)
 	if d.DirectURL == "" && errors.Is(err, errPooled) {
 		d.Log.WarnContext(ctx,
 			"secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
@@ -56,6 +67,38 @@ func (d Direct) Acquire(ctx context.Context) (app.Lock, string, error) {
 	}
 
 	return lock, "", nil
+}
+
+// awaitLock takes the lock, and tries again while another server holds it.
+func (d Direct) awaitLock(ctx context.Context) (*serverLock, error) {
+	address := cmp.Or(d.DirectURL, d.URL)
+
+	lock, err := lockServer(ctx, address, d.PasswordFile)
+	if !errors.Is(err, ownership.ErrServerRunning) {
+		return lock, err
+	}
+
+	d.Log.InfoContext(ctx,
+		"another server has the lock on this database: waiting up to 45 seconds for it")
+
+	end := time.After(cmp.Or(d.wait, lockWait))
+
+	for errors.Is(err, ownership.ErrServerRunning) {
+		select {
+		case <-end:
+			return nil, err
+		case <-ctx.Done(): // The try below then fails at once.
+		case <-time.After(lockPause):
+		}
+
+		lock, err = lockServer(ctx, address, d.PasswordFile)
+	}
+
+	if err != nil && ctx.Err() != nil {
+		return nil, fmt.Errorf("%w: %w", records.ErrStopped, err)
+	}
+
+	return lock, err
 }
 
 // lockServer takes a session advisory lock. The address must reach PostgreSQL directly:
