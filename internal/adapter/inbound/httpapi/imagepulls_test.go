@@ -18,8 +18,8 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -128,15 +128,16 @@ func checkPullFailures(check func(string, string, error, int, int, ...string), l
 	check(postPull, pullBody, secrets.ErrNoImageToken, 422, 1, "image-token-missing", "new name")
 	check(postPull, pullBody, secret.ErrSecretStoreLocked, 503, 1, "secret-store-locked")
 	check(postPull, pullBody, fmt.Errorf("store: %w", leaked), 500, 1, internal)
-	check(postPull, pullBody, fmt.Errorf("%w: %w", port.ErrImagePull, leaked),
+	check(postPull, pullBody, fmt.Errorf("%w: %w", workload.ErrImagePull, leaked),
 		502, 1, "image-pull-failed")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageRefused, Reason: ""},
+	check(postPull, pullBody, &workload.ImageError{Kind: workload.ErrImageRefused, Reason: ""},
 		502, 1, "image-token-refused", "new name")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageNotFound, Reason: ""},
+	check(postPull, pullBody, &workload.ImageError{Kind: workload.ErrImageNotFound, Reason: ""},
 		404, 1, "image-not-found", "tbhb-agent")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImageUnsigned, Reason: ""},
+	check(postPull, pullBody, &workload.ImageError{Kind: workload.ErrImageUnsigned, Reason: ""},
 		502, 1, "image-not-signed", "signature")
-	check(postPull, pullBody, &port.ImageError{Kind: port.ErrImagePull, Reason: "the disk is full"},
+	check(postPull, pullBody,
+		&workload.ImageError{Kind: workload.ErrImagePull, Reason: "the disk is full"},
 		502, 1, "image-pull-failed", "server's log")
 }
 
