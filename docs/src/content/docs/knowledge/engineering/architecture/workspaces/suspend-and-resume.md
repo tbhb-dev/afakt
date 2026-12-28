@@ -78,7 +78,7 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID.
 2. A worker gets the disks and checks them against the record before it decrypts them. The server prefers the worker that still has a copy. Otherwise, another one with the same CPU architecture fetches them from the server's registry.
 3. It claims a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
-4. Before it mounts anything, the guest checks the generation. Then it mounts the disks. It doesn't run the setup script again.
+4. Once it has mounted the disks, the guest compares the generation with the one in `populated.json`, before any container starts. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed), with the command of the launch if there is one.
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
 7. Now the server records the workspace as `attached`, and the workload as `busy` with the launch, which starts. Without a launch, the workload is `idle`, and afakt then holds an `agent` workload open as with `start --hold` (proposed).
@@ -135,7 +135,7 @@ This whole format is a proposal. Before people keep files in suspended workspace
 | Associated data | Workspace ID, role, and number of the chunk |
 | Blob | 16 chunks, so 64 MiB of the disk |
 | Manifest (one per disk per generation) | The digest of each chunk, the number of chunks, and the size of the disk. Encrypted in the same way, with the workspace ID, the generation, and the role as associated data. Its nonce covers the generation too |
-| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `workspace-disks/WORKSPACE_ID` with the tag `gN` for generation N |
+| Storage | One [OCI artifact](https://github.com/opencontainers/image-spec/blob/147f9c13cedb47a0c4d9a11a222961073d585877/manifest.md) for each disk, in the repository `workspace-disks/WORKSPACE_ID`. Its tag has the role and the generation, such as `home-g7`, because a tag points to one manifest |
 | Record in the database | The generation and the digest of each manifest |
 
 - **The same content gives the same encrypted chunk.** When afakt suspends a workspace again, it stores and sends only what changed. In a test, one working session changed 81 to 145 of 2,560 chunks. With blobs of 64 MiB, that's 162 to 286 MB instead of 1.5 GB.
@@ -204,4 +204,4 @@ A chunk from another disk or workspace, a missing chunk, a changed order, or a s
 - Suspend a workspace, change one file, and suspend it again. The second suspend stores only the changed blobs.
 - Resume a workspace on another hypervisor, and on another host with the same CPU architecture.
 - Delete a workspace, and then try to unpack a copy that a registry still has. It fails, because the server has deleted the key.
-- A worker that handles keys has no core dumps, and refuses a host with unencrypted swap.
+- A worker that handles keys has no core dumps, and refuses a host with unencrypted swap, unless its configuration accepts that.

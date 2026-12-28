@@ -192,7 +192,7 @@ Names like `/dev/vdb` reflect the order in which Linux finds disks and can't ide
 
 - **At boot,** the kernel command line has the ID of each disk with its size in bytes.
 - **Later,** the host attaches the disk and then says in a call which device to expect and gives its role and size. See [VM control API](vm-control-api.md).
-- **Before mounting, the guest checks the identity and size.** It also checks whether the device has the expected read-only status. For a workspace that it had before, it also compares the [disk generation](../workspaces/suspend-and-resume.md#disk-generation). For a new disk made from a template, it also reads the ext4 header. The file system ID has to match the template's ID. The mount count must be 0 and the last mount time must be empty. If something is off, the start fails. The kernel's command line has the template's ID for new disks that are there at boot, and the call has it for later ones. At a `start` of an `exited` workload, no disk is new, so this check doesn't apply.
+- **Before mounting, the guest checks the identity and size.** It also checks whether the device has the expected read-only status. For a workspace that it had before, it compares the [disk generation](../workspaces/suspend-and-resume.md#disk-generation) after mounting, before any container starts. For a new disk made from a template, it also reads the ext4 header. The file system ID has to match the template's ID. The mount count must be 0 and the last mount time must be empty. If something is off, the start fails. The kernel's command line has the template's ID for new disks that are there at boot, and the call has it for later ones. At a `start` of an `exited` workload, no disk is new, so this check doesn't apply.
 
 That check protects against mistakes, such as a disk that another workload has already used. It doesn't protect against the host, which the guest has to trust anyway.
 
@@ -250,7 +250,7 @@ A local workload has four disks: base, scratch, work, and the image. [Storage in
 
 - **The guest and the containers share the scratch disk.** Filling `/tmp` breaks the workload (tbhb-dev/afakt#646). The system disk is the first change after networking.
 - **The work disk has 32 GiB and the scratch disk 64 GiB,** and nobody can change that. `Resources.DiskBytes` in `internal/domain/workload/workload.go` has no effect.
-- **The guest formats scratch at each boot,** after the host and the guest have checked that the disk is empty. Templates come before larger sizes.
+- **The guest formats scratch at each boot,** once it knows that the disk is empty. The host checks that and tells the guest. Only without that word does the guest read the whole disk itself. Templates come before larger sizes.
 - **The workload lacks a home disk and a workspace image.** The host can't attach disks after the boot, and afakt can't suspend the workspace.
 
 ## Open questions

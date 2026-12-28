@@ -205,14 +205,14 @@ Before the main process starts, `run` connects to it (proposed). That way, the p
 4. It creates the main container with the command, the user, the variables, and the port list of this launch, and starts it.
 5. When the program ends, the workload is `exited`. The host has its output, the changes in the workspace, and `/output`.
 
-**Launches that follow each other** have two ways. Both keep the workspace and the home folder:
+**Launches that follow each other** have two ways. Both keep the workspace. The same agent also keeps its home folder, with any provider on its list. [Another agent](../workspaces/index.md#life-of-a-workspace) gets a new home folder from the image:
 
 | | A new workload each time | A new start of the same workload |
 | --- | --- | --- |
 | Also kept | Nothing | `/tmp`, scratch volumes, changes to the root filesystem, and Docker's images |
 | Time to start | A claim from the warm pool, or a boot. A suspended workspace also has to be unpacked, which took 1.4 to 3.2 seconds for a typical one | A boot |
 | Host | Any with the same CPU architecture | The one with the disks |
-| Agent | Any that may use the workspace | The same one |
+| Agent | Any that may use the workspace. Another agent gets only `/workspace` | The same one |
 
 **afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the [auto-suspend delay](../workspaces/suspend-and-resume.md#auto-suspend-delay), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new.
 

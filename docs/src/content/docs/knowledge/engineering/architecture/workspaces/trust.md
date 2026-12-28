@@ -82,7 +82,7 @@ Whether a fill may fetch from the forge is [open](contents.md#open-question). If
 
 - **A registry can't read a stored copy.** It sees which chunks changed between two generations, and their sizes.
 - **A registry can't swap, reorder, cut, or roll back a copy.** The [checks on a resume](suspend-and-resume.md#checks-on-a-resume) find each of them.
-- **Deleting a workspace makes every copy unreadable,** because the server deletes the data key. That only holds if no copy of the key got onto a disk. To reduce that risk, a worker that handles keys refuses core dumps and unencrypted swap.
+- **Deleting a workspace makes every copy unreadable,** because the server deletes the data key. That only holds if no copy of the key got onto a disk. To reduce that risk, a worker that handles keys turns off core dumps. It refuses a host with unencrypted swap, unless its configuration accepts that.
 - **A worker's host can read the disks while a workload runs.** The host is on the trusted side. The disks there have only the encryption of the host's own disk.
 
 ## What depends on the guest behaving

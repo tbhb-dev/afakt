@@ -84,7 +84,7 @@ A launch gets its material and leaves its results in these folders:
 
 - **They're outside the repository,** so nothing in them gets into a commit by accident.
 - **`/input` and `/context` are read-only and belong to one launch.** Before the next one in the same workload, the guest agent replaces both. Only the log of the setup script stays, `/context/setup.log`.
-- **`/output` is on the workspace disk.** A suspend keeps it, and a later launch sees the files of an earlier one.
+- **`/output` is on the workspace disk.** A suspend keeps it, and a later launch of the same agent sees the files of an earlier one. Another agent gets only `/workspace`, so its `/output` starts empty.
 - **None of them has a credential.** Credentials stay on the host. See [Network credentials](network-credentials.md).
 
 ### Root filesystem
@@ -235,7 +235,7 @@ At a `start` of an `exited` workload, steps 2 and 3 find everything there alread
 - **A workload has two writable disks,** a work disk with 32 GiB and a scratch disk with 64 GiB. The guest's own files are on scratch too.
 - **A full scratch disk stops commands** for the whole workload. [Issue 646](https://github.com/tbhb-dev/afakt/issues/646) tracks this, and the system disk solves it.
 - **The root is writable,** and `/tmp`, `/var/tmp`, and the home folder are part of it. Processes run as user 1000.
-- **`/workspace` is empty at the start.** Keep results there, because `/output` doesn't exist yet and commands can't open `/result`.
+- **`/workspace` starts empty,** unless `create --local --repo PATH` copied a commit into it. Keep results there, because `/output` doesn't exist yet and commands can't open `/result`.
 - **`/dev/shm` has 64 MiB.**
 - **Volumes, `/input`, `/context`, and suspending** don't exist yet. Neither does a `start` of an ended workload.
 
