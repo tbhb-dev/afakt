@@ -4,6 +4,8 @@
 package releasebundle_test
 
 import (
+	"io"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -57,5 +59,37 @@ func TestTrustedRoot(t *testing.T) {
 				t.Fatalf("got %v, want success %v", err, test.want)
 			}
 		})
+	}
+}
+
+// A download that fails names its server, and nothing of a redirect's query.
+func TestTrustedRootNamesHost(t *testing.T) {
+	t.Parallel()
+
+	gone := httptest.NewServer(http.NotFoundHandler())
+	gone.Close()
+
+	for want, handler := range map[string]http.HandlerFunc{
+		"": func(writer http.ResponseWriter, _ *http.Request) {
+			writer.Header().Set("Content-Length", "100")
+			_, _ = io.WriteString(writer, "x")
+		},
+		`Get "` + strings.TrimPrefix(gone.URL, "http://") + `"`: http.RedirectHandler(
+			gone.URL+"/path?sig=secret", http.StatusFound).ServeHTTP,
+	} {
+		server := httptest.NewServer(handler)
+		t.Cleanup(server.Close)
+
+		if want == "" {
+			want = strings.TrimPrefix(server.URL, "http://") + ": unexpected EOF"
+		}
+
+		anchor := must(os.ReadFile("testdata/mirror/root.json"))
+
+		_, err := releasebundle.TrustedRoot(t.Context(), t.TempDir(), server.URL, anchor)
+		if err == nil || !strings.Contains(err.Error(), want) ||
+			strings.Contains(err.Error(), "secret") {
+			t.Errorf("got %v, want %q", err, want)
+		}
 	}
 }

@@ -64,9 +64,12 @@ type host struct {
 	tried                            release.Program // It passed, and isn't in use yet.
 	told                             []string
 	wrong                            []string // What a caller must never do.
+	note                             func(context.Context, string) // Sees a step's context.
 }
 
-func (h *host) Newest(context.Context) (release.Release, error) {
+func (h *host) Newest(ctx context.Context) (release.Release, error) {
+	h.note(ctx, list)
+
 	var listed release.Release
 
 	listed.Version = h.listed
@@ -98,7 +101,9 @@ func (h *host) Save(ctx context.Context, record release.Record) error {
 	return h.do("save", ctx.Err() == nil, func() { h.saved = record })
 }
 
-func (h *host) Signature(_ context.Context, _ release.Release, system string) ([]byte, error) {
+func (h *host) Signature(ctx context.Context, _ release.Release, system string) ([]byte, error) {
+	h.note(ctx, sign)
+
 	return []byte("of " + system), h.call(sign)
 }
 
@@ -117,7 +122,9 @@ func (h *host) Verify(
 }
 
 //nolint:ireturn // As the port does.
-func (h *host) Lock(context.Context, update.Notices) (update.Lock, error) {
+func (h *host) Lock(ctx context.Context, _ update.Notices) (update.Lock, error) {
+	h.note(ctx, "lock")
+
 	err := h.call("lock")
 	h.busy, h.verified, h.tried = err == nil, false, ""
 
@@ -133,7 +140,9 @@ func (h *host) Unlock(ctx context.Context) {
 }
 
 //nolint:ireturn // As the port does.
-func (h *host) Stage(context.Context) (update.Stage, error) {
+func (h *host) Stage(ctx context.Context) (update.Stage, error) {
+	h.note(ctx, stage)
+
 	h.downloaded = false
 	err := h.do(stage, h.verified, func() {})
 	h.staged = err == nil
@@ -143,13 +152,17 @@ func (h *host) Stage(context.Context) (update.Stage, error) {
 
 func (h *host) Path() string { return "bundle" }
 
-func (h *host) Archive(_ context.Context, _ release.Release, system, path string) error {
+func (h *host) Archive(ctx context.Context, _ release.Release, system, path string) error {
+	h.note(ctx, download)
+
 	allowed := h.staged && system == platform && path == h.Path()
 
 	return h.do(download, allowed, func() { h.downloaded = h.failAt != download })
 }
 
-func (h *host) Add(_ context.Context, version string) error {
+func (h *host) Add(ctx context.Context, version string) error {
+	h.note(ctx, add)
+
 	return h.do(add, h.downloaded && version == h.listed, func() { h.installed = true })
 }
 
@@ -161,7 +174,9 @@ func (h *host) Clear(ctx context.Context) {
 	h.calls, h.staged = append(h.calls, unstage), false
 }
 
-func (h *host) Try(_ context.Context, program release.Program, version string) error {
+func (h *host) Try(ctx context.Context, program release.Program, version string) error {
+	h.note(ctx, "try")
+
 	h.tried = ""
 
 	err := h.do("try "+string(program), h.has(version), func() {})
@@ -183,7 +198,9 @@ func (h *host) Use(_ context.Context, program release.Program, version string) e
 }
 
 // Link adds a command. With something in the way of either one, it adds none.
-func (h *host) Link(_ context.Context, program release.Program) error {
+func (h *host) Link(ctx context.Context, program release.Program) error {
+	h.note(ctx, "link")
+
 	name, allowed, made := "link "+string(program), h.current != "", &h.ready
 	if program == release.Updater {
 		allowed, made = h.updater != "", &h.updaterReady
@@ -260,6 +277,7 @@ func newHost(current, updater string) *host {
 	return &host{
 		listed: newest, current: current, updater: updater,
 		stop: func() {}, now: time.Unix(1_800_000_000, 0).UTC(),
+		note: func(context.Context, string) {},
 	}
 }
 
@@ -268,6 +286,9 @@ func on(host *host) update.Updater {
 		Releases: host, Bundles: host, Verifier: host, Installation: host, State: host,
 		Notices: host, Platform: platform, Path: "/bin",
 		Now: func() time.Time { return host.now },
+		Limit: func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, limit)
+		},
 	}
 }
 

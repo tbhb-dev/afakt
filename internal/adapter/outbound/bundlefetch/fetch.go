@@ -11,10 +11,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"time"
 
 	"oras.land/oras-go/v2/content"
@@ -117,7 +121,7 @@ func (f Fetcher) call(
 		return errRelease
 	}
 
-	repo, err := f.repository(bundle.Address)
+	repo, asked, err := f.repository(bundle.Address)
 	if err != nil {
 		return err
 	}
@@ -128,7 +132,37 @@ func (f Fetcher) call(
 		Subject:   repo.Reference.Registry,
 		Limit:     downloadLimit,
 		Tries:     1,
-	}, func(ctx context.Context) error { return try(ctx, repo) }))
+	}, func(ctx context.Context) error { return asked.name(try(ctx, repo)) }))
+}
+
+// hosts notes the host of each request. The last one is where a download failed,
+// and after a redirect it isn't the registry's.
+type hosts struct {
+	next http.RoundTripper
+	last atomic.Pointer[string]
+}
+
+// RoundTrip notes the host and nothing else: the rest of an address can have a token.
+func (h *hosts) RoundTrip(req *http.Request) (*http.Response, error) {
+	h.last.Store(&req.URL.Host)
+
+	resp, err := h.next.RoundTrip(req)
+
+	return resp, errors.Join(err)
+}
+
+// name puts the host before err, so that a person knows what to allow. A file of
+// this computer that fails isn't the host's doing.
+func (h *hosts) name(err error) error {
+	host := h.last.Load()
+	if err == nil || host == nil || errors.As(err, new(*fs.PathError)) {
+		return err
+	}
+
+	// A redirect's host is text from outside, and a terminal shows it.
+	quoted := strconv.QuoteToASCII(strings.TrimSuffix(*host, ":443"))
+
+	return fmt.Errorf("%.260s: %w", quoted[1:len(quoted)-1], err)
 }
 
 // find returns the layer of platform's bundle, or of the file with suffix beside it.
@@ -174,10 +208,10 @@ func documents(ctx context.Context, repo *remote.Repository) (ocispec.Manifest, 
 	return manifest, nil
 }
 
-func (f Fetcher) repository(address string) (*remote.Repository, error) {
+func (f Fetcher) repository(address string) (*remote.Repository, *hosts, error) {
 	repo, err := remote.NewRepository(address)
 	if err != nil || repo.Reference.ValidateReferenceAsDigest() != nil {
-		return nil, fmt.Errorf("%w: address must name a manifest digest", errRelease)
+		return nil, nil, fmt.Errorf("%w: address must name a manifest digest", errRelease)
 	}
 
 	var client auth.Client
@@ -185,7 +219,10 @@ func (f Fetcher) repository(address string) (*remote.Repository, error) {
 	client.Client, client.Cache = faults.NewHTTPClient(f.Transport, silenceLimit), auth.NewCache()
 	repo.Client, repo.MaxMetadataBytes = &client, documentLimit
 
-	return repo, nil
+	asked := &hosts{next: client.Client.Transport} //nolint:exhaustruct_v5 // Nothing asked yet.
+	client.Client.Transport = asked
+
+	return repo, asked, nil
 }
 
 // layer finds the named file in the digest-addressed manifest.
