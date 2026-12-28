@@ -305,15 +305,9 @@ func (plan boot) run(
 	}
 	defer func() { _ = machine.Destroy(context.WithoutCancel(ctx)) }()
 
-	exit, over, kept := newMainExit(), make(chan struct{}), make(chan error, 1)
-
-	go func() { kept <- exit.keep(over, ".") }()
-
-	err = plan.runGuest(ctx, machine, host, room, attached, connect, exit, over, finish)
-
-	close(over) // After the guest's last report.
-
-	return errors.Join(err, <-kept)
+	return recordMain(".", func(exit mainExit, over <-chan struct{}) error {
+		return plan.runGuest(ctx, machine, host, room, attached, connect, exit, over, finish)
+	})
 }
 
 //coverage:ignore Only a signed supervisor opens a live guest session.

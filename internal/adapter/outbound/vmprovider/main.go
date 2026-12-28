@@ -219,6 +219,20 @@ func newMainExit() mainExit {
 	return mainExit{ended: make(chan struct{}), code: make(chan int, 1), tried: make(chan struct{})}
 }
 
+// recordMain runs session, and records in dir how the main process ended meanwhile. If
+// it can't, the error has [errUnrecorded] too.
+func recordMain(dir string, session func(exit mainExit, over <-chan struct{}) error) error {
+	exit, over, kept := newMainExit(), make(chan struct{}), make(chan error, 1)
+
+	go func() { kept <- exit.keep(over, dir) }()
+
+	err := session(exit, over)
+
+	close(over) // After the guest's last report.
+
+	return errors.Join(err, <-kept)
+}
+
 // report takes the exit code, once, and never waits.
 func (m mainExit) report(code int) {
 	m.code <- code

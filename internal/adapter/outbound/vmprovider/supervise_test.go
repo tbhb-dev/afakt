@@ -160,8 +160,7 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 
 	dir, want := exitFolder(t, recorded)
 	machine, stopping := newEndingVM(), newHalt()
-	exit, over, began := newMainExit(), make(chan struct{}), time.Now()
-	kept := make(chan error, 1)
+	began := time.Now()
 
 	guest := guestThat(func(context.Context) error {
 		code, ended, err := readExit(dir)
@@ -175,21 +174,16 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 		return nil
 	})
 
-	go func() { kept <- exit.keep(over, dir) }()
-	go stopAfterExit(exit.tried, over, outputUntil(runs, drain), stopping.stop)
+	err := recordMain(dir, func(exit mainExit, over <-chan struct{}) error {
+		go stopAfterExit(exit.tried, over, outputUntil(runs, drain), stopping.stop)
 
-	time.AfterFunc(runs, func() { exit.report(7) })
+		time.AfterFunc(runs, func() { exit.report(7) })
 
-	err := supervise(machine, guest, stopping, pingEvery, io.Discard)
-	if err != nil || !stopping.saved || !machine.destroyed.Load() {
+		return supervise(machine, guest, stopping, pingEvery, io.Discard)
+	})
+	if errors.Is(err, errUnrecorded) == recorded || recorded && err != nil ||
+		!stopping.saved || !machine.destroyed.Load() {
 		t.Errorf("saved %t, destroyed %t: %v", stopping.saved, machine.destroyed.Load(), err)
-	}
-
-	close(over)
-
-	err = <-kept
-	if errors.Is(err, errUnrecorded) == recorded {
-		t.Errorf("recorded %t: %v", recorded, err)
 	}
 }
 

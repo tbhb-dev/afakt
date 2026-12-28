@@ -6,6 +6,7 @@
 package local
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -88,36 +89,35 @@ func (h Host) Enter(
 		return nil, err
 	}
 
-	guest, enterErr := enter(ctx, provider, workloadID, wait)
+	guest, enterErr := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
+	if enterErr == nil {
+		enterErr = await(ctx, provider, guest, workloadID, wait)
+	}
 
 	// The main process can end meanwhile, and is then the reason why it failed.
-	err = checkExit(provider, workloadID)
+	err = cmp.Or(checkExit(provider, workloadID), enterErr)
 	if err != nil {
 		return nil, err
-	}
-
-	return guest, enterErr
-}
-
-//nolint:ireturn // The provider returns the Guest port.
-func enter(
-	ctx context.Context, provider vmprovider.Provider, workloadID string, wait time.Duration,
-) (port.Guest, error) {
-	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
-	if err != nil {
-		return nil, err
-	}
-
-	if provider.Booting(workloadID) {
-		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
-	}
-
-	err = vmprovider.Await(ctx, guest, wait)
-	if err != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return guest, nil
+}
+
+// await gives the guest until wait to answer. One that still boots gets no time.
+func await(
+	ctx context.Context, provider vmprovider.Provider, guest port.Guest, workloadID string,
+	wait time.Duration,
+) error {
+	if provider.Booting(workloadID) {
+		return fmt.Errorf("workload %q is %w", workloadID, errBooting)
+	}
+
+	err := vmprovider.Await(ctx, guest, wait)
+	if err != nil {
+		return fmt.Errorf("workload %q: %w", workloadID, err)
+	}
+
+	return nil
 }
 
 // Exited returns the status of the workload's main process, if that has ended.
