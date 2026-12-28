@@ -10,6 +10,7 @@ import os
 import re
 import sys
 import tokenize
+import tomllib
 from collections import Counter
 from io import BytesIO
 from pathlib import Path
@@ -711,6 +712,57 @@ def _fixture(path: str) -> bool:
     return is_excluded(path) or bool(re.search(r"(?:^|/)(?:tests|e2e)/", path))
 
 
+GOLANGCI = re.compile(r"(?:^|/)\.golangci[\w.-]*\.ya?ml$")
+RULE_START = re.compile(r"^ {4}rules:[ \t]*$")  # linters.exclusions.rules in golangci
+RULE_ITEM = re.compile(r"^ {6}- ")
+
+
+def _exclusion_rules(text: str) -> tuple[str, list[str]]:
+    """Split a golangci file into what is outside its exclusion rules, and each rule.
+
+    A rule is its `- ` line, its lines below, and the comments right above it.
+    """
+    lines = text.splitlines()
+    start = next((i for i, line in enumerate(lines) if RULE_START.match(line)), None)
+    if start is None:
+        return text, []
+    end = start + 1
+    while end < len(lines) and (
+        not lines[end].strip() or lines[end].startswith("      ")
+    ):
+        end += 1
+    rules: list[str] = []
+    pending: list[str] = []
+    for line in lines[start + 1 : end]:
+        if re.match(r" {6}#", line):
+            pending.append(line.rstrip())
+        elif RULE_ITEM.match(line):
+            rules.append("\n".join([*pending, line.rstrip()]))
+            pending = []
+        elif line.strip() and rules:
+            rules[-1] += "\n" + line.rstrip()
+    return "\n".join([*lines[: start + 1], *pending, *lines[end:]]), rules
+
+
+def _shrinks(old: bytes, new: bytes) -> bool:
+    """Say whether a golangci file only lost exclusion rules, and nothing else."""
+    (old_rest, old_rules), (new_rest, new_rules) = (
+        _exclusion_rules(old.decode()),
+        _exclusion_rules(new.decode()),
+    )
+    return old_rest == new_rest and not Counter(new_rules) - Counter(old_rules)
+
+
+def _ignores(blob: bytes) -> int:
+    """Count the ignores of Ruff and import-linter in a pyproject.toml."""
+    tool = tomllib.loads(blob.decode()).get("tool", {})
+    per_file = tool.get("ruff", {}).get("lint", {}).get("per-file-ignores", {})
+    contracts = tool.get("importlinter", {}).get("contracts", [])
+    return sum(len(rules) for rules in per_file.values()) + sum(
+        len(contract.get("ignore_imports", [])) for contract in contracts
+    )
+
+
 def check_settings(root: Path, base: str, head: str) -> list[str]:
     """Refuse a change of linter settings that comes with any other file."""
     diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
@@ -722,6 +774,22 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
         or ACTIVE_COPIES.search(path)
         or (SETTINGS.search(path) and not _fixture(path))
     ]
+    # A list of exceptions may get shorter beside code, but not longer.
+    lists = [
+        p
+        for p in paths
+        if not _fixture(p) and (GOLANGCI.search(p) or p.endswith("pyproject.toml"))
+    ]
+    before, after = _batch_read(root, base, lists), _batch_read(root, head, lists)
+    for path in lists:
+        old, new = before.get(path), after.get(path)
+        if old is None or new is None:
+            continue
+        if path.endswith("pyproject.toml"):
+            if _ignores(new) > _ignores(old):
+                settings.append(path)
+        elif path in settings and _shrinks(old, new):
+            settings.remove(path)
     if not settings or len(settings) == len(paths):
         return []
     return [

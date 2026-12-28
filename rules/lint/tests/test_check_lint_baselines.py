@@ -513,3 +513,81 @@ def test_settings_alone_and_code_alone_pass(repo: Path) -> None:
     assert check(repo, base, settings_only) == []
     write(repo, "main.go", "package main\n\nfunc a() {}\n")
     assert check(repo, settings_only, commit(repo)) == []
+
+
+GOLANGCI = (
+    "version: \"2\"\nlinters:\n  exclusions:\n    paths: ['^vendor/']\n    rules:\n"
+    "      # Reason: a\n      - path: '^a/'\n        linters: [forbidigo]\n"
+    "      - path: '^b/'\n        linters: [depguard]\n"
+    "      # Reason: c\n      - path: '^c/'\n        linters: [gosmopolitan]\n"
+)
+SECOND = "      - path: '^b/'\n        linters: [depguard]\n"
+FIRST = "      # Reason: a\n      - path: '^a/'\n        linters: [forbidigo]\n"
+THIRD = "      # Reason: c\n      - path: '^c/'\n        linters: [gosmopolitan]\n"
+NEW_RULE = "      - path: '^d/'\n        linters: [errcheck]\n"
+
+
+@pytest.mark.parametrize("path", [".golangci.yml", "rules/go/.golangci.yml"])
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (GOLANGCI.replace(SECOND, ""), False),
+        (GOLANGCI.replace(FIRST, ""), False),
+        (GOLANGCI.replace(THIRD, "").replace(SECOND, ""), False),
+        (GOLANGCI + NEW_RULE, True),
+        (GOLANGCI.replace("'^b/'", "'^bb/'"), True),
+        (GOLANGCI.replace("[depguard]", "[depguard, errcheck]"), True),
+        (
+            GOLANGCI.replace(SECOND, "").replace("['^vendor/']", "['^vendor/', '^x/']"),
+            True,
+        ),
+        (GOLANGCI.replace('version: "2"', 'version: "2"\n# new'), True),
+        # The comment of a deleted rule stays behind and joins the next rule.
+        (GOLANGCI.replace(FIRST, "      # Reason: a\n"), True),
+    ],
+)
+def test_exclusion_rules_may_shrink_beside_code(
+    repo: Path, path: str, after: str, refused: bool
+) -> None:
+    """A rule can go with its code, but nothing else in the file may change."""
+    write(repo, path, GOLANGCI)
+    base = commit(repo)
+    write(repo, path, after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == f"settings go alone: {path}"
+
+
+PYPROJECT_IGNORES = (
+    '[tool.ruff.lint.per-file-ignores]\n"a.py" = ["S101"]\n'
+    '[[tool.importlinter.contracts]]\nignore_imports = ["a -> b"]\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (PYPROJECT_IGNORES.replace('["S101"]', '["S101", "T201"]'), True),
+        (
+            PYPROJECT_IGNORES.replace(
+                '"a.py" = ["S101"]', '"a.py" = ["S101"]\n"b.py" = ["T201"]'
+            ),
+            True,
+        ),
+        (PYPROJECT_IGNORES.replace('["a -> b"]', '["a -> b", "c -> d"]'), True),
+        (PYPROJECT_IGNORES.replace('["S101"]', "[]"), False),
+        (PYPROJECT_IGNORES.replace('["a -> b"]', "[]"), False),
+        (PYPROJECT_IGNORES + '[project]\nname = "x"\n', False),
+    ],
+)
+def test_ignores_of_a_pyproject_may_shrink_beside_code(
+    repo: Path, after: str, refused: bool
+) -> None:
+    write(repo, "pyproject.toml", PYPROJECT_IGNORES)
+    base = commit(repo)
+    write(repo, "pyproject.toml", after)
+    write(repo, "main.go", "package main\n")
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: pyproject.toml"
