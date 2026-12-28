@@ -27,7 +27,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/serverfiles/serverfiles.go
     names: [look, Present, Watch, ForDatabase]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [runLocked]
   - file: internal/adapter/inbound/httpapi/server.go
     names: [Serve, listen, serveAll]

@@ -39,7 +39,7 @@ x-afakt-code:
     names: [failure]
   - file: internal/workflow/activities/agent.go
     names: [agentTimeout, RunHarness]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [privateImage]
   - file: internal/adapter/inbound/httpapi/imagepulls.go
     names: [imagePullLimit]

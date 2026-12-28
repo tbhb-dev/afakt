@@ -27,7 +27,7 @@ x-afakt-code:
     names: [Acquire, lockServer, Held]
   - file: internal/app/ownership/ownership.go
     names: [Watch]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [lockCheckInterval]
 ---
 

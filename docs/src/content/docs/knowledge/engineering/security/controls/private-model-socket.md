@@ -22,7 +22,7 @@ x-afakt-code:
     names: [Serve]
   - file: internal/adapter/inbound/supervisorlink/start.go
     names: [Start]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [modelOptions]
 x-afakt-requirements:
   - id: supervisor-checks

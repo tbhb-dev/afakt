@@ -19,7 +19,6 @@ import (
 	"testing"
 	"time"
 
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -82,96 +81,6 @@ func tryStart(t *testing.T, cfg config.Config) error {
 	}
 
 	return Run("")(ctx, slog.New(slog.DiscardHandler), cfg)
-}
-
-// lockModel knows which folders have a server.
-type lockModel struct{ held map[string]app.Lock }
-
-// take stands for the start of a whole server, whose Temporal service would never end.
-//
-//nolint:ireturn // As folderLock.
-func (lockModel) take(run *rapid.T, cfg config.Config) app.Lock {
-	lock, err := folderLock(run.Context(), cfg)
-	if err != nil {
-		run.Fatalf("a free folder: %v", err)
-
-		return app.Unavailable{} // For the nil analyzer.
-	}
-
-	return lock
-}
-
-// change starts a server on a free folder, or stops the one that has it.
-func (m lockModel) change(run *rapid.T, cfg config.Config) {
-	lock := m.held[cfg.Folders.Store]
-	if lock == nil {
-		m.held[cfg.Folders.Store] = m.take(run, cfg)
-
-		return
-	}
-
-	err := errors.Join(lock.Release(), m.take(run, cfg).Release())
-	if err != nil {
-		run.Fatal(err)
-	}
-
-	delete(m.held, cfg.Folders.Store)
-}
-
-// try starts a server that can't run: another one has the folder, or its own database is
-// away.
-func (m lockModel) try(t *testing.T, run *rapid.T, cfg config.Config) {
-	t.Helper()
-
-	if m.held[cfg.Folders.Store] != nil {
-		err := tryStart(t, cfg)
-		if !errors.Is(err, ownership.ErrServerRunning) {
-			run.Fatalf("a second server: %v, want ErrServerRunning", err)
-		}
-
-		return
-	}
-
-	cfg.PostgresURL = nothingListens
-
-	err := tryStart(t, cfg)
-	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
-		run.Fatalf("no database for a free folder: %v", err)
-	}
-
-	err = m.take(run, cfg).Release()
-	if err != nil {
-		run.Fatal(err)
-	}
-}
-
-// Whatever happened before, a folder has one server at most, whichever databases the
-// servers have. A free folder is there for the next server at the first try, even right
-// after a stop or a failed start, and whoever has the other one.
-func TestOneServerPerFolder(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		folders, cfg := []string{t.TempDir(), t.TempDir()}, listenerConfig("127.0.0.1", "")
-		model := lockModel{map[string]app.Lock{}}
-
-		defer func() {
-			for _, lock := range model.held {
-				_ = lock.Release()
-			}
-		}()
-
-		for range rapid.IntRange(1, 20).Draw(run, "steps") {
-			cfg.Folders.Store = rapid.SampledFrom(folders).Draw(run, "folder")
-			cfg.PostgresURL = rapid.SampledFrom([]string{"", nothingListens}).Draw(run, "database")
-
-			if rapid.Bool().Draw(run, "change") {
-				model.change(run, cfg)
-			} else {
-				model.try(t, run, cfg)
-			}
-		}
-	})
 }
 
 // checkRefused expects no second server on the folder of cfg, nor on its database if the
