@@ -20,9 +20,6 @@ bazel=${BAZEL:-bazel}
 # Go builds it from the source tree, which lacks the generated files.
 "$bazel" run --config=ci //api:generate
 "$bazel" run --config=ci //internal/support/faults:generate
-trap 'rm -f docs/frontmatter.schema.json docs/cue/shared.cue' EXIT
-cp rules/docs/schemas/frontmatter.schema.json docs/
-cp rules/docs/schemas/docs.cue docs/cue/shared.cue
 
 targets=$(git grep -oE '^func Fuzz[A-Za-z0-9_]*' -- "$@") || {
   echo 'fuzz: found no fuzz target' >&2

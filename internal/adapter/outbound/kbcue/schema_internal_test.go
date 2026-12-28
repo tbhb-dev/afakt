@@ -49,8 +49,9 @@ func repoSchemas(tb testing.TB) map[string][]byte {
 		tb.Fatalf("glob cue schemas: %v (%d)", err, len(entries))
 	}
 
-	files := map[string][]byte{
-		typesFile: mustRead(tb, filepath.Join(root, "docs", "frontmatter.schema.json")),
+	files := make(map[string][]byte)
+	for _, name := range []string{typesFile, "rules/docs/schemas/docs.cue"} {
+		files[name] = mustRead(tb, filepath.Join(root, name))
 	}
 
 	for _, src := range entries {

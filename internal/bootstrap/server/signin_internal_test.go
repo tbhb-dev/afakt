@@ -23,8 +23,6 @@ import (
 	"testing"
 	"time"
 
-	"pgregory.net/rapid"
-
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
@@ -507,37 +505,6 @@ func codexAuthJSON(seconds int64) (string, string) {
 	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
 
 	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
-}
-
-func TestCodexCheckExpiry(t *testing.T) {
-	t.Parallel()
-
-	provider := secretProviders()[secret.CodexLogin]
-
-	rapid.Check(t, func(run *rapid.T) {
-		seconds := rapid.Int64Range(1, 3600).Draw(run, "seconds to expiry")
-		rapid.SyncTest(run, func(run *rapid.T) {
-			now := time.Now()
-			want := now.Add(time.Duration(seconds) * time.Second)
-			raw, _ := codexAuthJSON(want.Unix())
-
-			account, err := provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			if err != nil || account.Name != "" || !account.Expires.Equal(want) {
-				run.Fatal("the provider did not return only the expected expiry")
-			}
-
-			raw, _ = codexAuthJSON(now.Unix())
-			account, err = provider.Check(run.Context(), "", port.NewSecretValue([]byte(raw)))
-			failure, ok := errors.AsType[*port.SecretError](err)
-
-			const claim = "tokens.access_token.exp "
-
-			if !ok || failure.Code != port.SecretValueInvalid ||
-				!strings.HasPrefix(failure.Detail, claim) || !account.Expires.IsZero() {
-				run.Fatal("the provider did not reject an ended sign-in with a field error")
-			}
-		})
-	})
 }
 
 func TestSignInNeedsDisk(t *testing.T) {

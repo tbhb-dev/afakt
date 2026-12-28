@@ -5,7 +5,6 @@ package server
 
 import (
 	"os"
-	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
@@ -13,11 +12,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/githubpackages"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-)
-
-const (
-	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
-	lockCheckInterval = 15 * time.Second
 )
 
 // secretProviders returns the providers of the types that this server can create.

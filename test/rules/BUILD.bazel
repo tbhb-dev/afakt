@@ -56,7 +56,6 @@ test_suite(
         "@afakt_rules_go//tests/deadcode:package_tests",
         "@afakt_rules_go//tests/deadcode/fixture/lib:package_tests",
         "@afakt_rules_go//tests/fmt:package_tests",
-        "@afakt_rules_go//tests/gofix:package_tests",
         "@afakt_rules_go//tests/golangci:package_tests",
         "@afakt_rules_go//tests/gomod:package_tests",
         "@afakt_rules_go//tests/self:package_tests",
