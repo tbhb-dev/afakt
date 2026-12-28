@@ -77,7 +77,10 @@ go_test(
         "no-remote-cache-upload",
         "no-sandbox",  # In Linux's sandbox, root's folders seem to belong to nobody.
     ],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",

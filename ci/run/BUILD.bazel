@@ -98,3 +98,26 @@ sh_test(
         "no-sandbox",
     ],
 )
+
+# The tests skip without a database, so this one starts Postgres and PgBouncer
+# and fails if either is missing. It needs docker and Ubuntu's pgbouncer.
+sh_test(
+    name = "store_contracts_test",
+    size = "large",
+    srcs = ["store_contracts_test.sh"],
+    args = [
+        "$(rootpath //internal/adapter/outbound/store/postgres:postgres_test)",
+        "$(rootpath //internal/bootstrap/server:server_test)",
+    ],
+    data = [
+        "//internal/adapter/outbound/store/postgres:postgres_test",
+        "//internal/bootstrap/server:server_test",
+    ],
+    tags = [
+        "exclusive",
+        "no-remote",
+        "no-sandbox",  # server_test needs it
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
