@@ -9,16 +9,21 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
+	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/folders"
@@ -157,38 +162,73 @@ func TestLostWorkload(t *testing.T) {
 	}
 }
 
-// While a process holds the owner lock, delete keeps the folder and says to try
-// again. An exclusive lock is a supervisor's, which has no socket while it boots.
+// While a process holds the owner lock, delete keeps the folder and its disks, and
+// says to try again. An exclusive lock is a supervisor's, which has no socket while
+// it boots, and still needs its boot files.
 func TestHeldLock(t *testing.T) {
 	t.Parallel()
 
 	for name, test := range map[string]struct {
 		mode    files.Mode
 		booting bool
+		want    string
 	}{
-		"supervisor": {files.Exclusive, true},
-		"reader":     {files.Shared, false},
+		"supervisor": {files.Exclusive, true, "its supervisor holds its lock and didn't stop, " +
+			"so its folder is kept: wait a moment and run the command again"},
+		"reader": {files.Shared, false, "a process holds its lock, " +
+			"so nothing was deleted: wait a moment and run the command again"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			here, dir, _ := heldFolder(t, test.mode)
+			disks := []string{"work", "scratch"}
 
 			if test.booting {
+				disks = append(disks, "boot/base")
+
 				_, err := here.Enter(t.Context(), "held", time.Second)
 				if err == nil || !strings.Contains(err.Error(), `"held" is still booting: wait`) {
 					t.Fatalf("enter: %v", err)
 				}
 			}
 
-			err := here.Delete(t.Context(), "held")
-			_, statErr := os.Stat(dir)
+			check := keepDisks(t, dir, disks)
 
-			if statErr != nil || err == nil ||
-				!strings.Contains(err.Error(), "run the command again") {
-				t.Fatalf("delete: %v, %v", err, statErr)
+			err := here.Delete(t.Context(), "held")
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Errorf("delete: %v", err)
 			}
+
+			check()
 		})
+	}
+}
+
+// keepDisks writes these disks into the workload folder dir. What it returns fails the
+// test if one of them is gone or has changed since.
+func keepDisks(t *testing.T, dir string, disks []string) func() {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Join(dir, "boot"), 0o700)
+	for _, disk := range disks {
+		err = errors.Join(err, os.WriteFile(filepath.Join(dir, disk), []byte(disk), 0o600))
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return func() {
+		t.Helper()
+
+		for _, disk := range disks {
+			//nolint:gosec // A disk that this test wrote into its own folder.
+			data, err := os.ReadFile(filepath.Join(dir, disk))
+			if err != nil || string(data) != disk {
+				t.Errorf("%s: %q, %v", disk, data, err)
+			}
+		}
 	}
 }
 
@@ -271,9 +311,16 @@ func TestSilentWorkload(t *testing.T) {
 
 	go ignore(t, listener, asked, end)
 
-	_, err := here.Enter(t.Context(), "held", 100*time.Millisecond)
-	if err == nil || !strings.Contains(err.Error(), `"held": it's running and doesn't answer`) {
-		t.Fatal(err)
+	// It gives up after the wait that it got, and well before twice that.
+	const wait = time.Second
+
+	began := time.Now()
+	_, err := here.Enter(t.Context(), "held", wait)
+	took := time.Since(began)
+
+	if err == nil || !strings.Contains(err.Error(), `"held": it's running and doesn't answer`) ||
+		took < wait || took >= 2*wait {
+		t.Fatalf("after %v: %v", took, err)
 	}
 
 	// The end of the context ends a longer wait.
@@ -295,6 +342,85 @@ func TestSilentWorkload(t *testing.T) {
 	if err != nil || string(operations) != "RR" || len(found) != 1 ||
 		found[0].State != workload.LocalRunning {
 		t.Fatalf("operations %q left %+v: %v", operations, found, err)
+	}
+}
+
+// standIn answers a health request as a guest does. If an exit status waits in ends,
+// it saves that before the answer, as the supervisor of a main process that just ended.
+type standIn struct {
+	control.Backend // Nothing asks it for more than its health.
+
+	record string
+	ends   <-chan string
+}
+
+func (s standIn) Health(context.Context, guestv1.HealthParams) (guestv1.HealthResult, error) {
+	result := guestv1.HealthResult{UptimeMs: 1, ContainerdReady: new(true)}
+
+	select {
+	case status := <-s.ends:
+		return result, os.WriteFile(s.record, []byte(status), 0o600)
+	default:
+		return result, nil
+	}
+}
+
+// answeringSocket is heldSocket with a stand-in that answers as a guest does. An exit
+// status that the test sends is saved during the next answer.
+func answeringSocket(t *testing.T) (local.Host, string, chan<- string) {
+	t.Helper()
+
+	here, dir, listener, _ := heldSocket(t)
+	ends, record := make(chan string, 1), filepath.Join(dir, "exited")
+
+	router, err := control.NewRouter(
+		standIn{Backend: nil, record: record, ends: ends}, slog.New(slog.DiscardHandler),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	go func() {
+		for conn, err := listener.Accept(); err == nil && conn != nil; conn, err = listener.Accept() {
+			_, _ = io.ReadFull(conn, make([]byte, 33)) // The key and the operation.
+			router.Serve(t.Context(), conn)
+		}
+	}()
+
+	return here, record, ends
+}
+
+// Nobody gets into a workload whose main process has ended, even if its guest still
+// answers. The end can come during that answer, and an exit record that nobody can
+// read counts as one.
+func TestEnterAfterEnd(t *testing.T) {
+	t.Parallel()
+
+	here, record, ends := answeringSocket(t)
+	enter := func() (app.Guest, error) { return here.Enter(t.Context(), "held", time.Minute) }
+
+	// Without an end, the stand-in lets a caller in.
+	guest, err := enter()
+	if guest == nil || err != nil {
+		t.Fatal(err)
+	}
+
+	ends <- "7"
+
+	guest, err = enter()
+	if guest != nil || !errors.Is(err, workload.ErrStopped) ||
+		!strings.Contains(fmt.Sprint(err), "has ended with status 7") {
+		t.Errorf("an end during the answer: %v", err)
+	}
+
+	err = os.WriteFile(record, []byte("damaged"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	guest, err = enter()
+	if guest != nil || !errors.Is(err, strconv.ErrSyntax) {
+		t.Errorf("an exit record that can't be read: %v", err)
 	}
 }
 

@@ -35,6 +35,8 @@ go_test(
     embed = [":local"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//api/guest/v1",
+        "//internal/adapter/control",
         "//internal/adapter/outbound/vmprovider",
         "//internal/app/workload",
         "//internal/domain/workload",
