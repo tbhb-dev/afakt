@@ -1,0 +1,42 @@
+---
+type: Component Reference
+title: Disclosure list
+description: Compare short records in columns and open the details below a row.
+tags: [design-system, components, disclosure]
+status: experimental
+updated: "2026-12-28"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import LlmProfiles from "@afakt/ui/DisclosureList/LlmProfiles.example.tsx"
+import llmProfilesSource from "@afakt/ui/DisclosureList/LlmProfiles.example.tsx?raw"
+
+Compare short records in columns and open the details below a row. Follow the [common contract](/knowledge/design/components/#common-contract).
+
+<Example source={llmProfilesSource}>
+  <LlmProfiles client:visible />
+</Example>
+
+## When to use
+
+Use it for a short list whose rows have a few columns and some details.
+
+## When not to use
+
+For one text under a summary, use [Disclosure](/knowledge/design/components/disclosure/disclosure/). To sort or filter records, use [Data table](/knowledge/design/components/records/data-table/).
+
+## Anatomy
+
+Each row has an arrow and its cells. The details open below the first cell. Cells line up from row to row, and the last one gets the rest of the width. The list has a name that isn't shown.
+
+## States
+
+Rows start closed, and several can be open at once. A row stays open when new items arrive, even in another order. A new row starts closed.
+
+## Content
+
+Give each cell a short text or a mark. The whole row is the button, so put links and actions into the details.
+
+## Phone
+
+The columns get narrower together and their text wraps.

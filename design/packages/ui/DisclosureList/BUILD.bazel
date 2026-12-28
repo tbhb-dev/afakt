@@ -1,0 +1,48 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("//design:project.bzl", "design_project")
+
+package(default_visibility = ["//design/packages/ui:__subpackages__"])
+
+design_project(
+    name = "DisclosureList",
+    srcs = [
+        "DisclosureList.tsx",
+        "LlmProfiles.example.tsx",
+        "index.ts",
+    ],
+    assets = ["DisclosureList.css"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/@radix-ui/react-icons",
+        "//design/packages/ui:node_modules/react",
+        "//design/packages/ui/Button",
+        "//design/packages/ui/RecordText",
+    ],
+)
+
+design_project(
+    name = "DisclosureList_tests",
+    testonly = True,
+    srcs = ["DisclosureList.stories.tsx"],
+    declaration = True,
+    emit_declaration_only = True,
+    no_emit = False,
+    preserve_jsx = False,
+    resolve_json_module = True,
+    tsconfig = "//design:tsconfig",
+    deps = [
+        ":DisclosureList",
+        "//design:node_modules/@types/react",
+        "//design:node_modules/storybook",
+        "//design/packages/ui:node_modules/react",
+        "//design/packages/ui/StateChip",
+    ],
+)
