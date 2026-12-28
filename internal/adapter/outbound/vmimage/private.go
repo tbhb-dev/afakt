@@ -80,17 +80,17 @@ func (p Private) Fetch(
 	return signed, nil
 }
 
-func (p Private) failure(err error) *port.ImageError {
-	kind, reason := port.ErrImagePull, "the registry or the download failed"
+func (p Private) failure(err error) *workload.ImageError {
+	kind, reason := workload.ErrImagePull, "the registry or the download failed"
 
 	switch {
 	case errors.Is(err, p.Signature), errors.Is(err, ErrTooManySignatures),
 		errors.Is(err, ErrSignatureGone):
-		kind, reason = port.ErrImageUnsigned, ""
+		kind, reason = workload.ErrImageUnsigned, ""
 	case errors.Is(err, errdef.ErrNotFound):
-		kind, reason = port.ErrImageNotFound, ""
+		kind, reason = workload.ErrImageNotFound, ""
 	case errors.Is(err, registryhttp.ErrRefused):
-		kind, reason = port.ErrImageRefused, ""
+		kind, reason = workload.ErrImageRefused, ""
 	case errors.Is(err, p.Root):
 		reason = "Sigstore's trusted root can't be loaded"
 	case errors.Is(err, registryhttp.ErrOrigin):
@@ -104,5 +104,5 @@ func (p Private) failure(err error) *port.ImageError {
 		reason = "the cache can't be used"
 	}
 
-	return &port.ImageError{Kind: kind, Reason: reason}
+	return &workload.ImageError{Kind: kind, Reason: reason}
 }
