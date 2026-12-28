@@ -44,7 +44,7 @@ Any other file without a title shows its path as the title.
 
 The words between the parts come from `docs/src/records/texts.json`. Without that file, requirements and constraints show their path as the title, and needs have no description. If the file isn't valid JSON, the command fails and names it.
 
-A result that `id` found by a rule has one more line, with the rule. For an active rule, it has the ID, `active`, the level, and the text. For a retired rule, which has no text any more, it has only the ID and `retired`, and the path above it names the file that lists it.
+A result that `id` found by a rule has one more line, with the rule. For an active rule, it has the ID, `active`, the level, and the text. For a retired rule, which has no text any more, it has only the ID and `retired`, and the path above it is that of the file that lists it.
 
 If nothing matches, the command still succeeds. It then prints a line for each filter that matches no file even alone, which often points to a typing mistake. The exception is `without`, because every file having a value for a field is fine. When each filter matches some files, but they have none in common, the output has only the number of results.
 

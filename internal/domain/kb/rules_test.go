@@ -28,14 +28,13 @@ func TestRules(t *testing.T) {
 		"a page":        {"docs/src/content/docs/a.md", "Rules", "approved", "", nil},
 		"another type":  {record, "Guide", "approved", "", nil},
 	} {
-		//nolint:exhaustruct_v5 // The rules come from these fields.
-		page := &kb.Page{
-			Kind: kb.Kind{StatusKey: "status"}, Path: row.path, Unreadable: row.unreadable,
-			Data: map[string]any{
-				"type": row.kind, "status": row.status,
-				"x-afakt-rules":         map[string]any{"a-002": map[string]any{"level": "must", "rule": "Do it."}},
-				"x-afakt-retired-rules": []any{"a-001", 7},
-			},
+		var page kb.Page
+
+		page.Kind.StatusKey, page.Path, page.Unreadable = "status", row.path, row.unreadable
+		page.Data = map[string]any{
+			"type": row.kind, "status": row.status,
+			"x-afakt-rules":         map[string]any{"a-002": map[string]any{"level": "must", "rule": "Do it."}},
+			"x-afakt-retired-rules": []any{"a-001", 7},
 		}
 
 		if got := page.Rules(); !slices.Equal(got, row.want) {
