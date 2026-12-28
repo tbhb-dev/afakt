@@ -14,6 +14,7 @@ ignore_directories([
     "design/agent-use/node_modules",
     "design/packages/*/node_modules",
     "docs/node_modules",
+    "web/node_modules",
     "docs/.astro",
     "docs/.cache",
     "docs/dist",

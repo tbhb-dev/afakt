@@ -62,7 +62,7 @@ func tunnels(session *hostconn.Session) capture.DialFunc {
 	return func(ctx context.Context, name string, port uint16) (capture.Conn, error) {
 		tunnel, err := session.Dial(ctx, name, port)
 		if err != nil {
-			return nil, err //nolint:wrapcheck // It names the CONNECT.
+			return nil, err
 		}
 
 		return tunnel, nil

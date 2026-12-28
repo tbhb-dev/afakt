@@ -3,11 +3,21 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//:defs.bzl", "go_deadcode_test")
 
 repo_files()
 
 FIXTURE = "//tests/deadcode/fixture"
+
+# A run that does not complete fails the action, which no test rule can expect.
+# So this runs the action's script.
+sh_test(
+    name = "incomplete_test",
+    srcs = ["incomplete_test.sh"],
+    args = ["$(rootpath //private:deadcode.sh)"],
+    data = ["//private:deadcode.sh"],
+)
 
 # Everything is reached: lib.Used by the binary, lib.OnlyTests by the test.
 go_deadcode_test(

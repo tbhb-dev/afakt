@@ -77,8 +77,8 @@ func (g *Gateway) Serve(
 				return "", unresolved(ref, err)
 			}
 
-			if ref.Provider == llmprofile.Agy && g.renewer != nil {
-				resolved, err = g.renewAgy(ctx, out, resolved)
+			if g.renewer != nil {
+				resolved, err = g.renew(ctx, out, resolved)
 				if err != nil {
 					return "", err
 				}

@@ -45,7 +45,7 @@ func newReader(fd int) (reader, error) {
 
 	terminal.fd, terminal.read = fd, terminaldriver.Read
 
-	return terminal, terminaldriver.Check(fd) //nolint:wrapcheck // It says what isn't possible.
+	return terminal, terminaldriver.Check(fd)
 }
 
 // answer gives handle one key at a time until the prompt is done. Ctrl+C ends it

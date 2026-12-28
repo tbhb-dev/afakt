@@ -13,6 +13,7 @@ packages:
   - design/packages/starlight-sidebar
   - design/packages/starlight-theme
   - docs
+  - web
 
 allowBuilds: {}
 

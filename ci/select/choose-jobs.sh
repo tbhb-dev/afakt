@@ -10,6 +10,8 @@
 # `unlisted` names. The check `mac` is narrow on pull requests and merge groups.
 # BAZEL_CONFIG names the setting for its queries, `ci` by default. A job whose
 # settings file already turns that on passes an empty value.
+# With OWN_FILES_ONLY=true, a check is chosen only for a change to files of its own, and
+# without Bazel. Pull requests do that, and their merge groups choose in full.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
@@ -183,12 +185,33 @@ needs() {
   esac
 }
 
-! unlisted || all=true
+# own CHECK: a changed path shows that the file belongs to this check's system or image.
+own() {
+  case $1 in
+  mac) touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ;;
+  binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
+  kernel) own amd64_image || touches 'internal/driver/linux/cloudhypervisor/*' ;;
+  amd64_image | arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
+  agents) touches 'images/workload-agents/*' 'images/base-*' ;;
+  *)
+    echo "choose-jobs: $1 has no files of its own" >&2
+    exit 2
+    ;;
+  esac
+}
+
+choice=needs
+if [[ ${OWN_FILES_ONLY:-} == true ]]; then
+  choice=own
+  ! touches .github/workflows/ci.yml ci/select/choose-jobs.sh || all=true
+elif unlisted; then
+  all=true
+fi
 for check; do
   value=false
   if [[ $main == true && $check == *_image ]]; then
     : # Another workflow builds the image.
-  elif [[ $all == true ]] || needs "$check"; then
+  elif [[ $all == true ]] || "$choice" "$check"; then
     value=true
   fi
   echo "$check=$value"
