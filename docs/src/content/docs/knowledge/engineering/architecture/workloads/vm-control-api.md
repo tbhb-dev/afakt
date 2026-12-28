@@ -725,7 +725,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 **`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
 
 - **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
-- **An error leaves the save unconfirmed,** because a disk couldn't be unmounted or a write failed. The code is `-32603`, with the reason `save_failed`. The host ends the machine anyway.
+- **An error leaves the save unconfirmed,** because a disk couldn't be unmounted, a write failed, or a process was still there a second after `KILL`. The code is `-32603`, with the reason `save_failed`. The host ends the machine anyway.
 - **[VM init](vm-init.md) has the order** of the steps in the guest.
 - **The supervisor starts its own timer first,** of the grace period plus 10 seconds. A guest that never answers can't delay the end.
 - **Quarantine never uses it.** See [Containment](containment.md).
