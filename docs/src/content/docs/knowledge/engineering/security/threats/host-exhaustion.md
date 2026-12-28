@@ -6,7 +6,7 @@ sidebar:
 description: "Workloads use up the processors, memory or disk space of the computer."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01mafc4gsnexyrw3m91cddywp7
 x-afakt-label: R6
 x-afakt-threat-severity: low
@@ -51,6 +51,6 @@ Each virtual machine has a fixed size ([C11](../controls/fixed-machine-size.md))
 
 One workload can fill 96 GiB of the computer (64 GiB for scratch and 32 GiB for workspace). afakt checks the free space only at the start, and a full disk also hits the computer's other programs.
 
-afakt doesn't limit the number of workloads, how long they run, or how much they transfer. A workload runs until the user deletes it or the computer shuts down, even if its main process has ended. `run --rm` deletes its own workload when the command ends. `list` shows each workload and its state.
+afakt doesn't limit the number of workloads, how long they run, or how much they transfer. A virtual machine runs until the user deletes its workload or the computer shuts down, even if `list` shows the workload as `exited`, because then only its main process has ended. `delete` removes the disks too. `run --rm` deletes its own workload when the command ends.
 
 The image cache can stay over 50 GB, because afakt keeps the images of each running or stopped workload. It also skips the cleanup while another `create` or `run` downloads.

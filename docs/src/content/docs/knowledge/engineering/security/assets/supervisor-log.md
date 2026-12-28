@@ -35,7 +35,7 @@ x-afakt-relations:
 
 Each supervisor logs how long the boot steps took and why its virtual machine ended. Its errors can have paths on the computer. If the guest says why it couldn't start the container, the log also quotes up to 256 characters of that text and escapes control characters. An image or a hostile guest chooses this text and the names below, so treat them as untrusted. afakt itself never writes the control key or the output of commands into the log.
 
-On Linux, the log also quotes the last 2,048 bytes of the guest's console if the hypervisor fails. Root in the guest chooses that text, which can contain a secret or the output of a command. Treat that text as untrusted too.
+On Linux, the log also quotes the guest's console if the hypervisor fails. The console file keeps only the first 1 MiB, and the log gets the last 2,048 bytes of that. Root in the guest chooses that text, which can contain a secret or the output of a command. Treat that text as untrusted too.
 
 The log also shows connections of the guest that failed:
 

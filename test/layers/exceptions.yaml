@@ -11,11 +11,10 @@
     internal/bootstrap/server/codex_internal_test.go: [is one file too many]
     internal/bootstrap/server/doc.go: [is one file too many]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
-    internal/bootstrap/server/harness_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
     internal/bootstrap/server/listeners.go: [
       uses net/http.Handler, has the method endpoint.listen, uses net.Listener, is one file too many,
-      uses net.ListenConfig]
+      uses net.ListenConfig, uses os.Lstat]
     internal/bootstrap/server/listeners_internal_test.go: [is one file too many]
     internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
@@ -24,13 +23,10 @@
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [
       is one file too many, uses net.JoinHostPort, uses net/http.NewServeMux,
-      uses net/http.ServeMux, uses os.File, uses os.Geteuid]
-    internal/bootstrap/server/run_internal_test.go: [is one file too many]
+      uses net/http.ServeMux, uses os.Geteuid]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
-    internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]
-    internal/bootstrap/server/store_internal_test.go: [is one file too many]
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
