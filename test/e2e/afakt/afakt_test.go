@@ -370,7 +370,7 @@ func (s *serviceProcess) start(
 
 	entry, ended, err := testkit.AwaitTCP(io.TeeReader(logs, s.stderr))
 	if err != nil {
-		script.Fatalf("%s startup: %v", name, err)
+		script.Fatalf("%s startup: %v\nthe log so far:\n%s", name, err, s.stderr.String())
 	}
 
 	s.ended = ended
