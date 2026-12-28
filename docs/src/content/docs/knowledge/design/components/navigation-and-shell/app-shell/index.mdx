@@ -7,7 +7,6 @@ status: experimental
 updated: "2026-12-24"
 ---
 
-
 import Example from "../../../../../../../components/Example.astro"
 import ServerPage from "@afakt/ui/AppShell/ServerPage.example.tsx"
 import serverPageSource from "@afakt/ui/AppShell/ServerPage.example.tsx?raw"
@@ -36,8 +35,8 @@ Each region scrolls by itself below the header.
 
 ## States
 
-Each panel is open or closed. On a wide screen, both start open unless the page sets `defaultOpen`. A page that controls a panel passes `open` and `onOpenChange`. A closed panel takes no column. Mark the current link with `aria-current`, and follow [App shell and navigation](/knowledge/design/patterns/app-shell-and-navigation/) for scope changes.
+Each panel is open or closed, and a closed one takes no column. On a wide screen, both start open unless the page sets `defaultOpen`. To control a panel from the page, pass `open` and `onOpenChange`. Mark the current link with `aria-current`, and follow [App shell and navigation](/knowledge/design/patterns/app-shell-and-navigation/) for scope changes.
 
 ## Phone
 
-On a screen 42rem wide or narrower, the left panel is a drawer and the right panel a sheet along the bottom. Both start closed. The drawer is modal: it dims the page, and a tap outside it or on one of its links closes it. The sheet isn't modal, so the page stays usable beside it. Escape closes either one, and the focus returns to where it was when the panel opened, such as its button.
+On a screen 42rem wide or narrower, the left panel is a drawer and the right panel a sheet along the bottom. Both start closed. The drawer is modal and dims the page. A tap outside it, or on one of its links, closes it. People can go on using the page beside the sheet, which isn't modal. Press Escape to close either one. The focus then returns to the control that had it before, such as the panel's button.
