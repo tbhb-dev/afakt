@@ -120,21 +120,13 @@ The `[server]` table sets where the server listens. With `web_origin`, the serve
 
 ## The web UI
 
-This build has no web UI yet: the address shows a page that says so. The web UI has no sign-in, so anyone who can reach its addresses can read it.
+This build has no web UI yet: the address shows a page that says so. There's no sign-in either, so anyone who can reach the addresses can open it.
 
-The listener answers these requests. Below `/api/` and `/assets/`, everything else gets status 404, and any other method than `GET` gets 405.
+`GET` gets the page, and any other method gets status 405. No route of the API answers here: every path below `/api/` and `/assets/` gets status 404.
 
-`GET /api/v1/health`
-: The same answer as on the API, reused for one second.
+A request gets status 403 if its `Host` isn't the host and port of `web_origin`, or if it has an `Origin` other than `web_origin`. Below `/api/`, so does a request without `Sec-Fetch-Site: same-origin`. Such checks protect against other web pages in your browser. Since a program can send any header, only the listening address keeps programs out.
 
-`GET` of any other path
-: The page.
-
-A request gets status 403 if its `Host` isn't the host and port of `web_origin`, or if it has an `Origin` other than `web_origin`. Below `/api/`, a request without `Sec-Fetch-Site: same-origin` gets the same status. Such checks protect against other web pages in your browser. A program can send any header, so only the listening address keeps programs out.
-
-Browsers send `Sec-Fetch-Site` only over HTTPS, or to `localhost`, a name below `localhost`, or a loopback address. With a `web_origin` that starts with `http://` and names another host, the page loads, but its API requests get status 403.
-
-A gateway in front of the server has to pass `Host` on unchanged. The server ignores `X-Forwarded-*` headers.
+A gateway in front has to pass `Host` on unchanged. The listener never reads `X-Forwarded-*` headers.
 
 ## Examples
 

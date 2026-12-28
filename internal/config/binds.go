@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"net/url"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,30 +56,6 @@ func (s Server) Validate() error {
 	return nil
 }
 
-// An origin as a browser writes it in Origin, apart from what validateWeb checks.
-var webOrigin = regexp.MustCompile(`^(http|https)://([a-z0-9._-]+|\[[0-9a-f:.]+\])(:[1-9][0-9]*)?$`)
-
-// canonicalHost says whether a browser leaves an IPv6 address as it is.
-func canonicalHost(host string) bool {
-	inner, bracketed := strings.CutPrefix(host, "[")
-	address, err := netip.ParseAddr(strings.TrimSuffix(inner, "]"))
-
-	return !bracketed || err == nil && address.Is6() && "["+address.String()+"]" == host
-}
-
-// canonicalPort says whether a browser keeps the port, which is empty or starts with a colon.
-func canonicalPort(scheme, port string) bool {
-	if port == "" {
-		return true
-	}
-
-	_, err := strconv.ParseUint(port[1:], 10, 16)
-
-	defaulted := scheme == "http" && port == ":80" || scheme == "https" && port == ":443"
-
-	return err == nil && !defaulted
-}
-
 // WebListen returns where the web UI listens: nowhere without web_origin.
 func (s Server) WebListen() []string {
 	if s.WebOrigin == "" {
@@ -101,8 +77,8 @@ func (s Server) validateWeb() error {
 		return nil
 	}
 
-	parts := webOrigin.FindStringSubmatch(s.WebOrigin)
-	if parts == nil || !canonicalHost(parts[2]) || !canonicalPort(parts[1], parts[3]) {
+	origin, err := url.Parse(s.WebOrigin)
+	if err != nil || !browserForm(origin, s.WebOrigin) {
 		return fmt.Errorf("server.web_origin %q: %w", s.WebOrigin, errWebOrigin)
 	}
 
@@ -118,6 +94,17 @@ func (s Server) validateWeb() error {
 	}
 
 	return nil
+}
+
+// browserForm says whether raw is origin and nothing more, as a browser writes it.
+func browserForm(origin *url.URL, raw string) bool {
+	port, usual := origin.Port(), map[string]string{"http": "80", "https": "443"}[origin.Scheme]
+	number, err := strconv.ParseUint(port, 10, 16)
+	kept := err == nil && number > 0 && port[0] != '0' && port != usual
+
+	return usual != "" && origin.Hostname() != "" &&
+		raw == strings.ToLower(origin.Scheme+"://"+origin.Host) &&
+		(kept || port == "" && !strings.HasSuffix(origin.Host, ":"))
 }
 
 func (s Server) allowed(host netip.Addr) bool {

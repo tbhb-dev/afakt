@@ -459,7 +459,7 @@ deps:
     mayDependOn: [in_temporalworker, domain_agentrun, domain_typeid, domain_workload, app_launch, app_workload,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
-  in_web: {mayDependOn: [in_web], canUse: [rapid]}  # Only a test can use rapid.
+  in_web: {mayDependOn: [in_web]}
   in_webhook: {mayDependOn: [in_webhook]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]

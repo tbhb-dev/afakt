@@ -190,7 +190,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
 	api.Host, api.Port = cfg.Server.API, cfg.Port
-	api.WebAddresses = cfg.Server.WebListen()
+	api.Web, api.WebAddresses = web.New(cfg.Server.WebOrigin), cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
 
@@ -226,7 +226,6 @@ func runServer(
 	api.Checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
 	api.Webhook = webhook.Handler(ctx, log, secret)
-	api.Web = web.New(cfg.Server.WebOrigin, httpapi.HealthRoute(ctx, api.Checks))
 	api.Launches.Launches = srv.AgentStarter()
 
 	stopModels := startModels(ctx, log, cfg, gateway, api.Requests, files, api.Checks)

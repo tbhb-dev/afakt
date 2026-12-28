@@ -19,7 +19,7 @@ import (
 // RegisterAgentLaunches accepts launches, and reads of their results, from the server's
 // own user on its Unix socket.
 func RegisterAgentLaunches(
-	mux Router, log *slog.Logger, launches launch.Service, uid int,
+	mux *http.ServeMux, log *slog.Logger, launches launch.Service, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	if err != nil {

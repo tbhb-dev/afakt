@@ -20,10 +20,8 @@ go_library(
 go_test(
     name = "web_test",
     srcs = ["web_test.go"],
-    args = ["-rapid.nofailfile"],
+    # The API's routes, which the test sends to this listener.
+    data = ["//internal/adapter/inbound/httpapi:go_files"],
     visibility = ["//:__pkg__"],
-    deps = [
-        ":web",
-        "//vendor/pgregory.net/rapid",
-    ],
+    deps = [":web"],
 )

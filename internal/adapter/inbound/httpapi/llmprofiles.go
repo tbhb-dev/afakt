@@ -59,7 +59,7 @@ func badField(field string) error {
 // RegisterLLMProfiles adds the routes that create, list, view, change, and delete LLM
 // profiles, for the same callers as RegisterSecrets. The end of ctx also ends a wait for a person.
 func RegisterLLMProfiles(
-	ctx context.Context, mux Router, log *slog.Logger,
+	ctx context.Context, mux *http.ServeMux, log *slog.Logger,
 	projectID string, service LLMProfileService, uid int,
 ) error {
 	checker, err := wirecheck.New(serverv1.Schemas)

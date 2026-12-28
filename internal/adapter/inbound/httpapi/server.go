@@ -85,14 +85,10 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return s.Files.Present(ctx, socketCheck)
 	})
 
-	handler, routes, err := s.routes(ctx, log)
+	handler, err := s.routes(ctx, log)
 	if err != nil {
 		return err
 	}
-
-	// ServeListener adds these to each of the API's listeners.
-	probes(ctx, listedMux{http.NewServeMux(), &routes}, s.Checks)
-	log.DebugContext(ctx, "serving routes", "patterns", routes)
 
 	listeners, err := s.listen(ctx, log)
 	if err != nil {
@@ -107,13 +103,8 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	return s.serveAll(ctx, log, listeners, handler, web)
 }
 
-// routes returns the handler of the API's listeners, and the patterns of its routes. Every
-// mux here is a listedMux, so that no route can be left out.
-func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, []string, error) {
-	var list []string
-
-	newMux := func() listedMux { return listedMux{http.NewServeMux(), &list} }
-	mux, uid := newMux(), os.Geteuid()
+func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, error) {
+	mux, uid := http.NewServeMux(), os.Geteuid()
 
 	mux.Handle("POST /webhooks/github", s.Webhook)
 	RegisterAPI(ctx, mux, s.Checks)
@@ -129,43 +120,12 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, []
 	}
 
 	// The status route has its own mux, because its requests don't count.
-	status, routes := newMux(), newMux()
+	status, routes := http.NewServeMux(), http.NewServeMux()
 	RegisterStatus(status, log, s.Version, s.Requests, uid)
 	routes.Handle("/api/v1/server", status)
 	routes.Handle("/", s.Requests.Count(mux))
 
-	return routes, list, err
-}
-
-// listenWeb opens all of the web UI's listeners. If one fails, it closes them and api.
-func (s *Server) listenWeb(ctx context.Context, api []net.Listener) ([]net.Listener, error) {
-	var (
-		lc  net.ListenConfig
-		web []net.Listener
-	)
-
-	for _, address := range s.WebAddresses {
-		listener, err := lc.Listen(ctx, "tcp", address)
-		if err != nil {
-			err = fmt.Errorf("listen on %s of server.web_addresses and server.web_port: %w",
-				address, err)
-
-			return nil, errors.Join(err, closeAll(append(api, web...)))
-		}
-
-		web = append(web, listener)
-	}
-
-	return web, nil
-}
-
-func closeAll(listeners []net.Listener) error {
-	var err error
-	for _, listener := range listeners {
-		err = errors.Join(err, listener.Close())
-	}
-
-	return err
+	return routes, err
 }
 
 // listen opens both listeners or none. It adds the socket to the server's files, because
@@ -197,10 +157,38 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 	}
 
 	if err != nil {
-		return nil, fmt.Errorf("listen on %s: %w", s.Socket, errors.Join(err, closeAll(listeners)))
+		for _, opened := range listeners {
+			err = errors.Join(err, opened.Close())
+		}
+
+		return nil, fmt.Errorf("listen on %s: %w", s.Socket, err)
 	}
 
 	return listeners, nil
+}
+
+// listenWeb opens all of the web UI's listeners. If one fails, it closes them and api.
+func (s *Server) listenWeb(ctx context.Context, api []net.Listener) ([]net.Listener, error) {
+	var lc net.ListenConfig
+
+	web := make([]net.Listener, 0, len(s.WebAddresses))
+	for _, address := range s.WebAddresses {
+		listener, err := lc.Listen(ctx, "tcp", address)
+		if err != nil {
+			err = fmt.Errorf("listen on %s of server.web_addresses and server.web_port: %w",
+				address, err)
+
+			for _, opened := range append(api, web...) {
+				err = errors.Join(err, opened.Close())
+			}
+
+			return nil, err
+		}
+
+		web = append(web, listener)
+	}
+
+	return web, nil
 }
 
 // prepareFolder makes afakt's own folder private when the socket is in it, and warns when

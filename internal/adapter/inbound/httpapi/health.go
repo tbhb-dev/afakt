@@ -33,49 +33,15 @@ func Serve(ctx context.Context, log *slog.Logger, port uint16) error {
 	return ServeListener(ctx, log, listener, http.NewServeMux(), nil)
 }
 
-// Router takes the routes of a listener. An *http.ServeMux is one.
-type Router interface {
-	Handle(pattern string, handler http.Handler)
-	HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request))
-}
-
-// listedMux is a ServeMux that also adds the pattern of each route to list.
-type listedMux struct {
-	*http.ServeMux
-
-	list *[]string
-}
-
-func (m listedMux) Handle(pattern string, handler http.Handler) {
-	*m.list = append(*m.list, pattern)
-	m.ServeMux.Handle(pattern, handler)
-}
-
-func (m listedMux) HandleFunc(pattern string, handler func(http.ResponseWriter, *http.Request)) {
-	m.Handle(pattern, http.HandlerFunc(handler))
-}
-
 // RegisterAPI exposes the control room API alongside the service probes.
-func RegisterAPI(ctx context.Context, mux Router, checks Checks) {
-	mux.Handle("GET /api/v1/health", HealthRoute(ctx, checks))
-}
-
-// HealthRoute answers GET /api/v1/health, on each listener that has the route.
-func HealthRoute(ctx context.Context, checks Checks) http.Handler {
+func RegisterAPI(ctx context.Context, mux *http.ServeMux, checks Checks) {
 	if len(checks) > 0 {
-		return checks.Health(ctx, http.StatusOK)
+		mux.HandleFunc("GET /api/v1/health", checks.Health(ctx, http.StatusOK))
+
+		return
 	}
 
-	return jsonResponse(`{"status":"ok"}`)
-}
-
-// probes adds the routes that every listener of ServeListener has.
-func probes(ctx context.Context, mux Router, checks Checks) {
-	mux.HandleFunc(
-		"GET /healthz",
-		jsonResponse(fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())),
-	)
-	mux.HandleFunc("GET /readyz", checks.Health(ctx, http.StatusServiceUnavailable))
+	mux.HandleFunc("GET /api/v1/health", jsonResponse(`{"status":"ok"}`))
 }
 
 func jsonResponse(body string) http.HandlerFunc {
@@ -95,8 +61,11 @@ func ServeListener(
 ) error {
 	mux := http.NewServeMux()
 	mux.Handle("/", handler)
-	probes(ctx, mux, checks)
-
+	mux.HandleFunc(
+		"GET /healthz",
+		jsonResponse(fmt.Sprintf(`{"status":"ok","pid":%d}`, os.Getpid())),
+	)
+	mux.HandleFunc("GET /readyz", checks.Health(ctx, http.StatusServiceUnavailable))
 	srv := httpServer(mux)
 	srv.ConnContext = withCaller
 
