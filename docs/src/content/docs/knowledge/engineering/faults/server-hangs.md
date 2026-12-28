@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestSilentServer"
@@ -77,13 +77,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 This isn't a [crash](server-crash.md), which ends the process. The process is still there, and the service manager doesn't notice anything.
 
 ## Effect
 
-The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, it [loses its agent launches and their results](agent-result-lost.md). Severity is 3 because someone has to repeat those runs.
+The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, it [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work.
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 

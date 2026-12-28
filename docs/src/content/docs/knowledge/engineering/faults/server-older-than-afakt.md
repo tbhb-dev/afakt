@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: call-server
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 9
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/serverapi/client_internal_test.go#TestErrorAnswers"
@@ -37,13 +37,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 3 | 3 | 9, critical | Reproduced | Stand in |
+| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 An update replaces the programs on the disk. A server that's running doesn't notice, and goes on with its old version. The commands are new by then. The reverse happens after someone goes back to an earlier version.
 
 ## Effect
 
-A command fails if the two versions don't agree about a request or an answer. The server itself goes on working. The command can't work until someone starts the server again. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md), and someone has to repeat those runs, so severity is 3.
+A command fails if the two versions don't agree about a request or an answer. The server itself goes on working. The command can't work until someone starts the server again. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 

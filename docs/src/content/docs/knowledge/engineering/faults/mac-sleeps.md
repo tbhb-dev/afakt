@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: recover
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 4
-x-afakt-fault-criticality: 12
+x-afakt-fault-criticality: 16
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchSyncsClockAfterSleep"
@@ -20,7 +20,7 @@ x-afakt-tests:
   - test: "internal/adapter/supervisor/guesttest/commands_test.go#TestPausedGuest"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/supervisor.yaml]
+  handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [guest-clock-wrong.md, guest-stops-answering.md, destination-unreachable.md, keychain-locked.md, remote-worker-unavailable.md]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/serve.go
@@ -35,13 +35,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 3 | 4 | 12, critical | Read in code | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Recover | 4 | 4 | 16, critical | Read in code | Stand in |
 
 When the Mac sleeps, its workloads stop too. The supervisor stops with them, so neither end waits for the other.
 
 ## Effect
 
-Temporal gives up an agent launch if the worker's Mac sleeps for about a minute or more, and Temporal itself runs on another computer that stays awake. Someone has to repeat the run and its model requests. Severity is 3 for that reason.
+Temporal gives up an agent launch if the worker's Mac sleeps for about a minute or more, and Temporal itself runs on another computer that stays awake. Severity is 4, because people lose the agent's work. Someone has to repeat the run and its model requests.
 
 Other commands only take longer by the time of the sleep. The [guest's clock may lag](guest-clock-wrong.md) until the supervisor can send a correction. If someone set the keychain to lock during sleep, [the server can't read secrets](keychain-locked.md). Servers may have [closed open connections](destination-unreachable.md) meanwhile.
 

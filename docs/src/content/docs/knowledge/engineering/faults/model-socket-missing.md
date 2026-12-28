@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: listen
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/bootstrap/server/models_internal_test.go#TestNoModels"
@@ -53,13 +53,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 On a Mac, the server takes the model requests of workloads on a socket of its own, `link.sock`. The server can start without it, or lose the file while it runs.
 
 ## Effect
 
-New connections from supervisors to the server fail. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md), and someone has to repeat those runs, so severity is 3.
+New connections from supervisors to the server fail. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
@@ -103,7 +103,9 @@ The server goes on without the socket. It checks `link.sock` at each request to 
 
 ### What to do
 
-Look at the folder and the socket:
+First, look for the server's process with `pgrep -fl 'afakt server start'`. If there's none, [start the server](server-crash.md#what-to-do), and leave the socket alone.
+
+If it runs, look at the folder and the socket:
 
 ```sh
 ls -la "${AFAKT_STORAGE_ASSETS:-$HOME/Library/Application Support/dev.afakt}/run"

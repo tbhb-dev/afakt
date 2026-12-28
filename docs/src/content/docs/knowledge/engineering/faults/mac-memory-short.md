@@ -57,7 +57,7 @@ Nothing.
 
 ### What to do
 
-Close other programs that use a lot of memory first. If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them. An `exited` one can still use memory, but a `lost` one doesn't.
+Close other programs that use a lot of memory first. If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them. Only a `running` one uses memory.
 
 `afakt workload delete --local ID` ends everything that runs in a workload and deletes its files, including `/workspace`. It doesn't ask first, and you can't undo it. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. From an `exited` one, [copy its disk](main-process-ends-first.md#what-to-do).
 

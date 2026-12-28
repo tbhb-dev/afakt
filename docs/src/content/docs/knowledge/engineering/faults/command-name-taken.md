@@ -72,7 +72,7 @@ None.
 
 If `afakt-worker.service` still starts `~/.local/bin/afakt`, replace the service and its update script first, as `deploy/worker/README.md` describes. Otherwise the worker can't start again after you move that file.
 
-Look at the files from the error message, move them away or delete them, and run `afaktup install` again.
+Move the files from the error message to another folder, and run `afaktup install` again. Before you delete one, find out what it is. It can be the only copy of a program.
 
 ### Not built yet
 

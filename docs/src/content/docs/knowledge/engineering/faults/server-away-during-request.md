@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: request
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestServerGoneAndBack"
@@ -37,7 +37,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 A workload's supervisor passes the model requests of its agent to the server. The workload keeps running when the server stops, but its requests can't get through.
 
@@ -48,7 +48,7 @@ The agent tries for two or three minutes and then gives up. An answer that had b
 - **With `exec` or `shell`,** its files and its conversation stay in the workload.
 - **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone.
 
-A server with the built-in Temporal also [loses its agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon. Severity is 3, because someone has to repeat those runs and their model requests.
+A server with the built-in Temporal also [loses its agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon. Severity is 4, because people lose that work.
 
 ## Cause
 
