@@ -57,7 +57,7 @@ The receiver doesn't publish any other event. It answers with a success, and cou
 | `ping` | GitHub sends it once, for a new webhook. The answer shows that the address and the secret are right |
 | `installation`, `installation_repositories`, `repository` | The integration service finds a new, renamed, or deleted repository when it compares. These can follow later if that's too slow |
 
-**The operator selects only the used events in the App's settings,** so that GitHub doesn't send the others at all.
+**The operator selects only the used events in the App's settings,** so that GitHub doesn't send the others at all. For `check_run` and `check_suite`, [read access to checks](https://docs.github.com/en/webhooks/webhook-events-and-payloads#check_suite) is enough. GitHub then leaves out requests to run a check again, and afakt doesn't need those.
 
 ## An example
 
@@ -93,4 +93,4 @@ GitHub reports a new commit in pull request 42. afakt publishes this to `afakt.e
 
 **If a value doesn't fit, the receiver publishes nothing.** It answers with an error and logs which field was wrong, but not its value. That can only happen if GitHub changes its format, or if afakt has a mistake.
 
-**A branch name is the only text that a person can choose.** Whoever pushes a branch has write access, but that can be a tool that makes the name out of a stranger's text, such as the title of an issue. Names can also contain `$(…)` or invisible characters. A reader treats the name like any text from outside: it escapes the name wherever it shows it, and quotes it in a prompt or a command.
+**A branch name is the only text that a person can choose.** Whoever pushes a branch has write access, but that can be a tool that makes the name out of a stranger's text, such as the title of an issue. Names can also contain `$(…)` or invisible characters. A reader treats the name like any text from outside: it escapes the name wherever it shows it, and quotes it in a command. A message to an agent has afakt's ID for the branch instead, because a name can also contain an order.
