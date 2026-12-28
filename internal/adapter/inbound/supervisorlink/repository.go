@@ -75,14 +75,8 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 		// The worker knows the size, so it can't take a part for the whole.
 		err = send(ctx, writer, bundle)
 		if err != nil {
-			log.WarnContext(
-				ctx,
-				"the bundle of a launch broke off",
-				"launch",
-				launchID,
-				"error",
-				err,
-			)
+			log.WarnContext(ctx, "the bundle of a launch broke off",
+				"launch", launchID, "error", err)
 		}
 	}
 }
