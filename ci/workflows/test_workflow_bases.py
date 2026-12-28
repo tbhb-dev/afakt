@@ -520,7 +520,15 @@ def test_the_tests_wait_for_the_caches() -> None:
     assert wait["wait"] == caches["id"]
     assert "continue-on-error" not in caches | wait
     first = next(step for step in steps if "bazel " in step.get("run", ""))
-    assert steps.index(wait) < steps.index(first)
+    order = [caches, step("checks", "Select affected targets"), wait, first]
+    assert order == sorted(order, key=steps.index)
+
+
+def test_only_the_wait_has_nothing_to_run() -> None:
+    # .github/actionlint.yaml hides this mistake in all of ci.yml.
+    steps = [step for job in ci()["jobs"].values() for step in job.get("steps", [])]
+    [idle] = [step for step in steps if not {"run", "uses"} & step.keys()]
+    assert "wait" in idle
 
 
 def test_new_commits_are_scanned() -> None:
