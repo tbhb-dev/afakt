@@ -556,6 +556,7 @@ aspect_gazelle(
     name = "gazelle",
     extra_args = ["-exclude=vendor"],
     languages = ["js"],
+    visibility = ["//ci/run:__pkg__"],
     with_check = True,
 )
 
@@ -565,4 +566,5 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
+    visibility = ["//ci/run:__pkg__"],
 )

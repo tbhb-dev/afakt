@@ -372,6 +372,7 @@ jobs:
           --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
       - name: Check the pull request's size
         if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
+        timeout-minutes: 10
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           //ci/run:pr_size_test
@@ -392,13 +393,16 @@ jobs:
           git diff --cached --exit-code --stat -- vendor
       - name: Check Go BUILD files
         if: steps.choose.outputs.gazelle == 'true'
-        run: |
-          bazel run --config=ci "$GO_ACTION_ENV" //:gazelle_go -- -mode=diff
-          bazel run --config=ci "$GO_ACTION_ENV" @afakt_rules_go//:gazelle -- \
-            -mode=diff -repo_root "$PWD/rules/go" "$PWD/rules/go"
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          //ci/run:gazelle_go_test
       - name: Check JS BUILD files
         if: steps.choose.outputs.gazelle_js == 'true' && hashFiles('design/BUILD.bazel') != ''
-        run: bazel run --config=ci "$GO_ACTION_ENV" //:gazelle.check
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          //ci/run:gazelle_js_test
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.
