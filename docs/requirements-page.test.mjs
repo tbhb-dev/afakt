@@ -30,10 +30,13 @@ try {
   }
 
   const record = file => parse(readFileSync(file, "utf8"))
-  // The badge shows the status from the record, whichever one that is.
-  const badge = (kind, file) => {
+  // The badge shows the status from the record, and a screen reader gets the same word.
+  const checkBadge = async (kind, file) => {
     const status = record(file)[`x-afakt-${kind}-status`]
-    return page.getByRole("button", { name: new RegExp(`^Status: ${status}\\.`, "i") })
+    const word = status === "wip" ? "In progress" : status[0].toUpperCase() + status.slice(1)
+    const badge = page.getByRole("button", { name: `Status: ${word}. ` })
+    assert.ok(await badge.isVisible(), file)
+    assert.equal(await badge.textContent(), word, file)
   }
 
   const titleSize = () => page.locator("h1").evaluate(title => parseFloat(getComputedStyle(title).fontSize))
@@ -98,7 +101,7 @@ try {
   assert.match(await page.locator("h1").textContent(), /^Where a person gives the --local flag, when a person deletes a workload, the delete command shall /)
   assert.ok(await titleSize() < listSize, "A sentence as the title has smaller text")
   assert.match(await page.locator("main").textContent(), /Need: The operator needs to /)
-  assert.ok(await badge("requirement", "src/requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml").isVisible())
+  await checkBadge("requirement", "src/requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml")
   // The sidebar has no link to this page, so it stays open at the list.
   const current = page.locator('.sidebar-content [aria-current="page"]:visible')
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Requirements"])
@@ -147,7 +150,7 @@ try {
   await page.locator("main dd").getByRole("link", { name: "command-line tool", exact: true }).click()
   await page.waitForURL(/\/knowledge\/engineering\/systems\/command-line-tool\/$/)
   assert.equal(await page.locator("h1").textContent(), "Command-line tool")
-  assert.ok(await badge("system", "src/systems/command-line-tool.yaml").isVisible())
+  await checkBadge("system", "src/systems/command-line-tool.yaml")
   assert.deepEqual(await current.allTextContents().then(all => all.map(text => text.trim())), ["Systems"])
   assert.equal(await page.locator("main li li").getByRole("link", { name: "Delete command", exact: true }).count(), 1)
   await accessible()
