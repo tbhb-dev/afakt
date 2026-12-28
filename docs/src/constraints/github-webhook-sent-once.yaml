@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries
+    title: Handling failed webhook deliveries
+  - resource: https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/redelivering-webhooks
+    title: Redelivering webhooks
+x-afakt-id: 01mayhyv3xf249r54drfqk17p5
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: doesn't provide another delivery of a webhook that failed, unless somebody asks for it within three days
+x-afakt-consequence: If afakt is down when an event comes, it never hears about the change. It has to ask for the delivery again, or compare its records with GitHub's.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how GitHub delivers webhooks

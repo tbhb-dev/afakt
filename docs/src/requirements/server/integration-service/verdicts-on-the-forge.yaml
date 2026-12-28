@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mayhyva9f4yafnbvexrfvkrv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a head gets a verdict in afakt
+  system: integration service
+  shall: show the verdict on the forge as a check of that head
+x-afakt-reason: People look at a pull where they already work, and the forge can refuse to merge it without that check.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keep-their-tools.yaml"
+    - "../../../constraints/github-own-pull-request.yaml"
+x-afakt-verification:
+  same-account:
+    method: test
+    level: part
+    shows: afakt opens a pull on the forge, and an agent in another session approves its head. The forge shows a check that passed. A rule for the target branch that needs this check then lets the pull merge.
+  changes-requested:
+    method: test
+    level: part
+    shows: After the verdict `changes-requested`, the check on the forge has failed, and links to the findings.
+  new-head:
+    method: test
+    level: part
+    shows: The pull gets a new head. On the forge, that head doesn't have a passed check from the earlier one.
+  changed-criterion:
+    method: test
+    level: part
+    shows: A criterion of the work item changes after the approval, and the head stays the same. On the forge, the check no longer passes.
+  merge-queue:
+    method: test
+    level: part
+    shows: Pulls with an approval are in the merge queue of the forge. The commit that the queue tests for them gets the check too, and it passes.

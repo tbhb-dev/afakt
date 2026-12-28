@@ -10,37 +10,36 @@ import (
 	"io"
 	"os"
 	"strings"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // stubborn is a process that only a kill ends.
 type stubborn struct {
-	port.Guest
+	Guest
 
 	sent      chan workload.Signal
 	killed    chan struct{}
 	removeErr error
 	removed   int
+	mute      bool // Its workload no longer answers, not even to a kill.
 }
 
 func newStubborn(removeErr error) *stubborn {
 	return &stubborn{
 		Guest: nil, sent: make(chan workload.Signal, 4), killed: make(chan struct{}),
-		removeErr: removeErr, removed: 0,
+		removeErr: removeErr, removed: 0, mute: false,
 	}
 }
 
 //nolint:ireturn // The stubborn process stands in for its own guest.
 func (s *stubborn) Start(
 	context.Context, workload.Command, io.Writer, io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	return s, nil
 }
 
@@ -55,6 +54,12 @@ func (*stubborn) Resize(workload.TerminalSize) error { return workload.ErrUnsupp
 func (s *stubborn) Signal(sig workload.Signal) error {
 	s.sent <- sig
 
+	if s.mute {
+		time.Sleep(time.Second)
+
+		return context.DeadlineExceeded
+	}
+
 	if sig == workload.Kill {
 		close(s.killed)
 	}
@@ -65,7 +70,7 @@ func (s *stubborn) Signal(sig workload.Signal) error {
 func (s *stubborn) Wait() (workload.Exit, error) {
 	<-s.killed
 
-	return workload.Exit{Code: killedStatus}, nil
+	return workload.Exit{Code: workload.KilledStatus}, nil
 }
 
 func (s *stubborn) Remove(context.Context) error {
@@ -99,7 +104,7 @@ func TestRunCleanupAfterKilled(t *testing.T) {
 			t.Context(), attached, new(idle), "demo", opts, nil, io.Discard, io.Discard, nil,
 		)
 
-		wantCode, wantErr := killedStatus, errMemory
+		wantCode, wantErr := workload.KilledStatus, errMemory
 		if removeErr != nil {
 			wantCode, wantErr = 0, removeErr
 		}
@@ -116,8 +121,8 @@ func TestWaitKill(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		attached, signals := newStubborn(nil), make(chan os.Signal, 1)
-		signals <- syscall.SIGTERM
+		attached, signals := newStubborn(nil), make(chan workload.Signal, 1)
+		signals <- workload.Terminate
 
 		var opts workload.LocalRun
 
@@ -127,8 +132,9 @@ func TestWaitKill(t *testing.T) {
 		)
 		took := time.Since(began)
 
-		if code != killedStatus || err != nil || took != termGrace || attached.removed != 0 ||
-			<-attached.sent != workload.Terminate || <-attached.sent != workload.Kill {
+		if code != workload.KilledStatus || err != nil || took != termGrace ||
+			attached.removed != 0 || <-attached.sent != workload.Terminate ||
+			<-attached.sent != workload.Kill {
 			t.Errorf("status %d, error %v after %v", code, err, took)
 		}
 	})
@@ -144,7 +150,7 @@ func TestExecKilled(t *testing.T) {
 			close(guest.killed)
 
 			local := standIn{
-				enter:  func(context.Context) (port.Guest, error) { return guest, nil },
+				enter:  func(context.Context) (Guest, error) { return guest, nil },
 				exited: func() (int, bool, error) { return 5, ended, nil },
 			}
 			code, err := Exec(
@@ -156,7 +162,7 @@ func TestExecKilled(t *testing.T) {
 				"'afakt workload exec --local demo -- dmesg'",
 			)
 
-			if code != killedStatus || (fault == faults.MainProcessEndsFirst) != ended ||
+			if code != workload.KilledStatus || (fault == faults.MainProcessEndsFirst) != ended ||
 				advice == ended {
 				t.Errorf("main process ended %t: status %d, error %v", ended, code, err)
 			}
