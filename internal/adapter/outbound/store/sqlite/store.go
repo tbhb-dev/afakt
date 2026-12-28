@@ -15,7 +15,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 )
 
-// Store persists workloads and their messages.
+// Store persists the server's records.
 type Store = records.Store
 
 // Open opens the database and applies its migrations.
