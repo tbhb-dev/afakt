@@ -43,8 +43,8 @@ def version: "v?[0-9]+(\\.[0-9]+)+([-.][0-9A-Za-z]+)*";
 def uses_match: first(capture("^(?<p> *(- )?uses: [A-Za-z0-9_./-]+@)(?<r>[a-f0-9]{40}|" + version + ")(?: +# +(?<v>" + version + "))? *$"), null);
 def img_match: first((capture("^(?<p> *(- )?(?:image: )?[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+)(?:(?::(?<t>[A-Za-z0-9_.-]+))?@(?<d>sha256:[0-9a-f]{64})|:(?<v>v?[0-9][A-Za-z0-9_.-]*)) *$") | {p, t: (.t // .v), d}), null);
 def dig_match: first(capture("^(?<p> *(?:sha256|integrity) *= \")(?<v>[A-Za-z0-9+/=-]*)(?<s>\".*)$"), capture("^(?<p> *digest *= \")(?<v>sha256:[0-9a-f]{64}|)(?<s>\".*)$"), null);
-def rel_match: first(capture("^(?<p> *(?:urls? = \\[?\")?https://github.com/(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/download/)(?<t>" + version + ")/(?<f>[^ \"']+)(?<s>[\"']?[\\],]? *)$"), null);
-def dugite_norm($t): first(capture("^dugite-native-(?<fv>v[0-9]+(\\.[0-9]+)+)-[0-9a-f]{7,40}(?<e>-[A-Za-z]+-[A-Za-z0-9]+\\.tar\\.gz)$") | select(.fv as $fv | $t == $fv or ($t | startswith($fv + "-"))) | "dugite-native-<pin>\(.e)", .);
+def rel_match: first(capture("^(?<p> *(?:urls? = \\[?\")?https://github.com/(?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/releases/download/)(?<t>" + version + ")/(?<f>[^ \"',]+)(?<s>[\"']?\\]?,?(?: *\\\\)? *)$"), null);
+def dugite_norm($t): first((capture("^dugite-native-(?<fv>v[0-9]+(\\.[0-9]+)+)-[0-9a-f]{7,40}(?<e>-[A-Za-z]+-[A-Za-z0-9]+\\.tar\\.gz)$") | select(.fv as $fv | $t == $fv or ($t | startswith($fv + "-"))) | "dugite-native-<pin>\(.e)"), .);
 # The versions on a line. A release URL counts by its tag, not by its asset name.
 def versions:
   rel_match as $u | img_match as $i
@@ -59,7 +59,7 @@ def normalize($wf):
   else (dig_match) as $d | (rel_match) as $u
     | if $d then "\($d.p)<pin>\($d.s)"
       elif $u then "\($u.p)<pin>/\(if $u.repo == "desktop/dugite-native" then ($u.f | dugite_norm($u.t)) else $u.f end)\($u.s)"
-      else sub("^(?<p> *[A-Za-z0-9_.-]+ *= [\"']?)" + version + "(?<s>[\"']?,? *)$"; "\(.p)<pin>\(.s)")
+      else sub("^(?<p> *(?:[A-Za-z0-9_.-]+|\"[^\"]+\"|'[^']+') *= [\"']?)" + version + "(?<s>[\"']?,? *)$"; "\(.p)<pin>\(.s)")
         | sub("^(?<p> *bazel_dep\\(name = \"[A-Za-z0-9_.-]+\", version = \")" + version + "(?<s>\".*)$"; "\(.p)<pin>\(.s)")
         | sub("^" + version + "$"; "<pin>")
         # An indented YAML entry, such as a pnpm override or catalog version.

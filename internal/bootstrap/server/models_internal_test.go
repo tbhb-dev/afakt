@@ -164,8 +164,16 @@ func createProfile(t *testing.T, folder string, values secrets.ValueStore) {
 
 	deployment := deploymentOf(t, store)
 	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
+
+	var record secret.Secret
+
+	record.ProjectID, record.Name = defaultProject, "model"
+	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
+	record, err = service.Create(t.Context(), "tester", record, []byte(routeValue))
+	requireOK(t, err)
+
 	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
-		"claude-code", "try", createSecrets(t, service, "model")["model"])
+		"claude-code", "try", record.ID)
 	requireOK(t, errors.Join(err, store.Close()))
 }
 
@@ -338,6 +346,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "taken"))
 	cfg.Folders.Store, cfg.Folders.Link = state, link
+	cfg.TemporalAddress, cfg.TemporalNamespace = "", "" // The only embedded Temporal here.
 
 	taken, err := listen.Listen(ctx, unixNetwork, cfg.Server.Socket)
 	if taken == nil {
@@ -398,7 +407,7 @@ func TestModelSocketReadiness(t *testing.T) {
 
 	finish(t, next, ask(http.StatusOK, "one "))
 	checkProbe(t, send, "/readyz", http.StatusOK,
-		`{"database":true,"model_socket":true,"socket":true}`)
+		`{"database":true,"model_socket":true,"socket":true,"temporal":true}`)
 
 	requireOK(t, os.Rename(link, away))
 	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
@@ -509,8 +518,8 @@ func TestNoModels(t *testing.T) {
 		}
 
 		addresses := make(chan string, 2)
-		tcp := serveSecrets(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
-			test.api, nil, nil)
+		tcp := serveAPI(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
+			test.api)
 
 		wantHealthy(t, name, tcp)
 		stop()
@@ -588,6 +597,33 @@ func TestRefusedAddress(t *testing.T) {
 			`error="refused the address of 10.0.0.1: private address" workload_id=`) ||
 		strings.Contains(body+logs.String(), routeValue) {
 		t.Errorf("told %d %s, logged %s", answer.Code, body, &logs)
+	}
+}
+
+// A list never loads a secret, so only the gateway's own load can make it say ready.
+func TestGatewaySharesProfiles(t *testing.T) {
+	t.Parallel()
+
+	const listRoute = "GET /api/v1/llm-profiles"
+
+	var logs bytes.Buffer
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
+	_, before := send(listRoute, "")
+
+	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+
+	_, after := send(listRoute, "")
+
+	requireOK(t, stop())
+
+	if !strings.Contains(before, `"state":"not-loaded"`) ||
+		!strings.Contains(after, `"state":"ready"`) {
+		t.Errorf("before a model request: %s, after it: %s", before, after)
 	}
 }
 

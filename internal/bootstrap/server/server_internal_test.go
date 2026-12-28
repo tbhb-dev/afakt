@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/config"
 )
 
@@ -78,11 +79,31 @@ func askForDump(t *testing.T) {
 	}
 }
 
+const temporalAddress, temporalNamespace = "AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMPORAL_NAMESPACE"
+
+// TestMain starts one Temporal for all servers. A server leaves its embedded one running
+// until the process ends, and one for each took over a gigabyte of memory.
+func TestMain(m *testing.M) {
+	temporal := temporalserver.Start("test")
+
+	err := errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
+		os.Setenv(temporalNamespace, temporal.GetDefaultNamespace()))
+	if err != nil {
+		panic(err)
+	}
+
+	os.Exit(m.Run())
+}
+
 func listenerConfig(host, socket string) config.Config {
 	var unset config.Config
 
+	addresses := unset.Addresses
+	addresses.TemporalAddress = os.Getenv(temporalAddress)
+	addresses.TemporalNamespace = os.Getenv(temporalNamespace)
+
 	return config.Config{
-		Addresses:            unset.Addresses,
+		Addresses:            addresses,
 		Folders:              unset.Folders,
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
 		Version: "test",

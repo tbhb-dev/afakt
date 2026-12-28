@@ -294,6 +294,7 @@ vendors:
   vz: {in: github.com/Code-Hex/vz/v4}
   vsock: {in: github.com/mdlayher/vsock}
   winio: {in: [github.com/Microsoft/go-winio, github.com/Microsoft/go-winio/**]}
+  charm_windows: {in: github.com/charmbracelet/x/windows}
   sqlite: {in: [modernc.org/sqlite, modernc.org/sqlite/**]}
   pgx: {in: [github.com/jackc/pgx/v5, github.com/jackc/pgx/v5/**]}
   nats: {in: [github.com/nats-io/nats.go, github.com/nats-io/nats.go/**, github.com/nats-io/nats-server/v2/**]}
@@ -398,7 +399,7 @@ deps:
                   drv_files_host, out_installation, s_program, s_testkit]
   workload_e2e: {mayDependOn: [s_testkit], canUse: [pty, testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
-  service: {mayDependOn: [service, cmdutil, cmdutiltest, config, driver_service_host], canUse: [cobra]}
+  service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.
   domain_agentrun: {mayDependOn: [domain_agentrun], canUse: [rapid]}
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
@@ -544,7 +545,7 @@ deps:
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}
   driver_service: {mayDependOn: [driver_service]}
-  driver_service_host: {mayDependOn: [driver_service, driver_linux_service, driver_macos_service]}
+  driver_service_host: {mayDependOn: [driver_service, driver_macos_service]}
   driver_process: {mayDependOn: [driver_process], canUse: [xsys]}
   driver_sockets: {mayDependOn: [driver_sockets]}
   driver_sockets_host:
@@ -558,7 +559,7 @@ deps:
   driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
   driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
   driver_macos_terminal: {mayDependOn: [driver_macos_terminal], canUse: [xsys]}
-  driver_windows_terminal: {mayDependOn: [driver_windows_terminal], canUse: [xsys, rapid]}
+  driver_windows_terminal: {mayDependOn: [driver_windows_terminal], canUse: [charm_windows, xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, s_atomicfile], canUse: [rapid]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
@@ -707,8 +708,7 @@ deps:
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version, afakt_workload,
-                  afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, driver_service_host,
-                  s_faults]
+                  afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory:
     mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload]

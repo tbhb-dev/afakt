@@ -239,7 +239,8 @@ func TestServe(t *testing.T) {
 	})
 }
 
-// Every private route is there, and refused over TCP, where the server can't tell who asks.
+// One route of each private group is there, and refused over TCP, where the server can't
+// tell who asks.
 func TestRoutes(t *testing.T) {
 	t.Parallel()
 

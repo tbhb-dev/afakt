@@ -29,6 +29,14 @@ The repository has two Go modules of its own: the root module, and the rules mod
 
 `//:nogo` isn't a test. A build from the root workspace runs its analyzers on each package of both modules that Bazel compiles. It leaves out `vendor/` and the fixtures. A finding fails the build.
 
+That build is for one system, so it skips the files of the others. `//:nogo_linux_arm64_test` and `//:nogo_windows_amd64_test` check the root module for these two systems, on any computer:
+
+```sh
+bazelisk test //:nogo_linux_arm64_test //:nogo_windows_amd64_test
+```
+
+With an empty cache, they compile the module for both systems first, which takes minutes.
+
 ## Change the rules module
 
 In a new package's `BUILD.bazel`, call `repo_files()` and declare `test_suite(name = "package_tests")`, as its neighbors do. Put a new package's tests into `//test/rules:rules_tests`, and its component into `rules/go/.go-arch-lint.yml`. A test fails if either one is missing.
@@ -70,7 +78,7 @@ bazelisk test //:golangci_lint_test --repo_env=AFAKT_LINT_PACKAGES="$(bazelisk r
 
 Fix the code before you switch off a check. Because the repository total can't rise, a new exception replaces an old one and includes the rule identifier alongside a unique 5-to-12-word reason on the same line, while any rule that doesn't fit this repository belongs in a separate pull request that updates its setting.
 
-CI runs the check on each pull request and in the merge queue, with the copy from the merge base. It refuses a pull request that changes the settings of a linter and other files too. That applies to looser and stricter settings alike. To make a rule stricter, first fix the findings. Then change the setting in a pull request of its own. Some files change beside code for good reasons and stay outside this rule: `pyproject.toml`, `.go-arch-lint.yml`, `.vale/alerts.txt`, the word lists (`.cspell-words.txt` and the Vale vocabularies `accept.txt` and `reject.txt`), the lists of excused files, and `outside-bazel.yml`. Reviewers read those changes, and the audit of each day goes through their history.
+CI runs the check on each pull request and in the merge queue, with the copy from the merge base. It refuses a pull request that changes the settings of a linter and other files too. That applies to looser and stricter settings alike. To make a rule stricter, first fix the findings. Then change the setting in a pull request of its own. But a whole exclusion rule in `.golangci.yml` can go beside code. A change of `pyproject.toml` also passes there, unless it touches the settings of a linter. Lists of ignores and excludes can still get shorter there. Some files change beside code for good reasons and stay outside this rule: `.go-arch-lint.yml`, `.vale/alerts.txt`, the word lists (`.cspell-words.txt` and the Vale vocabularies `accept.txt` and `reject.txt`), the lists of excused files, and `outside-bazel.yml`. Reviewers read those changes, and the audit of each day goes through their history.
 
 ## Findings in a dependency
 

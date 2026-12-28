@@ -58,7 +58,6 @@ go_test(
         "codex_internal_test.go",
         "handover_internal_test.go",
         "imagepulls_internal_test.go",
-        "llmprofiles_internal_test.go",
         "models_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
@@ -72,7 +71,10 @@ go_test(
         "no-remote-cache-upload",
         "no-sandbox",  # In Linux's sandbox, root's folders seem to belong to nobody.
     ],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//ci/run:__pkg__",
+    ],
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
@@ -86,6 +88,7 @@ go_test(
         "//internal/adapter/outbound/serverprocess",
         "//internal/adapter/outbound/stackdump",
         "//internal/adapter/outbound/store/sqlite",
+        "//internal/adapter/outbound/temporalserver",
         "//internal/adapter/outbound/vendortool",
         "//internal/adapter/outbound/vmimage",
         "//internal/adapter/outbound/vmimage/vmimagetest",
