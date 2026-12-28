@@ -16,7 +16,7 @@ sidebar: {order: 7}
 
 # What work waits for
 
-For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), and [release](../release-management/releases.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
+For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), [release](../release-management/releases.md), [incident](../incident-management/incidents.md), and [problem](../problem-management/problems.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
 
 **After a change to any record, the server works out again what waits for it.** Examples are a pull with that blocker, and everything below an item whose pause has ended. The [event](../events/index.md) is only about the record that changed. For limits and dates, the server has timers. Every five minutes, it also goes through everything that's open, in case it missed something.
 
@@ -27,7 +27,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | It waits for | Who has to act | The clock starts when | Limit |
 | --- | --- | --- | --- |
 | The answer to a [question](questions.md) | The person it's addressed to | The agent asks | 1 day |
-| Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days |
+| Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days, or 1 day for a report about a release |
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
 | A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
@@ -45,6 +45,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | An outside system that's down | Its owner | The first call fails | 1 hour |
 | The end of a [fault](/knowledge/engineering/faults/) in afakt | Whoever has its alarm, or else afakt | The fault starts | 1 hour |
 | The end of a [pause](#pauses) | Whoever paused it | The pause starts | 7 days |
+| A reason to [look into a problem](../problem-management/problems.md#when-somebody-looks-into-it) | Nobody, until there's another case | The newest case arrives | 90 days |
 | Nothing | afakt, with the next step | The last wait ends | 10 minutes |
 
 The limits are first guesses. Real numbers have to come from use. Waits for other work have none, because the other one has its own.

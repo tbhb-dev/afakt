@@ -119,7 +119,7 @@ The end condition is a list of checks. For each alarm, it has the one that [ends
 
 Copies that people installed earlier still have the fault. afakt can't replace them, but it can tell their users.
 
-**The responder never says that it's over.** That comes from a program, or from a [verification](../work-management/requirements.md#verifications) by another launch.
+**The responder never says that it's over.** That comes from a program, or from a [verification](../work-management/requirements.md#verifications) by another agent.
 
 **If a check fails again while afakt watches, the incident is `open` again.** The time to watch is one day (proposed), because the load on a product often repeats every day.
 

@@ -72,9 +72,9 @@ It's worse if an agent may have done something without permission. That's [one o
 
 ## Reports from strangers
 
-In a public tracker, anybody can write. Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For an incident, that can be too late.
+In a public tracker, anybody can write. Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For a report about a release, that wait is late after a day (proposed).
 
-The proposal is one exception, for a launch that can do no harm. It installs the product in an empty workload without secrets, and tries to cause the effect from the report there. That works for a library or an app. It never tries anything on a service in use, so a report about one waits for the operator. Its result isn't a text but a form with fixed choices, such as the release, the kind of effect, and whether it happened.
+Then a launch tries to cause the same effect. It installs the product in an empty workload without secrets. That works for a library or an app. It never tries anything on a service in use, where a responder looks at the measurements instead. The result is a form with fixed choices, such as the release, the kind of effect, and whether it happened.
 
 **Only an effect that this launch has seen opens an incident.** Otherwise one false report could have a release withdrawn. The responder gets the form and not the report.
 
@@ -82,7 +82,7 @@ The proposal is one exception, for a launch that can do no harm. It installs the
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. The report becomes an open work item. Nobody has accepted it yet. A `reproduce` launch follows the report with that version, and loses its files.
+1. The report becomes an open work item, and somebody with access accepts its text. A `reproduce` launch follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and an agent starts.
 3. After the agent has withdrawn the release, new installs get the version before it. More `reproduce` launches try the older versions, and find none with the fault.
 4. Users learn from a notice which version is bad and what they have to do. The agent has seen which line deletes the files, and writes a `defect`. Another agent approves it, and there's no need for a problem.
@@ -105,7 +105,7 @@ A user reports in the tracker that the newest version of a library deletes files
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `reproduce` (new) | A report that nobody has accepted yet, and again before the incident ends | The form, which can open an incident or show that it's over |
+| `reproduce` (new) | An accepted report, and again before the incident ends | The form, which can open an incident or show that it's over |
 | `respond` (new) | An incident | Notes, requests for changes and withdrawals, work items, a workaround, and the summary |
 | `verify` | An end condition that no program can check | A verification |
 
@@ -114,4 +114,3 @@ If a `respond` launch ends without a result, the next one gets the timeline.
 ## Open questions
 
 1. **May an agent publish a notice about a bad release by itself?** The proposal is yes, with a fixed form for the versions, the effect, and the way out. The operator writes everything else that strangers read.
-2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator. With it, the [requirement for such texts](../../../../../../requirements/server/work-service/text-from-strangers.yaml) needs the same one.

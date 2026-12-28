@@ -60,6 +60,16 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 **It can lead to a defect, or come from one.** The defect is about the code, and the incident about the users who have to live with it right now.
 
+## afakt's own requirements
+
+These drafts have the promises that matter most on this page and the ones below it:
+
+- [Signals about one place join one incident](../../../../../../requirements/server/work-service/one-incident-per-place.yaml)
+- [Only checks say that the product works again](../../../../../../requirements/server/work-service/restored-by-checks.yaml)
+- [An incident with a loose end can't close](../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml)
+- [No agent responds to its own mistake](../../../../../../requirements/server/work-service/responder-not-a-suspect.yaml)
+- [The operator hears about it once the time is over](../../../../../../requirements/server/work-service/incident-handover.yaml)
+
 ## Names
 
 - **Incident** means one time. If the same thing happens again next week, that's another one.
@@ -71,4 +81,5 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 - **Incidents across projects.** Each project has its own record for now, even if one outage affects two of them.
 - **A public status page** for products with users outside.
+- **Reports without a wait.** A `reproduce` launch could read a stranger's report before anybody has accepted it, because it has no secrets and answers only with a form. That loosens a [protection](../../../../../../requirements/server/work-service/text-from-strangers.yaml), so it needs a yes from the operator.
 - **Exercises.** A test could cause an incident on purpose, as [alarms](../alarms/definitions.md#trying-out-a-new-alarm) already plan for their faults.

@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f09fheagm9gwpcpa9z9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an incident has a temporary step without an end, no summary, or neither a problem nor an approved defect for its cause
+  system: work service
+  shall: keep it from closing, and show what's missing
+x-afakt-reason: Once users have what they need again, it's easy to forget the rest.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  one-missing:
+    method: test
+    level: part
+    shows: In one case for each of the three, that one is missing. The incident stays `restored`, and shows the gap.
+  own-defect:
+    method: test
+    level: part
+    shows: A responder approves the defect that it wrote. That doesn't count.
+  all-there:
+    method: test
+    level: part
+    shows: After the time to watch, all three are there. afakt closes the incident by itself.

@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f61fy9rd69wteafwxgb
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a registry or store already has this version, but with other files
+  system: integration service
+  shall: publish nothing there, and tell the operator
+x-afakt-reason: Somebody else may have published there, and users would get something that nobody has checked.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  other-digest:
+    method: test
+    level: part
+    shows: A registry has the version with another digest. afakt doesn't send it anything, and the operator gets a message.
+  lost-answer:
+    method: test
+    level: part
+    shows: The registry got the version, but its answer got lost. afakt finds the right digest there. The attempt counts as `succeeded`.

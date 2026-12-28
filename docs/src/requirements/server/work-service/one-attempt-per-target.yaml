@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f4nf2hr5w0phqep302n
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an attempt has a target
+  system: work service
+  shall: keep any other attempt from starting there
+x-afakt-reason: If one attempt undoes the steps of another, nobody can tell which of them broke something.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+x-afakt-verification:
+  two-changes:
+    method: test
+    level: part
+    shows: An approved change alters an environment, and a second one for the same place is ready. The second one starts after the first has ended.
+  halfway:
+    method: test
+    level: part
+    shows: An attempt ends `halfway`. A change for an incident starts at that target, and any other one waits.

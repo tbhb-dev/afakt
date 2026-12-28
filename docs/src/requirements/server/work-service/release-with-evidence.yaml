@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f5ffmp8688msecc58zy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a commit of a release lacks a passed check, one of its pulls lacks a verdict, or an artifact lacks its evidence
+  system: work service
+  shall: publish none of its artifacts
+x-afakt-reason: Nobody can take back what's published, so the evidence has to be there before.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  one-missing:
+    method: test
+    level: part
+    shows: Each of the three is missing once. No destination gets anything, and the release says what it waits for.
+  merged-anyway:
+    method: test
+    level: part
+    shows: Somebody merged a pull on the forge without its verdict. The release waits until a reviewer has judged that pull.

@@ -65,6 +65,15 @@ Other pages describe the records with dashed lines.
 7. Now the fix is `done` and deployed. Before it, there seemed to be a failure each week. That makes a watch of three weeks. In that time, the number of images stays the same after every deployment.
 8. The problem is `solved`. If the disk is full again a month later, it opens again, with everything that afakt already knows.
 
+## afakt's own requirements
+
+These drafts have the promises that matter most:
+
+- [An unknown cause gets a problem](../../../../../../requirements/server/work-service/problem-for-unknown-cause.yaml)
+- [Evidence ends a problem](../../../../../../requirements/server/work-service/solved-by-evidence.yaml)
+- [A failure despite the fix opens it again](../../../../../../requirements/server/work-service/failure-despite-fix.yaml)
+- [The operator accepts severe problems](../../../../../../requirements/server/work-service/accept-severe-problem.yaml)
+
 ## Settled points
 
 Decisions exist only for these points. Treat everything else on these pages as a proposal.

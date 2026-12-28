@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f1nfc39ka3hd68s5cpt
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the product works again after an incident and nobody knows the cause
+  system: work service
+  shall: add it to the problem with the same failure, or open one if there's none
+x-afakt-reason: Without a record of the cause, the same incident comes back, and each agent starts from nothing.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  first-time:
+    method: test
+    level: part
+    shows: No problem has this failure yet. afakt opens one, with the incident as its first case.
+  same-again:
+    method: test
+    level: part
+    shows: The next incident with that failure becomes the second case of the same problem.
+  already-over:
+    method: test
+    level: part
+    shows: The problem was `solved` or `accepted`. The new incident is a case of it too, and there's no second problem.

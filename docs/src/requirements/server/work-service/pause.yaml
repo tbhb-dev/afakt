@@ -6,9 +6,9 @@ x-afakt-id: 01maxh0bhheevvgft0getgyxy8
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - somebody has paused a work item, a pull, a change, a problem, or an incident
+    - somebody has paused a work item, a pull, a change, a problem, an incident, or the releases of a product
   system: work service
-  shall: hold back launches, merges, and attempts for whatever the pause covers, also for items below it and for pulls whose every item it covers
+  shall: hold back launches, merges, attempts, and publications for whatever the pause covers, also for items below it and for pulls whose every item it covers
 x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
 x-afakt-relations:
   derived-from:
@@ -34,3 +34,11 @@ x-afakt-verification:
     method: test
     level: part
     shows: Somebody pauses a work item whose pull needs a review. No launch for that review starts. If the pull also belongs to an item that isn't paused, the launch starts.
+  dropped-launch:
+    method: test
+    level: part
+    shows: A launch still waits for a computer when the operator drops it. That pauses its work item too, so afakt doesn't queue another one.
+  releases:
+    method: test
+    level: part
+    shows: During a pause for the releases of a product, a merge doesn't lead to a new one. Somebody can still withdraw an old one.

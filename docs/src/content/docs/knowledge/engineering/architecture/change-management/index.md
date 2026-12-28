@@ -89,6 +89,16 @@ Whatever else an agent or a person does to a target is a change, even a restart.
 
 [Incidents](../incident-management/index.md), [problems](../problem-management/index.md), and [releases](../release-management/index.md) have designs of their own. An incident can link to the change that caused it, and its responder restores the service through another one. A workaround for a problem is a change if it alters something. A release makes a version available, and a change puts it into an environment.
 
+## afakt's own requirements
+
+These drafts have the promises that matter most:
+
+- [Steps that are up to the operator wait for a yes](../../../../../../requirements/server/work-service/reserved-change.yaml)
+- [After a failure, an attempt goes back](../../../../../../requirements/server/work-service/failed-step-goes-back.yaml)
+- [A target has one attempt at a time](../../../../../../requirements/server/work-service/one-attempt-per-target.yaml)
+- [An agent gets only what its attempt allows](../../../../../../requirements/server/only-what-the-attempt-allows.yaml)
+- [The operator can stop all work at once](../../../../../../requirements/server/stop-all-work.yaml)
+
 ## Settled points
 
 - Changes are for work in which agents or programs do something other than writing code.

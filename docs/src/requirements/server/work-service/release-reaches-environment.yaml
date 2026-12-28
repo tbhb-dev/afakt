@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f77embrn4v6gc4m9qe6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a release is the newest one that an environment follows, and hasn't failed there
+  system: work service
+  shall: open a change that brings it there
+x-afakt-reason: Finished work helps nobody before it runs.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/say-it-and-get-it-built.yaml"
+x-afakt-verification:
+  no-person:
+    method: test
+    level: part
+    shows: A pull merges. Its release runs in the test environment later, and no person did anything for that.
+  fails-there:
+    method: test
+    level: part
+    shows: The release fails in the test environment. Production follows a channel that needs a success there, and never gets it.
+  lost-event:
+    method: test
+    level: part
+    shows: The event about the release never arrives. The change opens at the next comparison.
