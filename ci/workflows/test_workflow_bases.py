@@ -489,6 +489,8 @@ def test_only_main_and_the_merge_queue_upload_to_the_remote_cache(
     options = (tmp_path / ".bazelrc").read_text()
     assert "common --remote_cache=http://cache.example:1\n" in options
     assert ("--remote_upload_local_results" in options) == uploads
+    # Without this line, the preset of the rules' smoke tests turns uploads on.
+    assert ("common:ci --noremote_upload_local_results\n" in options) != uploads
     assert ("Bazel-Cache-Pull-Request=example/repo/7\n" in options) != uploads
 
 
