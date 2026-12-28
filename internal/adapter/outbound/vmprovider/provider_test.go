@@ -381,6 +381,27 @@ func TestFailedStartReportsLeftovers(t *testing.T) {
 	}
 }
 
+// The command of a create can end before the first answer of its supervisor. The
+// launch has worked all the same, and the workload's folder stays, with the status.
+func TestShortCommand(t *testing.T) {
+	t.Parallel()
+
+	provider := standInProvider(t, newFixtureRegistry(t), "printf 7 >exited")
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "one"}
+
+	_, err := provider.Launch(t.Context(), spec)
+	status, ended, exitErr := provider.Exited("one")
+	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
+
+	err = errors.Join(err, exitErr, globErr)
+	if err != nil || status != 7 || !ended || len(failed) != 0 {
+		t.Fatalf("status %d, ended %t, logs of failed starts %q: %v", status, ended, failed, err)
+	}
+}
+
 // A create that can't write its first files leaves no folder.
 //
 //nolint:paralleltest // The limits hold for the whole process.

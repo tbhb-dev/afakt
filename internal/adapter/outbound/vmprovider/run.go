@@ -49,6 +49,9 @@ func (p Provider) Run(
 		return nil, errors.Join(err, lifeEnd.Close())
 	}
 
+	// A lost workload keeps its disks, unless the caller wants none of them.
+	handle.keep.Store(!client.Remove)
+
 	return handle.attach(lifeEnd, spec.Streams.Terminal != ""), nil
 }
 

@@ -5,6 +5,7 @@ package vmprovider
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/json"
@@ -131,9 +132,16 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 		return nil, err
 	}
 
-	err = p.confirmLaunch(ctx, handle, workloadID)
+	err = handle.ready(ctx, cmp.Or(p.launch, launchLimit))
 	if err != nil {
 		return nil, err
+	}
+
+	if handle.owner.Generation != 0 {
+		err = handle.authorize(ctx, 'B')
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	return handle, nil
