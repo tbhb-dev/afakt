@@ -7,12 +7,15 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 repo_files()
 
 go_library(
-    name = "launch",
-    srcs = ["launch.go"],
-    importpath = "go.tbhb.dev/afakt/internal/app/launch",
+    name = "agent",
+    srcs = [
+        "launch.go",
+        "run.go",
+    ],
+    importpath = "go.tbhb.dev/afakt/internal/app/agent",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/agentrun",
+        "//internal/domain/agent",
         "//internal/domain/llmprofile",
         "//internal/domain/typeid",
         "//internal/domain/workload",
@@ -21,14 +24,20 @@ go_library(
 )
 
 go_test(
-    name = "launch_test",
-    srcs = ["launch_test.go"],
+    name = "agent_test",
+    srcs = [
+        "launch_test.go",
+        "run_test.go",
+    ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = ["-rapid.nofailfile"],
     deps = [
-        ":launch",
-        "//internal/domain/agentrun",
+        ":agent",
+        "//internal/domain/agent",
         "//internal/domain/llmprofile",
         "//internal/domain/typeid",
         "//internal/domain/workload",
         "//internal/support/idbytes",
+        "//vendor/pgregory.net/rapid",
     ],
 )

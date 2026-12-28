@@ -40,7 +40,7 @@ x-afakt-code:
     names: [ending, scheduled]
   - file: internal/adapter/outbound/vmprovider/lost.go
     names: [WaitWorker]
-  - file: internal/app/launch/launch.go
+  - file: internal/app/agent/launch.go
     names: [Result, ending]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]

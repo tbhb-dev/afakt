@@ -19,7 +19,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -138,7 +138,7 @@ func (p *stopProbe) serve(
 		p.gotOpts.OnFatalError(errFakeFatal)
 	case "active-cancel":
 		harness, _ := p.poller.act.(*activities.AgentHarness)
-		launch := workload.AgentLaunch{
+		launch := agent.Launch{
 			LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: testWorker,
 			Harness: "claude", LLMProfile: "claude-code:primary",
 			ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
@@ -230,10 +230,10 @@ func assertLogs(trial *rapid.T, first, later string, events []string) {
 }
 
 // untilCanceled is a launch that has no workload to look up.
-func untilCanceled(ctx context.Context, _ workload.AgentLaunch) workload.AgentResult {
+func untilCanceled(ctx context.Context, _ agent.Launch) agent.Result {
 	<-ctx.Done()
 
-	var result workload.AgentResult
+	var result agent.Result
 
 	return result
 }

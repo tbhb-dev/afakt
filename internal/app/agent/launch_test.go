@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package launch_test
+package agent_test
 
 import (
 	"context"
@@ -12,15 +12,14 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/launch"
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
+	"go.tbhb.dev/afakt/internal/app/agent"
+	domain "go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
-const projectID = "project_1"
+const projectID, profile = "project_1", "claude-code:primary"
 
 var errOutside = errors.New("no answer")
 
@@ -30,8 +29,8 @@ type outside struct {
 	readErr  error
 	startErr error
 	hangs    bool // Nothing answers until its caller gives up, or almost.
-	started  []workload.AgentLaunch
-	result   *workload.AgentResult // What the worker reported, if anything.
+	started  []domain.Launch
+	result   *domain.Result // What the worker reported, if anything.
 }
 
 func (o *outside) Get(
@@ -41,7 +40,7 @@ func (o *outside) Get(
 		time.Sleep(llmprofile.LoadLimit - time.Second) // A person answers just in time.
 	}
 
-	if project != projectID || key.Ref.String() != "claude-code:primary" || ctx.Err() != nil {
+	if project != projectID || key.Ref.String() != profile || ctx.Err() != nil {
 		return llmprofile.View{}, llmprofile.ErrNotFound
 	}
 
@@ -52,7 +51,7 @@ func (o *outside) Get(
 	return view, o.readErr
 }
 
-func (o *outside) Start(ctx context.Context, asked workload.AgentLaunch) error {
+func (o *outside) Start(ctx context.Context, asked domain.Launch) error {
 	o.started = append(o.started, asked)
 
 	if o.hangs {
@@ -64,31 +63,31 @@ func (o *outside) Start(ctx context.Context, asked workload.AgentLaunch) error {
 	return o.startErr
 }
 
-func (o *outside) Result(ctx context.Context, _ string) (workload.AgentResult, error) {
+func (o *outside) Result(ctx context.Context, _ string) (domain.Result, error) {
 	if o.hangs {
 		<-ctx.Done()
 
-		return workload.AgentResult{}, workload.ErrLaunchPending
+		return domain.Result{}, domain.ErrLaunchPending
 	}
 
 	if o.result == nil {
-		return workload.AgentResult{}, o.readErr
+		return domain.Result{}, o.readErr
 	}
 
 	return *o.result, nil
 }
 
-func asked() workload.AgentLaunch {
-	return workload.AgentLaunch{
-		LaunchID: "", Worker: "alpha", Harness: "claude", LLMProfile: "claude-code:primary",
+func asked() domain.Launch {
+	return domain.Launch{
+		LaunchID: "", Worker: "alpha", Harness: "claude", LLMProfile: profile,
 		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "Reply",
 	}
 }
 
-func submit(t *testing.T, fake *outside, asked workload.AgentLaunch) (string, error) {
+func submit(t *testing.T, fake *outside, asked domain.Launch) (string, error) {
 	t.Helper()
 
-	service := launch.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+	service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
 
 	launchID, err := service.Submit(t.Context(), asked)
 	if err != nil {
@@ -106,12 +105,12 @@ func TestRefusal(t *testing.T) {
 	invalid.Prompt = " "
 
 	for _, test := range []struct {
-		asked workload.AgentLaunch
+		asked domain.Launch
 		state llmprofile.State
 		err   error
 		want  error
 	}{
-		{invalid, llmprofile.StateReady, nil, workload.ErrInvalidLaunch},
+		{invalid, llmprofile.StateReady, nil, domain.ErrInvalidLaunch},
 		{asked(), llmprofile.StateNotLoaded, nil, llmprofile.ErrNotReady},
 		{asked(), llmprofile.StateUnavailable, nil, llmprofile.ErrNotReady},
 		{asked(), llmprofile.StateNeedsRotation, nil, llmprofile.ErrNotReady},
@@ -143,7 +142,7 @@ func TestSubmit(t *testing.T) {
 			!errors.Is(
 				err,
 				startErr,
-			) || errors.Is(err, workload.ErrLaunchUnacknowledged) != (startErr != nil) {
+			) || errors.Is(err, domain.ErrLaunchUnacknowledged) != (startErr != nil) {
 			t.Errorf("with %v: got %q, %v, started %+v", startErr, launchID, err, fake.started)
 		}
 	}
@@ -158,8 +157,8 @@ func TestLimits(t *testing.T) {
 		began := time.Now()
 		launchID, err := submit(t, fake, asked())
 
-		if took := time.Since(began); launchID == "" || took != launch.SubmitLimit-time.Second ||
-			!errors.Is(err, workload.ErrLaunchUnacknowledged) {
+		if took := time.Since(began); launchID == "" || took != agent.SubmitLimit-time.Second ||
+			!errors.Is(err, domain.ErrLaunchUnacknowledged) {
 			t.Errorf("got %q, %v after %v", launchID, err, took)
 		}
 
@@ -167,7 +166,7 @@ func TestLimits(t *testing.T) {
 		_, err = read(t, fake, launchID)
 
 		if took := time.Since(began); took != 2*time.Second ||
-			!errors.Is(err, workload.ErrLaunchPending) {
+			!errors.Is(err, domain.ErrLaunchPending) {
 			t.Errorf("the read got %v after %v", err, took)
 		}
 	})
@@ -195,7 +194,7 @@ func TestSilentProfile(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			fake := &silent{outside{"", nil, nil, false, nil, nil}}
-			service := launch.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+			service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
 
 			ctx, leave := context.WithCancel(t.Context())
 			defer time.AfterFunc(test.leaves, leave).Stop()
@@ -218,10 +217,10 @@ func TestSilentProfile(t *testing.T) {
 	}
 }
 
-func read(t *testing.T, fake *outside, launchID string) (workload.AgentResult, error) {
+func read(t *testing.T, fake *outside, launchID string) (domain.Result, error) {
 	t.Helper()
 
-	service := launch.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+	service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
 
 	result, err := service.Result(t.Context(), launchID)
 	if err != nil {
@@ -237,17 +236,17 @@ func TestTrust(t *testing.T) {
 
 	launchID := typeid.New("agent_launch", time.Now(), idbytes.New())
 
-	for _, outcome := range []agentrun.Outcome{
-		agentrun.Succeeded, agentrun.Failed, agentrun.TimedOut, agentrun.Lost, agentrun.Cancelled, "",
+	for _, outcome := range []domain.Outcome{
+		domain.Succeeded, domain.Failed, domain.TimedOut, domain.Lost, domain.Cancelled, "",
 	} {
 		for _, exit := range []*int{nil, new(int), new(1)} {
 			for _, reason := range []string{"", "harness-failed"} {
-				var sent workload.AgentResult
+				var sent domain.Result
 
 				sent.Stdout, sent.Outcome, sent.ExitCode, sent.Reason = "out", outcome, exit, reason
 
-				valid := outcome != "" && outcome != agentrun.Cancelled
-				if outcome == agentrun.Succeeded {
+				valid := outcome != "" && outcome != domain.Cancelled
+				if outcome == domain.Succeeded {
 					valid = exit != nil && *exit == 0 && reason == ""
 				}
 
@@ -261,12 +260,12 @@ func TestTrust(t *testing.T) {
 	}
 }
 
-func checkTrust(t *testing.T, launchID string, sent workload.AgentResult, valid bool) {
+func checkTrust(t *testing.T, launchID string, sent domain.Result, valid bool) {
 	t.Helper()
 
-	var want workload.AgentResult
+	var want domain.Result
 
-	want.LaunchID, want.Outcome = launchID, agentrun.Lost
+	want.LaunchID, want.Outcome = launchID, domain.Lost
 	want.Reason = "result-invalid-workload-may-still-run" // Nobody knows the rest.
 
 	if valid {
@@ -288,20 +287,20 @@ func TestEnding(t *testing.T) {
 
 	for _, test := range []struct {
 		err     error
-		outcome agentrun.Outcome
+		outcome domain.Outcome
 		reason  string
 	}{
-		{workload.ErrLaunchUnreadable, agentrun.Lost, "result-invalid-workload-may-still-run"},
-		{workload.ErrLaunchFailed, agentrun.Lost, "execution-failed-workload-may-still-run"},
-		{workload.ErrLaunchSilent, agentrun.Lost, "heartbeat-timeout-workload-may-still-run"},
-		{workload.ErrLaunchOverran, agentrun.TimedOut, "execution-timeout-workload-may-still-run"},
-		{workload.ErrLaunchNotTaken, agentrun.TimedOut, "activity-not-started"},
-		{workload.ErrLaunchPending, "", ""},
-		{workload.ErrLaunchNotFound, "", ""},
-		{workload.ErrLaunchUnavailable, "", ""},
+		{domain.ErrLaunchUnreadable, domain.Lost, "result-invalid-workload-may-still-run"},
+		{domain.ErrLaunchFailed, domain.Lost, "execution-failed-workload-may-still-run"},
+		{domain.ErrLaunchSilent, domain.Lost, "heartbeat-timeout-workload-may-still-run"},
+		{domain.ErrLaunchOverran, domain.TimedOut, "execution-timeout-workload-may-still-run"},
+		{domain.ErrLaunchNotTaken, domain.TimedOut, "activity-not-started"},
+		{domain.ErrLaunchPending, "", ""},
+		{domain.ErrLaunchNotFound, "", ""},
+		{domain.ErrLaunchUnavailable, "", ""},
 		{errOutside, "", ""},
 	} {
-		var want workload.AgentResult
+		var want domain.Result
 
 		if test.outcome != "" {
 			want.LaunchID, want.Outcome, want.Reason = launchID, test.outcome, test.reason
@@ -318,7 +317,7 @@ func TestEnding(t *testing.T) {
 	suffix := strings.TrimPrefix(launchID, "agent_launch_")
 	for _, id := range []string{"", "another", strings.ToUpper(launchID), suffix} {
 		_, err := read(t, &outside{"", errOutside, nil, false, nil, nil}, id)
-		if !errors.Is(err, workload.ErrLaunchNotFound) {
+		if !errors.Is(err, domain.ErrLaunchNotFound) {
 			t.Errorf("the ID %q got %v", id, err)
 		}
 	}
