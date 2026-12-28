@@ -10,7 +10,7 @@ go_test(
     name = "workload_test",
     size = "medium",
     timeout = "long",
-    srcs = ["workload_test.go"],
+    srcs = ["workload_linux_test.go"],
     data = [
         "//cmd/afakt",  # keep: the script stages the release files
         "//cmd/afakt-workload",  # keep
