@@ -46,8 +46,8 @@ func TestPortTaken(t *testing.T) {
 
 	text := string(output)
 	if !strings.Contains(text, "listen on "+address+": ") ||
-		strings.Contains(text, "server-already-running") {
-		t.Errorf("want only an error with %s: %s", address, text)
+		!strings.Contains(text, "--port") || strings.Contains(text, "server-already-running") {
+		t.Errorf("want only an error with %s and --port: %s", address, text)
 	}
 
 	got, err := testkit.Get(t.Context(), address, "/")
