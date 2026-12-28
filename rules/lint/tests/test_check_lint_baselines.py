@@ -8,6 +8,7 @@ lazy from pathlib import Path
 import pytest
 
 from lint.check_lint_baselines import (
+    ACTIVE_COPIES,
     SETTING_NAMES,
     SETTING_PATHS,
     check,
@@ -417,6 +418,12 @@ SETTING_SAMPLES = {
     r"^rules/typescript/tsconfig/[^/]+\.json$": "rules/typescript/tsconfig/base.json",
     r"^api/lint\.json$": "api/lint.json",
 }
+# Settings that Bazel stages from a folder of test data into the checks that run.
+ACTIVE_SAMPLES = [
+    "rules/testdata/.cspell.jsonc",
+    "rules/testdata/.vale.ini",
+    "rules/testdata/.vale/project/Adverbs.yml",
+]
 CHECK_SAMPLES = [
     "rules/check_lint_baselines.py",
     "rules/lint/check_lint_baselines.py",
@@ -440,6 +447,10 @@ FREE_FILES = [
 ]
 
 
+def test_every_active_copy_sample_matches() -> None:
+    assert all(ACTIVE_COPIES.search(path) for path in ACTIVE_SAMPLES)
+
+
 def test_every_pattern_has_a_sample() -> None:
     assert set(SETTING_SAMPLES) == set(SETTING_NAMES) | set(SETTING_PATHS)
     for pattern, path in SETTING_SAMPLES.items():
@@ -447,7 +458,9 @@ def test_every_pattern_has_a_sample() -> None:
         assert re.search(own, path), (pattern, path)
 
 
-@pytest.mark.parametrize("setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES])
+@pytest.mark.parametrize(
+    "setting", [*SETTING_SAMPLES.values(), *CHECK_SAMPLES, *ACTIVE_SAMPLES]
+)
 def test_settings_go_alone(repo: Path, setting: str) -> None:
     """Any change of a setting, however small, refuses code beside it."""
     write(repo, setting, "x = 1\n")

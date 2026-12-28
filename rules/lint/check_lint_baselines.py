@@ -693,6 +693,11 @@ SETTING_PATHS = (
 SETTINGS = re.compile(
     "|".join([f"(?:^|/)(?:{name})$" for name in SETTING_NAMES] + list(SETTING_PATHS))
 )
+# Copies of settings that lint checks read from a folder of test data. Bazel stages
+# them from rules/testdata, which the fixture rule would skip.
+ACTIVE_COPIES = re.compile(
+    r"^rules/testdata/(?:\.cspell\.jsonc|\.vale\.ini|\.vale/.+\.ya?ml)$"
+)
 # The parts of this check, which the test target reads.
 CHECK_FILES = re.compile(
     r"^rules/(?:lint/)?check_lint_baselines\.py$|^rules/lint/private/(?:git_read|instruction_budgets)\.py$"
@@ -711,7 +716,9 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
     settings = [
         path
         for path in paths
-        if CHECK_FILES.search(path) or (SETTINGS.search(path) and not _fixture(path))
+        if CHECK_FILES.search(path)
+        or ACTIVE_COPIES.search(path)
+        or (SETTINGS.search(path) and not _fixture(path))
     ]
     if not settings or len(settings) == len(paths):
         return []
