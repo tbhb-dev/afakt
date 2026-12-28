@@ -10,6 +10,8 @@ import (
 	"slices"
 )
 
+const unknownNetworks = "address that can't be compared with the host's networks"
+
 var errNetwork = errors.New("no valid IP network")
 
 //nolint:gochecknoglobals // netip has no constants
@@ -53,15 +55,16 @@ var (
 // CheckAddress returns nil if a workload may connect to destination, and otherwise
 // an error that wraps [ErrDenied], as a [*DeniedError].
 //
-// It also refuses the networks that own returns: those that the host is in, so that
-// its neighbors are out of reach even with public addresses. It calls own each time
-// that no other rule refuses the address, and refuses the address if own fails.
+// It also refuses the networks in own: those that the host is in, so that its
+// neighbors are out of reach even with public addresses. If the caller couldn't
+// list them, unlisted is the reason, and no address passes.
 //
 // Targets in allowed take effect only for private IPv4 addresses (RFC 1918)
 // with a nonzero port, and never for the host's own addresses.
 func CheckAddress(
 	destination netip.AddrPort,
-	own func() ([]netip.Prefix, error),
+	own []netip.Prefix,
+	unlisted error,
 	allowed []netip.AddrPort,
 ) error {
 	addr := destination.Addr()
@@ -89,6 +92,13 @@ func CheckAddress(
 					Reason: fmt.Errorf("%w: %s is in %s", ErrDenied, addr, prefix),
 				}
 			}
+		}
+	}
+
+	if unlisted != nil {
+		return &DeniedError{
+			Kind:   unknownNetworks,
+			Reason: fmt.Errorf("%w: %s: list the host's networks: %w", ErrDenied, addr, unlisted),
 		}
 	}
 
@@ -123,27 +133,8 @@ func kindOf(addr netip.Addr) string {
 	}
 }
 
-func checkOwn(
-	addr, target netip.Addr,
-	own func() ([]netip.Prefix, error),
-	except bool,
-) error {
-	const unknown = "address that can't be compared with the host's networks"
-
-	networks, err := own()
-	if err != nil {
-		return &DeniedError{
-			Kind: unknown,
-			Reason: fmt.Errorf(
-				"%w: %s: list the host's networks: %w",
-				ErrDenied,
-				addr,
-				err,
-			),
-		}
-	}
-
-	for _, subnet := range networks {
+func checkOwn(addr, target netip.Addr, own []netip.Prefix, except bool) error {
+	for _, subnet := range own {
 		bits := subnet.Bits()
 		inner := normalize(subnet.Addr())
 
@@ -154,7 +145,7 @@ func checkOwn(
 		prefix := netip.PrefixFrom(inner, bits)
 		if !prefix.IsValid() {
 			return &DeniedError{
-				Kind:   unknown,
+				Kind:   unknownNetworks,
 				Reason: fmt.Errorf("%w: %s: %w: %s", ErrDenied, addr, errNetwork, subnet),
 			}
 		}

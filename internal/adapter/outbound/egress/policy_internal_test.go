@@ -9,10 +9,10 @@ import (
 	"net/netip"
 	"slices"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
-// The built-in list refuses loopback before the host's networks are read, so
-// only networks shows that a nil own lists the interfaces.
 func TestNilOwnListsInterfaces(t *testing.T) {
 	t.Parallel()
 
@@ -24,6 +24,28 @@ func TestNilOwnListsInterfaces(t *testing.T) {
 			return subnet.Addr() == loopback
 		}) {
 			t.Errorf("%s: networks = %v, %v, want one with %s", name, own, err, loopback)
+		}
+	}
+}
+
+// The built-in list refuses most of the host's addresses by itself. Only an exception for
+// a private one shows that Check compares with the interfaces.
+func TestNilOwnRefusesHost(t *testing.T) {
+	t.Parallel()
+
+	own, err := interfaceNetworks()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, subnet := range own {
+		target := netip.AddrPortFrom(subnet.Addr(), 443)
+		private := target.Addr().Is4() && target.Addr().IsPrivate()
+		err := NewPolicy(nil, target).Check(target)
+
+		denied, ok := errors.AsType[*network.DeniedError](err)
+		if !ok || (private && denied.Kind != "the host's own address") {
+			t.Errorf("Check(%s) = %v, want it denied as the host's own address", target, err)
 		}
 	}
 }

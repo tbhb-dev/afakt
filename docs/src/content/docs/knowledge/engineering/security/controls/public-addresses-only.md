@@ -53,9 +53,9 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/adapter/outbound/egress/policy_internal_test.go#TestNilOwnListsInterfaces
         shows: stand-in
-      - test: internal/domain/network/address_test.go#TestOwnNetworksChange
+      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksChange
         shows: stand-in
-      - test: internal/domain/network/address_test.go#TestOwnNetworksFail
+      - test: internal/adapter/outbound/egress/policy_test.go#TestOwnNetworksFail
         shows: stand-in
   - id: only-the-exception
     text: An exception opens one private IPv4 address and port, and never an address of the computer.

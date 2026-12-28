@@ -36,7 +36,9 @@ func NewPolicy(own func() ([]netip.Prefix, error), allowed ...netip.AddrPort) *P
 // Check returns nil if a workload may connect to destination, and otherwise the
 // error of [network.CheckAddress].
 func (p *Policy) Check(destination netip.AddrPort) error {
-	return network.CheckAddress(destination, p.networks, p.allowed)
+	own, err := p.networks()
+
+	return network.CheckAddress(destination, own, err, p.allowed)
 }
 
 func (p *Policy) networks() ([]netip.Prefix, error) {

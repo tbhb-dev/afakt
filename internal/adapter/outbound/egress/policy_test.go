@@ -18,7 +18,12 @@ import (
 // Safety property: Check never allows an address that a rule refuses, in
 // whatever form it's written.
 
-const publicV4 = "93.184.216.34"
+const (
+	publicV4 = "93.184.216.34"
+	publicV6 = "2606:2800:220:1::1"
+)
+
+var errList = errors.New("no interfaces")
 
 func fixed(networks ...string) func() ([]netip.Prefix, error) {
 	return func() ([]netip.Prefix, error) {
@@ -31,19 +36,88 @@ func fixed(networks ...string) func() ([]netip.Prefix, error) {
 	}
 }
 
+const testPort = 443
+
+func allow(t *testing.T, policy *egress.Policy, addrs ...string) {
+	t.Helper()
+
+	for _, a := range addrs {
+		err := policy.Check(netip.AddrPortFrom(netip.MustParseAddr(a), testPort))
+		if err != nil {
+			t.Errorf("Check(%s:%d) = %v, want nil", a, testPort, err)
+		}
+	}
+}
+
+func deny(t *testing.T, policy *egress.Policy, addrs ...string) {
+	t.Helper()
+
+	forms := []string{"", "::ffff:", "64:ff9b::", "64:ff9b:1::", "::", "::ffff:0:"}
+
+	for _, addr := range addrs {
+		parsed := netip.MustParseAddr(addr)
+		check := []string{addr}
+
+		if parsed.Is4() {
+			check = make([]string, len(forms))
+			for i, prefix := range forms {
+				check[i] = prefix + addr
+			}
+		}
+
+		for _, form := range check {
+			err := policy.Check(netip.AddrPortFrom(netip.MustParseAddr(form), testPort))
+			if !errors.Is(err, network.ErrDenied) {
+				t.Errorf("Check(%s:%d) = %v, want ErrDenied", form, testPort, err)
+			}
+		}
+	}
+}
+
+func TestInvalidAndZoned(t *testing.T) {
+	t.Parallel()
+
+	policy := egress.NewPolicy(fixed())
+
+	err := policy.Check(netip.AddrPort{})
+	if !errors.Is(err, network.ErrDenied) {
+		t.Errorf("Check(invalid) = %v, want ErrDenied", err)
+	}
+
+	deny(t, policy, publicV6+"%eth0", "fe80::1%eth0", "::ffff:"+publicV4+"%eth0")
+}
+
+func TestOwnNetworksChange(t *testing.T) {
+	t.Parallel()
+
+	var own []netip.Prefix
+
+	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return own, nil })
+
+	allow(t, policy, publicV4)
+
+	own = []netip.Prefix{netip.MustParsePrefix(publicV4 + "/32")}
+
+	deny(t, policy, publicV4)
+}
+
+func TestOwnNetworksFail(t *testing.T) {
+	t.Parallel()
+
+	policy := egress.NewPolicy(func() ([]netip.Prefix, error) { return nil, errList })
+
+	err := policy.Check(netip.MustParseAddrPort(publicV4 + ":443"))
+	if !errors.Is(err, network.ErrDenied) || !errors.Is(err, errList) {
+		t.Errorf("Check = %v, want ErrDenied and the error of own", err)
+	}
+}
+
 func TestZeroPolicy(t *testing.T) {
 	t.Parallel()
 
 	for _, policy := range []*egress.Policy{{}, egress.NewPolicy(nil)} {
-		for addr, denied := range map[string]bool{
-			"127.0.0.1": true, "::1": true, "10.0.0.1": true, "169.254.169.254": true,
-			publicV4: false,
-		} {
-			err := policy.Check(netip.AddrPortFrom(netip.MustParseAddr(addr), 443))
-			if errors.Is(err, network.ErrDenied) != denied || (err != nil) != denied {
-				t.Errorf("Check(%s) = %v, want it denied: %t", addr, err, denied)
-			}
-		}
+		deny(t, policy, "127.0.0.1", "::1", "10.0.0.1", "169.254.169.254")
+		allow(t, policy, publicV4)
 	}
 }
 
