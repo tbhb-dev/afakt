@@ -240,7 +240,7 @@ func TestTrust(t *testing.T) {
 		domain.Succeeded, domain.Failed, domain.TimedOut, domain.Lost, domain.Cancelled, "",
 	} {
 		for _, exit := range []*int{nil, new(int), new(1)} {
-			for _, reason := range []string{"", "harness-failed"} {
+			for _, reason := range []string{"", harnessFailed} {
 				var sent domain.Result
 
 				sent.Stdout, sent.Outcome, sent.ExitCode, sent.Reason = "out", outcome, exit, reason

@@ -71,7 +71,7 @@ func TestLaunchValidate(t *testing.T) {
 	}{
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
-		"harness":     {&changed.Harness, []string{"", "codex"}},
+		"harness":     {&changed.Harness, []string{"", "agy"}},
 		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
 		"image_digest": {
 			&changed.ImageDigest,
@@ -94,6 +94,32 @@ func TestLaunchValidate(t *testing.T) {
 			if !errors.Is(got, agent.ErrInvalidLaunch) ||
 				!strings.HasSuffix(fmt.Sprint(got), ": "+field) {
 				t.Errorf("%s %.20q: %v", field, value, got)
+			}
+		}
+	}
+}
+
+// Safety: each harness takes a profile of its own provider alone.
+func TestLaunchValidateProvider(t *testing.T) {
+	t.Parallel()
+
+	for profile, harness := range map[string]string{
+		"claude-code:primary": agent.Claude, "codex:primary": agent.Codex,
+	} {
+		for _, asked := range []string{agent.Claude, agent.Codex} {
+			err := agent.Launch{
+				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
+				Worker:   "alpha", Harness: asked, LLMProfile: profile,
+				ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go",
+			}.Validate()
+
+			got, want := fmt.Sprint(err), "<nil>"
+			if asked != harness {
+				want = "invalid agent launch: llm_profile"
+			}
+
+			if got != want {
+				t.Errorf("%s with %s: %s, want %s", asked, profile, got, want)
 			}
 		}
 	}
