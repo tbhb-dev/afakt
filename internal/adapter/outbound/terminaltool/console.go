@@ -16,7 +16,7 @@ import (
 
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 // keyWait is how long a read waits for a key.
@@ -56,7 +56,7 @@ type console struct {
 }
 
 func (c console) Read(_ context.Context, buffer []byte) (int, error) {
-	count, err := host.Poll(c.terminalFD, keyWait, buffer)
+	count, err := terminaldriver.Poll(c.terminalFD, keyWait, buffer)
 
 	return count, errors.Join(err)
 }
@@ -84,7 +84,7 @@ func Progress() io.Writer {
 func resizes() (<-chan struct{}, func()) {
 	changes, signals := make(chan struct{}, 1), make(chan os.Signal, 1)
 
-	if resized := host.ResizeSignal(); resized != nil {
+	if resized := terminaldriver.ResizeSignal(); resized != nil {
 		signal.Notify(signals, resized)
 	}
 

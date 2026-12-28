@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstmpef69fa62m3kr1289
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a second Ctrl-C or `SIGTERM` reaches `exec` before the command has ended
+  system: exec command
+  shall: end the command at once
+x-afakt-reason: Someone who presses Ctrl-C again doesn't want to wait for the command to clean up.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/stop-anything.yaml"
+    - "exec-interrupt.yaml"
+x-afakt-verification:
+  second-signal:
+    method: test
+    level: part
+    shows: A command that ignores the first signal gets a `KILL` right after the second one, and not only after 3 seconds.
+  no-answer:
+    method: test
+    level: part
+    shows: "`exec` also returns if the workload doesn't answer the `KILL`, and says that the command may still be running."
