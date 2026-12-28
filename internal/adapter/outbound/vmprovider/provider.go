@@ -120,7 +120,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.owner = spec.Owner
 	handle.done = make(chan struct{})
-	handle.remove = p.client != nil && p.client.Remove
+	handle.remove = p.removes()
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil && !errors.Is(err, os.ErrExist) {
@@ -146,6 +146,9 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (port.
 
 	return handle, nil
 }
+
+// removes reports whether an attached run asked to delete the folder on exit.
+func (p Provider) removes() bool { return p.client != nil && p.client.Remove }
 
 func workloadIDFor(spec workload.WorkloadSpec) (string, error) {
 	workloadID := spec.Labels["afakt.workload"]
