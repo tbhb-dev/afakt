@@ -140,3 +140,11 @@ bazelisk run //cmd/af -- kb generate-id
 1. Create `docs/src/systems/<name>.yaml`, and copy the form of another part.
 2. In `title`, write the name that requirements use. Leave out `the`, `a`, or `an` at the start.
 3. In `part-of`, link the one part that contains it.
+4. Set `x-afakt-system-status` to `draft`.
+
+An agent that didn't write the part approves it, and the maintainer can do it too. Before that, they check both of these points:
+
+- `description` says what the part does in the finished product.
+- Nobody can take it for another part.
+
+Whoever changes `description` sets the status back to `draft`.
