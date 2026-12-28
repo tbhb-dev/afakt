@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package workload runs coding agents in workloads.
-package workload
+package agent
 
 import (
 	"cmp"
@@ -11,7 +10,7 @@ import (
 	"io"
 	"log/slog"
 
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -29,8 +28,8 @@ type RunMain func(
 	ctx context.Context, opts workload.LocalOptions, argv []string, stdout, stderr io.Writer,
 ) (string, int, error)
 
-// Agent runs coding agents in workloads.
-type Agent struct {
+// Runner runs coding agents in workloads.
+type Runner struct {
 	Run RunMain
 	// Log gets the reason of a failed start. Nil uses the default logger.
 	//exhaustruct:optional
@@ -39,16 +38,16 @@ type Agent struct {
 
 // Launch runs the agent of a launch once. The caller has validated the launch, and
 // its context controls the working time.
-func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload.AgentResult {
-	result := workload.AgentResult{
+func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
+	result := agent.Result{
 		LaunchID: launch.LaunchID, Worker: launch.Worker, Outcome: "",
 		Reason: "", WorkloadID: "", ExitCode: nil, Stdout: "", Stderr: "",
 	}
 
 	// Keep one extra byte from each stream to detect overflow.
-	stdout := make(agentOutput, 0, maxStdout+1)
-	stderr := make(agentOutput, 0, maxStderr+1)
-	workloadID, code, err := a.Run(ctx,
+	stdout := make(output, 0, maxStdout+1)
+	stderr := make(output, 0, maxStderr+1)
+	workloadID, code, err := r.Run(ctx,
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
@@ -70,38 +69,38 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 
 	// The result holds only a stable word, so this log has why the start failed.
 	if errors.Is(err, workload.ErrNotStarted) {
-		cmp.Or(a.Log, slog.Default()).WarnContext(ctx, "agent workload didn't start",
+		cmp.Or(r.Log, slog.Default()).WarnContext(ctx, "agent workload didn't start",
 			"launch", launch.LaunchID, "reason", err)
 	}
 
 	return result
 }
 
-// agentOutput fills a fixed-size buffer, then drains without calling another writer.
-type agentOutput []byte
+// output fills a fixed-size buffer, then drains without calling another writer.
+type output []byte
 
-func (o *agentOutput) Write(data []byte) (int, error) {
+func (o *output) Write(data []byte) (int, error) {
 	kept := min(len(data), cap(*o)-len(*o))
 	*o = append(*o, data[:kept]...)
 
 	return len(data), nil
 }
 
-func conclude(ctx context.Context, code int, err error, truncated bool) (agentrun.Outcome, string) {
+func conclude(ctx context.Context, code int, err error, truncated bool) (agent.Outcome, string) {
 	switch {
 	case code < 0 && errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return agentrun.TimedOut, "time-limit"
+		return agent.TimedOut, "time-limit"
 	case code < 0 && errors.Is(err, workload.ErrNotStarted):
-		return agentrun.Failed, "workload-not-started"
+		return agent.Failed, "workload-not-started"
 	case code < 0:
-		return agentrun.Lost, "exit-unknown"
+		return agent.Lost, "exit-unknown"
 	case truncated:
-		return agentrun.Failed, "output-too-large"
+		return agent.Failed, "output-too-large"
 	case err != nil:
-		return agentrun.Failed, "workload-not-removed"
+		return agent.Failed, "workload-not-removed"
 	case code != 0:
-		return agentrun.Failed, "harness-failed"
+		return agent.Failed, "harness-failed"
 	default:
-		return agentrun.Succeeded, ""
+		return agent.Succeeded, ""
 	}
 }

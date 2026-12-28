@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload creates, runs, enters, and deletes workloads.
 package workload
 
 import (

@@ -9,7 +9,6 @@ repo_files()
 go_library(
     name = "workload",
     srcs = [
-        "agent.go",
         "attend.go",
         "boot.go",
         "command.go",
@@ -29,7 +28,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/app/workload",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/agentrun",
         "//internal/domain/workload",
         "//internal/support/faults",
     ],
@@ -38,7 +36,6 @@ go_library(
 go_test(
     name = "workload_test",
     srcs = [
-        "agent_test.go",
         "attend_internal_test.go",
         "command_test.go",
         "exec_internal_test.go",
@@ -58,7 +55,6 @@ go_test(
     embed = [":workload"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/domain/agentrun",
         "//internal/domain/workload",
         "//internal/support/faults",
         "//vendor/pgregory.net/rapid",
