@@ -23,9 +23,9 @@ From [Z3](../zones/user-account.md) to [Z9](../zones/temporal-service.md). Both 
 
 ## What crosses
 
-- **From the server:** the start of an agent run. It has the worker's name, the harness, the LLM profile's name, the digest of the image, and the prompt.
+- **From the server:** the start of an agent run. It has the launch ID, the worker's name, the harness, the LLM profile's name, the digest of the image, and the prompt.
 - **To the worker with that name:** the same data. The worker starts a workload for it.
-- **Back to the server:** the result, with what the agent printed. That text comes from the guest, so it's as untrusted as the guest is.
+- **Back to the server:** the result. It has the IDs of the launch and the workload, the worker's name, the outcome, the exit code, the reason for a failure, and what the agent printed. The printed text comes from the guest, so it's as untrusted as the guest is.
 
 The model credential doesn't cross.
 

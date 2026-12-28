@@ -27,7 +27,7 @@ x-afakt-relations:
 
 ## Attack
 
-This needs a worker with a name. Temporal has no sign-in, so another account on the computer can connect to it. That's enough to start an agent with the user's LLM profile. The account can also read the prompts and results of earlier runs, or take a run from the worker's queue and report a result of its own.
+Temporal has no sign-in. Another account on the computer can connect to it and read the prompts and results of the runs in its history. It can also take a run from a worker's queue and report a made-up result. If a worker with a name runs, the account can even start an agent on it with the user's LLM profile.
 
 On a computer that an SSH forward to Temporal leads through, any account can do the same. If the user chose a Temporal service at another address, its operator can too.
 
@@ -39,6 +39,6 @@ A run that somebody else starts gets a virtual machine like any other. It can't 
 
 ## Residual
 
-The user pays for the model requests of such a run. A faked result looks like a real one, because the server only checks for the right launch ID and an outcome that fits the exit code.
+The user pays for the model requests of such a run. A faked result looks like a real one, because the server checks little. The launch ID has to be right, and a success needs the exit code 0 and no reason for a failure. Any other outcome can have any exit code.
 
-Without a named worker, nobody takes the runs. Start one only on a computer where you trust every account.
+Without a named worker, no agent starts, but other accounts can still read the history. Use agent runs only on a computer where you trust every account.
