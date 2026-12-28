@@ -166,12 +166,12 @@ def bash(script: str, env: dict[str, str], cwd: Path | None = None) -> tuple[int
 def conclude(event: str, change: dict[str, Any]) -> int:
     """Run the final check of a run whose other jobs passed or stayed out."""
     jobs = ci()["jobs"]
-    off = ["smoke"] if event == "push" else ["vet"]
+    off = [] if event == "push" else ["vet"]
     results = {
         name: {"result": "skipped" if name in off else "success"}
         for name in jobs["conclusion"]["needs"]
     }
-    first = "github.event_name != 'push' && 'vet' || 'smoke'"
+    first = "github.event_name != 'push' && 'vet' || ''"
     assert first in step("conclusion", "Require successful checks")["with"]["skippable"]
     path = Path(".github/actions/ci-conclusion/action.yml")
     run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
@@ -199,12 +199,10 @@ def test_the_other_jobs_all_count(event: str) -> None:
     }
     assert conclude(event, {}) == 0
     assert conclude(event, {"checks": {"result": "skipped"}}) == 1
-    only_here = "vet" if event == "push" else "smoke"
-    assert conclude(event, {only_here: {"result": "skipped"}}) == 1
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
-@pytest.mark.parametrize("name", ["lint", "docs"])
+@pytest.mark.parametrize("name", ["lint", "docs", "smoke"])
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "abandoned"])
 def test_a_job_beside_the_tests_must_pass(event: str, name: str, result: str) -> None:
     assert "if" not in ci()["jobs"][name]
@@ -276,7 +274,7 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     assert "//:nogo_windows_amd64_test" in vet[1]
     assert smoke == (0, ["//test/rules:rules_smoke"])
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1] + smoke[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -285,16 +283,17 @@ def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
     vet = run_bazel(tmp_path / "vet", VET, None)
+    smoke = run_bazel(tmp_path / "smoke", SMOKE, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet[1]]
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
 
-DISK_JOBS = [("ci.yml", "checks"), ("ci.yml", "lint"), ("ci.yml", "docs")]
+DISK_JOBS = [("ci.yml", name) for name in ("checks", "lint", "docs", "smoke")]
 DISK_JOBS += [("mac-cache.yml", "build"), ("mac-cache.yml", "windows")]
 
 

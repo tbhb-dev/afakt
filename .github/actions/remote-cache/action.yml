@@ -68,13 +68,15 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
         path: ~/.cache/bazel-disk
-        # The jobs `lint` and `docs` need other results, so main saves one for each
-        # of them, too. The action save-disk-cache uses the same names.
+        # The jobs `lint`, `docs` and `smoke` need other results, so main saves one for
+        # each of them, too. The action save-disk-cache uses the same names.
         key: >-
           bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          github.job == 'smoke' && 'smoke' ||
           runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
         restore-keys: |
           bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          github.job == 'smoke' && 'smoke' ||
           runner.os == 'Linux' && 'linux-x64' || runner.os }}-
           ${{ runner.os == 'Linux' && 'bazel-disk-linux-x64-' || '' }}
     - name: Use the disk cache
