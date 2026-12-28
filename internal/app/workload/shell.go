@@ -68,7 +68,7 @@ exec "$shell" -l`
 func shellCommand(terminalType string, size workload.TerminalSize) workload.Command {
 	return workload.Command{
 		TTY:  true,
-		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
+		Args: []string{shellPath, "-c", loginShell, "sh", terminalType},
 		Env:  nil,
 		Dir:  workspaceDir,
 		Size: &size,

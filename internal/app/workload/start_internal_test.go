@@ -211,7 +211,8 @@ func TestNothingStarted(t *testing.T) {
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
 		check("run", "", err)
 
-		_, code, err := host.service().RunMain(t.Context(), opts, command, nil, &stderr, &stderr)
+		_, code, err := host.service().
+			RunMain(t.Context(), opts, nil, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -299,38 +300,92 @@ func TestRunStart(t *testing.T) {
 }
 
 // Only a worker's run always has an input, removes its workload, and has the worker's name.
+// With a bundle, it also has the command that checks it out.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
 
-	host := newStarter("run")
+	command := []string{startCommand}
+	bundle := sized(3)
 
-	workloadID, _, err := host.service().
-		RunMain(t.Context(), startOptions(), []string{startCommand}, nil, io.Discard, io.Discard)
-	want := startOf(workloadID)
-	want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
+	checkout, _, err := runInRepository(workspaceDir, bundle, command, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
-		!reflect.DeepEqual(host.start, want) {
-		t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+	for _, test := range []struct {
+		bundle *workload.Bundle
+		args   []string
+	}{{nil, command}, {bundle, checkout}} {
+		host := newStarter("run")
+
+		workloadID, _, err := host.service().
+			RunMain(t.Context(), startOptions(), test.bundle, command, nil, io.Discard, io.Discard)
+		want := startOf(workloadID)
+		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
+		want.Spec.Command = test.args
+
+		if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) ||
+			workloadID == "" ||
+			!reflect.DeepEqual(host.start, want) {
+			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+		}
 	}
 }
 
 // After the boot, a worker's run has the status of the main process, and the error of a
-// removal that failed.
+// removal that failed. A repository that wasn't checked out has no status of the command.
 func TestRunMainEnd(t *testing.T) {
 	t.Parallel()
 
-	host, attached := newStarter(""), newStubborn(errRepoLocked)
-	host.attached = attached
+	for _, test := range []struct {
+		bundle  *workload.Bundle
+		removal error
+		code    int
+		want    error
+	}{
+		{nil, nil, workload.KilledStatus, nil},
+		{nil, errRepoLocked, workload.KilledStatus, errRepoLocked},
+		{sized(3), nil, UnknownStatus, workload.ErrNotCheckedOut},
+		{sized(3), errRepoLocked, workload.KilledStatus, errRepoLocked},
+	} {
+		host, attached := newStarter(""), newStubborn(test.removal)
+		host.attached = attached
 
-	close(attached.killed)
+		close(attached.killed)
 
-	_, code, err := host.service().
-		RunMain(t.Context(), startOptions(), nil, nil, io.Discard, io.Discard)
-	if code != workload.KilledStatus || !errors.Is(err, errRepoLocked) ||
-		errors.Is(err, workload.ErrNotStarted) {
-		t.Errorf("the worker's run: %d, %v", code, err)
+		_, code, err := host.service().
+			RunMain(t.Context(), startOptions(), test.bundle, nil, nil, io.Discard, io.Discard)
+		if code != test.code || !errors.Is(err, test.want) ||
+			errors.Is(err, workload.ErrNotStarted) {
+			t.Errorf("the worker's run: %d, %v, want %d, %v", code, err, test.code, test.want)
+		}
 	}
+}
+
+// Safety: a bundle with another size than its own starts nothing. Its last bytes would
+// come from the input of the command, or go there.
+func TestRunMainBundleSize(t *testing.T) {
+	t.Parallel()
+
+	for _, size := range []int64{2, 4} {
+		host := newStarter("")
+
+		_, code, err := host.service().RunMain(t.Context(), startOptions(), sized(size),
+			nil, strings.NewReader("l"), io.Discard, io.Discard)
+		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
+			len(host.steps) != 0 {
+			t.Errorf("%d bytes: %d, %v after %q", size, code, err, host.steps)
+		}
+	}
+}
+
+// sized is a bundle of 3 bytes that claims a size.
+func sized(size int64) *workload.Bundle {
+	var info workload.BundleInfo
+
+	info.Size = size
+
+	return &workload.Bundle{BundleInfo: info, Data: strings.NewReader("all")}
 }
 
 // If nobody can read the ID, nothing boots.

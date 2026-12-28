@@ -54,7 +54,7 @@ func TestRunnerArguments(t *testing.T) {
 		var calls [][]string
 
 		runner := agent.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, argv []string,
+			_ context.Context, opts workload.LocalOptions, _ *workload.Bundle, argv []string,
 			stdin io.Reader, _, _ io.Writer,
 		) (string, int, error) {
 			input, err := io.ReadAll(stdin)
@@ -131,7 +131,7 @@ func TestRunnerCapture(t *testing.T) {
 		var log strings.Builder
 
 		runner := agent.Runner{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
-			_ context.Context, _ workload.LocalOptions, _ []string,
+			_ context.Context, _ workload.LocalOptions, _ *workload.Bundle, _ []string,
 			_ io.Reader, stdout, stderr io.Writer,
 		) (string, int, error) {
 			outputs = writeChunks(trial, [2]io.Writer{stdout, stderr})
@@ -228,7 +228,7 @@ func TestRunnerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 
 	result := agent.Runner{Run: func(
-		runCtx context.Context, _ workload.LocalOptions, _ []string,
+		runCtx context.Context, _ workload.LocalOptions, _ *workload.Bundle, _ []string,
 		_ io.Reader, _, _ io.Writer,
 	) (string, int, error) {
 		cancel()

@@ -26,10 +26,19 @@ const (
 	workspaceDir = "/workspace" // The folder for a person's files, in every workload.
 )
 
+// shellPath is a shell that every image has.
+const shellPath = "/bin/sh"
+
 //go:embed repository.sh
 var repositoryScript string
 
-var errRepositoryCopy = errors.New("copy repository into workload")
+//go:embed run-in-repository.sh
+var runInRepositoryScript string
+
+var (
+	errRepositoryCopy = errors.New("copy repository into workload")
+	errBundleSize     = errors.New("its data doesn't have its size")
+)
 
 // Repository reads the repositories on this computer.
 type Repository interface {
@@ -60,7 +69,7 @@ func sendRepository(
 
 	proc, err := guest.Start(ctx, workload.Command{
 		Args: []string{
-			"/bin/sh",
+			shellPath,
 			"-c",
 			repositoryScript,
 			"sh",
@@ -103,6 +112,65 @@ func sendRepository(
 	exit, err := proc.Wait() // After a failed write, it says how the copy went.
 
 	return repositoryResult(ctx, exit.Code, err, stderr)
+}
+
+// runInRepository returns what a new workload runs and reads to check out bundle in
+// folder first, and then run command there with stdin. It refuses a bundle whose data
+// doesn't have its size: the rest would come from stdin, or go to command.
+func runInRepository(
+	folder string, bundle *workload.Bundle, command []string, stdin io.Reader,
+) ([]string, io.Reader, error) {
+	size, err := bundle.Data.Seek(0, io.SeekEnd)
+	if err == nil && size != bundle.Size {
+		err = errBundleSize
+	}
+
+	if err == nil {
+		_, err = bundle.Data.Seek(0, io.SeekStart)
+	}
+
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the bundle: %w", err)
+	}
+
+	argv := append([]string{
+		shellPath, "-c", runInRepositoryScript, "sh", strconv.FormatInt(size, 10),
+		folder, bundle.Format, bundle.Commit, repositoryScript,
+	}, command...)
+
+	if stdin == nil {
+		return argv, bundle.Data, nil
+	}
+
+	return argv, io.MultiReader(bundle.Data, stdin), nil
+}
+
+// checkout is the output of runInRepositoryScript. It takes the first byte, which says
+// that the checkout is done, and passes on the command's own output.
+type checkout struct {
+	out  io.Writer
+	done bool
+}
+
+func (c *checkout) Write(data []byte) (int, error) {
+	taken := 0
+	if !c.done && len(data) > 0 {
+		c.done, taken = true, 1
+	}
+
+	count, err := c.out.Write(data[taken:])
+
+	return taken + count, errors.Join(err)
+}
+
+// result returns how the command ended. Without a checkout, a status is the script's own.
+// An error with a status is from the removal, and stays.
+func (c *checkout) result(code int, err error) (int, error) {
+	if c.done || code == UnknownStatus || err != nil {
+		return code, err
+	}
+
+	return UnknownStatus, workload.ErrNotCheckedOut
 }
 
 // shellInput notes a failed write, which isn't a failure to read the bundle.
