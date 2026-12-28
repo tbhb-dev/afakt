@@ -252,10 +252,6 @@ func refused(
 	t.Helper()
 
 	result, err := starter.Result(ctx, launchID)
-	for errors.Is(err, workload.ErrLaunchPending) {
-		result, err = starter.Result(ctx, launchID)
-	}
-
 	if err != nil || result.Outcome != agentrun.Failed || result.Reason != "workload-not-started" {
 		t.Fatalf("%s: %+v, %v", launchID, result, err)
 	}
@@ -307,7 +303,10 @@ func TestRunSecondSlot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = starter.Result(ctx, second) // It gives the launch two seconds.
+	soon, stop := context.WithTimeout(ctx, 2*time.Second)
+	defer stop()
+
+	_, err = starter.Result(soon, second)
 	if !errors.Is(err, workload.ErrLaunchPending) {
 		t.Fatalf("the second launch didn't wait for the slot: %v", err)
 	}
