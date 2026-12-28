@@ -202,7 +202,7 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 
 - **Each connection is a WebSocket** to the server, `GET /api/v1/workloads/ID/ports/PORT/forward`, with `afakt.tcp.v1` as its protocol.
 - **The command creates a published port of the kind `forward`** if none exists yet. It deletes the port when it ends. Only the owner can use it. That way, a forward passes the same checks and leaves the same records as a preview.
-- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, which would let a program in a workload read or overwrite the dashboard cookie.
+- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, which would let a program in a workload read or overwrite those of other programs there. The web UI has [its own protection](../web-ui/auth.md#the-halves-of-a-session) against that.
 - **This is the simplest way for one person to see a page,** because the browser doesn't need to sign in.
 - **Authentication comes later.** Once the API has it, this route takes a token like every other one.
 - **UDP support (later)** adds `--udp` with the protocol `afakt.udp.v1`, where each binary message contains one packet.
@@ -232,7 +232,7 @@ The preview proxy is Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#
 
 **A name such as `PORT--WORKLOAD` would be easier to read, but unsafe.** Browsers store data per host name, including storage, cookies, and caches. They also keep service workers, which are programs that can answer later requests. If the next program on port 5173 got the same name, the old one's service worker could read its traffic. In a test, a service worker still answered after the server had withdrawn the page behind it. A new name had no such problem.
 
-**If a browser doesn't open `*.preview.localhost`,** local previews use `127.0.0.1` with a port for each. Their stored data remains separate, but they share their cookies. The dashboard is on `localhost`, so its cookie isn't among them.
+**If a browser doesn't open `*.preview.localhost`,** local previews use `127.0.0.1` with a port for each. Their stored data remains separate, but they share their cookies. The [web UI](../web-ui/index.md) has a name of its own, `afakt.localhost`, so its cookie isn't among them.
 
 ### Opening a preview
 

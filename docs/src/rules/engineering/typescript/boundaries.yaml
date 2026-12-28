@@ -83,6 +83,22 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One short sentence can say what the module is for, and all its code serves that purpose.
+  typescript-boundaries-011:
+    level: must
+    rule: List what each folder of a browser app may import, npm packages included, and refuse every other import at error severity from the app's first commit.
+    reason: A check that comes after the code starts with exceptions, and a list of forbidden imports only catches the mistakes that somebody thought of.
+    verification:
+      - method: inspection
+        shows: The app's `depcruise_test` has an `allowed` list with one entry for each folder of its design, at `error` severity.
+      - method: inspection
+        shows: A `depcruise_rules_test` has a wrong import for each entry, and one in a folder that the list doesn't have.
+  typescript-boundaries-012:
+    level: must
+    rule: Turn off a rule about the structure of a browser app nowhere, neither in a list nor in a comment.
+    reason: The first exception makes the second one easy.
+    verification:
+      - method: inspection
+        shows: The app's import check has no known violations and no excluded source folder, and its lint check fails on a comment that turns off a rule.
 x-afakt-relations:
   see-also:
     - ../standards.yaml
