@@ -6,7 +6,6 @@
 package local
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -89,13 +88,17 @@ func (h Host) Enter(
 		return nil, err
 	}
 
-	guest, enterErr := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
-	if enterErr == nil {
-		enterErr = await(ctx, provider, guest, workloadID, wait)
+	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
+	if err == nil {
+		err = await(ctx, provider, guest, workloadID, wait)
 	}
 
 	// The main process can end meanwhile, and is then the reason why it failed.
-	err = cmp.Or(checkExit(provider, workloadID), enterErr)
+	ended := checkExit(provider, workloadID)
+	if ended != nil {
+		return nil, ended
+	}
+
 	if err != nil {
 		return nil, err
 	}

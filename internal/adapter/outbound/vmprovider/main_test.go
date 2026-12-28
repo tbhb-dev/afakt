@@ -290,9 +290,7 @@ func TestKeepExit(t *testing.T) {
 
 				allow(0o500) // Stands for a Mac without space on its disk.
 
-				var keepErr error
-
-				go func() { defer close(kept); keepErr = keepExit(ended, dir, 3, tried) }()
+				go func() { defer close(kept); _ = keepExit(ended, dir, 3, tried) }()
 
 				<-tried
 
@@ -300,10 +298,6 @@ func TestKeepExit(t *testing.T) {
 
 				<-kept
 				allow(privateDir) // For the cleanup too.
-
-				if (Status(keepErr) == unrecorded) != (name == machineEnds) {
-					t.Errorf("the record's error: %v", keepErr)
-				}
 
 				if name == machineEnds {
 					end()

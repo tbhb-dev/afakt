@@ -223,14 +223,8 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 
 	between("[7]")
 
-	if reportFirst {
-		select {
-		case <-b.guest.MainOutputDone():
-			if !leaves {
-				b.t.Error("the main output ended before attach had all of it")
-			}
-		default:
-		}
+	if reportFirst { // Only the end of the client can end the output before all of it is there.
+		b.expect(fmt.Sprint("done ", b.outputDone()), fmt.Sprint("done ", leaves))
 
 		b.runs["main"] <- "TERM"
 	}
@@ -243,10 +237,15 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 	time.Sleep(late) // Let the stand-in finish answering container.start.
 	between("[7]")
 
+	b.expect(fmt.Sprint("done ", b.outputDone()), "done true")
+}
+
+func (b *box) outputDone() bool {
 	select {
 	case <-b.guest.MainOutputDone():
+		return true
 	default:
-		b.t.Error("finishing attach left the main output open")
+		return false
 	}
 }
 

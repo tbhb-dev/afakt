@@ -181,7 +181,7 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 
 		return supervise(machine, guest, stopping, pingEvery, io.Discard)
 	})
-	if errors.Is(err, errUnrecorded) == recorded || recorded && err != nil ||
+	if Status(err) != map[bool]int{true: 0, false: unrecorded}[recorded] ||
 		!stopping.saved || !machine.destroyed.Load() {
 		t.Errorf("saved %t, destroyed %t: %v", stopping.saved, machine.destroyed.Load(), err)
 	}
