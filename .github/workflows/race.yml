@@ -5,6 +5,9 @@
 # Runs the Go tests with the race detector after a merge. Pull requests and the
 # merge queue don't wait for it, so respond when main goes red. A run that's
 # going finishes, and only the newest push waits behind it.
+#
+# It uses no remote cache, whose line pull requests need. So each run repeats
+# every test, and finds races that show only sometimes.
 name: Race detector
 on:
   push:
@@ -21,7 +24,6 @@ jobs:
   race:
     name: Run the Go tests with the race detector
     runs-on: ubuntu-26.04
-    environment: ${{ github.event_name == 'push' && 'cache' || '' }}
     timeout-minutes: 90
     permissions:
       contents: read
@@ -32,12 +34,6 @@ jobs:
           persist-credentials: false
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # The target after the `-` is left out, and comes back once it's fixed:
       # guesttest_test: save in save_test.go reads the sum of the grace periods
       #   while the stand-in for the guest adds to it. It's the test's own race.

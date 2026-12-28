@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - sessions
 x-afakt-id: 01mak76ya3fb19989g0rve2zyk
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a server takes over a session in the middle of a turn
   system: server

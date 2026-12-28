@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01maqzxvqrfq4v84qjfk922dxe
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   where: the server has a connection to PostgreSQL without a connection pooler
   if: another server already uses the same schema of the database

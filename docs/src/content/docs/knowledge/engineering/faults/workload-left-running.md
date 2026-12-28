@@ -31,15 +31,15 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
-A workload from `create`, or from `run` without `--rm`, stays until someone deletes it, and nobody may remember to.
+A workload runs until its main process ends or someone deletes it. Without a command, it never ends by itself, and nobody may remember to delete it.
 
 ## Effect
 
-It uses disk space until someone deletes it, and memory until then or until the Mac restarts. Severity is 1.
+While its main process runs, it uses memory until someone deletes it or the Mac restarts. Once that process has ended, only its files stay, and they take disk space until someone deletes them. Severity is 1.
 
 ## Cause
 
-A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its virtual machine on after the command ends, which makes the probability 4. This comes from reading the code.
+A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its files on the disk after the command ends, which makes the probability 4. This comes from reading the code.
 
 ## Prevention
 
@@ -47,7 +47,7 @@ The manual page says to keep the ID. `run` prints the ID before launch unless th
 
 ## Detection
 
-None automatically. `afakt workload list --local` shows the state and age of the workloads that it lists, but only when someone runs it. After a `run` without `--rm`, the state is `exited`, but the virtual machine still uses memory until the Mac restarts. A state of `running` doesn't say whether anyone still needs the workload.
+None automatically. `afakt workload list --local` shows the state and age of the workloads that it lists, but only when someone runs it. An `exited` one still uses disk space. A state of `running` doesn't say whether anyone still needs the workload.
 
 ## Handling
 
