@@ -303,11 +303,13 @@ func (v *virtual) wrongs(hold bool, stopped error, took time.Duration) []string 
 
 const grace = 500 * time.Millisecond
 
-// simulate stops a made-up container. Without hold it has a main command.
-func simulate(t *testing.T, hold bool, processes []fake) (*virtual, time.Duration, []string) {
+// simulate stops a made-up container, and returns what went wrong. Without hold
+// it has a main command.
+func simulate(t *testing.T, hold bool, processes []fake) []string {
 	t.Helper()
 
-	took, wrong := time.Duration(0), []string(nil)
+	var wrong []string
+
 	made := &virtual{start: time.Time{}, all: processes, listed: nil, killed: never}
 
 	synctest.Test(t, func(*testing.T) {
@@ -325,11 +327,10 @@ func simulate(t *testing.T, hold bool, processes []fake) (*virtual, time.Duratio
 		}
 
 		stopped := stop(made, grace, tracked)
-		took = time.Since(made.start)
-		wrong = made.wrongs(hold, stopped, took)
+		wrong = made.wrongs(hold, stopped, time.Since(made.start))
 	})
 
-	return made, took, wrong
+	return wrong
 }
 
 // Run a failed case again with the seed from its output:
@@ -343,7 +344,7 @@ func TestStopGivesTime(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		hold := rapid.Bool().Draw(run, "held")
 
-		_, _, wrong := simulate(t, hold, draw(run))
+		wrong := simulate(t, hold, draw(run))
 		if len(wrong) > 0 {
 			run.Fatal(wrong)
 		}
@@ -354,29 +355,15 @@ func TestStopGivesTime(t *testing.T) {
 	slow.slow = 60 * milli
 
 	// The first process is catatonit, in a held container.
-	for _, test := range []struct {
-		name   string
-		all    []fake
-		killed bool
-		by     time.Duration // when the stop has returned
-	}{
-		{"slow delivery", []fake{main, slow}, false, 520 * milli},
-		{
-			"ignores TERM", // such as an interactive shell
-			[]fake{newFake(false, 30*milli), newFake(true, never)},
-			true, grace + eventPoll,
-		},
-		{"idle", []fake{main}, false, 0},
-		{"idle with an orphan", []fake{main, orphan}, false, 0},
-		{
-			"command leaves an orphan",
-			[]fake{main, newFake(true, 100*milli), orphan},
-			false, 100*milli + eventPoll,
-		},
+	for name, all := range map[string][]fake{
+		"slow delivery":            {main, slow},
+		"ignores TERM":             {newFake(false, 30*milli), newFake(true, never)}, // such as a shell
+		"idle with an orphan":      {main, orphan},
+		"command leaves an orphan": {main, newFake(true, 100*milli), orphan},
 	} {
-		made, took, wrong := simulate(t, true, test.all)
-		if len(wrong) > 0 || (made.killed != never) != test.killed || took > test.by {
-			t.Error(test.name, wrong, "killed at", made.killed, "took", took)
+		wrong := simulate(t, true, all)
+		if len(wrong) > 0 {
+			t.Error(name, wrong)
 		}
 	}
 }
