@@ -48,6 +48,8 @@ const (
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
 	publicIP     = "8.8.8.8"
+	publicIPv6   = "2606:4700:4700::1111"
+	anyIP        = "0.0.0.0"
 	portKey      = "port"
 	assetsEnv    = "AFAKT_STORAGE_ASSETS"
 	relativeDir  = "relative"
@@ -498,10 +500,10 @@ func TestServerEnvironment(t *testing.T) {
 		{"address outside the file's list", file, second, "", second, "", true},
 		{"address outside the variable's list", file, "", second, first, "", true},
 		{"commas separate", file, second, "loopback," + second, second, "", false},
-		{"unspecified IPv4", file, "0.0.0.0", "0.0.0.0", "0.0.0.0", "", true},
+		{"unspecified IPv4", file, anyIP, anyIP, anyIP, "", true},
 		{"unspecified IPv6", file, "::", "::", "::", "", true},
 		{"public IPv4", file, publicIP, publicIP, publicIP, "", true},
-		{"public IPv6", file, "2606:4700::1111", "2606:4700::1111", "2606:4700::1111", "", true},
+		{"public IPv6", file, publicIPv6, publicIPv6, publicIPv6, "", true},
 		{"list without unix", "unauthenticated_binds=['unix']", first, first, first, "", false},
 		{"list with unix", file, "", first + ",unix", first, defaultSocket, false},
 		{"socket without unix", "socket='/s'", first, first, first, "/s", true},
@@ -695,7 +697,7 @@ func TestWebSettings(t *testing.T) {
 		check(origin, "server.web_origin", loopbackIP)
 	}
 
-	for _, address := range []string{"0.0.0.0", "::", "10.0.0.1", publicIP, "localhost"} {
+	for _, address := range []string{anyIP, "::", "10.0.0.1", publicIP, "localhost"} {
 		check("https://a", fmt.Sprintf("server.web_addresses %q", address), loopbackIP, address)
 	}
 
@@ -800,13 +802,13 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		{"::1", true},
 		{"100.64.0.0", true},
 		{"100.127.255.255", true},
-		{"0.0.0.0", false},
+		{anyIP, false},
 		{"::", false},
 		{"::ffff:0.0.0.0", false},
 		{"100.63.255.255", false},
 		{"100.128.0.0", false},
 		{publicIP, false},
-		{"2606:4700:4700::1111", false},
+		{publicIPv6, false},
 		{"192.168.0.1", false},
 		{"fd00::1", false},
 		{"localhost", false},

@@ -33,13 +33,13 @@ var errWebOrigin = errors.New("must be http or https, a host, and an optional po
 
 // overrideServer applies the variables that beat the files, since a pod learns its
 // address only when it starts. An empty variable counts as unset.
-func overrideServer(s *Server, lookup func(string) (string, bool)) {
+func overrideServer(server *Server, lookup func(string) (string, bool)) {
 	if address, ok := lookup("AFAKT_SERVER_API_ADDRESS"); ok && address != "" {
-		s.API = address
+		server.API = address
 	}
 
 	if binds, ok := lookup("AFAKT_SERVER_UNAUTHENTICATED_BINDS"); ok && binds != "" {
-		s.UnauthenticatedBinds = strings.Split(binds, ",")
+		server.UnauthenticatedBinds = strings.Split(binds, ",")
 	}
 }
 
