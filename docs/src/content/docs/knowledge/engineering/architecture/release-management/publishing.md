@@ -104,11 +104,11 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 3. **Tell the users.** The notes of the bad release and of its replacement both say what's wrong and what to do.
 4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `defect`. Other releases with it need a withdrawal too.
 
-**An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
+**An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps. A withdrawal doesn't need an incident either. A library runs in the programs of other people, and its defects often arrive as reports.
 
 **A withdrawal doesn't stop what already runs.** No new deployment can use the release, and afakt [opens a change](../change-management/environments.md#environments) wherever it runs. Going back in one environment isn't a withdrawal, because the release may be fine elsewhere.
 
-**It doesn't need an incident.** A library runs in the programs of other people, and its defects often arrive as reports.
+**A withdrawal that fails is urgent.** If a destination still offers the release after 15 minutes (proposed), the operator gets a message with its address and the reason. A withdrawal also goes first there, ahead of every other attempt.
 
 ## Launches
 
@@ -118,7 +118,7 @@ Most releases need only programs, which can also write the notes from the titles
 | --- | --- | --- |
 | `notes`, a new kind | An `open` release with a `semantic` version, or with news that users have to understand | Its notes |
 | `review` | A release, if a channel requires a verdict | A verdict on its version and its notes |
-| `write` | A withdrawn release, or a publication that a destination refused | Work items, or a question |
+| `write` | A withdrawn release, one whose build failed twice, or a publication that a destination refused | Work items, or a question |
 | `verify` | A criterion about something that has to be out | A verification of the release |
 
 A `build` for an older line starts from the branch of that line, so a work item can have one for each line.

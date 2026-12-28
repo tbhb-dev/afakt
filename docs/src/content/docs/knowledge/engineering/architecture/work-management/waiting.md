@@ -18,6 +18,8 @@ sidebar: {order: 7}
 
 For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), and [release](../release-management/releases.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
 
+**After a change to any record, the server works out again what waits for it.** Examples are a pull with that blocker, and everything below an item whose pause has ended. The [event](../events/index.md) is only about the record that changed. For limits and dates, the server has timers. Every five minutes, it also goes through everything that's open, in case it missed something.
+
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
 ## Kinds of wait
@@ -38,8 +40,10 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | The end of a [hold](../change-management/environments.md#holds) | Whoever has to meet its condition, or else its author | The hold starts | 1 day |
 | A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
 | A target branch that [fails a check](reviews.md#checks) | Whoever works on its `defect` | The check fails again | 1 hour |
+| The build of a [release](../release-management/releases.md#states) | The system that runs it | The build starts | 1 hour |
 | The [merge queue](pulls.md#merges) | The forge | The pull enters the queue | 1 hour |
 | An outside system that's down | Its owner | The first call fails | 1 hour |
+| The end of a [fault](/knowledge/engineering/faults/) in afakt | Whoever has its alarm, or else afakt | The fault starts | 1 hour |
 | The end of a [pause](#pauses) | Whoever paused it | The pause starts | 7 days |
 | Nothing | afakt, with the next step | The last wait ends | 10 minutes |
 
@@ -50,6 +54,8 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 **A review can lose its reviewer.** If a person takes one and doesn't judge within the limit, a launch can take it over.
 
 **After a failed launch, the next one can start.** The item shows each failure. After the third in a row, afakt doesn't start another one of [the same kind](launches.md#kinds-of-work), because that would probably fail as well. It [asks the operator](questions.md), and after the answer, the count starts again.
+
+**A failure that a known fault explains doesn't count** (proposed). An example is a launch that ends because its provider is down. The fault has to be active for something that the launch needs, and its page has to name this effect. The work then waits for the end of the fault, and goes on without a question. Otherwise, one outage would lead to a question about each piece of work.
 
 **One wait leads.** Some places have room for only one. Screens and commands all show the same one there. A pause always leads. Without one, it's the wait that the reader can end, or else the one whose limit comes first. A wait without a limit comes last, and between equals, the older one leads.
 
@@ -68,19 +74,24 @@ Somebody can pause a work item or a pull, with a reason. That's also possible fo
 
 **Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. If afakt ends a launch by itself, nothing pauses.
 
+**Stopping everything doesn't pause each piece of work.** [Safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
+
 **Only the operator can end a pause of their own.** Anybody who may work in the project can end any other.
 
 ## The list for one person
 
 One list shows a person everything that waits for them, across projects:
 
+- incidents and alarms that an agent has handed over to them, and those that only they can close,
 - questions that they have to answer, with the [sign-offs](questions.md#sign-offs) among them,
 - text from strangers that somebody has to accept,
 - reviews that wait for their verdict,
 - fixes and drafts of their own pulls,
 - their own pauses that are past the limit.
 
-The one whose limit comes first is at the top, until there's a decision about [the order of work](work-items.md#open-questions). A question that holds up work since yesterday then comes before an issue that still has four days. Each entry says which work it holds up.
+An alarm that belongs to an incident isn't there twice. Incidents and alarms come first, with the level `now` at the top.
+
+Below them, the one whose limit comes first is at the top, until there's a decision about [the order of work](work-items.md#open-questions). A question that holds up work since yesterday then comes before an issue that still has four days. Each entry says which work it holds up.
 
 ## When something takes too long
 
@@ -91,5 +102,7 @@ After the limit, afakt tells somebody. It uses the levels of an [alarm](../alarm
 | `now` | Never. Work that waits isn't an emergency |
 | `today` | A wait is past its limit, and an agent couldn't end it |
 | Summary | A wait was past its limit, and is over |
+
+**Waits with the same cause send one message.** During an outage of the forge, for example, it says that the forge is down, and gives the number of pulls that wait for it.
 
 For a wait that only a person can end, there's no agent to try first. The entry in their list turns late, and the message for the day includes it.

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maxh0bf7egbsr5557jk0j98n
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a verdict or a verification comes from the person or the agent behind the work, or a verdict on a pull comes from a provider that helped write it
+  if: the person or agent behind the work judges or verifies it, or a provider that helped write a pull judges that pull
   system: work service
   shall: refuse it, and say why
 x-afakt-reason: Whoever did the work overlooks their own mistakes.

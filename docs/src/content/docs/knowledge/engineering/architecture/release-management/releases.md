@@ -53,11 +53,13 @@ This page is a proposal.
 
 **Nobody can take back the first publication.** Until then, afakt can still drop a release, for example because its build failed. After that, only a [withdrawal](publishing.md#withdrawals) is possible.
 
+**A failed build gets one more try.** If that fails too, afakt drops the release and opens a `defect` (proposed). Later releases often fail in the same way. Until somebody has fixed the `defect`, afakt adds them to it and doesn't open another one.
+
 **“Partly out” isn't a state,** because the publications show it.
 
 ## Versions
 
-A version stands for the same artifacts forever. afakt never builds it twice, and never uses the version of a dropped release again.
+A version stands for the same artifacts forever. After a successful build, afakt never builds it again. It never uses the version of a dropped release for another one.
 
 | Setting | What the number says | How afakt finds the next one |
 | --- | --- | --- |
@@ -72,7 +74,7 @@ For `semantic`, each pull says whether it breaks something for users or adds som
 
 | Setting | A release starts by itself |
 | --- | --- |
-| `merge` | After each merge that changes one of the product's artifacts |
+| `merge` | When the branch of a line has a merge that changes one of the product's artifacts, and no release contains it yet |
 | `schedule` | At a set time, if there's something new |
 | `request` | Never |
 
@@ -122,7 +124,7 @@ A **line** is a series of versions that gets fixes of its own, such as version 4
 
 ## Work items and releases
 
-For each [work item](../work-management/work-items.md), afakt works out where its result is out already. An item is out in a channel when the newest release there contains its merged pulls. With two lines, each counts its own pulls.
+For each [work item](../work-management/work-items.md), afakt works out where its result is out already. An item is out in a channel when the newest release there contains its merged pulls. It runs in an [environment](../change-management/environments.md#deployments) when the running deployment there has such a release. With two lines, each counts its own pulls.
 
 - **Nobody stores that as a state.** The answer can change, for example after a withdrawal.
 - **`done` doesn't wait for a release by itself.** Better tests are useful without one.

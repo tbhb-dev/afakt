@@ -61,9 +61,9 @@ If a check had failed before the last step, afakt would have put the old key bac
 
 ## What isn't a change
 
-These are exceptions to the rule that whatever alters something outside a repository is a change. They're proposals too.
+These are exceptions to the rule that whatever alters something outside a repository is a change. The operator has confirmed the one for releases, and the others are proposals.
 
-- **A merge, or the publication or withdrawal of a release.** Each has a record already. For releases, the operator still has to confirm the exception. It's an [open question of release management](../release-management/index.md#open-questions).
+- **A merge, or the publication or withdrawal of a release.** Each has [a record already](../release-management/index.md#the-end-of-a-release).
 - **A program that keeps something the way that somebody decided.** Some restart a service or add copies under load. Others renew a sign-in, or put back what somebody edited by hand. The decision behind it had a pull or a change already.
 - **The [recovery actions](../fdir/recovery.md) of the fault manager.** They bring back the normal way, with limits of their own. They also have to work while afakt can't store a change.
 - **An action that the [definition of an alarm](../alarms/definitions.md) allows.** The definition had its review as a pull, and the history of the alarm shows each use. It can't allow anything [reserved](permission.md#who-decides).
@@ -93,6 +93,7 @@ Whatever else an agent or a person does to a target is a change, even a restart.
 
 - Changes are for work in which agents or programs do something other than writing code.
 - Whatever somebody has to do that isn't an edit to code is a change, as long as it alters something.
+- Publishing or withdrawing a release isn't a change, because the release is its record.
 
 That a change has a record of its own is a proposal.
 

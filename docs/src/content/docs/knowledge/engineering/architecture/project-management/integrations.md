@@ -65,7 +65,7 @@ A record has at most one external record in each integration, and none of them s
 
 ## Events from outside
 
-1. The integration checks that the event is real, and stores it once.
+1. The receiver checks that the message is real, and publishes an event for the integration to read. The same one can come twice.
 2. Then it reads the record in the outside system, and the history there. The event only shows where to look, because their order can be wrong, and GitHub [sends each one only once](../../../../../../constraints/github-webhook-sent-once.yaml).
 3. If the record is different there, afakt changes its own.
 4. That change starts whatever comes next in afakt, as if somebody had made it here.
@@ -74,6 +74,8 @@ A record has at most one external record in each integration, and none of them s
 Take a review that somebody writes on GitHub. It becomes a [review with a verdict](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a verdict from an agent, or by a person in afakt's own UI. It never sees GitHub's event.
 
 afakt recognizes its own changes when they come back as events, and doesn't send them out again.
+
+**afakt's own changes take the other way.** After a [change event](../events/index.md) for a record that syncs, the integration compares the record with the last version that it sent. It puts the difference on its list of changes to send. If an event got lost, the regular comparison finds the difference.
 
 An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
 

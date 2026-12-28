@@ -72,7 +72,7 @@ No product has a type such as “library”, because its settings already say ev
 | Website or docs | The finished pages are in storage | A deployment makes them the live site. If the host does both in one step, afakt writes both records |
 | Tool only for the operator | The registry has it | A deployment if afakt manages the computer. Otherwise, the operator installs it |
 
-**Publishing is an exception to the rule for changes.** In afakt's model, whatever alters something outside a repository is a change. Publishing and withdrawing do that too. The proposal is to leave them out. The publication already is their record, as a merge is for a branch. A new destination needs a change for its account and its credentials, and so does the cleanup of old artifacts.
+**Publishing is an exception to the rule for changes.** In afakt's model, whatever alters something outside a repository is a change. Publishing and withdrawing do that too. Their record is the publication, though, as the merge is for a branch. Everything around them stays a change, such as a deployment, the account and the credentials for a new destination, and the cleanup of old artifacts.
 
 ## An example
 
@@ -101,6 +101,7 @@ A release has the [parts of every record](../work-management/index.md#parts-of-e
 
 - Release management is a design of its own, beside [change](../change-management/index.md), [incident](../incident-management/index.md), and [problem](../problem-management/index.md) management.
 - It has to fit different models of release, such as those of libraries and apps.
+- Publishing and withdrawing aren't changes.
 
 ## Names
 
@@ -110,8 +111,7 @@ A release has the [parts of every record](../work-management/index.md#parts-of-e
 
 ## Open questions
 
-1. **Is it right that publishing and withdrawing aren't changes?** The proposal is yes, [as an exception](#the-end-of-a-release). Otherwise, each publication would need a change that says the same.
-2. **Where are the settings of a product?** The proposal is in its record in afakt, where each edit needs a review by somebody else. In a file, the same pull could loosen a condition and use that right away.
+1. **Where are the settings of a product?** The proposal is in its record in afakt, where each edit needs a review by somebody else. In a file, the same pull could loosen a condition and use that right away.
 
 ## Later
 
