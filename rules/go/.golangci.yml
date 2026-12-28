@@ -193,21 +193,23 @@ linters:
         - '\(io\.[A-Z][A-Za-z]*\)\.'
         - '\(\*io\.PipeWriter\)\.'
         - '\(net\.(Conn|Listener)\)\.'
-        - 'net/http\.RoundTripper\)'
+        - '\(net/http\.RoundTripper\)\.'
         # A failed write to the output, a client, or an archive says it all.
         - ' fmt\.(Fp|P)rint(f|ln)?\('
         - ' io\.WriteString\('
         - '\(net/http\.ResponseWriter\)\.'
         - 'net/http\.ResponseController\)\.'
-        - 'go-erofs\.Writer\)'
+        - 'go-erofs\.Writer\)\.'
         # The error names the file or the address.
-        - '\(\*os\.(File|Root)\)\.'
+        - '\(\*os\.Root\)\.'
+        - '\(\*os\.File\)\.(Chdir|Chmod|Chown|Close|Read|ReadAt|ReadDir|ReadFrom|Readdir|Readdirnames|Seek|Stat)\('
+        - '\(\*os\.File\)\.(Sync|Truncate|Write|WriteAt|WriteString|WriteTo)\('
         - ' os\.(Chmod|Chown|Chtimes|Create|CreateTemp|Link|Lstat|Mkdir|MkdirAll|MkdirTemp|Open|OpenFile|OpenRoot)\('
         - ' os\.(ReadDir|ReadFile|Readlink|Remove|RemoveAll|Rename|Stat|Symlink|Truncate|WriteFile)\('
-        - ' io/fs\.(ReadDir|ReadFile|Stat|WalkDir)\('
+        - ' io/fs\.(ReadDir|ReadFile|Stat)\('
         - 'net\.ListenConfig\)\.Listen'
         # It names the type.
-        - 'encoding/json\.Marshal'
+        - ' encoding/json\.Marshal\('
   exclusions:
     paths: ['^vendor/']
     rules:
