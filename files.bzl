@@ -41,28 +41,29 @@ def _lint_selection(ctx):
 
     # Anything but a list that internal/lintpackages wrote checks everything.
     packages = value.removeprefix("only:").split(",") if value.startswith("only:") else ["*"]
-
-    # CI shares a whole lint among four jobs, which each name their part here.
-    part = ctx.getenv("AFAKT_GOLANGCI_PART", "")
-    if part not in ["", "0", "1", "2", "3"]:
-        fail("AFAKT_GOLANGCI_PART is {}: set 0, 1, 2 or 3, or leave it empty".format(repr(part)))
     ctx.file("BUILD.bazel", "")
-    ctx.file("packages.bzl", "LINT_PACKAGES = {}\nLINT_PART = {}\n".format(repr(packages), repr(part)))
+    ctx.file("packages.bzl", "LINT_PACKAGES = {}\n".format(repr(packages)))
 
 lint_selection = repository_rule(implementation = _lint_selection)
 
 def _stage(ctx):
     outputs = []
     workspace_configs = []
+    docs_schemas = []
     for target, path in ctx.attr.srcs.items():
         out = ctx.actions.declare_file(path)
         ctx.actions.symlink(output = out, target_file = target.files.to_list()[0])
         outputs.append(out)
         if path.endswith(("/MODULE.bazel", "/.bazelrc")):
             workspace_configs.append(out)
+        if path in ["rules/docs/schemas/docs.cue", "rules/docs/schemas/frontmatter.schema.json"]:
+            docs_schemas.append(out)
     return [
         DefaultInfo(files = depset(outputs)),
-        OutputGroupInfo(workspace_configs = depset(workspace_configs)),
+        OutputGroupInfo(
+            docs_schemas = depset(docs_schemas),
+            workspace_configs = depset(workspace_configs),
+        ),
     ]
 
 stage_rules = rule(

@@ -10,22 +10,6 @@ import (
 	"time"
 )
 
-// SecretQuestion asks a person for one answer.
-type SecretQuestion struct {
-	Prompt string
-	Hidden bool
-	// File asks for the whole content of a file, as from standard input.
-	File bool
-	// Choices are the only answers to pick from, if there are any.
-	Choices []string
-}
-
-// SecretOptions are what a person chose for a new secret.
-type SecretOptions struct {
-	// Browser says that the server's machine can open a browser.
-	Browser bool
-}
-
 // SecretResult is a new value and what the provider knows about it.
 type SecretResult struct {
 	Value   SecretValue
@@ -78,38 +62,3 @@ func (SecretValue) MarshalText() ([]byte, error) { return []byte(redacted), nil 
 
 // LogValue implements slog.LogValuer.
 func (SecretValue) LogValue() slog.Value { return slog.StringValue(redacted) }
-
-// SecretCode names why a call of a provider failed.
-type SecretCode string
-
-// The codes that a command shows.
-const (
-	SecretValueInvalid SecretCode = "value-invalid"
-	SecretValueRefused SecretCode = "value-refused"
-	SecretCheckFailed  SecretCode = "check-failed"
-	SecretToolMissing  SecretCode = "tool-missing"
-	SecretToolUntested SecretCode = "tool-untested"
-	SecretToolFailed   SecretCode = "tool-failed"
-	SecretTimeout      SecretCode = "timeout"
-	SecretCancelled    SecretCode = "cancelled"
-	SecretInternal     SecretCode = "internal-error"
-)
-
-// SecretError is the only error of a call of a provider.
-type SecretError struct {
-	Code SecretCode
-	// Detail is in afakt's own words. It never holds a value, or text from a
-	// vendor or its tool.
-	Detail string
-	// Granted says that the vendor had already granted access, so it may still
-	// list a sign-in that afakt didn't keep.
-	Granted bool
-}
-
-func (e *SecretError) Error() string {
-	if e.Detail == "" {
-		return string(e.Code)
-	}
-
-	return string(e.Code) + ": " + e.Detail
-}

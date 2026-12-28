@@ -33,10 +33,10 @@ func (i Installation) Add(ctx context.Context, version string, archive io.Reader
 		return fmt.Errorf("%q: %w", version, errVersion)
 	}
 
-	fresh := filepath.Join(i.Root, staging, "unpacked")
+	fresh := filepath.Join(i.Root, program.Staging, "unpacked")
 
 	// The bundle may be in the same staging folder, so the rest of it stays.
-	err := errors.Join(host.New().MakePrivate(filepath.Join(i.Root, versions)),
+	err := errors.Join(host.New().MakePrivate(filepath.Join(i.Root, program.Versions)),
 		host.New().MakePrivate(filepath.Dir(fresh)), os.RemoveAll(fresh))
 	if err == nil {
 		// If this fails, the next call tries again and reports it.

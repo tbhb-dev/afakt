@@ -16,10 +16,12 @@ import (
 // assetsEnv names the variable with the operator's own folder for the assets.
 const assetsEnv = "AFAKT_STORAGE_ASSETS"
 
-// LocalFolders resolves the folders for local workloads from the environment, with
-// the driver of this system.
-func LocalFolders(ctx context.Context) (folders.Folders, error) {
-	return Loader{Folders: host.New()}.Local(ctx, os.LookupEnv)
+// LocalFolders resolves the folders for local workloads with the driver of this
+// system.
+func LocalFolders(
+	ctx context.Context, lookup func(string) (string, bool),
+) (folders.Folders, error) {
+	return Loader{Folders: host.New()}.Local(ctx, lookup)
 }
 
 // Local loads workload settings without applying server flags or addresses. It

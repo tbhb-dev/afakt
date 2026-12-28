@@ -15,11 +15,11 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
+  - test: "internal/app/workload/space_internal_test.go#TestCheckSpace"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/local/boot_internal_test.go#TestStorageRefuses"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/main_test.go#TestKeepExit"
     shows: stand-in
@@ -31,10 +31,10 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [schedule-change-cut-short.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/space.go
+  - file: internal/app/workload/space.go
     names: [checkSpace]
-  - file: internal/bootstrap/localworkload/local.go
-    names: [pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [failure]
   - file: internal/adapter/outbound/vmprovider/local/boot.go
     names: [storage]
   - file: internal/adapter/outbound/vmprovider/disks.go

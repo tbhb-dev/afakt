@@ -6,12 +6,12 @@ load("@afakt_rules//format:defs.bzl", "format_test")
 load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfig_checker_test", "gitleaks_history", "gitleaks_history_test", "gitleaks_test", "reuse_test", "rumdl_test", "ryl_test", "shellcheck_test", "shfmt_test", "tombi_test", "tree_check_test", "vale_sync", "vale_test")
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
-load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test")
+load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test")
 load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
-load("@lint_selection//:packages.bzl", "LINT_PACKAGES", "LINT_PART")
+load("@lint_selection//:packages.bzl", "LINT_PACKAGES")
 load("@rule_sources//:files.bzl", "RULE_FILES")
 load("@rules_go//go:def.bzl", "nogo")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
@@ -30,6 +30,14 @@ stage_rules(
     name = "rule_files",
     srcs = RULE_FILES,
     visibility = ["//ci/renovate:__pkg__"],
+)
+
+# The schemas that docs/cue shares with other repositories, where `af kb` reads them.
+filegroup(
+    name = "docs_schemas",
+    srcs = [":rule_files"],
+    output_group = "docs_schemas",
+    visibility = ["//docs:__pkg__"],
 )
 
 filegroup(
@@ -58,6 +66,8 @@ filegroup(
         ":rule_files",
     ],
     visibility = [
+        "//ci/run:__pkg__",
+        "//ci/workflows:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
     ],
@@ -190,68 +200,6 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "unlinted",
-)
-
-# Both tests check every package. CI passes pull requests' changed packages in
-# AFAKT_LINT_PACKAGES; see internal/lintpackages.
-go_fix_test(
-    name = "go_fix_test",
-    timeout = "eternal",
-    srcs = [":go_targets"],
-    data = [
-        # The files that Go rules embed, and the Go files they generate.
-        ":go_targets",
-        "//vendor:modules.txt",
-        "//vendor/github.com/boyter/scc/v4/processor:embed_files",
-        "//vendor/github.com/go-openapi/spec:embed_files",
-        "//vendor/github.com/sigstore/sigstore-go/pkg/tuf:embed_files",
-        "//vendor/go.temporal.io/server/common/config:embed_files",
-        "//vendor/go.temporal.io/server/schema/sqlite:embed_files",
-        "//vendor/google.golang.org/protobuf/internal/editiondefaults:embed_files",
-    ] + [
-        "//vendor/cuelang.org/go/{}:embed_files".format(pkg)
-        for pkg in [
-            "encoding/jsonschema",
-            "encoding/openapi",
-            "internal/filetypes",
-            "pkg/crypto/ed25519",
-            "pkg/crypto/hmac",
-            "pkg/crypto/md5",
-            "pkg/crypto/sha1",
-            "pkg/crypto/sha256",
-            "pkg/crypto/sha512",
-            "pkg/encoding/base64",
-            "pkg/encoding/csv",
-            "pkg/encoding/hex",
-            "pkg/encoding/json",
-            "pkg/encoding/openapi",
-            "pkg/encoding/toml",
-            "pkg/encoding/yaml",
-            "pkg/html",
-            "pkg/list",
-            "pkg/math",
-            "pkg/math/bits",
-            "pkg/net",
-            "pkg/path",
-            "pkg/regexp",
-            "pkg/strconv",
-            "pkg/strings",
-            "pkg/struct",
-            "pkg/text/tabwriter",
-            "pkg/text/template",
-            "pkg/time",
-            "pkg/tool",
-            "pkg/tool/cli",
-            "pkg/tool/exec",
-            "pkg/tool/file",
-            "pkg/tool/http",
-            "pkg/tool/os",
-            "pkg/uuid",
-        ]
-    ],
-    go_mod = "go.mod",
-    go_sum = "go.sum",
-    packages = LINT_PACKAGES,
 )
 
 editorconfig_checker_test(
@@ -406,6 +354,7 @@ exports_files(
 exports_files(
     ["go.mod"],
     visibility = [
+        "//ci/run:__pkg__",
         "//ci/workflows:__pkg__",
         "//images/vm-base:__pkg__",
         "//internal/domain:__pkg__",
@@ -422,6 +371,37 @@ nogo(
         "//vendor/fillmore-labs.com/errortype/analyzer",
         "//vendor/go.temporal.io/sdk/contrib/tools/workflowcheck/analyzer",
         "//vendor/go.uber.org/nilaway",
+        # The rest of go vet's analyzers, beside the five that `vet = True` turns on.
+        # cgocall is missing, because it can't find the sources of a cgo package here.
+        "@org_golang_x_tools//go/analysis/passes/appends",
+        "@org_golang_x_tools//go/analysis/passes/asmdecl",
+        "@org_golang_x_tools//go/analysis/passes/assign",
+        "@org_golang_x_tools//go/analysis/passes/composite",
+        "@org_golang_x_tools//go/analysis/passes/copylock",
+        "@org_golang_x_tools//go/analysis/passes/defers",
+        "@org_golang_x_tools//go/analysis/passes/directive",
+        "@org_golang_x_tools//go/analysis/passes/errorsas",
+        "@org_golang_x_tools//go/analysis/passes/framepointer",
+        "@org_golang_x_tools//go/analysis/passes/hostport",
+        "@org_golang_x_tools//go/analysis/passes/httpresponse",
+        "@org_golang_x_tools//go/analysis/passes/ifaceassert",
+        "@org_golang_x_tools//go/analysis/passes/loopclosure",
+        "@org_golang_x_tools//go/analysis/passes/lostcancel",
+        "@org_golang_x_tools//go/analysis/passes/shift",
+        "@org_golang_x_tools//go/analysis/passes/sigchanyzer",
+        "@org_golang_x_tools//go/analysis/passes/slog",
+        "@org_golang_x_tools//go/analysis/passes/stdmethods",
+        "@org_golang_x_tools//go/analysis/passes/stdversion",
+        "@org_golang_x_tools//go/analysis/passes/stringintconv",
+        "@org_golang_x_tools//go/analysis/passes/structtag",
+        "@org_golang_x_tools//go/analysis/passes/testinggoroutine",
+        "@org_golang_x_tools//go/analysis/passes/tests",
+        "@org_golang_x_tools//go/analysis/passes/timeformat",
+        "@org_golang_x_tools//go/analysis/passes/unmarshal",
+        "@org_golang_x_tools//go/analysis/passes/unreachable",
+        "@org_golang_x_tools//go/analysis/passes/unsafeptr",
+        "@org_golang_x_tools//go/analysis/passes/unusedresult",
+        "@org_golang_x_tools//go/analysis/passes/waitgroup",
     ],
 )
 
@@ -480,8 +460,6 @@ golangci_lint_test(
         "//conditions:default": [":windows_only_go_srcs"],
     }),
     packages = LINT_PACKAGES,
-    report_part = int(LINT_PART or "0"),
-    report_parts = 4 if LINT_PART else 1,
 )
 
 # Refuses Go code that goes around internal/support/faults. It reads the files of
@@ -508,7 +486,7 @@ sh_test(
 
 vale_test(
     name = "vale_test",
-    # It reads every page, and //:go_fix_test can run beside it.
+    # It reads every page.
     timeout = "long",
     srcs = [":all_files"],
     include = [
@@ -548,6 +526,7 @@ aspect_gazelle(
     name = "gazelle",
     extra_args = ["-exclude=vendor"],
     languages = ["js"],
+    visibility = ["//ci/run:__pkg__"],
     with_check = True,
 )
 
@@ -557,4 +536,5 @@ gazelle(
         "-external=vendored",
         "-exclude=vendor",
     ],
+    visibility = ["//ci/run:__pkg__"],
 )

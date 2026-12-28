@@ -60,7 +60,6 @@ jobs:
       matrix:
         os: [ubuntu-26.04, xcode-27]
     runs-on: ${{ matrix.os }}
-    environment: cache
     timeout-minutes: 30
     # The macOS leg leaves this output unset, which GitHub doesn't record.
     outputs:
@@ -70,14 +69,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-        with:
-          bazelrc: |
-            build:macos --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
+      # Without a token, it only restores the disk cache that main saved. The remote
+      # cache has little more for a release, and one took a third of its line.
       - uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       # Each takes about 11 minutes, and Linux builds the image too.
       - id: build
         name: Build release binaries
@@ -209,7 +203,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           trap 'echo "Publish time in seconds — $SECONDS" >> "$GITHUB_STEP_SUMMARY"' EXIT
-          go install oras.land/oras/cmd/oras@v1.3.0
+          # Try again after any proxy error, as .bazelrc does.
+          GOPROXY='https://proxy.golang.org|https://proxy.golang.org/,direct' \
+            go install oras.land/oras/cmd/oras@v1.3.0
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           # afaktup, afakt-server and afakt-worker ship in the bundles alone. prune.py
           # knows no package for afaktup or afakt-worker, and afakt-server is the

@@ -27,13 +27,15 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
     shows: stand-in
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLosesTerminal"
+    shows: stand-in
   - test: "internal/adapter/outbound/agentstore/transcript_test.go#TestStoreLock"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [command-input-cut.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/service.go
     names: [Exec]
   - file: internal/app/workload/exec.go
     names: [begin, interrupt]

@@ -23,12 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
-const (
-	// A program knows the names of these folders, too. See [program.Hold].
-	versions, staging = "versions", "staging"
-
-	pollLock = 200 * time.Millisecond
-)
+const pollLock = 200 * time.Millisecond
 
 // Installation is the installed programs of one user. Hold its [Installation.Lock]
 // while you call a method that changes something.
@@ -93,7 +88,7 @@ func (i Installation) TrustDir() string { return filepath.Join(i.State(), "sigst
 
 // Folder returns the place of version, installed or not.
 func (i Installation) Folder(version string) string {
-	return filepath.Join(i.Root, versions, version)
+	return filepath.Join(i.Root, program.Versions, version)
 }
 
 // Has reports whether version is installed.
@@ -128,7 +123,7 @@ func (i Installation) Clean(_ context.Context, next string) error {
 // emptyStaging returns an empty folder for files that aren't installed yet. It's on
 // the file system of the versions. Files that a stopped run left there are gone.
 func (i Installation) emptyStaging() (string, error) {
-	folder := filepath.Join(i.Root, staging)
+	folder := filepath.Join(i.Root, program.Staging)
 
 	err := errors.Join(os.RemoveAll(folder), host.New().MakePrivate(folder))
 	if err != nil {
@@ -143,7 +138,7 @@ func (i Installation) clean(next string) error {
 	current, currentErr := i.Linked(release.Current)
 	updater, updaterErr := i.Linked(release.Updater)
 
-	entries, err := os.ReadDir(filepath.Join(i.Root, versions))
+	entries, err := os.ReadDir(filepath.Join(i.Root, program.Versions))
 	if errors.Is(err, os.ErrNotExist) {
 		err = nil
 	}
@@ -181,7 +176,7 @@ func (i Installation) remove(version string) error {
 		return fmt.Errorf("remove %q: %w", folder, err)
 	}
 
-	away := filepath.Join(i.Root, staging, program.Removed+version)
+	away := filepath.Join(i.Root, program.Staging, program.Removed+version)
 
 	// A cleanup that stopped may have left the same version there.
 	err = errors.Join(host.New().MakePrivate(filepath.Dir(away)), os.RemoveAll(away))

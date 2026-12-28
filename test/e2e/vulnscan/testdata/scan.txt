@@ -52,8 +52,6 @@ echo ']}' >>"$report"
 -- tree/rules/go/tests/deadcode/fixture/go.mod --
 -- tree/rules/go/tests/fmt/clean/go.mod --
 -- tree/rules/go/tests/fmt/dirty/go.mod --
--- tree/rules/go/tests/gofix/modern/go.mod --
--- tree/rules/go/tests/gofix/outdated/go.mod --
 -- tree/rules/go/tests/golangci/fixture/go.mod --
 -- tree/rules/go/tests/golangci/outside/go.mod --
 -- tree/rules/go/tests/gomod/retracted/go.mod --

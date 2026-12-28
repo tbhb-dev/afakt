@@ -34,7 +34,7 @@ x-afakt-code:
   - file: internal/bootstrap/server/listeners.go
     names: [listen, serveAll]
   - file: internal/adapter/outbound/store/sqlite/lock.go
-    names: [LockServer, Path]
+    names: [Acquire, lockServer]
 ---
 
 # Someone deletes the server's files while it runs

@@ -19,12 +19,24 @@ const (
 	ErrInvalidLaunch Error = "invalid agent launch"
 	// ErrNotStarted marks a failure after which the main process certainly didn't run.
 	ErrNotStarted Error = "the main process didn't start"
+	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
+	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
 	ErrLaunchPending Error = "the launch is still running"
 	// ErrLaunchNotFound means that nothing knows such a launch.
 	ErrLaunchNotFound Error = "no such agent launch"
 	// ErrLaunchUnavailable means that a read of a launch got no answer.
 	ErrLaunchUnavailable Error = "the agent launch can't be read now"
+	// ErrLaunchNotTaken means that a launch ended before a worker could have got it.
+	ErrLaunchNotTaken Error = "no worker took the launch"
+	// ErrLaunchOverran means that a launch reached its time limit.
+	ErrLaunchOverran Error = "the launch took too long"
+	// ErrLaunchSilent means that the worker of a launch stopped reporting.
+	ErrLaunchSilent Error = "the launch's worker went silent"
+	// ErrLaunchFailed means that a launch ended without a result for another reason.
+	ErrLaunchFailed Error = "the launch failed"
+	// ErrLaunchUnreadable means that a launch ended with something other than a result.
+	ErrLaunchUnreadable Error = "the launch's result isn't one"
 	// ErrWorkerPlatform means that this system can't run a named worker yet.
 	ErrWorkerPlatform Error = "named workers need macOS for now"
 )

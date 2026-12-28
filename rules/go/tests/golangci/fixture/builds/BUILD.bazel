@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "builds",
+    srcs = [
+        "both.go",
+        "builds.go",
+        "nocgo.go",
+        "nocgo_tab.go",
+    ],
+    importpath = "example.com/fixture/builds",
+    visibility = ["//tests:__subpackages__"],
+)
+
+go_test(
+    name = "builds_test",
+    srcs = [
+        "builds_test.go",
+        "internal_test.go",
+    ],
+    embed = [":builds"],
+    pure = "off",  # `.bazelrc` turns cgo off for tests on a Mac.
+    tags = ["manual"],
+    visibility = ["//tests:__subpackages__"],
+)

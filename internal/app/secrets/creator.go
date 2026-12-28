@@ -134,13 +134,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 		return secret.Secret{}, err
 	}
 
-	home, err := c.homes.Make()
-	if err != nil {
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-	defer c.removeHome(ctx, home)
-
-	result, state, err := validateNew(ctx, provider, home, request.Value, request.SkipCheck)
+	result, state, err := c.validateNew(ctx, provider, request.Value, request.SkipCheck)
 	if err != nil {
 		return secret.Secret{}, err
 	}
@@ -267,19 +261,19 @@ func passesRefusal(err error) bool {
 		errors.Is(err, context.DeadlineExceeded)
 }
 
-func validateNew(
-	ctx context.Context, prov Provider, home string, val port.SecretValue, skip bool,
+func (c *Creator) validateNew(
+	ctx context.Context, prov Provider, val port.SecretValue, skip bool,
 ) (port.SecretResult, secret.State, error) {
-	person := &givenPerson{sync.Mutex{}, val, false}
-	opts := port.SecretOptions{Browser: false}
-	res, err := Create(ctx, prov, 0, home, person, opts)
-
-	switch {
-	case err != nil:
-		return port.SecretResult{}, "", err
-	case skip:
-		return res, secret.Unchecked, nil
+	res, err := Clean(ctx, prov, val)
+	if err != nil || skip {
+		return res, secret.Unchecked, err
 	}
+
+	home, err := c.homes.Make()
+	if err != nil {
+		return port.SecretResult{}, "", fmt.Errorf("create secret: %w", err)
+	}
+	defer c.removeHome(ctx, home)
 
 	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
@@ -323,37 +317,14 @@ func (c *Creator) save(
 }
 
 func errCheckRequired() error {
-	return &port.SecretError{
-		Code:    port.SecretValueInvalid,
-		Detail:  "this type requires a check before it can be stored",
-		Granted: false,
+	return &secret.Error{
+		Code:   secret.ValueInvalid,
+		Detail: "this type requires a check before it can be stored",
 	}
 }
 
 func errCancelled() error {
-	return &port.SecretError{Code: port.SecretCancelled, Detail: "", Granted: false}
-}
-
-type givenPerson struct {
-	mu    sync.Mutex
-	value port.SecretValue
-	asked bool
-}
-
-func (*givenPerson) Show(context.Context, string) error { return nil }
-func (p *givenPerson) Ask(context.Context, port.SecretQuestion) (port.SecretValue, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	if p.asked {
-		return port.SecretValue{}, &port.SecretError{
-			Code: port.SecretValueInvalid, Detail: "", Granted: false,
-		}
-	}
-
-	p.asked = true
-
-	return p.value, nil
+	return &secret.Error{Code: secret.Cancelled, Detail: ""}
 }
 
 // report publishes the first result for callers. Only the renewal worker calls it.

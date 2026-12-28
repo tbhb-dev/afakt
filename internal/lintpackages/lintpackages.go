@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package lintpackages chooses the Bazel packages that the two Go linters check
-// for a change.
+// Package lintpackages chooses the Bazel packages that golangci-lint checks for a
+// change.
 package lintpackages
 
 import (

@@ -17,7 +17,6 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -26,7 +25,7 @@ import (
 func newBoot(t *testing.T) *boot {
 	t.Helper()
 
-	err := host.Driver{}.CheckWorkloads()
+	err := Unavailable()
 	if err != nil {
 		t.Skip(err)
 	}
@@ -85,7 +84,7 @@ func TestStorage(t *testing.T) {
 }
 
 // A socket folder that's too deep is refused before anything gets made. Without a
-// number, nobody knows whether the disk has space.
+// number, nobody knows whether the disk has space, and the error names no fault.
 func TestStorageRefuses(t *testing.T) {
 	t.Parallel()
 
@@ -103,8 +102,8 @@ func TestStorageRefuses(t *testing.T) {
 	unread.free = func(string) (uint64, error) { return workload.MinFreeSpace, os.ErrPermission }
 
 	_, err = unread.storage()
-	if !errors.Is(err, os.ErrPermission) {
-		t.Errorf("unreadable space: %v", err)
+	if fault, named := faults.Of(err); named || !errors.Is(err, os.ErrPermission) {
+		t.Errorf("unreadable space: %v, %v", fault, err)
 	}
 }
 

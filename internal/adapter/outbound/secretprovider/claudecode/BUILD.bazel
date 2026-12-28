@@ -20,6 +20,7 @@ go_library(
         "//internal/adapter/outbound/vendortool",
         "//internal/app/secrets",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )
 
@@ -40,8 +41,8 @@ go_test(
     embed = [":claudecode"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/app/secrets",
         "//internal/domain/port",
+        "//internal/domain/secret",
         "//internal/support/safego",
         "//vendor/pgregory.net/rapid",
     ],
@@ -62,5 +63,6 @@ go_test(
     deps = [
         ":claudecode",
         "//internal/domain/port",
+        "//internal/domain/secret",
     ],
 )

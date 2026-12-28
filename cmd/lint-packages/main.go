@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Command lint-packages prints which packages the Go linters check for a change.
+// Command lint-packages prints which packages golangci-lint checks for a change.
 package main
 
 import (
