@@ -343,6 +343,7 @@ exports_files(
     ["MODULE.bazel"],
     visibility = [
         "//ci/renovate:__pkg__",
+        "//ci/select:__pkg__",
         "//images/vm-base:__pkg__",
         "@afakt_rules//repo/tests:__pkg__",
     ],

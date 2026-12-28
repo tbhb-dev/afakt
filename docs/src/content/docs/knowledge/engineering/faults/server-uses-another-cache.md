@@ -3,7 +3,7 @@ type: Fault
 title: The server uses another cache
 description: The server downloads afakt's private image into a cache that the command doesn't read.
 x-afakt-id: 01maq3ne6jfrrvc4mcec2y1bp3
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T17:23:33Z"
@@ -18,7 +18,7 @@ x-afakt-tests:
   - test: "internal/adapter/outbound/vmprovider/images_test.go#TestPrivateImageRefused"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/command-line-tool.yaml]
+  handled-by: [../../../../../systems/workload-commands.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/images.go
     names: [fetchPrivate]
@@ -28,13 +28,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 2 | 1 | 2 | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Fail | 2 | 1 | 2 | Reproduced | Stand in |
 
 For [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image), the server downloads into the cache under its own `HOME`, and `create` or `run` reads the one under theirs. Those are different folders.
 
 ## Effect
 
-The workload doesn't start from that image. Other images aren't affected. Severity is 2, because work stops until a person starts the server or the command again.
+The workload doesn't start from that image. Other images aren't affected. Severity is 2, because work stops until a person runs the command again with another setting.
 
 ## Cause
 
@@ -58,7 +58,9 @@ The command fails before a virtual machine starts. It doesn't ask the registry f
 
 ### What to do
 
-Start `afakt server` and the command with the same `HOME`, then run the command again. Stopping the server ends the jobs in the built-in Temporal and breaks off open model requests.
+Run the command again with the same `HOME` as the server. The server can go on running.
+
+Don't restart the server with the command's `HOME` instead. It would use another database there, and that one doesn't have your secrets and profiles. With the built-in Temporal, a restart also loses all agent launches and [their results](agent-result-lost.md).
 
 ### Not built yet
 

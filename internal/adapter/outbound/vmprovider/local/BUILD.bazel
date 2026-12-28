@@ -17,9 +17,8 @@ go_library(
     deps = [
         "//internal/adapter/outbound/vmprovider",
         "//internal/app/workload",
-        "//internal/domain/port",
         "//internal/domain/workload",
-        "//internal/driver/files/host",
+        "//internal/driver/files",
         "//internal/driver/folders",
         "//internal/driver/programs/host",
         "//internal/support/faults",
@@ -40,7 +39,6 @@ go_test(
         "//internal/app/workload",
         "//internal/domain/workload",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/driver/folders",
         "//internal/support/faults",
     ],

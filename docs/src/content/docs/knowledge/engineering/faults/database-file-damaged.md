@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: open-database
 x-afakt-fault-leads-to: service-down
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 3
 x-afakt-fault-probability: 1
-x-afakt-fault-criticality: 2
+x-afakt-fault-criticality: 3
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
@@ -27,17 +27,17 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 1 | 2 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | No |
 
 On a Mac, and on any system with `AFAKT_STORAGE_ASSETS` set, the server keeps its built-in database in `run/server.db`. On Linux, `storage.assets` does the same, and with `STATE_DIRECTORY` the file is `server.db` in that folder. A failing disk or another program can damage that file.
 
 ## Effect
 
-The server doesn't start. The database contains the records of secrets and the LLM profiles, but no work yet. After the repair, a person has to create both again. Severity is 2.
+The server doesn't start. The database contains the records of secrets and the LLM profiles, but no work yet. Severity is 3, because a person has to create both again.
 
 ## Cause
 
-A failing disk, or another program that writes to the file. Reproduced by filling the file with random bytes. Damage to everything after the first 8 KiB stopped the start too, with `database disk image is malformed`. Nobody has tried less damage. It may take longer to show. Probability is 1, a guess, because SQLite can recover from a crash or a power loss.
+A failing disk, or another program that writes to the file. Reproduced by filling the file with random bytes. Damage to everything after the first 8 KiB stopped the start too. Nobody has tried less damage. It may take longer to show. Probability is 1, a guess, because SQLite can recover from a crash or a power loss.
 
 ## Prevention
 
@@ -45,7 +45,7 @@ SQLite's own protection against half-finished writes. The server also waits at e
 
 ## Detection
 
-The start fails at once, names the file and says `file is not a database`.
+The start fails at once and names the file. The error says `file is not a database`, or `database disk image is malformed` if the beginning of the file is intact.
 
 ## Handling
 
@@ -59,4 +59,4 @@ Stop the server, and move `server.db` and `server.db-journal` away together. The
 
 ### Not built yet
 
-Nobody has decided on backups.
+The plan is that the server goes into [safe mode](../architecture/fdir/responses.md#safe-mode) if it notices the damage while it runs. Nobody has decided on backups.

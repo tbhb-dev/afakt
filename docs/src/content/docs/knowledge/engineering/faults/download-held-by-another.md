@@ -3,13 +3,13 @@ type: Fault
 title: Another create is downloading the same image
 description: A create waits without a word, because another one that has stopped or is slow is fetching the same image.
 x-afakt-id: 01mam1k3zjf1krera9hbe7sx53
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T12:50:00Z"
 x-afakt-fault-step: fetch
 x-afakt-fault-leads-to: cannot-start
-x-afakt-fault-response: none
+x-afakt-fault-response: retry
 x-afakt-fault-severity: 2
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
@@ -24,7 +24,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/vmimage/cache.go
     names: [download]
-  - file: internal/driver/files/portable.go
+  - file: internal/driver/files/locks.go
     names: [Poll]
 ---
 
@@ -32,9 +32,9 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Workload commands](../../../../../systems/workload-commands.yaml) | None | 2 | 2 | 4 | Reproduced | Stand in |
+| [Workload commands](../../../../../systems/workload-commands.yaml) | Retry | 2 | 2 | 4 | Reproduced | Stand in |
 
-Only one `create` or `run` at a time downloads a part of an image. Any other one that needs the same part waits for it, for as long as the first one exists, but no longer than 6 hours.
+Only one `create` or `run` at a time downloads a part of an image. Any other one that needs the same part waits until the first one has it or ends, for up to 6 hours. A worker or a server on the same Mac uses the same downloads, so a command can also wait for one of them.
 
 ## Effect
 
@@ -50,18 +50,22 @@ None. If the first command ends or crashes, the system releases its lock.
 
 ## Detection
 
-None. The waiting command doesn't say that it waits, or for what.
+None at first, because the waiting command doesn't say that it waits, or for what. After 6 hours, it fails with the error `image-download-slow`, and the message has `lock: wait: context deadline exceeded`.
 
 ## Handling
 
 ### What afakt does
 
-It tries the download's lock every 20 milliseconds. Once it has the lock, it uses what the first command downloaded, or resumes the partial download. When the caller's deadline ends, the wait returns its context error. Cache cleanup takes the cache's exclusive lock before it removes partial downloads and their lock files.
+It tries the download's lock every 20 milliseconds. Once it has the lock, it uses what the first command downloaded, or resumes the partial download. After 6 hours, it gives up.
 
 ### What to do
 
-Look for another `create` or `run` with `ps aux | grep 'afakt workload'`. Continue a suspended one with `fg` in its terminal, or end it. To stop waiting, press Ctrl-C.
+Look for the other process with `ps aux | grep -E 'afakt workload|afakt-worker|afakt-server'`. A suspended one has a `T` in the `STAT` column. Continue it with `fg` in its terminal, or with `kill -CONT` and its process ID. If the download is only slow, wait. To stop waiting, press Ctrl-C in the command that waits.
+
+Don't end a worker or a server for this, because that also ends its other work. Continue it if it's suspended, or else wait.
+
+Don't end a `run` that has finished its download. That [stops its command](run-client-disconnects.md), and with `--rm` it also deletes the workload's files. Continue a suspended one first. If its `Fetching images` line then counts up, bring it to the foreground with `fg` and end it with Ctrl-C. The waiting command continues the partial download. Without that line, wait.
 
 ### Not built yet
 
-Nobody has decided whether `create` should say that it's waiting, or stop sooner.
+Nobody has decided whether `create` and `run` should say that they're waiting, or stop sooner. The error after 6 hours also blames a slow download, and not the other command.

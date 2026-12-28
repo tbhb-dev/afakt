@@ -15,14 +15,13 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // stubborn is a process that only a kill ends.
 type stubborn struct {
-	port.Guest
+	Guest
 
 	sent      chan workload.Signal
 	killed    chan struct{}
@@ -40,7 +39,7 @@ func newStubborn(removeErr error) *stubborn {
 //nolint:ireturn // The stubborn process stands in for its own guest.
 func (s *stubborn) Start(
 	context.Context, workload.Command, io.Writer, io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	return s, nil
 }
 
@@ -144,7 +143,7 @@ func TestExecKilled(t *testing.T) {
 			close(guest.killed)
 
 			local := standIn{
-				enter:  func(context.Context) (port.Guest, error) { return guest, nil },
+				enter:  func(context.Context) (Guest, error) { return guest, nil },
 				exited: func() (int, bool, error) { return 5, ended, nil },
 			}
 			code, err := Exec(

@@ -15,7 +15,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -184,8 +183,8 @@ func TestHoldRefusesDuringCleanup(t *testing.T) {
 	old, oldLock := install(t, root, removed)
 	folder, inUse := install(t, root, installed)
 
-	lock, lockErr := host.New().TryLock(oldLock, files.Shared)
-	cleanup, cleanupErr := host.New().TryLock(inUse, files.Exclusive)
+	lock, lockErr := files.TryLock(oldLock, files.Shared)
+	cleanup, cleanupErr := files.TryLock(inUse, files.Exclusive)
 	opened, openErr := os.Open(old) //nolint:gosec // The test's own folder.
 
 	err := errors.Join(lockErr, cleanupErr, openErr)
@@ -212,7 +211,7 @@ func TestHoldRefusesDuringCleanup(t *testing.T) {
 		t.Errorf("replaced during the check: %v", err)
 	}
 
-	_, err = host.New().TryLock(oldLock, files.Exclusive)
+	_, err = files.TryLock(oldLock, files.Exclusive)
 	if err != nil {
 		t.Errorf("a refusal kept its lock: %v", err)
 	}
