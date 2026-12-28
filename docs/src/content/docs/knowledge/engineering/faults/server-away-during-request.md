@@ -3,16 +3,16 @@ type: Fault
 title: The server is away during a model request
 description: An agent's model request fails or breaks off, because the afakt server stopped.
 x-afakt-id: 01mam1k3zwekbrw4x3ghfw1day
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:33:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 3
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestServerGoneAndBack"
@@ -23,6 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
+  can-cause: [agent-result-lost.md]
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
@@ -36,13 +37,18 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Stand in |
 
 A workload's supervisor passes the model requests of its agent to the server. The workload keeps running when the server stops, but its requests can't get through.
 
 ## Effect
 
-The agent tries for two or three minutes and then gives up. An answer that had begun breaks off, and the agent sends that request again. Severity is 2, because work stops until the server is back and somebody starts the agent again. Its files and its conversation stay.
+The agent tries for two or three minutes and then gives up. An answer that had begun breaks off, and the agent sends that request again. What's left after it gives up depends on how it started:
+
+- **With `exec` or `shell`,** its files and its conversation stay in the workload.
+- **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone.
+
+A server with the built-in Temporal also [loses its agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon. Severity is 3, because someone has to repeat those runs and their model requests.
 
 ## Cause
 
@@ -50,7 +56,7 @@ The agent tries for two or three minutes and then gives up. An answer that had b
 
 ## Prevention
 
-None.
+After a `SIGHUP`, the server [stops only when no request is open](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), so it doesn't cut off an answer. New requests still fail until a server runs again.
 
 ## Detection
 
@@ -75,7 +81,15 @@ The new server has to read the secret from the keychain again. If [macOS has loc
 
 ### What to do
 
-Start the server again. If the agent has given up by then, start it again too. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
+If the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests, and with the built-in Temporal it loses all agent launches.
+
+If the server has stopped, start it again. If the agent has given up by then, the next step depends on how it started:
+
+- **With `exec` or `shell`:** start it again in the same workload. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
+- **As the main process of a workload that you kept:** `exec` and `shell` no longer work there. Don't delete the workload before you [copy its files](main-process-ends-first.md#what-to-do).
+- **With `run --rm`:** repeat the run.
+
+For an agent launch, it depends on Temporal. The built-in one no longer has the earlier launches, so [restart the workers and repeat the runs](agent-result-lost.md#what-to-do) that you still want. With a separate Temporal service, [read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you repeat it.
 
 ### Not built yet
 

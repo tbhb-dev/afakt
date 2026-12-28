@@ -3,7 +3,7 @@ type: Fault
 title: The run command loses its connection
 description: The caller goes away, and the supervisor stops the main process of the new workload.
 x-afakt-id: 01mahxmpx9fm6axfr3h86hqga4
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:45:00Z"
@@ -73,7 +73,7 @@ If the caller goes before the main process starts, the supervisor discards the w
 
 A workload without `--rm` then loses everything that runs in it. If the guest couldn't save, it also loses what wasn't on its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
 
-With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run`.
+With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run` or agent launch on this computer.
 
 ### What to do
 
