@@ -33,9 +33,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/terminaltool/observe_internal_test.go#TestRunStopExit"
     shows: stand-in
-  - test: "internal/driver/linux/terminal/terminal_linux_test.go#TestCheckChild"
+  - test: "internal/driver/terminal/terminal_linux_test.go#TestCheckChild"
     shows: stand-in
-  - test: "internal/driver/macos/terminal/terminal_darwin_test.go#TestCheckChild"
+  - test: "internal/driver/terminal/terminal_darwin_test.go#TestCheckChild"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -49,16 +49,16 @@ x-afakt-code:
     names: [Output]
   - file: internal/adapter/outbound/terminaltool/run.go
     names: [Run, observeChild, runResult, terminationGrace]
-  - file: internal/driver/linux/terminal/terminal_linux.go
+  - file: internal/driver/terminal/terminal.go
     names: [ChildSignal, CheckChild]
-  - file: internal/driver/macos/terminal/terminal_darwin.go
-    names: [ChildSignal, CheckChild]
-  - file: internal/driver/terminal/host/host_linux.go
-    names: [ChildSignal, CheckChild]
-  - file: internal/driver/terminal/host/host_darwin.go
-    names: [ChildSignal, CheckChild]
-  - file: internal/driver/terminal/host/host_windows.go
-    names: [ChildSignal, CheckChild]
+  - file: internal/driver/terminal/terminal_unix.go
+    names: [childSignal]
+  - file: internal/driver/terminal/terminal_linux.go
+    names: [checkChild]
+  - file: internal/driver/terminal/terminal_darwin.go
+    names: [checkChild]
+  - file: internal/driver/terminal/terminal_windows.go
+    names: [childSignal, checkChild]
 ---
 
 # A vendor's program hangs

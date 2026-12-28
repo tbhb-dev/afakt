@@ -18,7 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 var errSize = errors.New("wrong size")
@@ -49,7 +49,7 @@ func newResizing(t *testing.T, slave *os.File) *resizing {
 func (r *resizing) change(size workload.TerminalSize) error {
 	return errors.Join(
 		pty.Setsize(r.slave, &pty.Winsize{Rows: size.Rows, Cols: size.Columns, X: 0, Y: 0}),
-		r.self.Signal(host.ResizeSignal()),
+		r.self.Signal(terminaldriver.ResizeSignal()),
 	)
 }
 
