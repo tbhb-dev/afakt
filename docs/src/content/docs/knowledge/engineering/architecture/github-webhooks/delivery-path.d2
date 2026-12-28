@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+github: GitHub
+proxy: "Public address\n(passes on only this route)"
+receiver: afakt server {
+  label.near: top-left
+  style.font-size: 16
+  size: "Size limit"
+  signature: "Signature check"
+  rate: "Rate limit"
+  translation: "Translation\n(one webhook, one event)"
+  size -> signature -> rate -> translation
+}
+stream: AFAKT_EXTERNAL_EVENTS {
+  shape: queue
+}
+integration: Integration service
+
+github -> proxy: "HTTPS"
+proxy -> receiver.size
+receiver.translation -> stream: "external event"
+stream -> integration

@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/webhooks/testing-and-troubleshooting-webhooks/troubleshooting-webhooks
+    title: Troubleshooting webhooks
+x-afakt-id: 01maykfpw9etwswbcg524bccyy
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: doesn't provide webhooks in the order in which the changes happened
+x-afakt-consequence: If afakt used the content of the last webhook, it could end up with an old state.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how GitHub delivers webhooks
