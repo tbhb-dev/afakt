@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01mafxg3zwfx18j03bwt44m30d
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   system: afakt
   shall: keep the files of a workload closed to other accounts on the computer

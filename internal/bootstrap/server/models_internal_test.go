@@ -337,6 +337,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "taken"))
 	cfg.Folders.Store, cfg.Folders.Link = state, link
+	cfg.TemporalAddress, cfg.TemporalNamespace = "", "" // The only embedded Temporal here.
 
 	taken, err := listen.Listen(ctx, unixNetwork, cfg.Server.Socket)
 	if taken == nil {
@@ -362,7 +363,7 @@ func TestFailureDuringSave(t *testing.T) {
 	<-values.started
 
 	go func() {
-		done <- runServer(ctx, log, cfg, store, nil, service, creator, nil, gateway, files, nil)
+		done <- runServer(ctx, log, cfg, nil, creator, gateway, files, newAPI(cfg, files))
 	}()
 
 	// The server looks for a program behind its path once link.sock is open.
@@ -396,7 +397,8 @@ func TestModelSocketReadiness(t *testing.T) {
 	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
 	finish(t, next, ask(http.StatusOK, "one "))
-	checkProbe(t, send, "/readyz", http.StatusOK, `"model_socket":true`)
+	checkProbe(t, send, "/readyz", http.StatusOK,
+		`{"database":true,"model_socket":true,"socket":true,"temporal":true}`)
 
 	requireOK(t, os.Rename(link, away))
 	checkProbe(t, send, "/readyz", http.StatusServiceUnavailable, `"model_socket":false`)
@@ -477,7 +479,7 @@ func TestNoModels(t *testing.T) {
 		"long path":    {"/" + strings.Repeat("s", 108), "", "exceeds", 2},
 		"no folder":    {"/dev/null/run/link.sock", "", "not a directory", 2},
 		"API's socket": {socket, filepath.Dir(socket) + "/LINK.sock", "same path", 2},
-		"no Unix":      {socket, "", "", 1},
+		"no Unix":      {filepath.Join(socketFolder(t), "link.sock"), "", "", 1},
 	} {
 		var logs bytes.Buffer
 
@@ -506,8 +508,21 @@ func TestNoModels(t *testing.T) {
 				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))
 		}
 
-		checkListeners(t, cfg, 1+min(len(test.api), 1))
+		addresses := make(chan string, 2)
+		tcp := serveSecrets(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
+			test.api, nil, nil)
+
+		wantHealthy(t, name, tcp)
 		stop()
+	}
+}
+
+func wantHealthy(t *testing.T, name, tcp string) {
+	t.Helper()
+
+	status, body := caller(t, "tcp", tcp)("GET /healthz", "")
+	if status != http.StatusOK {
+		t.Errorf("%s: the API answers %d %s", name, status, body)
 	}
 }
 

@@ -74,6 +74,7 @@ bzl_library(
         "//private:golangci_lint",
         "//private:gomutants",
         "//private:govulncheck",
+        "//private:nogo",
     ],
 )
 

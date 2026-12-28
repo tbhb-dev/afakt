@@ -154,7 +154,7 @@ func startSignIns(
 	t.Helper()
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
-	cfg.Folders.Store = state
+	cfg.Folders.Store, cfg.Folders.Cache = state, state
 
 	if upstream.Dial != nil {
 		cfg.Folders.Link = filepath.Join(state, "link.sock")
@@ -173,7 +173,16 @@ func startSignIns(
 	for range 2 {
 		select {
 		case address := <-addresses:
-			if state != "" && address != cfg.Server.Socket {
+			if address == cfg.Server.Socket {
+				continue
+			}
+
+			// On another address, other computers could reach it.
+			if !strings.HasPrefix(address, cfg.Server.API+":") {
+				t.Errorf("the API listens on %s, want %s", address, cfg.Server.API)
+			}
+
+			if state != "" {
 				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
 			}
 		case err := <-done:
@@ -237,6 +246,7 @@ func checkRestart(
 
 	send, stop := startSignIns(t, logs, state, values, nil, noProvider())
 	checkKept(t, state, values, 1)
+	askForDump(t)
 
 	_, list := send("GET /api/v1/secrets", "")
 	for _, want := range []string{`"name":"claude"`, `"state":"ready"`, `"created_at":"2`} {
@@ -248,6 +258,11 @@ func checkRestart(
 	status, taken := send(dryRunRoute, newSignIn+"}")
 	if status != http.StatusConflict {
 		t.Errorf("dry run with the same name: %d %s", status, taken)
+	}
+
+	_, pulled := send("POST /api/v1/image-pulls", `{"reference":"latest"}`)
+	if !strings.Contains(pulled, secrets.ErrNoImageToken.Error()) {
+		t.Errorf("a pull without a token for images: %s", pulled)
 	}
 
 	requireOK(t, stop())

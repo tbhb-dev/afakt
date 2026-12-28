@@ -20,7 +20,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -122,8 +121,7 @@ func TestCleanKeepsWhatIsUsed(t *testing.T) {
 	write(t, filepath.Join(staging, "bundle"), "half")
 	check(t, os.Remove(filepath.Join(inst.Folder(damaged), program.InUse)))
 
-	held, err := fileshost.New().
-		TryLock(filepath.Join(inst.Folder(running), program.InUse), files.Shared)
+	held, err := files.TryLock(filepath.Join(inst.Folder(running), program.InUse), files.Shared)
 	if err != nil || held == nil {
 		t.Fatal(err)
 
@@ -401,7 +399,7 @@ func denySearch(t *testing.T, parent, path string) {
 	t.Helper()
 
 	check(t, os.Chmod(parent, fileMode))
-	t.Cleanup(func() { check(t, fileshost.New().MakePrivate(parent)) })
+	t.Cleanup(func() { check(t, files.MakePrivate(parent)) })
 
 	_, err := os.Stat(path)
 	if err == nil {

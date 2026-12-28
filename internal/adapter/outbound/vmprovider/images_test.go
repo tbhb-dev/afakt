@@ -376,7 +376,7 @@ func TestHalfWrittenFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = plan.finished(workload)
+	err = plan.makeImage(t.Context(), workload)
 	if !errors.Is(err, errUsed) || !strings.Contains(err.Error(), "assets/"+scratchDisk) {
 		t.Fatalf("used scratch disk accepted: %v", err)
 	}

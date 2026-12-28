@@ -22,7 +22,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
@@ -56,7 +55,7 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 	wait, cancel := context.WithTimeout(ctx, workerWait)
 	defer cancel()
 
-	lock, err := host.New().WaitLock(wait, path, files.Exclusive)
+	lock, err := files.WaitLock(wait, path, files.Exclusive)
 	if err != nil {
 		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)
 	}
@@ -89,7 +88,7 @@ func (p Provider) Lost(workloadID string) (bool, error) {
 	}
 
 	// A shared lock, so that two readers never see each other as a supervisor.
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 
 	switch {
 	case errors.Is(err, os.ErrNotExist):
@@ -133,7 +132,7 @@ func discardBoot(dir string) error {
 func (p Provider) Adopt(workloadID string) (port.Guest, error) {
 	dir := p.Folder(workloadID)
 
-	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)
+	lock, err := files.TryLock(filepath.Join(dir, ownerLock), files.Shared)
 	if !errors.Is(err, files.ErrLocked) {
 		if err == nil {
 			err = lock.Unlock()
@@ -195,8 +194,8 @@ func (p Provider) Booting(workloadID string) bool {
 // watch waits for the supervisor to drop its lock. Only a kill that this handle
 // asked for removes the folder: otherwise, its disks may be the only copy.
 func (handle *guest) watch(dir string, log *os.File) {
-	lock, err := host.New().
-		WaitLock(context.Background(), filepath.Join(dir, ownerLock), files.Exclusive)
+	path := filepath.Join(dir, ownerLock)
+	lock, err := files.WaitLock(context.Background(), path, files.Exclusive)
 
 	handle.failure = endReason(log)
 	_ = log.Close()
@@ -233,7 +232,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 		return errors.Join(err)
 	}
 
-	lock, err := host.New().TryLock(path, files.Exclusive)
+	lock, err := files.TryLock(path, files.Exclusive)
 	for range lockAttempts {
 		if !errors.Is(err, files.ErrLocked) {
 			break
@@ -241,7 +240,7 @@ func (p Provider) DiscardLost(workloadID string) error {
 
 		time.Sleep(retryDelay)
 
-		lock, err = host.New().TryLock(path, files.Exclusive)
+		lock, err = files.TryLock(path, files.Exclusive)
 	}
 
 	if errors.Is(err, files.ErrLocked) {
@@ -320,7 +319,7 @@ func (p Provider) workerLock(name string) string { return filepath.Join(p.State,
 
 // startSupervisor keeps the named worker's slot locked across a worker crash.
 // The supervisor inherits the slot after the owner lock and attachment pipe.
-func (p Provider) startSupervisor(cmd *exec.Cmd, lock files.Lock, workloadID string) error {
+func (p Provider) startSupervisor(cmd *exec.Cmd, lock *files.Lock, workloadID string) error {
 	lock.ShareWith(cmd)
 
 	if p.client != nil {
@@ -328,7 +327,7 @@ func (p Provider) startSupervisor(cmd *exec.Cmd, lock files.Lock, workloadID str
 	}
 
 	if p.client != nil && p.client.Worker != "" {
-		slot, err := host.New().TryLock(p.workerLock(p.client.Worker), files.Exclusive)
+		slot, err := files.TryLock(p.workerLock(p.client.Worker), files.Exclusive)
 		if err != nil {
 			return fmt.Errorf("reserve worker slot: %w", err)
 		}

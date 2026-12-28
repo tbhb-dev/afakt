@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - credentials
 x-afakt-id: 01maqwwtv3fac9rmfehfa7vax2
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person gives an LLM profile another secret
   system: server
@@ -17,6 +17,8 @@ x-afakt-verification:
   running-workload:
     method: test
     level: whole
+    platforms:
+      - macOS
     shows: The provider refuses the secret of a running workload. A person gives the profile another one, and the next model request from that workload works.
   answer-in-progress:
     method: test

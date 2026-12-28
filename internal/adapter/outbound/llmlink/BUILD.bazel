@@ -18,7 +18,6 @@ go_library(
     deps = [
         "//internal/domain/llm",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/driver/sockets",
         "//internal/driver/sockets/host",
         "//internal/support/faults",
