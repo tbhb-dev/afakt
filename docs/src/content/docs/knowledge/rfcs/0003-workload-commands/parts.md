@@ -11,6 +11,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-5
       at: "2026-12-27T21:49:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-28T06:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 4}
@@ -33,6 +37,7 @@ sidebar: {order: 4}
 | `endDue`, and the check of `len(signals) == 0` | `follow` | Ctrl-C also ends the program before `exec` in a pipe, and its signal must count before the end of the input. `TestInputEnd` |
 | The `KILL` after a read error | `follow` | The command mustn't take a part of its input for the whole. Fault page `command-input-cut` |
 | `started` and the two selects | `begin` | A signal cancels a start that can hang, and a second one ends the wait. `TestExecInterruptedDuringStart`, `TestInterruptedDuringKill` |
+| `time.After(startGrace)` | `begin` | A start can go on after its cancel, and the person has pressed Ctrl-C only once. `TestBeginStuckStart` |
 | `killWithin(killGrace)` | `begin` | `Start` can succeed right before the cancel. The fault page `client-disconnects` promises 1 s |
 | `time.After(limit)`, and the case for a signal | `killWithin` | A silent supervisor mustn't keep the person waiting, and a second signal ends the wait. `TestKillWithin` |
 | `stopped`, an `atomic.Bool` | `inputReader` | The loop sets it after a signal, and the goroutine that copies reads it. After a signal, no input goes |
@@ -41,11 +46,12 @@ sidebar: {order: 4}
 | The goroutine that sends the signal | `interrupt` | The send mustn't delay a second signal |
 | The grace timer and the end timer | `interrupt` | `B6`: `KILL` after 3 s, then up to 1 s for the end, or no wait after a second signal |
 | The stream's context, from `WithCancel(WithoutCancel(caller))` | `interact` | The stream of the shell ends when `interact` ends it. A signal arrives on the channel |
-| `waiting` | `converse` | A signal leaves the shell once, and the loop then waits for the exit. `TestShellSignaled` |
+| `waiting`, and `input` set to nil | `converse` | The first cause counts, and the loop then waits only for the exit or its limit. `TestShellSignaled`, `TestShellStalledOutput` |
+| `late`, from `time.After(exitWait)` | `converse` | `Wait` can't return while nobody takes the shell's output. `TestShellStalledOutput` |
 | `cut` | `converse` | The cause waits for the exit, and a known status comes back. `TestShellKeepsStatusAfterInputError`, `TestShellLeaveAfterEnd` |
-| `cancel()` in both cases of input | `converse` | A shell's `Wait` can wait for its client until the stream ends. Without it, `TestShellKeepsStatusAfterInputError` deadlocks |
+| `cancel()` after each cause | `converse` | A shell's `Wait` can wait for its client until the stream ends. Without it, `TestShellKeepsStatusAfterInputError` deadlocks |
 | The case for the terminal | `afterCut` | A closed terminal leaves the shell running. `B14` |
-| `killWithin(killWait)` | `afterCut` | The leave keys and signals end the shell within 0.5 s. `B9`. `TestShellLeave/silent_workload` took from 0.50 s to 0.57 s in a trial |
+| `killWithin(killWait)` | `afterCut` | The `KILL` after the leave keys or a signal gets 0.5 s for its answer. `B9`. `TestShellLeave/silent_workload` took from 0.50 s to 0.57 s in a trial |
 | The goroutine, its recover, and the panic in `get` | `waitAsync` | A panic in `Wait` must reach the caller, whose deferred restore then runs. `TestShellRestoresTerminalAfterPanic` |
 | A context of its own, and the wait for `reading` | `console` | The reader must stop before the restore, or it takes the person's next keys |
 | `ended`, with room for one | `console` | The input reports its end once, without blocking the reader |
@@ -93,5 +99,5 @@ sidebar: {order: 4}
 - **`TestKillUnreachableWait` becomes `TestKillWithin`.**
 - **`TestConsoleRestoresAfterEnd`** checks one restore, and an input that didn't report anything.
 - **The scenarios `canceled` and `killed` of `TestShellRestoresTerminal`** send a signal instead of canceling the context. A test's deadline no longer ends a shell that's stuck.
-- **New:** `TestBeginEndsAtOnce`, `TestShellSignaled`, and `TestShellTerminalReadFails`.
+- **New:** `TestBeginEndsAtOnce`, `TestBeginStuckStart`, `TestShellSignaled`, `TestShellStalledOutput`, and `TestShellTerminalReadFails`.
 - **Unchanged, byte for byte:** `TestShellLeaveAfterEnd`, `TestShellKeepsStatusAfterInputError` with its fake `deafShell`, and `TestShellLosesTerminal`.

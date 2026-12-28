@@ -11,6 +11,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-5
       at: "2026-12-27T21:49:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-28T06:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 5}
@@ -30,36 +34,36 @@ sidebar: {order: 5}
 | 1. What goes | In `app/workload`: `exec.go`, `killed.go`, `repository.go`, `shell.go`, and their four tests | 99 and 125 on main, 95 and 120 on the `Service` | The architecture page `command-path`, the fault page `repository-copy-fails` |
 | 2. Domain values and signals | `.go-arch-lint.yml`. In `app/workload`: `BUILD.bazel`, `exec.go`, `killed.go`, `service.go`, `shell.go`, `start.go`, `wait.go`, and their tests. In the terminal adapter: `attend_test.go` and `shell_test.go`. In `domain/workload`: `BUILD.bazel`, `workload.go`, and `command.go` with its test, which move there. In `driver/signals`: `signals.go`, `host/host_test.go`, and both `BUILD.bazel` files. The signal drivers for Linux, macOS, and Windows, with their `BUILD.bazel` files | 151 and 181 | None |
 | 3. The terminal and the lint rule | `.golangci.yml` and `test/lint/golangci_config_test.sh`. In the terminal adapter: `console.go`, `console_test.go`, and `shell_test.go`. In `app/workload`: `service.go`, `shell.go`, `wait.go`, and `shell_internal_test.go`. In `cmd/afakt`: `factory.go`, `root/workload_test.go`, and `workload/shell/shell_test.go` | 60 and 76 | None |
-| 4. `exec` and `shell` | In `app/workload`: `exec.go`, `shell.go`, `wait.go`, `repository.go`, `exec_internal_test.go`, and `shell_internal_test.go`. `async` moves from `repository.go` to `exec.go`. In the terminal adapter: `shell_test.go` | 246 and 350 | The fault page `client-disconnects` names `converse` and `afterCut` in place of `killUnreachable`, and `guest-stops-answering` and `supervisor-hangs` name `afterCut` |
+| 4. `exec` and `shell` | In `app/workload`: `exec.go`, `shell.go`, `wait.go`, `repository.go`, `exec_internal_test.go`, and `shell_internal_test.go`. `async` moves from `repository.go` to `exec.go`. In the terminal adapter: `shell_test.go` | 246 and 350, and 360 and 513 on Linux with [the time limits](#time-limits) | The fault page `client-disconnects` names `converse` and `afterCut` in place of `killUnreachable`, and `guest-stops-answering` and `supervisor-hangs` name `afterCut` |
 | 5. `run` | `wait.go` | 7 and 9 | None |
 
-The patches that ran on Linux differ from the trial in two fixes in step 2 and in `TestPollClosed` in step 4 ([On Linux](#on-linux)).
+The patches that ran on Linux differ from the trial in two fixes in step 2, and in `TestPollClosed` and the time limits in step 4 ([On Linux](#on-linux)).
 
-Step 1 and the `Service` come first, in either order. Step 2 needs both, because it retypes `Service.Signals`. Steps 3, 4, and 5 each need the step before.
+Step 1 (tbhb-dev/afakt#2076) and the `Service` (tbhb-dev/afakt#2092) are on main. Step 2 needs both, because it retypes `Service.Signals`. Steps 3, 4, and 5 each need the step before.
 
 The fault page `client-disconnects` names `begin` and `interrupt` in `exec.go`, and both stay there. After step 4, the pages under `docs/src` and the rules under `rules/` name only tests and functions that stay.
 
 ## Lines of code in the package
 
-`scc` counted the files of `internal/app/workload`, without tests, blank lines, and comments. Before is the tip of the `Service` work. Main has the same count in each file of the table.
+`scc` counted the files of `internal/app/workload`, without tests, blank lines, and comments. Before is the tip of the `Service` work. After is step 5 with the time limits, which add 2 lines to `exec.go` and 5 to `shell.go`.
 
 | Files | Before | After |
 | --- | --- | --- |
-| `exec.go` | 253 | 236 |
-| `shell.go` | 205 | 231 |
+| `exec.go` | 253 | 238 |
+| `shell.go` | 205 | 236 |
 | `wait.go` | 197 | 194 |
 | `repository.go` | 257 | 207 |
 | `killed.go` | 41 | 34 |
 | `command.go` | 22 | 0, in `domain/workload` now |
 | `attend.go`, `leave.go`, and `agent.go` | 138 | 138 |
-| The files above | 1,113 | 1,040 |
-| The package, with the files of the `Service` | 1,390 | 1,316 |
+| The files above | 1,113 | 1,047 |
+| The package, with the files of the `Service` | 1,390 | 1,323 |
 
-The tests have 2,128 lines at the tip of the `Service` work and 2,195 after step 5. Main has 1,699.
+The tests have 2,128 lines at the tip of the `Service` work and 2,275 after step 5.
 
 ## The trial on macOS
 
-The trial isn't on GitHub. It ran in a local clone, on macOS with Go 1.27.5, and it starts from the tip of the `Service` work, `acf1bda3a`, on main at `6888686de`. Its step 1 is an earlier form of tbhb-dev/afakt#2076, moved onto the `Service`. [Commands](commands.md) shows the code of `begin`, `killWithin`, and the shell's loop as the trial has it. Its commits come from before the two fixes that the runs on Linux found.
+The trial isn't on GitHub. It ran in a local clone, on macOS with Go 1.27.5, and it starts from the tip of the `Service` work, `acf1bda3a`, on main at `6888686de`. Its step 1 is an earlier form of tbhb-dev/afakt#2076, moved onto the `Service`. [Commands](commands.md) shows the code of `begin`, `killWithin`, and the shell's loop as the trial has it with [the time limits](#time-limits). Its commits come from before the two fixes that the runs on Linux found.
 
 At each step's own commit, `go vet` and `go test -count=1 -race` ran on the packages that the step changes.
 
@@ -100,10 +104,22 @@ Patches rebuilt from the steps ran on Ubuntu 26.04.1 LTS with Linux 7.0.0-43-gen
 | 5 | `6409373d5` | Passed, 4 of 4 | 2 of 2 passed | 10 of 10 passed, with `lose-terminal` |
 
 - **`lose-terminal` with a real guest ran once,** at step 5's commit, which holds steps 1 to 4 too. Steps 2, 3, and 4 had no guest run of their own. The result line was `//test/e2e/workload:workload_test PASSED in 14.9s`.
-- **The base of steps 2 to 5** is a local merge of step 1, tbhb-dev/afakt#2092, and main at `e0a47f1e7`. Only an older head of step 1, `c5ef6ab9e` in tbhb-dev/afakt#2076, is on GitHub. The others get new IDs when they're rebuilt on main.
+- **The base of steps 2 to 5** is a local merge of step 1, tbhb-dev/afakt#2092, and main at `e0a47f1e7`. Step 1 is on main in a later form, as `c659a6577`. The others get new IDs when they're rebuilt on main.
 - **The first runs found two faults,** and step 2 fixes both. The trial on macOS still has them.
   - No test made the `err != nil` branch of `CheckCommand` true, and `af pr check` failed on coverage.
   - `host_test.go` in `driver/signals/host` imported `internal/domain/workload`, and `//test/systems:systems_test` failed.
+
+## Time limits
+
+The first version of the trial could wait without a limit for a canceled start and for the exit of a shell. Main has the same gaps. The trial's loop also let a later cause replace the first one, which main doesn't. Commit `2e993e1a6`, on top of step 5, fixes this. It belongs to step 4.
+
+- **Before the fix,** `TestBeginStuckStart` and `TestShellStalledOutput` failed, because nothing ended the wait.
+- **With it,** `app/workload` and the terminal adapter passed with `-race` on macOS, and the tests of the loop and of `begin` passed 20 times in a row.
+- **Changes to the code** showed that the tests catch a broken rule:
+  - If a later signal or a later input error can replace the cause, `TestShellStalledOutput` fails.
+  - It also fails with a longer `exitWait`, and with a `KILL` after a closed terminal.
+  - Without `startGrace`, `TestBeginStuckStart` deadlocks. With 50 ms, `TestExecInterruptedDuringStart` fails.
+- **On Linux,** `af pr check` passed against step 5, with 7 of 7 changed lines covered. The tests of the packages passed, and so did `//test/e2e/workload:workload_test`, which runs commands and a shell in real virtual machines.
 
 ## A closed terminal on Linux
 

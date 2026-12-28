@@ -11,6 +11,10 @@ generated:
       harness: claude-code
       model: anthropic:claude-opus-5-5
       at: "2026-12-27T21:49:00Z"
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-28T06:50:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, signals]
 sidebar: {order: 3}
@@ -42,6 +46,7 @@ func begin(
 		if found.err == nil {
 			killWithin(found.value, killGrace, signals)
 		}
+	case <-time.After(startGrace):
 	case <-signals:
 	}
 
@@ -66,6 +71,8 @@ func killWithin(proc port.Process, limit time.Duration, signals <-chan workload.
 
 - **`begin` runs the start and nothing else.** It returns the process before anyone waits for its end, so a command that ends at once still gives its status. `TestBeginEndsAtOnce` checks that.
 - **The first signal cancels the start.** If the command started all the same, `killWithin` sends `KILL` and waits at most `killGrace`, 1 s. A second signal ends either wait.
+- **A canceled start gets `startGrace`, 2 s.** Without that limit, a `Start` that goes on after its cancel would keep the person waiting. If the command started after all, `Start` itself sends the `KILL` and gives it 1 s. afakt has to stay until then, so `startGrace` is longer. `TestBeginStuckStart` checks the limit.
+- **The message is the same after every signal:** `the command may have run in the workload`. It doesn't say whether the `KILL` arrived.
 - **`execute` starts the copy of the input** with `passInput`, and then `follow` starts `Wait`.
 - **`follow` and `interrupt` don't change.** `interrupt` waits for the command's end, where `killWithin` waits for the answer to `KILL` alone. It gives 3 s of grace and then up to 1 s more, and a second signal skips the second wait.
 
@@ -79,7 +86,10 @@ func converse(
 ) (int, error) {
 	done, waiting := waitAsync(proc), signals
 
-	var cut error // Why the stream ended before the shell did.
+	var (
+		cut  error // Why the stream ended before the shell did. The first cause counts.
+		late <-chan time.Time
+	)
 
 	for {
 		select {
@@ -90,15 +100,16 @@ func converse(
 			}
 
 			return exit.Code, errors.Join(err)
+		case <-late:
+			return 0, afterCut(proc, nil, cut, signals)
 		case cut = <-input:
-			input = nil
-
-			cancel()
 		case <-waiting:
-			cut, waiting = errLeft, nil // afakt leaves the shell, as the leave keys do.
-
-			cancel()
+			cut = errLeft // afakt leaves the shell, as the leave keys do.
 		}
+
+		input, waiting, late = nil, nil, time.After(exitWait)
+
+		cancel()
 	}
 }
 
@@ -130,6 +141,10 @@ func afterCut(proc port.Process, waitErr, cut error, signals <-chan workload.Sig
 | A failed write to the shell | The loop keeps the cause and ends the stream, because a `Wait` can wait for its client until then. A known status still comes back. Otherwise afakt sends `KILL` and waits up to 0.5 s, and the error says that the write failed. | `TestShellKeepsStatusAfterInputError` |
 | The leave keys, or a signal to afakt | The stream ends. An exit that the workload has already sent counts first. Otherwise afakt sends `KILL`, waits up to 0.5 s, and says `killed` or `may still be running`. | `TestShellLeaveAfterEnd`, `TestShellSignaled` (step 4), `TestShellLeave` |
 | A failed read, or the end, of the terminal | The stream ends, and afakt doesn't send `KILL`. The answer is `may still be running`. | `TestShellTerminalReadFails` (step 4), `TestShellLosesTerminal` |
+| No exit within `exitWait`, 0.25 s, after the stream ended | The loop stops waiting for `Wait`, and goes on as the cause says. | `TestShellStalledOutput` (step 4) |
+
+- **The first cause counts.** After it, the loop takes no other input error and no signal. If a `SIGTERM` could still replace the cause, a shell whose terminal closed a moment before would get a `KILL`. `TestShellStalledOutput` tries both orders.
+- **`exitWait` limits the wait for `Wait`,** which returns only after afakt has written the shell's output. A pipe that nobody reads can block that write, and the leave keys would then never end `shell`. With the 0.5 s for the `KILL`, `shell` stops waiting after 0.75 s, and the manual promises a second. The limit covers afakt's own wait. A message to a terminal that takes no output can still block.
 
 The [shell manual](../../../manual/reference/commands/afakt/afakt-workload-shell.1.md) says that the shell stays in the workload when the person closes the terminal. Every failed read of the terminal leaves the shell running, because a closed terminal can end the read with `io.EOF` or fail it with another error. On Linux, it's `EIO`. That came in 1 of 2,000 reads after a wait with `poll`, as [a closed terminal on Linux](steps.md#a-closed-terminal-on-linux) shows. Both drivers return `io.EOF` only for a read of 0 bytes. `TestShellTerminalReadFails` checks `io.EOF` and one other error, and `TestPollClosed` in step 4 checks the Linux driver.
 
