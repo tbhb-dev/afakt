@@ -79,7 +79,10 @@ func (s *server) stop() {
 	})
 }
 
-func (s *server) dial(context.Context) (net.Conn, error) {
+// dial ends when the request that wanted the connection is gone, or the server
+// is. Go may start a second dial while the first one is still being set up,
+// and nobody accepts it once the test is over.
+func (s *server) dial(ctx context.Context) (net.Conn, error) {
 	if s.down.Load() {
 		return nil, errRefused
 	}
@@ -87,9 +90,17 @@ func (s *server) dial(context.Context) (net.Conn, error) {
 	near, far := net.Pipe()
 	s.dialed.Store(far, nil)
 
-	s.conns <- frameGate{Conn: far, frozen: &s.frozen}
+	select {
+	case s.conns <- frameGate{Conn: far, frozen: &s.frozen}:
+		return near, nil
+	case <-ctx.Done():
+	case <-s.closed:
+	}
 
-	return near, nil
+	_ = near.Close()
+	_ = far.Close()
+
+	return nil, net.ErrClosed
 }
 
 // run starts a fake server and returns a client of it.
