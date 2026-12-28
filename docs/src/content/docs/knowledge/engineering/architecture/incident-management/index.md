@@ -13,22 +13,22 @@ sidebar: {label: Overview, order: 0}
 
 # Incident management
 
-An **incident** is a time in which a product fails its users, or is about to. These pages say how afakt notices one, who acts, and what shows that it's over. That's the same for a hosted service, an app, and a library.
+An **incident** is a time in which a product fails its users, or is about to. These pages say how afakt notices one, who acts, and what shows that it's over. That holds for hosted services, apps, and libraries.
 
-This page is a proposal, and nobody has built any of it. The only decision so far is that incidents, problems, changes, and releases each get a design of their own.
+This page is a proposal. Nobody has built any of it. The only decision so far is that incidents, problems, changes, and releases each get a design of their own.
 
 ## The model in one picture
 
-![Signals are alarms and reports. They open an incident or join one. A responder works on the incident and writes notes, which belong to it. The incident affects products, systems, environments, and releases. It has an end condition, and a verification shows whether that holds. It suspects a change, or ends through one. It can lead to work items, and a problem can explain it. The boxes of alarms, products, systems, environments, releases, changes, problems, verifications, and work items have dashed lines, because other pages describe them.](./model.d2)
+![Signals are alarms and reports. They open an incident or join one. A responder works on the incident and writes notes, which belong to it. Products, systems, environments, and releases can be affected. An end condition says when it's over, and a verification shows whether that holds. Changes can be suspects, or end the incident. It can lead to work items, and a problem can explain it. The boxes of alarms, products, systems, environments, releases, changes, problems, verifications, and work items have dashed lines, because other pages describe them.](./model.d2)
 
 - **The [incident](incidents.md) is about the effect on users,** while an [alarm](../alarms/index.md) is about one condition. The cause belongs to a [problem](../problem-management/index.md).
-- **A [signal](incidents.md#signals) opens it.** That's an alarm or a report. More signals about the same product and place join it.
+- **A [signal](incidents.md#signals) opens it.** That's an alarm or a report. Later signals about the same product and place join it.
 - **It has the [levels](incidents.md#level) of the alarms,** `now` and `today`. They say how soon the operator has to know, and there's no other scale.
 - **One [responder](response.md) works on it.** If possible, that's an agent. It first gets the product to work again, and leaves the cause for later.
-- **An incident doesn't give the responder more rights.** Each step is an action that an alarm allows, a [change](../change-management/index.md), or the [withdrawal of a release](../release-management/publishing.md#withdrawals), under the usual rules.
-- **The [end condition](incidents.md#end-condition) shows that it's over.** Whoever restored the product never judges that.
+- **Nobody gets more rights from an incident.** Each step is an action that an alarm allows, a [change](../change-management/index.md), or the [withdrawal of a release](../release-management/publishing.md#withdrawals), under the usual rules.
+- **An [end condition](incidents.md#end-condition) shows that it's over.** Whoever restored the product never judges that.
 - **Restored isn't fixed.** If nobody knows the cause, a problem takes over that question, and the incident can close.
-- **The [timeline](incidents.md#timeline) comes from afakt's own records.** Only its notes are from the responder.
+- **Its [timeline](incidents.md#timeline) comes from afakt's own records.** Only its notes are from the responder.
 
 [Problems](../problem-management/index.md), [changes, environments, and deployments](../change-management/index.md), and [releases](../release-management/index.md) have pages of their own.
 
@@ -36,12 +36,12 @@ This page is a proposal, and nobody has built any of it. The only decision so fa
 
 Half of the requests to a hosted service fail, ten minutes after the deployment of a new release. Only one pull is new in it.
 
-1. An alarm goes off because of the errors. Its definition says that this affects users, and afakt opens an incident with the level `today`. Soon, two more alarms report slow answers and a growing queue. They're about the same product and environment, and join it.
+1. Because of the errors, an alarm goes off. Its definition says that this affects users, and afakt opens an incident with the level `today`. Soon, two more alarms report slow answers and a growing queue. They're about the same product and environment, and join it.
 2. afakt starts one agent, and not three. The deployment was the last change before the first error, which makes it a suspect.
-3. The agent saves the logs of the failing release. Then it asks for a change that brings back the earlier one. This kind of change is [routine](../change-management/permission.md#routine-procedures), and it runs without a question. Other changes to this environment wait.
-4. The errors stop, and the checks of all three alarms pass. The incident is `restored`. The operator didn't have to do anything, and reads about it in the summary.
-5. The deployment started it, but nobody knows why. That's now a problem. The next release would fail in the same way. For that reason, the agent also writes a work item to take that pull out again, and this environment waits for a release without it.
-6. The checks still pass a day later. The hold on new releases has a work item, and the cause has a problem. The incident gets its summary, and afakt closes it. Work on the problem goes on.
+3. First, the agent saves the logs of the failing release. Then it asks for a change that brings back the earlier one. This kind of change is [routine](../change-management/permission.md#routine-procedures), and it runs without a question. Other changes to this environment wait.
+4. After that, the errors stop, and the checks of all three alarms pass. Now the incident is `restored`. The operator didn't have to do anything, and reads about it in the summary.
+5. Nobody knows why the deployment started it. That's now a problem. The next release would fail in the same way. For that reason, the agent also writes a work item to take that pull out again, and this environment waits for a release without it.
+6. A day later, the checks still pass. The hold on new releases has a work item, and the cause has a problem. The incident gets its summary, and afakt closes it. Work on the problem goes on.
 
 [Response to incidents](response.md#a-library-with-a-bad-release) has another example, with a library that nobody deploys.
 

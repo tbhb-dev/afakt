@@ -72,7 +72,7 @@ No product has a type such as “library”, because its settings already say ev
 | Website or docs | The finished pages are in storage | A deployment makes them the live site. If the host does both in one step, afakt writes both records |
 | Tool only for the operator | The registry has it | A deployment if afakt manages the computer. Otherwise, the operator installs it |
 
-**Publishing is an exception to the rule for changes.** In afakt's model, whatever alters something outside a repository is a change. Publishing and withdrawing do that too, but the proposal is to leave them out. The publication already is their record, as a merge is for a branch. A new destination needs a change for its account and its credentials, and so does the cleanup of old artifacts.
+**Publishing is an exception to the rule for changes.** In afakt's model, whatever alters something outside a repository is a change. Publishing and withdrawing do that too. The proposal is to leave them out. The publication already is their record, as a merge is for a branch. A new destination needs a change for its account and its credentials, and so does the cleanup of old artifacts.
 
 ## An example
 

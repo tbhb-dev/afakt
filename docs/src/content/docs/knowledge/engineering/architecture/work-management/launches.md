@@ -37,13 +37,13 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 Work outside the code has more kinds, for [incidents](../incident-management/response.md#launches), [problems](../problem-management/causes.md#launches), [changes](../change-management/index.md#launches), and [releases](../release-management/publishing.md#launches).
 
-A [question](questions.md) or a comment can come from every kind, and so can a new work item. An agent that builds one thing often finds a defect in another.
+A [question](questions.md) or a comment can come from every kind, and so can a new work item.
 
 After a review of a work item or a plan asked for changes, `write` and `plan` can leave such answers too.
 
 Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
 
-Some launches end without a result. Then the subject shows the failure, and still needs the work.
+Some launches end without a result. Then the subject shows the failure. It still needs the work.
 
 ## Parts of the link
 

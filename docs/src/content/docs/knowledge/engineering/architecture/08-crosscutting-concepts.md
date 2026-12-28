@@ -31,7 +31,7 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
 
-`main` isn't there yet: `internal/domain/port` still has some of these values and errors. They move to `internal/domain/<area>`, and the package goes away (planned).
+`main` isn't there yet: `internal/domain/port` still has some of these values. They move to `internal/domain/<area>`, and the package goes away (planned).
 
 ## Sources of truth
 
@@ -48,13 +48,12 @@ Independent adapters never import each other. When one adapter needs another's w
 
 A copy that disagrees with its owner is wrong.
 
-## Records, outbox, and events
+## Records and events
 
-- **Outbox.** A change and its outbox row commit in one transaction. The relay workflow for the outbox publishes each row to the event stream, deduplicated by the row's ID.
-- **Events.** An event is a CloudEvents invalidation with the subject `afakt.events.<project>.<kind>.<resource>`. It states what changed and its revision, and a client reads the resource again for its state. Resources with no project use `_operator`.
+- **Events.** A change and its event commit in one transaction, and readers get the event through NATS. The [events architecture](events/index.md) has the details, and the [events standard](../../../../../rules/engineering/events.yaml) has the rules.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. afakt trims published outbox rows older than the watch window, the span in which a watch client can resume from its cursor, and never trims unpublished rows. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. Cleanup runs as Temporal schedules.
 
 ## Leases and fencing
 

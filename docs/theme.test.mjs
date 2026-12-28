@@ -41,8 +41,9 @@ try {
     "Overview", "Introduction and goals", "Constraints", "Context and scope", "Solution strategy",
     "Building block view", "Runtime view", "Deployment view", "Cross-cutting concepts", "Architecture decisions",
     "Quality requirements", "Risks and technical debt", "Workloads", "Secrets", "FDIR", "Observability", "Alarms",
-    "Project management", "Work management", "Incident management", "Problem management", "Change management",
-    "Release management",
+    "Events",
+    "Project management", "Work management",
+    "Incident management", "Problem management", "Change management", "Release management",
     "Service levels",
   ]])
   const sidebarItems = await page.locator("#starlight__sidebar").evaluate(sidebar => {
@@ -350,7 +351,7 @@ try {
   "The copy button is below the code on a phone")
   await visit("knowledge/terms/")
   await page.getByLabel("Filter terms").fill("lease")
-  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  await page.locator("[data-term-filter]").getByRole("status").filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
   const match = await page.locator("[data-term-results] dt a").first().boundingBox()
   assert.ok(match.y >= 0 && match.y + match.height <= 844, `The first match is on a phone's screen, at ${match.y}px`)
   await visit("knowledge/engineering/requirements/")

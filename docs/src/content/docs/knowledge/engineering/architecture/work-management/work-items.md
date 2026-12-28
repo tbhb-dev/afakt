@@ -97,7 +97,7 @@ A parent has criteria of its own, so finished children alone don't finish it.
 
 A blocker holds back the plan and the builds of an item, and also its end. It doesn't hold back a pull that exists already, because the item and its blocker can share one. **A dropped blocker doesn't hold anything back,** but if another item replaces it, that one becomes the blocker.
 
-**Nothing can wait for itself.** A goal waits for its children, an item for its pulls and blockers, and a pull for other pulls. Each of these links can be harmless, and together they can still form a circle. For example, a child waits for an item that waits for the goal above the child. afakt refuses a link that would close such a circle, and moving an item is no exception.
+**Nothing can wait for itself.** A goal waits for its children, an item for its pulls and blockers, and a pull for other pulls. Harmless links can still form a circle together. For example, a child could wait for an item that itself waits for the goal above the child. afakt refuses the link that would close it. Moving an item is no exception.
 
 ## Conditions for done
 

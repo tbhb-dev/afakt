@@ -52,11 +52,11 @@ An incident changes only the order. Its launches, reviews, and changes go first.
 
 The server decides from facts when an agent hands over to the operator. These are the [conditions of the alarms](../alarms/index.md#handover-conditions), such as no time left. The time is the shortest one from its alarms, or an hour without any (proposed).
 
-**The operator gets one message for each incident,** also if it has no alarm. With the level `now`, it comes at once, and otherwise at the handover. It goes the same way as [the one of an alarm](../alarms/delivery.md), so they can acknowledge or shelve it, and quiet hours count. The incident's alarms don't send their own, except for each one with the level `now`.
+**The operator gets one message for each incident,** also if it has no alarm. With the level `now`, it comes at once. Otherwise, it comes at the handover. It goes the same way as [the one of an alarm](../alarms/delivery.md), so they can acknowledge or shelve it, and quiet hours count. The incident's alarms don't send their own, except for each one with the level `now`.
 
 If the operator has to decide something, they get a [question](../work-management/questions.md) about the incident. They can also start each step without an agent.
 
-**The product has to be safe without an answer,** for example at night. For growing damage, that can mean that the responder turns it off.
+**The product has to be safe without an answer.** At night, nobody may give one. If the damage grows, the responder can turn the product off.
 
 ## Agents that may be the cause
 
@@ -84,9 +84,9 @@ A user reports in the tracker that the newest version of a library deletes files
 
 1. The report becomes an open work item. Nobody has accepted it yet. A `reproduce` launch follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and an agent starts.
-3. The agent withdraws the release, and new installs get the version before it. More `reproduce` launches try the older versions, and find none with the fault.
-4. A notice says which version is bad and what its users have to do. The agent has seen which line deletes the files, and writes a `defect`. Another agent approves it, and there's no need for a problem.
-5. Another `reproduce` launch installs the library as a new user would, and follows the report again. This time, it keeps its files. The notice is up too, and the incident is `restored`.
+3. After the agent has withdrawn the release, new installs get the version before it. More `reproduce` launches try the older versions, and find none with the fault.
+4. Users learn from a notice which version is bad and what they have to do. The agent has seen which line deletes the files, and writes a `defect`. Another agent approves it, and there's no need for a problem.
+5. Another `reproduce` launch installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
 6. The report's work item is `dropped`, with a link to the `defect`. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
 
 ## Afterward

@@ -52,15 +52,15 @@ The forge has the last word about the state. A pull in the merge queue is still 
 
 ## Heads
 
-The **head** is the commit that a pull proposes right now. Each push makes a new one. afakt keeps every head that it has seen, with the time and the [launch](launches.md) behind it, if there was one.
+The **head** is the commit that a pull proposes right now. Each push makes a new one, which also ends a queued merge. afakt keeps every head that it has seen, with the time and the [launch](launches.md) behind it, if there was one.
 
 An agent never pushes. After the launch has ended, afakt makes the signed commit and pushes it. Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
 
-[Verdicts and checks](reviews.md) belong to a head and not to the pull. A new head also ends a queued merge, because that one was for the old head.
+[Verdicts and checks](reviews.md) belong to a head and not to the pull.
 
 **A blocker can close without a merge.** Then the pull no longer waits for it, and needs a new review. The earlier verdicts expected both changes, so the new one has to say whether this one also works alone. That can be a review of the same head.
 
-**A conflict with the target branch belongs to a head too.** The forge finds it before anybody tries to merge, and it can appear without a push, when the target branch moves. The pull then [waits for a fix](waiting.md#kinds-of-wait).
+**A conflict with the target branch belongs to a head too.** It can appear without a push, when that branch moves. The pull then [waits for a fix](waiting.md#kinds-of-wait).
 
 ## Merges
 

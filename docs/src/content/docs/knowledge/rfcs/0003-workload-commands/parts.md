@@ -64,7 +64,7 @@ sidebar: {order: 4}
 | The recover and the panic | `mainWait.run`, `mainWait.finish` | The terminal gets its mode back after a panic. `TestRunRestoresTerminal/panic` |
 | `interrupted` | `mainWait` | The second signal stops the wait. `B2` |
 | The goroutines that send a signal and `KILL` | `mainWait.signal`, `wait` | Neither send may delay a second signal, and `Attached.Signal` can wait for the start |
-| `killDue` and `killed` | `mainWait` | `SIGTERM` sets a `KILL` for 10 s later, and `killed` keeps the advice about memory away. `TestWaitKill` |
+| `killDue` and `killed` | `mainWait` | The first signal sets a `KILL` for 10 s later, and `killed` keeps the advice about memory away. `TestWaitKill` |
 | `endDue`, and the check of `len(signals) == 0` | `wait`, `mainWait.onInputErr` | As in `exec`. `B3` |
 | The `KILL` | `mainWait.openKeyboard` | Without its terminal, the program would wait for keys without end |
 | The branch for the terminal | `mainWait.onInputErr` | A terminal that's gone returns `stopped waiting` and leaves the end to the supervisor |
