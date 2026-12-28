@@ -496,6 +496,28 @@ golangci_lint_test(
     packages = LINT_PACKAGES,
 )
 
+# golangci_lint_test reads what Linux on amd64 builds with cgo. This reads the
+# files that such a build leaves out, for each system here. The four programs are
+# built without cgo, and `:go_targets` lists only their libraries, which aren't.
+[
+    golangci_lint_test(
+        name = "golangci_lint_{}_test".format(system),
+        srcs = [
+            ":go_targets",
+            "//cmd/afakt",
+            "//cmd/afakt-server",
+            "//cmd/afakt-worker",
+            "//cmd/afakt-workload",
+            "//images/kernel/erofstest:go_targets",
+            "//images/vm-base:go_targets",
+        ],
+        linted_build = "linux/amd64/1",
+        packages = LINT_PACKAGES,
+        platform = "@rules_go//go/toolchain:" + system,
+    )
+    for system in ["linux_arm64"]
+]
+
 # Refuses Go code that goes around internal/support/faults. It reads the files of
 # every system. Test files stay out: their exceptions are for go-testing-024.
 ast_grep_lint(

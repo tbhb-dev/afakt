@@ -9,6 +9,7 @@ Bazel compiles the packages there, but links and runs nothing.
 """
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
+load(":platform.bzl", "platform_transition")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -43,12 +44,6 @@ _results_aspect = aspect(
     attr_aspects = ["deps", "embed"],
 )
 
-_platform = transition(
-    implementation = lambda _settings, attr: {"//command_line_option:platforms": str(attr.platform)},
-    inputs = [],
-    outputs = ["//command_line_option:platforms"],
-)
-
 def _go_nogo_test_impl(ctx):
     # Results from other repositories don't show that nogo still checks this one.
     repos = depset(transitive = [t[_NogoInfo].repos for t in ctx.attr.srcs])
@@ -78,7 +73,7 @@ those packages is in the test's own repository. `srcs` can be the module's
         ),
         "srcs": attr.label_list(
             aspects = [_results_aspect],
-            cfg = _platform,
+            cfg = platform_transition,
             mandatory = True,
             doc = "Go targets, or targets whose `deps` are Go targets.",
         ),
