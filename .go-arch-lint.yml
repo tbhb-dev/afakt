@@ -531,7 +531,7 @@ deps:
   driver_linux_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_macos_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_windows_sockets: {mayDependOn: [driver_windows_sockets]}
-  driver_signals: {mayDependOn: [driver_signals]}
+  driver_signals: {mayDependOn: [domain_workload, driver_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
   driver_terminal: {mayDependOn: [driver_terminal], canUse: [charm_windows, xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
