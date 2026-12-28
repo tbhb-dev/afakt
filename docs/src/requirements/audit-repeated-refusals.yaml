@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwwsfmt9apag26n11qre
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: one actor causes more than 100 records of refusals in a minute
+  system: afakt
+  shall: store only the number of the others
+x-afakt-reason: A hostile program could otherwise fill the disk that everybody shares.
+x-afakt-relations:
+  derived-from:
+    - ../needs/unattended-without-risk.yaml
+    - ../content/docs/knowledge/engineering/security/threats/host-exhaustion.md
+x-afakt-verification:
+  flood:
+    method: test
+    level: part
+    shows: A program in a workload tries 200 different forbidden addresses a minute for ten minutes, and another one asks the API for 200 different objects that it may not see. For each of them, the log grows by at most 100 records of refusals a minute, and one `audit.gap` a minute has the number of the others.
+  same-refusal:
+    method: test
+    level: part
+    shows: A program in a workload tries the same forbidden connection 64 times a second for ten minutes. The log grows by one record at once and one a minute, and their counts add up to all tries.

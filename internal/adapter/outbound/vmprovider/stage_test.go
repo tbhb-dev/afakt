@@ -167,9 +167,8 @@ func (e *endingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return response, errors.Join(err)
 }
 
-// A failed fetch leaves a managed workload free to launch again: it has no disk
-// yet.
-func TestFailedFetchManagedRetry(t *testing.T) {
+// A failed fetch leaves a workload free to launch again: it has no disk yet.
+func TestFailedFetchRetry(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
@@ -182,18 +181,15 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 
 	spec.ImageRef = fixtureImage
 	spec.Labels = map[string]string{"afakt.workload": t.Name()}
-	spec.Owner = workload.Owner{WorkloadID: t.Name(), Generation: 1}
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if guest != nil || err == nil {
 		t.Fatalf("launched from wrong content: %v", err)
 	}
 
-	for _, name := range []string{"managed", bootDir + "*"} {
-		found, err := filepath.Glob(filepath.Join(provider.State, "*", name))
-		if err != nil || len(found) != 0 {
-			t.Fatalf("failed launch left %s: %v, %v", name, found, err)
-		}
+	found, err := filepath.Glob(filepath.Join(provider.State, "*", bootDir+"*"))
+	if err != nil || len(found) != 0 {
+		t.Fatalf("failed launch left %v, %v", found, err)
 	}
 
 	reg.SetIntercept(nil)
@@ -261,7 +257,7 @@ func TestLateSupervisorFindsBootFiles(t *testing.T) {
 	})
 }
 
-// lateStart is a managed workload whose stand-in supervisor waits at a named pipe
+// lateStart is a workload whose stand-in supervisor waits at a named pipe
 // before it looks for its boot files.
 type lateStart struct {
 	provider    Provider
@@ -282,7 +278,6 @@ func newLateStart(t *testing.T) lateStart {
 		"read -r _ <'"+late.gate+"'; test -f boot/image && touch '"+late.found+"'")
 	late.spec.ImageRef = fixtureImage
 	late.spec.Labels = map[string]string{idLabel: "late"}
-	late.spec.Owner = workload.Owner{WorkloadID: "late", Generation: 1}
 
 	err := unix.Mkfifo(late.gate, privateFile)
 	if err != nil {
@@ -346,7 +341,7 @@ func (late lateStart) disturb(draw *rapid.T) []*guest {
 
 	for index := range adopted {
 		handle := new(guest)
-		handle.dir, handle.done, handle.owner = dir, make(chan struct{}), late.spec.Owner
+		handle.dir, handle.done = dir, make(chan struct{})
 		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
 
 		err := late.provider.start(draw.Context(), handle, late.spec)

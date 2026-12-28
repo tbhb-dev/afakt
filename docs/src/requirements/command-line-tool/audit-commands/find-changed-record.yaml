@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx8pffk8fm31qtdj6zsk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a record doesn't fit its fingerprint or the ones around it
+  system: audit commands
+  shall: report the number of the first wrong record
+x-afakt-reason: The operator then knows from where on to doubt the log.
+x-afakt-relations:
+  derived-from:
+    - ../../../needs/see-whats-going-on.yaml
+    - ../../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+x-afakt-verification:
+  each-kind:
+    method: test
+    level: part
+    shows: The test changes, deletes, and swaps records, and cuts off the end before the last checkpoint. `afakt audit verify` ends with 1, and names the first wrong record.
