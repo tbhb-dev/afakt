@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/support/process"
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -91,7 +91,8 @@ func TestBundleDuringRepositoryChange(t *testing.T) { //nolint:paralleltest // U
 	for name, action := range map[string]string{ //nolint:paralleltest // The subtests set PATH.
 		"checkout": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" checkout -q HEAD~2`,
 		"commit": `printf 'new contents' >"$COPY_TEST_REPO/file"
-  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c user.name=Tester -c user.email=test@example.invalid commit -qam change`,
+  "$COPY_TEST_GIT" -C "$COPY_TEST_REPO" -c maintenance.auto=false -c user.name=Tester \
+    -c user.email=test@example.invalid commit -qam change`,
 		"repack": `"$COPY_TEST_GIT" -C "$COPY_TEST_REPO" repack -ad`,
 	} {
 		for _, moment := range []string{beforeHEAD, afterHEAD, beforePack} {
@@ -123,13 +124,13 @@ func checkRepositoryChange(t *testing.T, root, original, action, moment string) 
 		wrap(makePack, action, "")
 	}
 
-	bundle, err := New(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root)
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
 		return
 	}
-	defer func() { _ = bundle.Close() }()
+	defer func() { _ = bundle.file.Close() }()
 
 	_, err = os.Stat(hit)
 	if err != nil {
@@ -143,7 +144,7 @@ func checkRepositoryChange(t *testing.T, root, original, action, moment string) 
 	checkBundleObjects(t, root, original, bundle)
 }
 
-func checkBundleObjects(t *testing.T, root, source string, bundle *Bundle) {
+func checkBundleObjects(t *testing.T, root, source string, bundle *packed) {
 	t.Helper()
 
 	dest, header := unpack(t, bundle, bundle.Format)
@@ -237,10 +238,10 @@ func runBundleOutcome(t *testing.T, root, step string) {
 		wrapGit(t)(step, "echo '"+injected+"' >&2; exit 70", "")
 	}
 
-	bundle, err := New(ctx, root)
+	bundle, err := makeBundle(ctx, root)
 	if bundle != nil {
 		t.Cleanup(func() {
-			err := bundle.Close()
+			err := bundle.file.Close()
 			if err != nil {
 				t.Error(err)
 			}
@@ -269,6 +270,26 @@ type readyChild struct {
 	err      error
 }
 
+// waitGone fails the test unless the child is soon gone. A killed process closes its
+// files, which ends the copy, a moment before the system reports it as gone.
+func (c readyChild) waitGone(t *testing.T) {
+	t.Helper()
+
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		after, err := process.Identity(context.Background(), c.pid)
+		if errors.Is(err, process.ErrGone) || err == nil && after != c.identity {
+			return
+		}
+
+		if time.Now().After(end) {
+			t.Errorf("child %d still running (before %q, after %q): %v",
+				c.pid, c.identity, after, err)
+
+			return
+		}
+	}
+}
+
 // readReadyChild reads the child PID written to ready and captures its identity.
 func readReadyChild(ctx context.Context, ready string) readyChild {
 	//nolint:gosec // Test FIFO.
@@ -286,7 +307,7 @@ func readReadyChild(ctx context.Context, ready string) readyChild {
 		}
 	}
 
-	identity, err := process.Identity(pid)
+	identity, err := process.Identity(ctx, pid)
 	if err != nil {
 		return readyChild{
 			pid:      pid,
@@ -333,16 +354,7 @@ func cancelAtPack(t *testing.T) context.Context {
 			return
 		}
 
-		after, err := process.Identity(child.pid)
-		if !errors.Is(err, process.ErrGone) && (err != nil || after == child.identity) {
-			t.Errorf(
-				"child %d still running (before %q, after %q): %v",
-				child.pid,
-				child.identity,
-				after,
-				err,
-			)
-		}
+		child.waitGone(t)
 	})
 
 	return ctx

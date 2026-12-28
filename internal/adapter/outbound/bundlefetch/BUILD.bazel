@@ -13,7 +13,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/adapter/outbound/registryhttp",
-        "//internal/adapter/outbound/releaselist",
+        "//internal/domain/release",
         "//internal/support/faults",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
         "//vendor/oras.land/oras-go/v2/content",
@@ -27,8 +27,8 @@ go_test(
     srcs = ["fetch_test.go"],
     deps = [
         ":bundlefetch",
-        "//internal/adapter/outbound/releaselist",
         "//internal/adapter/outbound/vmimage/vmimagetest",
+        "//internal/domain/release",
         "//internal/support/faults",
         "//vendor/github.com/opencontainers/image-spec/specs-go/v1:specs-go",
     ],

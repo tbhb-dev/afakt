@@ -7,18 +7,26 @@ package afaktwatchdog
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
+	"log/slog"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/bootstrap/watchdog"
-	"go.tbhb.dev/afakt/internal/driver/service/host"
+	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afakt-watchdog/root"
+	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 // A check asks the server for 5 seconds at most. A restart gets 40 seconds, and the rest
 // takes far less.
 const limit = time.Minute
+
+// A check logs far fewer lines than this. Once it's done, a slow reader has this long to
+// take them, and then as long again to take the error.
+const mostLines, lastLines = 16, time.Second
 
 var errLimit = errors.New("the check didn't end within " + limit.String())
 
@@ -40,24 +48,12 @@ func Main(ctx context.Context, version string, args []string, stdout, stderr io.
 		err = errLimit
 	}
 
-	if err != nil {
-		told := make(chan struct{})
+	out, end := newWriter(stderr, 1, lastLines)
+	defer end()
 
-		go func() {
-			defer close(told)
+	var plain cmdutil.OutputMode // The zero mode reports errors as plain text.
 
-			_, _ = fmt.Fprintln(stderr, "error:", err)
-		}()
-
-		select {
-		case <-told:
-		case <-time.After(time.Second): // Nobody reads a pipe that's full.
-		}
-
-		return 1
-	}
-
-	return 0
+	return cmdutil.Exit(err, out, plain)
 }
 
 func run(ctx context.Context, version string, args []string, stdout, stderr io.Writer) error {
@@ -67,11 +63,29 @@ func run(ctx context.Context, version string, args []string, stdout, stderr io.W
 		return err //nolint:wrapcheck // It says what to do.
 	}
 
-	if len(args) == 1 && args[0] == "--version" {
-		_, err = fmt.Fprintln(stdout, version)
+	//nolint:contextcheck // The check gets ctx from the command, which has it from here.
+	cmd := command(factory.Factory{Stdout: stdout, Stderr: stderr, Version: version})
+	cmd.SetArgs(args)
 
-		return err //nolint:wrapcheck // Nothing to add.
-	}
+	return errors.Join(cmd.ExecuteContext(ctx))
+}
 
-	return watchdog.Run(ctx, args, stderr, host.New()) //nolint:wrapcheck // It says what failed.
+func command(deps factory.Factory) *cobra.Command {
+	return root.NewCmdRoot(deps, func(ctx context.Context, options factory.Options) error {
+		return check(ctx, watchdog.Options(options), deps.Stderr, watchdog.Run)
+	})
+}
+
+// check does one check with run. Its log goes to stderr, and nothing waits for somebody to
+// read it, because the restart mustn't either.
+func check(
+	ctx context.Context, options watchdog.Options, stderr io.Writer,
+	run func(context.Context, watchdog.Options, *slog.Logger) error,
+) error {
+	entries, end := newWriter(stderr, mostLines, lastLines)
+	defer end()
+
+	log := slog.New(slog.NewJSONHandler(entries, nil)).With("service", "watchdog")
+
+	return errors.Join(run(ctx, options, log))
 }

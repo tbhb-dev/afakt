@@ -8,7 +8,8 @@ under it. The `workspaces` repository rule finds each e2e workspace by path
 (a MODULE.bazel in `e2e/` or `e2e/<name>/`), follows the `path = "..."` of its
 local_path_override entries to the modules it consumes, and mirrors those
 files, and only those, into a repository (and the preset every workspace's
-.bazelrc imports and any shared Zig downloader config). Each workspace gets a filegroup of
+.bazelrc imports and any shared Zig downloader config). It leaves out the files of a
+module that no consumer reads, see `_unread`. Each workspace gets a filegroup of
 its own files and its modules' files, so a change to a module changes the
 inputs of the workspaces that consume it and no others.
 
@@ -27,6 +28,29 @@ _SKIPPED = [".git", ".venv", "__pycache__", "mutants", ".worktrees", ".hypothesi
 # Each workspace's .bazelrc imports this preset, which sits above the modules.
 _PRESET = RULES + "/preset.bazelrc"
 _ZIG_DOWNLOADER = "third_party/zig-downloader.cfg"
+
+# The packages of tests that a workspace loads something from.
+_READ_TESTS = [RULES + "/" + package for package in ["go/tests", "go/tests/golangci", "lint/tests"]]
+
+def _unread(path):
+    """Whether no consumer of a module reads this file of it.
+
+    A change to such a file runs no smoke test. The mirror doesn't have it, so the smoke
+    test of a consumer that does read it fails. Any other file is in the mirror.
+    """
+    folder, _, name = path.rpartition("/")
+    parts = folder.split("/")
+    return (
+        # The module's own tests. A name such as ast_grep_test.sh says nothing, because
+        # that program is part of a rule.
+        ("tests" in parts and folder not in _READ_TESTS) or
+        "testdata" in parts or name.endswith("_test.go") or
+        (name.startswith("test_") and name.endswith(".py")) or
+        # The settings for linting the module itself.
+        name == ".golangci.yml" or
+        # Documentation.
+        name.endswith(".md")
+    )
 
 def _skipped(path):
     name = path.basename
@@ -81,7 +105,10 @@ def _overrides(rctx, root, module_dir):
     return found
 
 def _module_files(rctx, root, module_dir, files):
-    """The files of a module: all but the directories of its .bazelignore, which hold other modules."""
+    """The files of a module that its consumers read.
+
+    The directories of its .bazelignore hold other modules.
+    """
     ignored = []
     path = rctx.path(root + "/" + module_dir + "/.bazelignore")
     if path.exists:
@@ -93,7 +120,7 @@ def _module_files(rctx, root, module_dir, files):
     return [
         f
         for f in files
-        if f.startswith(prefix) and not any([f.startswith(i) for i in ignored])
+        if f.startswith(prefix) and not _unread(f) and not any([f.startswith(i) for i in ignored])
     ]
 
 def _name(path):

@@ -101,13 +101,13 @@ func TestInstallAfterADrop(t *testing.T) {
 		halfway bool
 	)
 
-	here.site.Intercept = func(http.ResponseWriter, *http.Request, []byte) bool {
+	here.site.SetIntercept(func(http.ResponseWriter, *http.Request, []byte) bool {
 		if left.Add(-1) < 0 {
 			panic(http.ErrAbortHandler)
 		}
 
 		return false
-	}
+	})
 
 	for answered := int64(0); ; answered++ {
 		err := errors.Join(os.RemoveAll(here.home), os.Mkdir(here.home, 0o700))

@@ -14,19 +14,20 @@ import (
 // update calls Enable: ending the running job first would keep a new definition
 // from being written.
 type Schedule interface {
-	// Enable returns what a person has to know or do, if anything.
-	Enable(ctx context.Context) (string, error)
+	// Enable runs the updater now and at each interval. It returns what a person has
+	// to know or do, if anything.
+	Enable(ctx context.Context, every time.Duration) (string, error)
 	Disable(ctx context.Context) error
 }
 
-// Interval is the time between two unattended updates.
-const Interval = 5 * time.Minute
+// interval is the time between two unattended updates.
+const interval = 5 * time.Minute
 
 // EnableUpdater lets the system run afaktup update from now on. It returns what a
 // person has to know or do, if anything. It refuses without both afakt and
 // afaktup, because each run would fail with nobody there to see it.
 func (u Updater) EnableUpdater(ctx context.Context) (string, error) {
-	current, updater, err := u.linked()
+	current, updater, err := u.linked(ctx)
 	if err == nil && (current == "" || updater == "") {
 		err = ErrNotInstalled
 	}
@@ -36,7 +37,7 @@ func (u Updater) EnableUpdater(ctx context.Context) (string, error) {
 	}
 
 	// The schedule's error already says what failed.
-	note, err := u.Schedule.Enable(ctx)
+	note, err := u.Schedule.Enable(ctx, interval)
 
 	return note, errors.Join(err)
 }

@@ -11,23 +11,27 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // Secrets checks records, names and competing writers.
-func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
+func Secrets(t *testing.T, store, writer secrets.Records, database *sql.DB) {
 	t.Helper()
 
 	ctx := t.Context()
 
 	var record secret.Secret
 
-	record.ID, record.ProjectID, record.Name = secret.NewID(time.Now()), defaultProject, "claude"
+	record.ID, record.ProjectID, record.Name = secret.NewID(
+		time.Now(),
+		idbytes.New(),
+	), defaultProject, "claude"
 	record.Type, record.Version, record.Revision = secret.ClaudeCodeOAuthToken, 1, 1
 	record.State, record.Expiry = secret.Unchecked, secret.ExpiryUnknown
 	duplicate, value := record, record.Value
-	duplicate.ID = secret.NewID(time.Now())
+	duplicate.ID = secret.NewID(time.Now(), idbytes.New())
 	value.Version, value.State = 3, secret.Ready // A reserved version 2 left a gap.
 	value.ExpiresAt, value.Expiry = time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC), secret.ExpiryExact
 
@@ -56,7 +60,7 @@ func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
 
 	// The list is sorted by name and leaves out the deleted record.
 	earlier := duplicate
-	earlier.ID, earlier.Name = secret.NewID(time.Now()), "aaa"
+	earlier.ID, earlier.Name = secret.NewID(time.Now(), idbytes.New()), "aaa"
 	must(t, store.InsertSecret(ctx, earlier))
 
 	listed, err := store.ListSecrets(ctx)
@@ -78,7 +82,7 @@ func Secrets(t *testing.T, store, writer port.SecretStore, database *sql.DB) {
 	}
 }
 
-func checkSecret(t *testing.T, store port.SecretStore, want secret.Secret) secret.Secret {
+func checkSecret(t *testing.T, store secrets.Records, want secret.Secret) secret.Secret {
 	t.Helper()
 
 	got, err := store.ReadSecret(t.Context(), want.ID)

@@ -4,29 +4,28 @@
 package installation
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
-)
 
-// The links in the root folder. Each leads to the folder of a version. They move
-// apart from each other, so that a new afaktup can repair a broken afakt.
-const (
-	// Current is the version whose afakt runs.
-	Current = "current"
-	// Updater is the version whose afaktup runs.
-	Updater = "updater"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // ErrForeign reports something in the place of a command that afaktup didn't put
 // there.
 var ErrForeign = errors.New("afaktup didn't make this, so it stays")
 
+// link is the path of a link in the root folder.
+func (i Installation) link(name release.Program) string {
+	return filepath.Join(i.Root, string(name))
+}
+
 // Linked reads the version named by link, even if the target is gone.
-func (i Installation) Linked(link string) (string, error) {
-	target, err := os.Readlink(filepath.Join(i.Root, link))
+func (i Installation) Linked(link release.Program) (string, error) {
+	target, err := os.Readlink(i.link(link))
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
@@ -40,13 +39,13 @@ func (i Installation) Linked(link string) (string, error) {
 
 // LinkedHere returns the version that link leads to in this installation.
 // Missing or relocated folders can be repaired. Other errors stop the caller.
-func (i Installation) LinkedHere(link string) (string, error) {
+func (i Installation) LinkedHere(_ context.Context, link release.Program) (string, error) {
 	version, err := i.Linked(link)
 	if err != nil || version == "" {
 		return "", err
 	}
 
-	target, targetErr := os.Stat(filepath.Join(i.Root, link))
+	target, targetErr := os.Stat(i.link(link))
 	folder, folderErr := os.Stat(i.Folder(version))
 
 	if errors.Is(targetErr, os.ErrNotExist) {
@@ -66,44 +65,33 @@ func (i Installation) LinkedHere(link string) (string, error) {
 }
 
 // Use makes link lead to version, which must be installed.
-func (i Installation) Use(link, version string) error {
+func (i Installation) Use(_ context.Context, link release.Program, version string) error {
 	//nolint:wrapcheck // It names the link.
-	return i.driver.Point(filepath.Join(i.Root, link), i.Folder(version))
+	return i.driver.Point(i.link(link), i.Folder(version))
 }
 
 // command is a link for the name that a person types. Its target never changes,
 // because it leads through one of the links in the root folder.
 type command struct{ link, target string }
 
-func (i Installation) command(name, link string) command {
-	file := i.driver.Executable(name)
-
-	return command{filepath.Join(i.Commands, file), filepath.Join(i.Root, link, file)}
-}
-
-func (i Installation) commands() []command {
-	return []command{i.command("afakt", Current), i.command("afaktup", Updater)}
-}
-
-// Command returns the path in the version that name's link follows. It stays the
-// same through updates.
-func (i Installation) Command(name string) string {
-	file := i.driver.Executable(name)
-	for _, command := range i.commands() {
-		if filepath.Base(command.link) == file {
-			return command.target
-		}
+// command is afakt through the current version, and afaktup through the updater.
+func (i Installation) command(link release.Program) command {
+	name := "afakt"
+	if link == release.Updater {
+		name = "afaktup"
 	}
 
-	return ""
+	file := i.driver.Executable(name)
+
+	return command{filepath.Join(i.Commands, file), filepath.Join(i.link(link), file)}
 }
 
 // Foreign returns the paths of the commands where something else is in the way: a
 // file, a folder, or a link that leads elsewhere.
-func (i Installation) Foreign() []string {
+func (i Installation) Foreign(context.Context) []string {
 	var found []string
 
-	for _, command := range i.commands() {
+	for _, command := range []command{i.command(release.Current), i.command(release.Updater)} {
 		target, err := os.Readlink(command.link)
 		if target != command.target && !errors.Is(err, os.ErrNotExist) {
 			found = append(found, command.link)
@@ -113,17 +101,12 @@ func (i Installation) Foreign() []string {
 	return found
 }
 
-// LinkCurrent adds the command afakt after the current version has passed its trial.
-func (i Installation) LinkCurrent() error { return i.linkCommand(i.command("afakt", Current)) }
-
-// LinkUpdater adds the command afaktup after the updater version has passed its trial.
-func (i Installation) LinkUpdater() error { return i.linkCommand(i.command("afaktup", Updater)) }
-
-// linkCommand adds one command and refuses to replace a foreign entry.
-func (i Installation) linkCommand(command command) error {
+// Link adds the command that leads through a link. It refuses to replace a foreign
+// entry. Call it after the version there has passed its trial.
+func (i Installation) Link(ctx context.Context, link release.Program) error {
 	const shared = 0o755
 
-	foreign := i.Foreign()
+	command, foreign := i.command(link), i.Foreign(ctx)
 	if len(foreign) > 0 {
 		return fmt.Errorf("%w: %s", ErrForeign, strings.Join(foreign, ", "))
 	}

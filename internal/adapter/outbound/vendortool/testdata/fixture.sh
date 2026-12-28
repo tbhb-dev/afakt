@@ -15,6 +15,7 @@ inspect)
   ;;
 overflow) head -c 1048577 /dev/zero ;;
 child | wait)
+  echo 'ok'
   /bin/sh -c 'trap "" TERM HUP; echo $$ > "$HOME/child"; sleep 60' &
   while [ ! -s "$HOME/child" ]; do :; done
   if [ "$1" = wait ]; then wait; fi

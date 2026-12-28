@@ -1,0 +1,255 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+# The Renovate test reads the command that the script runs.
+exports_files(
+    ["vendor.sh"],
+    visibility = ["//ci/renovate:__pkg__"],
+)
+
+pytest_test(
+    name = "watchdog_test",
+    srcs = [
+        "test_watchdog.py",
+        "//:.bazelrc",
+        "//.github:workflows/ci.yml",
+    ],
+    args = ["ci/run/test_watchdog.py"],
+    coverage = ["test_watchdog"],
+)
+
+sh_test(
+    name = "hang_watchdog_test",
+    size = "medium",
+    srcs = ["hang-watchdog_test.sh"],
+    data = ["hang-watchdog.ps1"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "merge_queue_test",
+    size = "small",
+    srcs = ["merge-queue_test.sh"],
+    data = [
+        "merge-queue.sh",
+        "//.github:workflows/ci.yml",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# The interpreter with the YAML loader that the workflow checks use.
+python_tool(name = "python")
+
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "outside_growth_test",
+    size = "small",
+    srcs = ["outside-growth.sh"],
+    args = ["$(rootpath :python)"],
+    data = [":python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+sh_test(
+    name = "outside_growth_script_test",
+    size = "small",
+    srcs = ["outside-growth_test.sh"],
+    args = ["$(rootpath :python)"],
+    data = [
+        "outside-growth.sh",
+        ":python",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "fuzz_script_test",
+    size = "small",
+    srcs = ["fuzz_test.sh"],
+    args = ["$(rootpath fuzz.sh)"],
+    data = ["fuzz.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "keep_crash_test",
+    size = "small",
+    srcs = ["keep-crash_test.sh"],
+    data = ["keep-crash.sh"],
+)
+
+HOOK_TOOLS = select({
+    "@platforms//os:macos": [
+        "@prek_mac//:prek",
+        "@ruff_mac//:ruff",
+    ],
+    "//conditions:default": [
+        "@prek_linux//:prek",
+        "@ruff_linux//:ruff",
+    ],
+})
+
+sh_test(
+    name = "hooks_test",
+    srcs = ["hooks.sh"],
+    args = [
+        "$(rootpath @afakt_rules_cog//:cog)",
+        "$(rootpath @afakt_rules//lint/private:gitleaks)",
+    ] + select({
+        "@platforms//os:macos": [
+            "$(rootpath @prek_mac//:prek)",
+            "$(rootpath @ruff_mac//:ruff)",
+        ],
+        "//conditions:default": [
+            "$(rootpath @prek_linux//:prek)",
+            "$(rootpath @ruff_linux//:ruff)",
+        ],
+    }),
+    data = [
+        "@afakt_rules//lint/private:gitleaks",
+        "@afakt_rules_cog//:cog",
+    ] + HOOK_TOOLS,
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "lint_baselines_test",
+    size = "small",
+    srcs = ["lint_baselines.sh"],
+    args = ["$(rootpath @afakt_rules//lint:lint_baselines_python)"],
+    data = ["@afakt_rules//lint:lint_baselines_python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# CI passes the pull request's merge commit, and the test measures it against its first parent.
+sh_test(
+    name = "pr_size_test",
+    size = "small",
+    srcs = ["pr_size.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# The tests skip without a database, so this one starts Postgres and PgBouncer
+# and fails if either is missing. It needs docker and Ubuntu's pgbouncer.
+sh_test(
+    name = "store_contracts_test",
+    size = "large",
+    srcs = ["store_contracts_test.sh"],
+    args = [
+        "$(rootpath //internal/adapter/outbound/store/postgres:postgres_test)",
+        "$(rootpath //internal/bootstrap/server:server_test)",
+    ],
+    data = [
+        "//internal/adapter/outbound/store/postgres:postgres_test",
+        "//internal/bootstrap/server:server_test",
+    ],
+    tags = [
+        "exclusive",
+        "no-remote",
+        "no-sandbox",  # server_test needs it
+        "requires-network",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# Gazelle in diff mode reads the repository's files, which the test declares, so Bazel reuses a
+# result until one of them changes. It exits 1 when a BUILD file would change.
+sh_test(
+    name = "gazelle_go_test",
+    size = "small",
+    srcs = ["gazelle_go.sh"],
+    args = [
+        "$(rootpath //:gazelle_go)",
+        "$(rootpath @afakt_rules_go//:gazelle)",
+    ],
+    data = [
+        "//:all_files",
+        "//:gazelle_go",
+        "//:go.mod",
+        "//:go.sum",
+        "@afakt_rules_go//:gazelle",
+    ],
+)
+
+sh_test(
+    name = "gazelle_js_test",
+    size = "small",
+    srcs = ["gazelle_js.sh"],
+    args = ["$(rootpath //:gazelle.check)"],
+    data = [
+        "//:all_files",
+        "//:gazelle.check",
+    ],
+)
+
+# Renovate regenerates vendor/. The test runs the same script on a copy of the repository and
+# compares vendor/. The manifest holds a hash of each vendored file, so that Bazel runs the test
+# again when one changes. It needs the network to download Go modules.
+sh_test(
+    name = "vendor_test",
+    size = "medium",
+    srcs = ["vendor.sh"],
+    args = [
+        "$(rootpath @rules_go//go)",
+        "$(rootpath @gazelle//cmd/gazelle)",
+    ],
+    data = [
+        "vendor-lib.sh",
+        "//:all_files",
+        "//:go.mod",
+        "//:go.sum",
+        "@gazelle//cmd/gazelle",
+        "@rules_go//go",
+        "@vendor_manifest//:manifest.txt",
+    ],
+    tags = [
+        "no-sandbox",
+        "requires-network",
+    ],
+)
+
+sh_test(
+    name = "vendor_lib_test",
+    size = "small",
+    srcs = ["vendor-lib_test.sh"],
+    data = ["vendor-lib.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+# CI runs this after the job's own tests, with the same flags, so that bazel-testlogs still holds
+# the go.cover file that each test wrote. The commits and the profiles decide the result, and
+# Bazel runs the test again for each commit.
+sh_test(
+    name = "coverage_test",
+    size = "small",
+    srcs = ["coverage.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)

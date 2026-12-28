@@ -3,7 +3,7 @@ type: Fault
 title: Something interrupts an update by afaktup
 description: afaktup stops partway through an install or an update. A command can work as soon as its trial passes.
 x-afakt-id: 01mamxr85kffvt6shk5btnjabz
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -23,6 +23,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "test/e2e/afaktup/install_test.go#TestInstallAfterADrop"
     shows: stand-in
+  - test: "test/e2e/afaktup/update_test.go#TestStoppedRuns"
+    shows: stand-in
   - test: "internal/adapter/outbound/installation/add_test.go#TestAddFinishesARepair"
     shows: stand-in
   - test: "internal/adapter/outbound/installation/installation_test.go#TestStaging"
@@ -33,7 +35,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/cmd/afaktup/afaktup/releases_test.go#TestCheck"
     shows: stand-in
-  - test: "internal/bootstrap/afaktup/state_internal_test.go#TestSaveRecordFailure"
+  - test: "internal/adapter/outbound/installation/record_test.go#TestSaveRecordFailure"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
@@ -47,14 +49,16 @@ x-afakt-code:
   - file: internal/adapter/outbound/installation/archive.go
     names: [Unpack]
   - file: internal/adapter/outbound/installation/installation.go
-    names: [Staging, remove]
+    names: [Clean, remove]
+  - file: internal/adapter/outbound/installation/stage.go
+    names: [Stage]
   - file: internal/driver/programs/programs.go
     names: [Point]
   - file: internal/adapter/outbound/installation/try.go
-    names: [TryCheck]
+    names: [Try]
   - file: internal/cmd/afaktup/afaktup/afaktup.go
     names: [Main]
-  - file: internal/bootstrap/afaktup/afaktup.go
+  - file: internal/adapter/outbound/installation/record.go
     names: [Save]
 ---
 
@@ -84,17 +88,17 @@ Someone cancels the update, the computer restarts, or something ends the process
 
 ## Detection
 
-After the limit, standard error has `afaktup stopped after ten minutes`, followed by the cause. If `afaktup` can't write the record, standard error shows a path in the folder `state`, sometimes after `replace: rename`. The command then fails.
+After the limit, standard error has `afaktup stopped after ten minutes`, followed by the cause. If `afaktup` can't write the record, the command fails, and standard error names the folder `state`. The message has `last-run.json: file exists` if a folder is in the place of the record.
 
-A crash or a power loss doesn't print a message. If the stop came between the two links, a check says that there's an update.
+A crash or a power loss during an update doesn't print a message. But the next update fails during the wait, with `last update failed: the update still runs, or it stopped before its end`. If the stop came between the two links, a check says that there's an update.
 
-During the wait after a failed update, standard error gives the minutes left and the local time with its zone, for example `tries again in 5 minutes, at 01:05 EST`.
+During the wait after any failed update, standard error has `tries again in`, followed by the minutes left, the local time with its zone, and the reason for the failure.
 
 ## Handling
 
 ### What afakt does
 
-The next run empties `staging` and starts again. If the new version was already in place, `afaktup install` repairs that and keeps the files that are fine.
+The next run that doesn't have to wait empties `staging` and starts again. If the new version was already in place, `afaktup install` repairs that and keeps the files that are fine.
 
 `afaktup update` records a failure before it starts applying a release. After a crash or power loss, a later run waits until the recorded retry time before it tries that release again. After Ctrl-C, it restores the previous record. The limit counts as a failure, like any other error. A later run waits before the next try. If `update` can't write the record before it starts, it doesn't apply the release.
 
@@ -104,4 +108,4 @@ Run `afaktup install` again. If a first install stopped before it added the `afa
 
 ### Not built yet
 
-None.
+Nothing.

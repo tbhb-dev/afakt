@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+exports_files(
+    [
+        "choose-jobs.sh",
+    ],
+    visibility = ["//ci/workflows:__pkg__"],
+)
+
+sh_test(
+    name = "choose_jobs_test",
+    # On a busy runner, it can take longer than the 60 s of a small test.
+    size = "medium",
+    srcs = ["choose-jobs_test.sh"],
+    data = [
+        "choose-jobs.sh",
+        "//:MODULE.bazel",
+        "//.github:workflows/ci.yml",
+    ],
+    target_compatible_with = ["@platforms//os:linux"],
+)

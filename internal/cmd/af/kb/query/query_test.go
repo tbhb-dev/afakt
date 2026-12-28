@@ -35,7 +35,17 @@ func execute(t *testing.T, format string, run query.Run, args ...string) (string
 	var stdout, stderr bytes.Buffer
 
 	mode := cmdutil.OutputMode{Format: format, Agent: false}
-	deps := factory.Factory{Stdout: &stdout, Stderr: &stderr, Getenv: noEnv, Version: "test"}
+	deps := factory.Factory{
+		Stdout:   &stdout,
+		Stderr:   &stderr,
+		Getenv:   noEnv,
+		Version:  "test",
+		IDBytes:  nil,
+		Load:     nil,
+		Changed:  nil,
+		Query:    nil,
+		Assemble: nil,
+	}
 	cmd := query.NewCmdQuery(deps, func() (cmdutil.OutputMode, error) { return mode, nil }, run)
 	cmd.SetArgs(args)
 	cmd.SetFlagErrorFunc(cmdutil.FlagErrorFunc)

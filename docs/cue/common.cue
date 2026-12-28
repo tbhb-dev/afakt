@@ -63,6 +63,10 @@ import (
 	at!: #Instant
 }
 
+// Code that a page is about, from the repository's root: a file, or a folder that ends in a slash.
+// No segment is "." or "..".
+#Paths: [_, ...] & list.UniqueItems() & [...=~"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*/?$" & !~"(^|/)\\.{1,2}(/|$)"]
+
 #PageSidebar: {label?: #OneLine, order?: number, hidden?: bool}
 
 #Common: {

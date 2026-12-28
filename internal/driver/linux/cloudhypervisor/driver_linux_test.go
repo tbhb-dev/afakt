@@ -5,11 +5,13 @@ package cloudhypervisor_test
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -22,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/linux/cloudhypervisor"
 )
 
@@ -147,8 +149,8 @@ func testDir(t *testing.T) string {
 
 // start returns a VM, its guest's connection and the process that the guest names.
 //
-//nolint:ireturn // The driver returns the VM port.
-func start(t *testing.T, dir, mode string) (port.VM, net.Conn, int) {
+//nolint:ireturn // The test passes on the VM that Start returned.
+func start(t *testing.T, dir, mode string) (hypervisor.VM, net.Conn, int) {
 	t.Helper()
 
 	running, err := testDriver(dir).Start(t.Context(), testVM(dir, mode))
@@ -194,7 +196,7 @@ func alive(pid int) bool {
 }
 
 // checkEnd checks the one exit, and that no folder of the VM is left.
-func checkEnd(t *testing.T, running port.VM, dir string, want workload.VMExit) {
+func checkEnd(t *testing.T, running hypervisor.VM, dir string, want workload.VMExit) {
 	t.Helper()
 
 	if exit := <-running.Exited(); exit != want {
@@ -216,21 +218,41 @@ func checkRemoved(t *testing.T, dir string) {
 }
 
 func TestEndOfVM(t *testing.T) {
-	t.Parallel()
+	t.Setenv("TMPDIR", "/tmp") // Keep the guest socket path short.
+
+	var logs bytes.Buffer
+
+	previous := slog.Default()
+
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(previous) })
 
 	for send, want := range map[string]workload.VMExit{
 		"0": {Status: 0, Reason: workload.VMStopped},
 		"9": {Status: 9, Reason: workload.VMFailed},
 	} {
-		dir := testDir(t)
+		dir := t.TempDir()
+
+		err := os.WriteFile(filepath.Join(dir, "boot.img"), nil, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+
 		running, conn, _ := start(t, dir, "wait")
 
-		_, err := io.WriteString(conn, send+"\n")
+		_, err = io.WriteString(conn, send+"\n")
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		checkEnd(t, running, dir, want)
+	}
+
+	if !strings.Contains(
+		logs.String(),
+		`msg="the hypervisor failed" status=9 console="console says console=ttyS0 wait\n"`,
+	) {
+		t.Errorf("failure log: %q", &logs)
 	}
 }
 
@@ -439,8 +461,14 @@ func TestMissingFromHost(t *testing.T) {
 	}
 
 	cases := []hostCase{
-		{absent, self, os.DevNull, passes, "install the static build of Cloud Hypervisor"},
-		{sealed, self, os.DevNull, passes, "install the static build of Cloud Hypervisor"},
+		{
+			absent,
+			self,
+			os.DevNull,
+			passes,
+			"cloud-hypervisor is missing beside afakt-workload: install the release again",
+		},
+		{sealed, self, os.DevNull, passes, "not an executable file"},
 		{dir, self, os.DevNull, passes, "not an executable file"},
 		{self, absent, os.DevNull, passes, "install afakt-workload"},
 		{self, self, os.DevNull, fails, "the sandbox can't run: unsupported operation"},

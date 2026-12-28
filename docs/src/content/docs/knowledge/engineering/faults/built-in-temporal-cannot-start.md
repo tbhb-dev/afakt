@@ -3,7 +3,7 @@ type: Fault
 title: The built-in Temporal can't start
 description: Temporal can't open its ports or files, and takes the whole server down with it.
 x-afakt-id: 01mafp270gf9yv47g5187e02yz
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T07:31:20Z"
@@ -20,8 +20,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
-  - file: internal/bootstrap/server/temporal.go
-    names: [startTemporal]
+  - file: internal/adapter/outbound/temporalserver/running.go
+    names: [Open]
 ---
 
 # The built-in Temporal can't start
@@ -38,7 +38,7 @@ The server doesn't start. Severity is 2.
 
 ## Cause
 
-The built-in Temporal needs about ten free ports and at least 25 open files. Another program can take a port right before Temporal opens it. A slow computer can also run past the time limit. Reproduced by allowing the process only 24 open files. With 30 at `579dec05`, the start hung, and Ctrl-C didn't end it. In about 75 ordinary starts on a Mac, one crashed, because Temporal couldn't connect to its own port, so probability is 3. The other causes come from reading the code.
+The built-in Temporal needs about ten free ports and more than 30 open files. Another program can take a port right before Temporal opens it. A slow computer can also run past the time limit. Reproduced at `16c05a52` by allowing the process only 24 open files, which made it run past the time limit. With 30 at `579dec05`, the start hung. In about 75 ordinary starts on a Mac, one crashed, because Temporal couldn't connect to its own port, so probability is 3. The other causes come from reading the code.
 
 ## Prevention
 
@@ -46,7 +46,9 @@ The system seldom gives out the same free port twice in a row.
 
 ## Detection
 
-The process ends with status 2 and about 30 lines of Go crash report. The first line has a reason, such as `failed to start service worker: context deadline exceeded` or `error creating client: failed reaching server`, but it doesn't mention Temporal.
+The process ends with status 2 and a Go crash report that has `go.temporal.io/server` below its first line. After the time limit or a failed connection, the first line gives a reason, such as `failed to start service worker: context deadline exceeded` or `error creating client: failed reaching server`. If Temporal couldn't open a port, that line may only report a nil pointer dereference and leave out the reason.
+
+The start can also hang. Ctrl-C doesn't end it then.
 
 ## Handling
 
@@ -56,7 +58,7 @@ The whole server crashes. It doesn't try again.
 
 ### What to do
 
-Start the server again. If the start hangs, end the process with `kill -9` first. If it still fails, raise the limit on open files.
+Start the server again. If the start hangs, end the process with `kill -9` first. If it still fails, raise the limit on open files. A limit of 30 is too low.
 
 ### Not built yet
 

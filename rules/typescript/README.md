@@ -16,4 +16,4 @@ depcruise_rules_test(
 
 A case's folder is laid out like the package, so `testdata/boundaries/cycle/src/a.ts` stands for `src/a.ts`. Keep the planted files out of every other check.
 
-Load public symbols from `@afakt_rules_typescript//:defs.bzl`. From the afakt root, run `bazel test @afakt_rules_typescript//...` for module tests and `bazel test //:rules_smoke_typescript_e2e_bare //:rules_smoke_typescript_e2e_smoke` for consumer tests.
+Load public symbols from `@afakt_rules_typescript//:defs.bzl`. From the afakt root, run `bazel test @afakt_rules_typescript//...` for module tests and `bazel test //test/rules:rules_smoke_typescript_e2e_bare //test/rules:rules_smoke_typescript_e2e_smoke` for consumer tests.

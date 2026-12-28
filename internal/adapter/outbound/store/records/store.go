@@ -14,7 +14,6 @@ import (
 // Store owns a migrated database.
 type Store struct {
 	db       *sql.DB
-	tx       *sql.Tx
 	postgres bool
 }
 
@@ -39,7 +38,24 @@ func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error)
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	return Store{db: database, tx: nil, postgres: driver == "pgx"}, nil
+	return Store{db: database, postgres: driver == "pgx"}, nil
+}
+
+// ErrStopped says that the caller asked to stop while the database opened. That's no
+// failure of the database.
+var ErrStopped = errors.New("stopped while the database opened")
+
+// Connect opens the database with open, which also returns the path of its file, or "" if
+// it has none. If ctx ends while open fails, the error wraps [ErrStopped].
+func Connect(
+	ctx context.Context, open func(context.Context) (Store, string, error),
+) (Store, string, error) {
+	store, path, err := open(ctx)
+	if err != nil && ctx.Err() != nil {
+		return Store{}, "", fmt.Errorf("%w: %w", ErrStopped, err)
+	}
+
+	return store, path, err
 }
 
 // Close releases the database connection.

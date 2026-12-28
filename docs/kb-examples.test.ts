@@ -10,7 +10,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 
 const af = resolve(process.env.RUNFILES_DIR!, process.env.AF_BIN!)
-const schemas = [...globSync("docs/cue/*.cue"), "docs/frontmatter.schema.json"]
+const schemas = [...globSync("docs/cue/*.cue"), ...globSync("rules/docs/schemas/*")]
 const batchSize = 50
 
 // A pattern stands for a value that doesn't fit, and matches its key. Text names the rule too.
@@ -26,8 +26,8 @@ const vet = (file: string, source: string) => refuse(file, source)
 const fits = (finding: string | undefined, want: Want) =>
   typeof want === "string" ? finding === want : want.test(/^page\.bad-value (.*)/.exec(finding ?? "")?.[1] ?? "")
 
-// The examples share IDs and link to pages that don't exist, so these rules find mistakes in most of them.
-const otherRules = ["id.duplicate", "link.broken", "relation.broken"]
+// The examples share IDs, and name pages and code that don't exist, so these rules find mistakes in most of them.
+const otherRules = ["id.duplicate", "link.broken", "path.missing", "relation.broken"]
 
 // Returns the findings for each page: the rule with the key or, for a missing section, its title.
 function check(batch: Example[]) {
@@ -317,6 +317,9 @@ A summary.
 ## Controls
 `
 vet("asset.md", asset)
+vet("asset.md", asset.replace("[../controls/example.md]", "[]"))
+refuse("asset.md", asset.replace(/ {2}protected-by.*\n/, ""), "page.incomplete x-afakt-relations.protected-by")
+refuse("asset.md", asset.replace("[../boundaries/example.md]", "[]"), /crosses/)
 refuse("asset.md", asset.replace("protected-by", "protected_by"), "page.unknown-key x-afakt-relations.protected_by")
 vet("doc.md", doc("Procedure", "draft", "x-other-key: 1\n"))
 const agent = doc("Process", "approved", validation).replace("claude-code/claude-opus-5-6", "agent:agent_1")

@@ -9,7 +9,7 @@ macros fail with exactly the messages they return.
 """
 
 load("@rules_testing//lib:test_suite.bzl", "test_suite")
-load("//private:tokens.bzl", "alias_rules_error", "contrast_error", "main_repo_file_error", "name_error", "radix_palette_files", "radix_scales_error")
+load("//private:tokens.bzl", "alias_rules_error", "checks_error", "contrast_error", "main_repo_file_error", "name_error", "radix_palette_files", "radix_scales_error")
 
 def _test_contrast_valid(env):
     pairs = [
@@ -75,6 +75,13 @@ def _test_alias_rules_empty_not_values_of(env):
     error = alias_rules_error([{"not_values_of": [], "targets": "a", "tokens": "b"}])
     env.expect.that_str(error).contains("alias_rules[0]: not_values_of must be a token id")
 
+def _test_checks(env):
+    env.expect.that_bool(checks_error([], []) == None).equals(True)
+    env.expect.that_bool(checks_error(["*.fg", "!docs.*"], "base.tokens.json") == None).equals(True)
+    env.expect.that_str(checks_error("", [])).equals("contrast_covers: must be a token id, a pattern or a list of them, such as color.text or color.fg.*")
+    env.expect.that_str(checks_error([], [""])).equals("raw_values: must be a file, a pattern or a list of them, such as base.tokens.json or radix/*")
+    env.expect.that_str(checks_error([], "!a.json")).equals("raw_values: needs a pattern without !, since ! only excludes")
+
 def _test_scales_valid(env):
     env.expect.that_bool(radix_scales_error(["blue", "slate"]) == None).equals(True)
 
@@ -117,6 +124,7 @@ def rules_test_suite(name):
             _test_alias_rules_not_a_dict,
             _test_alias_rules_unknown_key,
             _test_alias_rules_valid,
+            _test_checks,
             _test_contrast_bad_patterns,
             _test_contrast_large_text,
             _test_contrast_level,

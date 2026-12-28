@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01mar3f03gfz3bsj6r1wxq7z75
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: nobody has installed afakt for this account
   system: updater

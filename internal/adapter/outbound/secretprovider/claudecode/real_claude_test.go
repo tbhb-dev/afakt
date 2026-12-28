@@ -13,6 +13,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 //nolint:paralleltest // Manual test runs an installed CLI.
@@ -28,9 +29,9 @@ func TestRefused(t *testing.T) {
 	_, err := claudecode.New(claudecode.Claude(os.Getenv("HOME"))).
 		Check(ctx, t.TempDir(), port.NewSecretValue([]byte(token)))
 
-	got, ok := errors.AsType[*port.SecretError](err)
-	if !ok || got.Code != port.SecretValueRefused || got.Granted ||
+	got, ok := errors.AsType[*secret.Error](err)
+	if !ok || got.Code != secret.ValueRefused ||
 		strings.Contains(got.Error(), token) {
-		t.Fatalf("want %q, got %v", port.SecretValueRefused, err)
+		t.Fatalf("want %q, got %v", secret.ValueRefused, err)
 	}
 }

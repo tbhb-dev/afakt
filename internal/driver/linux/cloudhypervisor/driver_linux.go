@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/exec"
@@ -20,10 +21,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
 	"go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
+	"go.tbhb.dev/afakt/internal/support/capture"
 )
 
 const (
@@ -74,8 +75,8 @@ func (*Driver) Name() string { return "cloud-hypervisor" }
 // Cloud Hypervisor runs, before the guest has connected. The VM ends if this
 // process dies.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func (d *Driver) Start(ctx context.Context, machine workload.Machine) (port.VM, error) {
+//nolint:ireturn // Start has to match hypervisor.Driver, also for Cloud Hypervisor.
+func (d *Driver) Start(ctx context.Context, machine workload.Machine) (hypervisor.VM, error) {
 	err := d.host.check(ctx, d.program, d.launcher)
 	if err != nil {
 		return nil, err
@@ -129,7 +130,7 @@ func (d *Driver) launch(ctx context.Context, made folder, machine workload.Machi
 	command.Env = []string{} // A nil list would pass on this process's variables.
 
 	// Not a file, so that Wait also waits for every process that holds the pipe.
-	output := files.Limit(console, consoleLimit)
+	output := capture.Limit(console, consoleLimit)
 	command.Stdout, command.Stderr = output, output
 	command.SysProcAttr = new(syscall.SysProcAttr)
 	// The group holds what bubblewrap starts before it ties itself to its parent.
@@ -302,6 +303,10 @@ func (v *vm) finish() {
 	// A launcher that exited with 0 stopped by itself, even if Destroy came next.
 	if v.status == 0 {
 		reason = workload.VMStopped
+	}
+
+	if reason == workload.VMFailed {
+		slog.Error("the hypervisor failed", "status", v.status, "console", string(v.tail()))
 	}
 
 	err := v.listener.Close()

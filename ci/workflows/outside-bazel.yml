@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# Every `run:` step of a workflow that isn't one `bazel test`, `build` or
+# `fetch` command: the workflow, the step's name and the reason. CI checks
+# things through `bazel test` (bazel-010), and //ci/workflows:outside_bazel_test fails on a
+# step that's missing here and on an entry without a step, so that this list
+# can only shrink.
+base-images.yml:
+  Select the base image to publish: Chooses what to publish.
+  Build the base image: Publishing; copies the image out for the job that signs it.
+  Publish and sign the base image: Publishing and signing.
+  Select the VM image to publish: Chooses what to publish.
+  Build the VM image for signing: Publishing; stages the modules to sign.
+  Sign every pack through the signing wrapper: Signing.
+  Read the staged version: Publishing.
+  Attach and verify the signed modules: Signing; refuses to publish a bad signature.
+  Publish and sign the VM image: Publishing and signing.
+cancel-closed.yml:
+  Report cancellation of the older CI run: Reports cancellation requested by the concurrency group.
+  Report cancellation of the older preview pull request run: Reports cancellation requested by the concurrency group.
+  Report cancellation of the older preview push run: Reports cancellation requested by the concurrency group.
+ci.yml:
+  Prepare the runner for Bazel: Prepares the machine.
+  Record the memory for a crash report: Watches the runner and checks nothing.
+  Keep what a crashed Bazel server leaves: Saves logs after a failure and checks nothing.
+  Build and test affected targets: Runs bazel test on the selection without what the next two run.
+  Lint Go code: Runs bazel test on the Go linters and passes it the packages to lint.
+  Install PgBouncer: Installs the package that //ci/run:store_contracts_test starts.
+  Choose whether to test the launcher and boot a guest: Chooses what the next step tests.
+  Test the launcher against a hostile hypervisor, and boot a guest: Prepares the machine, then runs bazel test.
+  Choose the jobs: Chooses which jobs run.
+  Leave out what passed already: Chooses which jobs run.
+  Check workload supervisor cache keys: Reads Bazel action keys and environment from the server.
+  Allow the runner user to open /dev/kvm: Prepares the machine.
+  Cancel the older runs whose group is gone: Frees runners and checks nothing.
+docs-latest.yml:
+  Build the docs: Deploying; copies the site out of Bazel.
+  Install Wrangler: Deploying.
+  Deploy and check the address: Deploying.
+fuzz.yml:
+  Fuzz each target for a minute: Looks for new inputs, which no cached result can do; rules_go can't build for it.
+mac-cache.yml:
+  Check the age of the last build: Chooses whether to build.
+  Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
+  Build what CI's macOS tests use: Fills GitHub's cache and checks nothing.
+previews-build.yml:
+  Decide whether the change reaches ${{ matrix.site }}: Chooses what to deploy.
+  Build ${{ matrix.site }}: Deploying; copies the site out of Bazel.
+previews-cleanup.yml:
+  List the pull requests and sites to clean: Deploying; finds what to delete.
+  Check the site's config: Deploying.
+  Install Wrangler: Deploying.
+  Delete the pr-${{ env.PR }} Preview: Deploying.
+  Mark the preview deployments inactive: Deploying.
+  Refresh the preview comment: Deploying; writes the comment on the pull request.
+previews-closed.yml:
+  Hand off to previews-cleanup.yml: Deploying; starts the cleanup workflow.
+previews-deploy.yml:
+  List the pull requests and sites to deploy: Deploying; finds what to deploy.
+  List pull requests to comment on: Deploying; finds which comments to write.
+  Check the pull request number and the site's config: Deploying.
+  Check that the pull request still needs this commit: Deploying.
+  Install Wrangler: Deploying.
+  Deploy the pr-${{ env.PR }} Preview: Deploying.
+  Record the deployment on the pull request: Deploying.
+  Record a failed deployment: Deploying.
+  Refresh the preview comment: Deploying; writes the comment on the pull request.
+prune-images.yml:
+  List the old images and their signatures: Publishing; lists what pruning would delete.
+prune.yml:
+  Delete old development releases: Publishing; prunes what was published.
+release.yml:
+  Record when the run began: Records a time for the last job and checks nothing.
+  Choose the release version: Publishing.
+  Wait for the merge queue's macOS jobs: Waits for a runner and checks nothing.
+  Build release binaries: Publishing; copies the server image out for the job that pushes it.
+  Sign, notarize and check: Publishing; uses release credentials to sign and obtain notarization from Apple.
+  Sign and verify locally before publishing: Signing.
+  Sign worker binaries before publication: Signing.
+  Publish command bundles and server: Publishing.
+  Publish and verify the signed platform bundles: Publishing and signing.
+  Push the signed tag after all uploads: Publishing.
+  Wait until 20 minutes after the run began: Spaces the releases and checks nothing.
+renovate-approval.yml:
+  Evaluate eligible PRs: Reads and writes GitHub with the App's token.
+renovate.yml:
+  Select the newest verified VM images: Chooses what Renovate may propose, from the registry's newest builds.
+  Prepare cache directory: Prepares the machine.
+  Check Renovate log: Fails the run when Renovate logged a failure; reads this run's log.
+  Remove Renovate log: Cleans up the machine.
+storybook-latest.yml:
+  Build Storybook: Deploying; copies the site out of Bazel.
+  Install Wrangler: Deploying.
+  Deploy and check the address: Deploying.
+vz.yml:
+  Build vm-base, the workspace disk and the workload image: Prepares the boot's inputs and signs them with a test key.
+  Boot vm-base and run the limits test: Boots on the Mac's hypervisor, outside Bazel's sandbox.
+  Run the workload supervisor tests: Boots on the Mac's hypervisor, outside Bazel's sandbox.
+  Boot vm-base through the Mac VM driver alone: Boots on the Mac's hypervisor, outside Bazel's sandbox.

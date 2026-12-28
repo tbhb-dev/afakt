@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - deployment
 x-afakt-id: 01maqzxvr4ejnvb7e76kr3e2cc
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: the server starts again after a stop, a crash, or an update
   system: server

@@ -11,11 +11,7 @@ go_library(
     srcs = ["program.go"],
     importpath = "go.tbhb.dev/afakt/internal/support/program",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/driver/files",
-        "//internal/driver/files/host",
-        "//internal/support/process",
-    ],
+    deps = ["//internal/driver/files"],
 )
 
 go_test(
@@ -25,6 +21,6 @@ go_test(
     visibility = ["//:__pkg__"],
     deps = [
         "//internal/driver/files",
-        "//internal/driver/files/host",
+        "//internal/support/atomicfile",
     ],
 )

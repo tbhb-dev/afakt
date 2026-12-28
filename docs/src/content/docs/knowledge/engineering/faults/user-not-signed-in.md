@@ -3,7 +3,7 @@ type: Fault
 title: The user isn't signed in at the Mac's screen
 description: macOS runs afakt's scheduled job only while its user is signed in at the screen.
 x-afakt-id: 01mamy510kegav7yny0h7qzkn7
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:20:00Z"
@@ -21,7 +21,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/updater.yaml]
 x-afakt-code:
   - file: internal/driver/macos/service/launchd_darwin.go
-    names: [Enable, Enabled]
+    names: [Enable, Enabled, Process, about]
 ---
 
 # The user isn't signed in at the Mac's screen
@@ -50,6 +50,8 @@ None.
 
 The rest happens only in the code: `launchctl` ends with status 125, and a request for the job's state fails with `you aren't signed in at the screen, so your jobs don't run`. No command shows the state yet.
 
+The program `afakt-watchdog` asks macOS for the server's process when [the server hangs](server-hangs.md). Without a session at the screen, it fails with `restart the server: you aren't signed in at the screen, so your jobs don't run`.
+
 ## Handling
 
 ### What afakt does
@@ -59,6 +61,8 @@ It writes the definition into `~/Library/LaunchAgents`. macOS loads the definiti
 ### What to do
 
 Sign in at the screen of the Mac as the user who ran `afaktup service enable updater`. To drop the job instead, run `afaktup service disable updater`, which also works without that session.
+
+If the message comes from `afakt-watchdog`, the server hangs, and signing in doesn't restart it. Follow [the steps for a server that stops answering](server-hangs.md#what-to-do) instead.
 
 ### Not built yet
 

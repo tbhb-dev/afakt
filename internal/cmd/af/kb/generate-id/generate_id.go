@@ -22,7 +22,7 @@ type report struct {
 }
 
 // NewCmdGenerateID constructs the generate-id command. The ID holds the time
-// that now returns.
+// that now returns and the bytes of deps.IDBytes.
 func NewCmdGenerateID(
 	deps factory.Factory, mode func() (cmdutil.OutputMode, error), now func() time.Time,
 ) *cobra.Command {
@@ -41,7 +41,7 @@ func NewCmdGenerateID(
 			return cmdutil.FlagErrorFunc(command, err)
 		}
 
-		newID := typeid.Suffix(now())
+		newID := typeid.Suffix(now(), deps.IDBytes())
 
 		if command.Flag(cmdutil.ModeJSON).Value.String() == "true" ||
 			command.Flag("format").Value.String() == cmdutil.ModeJSON {

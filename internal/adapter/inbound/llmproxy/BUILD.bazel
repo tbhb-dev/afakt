@@ -20,7 +20,8 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/domain/llm",
+        "//internal/domain/network",
         "//internal/support/httphead",
     ],
 )
@@ -37,7 +38,8 @@ go_test(
     embed = [":llmproxy"],
     visibility = ["//:__pkg__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/domain/llm",
+        "//internal/domain/network",
         "//vendor/pgregory.net/rapid",
     ],
 )

@@ -19,8 +19,8 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/bundlefetch"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -35,7 +35,7 @@ const (
 )
 
 // publish makes a digest-addressed artifact with two named layers.
-func publish(t *testing.T, signature string) (*vmimagetest.Registry, releaselist.Release, string) {
+func publish(t *testing.T, signature string) (*vmimagetest.Registry, release.Release, string) {
 	t.Helper()
 
 	reg := vmimagetest.New(t)
@@ -45,14 +45,14 @@ func publish(t *testing.T, signature string) (*vmimagetest.Registry, releaselist
 	sig.Annotations = map[string]string{ocispec.AnnotationTitle: name + ".sigstore.json"}
 	manifest := reg.Manifest(t, sig, archive, sig)
 
-	var release releaselist.Release
+	var listed release.Release
 
-	release.Platforms = map[string]releaselist.Platform{platform: {
+	listed.Platforms = map[string]release.Platform{platform: {
 		Address: reg.Host() + "/test/bundle@" + manifest.Digest.String(),
 		Digest:  archive.Digest.String(), Size: archive.Size,
 	}}
 
-	return reg, release, sig.Digest.String()
+	return reg, listed, sig.Digest.String()
 }
 
 func TestArchive(t *testing.T) {
@@ -72,13 +72,13 @@ func TestArchive(t *testing.T) {
 func run(t *testing.T, mode, want string) {
 	t.Helper()
 
-	reg, release, _ := publish(t, signatureBody)
-	digest := release.Platforms[platform].Digest
+	reg, listed, _ := publish(t, signatureBody)
+	digest := listed.Platforms[platform].Digest
 	ctx, cancel := context.WithCancel(t.Context())
 
 	defer cancel()
 
-	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+	reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if want == "" || !strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			return false
 		}
@@ -90,7 +90,7 @@ func run(t *testing.T, mode, want string) {
 		}
 
 		return true
-	}
+	})
 
 	dir := t.TempDir()
 	fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
@@ -100,7 +100,7 @@ func run(t *testing.T, mode, want string) {
 	}
 
 	// No folder has the name before "..", so only the cleaned path leads to the file.
-	err := fetcher.Archive(ctx, release, platform, dir+"/missing/../"+name)
+	err := fetcher.Archive(ctx, listed, platform, dir+"/missing/../"+name)
 	if want == "" {
 		checkFile(t, filepath.Join(dir, name), err)
 
@@ -135,9 +135,9 @@ func (silent) RoundTrip(request *http.Request) (*http.Response, error) {
 func TestArchiveSilenceLimit(t *testing.T) {
 	t.Parallel()
 
-	var release releaselist.Release
+	var listed release.Release
 
-	release.Platforms = map[string]releaselist.Platform{platform: {
+	listed.Platforms = map[string]release.Platform{platform: {
 		Address: "registry.test/bundle@sha256:" + strings.Repeat("a", 64),
 		Digest:  "sha256:" + strings.Repeat("b", 64),
 		Size:    7,
@@ -146,7 +146,7 @@ func TestArchiveSilenceLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		started := time.Now()
 		err := bundlefetch.Fetcher{Transport: silent{}}.Archive(
-			t.Context(), release, platform, filepath.Join(t.TempDir(), name),
+			t.Context(), listed, platform, filepath.Join(t.TempDir(), name),
 		)
 
 		if !errors.Is(err, faults.ErrSilent) ||
@@ -165,28 +165,28 @@ func TestArchiveDiffersFromList(t *testing.T) {
 	t.Parallel()
 
 	for title, test := range map[string]struct {
-		change func(*releaselist.Platform)
+		change func(*release.Platform)
 		want   string
 	}{
-		"size": {func(p *releaselist.Platform) { p.Size++ }, "want 8 bytes"},
+		"size": {func(p *release.Platform) { p.Size++ }, "want 8 bytes"},
 		"digest": {
-			func(p *releaselist.Platform) { p.Digest = "sha256:" + strings.Repeat("b", 64) },
+			func(p *release.Platform) { p.Digest = "sha256:" + strings.Repeat("b", 64) },
 			"want 7 bytes, sha256:bbb",
 		},
-		"no size": {func(p *releaselist.Platform) { p.Size = 0 }, invalid},
+		"no size": {func(p *release.Platform) { p.Size = 0 }, invalid},
 	} {
 		t.Run(title, func(t *testing.T) {
 			t.Parallel()
 
-			reg, release, _ := publish(t, signatureBody)
-			listed := release.Platforms[platform]
-			refuse(t, reg, listed.Digest)
-			test.change(&listed)
-			release.Platforms[platform] = listed
+			reg, listed, _ := publish(t, signatureBody)
+			bundle := listed.Platforms[platform]
+			reg.SetIntercept(refuse(t, bundle.Digest))
+			test.change(&bundle)
+			listed.Platforms[platform] = bundle
 
 			dir := t.TempDir()
 			err := bundlefetch.Fetcher{Transport: reg.Transport()}.Archive(
-				t.Context(), release, platform, filepath.Join(dir, name),
+				t.Context(), listed, platform, filepath.Join(dir, name),
 			)
 			checkFailure(t, dir, title, test.want, err)
 		})
@@ -194,10 +194,10 @@ func TestArchiveDiffersFromList(t *testing.T) {
 }
 
 // refuse fails the test when anything asks for the blob with digest.
-func refuse(t *testing.T, reg *vmimagetest.Registry, digest string) {
+func refuse(t *testing.T, digest string) func(http.ResponseWriter, *http.Request, []byte) bool {
 	t.Helper()
 
-	reg.Intercept = func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
+	return func(_ http.ResponseWriter, req *http.Request, _ []byte) bool {
 		if strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			t.Errorf("%s %s asks for the archive", req.Method, req.URL.Path)
 		}
@@ -232,15 +232,17 @@ func TestSignature(t *testing.T) {
 func runSignature(t *testing.T, test signatureCase) {
 	t.Helper()
 
-	reg, release, sigDigest := publish(t, test.published)
-	refuse(t, reg, release.Platforms[platform].Digest)
+	reg, listed, sigDigest := publish(t, test.published)
+	intercept := refuse(t, listed.Platforms[platform].Digest)
 
 	if test.sent != "" {
-		replace(reg, sigDigest, test.sent)
+		intercept = replace(intercept, sigDigest, test.sent)
 	}
 
+	reg.SetIntercept(intercept)
+
 	got, err := bundlefetch.Fetcher{Transport: reg.Transport()}.Signature(
-		t.Context(), release, platform,
+		t.Context(), listed, platform,
 	)
 	if test.want == "" {
 		if err != nil || string(got) != test.published {
@@ -259,26 +261,28 @@ func TestSignatureNamesArchive(t *testing.T) {
 	t.Parallel()
 
 	// The same content gives both files the same digest.
-	reg, release, digest := publish(t, archiveBody)
-	refuse(t, reg, digest)
+	reg, listed, digest := publish(t, archiveBody)
+	reg.SetIntercept(refuse(t, digest))
 
 	got, err := bundlefetch.Fetcher{Transport: reg.Transport()}.Signature(
-		t.Context(), release, platform,
+		t.Context(), listed, platform,
 	)
 	if err == nil || got != nil || !strings.Contains(err.Error(), "digest of the archive") {
 		t.Fatalf("got %q, %v", got, err)
 	}
 
-	_, manifest, _ := strings.Cut(release.Platforms[platform].Address, "@")
+	_, manifest, _ := strings.Cut(listed.Platforms[platform].Address, "@")
 	if downloads := reg.Downloads(); !slices.Equal(downloads, []string{manifest}) {
 		t.Fatalf("asked for %v, want only the manifest %s", downloads, manifest)
 	}
 }
 
 // replace sends body for the blob with digest, and leaves the rest as it was.
-func replace(reg *vmimagetest.Registry, digest, body string) {
-	next := reg.Intercept
-	reg.Intercept = func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
+func replace(
+	next func(http.ResponseWriter, *http.Request, []byte) bool,
+	digest, body string,
+) func(http.ResponseWriter, *http.Request, []byte) bool {
+	return func(writer http.ResponseWriter, req *http.Request, content []byte) bool {
 		if !strings.HasSuffix(req.URL.Path, "/blobs/"+digest) {
 			return next(writer, req, content)
 		}
@@ -312,19 +316,19 @@ func TestMissingLayerNamesLayer(t *testing.T) {
 
 			manifest := reg.Manifest(t, sig, only)
 
-			var release releaselist.Release
+			var listed release.Release
 
-			release.Platforms = map[string]releaselist.Platform{platform: {
+			listed.Platforms = map[string]release.Platform{platform: {
 				Address: reg.Host() + "/test/bundle@" + manifest.Digest.String(),
 				Digest:  archive.Digest.String(), Size: archive.Size,
 			}}
 
 			fetcher := bundlefetch.Fetcher{Transport: reg.Transport()}
 
-			_, err := fetcher.Signature(t.Context(), release, platform)
+			_, err := fetcher.Signature(t.Context(), listed, platform)
 			if title == archiveBody {
 				err = fetcher.Archive(
-					t.Context(), release, platform, filepath.Join(t.TempDir(), name),
+					t.Context(), listed, platform, filepath.Join(t.TempDir(), name),
 				)
 			}
 

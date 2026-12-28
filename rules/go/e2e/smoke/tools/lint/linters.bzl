@@ -3,14 +3,9 @@
 
 """golangci-lint over this repository's config, as a consumer declares it."""
 
-load("@afakt_rules_go//:defs.bzl", "golangci_lint_aspect_factory", "golangci_lint_test_factory")
-load("@afakt_rules_go//tests/golangci:oracle.bzl", "golangci_lint_parity_test_factory")
+load("@afakt_rules_go//:defs.bzl", "golangci_lint_test_factory")
 
-golangci_lint = golangci_lint_aspect_factory(
+golangci_lint_test = golangci_lint_test_factory(
     config = "//:.golangci.yml",
     go_mod = Label("//:go.mod"),
 )
-
-golangci_lint_test = golangci_lint_test_factory(golangci_lint)
-
-golangci_lint_parity_test = golangci_lint_parity_test_factory(golangci_lint)

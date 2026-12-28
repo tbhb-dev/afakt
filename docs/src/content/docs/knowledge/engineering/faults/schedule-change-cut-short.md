@@ -3,7 +3,7 @@ type: Fault
 title: A change to the schedule is cut short
 description: afakt ends a scheduled job before it loads the new definition, and doesn't get to the second step.
 x-afakt-id: 01mamy5112eq1949q6135eeq35
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:20:00Z"
@@ -52,17 +52,17 @@ None.
 
 ## Detection
 
-If the program takes too long, the command ends with status 1, and standard error has `its last run hasn't ended after 10s: try again later`. On a full disk, `enable` reports the system's own error. After an interruption or a crash, nothing reports later that the job is off. No `afaktup` command shows the job's state yet. On a Mac, run `launchctl print gui/$(id -u)/dev.afakt.updater` to inspect it.
+If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. If someone presses Control-C during the wait, the error ends in `end it: interrupt signal received`. After a crash, or if something ends the command by force, afakt doesn't report anything by itself, but the job's state says that it isn't on. No `afaktup` command shows that state yet. On a Mac, run `launchctl print gui/$(id -u)/dev.afakt.updater` to see it.
 
 ## Handling
 
 ### What afakt does
 
-It reports the error. The old definition stays until the new one replaces it in one step, so half a file can't remain. macOS loads the definition that's there at the next login.
+It reports the error. The old definition stays until the new one replaces it in one step, so half a file can't remain. macOS loads the definition that's there at the next login, even if someone was turning the job off. Nobody has tested that login.
 
 ### What to do
 
-Run the same command again: `afaktup service enable updater` or `afaktup service disable updater`. That's also right after an interruption, and it works from any of these states. It fails again if its cause is still there, such as a full disk.
+If the disk is full, [free some space](mac-disk-full.md#what-to-do) first. If the program is still running, wait until it ends. Then run the same command again, `afaktup service enable updater` or `afaktup service disable updater`. It can finish from whatever state the first try left.
 
 ### Not built yet
 

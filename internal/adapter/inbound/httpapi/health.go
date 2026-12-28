@@ -80,18 +80,23 @@ func ServeListener(
 
 	log.InfoContext(ctx, "listening", "address", listener.Addr().String())
 
+	var serveErr error
+
 	select {
-	case err := <-done:
-		return fmt.Errorf("serve HTTP: %w", err)
+	case serveErr = <-done:
 	case <-ctx.Done():
 	}
 
+	// Running requests can still end, also when the listener has failed.
 	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
 	defer cancel()
 
 	err := srv.Shutdown(drain)
 
-	serveErr := <-done
+	if serveErr == nil {
+		serveErr = <-done
+	}
+
 	if !errors.Is(serveErr, http.ErrServerClosed) {
 		return fmt.Errorf("serve HTTP: %w", serveErr)
 	}
@@ -105,6 +110,14 @@ func ServeListener(
 
 // Checks probes only configured external clients.
 type Checks map[string]func(context.Context) bool
+
+// Enable adds the check for name when on says the service is configured. Without
+// it, the service isn't probed at all and doesn't appear in the answer.
+func (checks Checks) Enable(name string, on bool, check func(context.Context) bool) {
+	if on {
+		checks[name] = check
+	}
+}
 
 // Health reports each check. It answers with the status notReady when one fails, or when the
 // service stops.

@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - health
 x-afakt-id: 01mam9vhxqfehtdk17sekveqs4
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a workload ended while the worker wasn't running
   system: worker

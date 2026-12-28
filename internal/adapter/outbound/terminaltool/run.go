@@ -18,8 +18,8 @@ import (
 
 	"golang.org/x/term"
 
+	"go.tbhb.dev/afakt/internal/driver/process"
 	"go.tbhb.dev/afakt/internal/driver/terminal/host"
-	"go.tbhb.dev/afakt/internal/support/process"
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
@@ -57,7 +57,7 @@ func Run(
 	cmd.Stdin = terminal
 	cmd.Stdout = out
 	cmd.Stderr = out
-	cmd.Cancel = func() error { return process.Terminate(cmd.Process) }
+	cmd.Cancel = func() error { return process.Terminate(ctx, cmd.Process) }
 	cmd.WaitDelay = terminationGrace
 
 	defer func() {

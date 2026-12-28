@@ -5,7 +5,6 @@
 package afaktup
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -14,23 +13,15 @@ import (
 	"os"
 	"time"
 
-	_ "embed"
-
-	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 const commandLimit = 10 * time.Minute
-
-//go:embed 1.root.json
-var embeddedRoot []byte
-
-// Root returns a copy of the embedded first root file of the release list.
-func Root() []byte { return bytes.Clone(embeddedRoot) }
 
 // Options are what a test changes about afaktup.
 type Options struct {
@@ -51,45 +42,61 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		return cmdutil.Exit(err, stderr, mode)
 	}
 
-	if options.Source.List == "" {
-		options.Source = afaktup.Published(Root())
-	}
-
-	notice := func(text string) { _, _ = fmt.Fprintln(stderr, text) }
-	// Only a command that needs the environment reads it.
-	connect := func() (update.Updater, error) {
-		return afaktup.New(options.Source, os.LookupEnv, notice)
-	}
 	cmd := root.NewCmdRoot(factory.Factory{
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,
-		Check:          with(connect, update.Updater.Check),
-		Install:        with(connect, update.Updater.Install),
-		Update:         with(connect, update.Updater.Update),
-		EnableUpdater:  with(connect, update.Updater.EnableUpdater),
-		DisableUpdater: with(connect, update.Updater.DisableUpdater),
+		Check: func(ctx context.Context) (release.Status, error) {
+			// Only a command that needs the environment reads it.
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			if err != nil {
+				return release.Status{}, errors.Join(err)
+			}
+
+			return updater.Check(ctx)
+		},
+		Install: func(ctx context.Context) (string, error) {
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			if err != nil {
+				return "", errors.Join(err)
+			}
+
+			return updater.Install(ctx)
+		},
+		Update: func(ctx context.Context) (string, error) {
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			if err != nil {
+				return "", errors.Join(err)
+			}
+
+			return updater.Update(ctx)
+		},
+		EnableUpdater: func(ctx context.Context) (string, error) {
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			if err != nil {
+				return "", errors.Join(err)
+			}
+
+			return updater.EnableUpdater(ctx)
+		},
+		DisableUpdater: func(ctx context.Context) (string, error) {
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			if err != nil {
+				return "", errors.Join(err)
+			}
+
+			return updater.DisableUpdater(ctx)
+		},
 	})
 	cmd.SetArgs(append([]string{}, args...))
 
-	err = cmd.ExecuteContext(ctx)
+	ran, err := cmd.ExecuteContextC(ctx)
+	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage {
+		mode = cmdutil.UsageMode(ran, err, args, os.Getenv)
+	}
+
 	// Only the limit ends ctx this way. After an interruption, it says canceled.
 	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
 	}
 
 	return cmdutil.Exit(err, stderr, mode)
-}
-
-func with[T any](
-	connect func() (update.Updater, error), call func(update.Updater, context.Context) (T, error),
-) func(context.Context) (T, error) {
-	return func(ctx context.Context) (T, error) {
-		updater, err := connect()
-		if err != nil {
-			var zero T
-
-			return zero, errors.Join(err)
-		}
-
-		return call(updater, ctx)
-	}
 }

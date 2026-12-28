@@ -12,6 +12,8 @@ relations: [=~"^[a-z]+(-[a-z]+)*$"]: {
 	back!:  string
 	pairs!: {[string]: [string, ...string]}
 	one:    [...string] | *[]
+	// Types that may say with an empty list that there is no target.
+	empty: [...string] | *[]
 }
 
 relations: {
@@ -47,6 +49,9 @@ relations: {
 	"will-replace": {says: "will replace", back: "To be replaced by", pairs: {
 		"Architecture": ["Architecture"]
 	}, one: ["Architecture"]}
+	"describes": {says: "describes", back: "Described by", pairs: {
+		"Architecture": ["System", "Requirement", "Constraint", "Security Control", "Threat"]
+	}}
 	"alias-of": {says: "is another name for", back: "Also called", pairs: {
 		"Term Alias": ["Term"]
 	}, one: ["Term Alias"]}
@@ -78,7 +83,7 @@ relations: {
 	"protected-by": {says: "is protected by", back: "Protects", pairs: {
 		"Asset":          ["Security Control"]
 		"Trust Boundary": ["Security Control"]
-	}}
+	}, empty: ["Asset", "Trust Boundary"]}
 	"carried-out-by": {says: "is carried out by", back: "Can carry out", pairs: {
 		"Threat": ["Threat Actor"]
 	}}
@@ -107,7 +112,8 @@ relations: {
 			(name)?: [#Target | #URL, ...#Target | #URL] & list.UniqueItems()
 		}
 		if !list.Contains(targets, "URL") {
-			(name)?: [#Target, ...#Target] & list.UniqueItems()
+			if list.Contains(relation.empty, #type) {(name)?: [...#Target] & list.UniqueItems()}
+			if !list.Contains(relation.empty, #type) {(name)?: [#Target, ...#Target] & list.UniqueItems()}
 		}
 		if list.Contains(relation.one, #type) {(name)?: list.MaxItems(1)}
 	}

@@ -18,6 +18,14 @@ stdout 'af kb check: 1 error and 0 advice on 1 page\. Checked 5 pages\.\\ndocs/s
 ! stderr .
 cp stdout answer.json
 
+# An edit through a linked folder gives the same answer.
+[symlink] symlink linked -> docs/src/content/docs
+[symlink] cp broken.txt linked/first.md
+[symlink] stdin linked.json
+[symlink] af kb check --format hook
+[symlink] cmp stdout answer.json
+[symlink] ! stderr .
+
 # An edit of the other page still counts that error.
 stdin second.json
 af kb check --format hook
@@ -138,11 +146,11 @@ stdin first.json
 af kb check --format hook
 stdout 'compile schemas: invalid schema: rules/docs/schemas/docs\.cue:3:16: #Page\.pages: reference \\"#Arc42Pag\\" not found\\n'
 
-# A missing schema file comes first in the reason.
+# A missing schema file.
 rm rules/docs/schemas/docs.cue
 stdin first.json
 af kb check --format hook
-stdout 'so nothing checked your change: invalid schema: missing rules/docs/schemas/docs\.cue\\n'
+stdout 'so nothing checked your change: read schemas: read \\"rules/docs/schemas/docs\.cue\\": file does not exist\\n'
 mv docs.cue rules/docs/schemas/docs.cue
 
 # A file outside the knowledge base doesn't need them.
@@ -258,6 +266,8 @@ type: Guide
 [broken](missing.md)
 -- first.json --
 {"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/first.md"}}
+-- linked.json --
+{"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"linked/first.md"}}
 -- second.json --
 {"hook_event_name":"PostToolUse","tool_name":"Edit","tool_input":{"file_path":"docs/src/content/docs/second.md"}}
 -- outside.json --

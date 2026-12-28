@@ -11,9 +11,25 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
+
+// Store persists LLM profile records. A write with an old revision fails with
+// llmprofile.ErrStale.
+type Store interface {
+	// InsertLLMProfile fails with llmprofile.ErrExists while the project has the same Ref.
+	InsertLLMProfile(ctx context.Context, profile llmprofile.Profile) error
+	ReadLLMProfile(
+		ctx context.Context,
+		projectID string,
+		key llmprofile.Lookup,
+	) (llmprofile.Record, error)
+	// ListLLMProfiles returns the newest first. An empty secretID means all.
+	ListLLMProfiles(ctx context.Context, projectID, secretID string) ([]llmprofile.Record, error)
+	UpdateLLMProfileSecret(ctx context.Context, id string, revision uint64, secretID string) error
+	DeleteLLMProfile(ctx context.Context, id string, revision uint64) error
+}
 
 // SecretReader reads secret metadata records without touching secret values.
 type SecretReader interface {
@@ -22,14 +38,14 @@ type SecretReader interface {
 
 // Service manages LLM profiles. Only Get and Resolve read secret values.
 type Service struct {
-	profiles port.LLMProfileStore
+	profiles Store
 	records  SecretReader
 	granter  SecretGranter
 	memory   *cache
 }
 
 // New returns a service with no values in memory yet.
-func New(profiles port.LLMProfileStore, records SecretReader, granter SecretGranter) *Service {
+func New(profiles Store, records SecretReader, granter SecretGranter) *Service {
 	return &Service{profiles: profiles, records: records, granter: granter, memory: newCache()}
 }
 
@@ -54,7 +70,7 @@ func (s *Service) Create(
 
 	var profile llmprofile.Profile
 
-	profile.ID, profile.ProjectID = llmprofile.NewID(time.Now()), projectID
+	profile.ID, profile.ProjectID = llmprofile.NewID(time.Now(), idbytes.New()), projectID
 	profile.Ref = llmprofile.Ref{Provider: parsedProvider, Name: name}
 	profile.SecretID, profile.Revision = secretID, 1
 

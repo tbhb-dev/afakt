@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - workloads
 x-afakt-id: 01majnknvnf0psbjawfrngqt36
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: no VM image on the computer fits this afakt, and the command can't download one
   system: create command

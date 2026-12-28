@@ -34,16 +34,28 @@ go_test(
         "directory_internal_test.go",
         "folders_internal_test.go",
     ],
+    data = glob(["testdata/**"]),
     embed = [":folders"],
+    embedsrcs = select({
+        "@rules_go//go/platform:darwin": [
+            "testdata/matrix.txt",
+        ],
+        "@rules_go//go/platform:ios": [
+            "testdata/matrix.txt",
+        ],
+        "//conditions:default": [],
+    }),
     tags = ["macos"],
     target_compatible_with = ["@platforms//os:macos"],
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:darwin": [
             "//internal/driver/folders",
+            "//internal/driver/folders/folderstest",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/driver/folders",
+            "//internal/driver/folders/folderstest",
         ],
         "//conditions:default": [],
     }),

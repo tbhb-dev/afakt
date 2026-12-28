@@ -24,6 +24,7 @@ ascm
 askpass
 asname
 astrojs
+atomicfile
 attisdropped
 attname
 attnum
@@ -333,7 +334,6 @@ journalctl
 jsonlog
 jsonproto
 junitxml
-kbcheck
 kbcue
 kbdinteractiveauthentication
 kblint

@@ -57,12 +57,12 @@ When a model finds a way for progress to stop, keep its counterexample. It's oft
 
 Bazel runs the generated cases and the seeds of each fuzz target like any other test. When one of them fails, reduce the input and add it as a regression case.
 
-Seeds find nothing new. For that, a job on `main` fuzzes each target for a minute every night, and when one fails, the artifact `fuzz-failures` of that run has the input, and a file `repeat.txt` with the command that runs it again.
+Seeds find nothing new. For that, a job on `main` fuzzes each target for a minute every night. It runs on Linux and leaves out targets in files for macOS or Windows. When one fails, the artifact `fuzz-failures` of that run has the input, and a file `repeat.txt` with the command that runs it again.
 
 You can do the same for one test file. The first argument is the folder for the findings:
 
 ```sh
-BAZEL=bazelisk .github/fuzz.sh /tmp/fuzz internal/support/wire/wire_test.go
+BAZEL=bazelisk ci/run/fuzz.sh /tmp/fuzz internal/support/wire/wire_test.go
 ```
 
 ## Start the built program

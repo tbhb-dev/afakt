@@ -15,12 +15,12 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
-var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
+var errDatabase = fmt.Errorf("%w: disk I/O error", secret.ErrDatabaseUnavailable)
 
 // wantGet expects this view of the fixture's profile, after so many reads in all.
 func (f *resolving) wantGet(
@@ -108,27 +108,27 @@ func TestStatesOfFailedLoads(t *testing.T) {
 		reads  int64
 	}{
 		{
-			func(f *resolving) { f.Fail(port.ErrSecretStoreLocked) },
+			func(f *resolving) { f.Fail(secret.ErrSecretStoreLocked) },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreLocked, 1,
 		},
 		{
-			func(f *resolving) { f.Fail(port.ErrSecretStoreUnanswered) },
+			func(f *resolving) { f.Fail(secret.ErrSecretStoreUnanswered) },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreUnanswered, 1,
 		},
 		{
-			func(f *resolving) { f.Fail(port.ErrSecretStoreDenied) },
+			func(f *resolving) { f.Fail(secret.ErrSecretStoreDenied) },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreDenied, 1,
 		},
 		{
-			func(f *resolving) { f.Fail(port.ErrSecretStoreUnavailable) },
+			func(f *resolving) { f.Fail(secret.ErrSecretStoreUnavailable) },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreUnavailable, 1,
 		},
 		{
-			func(f *resolving) { f.Fail(port.ErrSecretNotFound) },
+			func(f *resolving) { f.Fail(secret.ErrSecretNotFound) },
 			llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing, 1,
 		},
 		{
-			func(f *resolving) { f.lockErr = port.ErrServerLockLost },
+			func(f *resolving) { f.lockErr = ownership.ErrServerLockLost },
 			llmprofile.StateUnavailable, llmprofile.ReasonSecretStoreUnavailable, 0,
 		},
 		{
@@ -218,7 +218,7 @@ func TestReadyOutlivesTheStore(t *testing.T) {
 		time.Sleep(time.Second) // IDs sort by time.
 		mustCreate(t, fix.svc, altProfile, fix.second)
 		fix.wantGet(t.Context(), t, llmprofile.StateReady, "", 1)
-		fix.Fail(port.ErrSecretStoreLocked)
+		fix.Fail(secret.ErrSecretStoreLocked)
 		fix.wantGet(t.Context(), t, llmprofile.StateReady, "", 1)
 		fix.wantList(t, "", llmprofile.StateNotLoaded, llmprofile.StateReady)
 		fix.wantList(t, fix.first, llmprofile.StateReady)

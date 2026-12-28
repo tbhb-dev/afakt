@@ -27,7 +27,10 @@ load("//private:formatter_include.bzl", "formatter_include")
 # gazelle:prefix go.tbhb.dev/afakt/rules/go
 # gazelle:exclude tests
 # gazelle:exclude e2e
-gazelle(name = "gazelle")
+gazelle(
+    name = "gazelle",
+    visibility = ["//visibility:public"],
+)
 
 exports_files([
     ".go-arch-lint.yml",
@@ -65,13 +68,13 @@ bzl_library(
     deps = [
         "//private:deadcode",
         "//private:go_arch_lint",
-        "//private:go_fix",
         "//private:go_mod_scan",
         "//private:go_mod_tidy",
         "//private:gobco",
         "//private:golangci_lint",
         "//private:gomutants",
         "//private:govulncheck",
+        "//private:nogo",
     ],
 )
 
@@ -103,7 +106,7 @@ formatter(
 #
 # .golangci.yml is a copy too, and not a link, because a link breaks when
 # somebody extracts this module alone. It isn't in LINT_CONFIGS, which compares
-# with the module in rules/: the root's //:rules_go_golangci_config_test compares
+# with the module in rules/: the root's //test/lint:rules_go_golangci_config_test compares
 # it. After a change to the root's file, run
 # `cp .golangci.yml rules/go/.golangci.yml` in the root.
 LINT_CONFIGS = [
@@ -219,8 +222,11 @@ FORMATTERS = [
     "@afakt_rules//format:shfmt",
 ]
 
-# The fmt fixtures are deliberately unformatted.
-FORMAT_EXCLUDE = ["tests/fmt/dirty/*"]
+# The fmt fixtures are deliberately unformatted, and so is the tab in a constraint.
+FORMAT_EXCLUDE = [
+    "tests/fmt/dirty/*",
+    "tests/golangci/fixture/builds/nocgo_tab.go",
+]
 
 format(
     name = "format",

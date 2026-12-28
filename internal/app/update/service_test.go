@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/app/update"
 )
@@ -14,9 +15,11 @@ import (
 func TestEnableUpdater(t *testing.T) {
 	t.Parallel()
 
-	note, err := on(newHost("v1", "v1")).EnableUpdater(t.Context())
-	if err != nil || note != "a note" {
-		t.Errorf("enable: %q, %v", note, err)
+	enabled := newHost("v1", "v1")
+
+	note, err := on(enabled).EnableUpdater(t.Context())
+	if err != nil || note != "a note" || enabled.every != 5*time.Minute {
+		t.Errorf("enable: %q, %v, every %s", note, err, enabled.every)
 	}
 
 	unreadable := func(link string) *host {

@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_test")
+
+repo_files()
+
+# Run it with images/vm-base/supervisor-test.sh, which prepares the guests that it boots.
+go_test(
+    name = "boottest_test",
+    srcs = ["vz_darwin_test.go"],
+    target_compatible_with = ["@platforms//os:macos"],
+    visibility = ["//:__pkg__"],
+    deps = select({
+        "@rules_go//go/platform:darwin": [
+            "//internal/adapter/outbound/vmprovider",
+            "//internal/adapter/outbound/vmprovider/vmprovidertest",
+            "//internal/app/workload",
+            "//internal/domain/workload",
+        ],
+        "@rules_go//go/platform:ios": [
+            "//internal/adapter/outbound/vmprovider",
+            "//internal/adapter/outbound/vmprovider/vmprovidertest",
+            "//internal/app/workload",
+            "//internal/domain/workload",
+        ],
+        "//conditions:default": [],
+    }),
+)

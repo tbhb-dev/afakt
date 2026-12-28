@@ -3,7 +3,7 @@ type: Fault
 title: A guest's clock is wrong
 description: The clock in a workload can differ from the computer's after sleep or a change to the host clock.
 x-afakt-id: 01mamws916fn0t65e51dn6f3yq
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T01:45:00Z"
@@ -70,7 +70,9 @@ For the two connections of afakt's own, the long validity of the certificates.
 
 ## Detection
 
-After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. In the workload, a program can refuse the certificate of a public site as not valid yet or expired. One that uses OpenSSL says `certificate is not yet valid`, and one in Go says `certificate has expired or is not yet valid`.
+After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. In the workload, a program can refuse the certificate of a public site as not valid yet or expired. One that uses OpenSSL says `certificate is not yet valid` or `certificate has expired`, and one in Go says `certificate has expired or is not yet valid`.
+
+If the guest refuses the time, the supervisor's log says `the guest refused its clock`, and then the reason, such as `settimeofday_failed`. `afakt workload view --local ID` shows where that log is.
 
 ## Handling
 
@@ -82,8 +84,8 @@ The stand-in test simulates host clock changes and compares the time the guest a
 
 ### What to do
 
-Compare `afakt workload exec --local ID -- date -u` with `date -u` on the Mac. A program in the workload can't set the clock, because it doesn't have the right to. If the time matters, save your files and create a new workload.
+Compare `afakt workload exec --local ID -- date -u` with `date -u` on the Mac. If they differ, wait a minute and compare again. The supervisor corrects the clock by itself after the Mac's clock jumps, but it can take longer if the guest didn't answer for a while. Still wrong? Look for `the guest refused its clock` in the supervisor's log. A program in the workload can't set the clock, because it doesn't have the right to. If the time matters, save your files and create a new workload.
 
 ### Not built yet
 
-The real Mac sleep measurement remains open in tbhb-dev/afakt#1429.
+Nothing.

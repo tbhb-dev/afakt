@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - credentials
 x-afakt-id: 01mar03e7perct5mxb4q4qjnsp
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   if: the server has no way to check the sign-ins of a provider
   system: server

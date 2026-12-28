@@ -19,10 +19,10 @@ import (
 
 	"oras.land/oras-go/v2/content"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/cow"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/cow"
 )
 
 const (
@@ -227,12 +227,12 @@ func verify(ctx context.Context, path string, blob Blob) error {
 func download(ctx context.Context, blob Blob, partial, entry string, source Source) error {
 	name := partial + ".lock"
 
-	err := files.Create(name)
+	err := atomicfile.Create(name)
 	if err != nil {
 		return errors.Join(err)
 	}
 
-	held, err := host.New().WaitLock(ctx, name, files.Exclusive)
+	held, err := files.WaitLock(ctx, name, files.Exclusive)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -272,15 +272,27 @@ func removeIfExists(path string) error {
 // preparePartial seals and closes the verified file before it can be moved.
 func preparePartial(ctx context.Context, blob Blob, partial string, source Source) error {
 	file, err := openRegular(partial, os.O_RDWR)
-	if err != nil {
-		// A failed rename can leave the verified partial ready to move.
-		if errors.Is(err, os.ErrPermission) && verify(ctx, partial, blob) == nil {
+	if errors.Is(err, os.ErrPermission) {
+		switch check := verify(ctx, partial, blob); {
+		case check == nil:
+			// A failed rename can leave the verified partial ready to move.
 			return nil
+		case errors.Is(check, ErrMismatch):
+			err = removeIfExists(partial)
+			if err == nil {
+				file, err = openRegular(partial, os.O_RDWR)
+			}
 		}
+	}
 
+	if err != nil {
 		return err
 	}
 
+	return sealPartial(ctx, blob, file, source)
+}
+
+func sealPartial(ctx context.Context, blob Blob, file *os.File, source Source) error {
 	resumed, err := fill(ctx, blob, file, source)
 	// The bytes that an earlier caller left may be the damaged ones.
 	if resumed && errors.Is(err, ErrMismatch) {
@@ -297,7 +309,7 @@ func preparePartial(ctx context.Context, blob Blob, partial string, source Sourc
 	err = errors.Join(err, file.Close())
 
 	if errors.Is(err, ErrMismatch) {
-		return errors.Join(err, os.Remove(partial))
+		return errors.Join(err, os.Remove(file.Name()))
 	}
 
 	return errors.Join(err)

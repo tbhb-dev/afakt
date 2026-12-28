@@ -101,7 +101,11 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
-# The Go packages whose lint and go fix findings the tests check.
+vendor_manifest = use_repo_rule("//:files.bzl", "vendor_manifest")
+
+vendor_manifest(name = "vendor_manifest")
+
+# The Go packages whose lint findings the tests check.
 lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
 
 lint_selection(name = "lint_selection")
@@ -123,7 +127,7 @@ http_archive(
     url = "https://github.com/SchemaStore/schemastore/archive/f0e072bb85076fcae82bebf058cf86520d4ea450.tar.gz",
 )
 
-# The oras that the publish jobs install, for //:push_built_test. Keep the
+# The oras that the publish jobs install, for //ci/release:push_built_test. Keep the
 # version equal to the one in .github/workflows/base-images.yml.
 [
     http_archive(
@@ -161,7 +165,7 @@ register_toolchains(
     "@zig_sdk//toolchain:linux_arm64_gnu.2.28",
 )
 
-# Runs each rules e2e workspace as a Bazel test (//:rules_smoke_*).
+# Runs each rules e2e workspace as a Bazel test (//test/rules:rules_smoke_*).
 bazel_dep(name = "rules_bazel_integration_test", version = "0.37.1", dev_dependency = True)
 
 bazel_binaries = use_extension(
@@ -215,6 +219,23 @@ tools = use_extension("@afakt_rules//pins:extensions.bzl", "tools")
 use_repo(tools, "afakt_rules_cog", "afakt_rules_vale")
 
 http_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+# The verifier of the pinned VM images, ci/release:vm_pins_test.
+http_file(
+    name = "cosign_linux_amd64",
+    downloaded_file_path = "cosign",
+    executable = True,
+    sha256 = "51c91de4d1a42872db0067b48518175e8cb08f6c1d53c21bdc8cb1c552f53afe",
+    url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-amd64",
+)
+
+http_file(
+    name = "cosign_linux_arm64",
+    downloaded_file_path = "cosign",
+    executable = True,
+    sha256 = "c84ae4e7cf6e53144927a255cc74f160d737d916332d2e78eec681ec33b90977",
+    url = "https://github.com/sigstore/cosign/releases/download/v3.1.7/cosign-linux-arm64",
+)
 
 http_file(
     name = "vale_google",
@@ -298,13 +319,94 @@ typescript = use_extension("@aspect_rules_ts//ts:extensions.bzl", "typescript")
 typescript.deps(version_from = "//design:package.json")
 use_repo(typescript, "npm_typescript")
 
-# The static Cloud Hypervisor that the Linux driver's boot test runs.
+# Ubuntu 26.04's packages for the guest kernels: pahole and libelf's headers for
+# the build, and a static BusyBox for the boot test. Launchpad keeps every version.
+http_file(
+    name = "busybox_amd64",
+    sha256 = "fd605342f62268753076aa7d9321ff098b36ba53e47434145a9aedc28fd141a4",
+    urls = [
+        "https://archive.ubuntu.com/ubuntu/pool/main/b/busybox/busybox-static_1.37.0-7ubuntu1_amd64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/busybox-static_1.37.0-7ubuntu1_amd64.deb",
+    ],
+)
+
+http_file(
+    name = "libdwarves_amd64",
+    sha256 = "f6b00e79db3d3683619918d14c32ab13871550591d1a1ffea855ac7a03e6244d",
+    urls = [
+        "https://archive.ubuntu.com/ubuntu/pool/universe/d/dwarves/libdwarves1_1.31-2ubuntu1_amd64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/libdwarves1_1.31-2ubuntu1_amd64.deb",
+    ],
+)
+
+http_file(
+    name = "libdwarves_arm64",
+    sha256 = "3c898cd90c809e581cf20efc05441d3eb58d7768001901fee3855a0db102eb20",
+    urls = [
+        "https://ports.ubuntu.com/ubuntu-ports/pool/universe/d/dwarves/libdwarves1_1.31-2ubuntu1_arm64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/libdwarves1_1.31-2ubuntu1_arm64.deb",
+    ],
+)
+
+http_file(
+    name = "libelf_dev_amd64",
+    sha256 = "5a67bec4ff050ae031206f05e4d6ea79aa15b1d1dbd503bdac955966aa7a8699",
+    urls = [
+        "https://archive.ubuntu.com/ubuntu/pool/main/e/elfutils/libelf-dev_0.194-4_amd64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/libelf-dev_0.194-4_amd64.deb",
+    ],
+)
+
+http_file(
+    name = "libelf_dev_arm64",
+    sha256 = "4a0b597340d8cc2692586fc03ad3d0a379b90ba5942385a5c4fc129683124c5f",
+    urls = [
+        "https://ports.ubuntu.com/ubuntu-ports/pool/main/e/elfutils/libelf-dev_0.194-4_arm64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/libelf-dev_0.194-4_arm64.deb",
+    ],
+)
+
+http_file(
+    name = "pahole_amd64",
+    sha256 = "dd3396a360290f7c04b1d55b836311e5da0ad15f93648d6f061f15c8554a9833",
+    urls = [
+        "https://archive.ubuntu.com/ubuntu/pool/universe/d/dwarves/pahole_1.31-2ubuntu1_amd64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/pahole_1.31-2ubuntu1_amd64.deb",
+    ],
+)
+
+http_file(
+    name = "pahole_arm64",
+    sha256 = "1be97ebd29f64c1accef581f2aaff7f2e067eb3d52a36958546c4ed3023e5985",
+    urls = [
+        "https://ports.ubuntu.com/ubuntu-ports/pool/universe/d/dwarves/pahole_1.31-2ubuntu1_arm64.deb",
+        "https://launchpad.net/ubuntu/+archive/primary/+files/pahole_1.31-2ubuntu1_arm64.deb",
+    ],
+)
+
+# Static Cloud Hypervisor for the Linux releases and the amd64 boot test.
 http_file(
     name = "cloud_hypervisor",
     downloaded_file_path = "cloud-hypervisor",
     executable = True,
     sha256 = "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59",
     url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
+)
+
+http_file(
+    name = "cloud_hypervisor_arm64",
+    downloaded_file_path = "cloud-hypervisor",
+    executable = True,
+    sha256 = "446de7552dacc83bc86d1137e7ffa7c2d204cdda4850eac4f2d2666d63c0f697",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static-aarch64",
+)
+
+http_archive(
+    name = "cloud_hypervisor_licenses",
+    build_file_content = 'exports_files(["Apache-2.0.txt", "BSD-3-Clause.txt"])',
+    sha256 = "20cdf2d0cc5ff73d35ee978dab352563ccac78f83d14c686e204c07497771208",
+    strip_prefix = "cloud-hypervisor-v55.0/LICENSES",
+    urls = ["https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-v55.0.tar.xz"],
 )
 
 # Match mise.lock for the hook checks.

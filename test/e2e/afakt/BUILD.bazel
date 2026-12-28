@@ -15,6 +15,7 @@ go_test(
         "files_test.go",
         "killed_test.go",
         "port_test.go",
+        "worker_test.go",
     ],
     data = [
         "//cmd/afakt",  # keep: scripts are embedded
@@ -40,6 +41,7 @@ go_test(
     rundir = ".",
     x_defs = {"version": "{BUILD_EMBED_LABEL}"},
     deps = [
+        "//internal/driver/process",
         "//internal/support/testkit",
         "//vendor/github.com/creack/pty",
         "//vendor/github.com/rogpeppe/go-internal/testscript",

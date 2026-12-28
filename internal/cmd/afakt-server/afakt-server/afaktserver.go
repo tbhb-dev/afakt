@@ -7,8 +7,8 @@ package afaktserver
 import (
 	"cmp"
 	"context"
+	"os"
 
-	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
 	"go.tbhb.dev/afakt/internal/bootstrap/server"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
@@ -25,9 +25,9 @@ func Main(ctx context.Context, version string, args []string, streams service.St
 	}
 
 	version = cmp.Or(version, "dev")
+	home, _ := os.UserHomeDir() // The server also works without one.
 
 	//nolint:contextcheck // The handler reads ctx from the command, which gets it from service.Main.
 	return service.Main(ctx, service.Server, version, args, streams,
-		service.ConfiguredServer(version, streams,
-			server.Run(localworkload.ServerPuller()), server.Try))
+		service.Configured(service.ServerPort, version, streams, server.Run(home)))
 }

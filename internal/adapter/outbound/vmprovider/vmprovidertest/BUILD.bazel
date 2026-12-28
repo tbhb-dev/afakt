@@ -10,6 +10,7 @@ go_library(
     name = "vmprovidertest",
     testonly = True,
     srcs = [
+        "assets.go",
         "contract.go",
         "process.go",
         "vmprovider.go",
@@ -17,9 +18,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/port",
+        "//internal/app/workload",
         "//internal/domain/workload",
-        "//internal/support/process",
+        "//internal/driver/process",
     ],
 )
 

@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-24"
 ---
 
-You ask for one with `--local`, and no server, worker, Temporal service, or database takes part. It works on macOS today, with commands to create, run, enter, list, view, and delete it, as the [`afakt workload`](../../manual/reference/commands/afakt/afakt-workload.1.md) page lists. [How local workloads work](../../manual/explanation/workloads/index.md) introduces its parts.
+You ask for one with `--local`. It works without a worker, a Temporal service, and a database. The afakt server only passes on the model requests of a workload with an LLM profile, and downloads and checks afakt's private image. It works on macOS today, with commands to create, run, enter, list, view, and delete it, as the [`afakt workload`](../../manual/reference/commands/afakt/afakt-workload.1.md) page lists. [How local workloads work](../../manual/explanation/workloads/index.md) introduces its parts.
