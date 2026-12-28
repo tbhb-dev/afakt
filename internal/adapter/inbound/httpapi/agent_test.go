@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -77,25 +78,30 @@ func TestLaunchResult(t *testing.T) {
 	lost.LaunchID, lost.Outcome, lost.Reason = launchID, agentrun.Lost, "exit-unknown"
 	lost.Worker, lost.WorkloadID, lost.Stdout, lost.Stderr = "alpha", "workload_1", "out", "err"
 
+	done := lost // The agent ended with exit status 0, which isn't the same as null.
+	done.Outcome, done.Reason, done.ExitCode = agentrun.Succeeded, "", new(int)
+
 	unavailable := fmt.Errorf("%w: %w", workload.ErrLaunchUnavailable, errStorage)
 	left := errors.Join(workload.ErrLaunchUnavailable, context.Canceled) // The caller went away.
 
 	for _, test := range []struct {
 		uid    int
 		id     string
+		sent   workload.AgentResult
 		err    error
 		status int
 		holds  string
 	}{
-		{os.Geteuid(), launchID, nil, 200, `"exit_code":null`},
-		{os.Geteuid(), launchID, workload.ErrLaunchPending, 202, `"outcome":"running"`},
-		{os.Geteuid(), launchID, workload.ErrLaunchNotFound, 404, "launch-not-found"},
-		{os.Geteuid(), launchID, unavailable, 503, "temporal-unavailable"},
-		{os.Geteuid(), launchID, left, 503, "cancelled"},
-		{os.Geteuid(), strings.ToUpper(launchID), nil, 404, "launch-not-found"},
-		{os.Geteuid() + 1, launchID, nil, 403, "not-allowed"},
+		{os.Geteuid(), launchID, lost, nil, 200, `"exit_code":null`},
+		{os.Geteuid(), launchID, done, nil, 200, `"exit_code":0`},
+		{os.Geteuid(), launchID, lost, workload.ErrLaunchPending, 202, `"outcome":"running"`},
+		{os.Geteuid(), launchID, lost, workload.ErrLaunchNotFound, 404, "launch-not-found"},
+		{os.Geteuid(), launchID, lost, unavailable, 503, "temporal-unavailable"},
+		{os.Geteuid(), launchID, lost, left, 503, "cancelled"},
+		{os.Geteuid(), strings.ToUpper(launchID), lost, nil, 404, "launch-not-found"},
+		{os.Geteuid() + 1, launchID, lost, nil, 403, "not-allowed"},
 	} {
-		reader := launchReader(func() (workload.AgentResult, error) { return lost, test.err })
+		reader := launchReader(func() (workload.AgentResult, error) { return test.sent, test.err })
 		register := func(_ context.Context, mux *http.ServeMux, log *slog.Logger) error {
 			return reader.register(mux, log, test.uid)
 		}
@@ -116,8 +122,9 @@ func TestLaunchResult(t *testing.T) {
 
 		var got workload.AgentResult // Its JSON has the same fields as the API's.
 
-		if status == http.StatusOK && (json.Unmarshal([]byte(body), &got) != nil || got != lost) {
-			t.Errorf("reading %s got %+v, want %+v", test.id, got, lost)
+		if status == http.StatusOK &&
+			(json.Unmarshal([]byte(body), &got) != nil || !reflect.DeepEqual(got, test.sent)) {
+			t.Errorf("reading %s got %+v, want %+v", test.id, got, test.sent)
 		}
 	}
 }

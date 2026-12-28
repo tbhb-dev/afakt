@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -16,8 +17,10 @@ import (
 	"go.temporal.io/api/serviceerror"
 	"go.temporal.io/api/workflowservice/v1"
 	"go.temporal.io/sdk/client"
+	"go.temporal.io/sdk/temporal"
 	"pgregory.net/rapid"
 
+	historypb "go.temporal.io/api/history/v1"
 	workflowpb "go.temporal.io/api/workflow/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
@@ -27,7 +30,11 @@ import (
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
-var _ error = (*serviceerror.DeadlineExceeded)(nil) // errors.AsType matches the pointer.
+// errors.AsType matches the pointers.
+var (
+	_ error = (*serviceerror.DeadlineExceeded)(nil)
+	_ error = (*temporal.WorkflowExecutionError)(nil)
+)
 
 const readWait = 2 * time.Second
 
@@ -44,6 +51,40 @@ type fakeRun struct {
 	ends   time.Time
 	hung   bool // The service never answers.
 	result workload.AgentResult
+	failed error        // How the workflow ended, if not with the result.
+	past   *fakeHistory // Its events.
+}
+
+// fakeHistory has one event for each entry, true for the one that schedules the activity.
+// After them it ends, or fails if it's cut.
+type fakeHistory struct {
+	events []bool
+	cut    bool
+}
+
+func (h *fakeHistory) HasNext() bool { return len(h.events) > 0 || h.cut }
+
+func (h *fakeHistory) Next() (*historypb.HistoryEvent, error) {
+	if len(h.events) == 0 {
+		h.cut = false
+
+		return nil, errors.Join(serviceerror.NewUnavailable("the connection broke"))
+	}
+
+	var event historypb.HistoryEvent
+
+	if h.events[0] {
+		var scheduled historypb.HistoryEvent_ActivityTaskScheduledEventAttributes
+
+		scheduled.ActivityTaskScheduledEventAttributes = new(
+			historypb.ActivityTaskScheduledEventAttributes,
+		)
+		event.Attributes = &scheduled
+	}
+
+	h.events = h.events[1:]
+
+	return &event, nil
 }
 
 func (f fakeTemporal) DescribeWorkflowExecution(
@@ -77,11 +118,22 @@ func (f fakeTemporal) GetWorkflow(_ context.Context, id, _ string) client.Workfl
 	return f.runs[id]
 }
 
+//nolint:ireturn // The SDK's Client interface sets this method's return type.
+func (f fakeTemporal) GetWorkflowHistory(
+	_ context.Context, id, _ string, _ bool, _ enums.HistoryEventFilterType,
+) client.HistoryEventIterator {
+	return f.runs[id].past
+}
+
 func (r fakeRun) Get(ctx context.Context, out any) error {
 	select {
 	case <-ctx.Done():
 		return errors.Join(serviceerror.NewDeadlineExceeded("the wait ran out"))
 	case <-time.After(time.Until(r.ends)):
+	}
+
+	if r.failed != nil {
+		return r.failed
 	}
 
 	if got, ok := out.(*workload.AgentResult); ok {
@@ -111,6 +163,7 @@ func (f fakeTemporal) launched(after time.Duration, hung bool) (string, workload
 	result.Stdout, result.Outcome, result.ExitCode = result.LaunchID, agentrun.Succeeded, new(int)
 	f.runs["agent-launch/"+result.LaunchID] = fakeRun{
 		WorkflowRun: nil, ends: time.Now().Add(after), hung: hung, result: result,
+		failed: nil, past: nil,
 	}
 
 	return result.LaunchID, result
@@ -208,6 +261,36 @@ func TestLaunchFailureText(t *testing.T) {
 		!caused {
 		t.Errorf("%v doesn't wrap the domain's error, the cause, and the caller's end", err)
 	}
+}
+
+// Only the whole history of a workflow that timed out can show that no worker got the
+// launch. If reading it fails halfway, a workload may still run.
+func TestAgentHistory(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		events := rapid.SliceOfN(rapid.Bool(), 0, 5).Draw(trial, "events that schedule")
+		cut := rapid.Bool().Draw(trial, "reading fails after them")
+
+		want := workload.ErrLaunchNotTaken
+		if cut || slices.Contains(events, true) {
+			want = workload.ErrLaunchOverran
+		}
+
+		fake := fakeTemporal{Client: nil, runs: map[string]fakeRun{}}
+		launchID, _ := fake.launched(0, false)
+
+		run := fake.runs["agent-launch/"+launchID]
+		run.past = &fakeHistory{events: events, cut: cut}
+		run.failed = errors.Join(new(temporal.WorkflowExecutionError),
+			temporal.NewTimeoutError(enums.TIMEOUT_TYPE_START_TO_CLOSE, nil))
+		fake.runs["agent-launch/"+launchID] = run
+
+		_, err := temporalserver.AgentStarter{Client: fake}.Result(t.Context(), launchID)
+		if !errors.Is(err, want) {
+			trial.Fatalf("got %v, want %v", err, want)
+		}
+	})
 }
 
 // rightRead judges the first read of a launch that ends after the given time.
