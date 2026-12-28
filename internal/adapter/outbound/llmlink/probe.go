@@ -19,7 +19,8 @@ import (
 var (
 	errNoServer = errors.New(
 		"the server's socket for model requests is missing, or not private to you. " +
-			"Restart the server with the same AFAKT_STORAGE_ASSETS as this command. " +
+			"Leave the server running, and run this command with the server's value of " +
+			"AFAKT_STORAGE_ASSETS, or without the variable if the server has none. " +
 			"If that doesn't help, the server's log has the reason",
 	)
 
