@@ -24,6 +24,7 @@ go_test(
     srcs = [
         "query_test.go",
         "relation_test.go",
+        "rule_test.go",
     ],
     data = glob(["testdata/**"]),
     embedsrcs = ["testdata/context.json"],
