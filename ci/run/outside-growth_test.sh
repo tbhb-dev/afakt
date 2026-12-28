@@ -5,6 +5,7 @@
 # Checks outside-growth.sh on small repositories.
 set -euo pipefail
 script=$PWD/ci/run/outside-growth.sh
+python=$(realpath "${1:?the path of the Python tool}")
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/growth.XXXXXX")
 repo=$scratch/repo
 git init -q "$repo"
@@ -29,7 +30,7 @@ run() {
   local head status=0
   head=$(commit step)
   GITHUB_WORKSPACE=$repo BASE_SHA=$base GITHUB_SHA=$head TEST_TMPDIR=$scratch \
-    bash "$script" 2>"$scratch/err" || status=$?
+    bash "$script" "$python" 2>"$scratch/err" || status=$?
   [[ $status == "$1" ]] || { echo "want status $1, got $status: $(<"$scratch/err")" >&2 && exit 1; }
   git reset -q --hard "$base"
 }
@@ -55,6 +56,25 @@ entries 4 >"$list" && run 1
 {
   entries 2
   printf 'new.yml:\n  New: Reason.\n  New two: Reason.\n'
+} >"$list" && run 1
+# Another form of the same YAML counts the same: a quoted key, a comment behind the key,
+# and a mapping on one line.
+entries 3 | sed 's/^ci.yml:$/"ci.yml":/' >"$list" && run 0
+{
+  entries 3 | sed 's/^ci.yml:$/"ci.yml":/'
+  printf '  Another: Reason.\n'
+} >"$list" && run 1
+{
+  entries 3 | sed 's/^ci.yml:$/ci.yml:  # The CI workflow./'
+  printf '  Another: Reason.\n'
+} >"$list" && run 1
+{
+  entries 3
+  printf 'new.yml: {New: Reason, New two: Reason}\n'
+} >"$list" && run 1
+{
+  entries 3
+  printf 'new.yml: {New: Reason}\n'
 } >"$list" && run 1
 # A reason on a second line is not another entry.
 entries 3 | sed 's/that goes on\./that goes on\n    and on./' >"$list" && run 0

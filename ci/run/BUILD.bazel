@@ -2,7 +2,7 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@afakt_rules_python//:defs.bzl", "pytest_test", "python_tool")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 repo_files()
@@ -34,12 +34,17 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+# The interpreter with the YAML loader that the workflow checks use.
+python_tool(name = "python")
+
 # CI passes the range of the pull request. The script runs the check as the merge
 # base has it, so that a pull request can't change the check that judges it.
 sh_test(
     name = "outside_growth_test",
     size = "small",
     srcs = ["outside-growth.sh"],
+    args = ["$(rootpath :python)"],
+    data = [":python"],
     tags = [
         "manual",
         "no-sandbox",
@@ -50,7 +55,11 @@ sh_test(
     name = "outside_growth_script_test",
     size = "small",
     srcs = ["outside-growth_test.sh"],
-    data = ["outside-growth.sh"],
+    args = ["$(rootpath :python)"],
+    data = [
+        "outside-growth.sh",
+        ":python",
+    ],
     target_compatible_with = ["@platforms//os:linux"],
 )
 
