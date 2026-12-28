@@ -194,7 +194,7 @@ type touching struct {
 func (t touching) Write(data []byte) (int, error) {
 	t.touch()
 
-	return t.Writer.Write(data) //nolint:wrapcheck // a Conn passes its errors through unchanged
+	return t.Writer.Write(data)
 }
 
 // reset closes a connection with a TCP reset.

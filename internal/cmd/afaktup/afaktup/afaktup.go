@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
+// commandLimit bounds a command apart from its download, and again after it.
 const commandLimit = 10 * time.Minute
 
 // Options are what a test changes about afaktup.
@@ -32,8 +33,14 @@ type Options struct {
 
 // Main runs afaktup and returns its process status.
 func Main(ctx context.Context, options Options, args []string, stdout, stderr io.Writer) int {
-	ctx, cancel := context.WithTimeout(ctx, cmp.Or(options.Limit, commandLimit))
-	defer cancel()
+	// expired says whether the newest limit has ended what it bounded.
+	expired := func() bool { return false }
+	limit := func(ctx context.Context) (context.Context, context.CancelFunc) {
+		part, stop := context.WithTimeout(ctx, cmp.Or(options.Limit, commandLimit))
+		expired = func() bool { return errors.Is(part.Err(), context.DeadlineExceeded) }
+
+		return part, stop
+	}
 
 	var mode cmdutil.OutputMode
 
@@ -46,7 +53,7 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		Stdout: stdout, Stderr: stderr, Version: cmp.Or(options.Version, "dev"), Getenv: os.Getenv,
 		Check: func(ctx context.Context) (release.Status, error) {
 			// Only a command that needs the environment reads it.
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
 			if err != nil {
 				return release.Status{}, errors.Join(err)
 			}
@@ -54,7 +61,7 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 			return updater.Check(ctx)
 		},
 		Install: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
 			if err != nil {
 				return "", errors.Join(err)
 			}
@@ -62,7 +69,7 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 			return updater.Install(ctx)
 		},
 		Update: func(ctx context.Context) (string, error) {
-			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr})
+			updater, err := afaktup.New(options.Source, os.LookupEnv, notices{stderr}, limit)
 			if err != nil {
 				return "", errors.Join(err)
 			}
@@ -77,8 +84,8 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		mode = cmdutil.UsageMode(ran, err, args, os.Getenv)
 	}
 
-	// Only the limit ends ctx this way. After an interruption, it says canceled.
-	if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	// Only the limit ends a part this way. After an interruption, it says canceled.
+	if err != nil && expired() {
 		err = fmt.Errorf("afaktup stopped after ten minutes: %w", err)
 	}
 

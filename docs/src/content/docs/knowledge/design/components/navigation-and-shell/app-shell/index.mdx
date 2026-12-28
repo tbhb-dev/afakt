@@ -1,36 +1,42 @@
 ---
 type: Component Reference
 title: App shell
-description: Frame the current workspace with built-in navigation, a scope heading and the Account control.
+description: Compose one page from a header, two side panels and the content.
 tags: [design-system, components, navigation-and-shell]
 status: experimental
 updated: "2026-12-24"
 ---
 
 import Example from "../../../../../../../components/Example.astro"
-import IssuesShell from "@afakt/ui/AppShell/IssuesShell.example.tsx"
-import issuesShellSource from "@afakt/ui/AppShell/IssuesShell.example.tsx?raw"
+import ServerPage from "@afakt/ui/AppShell/ServerPage.example.tsx"
+import serverPageSource from "@afakt/ui/AppShell/ServerPage.example.tsx?raw"
 
-Frame the current workspace with navigation, a scope heading, and the [Account control](/knowledge/design/components/navigation-and-shell/account-control/). The shell draws its own navigation. The product name “Sky Route” and every destination come from the component, not from props.
+Frame one page with the App shell. It's a layout with no content of its own: each page composes its parts and puts its own title, links, and [Account control](/knowledge/design/components/navigation-and-shell/account-control/) into them. The shell adds only a “Skip to content” link.
 
-The shell also draws the main landmark, so use one shell per page and place it outside any other main landmark. The example on this docs page breaks that rule, because the page has a main landmark of its own.
+`AppShellContent` is the main landmark, so use one shell per page and place it outside any other main landmark. The example on this docs page breaks that rule, because the page has a main landmark of its own.
 
-<Example source={issuesShellSource}>
-  <IssuesShell client:only="react" />
+<Example source={serverPageSource}>
+  <ServerPage client:only="react" />
 </Example>
 
 ## When to use
 
-Keep navigation consistent across workspaces.
+Use it for each screen of a web app, so that navigation and content keep their places.
 
 ## Anatomy
 
-Group the header, sidebar, and main region.
+- `AppShell` places the other parts on a grid. A part that a page leaves out takes no space.
+- `AppShellHeader` is the page's header, across the top.
+- `AppShellLeftPanel` and `AppShellRightPanel` are side panels, each with a name. Put a `nav` inside one for navigation.
+- `AppShellContent` is the main content.
+- `AppShellPanelButton` opens and closes one panel. Place it anywhere inside the shell.
+
+Each region scrolls by itself below the header.
 
 ## States
 
-Make the current destination accessible when labels collapse. Follow [App shell and navigation](/knowledge/design/patterns/app-shell-and-navigation/) for scope changes.
+Each panel is open or closed, and a closed one takes no column. On a wide screen, both start open unless the page sets `defaultOpen`. To control a panel from the page, pass `open` and `onOpenChange`. Mark the current link with `aria-current`, and follow [App shell and navigation](/knowledge/design/patterns/app-shell-and-navigation/) for scope changes.
 
 ## Phone
 
-Leave room for the current title and account. Return focus to the menu button when the drawer closes.
+On a screen 42rem wide or narrower, the left panel is a drawer and the right panel a sheet along the bottom. Both start closed. The drawer is modal and dims the page. A tap outside it, or on one of its links, closes it. People can go on using the page beside the sheet, which isn't modal. Press Escape to close either one. Unless something on the page has taken the focus, it then returns to the control that had it before, such as the panel's button. After a link in the drawer, that lets the next page move the focus to its heading and keep it there.

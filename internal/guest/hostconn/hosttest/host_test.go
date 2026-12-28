@@ -317,7 +317,7 @@ func (p *pausing) Read(data []byte) (int, error) {
 	count, err := p.Conn.Read(data)
 	p.wait()
 
-	return count, err //nolint:wrapcheck // as it is
+	return count, err
 }
 
 func (p *pausing) Write(data []byte) (int, error) {
@@ -332,7 +332,7 @@ func (p *pausing) Write(data []byte) (int, error) {
 func (p *pausing) Close() error {
 	p.stop()
 
-	return p.Conn.Close() //nolint:wrapcheck // as it is
+	return p.Conn.Close()
 }
 
 func (p *pausing) wait() {

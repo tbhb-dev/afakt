@@ -5,6 +5,7 @@ import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
 import { target } from "./target"
 import { text } from "./text"
+import { how } from "./verification"
 
 /** The index of the requirements for afakt. The other systems and the requirements are below it, in the folders of their files. */
 const REQUIREMENTS = "/knowledge/engineering/requirements/"
@@ -88,10 +89,7 @@ export async function requirement(entry: Requirement) {
     badge: status("Requirement", state),
     part: (await systems()).find(({ title }) => title === data["x-afakt-ears"].system)!.part,
     origins: await Promise.all(data["x-afakt-relations"]["derived-from"].map(link => origin(entry, link))),
-    verifications: Object.values(data["x-afakt-verification"]).map(({ method, level, platforms, shows }) => ({
-      shows,
-      how: `${method[0]!.toUpperCase()}${method.slice(1)} of ${level === "whole" ? "afakt as a whole" : "this part alone"}${platforms ? `, on ${new Intl.ListFormat("en").format(platforms)}` : ""}`,
-    })),
+    verifications: Object.values(data["x-afakt-verification"]).map(check => ({ shows: check.shows, how: how(check) })),
   }
 }
 
