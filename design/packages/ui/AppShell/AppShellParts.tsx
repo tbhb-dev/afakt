@@ -16,11 +16,8 @@ const Shell = createContext<{
   toggles: React.RefObject<Partial<Record<Side, () => void>>>
 } | null>(null)
 
-function useShell() {
-  const shell = useContext(Shell)
-  if (!shell) throw new Error('This part of the App shell has to be inside AppShell.')
-  return shell
-}
+// Every part belongs inside AppShell, so the context is there.
+const useShell = () => useContext(Shell)!
 
 // The style sheet follows `data-narrow`, so this is the one place with the width.
 const narrowQuery = `(max-width: ${light['layout.breakpoint.medium']})`
