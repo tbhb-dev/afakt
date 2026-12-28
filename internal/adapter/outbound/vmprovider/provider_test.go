@@ -156,13 +156,18 @@ func keepEntries(t *testing.T, dir string) {
 		t.Skip("root can delete any file")
 	}
 
-	err := os.Chmod(dir, 0o500) //nolint:gosec // The owner has to list the folder.
+	//nolint:gosec // Without the write right, nobody can delete its entries.
+	err := os.Chmod(dir, 0o500)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	//nolint:gosec // A folder needs the execute bit.
-	t.Cleanup(func() { _ = os.Chmod(dir, privateDir) })
+	t.Cleanup(func() { freeEntries(dir) })
+}
+
+// freeEntries ends what [keepEntries] does.
+func freeEntries(dir string) {
+	_ = os.Chmod(dir, privateDir) //nolint:gosec // A folder needs the execute bit.
 }
 
 // checkReleased calls use until 20 calls had their lock file copied while they
@@ -540,7 +545,7 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 
 			_, err := provider.Launch(t.Context(), spec)
 			_, statErr := os.Stat(filepath.Join(dir, workDisk))
-			_ = os.Chmod(dir, privateDir) //nolint:gosec // A folder needs the execute bit.
+			freeEntries(dir)
 
 			if err == nil && os.Geteuid() != 0 || errors.Join(changed, statErr) != nil {
 				t.Fatalf("launch: %v, %v, disk: %v", err, changed, statErr)
