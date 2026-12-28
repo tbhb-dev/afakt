@@ -154,16 +154,15 @@ func TestSlowDownload(t *testing.T) {
 		})
 	}
 
-	first := publish()
+	ends("install", 0, 0, publish()+"\n")
+
+	second := publish()
 	ends("install", 10*time.Minute, 2, "")
 
 	slow.cut = true
 	ends("install", 0, 1, "download: "+site.Host()+": unexpected EOF")
 
 	slow.cut = false
-	ends("install", 0, 0, first+"\n")
-
-	second := publish()
 	ends("update", 10*time.Minute, 2, "")
 	ends("update", 0, 0, second+"\n") // Without a wait for the interrupted one.
 }
