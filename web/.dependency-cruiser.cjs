@@ -1,4 +1,4 @@
-// Each layer names what it may import. Anything else is refused, also a folder that no line names.
+// The imports that each folder under src/ is permitted. Any other import is an error, as is one from an unknown folder.
 const src = (path) => `^src/${path}`
 // An npm package, by its name alone or by the file that the name resolves to.
 const npm = (...names) => names.map((name) => `(^|node_modules/)${name}(/|$)`)
