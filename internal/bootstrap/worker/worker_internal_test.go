@@ -28,9 +28,9 @@ import (
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
-const source, name = "test", "alpha"
+const source, name, mac = "test", "alpha", "darwin_arm64"
 
-// start runs a worker. It returns the lines of its log, and how it ended.
+// start runs a worker as on a Mac. It returns the lines of its log, and how it ended.
 func start(
 	ctx context.Context, cfg config.Config, lookup func(string) (string, bool),
 ) (<-chan string, <-chan error) {
@@ -46,7 +46,7 @@ func start(
 	}()
 
 	go func() {
-		err := Run(lookup)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+		err := run(lookup, mac)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 		ended <- errors.Join(err, writer.Close())
 	}()
 
@@ -345,7 +345,7 @@ func TestRemoval(t *testing.T) {
 	)
 
 	cfg.WorkerName, provider.State = name, filepath.Join(assets, "local")
-	harness := connect(settings(assets), cfg, slog.New(slog.DiscardHandler)).Harness
+	harness := connect(settings(assets), mac, cfg, slog.New(slog.DiscardHandler)).Harness
 
 	for workloadID, record := range map[string]string{
 		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",

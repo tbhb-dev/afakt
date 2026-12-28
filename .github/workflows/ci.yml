@@ -337,6 +337,13 @@ jobs:
         run: >-
           bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //ci/run:lint_baselines_test
+      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
+      - name: Check that the list of steps outside Bazel doesn't grow
+        if: github.event_name != 'push'
+        timeout-minutes: 5
+        run: >-
+          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:outside_growth_test
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         timeout-minutes: 20
