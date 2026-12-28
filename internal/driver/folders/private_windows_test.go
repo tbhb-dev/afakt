@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build windows
-
-package folders
+package folders_test
 
 import (
 	"errors"
@@ -12,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 func TestPrepareDirectory(t *testing.T) {
@@ -19,7 +19,7 @@ func TestPrepareDirectory(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "parent", "created")
 	// A second start finds the directory in place.
-	err := errors.Join(Resolver{}.PrepareDirectory(path), Resolver{}.PrepareDirectory(path))
+	err := errors.Join(folders.PrepareDirectory(path), folders.PrepareDirectory(path))
 
 	info, statErr := os.Stat(path)
 	if err != nil || statErr != nil || !info.IsDir() {
@@ -34,7 +34,7 @@ func TestSocketLimit(t *testing.T) {
 	longest := strings.Repeat("s", 105) + "é"
 
 	for path, want := range map[string]error{longest: nil, longest + "s": os.ErrInvalid} {
-		checked := Resolver{}.CheckSocket(path)
+		checked := folders.CheckSocket(path)
 		listener, bound := new(net.ListenConfig).Listen(t.Context(), "unix", path)
 
 		if !errors.Is(checked, want) || (bound == nil) != (want == nil) {

@@ -38,7 +38,6 @@ internal/adapter/outbound/vmprovider/unsupported.go: needs vmimage, or the hyper
 internal/adapter/outbound/vz/boottest/boot_test.go: the hypervisor for macOS hosts
 internal/adapter/outbound/vz/boottest/guest_test.go: the hypervisor for macOS hosts
 internal/driver/files/host: a small job with a package for each system
-internal/driver/folders/host: a small job with a package for each system
 internal/driver/programs/host: a small job with a package for each system
 internal/driver/service/host: a small job with a package for each system
 internal/driver/sockets/host: a small job with a package for each system

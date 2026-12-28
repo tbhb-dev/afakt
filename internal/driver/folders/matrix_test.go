@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package folderstest has the test that the folders drivers of all systems share.
-package folderstest
+package folders_test
 
 import (
 	"cmp"
@@ -16,14 +15,12 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-// Matrix compares every folder and error that driver gives with the lines in want.
+// checkMatrix compares every folder and error of this system with the lines in want.
 // It takes each mix of a home, a folder for the assets from a config file, and one
 // from the environment: none, a relative one, and one below root. The keys of names
 // are paths that differ between hosts, and want has their values instead. It shows
 // the working directory as $WORKDIR.
-func Matrix(
-	t *testing.T, driver folders.Resolver, want, root string, names map[string]string,
-) {
+func checkMatrix(t *testing.T, want, root string, names map[string]string) {
 	t.Helper()
 
 	workdir, err := os.Getwd()
@@ -42,7 +39,7 @@ func Matrix(
 				for _, env := range []string{"", "env", root + "env"} {
 					assets := folders.Assets{File: file, Env: env}
 					fmt.Fprintf(&got, "local=%t home=%q file=%q env=%q: %s\n",
-						local, home, file, env, answer(t, driver, home, assets, local))
+						local, home, file, env, answer(t, home, assets, local))
 				}
 			}
 		}
@@ -63,17 +60,16 @@ func Matrix(
 	}
 }
 
-func answer(
-	t *testing.T, driver folders.Resolver, home string, assets folders.Assets, local bool,
-) string {
+func answer(t *testing.T, home string, assets folders.Assets, local bool) string {
 	t.Helper()
 
 	vars := map[string]string{"HOME": home}
 	lookup := func(name string) (string, bool) { return vars[name], vars[name] != "" }
 
 	var (
-		found folders.Folders
-		err   error
+		driver folders.Resolver
+		found  folders.Folders
+		err    error
 	)
 
 	if local {

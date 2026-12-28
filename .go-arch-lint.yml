@@ -180,14 +180,9 @@ components:
   drv_hypervisor: {in: internal/driver/hypervisor}
   drv_hypervisor_host: {in: internal/driver/hypervisor/host}
   drv_folders: {in: internal/driver/folders}
-  drv_folders_host: {in: internal/driver/folders/host}
-  drv_folderstest: {in: internal/driver/folders/folderstest}
   drv_linux_files: {in: internal/driver/linux/files}
-  drv_linux_folders: {in: internal/driver/linux/folders}
   drv_macos_files: {in: internal/driver/macos/files}
-  drv_macos_folders: {in: internal/driver/macos/folders}
   drv_windows_files: {in: internal/driver/windows/files}
-  drv_windows_folders: {in: internal/driver/windows/folders}
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
@@ -435,7 +430,7 @@ deps:
   app_workload: {mayDependOn: [domain_agentrun, domain_port, domain_workload, app_workload, s_faults], canUse: [rapid]}
   workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
+  config: {mayDependOn: [domain_workload, config, drv_folders], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
@@ -482,7 +477,7 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, drv_files_host, drv_folders_host, s_atomicfile, s_idbytes]
+                  out_sqlite, out_storetest, drv_files, drv_files_host, drv_folders, s_atomicfile, s_idbytes]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
@@ -524,21 +519,16 @@ deps:
                   driver_process, driver_terminal_host]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [app_secrets, domain_secret, drv_files_host, drv_folders_host, out_vendortool,
+    mayDependOn: [app_secrets, domain_secret, drv_files_host, drv_folders, out_vendortool,
                   driver_process, s_capture]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
   drv_files: {mayDependOn: [drv_files, drv_files_host, s_atomicfile], canUse: [rapid]}  # Only a test can use these.
   drv_files_host: {mayDependOn: [drv_files, drv_linux_files, drv_macos_files, drv_windows_files]}
-  drv_folders: {mayDependOn: [drv_folders]}
-  drv_folderstest: {mayDependOn: [drv_folders]}
-  drv_folders_host: {mayDependOn: [drv_folders, drv_linux_folders, drv_macos_folders, drv_windows_folders]}
+  drv_folders: {mayDependOn: [drv_folders], canUse: [rapid, xsys]}  # Only a test can use rapid.
   drv_linux_files: {mayDependOn: [drv_files, drv_linux_files], canUse: [xsys]}
-  drv_linux_folders: {mayDependOn: [drv_folders, drv_folderstest], canUse: [rapid]}  # Only a test can use rapid.
   drv_macos_files: {mayDependOn: [drv_files, drv_macos_files], canUse: [xsys]}
-  drv_macos_folders: {mayDependOn: [drv_folders, drv_folderstest]}
   drv_windows_files: {mayDependOn: [drv_files, drv_windows_files], canUse: [xsys]}
-  drv_windows_folders: {mayDependOn: [drv_folders, drv_folderstest], canUse: [xsys]}
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}
