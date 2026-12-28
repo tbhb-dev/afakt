@@ -87,7 +87,7 @@ An error of the server's secret store, such as `secret-store-locked`, has the im
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. `afakt` counts the size in JSON, where a quote, a backslash, or a line break takes two bytes, and `<`, `>`, `&`, and most other control characters take six. That way, a shorter command can be over the limit too. `create` then fails at once with `the command must be UTF-8 and at most 32 KiB: invalid argument`, and makes nothing. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
 
@@ -95,7 +95,7 @@ An error of the server's secret store, such as `secret-store-locked`, has the im
 : Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The Mac's own addresses, private IPv6, `100.64.0.0/10`, loopback, and link-local addresses stay refused.
 
 `--image REF`
-: Use the container image `REF` instead of afakt's Alpine base image. It has to be public, unless it's [afakt's private image](#afakts-private-image). Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
+: Use the container image `REF` instead of afakt's Alpine base image. It has to be public, unless it's [afakt's private image](#afakts-private-image). Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`. A `REF` that isn't a valid name fails with `invalid image reference; e.g. debian:stable: invalid argument`. No workload is left, only the folders and empty disks that a first start makes.
 
 `--llm-profile NAME`
 : Let programs in the workload use a model through the afakt server. A plain `NAME`, such as `primary`, selects the Claude Code profile `claude-code:NAME`. `codex:NAME`, such as `codex:primary`, selects a Codex profile, and `agy:NAME`, such as `agy:primary`, selects an `agy` profile. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. afakt never gives the workload the credential. The model connection is apart from the connections to public addresses, which work with or without this option. With it, programs can also send the model provider [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md), even to somebody else's account there. [`afakt workload`](afakt-workload.1.md#description) describes what its programs get.
