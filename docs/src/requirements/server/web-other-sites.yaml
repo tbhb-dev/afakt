@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mayjwfgxef7b0g0x6qqxkt8a
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the web UI is turned on
+  if: a request to the web UI's API comes from another page than the web UI
+  system: server
+  shall: refuse the request
+x-afakt-reason: A page from a workload or from the internet runs in the same browser, and could otherwise use the web UI's access.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/security/threats/web-ui-used-by-others.md"
+x-afakt-verification:
+  other-port:
+    method: test
+    level: part
+    shows: A page on another port of the same computer requests the list of LLM profiles in a browser. It can't read an answer, and the server answered with the status 403.
+  no-header:
+    method: test
+    level: part
+    shows: A request without the header that names its origin gets the status 403.

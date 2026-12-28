@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mayjwdwtf80stbcq8sw6tv2w
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the web UI is turned on
+  when: a person opens the web UI
+  system: server
+  shall: show its version, and whether its database and each service that it's connected to answer
+x-afakt-reason: A person can see at a glance whether afakt works, without a terminal and without asking an agent.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  all-well:
+    method: test
+    level: whole
+    shows: A person opens the web UI of a server whose services all answer. The page has the version that `afakt --version` prints on that computer, and each check passes.
+  service-gone:
+    method: test
+    level: part
+    shows: The database stops. After a refresh, the page says that the database doesn't answer.
