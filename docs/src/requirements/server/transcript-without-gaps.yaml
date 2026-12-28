@@ -3,7 +3,7 @@ type: Requirement
 tags:
   - sessions
 x-afakt-id: 01mak76ya7e64rzdpsr15smekx
-x-afakt-requirement-status: draft
+x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a viewer comes back to a session
   system: server

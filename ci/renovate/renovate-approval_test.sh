@@ -9,6 +9,7 @@ source ci/renovate/renovate-approval.sh
 check() { rule "$1" -e >/dev/null; }
 head=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa base=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 d1=sha256:1111111111111111111111111111111111111111111111111111111111111111 d2=sha256:2222222222222222222222222222222222222222222222222222222222222222
+h3=3333333333333333333333333333333333333333333333333333333333333333
 h1=1111111111111111111111111111111111111111111111111111111111111111 h2=2222222222222222222222222222222222222222222222222222222222222222
 bot='{"id":289255489,"type":"Bot"}'
 pr=$(jq -n --argjson bot "$bot" --arg head "$head" --arg base "$base" '{user:$bot,state:"open",draft:false,mergeable:true,node_id:"PR_1",head:{sha:$head,ref:"renovate/dependency",repo:{full_name:"tbhb-dev/afakt"}},base:{sha:$base,ref:"main",repo:{full_name:"tbhb-dev/afakt"}}}')
@@ -69,11 +70,17 @@ http_file(name = "d",
 oci.pull(name = "distroless",
     digest = "$d1",
     image = "gcr.io/distroless/static-debian13")
+http_archive(name = "e",
+    sha256 = "$h3",
+    urls = ["https://github.com/o/e/releases/download/1.0.0/e-linux.tar.gz"],
+)
 http_archive(name = "git",
     sha256 = "$h1",
     url = "https://github.com/desktop/dugite-native/releases/download/v2.56.1/dugite-native-v2.56.1-238326e-macOS-arm64.tar.gz",
 )
 EOF
+printf 'Packages = \\\n  https://github.com/o/f/releases/download/v1.0.0/f.zip, \\\n  https://github.com/o/g/releases/download/v1.0.0/g.zip\n' >"$repo/.vale.ini"
+printf '[tools]\n"github:o/h" = "1.0.0"\nbare = "1.0.0"\n' >"$repo/mise.toml"
 mkdir -p "$repo/internal/adapter/outbound/vmimage"
 printf '# version: v0.1.0-dev.1_aaaaaaa\nghcr.io/tbhb-dev/afakt-vm-base-amd64@%s\n' "$d1" >"$repo/internal/adapter/outbound/vmimage/images.txt"
 git -C "$repo" add . && git -C "$repo" commit --quiet -m base
@@ -98,6 +105,21 @@ sed -i.bak -e "s|sha256 = \"$h1\"|sha256 = \"$h2\"|" -e "s|v1.0.0|v1.1.0|" -e "s
   -e "s|sha256 = \"\"|sha256 = \"$h2\"|" -e "/name = \"d\",/a\\    sha256 = \"$h2\"," "$repo/MODULE.bazel"
 expect_rc 0
 sed -i.bak "s|15.0.3|15.0.8|" "$repo/sub/pnpm-workspace.yaml" && sed -i.bak "s|9|10|" "$repo/sub/pnpm-lock.yaml" && expect_rc 0
+# A release URL that ends a list entry or a continued line, and a quoted tool name, take a bump like the rest.
+sed -i.bak "s|f/releases/download/v1.0.0/f.zip|f/releases/download/v1.1.0/f.zip|" "$repo/.vale.ini" && expect_rc 0
+sed -i.bak 's|"github:o/h" = "1.0.0"|"github:o/h" = "1.0.1"|' "$repo/mise.toml" && expect_rc 0
+sed -i.bak -e "/name = \"e\"/,/)/{s|$h3|$h2|;s|/1.0.0/|/1.1.0/|;}" "$repo/MODULE.bazel" && expect_rc 0
+# A bump can't bring another URL along, also not one of dugite-native, whose filename has a rule of its own.
+extra=https://github.com/desktop/dugite-native/releases/download/v9.9.9/other.zip
+sed -i.bak -e "s|f/releases/download/v1.0.0/f.zip|f/releases/download/v1.1.0/f.zip|" -e "/f.zip/a\\  $extra, \\\\" "$repo/.vale.ini" && expect_rc 1
+sed -i.bak -e "/name = \"e\"/,/)/{s|$h3|$h2|;s|/1.0.0/|/1.1.0/|;}" -e "/e-linux/a\\    url = \"$extra\"," "$repo/MODULE.bazel" && expect_rc 1
+# The same lines stay held when more than the version moves, or it goes back.
+sed -i.bak "s|f/releases/download/v1.0.0/f.zip|f/releases/download/v1.1.0/other.zip|" "$repo/.vale.ini" && expect_rc 1
+sed -i.bak "s|g/releases/download/v1.0.0/g.zip|g/releases/download/v0.9.0/g.zip|" "$repo/.vale.ini" && expect_rc 1
+sed -i.bak 's|"github:o/h" = "1.0.0"|"github:o/other" = "1.0.1"|' "$repo/mise.toml" && expect_rc 1
+sed -i.bak 's|"github:o/h" = "1.0.0"|"github:o/h" = "0.9.0"|' "$repo/mise.toml" && expect_rc 1
+sed -i.bak -e "/name = \"e\"/,/)/{s|$h3|$h2|;s|/1.0.0/e-linux|/1.1.0/e-mac|;}" "$repo/MODULE.bazel" && expect_rc 1
+sed -i.bak -e "/name = \"e\"/,/)/s|/1.0.0/|/0.9.0/|" "$repo/MODULE.bazel" && expect_rc 1
 sed -i.bak "s|allowBuilds: {}|allowBuilds: {esbuild: true}|" "$repo/sub/pnpm-workspace.yaml" && expect_rc 1
 echo "// v2" >>"$repo/vendor/v.go" && expect_rc 1
 # A version that goes back is held, whatever kind of pin carries it.
@@ -140,7 +162,15 @@ api() {
   case $1 in
   rules/branches/main) echo "$rules" ;;
   pulls\?*) jq -n --argjson pr "$fixture_pr" '[[$pr+{number:1}, $pr+{number:2}]]' ;;
-  pulls/[12]) jq --arg n "${1#pulls/}" '.number = ($n | tonumber)' <<<"$fixture_pr" ;;
+  pulls/[12])
+    # With null_first, the first read of each pull request has no answer for mergeable yet.
+    if [[ ${null_first:-} == 1 && ! -e $scratch/read${1#pulls/} ]]; then
+      : >"$scratch/read${1#pulls/}"
+      jq --arg n "${1#pulls/}" '.number = ($n | tonumber) | .mergeable = null' <<<"$fixture_pr"
+    else
+      jq --arg n "${1#pulls/}" '.number = ($n | tonumber)' <<<"$fixture_pr"
+    fi
+    ;;
   activity\?*) jq -n --argjson activity "$activity" '[$activity]' ;;
   compare/*) echo "$commits" ;;
   actions/workflows/*) echo "$run" ;;
@@ -158,6 +188,7 @@ graphql() {
   echo "{\"data\":{\"repository\":{\"mergeQueue\":{\"entries\":{\"totalCount\":$waiting,\"nodes\":[]}}}}}"
 }
 git_run() { :; }
+sleep() { :; }
 diff_allowed() { return "$diff_rc"; }
 log=$scratch/actions held=$scratch/held diff_rc=0 waiting=3
 export GH_TOKEN=job APP_TOKEN=approver
@@ -178,6 +209,10 @@ blocked() (
   expect '' "${3:-0}"
 )
 expect $'pulls/1/reviews\npulls/2/reviews'
+# GitHub's first answer for mergeable is null. One more read decides, and no answer holds.
+(null_first=1 && expect $'pulls/1/reviews\npulls/2/reviews')
+blocked fixture_pr '.mergeable = null'
+blocked fixture_pr '.mergeable = false'
 blocked fixture_pr '.title = "fix [security]"'
 blocked fixture_pr '.draft = true'
 blocked commits '.commits[0].commit.verification.verified = false'

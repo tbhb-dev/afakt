@@ -337,6 +337,7 @@ func TestFailureDuringSave(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "taken"))
 	cfg.Folders.Store, cfg.Folders.Link = state, link
+	cfg.TemporalAddress, cfg.TemporalNamespace = "", "" // The only embedded Temporal here.
 
 	taken, err := listen.Listen(ctx, unixNetwork, cfg.Server.Socket)
 	if taken == nil {

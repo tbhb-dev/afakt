@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -129,6 +130,92 @@ func TestSuperviseEnds(t *testing.T) {
 			checkSuperviseEnd(t, err, machine, stopping.saved, log.String(), test)
 		})
 	}
+}
+
+// The end of the main process stops the virtual machine, and nothing does before. The
+// guest saves its disks first. By then, the supervisor has tried to record the status,
+// and an attached client has the whole output.
+func TestMainExitStopsVM(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		recorded bool          // The supervisor can write the status.
+		output   time.Duration // How long the client's output goes on. Zero is no client.
+	}{
+		"no client":           {true, 0},
+		"a slow client":       {true, time.Second},
+		"an unwritten status": {false, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) { checkMainExit(t, test.recorded, test.output) })
+		})
+	}
+}
+
+func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
+	t.Helper()
+
+	const runs = time.Hour
+
+	dir, want := exitFolder(t, recorded)
+	machine, stopping := newEndingVM(), newHalt()
+	began := time.Now()
+
+	guest := guestThat(func(context.Context) error {
+		code, ended, err := readExit(dir)
+		if took := time.Since(began); took != runs+drain || ended != recorded || code != want ||
+			err != nil || machine.destroyed.Load() {
+			t.Errorf("save after %v: status %d, recorded %t, %v", took, code, ended, err)
+		}
+
+		machine.exited <- workload.VMExit{Status: 0, Reason: workload.VMStopped}
+
+		return nil
+	})
+
+	err := recordMain(dir, func(exit mainExit, over <-chan struct{}) error {
+		go stopAfterExit(exit.tried, over, outputUntil(runs, drain), stopping.stop)
+
+		time.AfterFunc(runs, func() { exit.report(7) })
+
+		return supervise(machine, guest, stopping, pingEvery, io.Discard)
+	})
+	if Status(err) != map[bool]int{true: 0, false: unrecorded}[recorded] ||
+		!stopping.saved || !machine.destroyed.Load() {
+		t.Errorf("saved %t, destroyed %t: %v", stopping.saved, machine.destroyed.Load(), err)
+	}
+}
+
+// exitFolder is where the supervisor records the status 7, and the status that it then
+// has. Without recorded, another folder is in the way of the new file.
+func exitFolder(t *testing.T, recorded bool) (string, int) {
+	t.Helper()
+
+	dir := t.TempDir()
+	if recorded {
+		return dir, 7
+	}
+
+	err := os.Mkdir(filepath.Join(dir, exitedRecord+".new"), privateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return dir, 0
+}
+
+// outputUntil closes once a client has the output, or is nil without a client.
+func outputUntil(runs, drain time.Duration) chan struct{} {
+	if drain == 0 {
+		return nil
+	}
+
+	output := make(chan struct{})
+
+	time.AfterFunc(runs+drain, func() { close(output) })
+
+	return output
 }
 
 func checkSuperviseEnd(
