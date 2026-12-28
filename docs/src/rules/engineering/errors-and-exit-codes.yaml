@@ -58,7 +58,7 @@ x-afakt-rules:
         shows: The name beside each exit status that the code stores or prints is `exit_code`, or the same two words in the spelling of the language, such as `ExitCode`.
   errors-and-exit-codes-006:
     level: must
-    rule: "Report each failure as one line on `stderr` in the form `error: <code>: <message>`, where `<code>` is a stable lowercase identifier with hyphens and `<message>` has no line break."
+    rule: "Report each failure as one line on `stderr` in the form `error: <code>: <message>`, where `<code>` is a stable lowercase identifier with hyphens and `<message>` has no line break. Report a second failure, such as a failed cleanup, on the same line as the first, under the first failure's code."
     reason: A caller can match the code without parsing prose.
     verification:
       - method: test
@@ -68,6 +68,8 @@ x-afakt-rules:
         shows: A program that doesn't end through `cmdutil.Exit` prints its failures in the same form, and a new code describes the problem in words that fit even if the message changes.
       - method: inspection
         shows: For each failure that a changed command documents, the error line on `stderr` is the one in the fixture for that failure.
+      - method: inspection
+        shows: The one error line of a changed command also says which cleanup or other second step failed, under the first failure's code.
   errors-and-exit-codes-007:
     level: must
     rule: Let only `main` exit.
