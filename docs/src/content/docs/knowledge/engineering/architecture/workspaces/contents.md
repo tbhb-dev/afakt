@@ -109,7 +109,7 @@ A new workspace for a repository takes the first that fits (proposed):
 
 A repository can have an executable `.afakt/setup.sh` at its root. It's for what the agent needs in the tree and Git doesn't track, such as packages.
 
-- **It runs at a build, and again at a fill from an older image.** It has to work when its own results are already there.
+- **It runs at a build, and again at a fill from an older image,** if [the open question](#open-question) allows such a fill. It has to work when its own results are already there.
 - **It may change only files that Git doesn't track.** The build checks that, and the report of a fill says whether it held.
 - **It runs as the run user,** in `/workspace` (proposed). `AFAKT_SETUP_PHASE` is `build` in a builder, and `fill` otherwise (proposed).
 - **It has no forge credential.** Its network follows the rules of the workload.
@@ -129,7 +129,7 @@ The workspace picks the mode of `workspace.populate`. The [VM control API](../wo
 
 The API also has the steps, the limits, and what happens after an error. These are the reasons behind them:
 
-- **The answer comes before the setup script.** In modes that fetch something, the host lets the guest read the one repository with afakt's credential during the call. The setup script is code from the repository. By the time that it starts, that path no longer works.
+- **The answer comes before the setup script.** In modes that fetch something, if [the open question](#open-question) allows a fetch, the host lets the guest read the one repository with afakt's credential during the call. The setup script is code from the repository. By the time that it starts, that path no longer works.
 - **After a failed fill, nobody knows what's on the new disks,** so afakt never uses them again.
 - **A person or an agent can often repair a failed setup script,** so that alone doesn't fail the workload.
 

@@ -76,7 +76,7 @@ A workspace image is a disk that a builder guest made, with the output of the re
 
 ## Reading from the forge
 
-A fill can fetch from the forge with afakt's token, through the route that [Network credentials](../workloads/network-credentials.md#git) describes. The workspace adds one rule to it: the guest's answer to `workspace.populate` comes after the fetch and before the setup script. The host closes the route when the answer arrives, so no code from the repository runs while it's open. A fill in the mode `restart` or `resume` never fetches, so it never opens the route.
+Whether a fill may fetch from the forge is [open](contents.md#open-question). If it may, it uses afakt's token through the route that [Network credentials](../workloads/network-credentials.md#git) describes. The workspace adds one rule to it: the guest's answer to `workspace.populate` comes after the fetch and before the setup script. The host closes the route when the answer arrives, so no code from the repository runs while it's open. `restart` and `resume` never open it.
 
 ## Stored copies
 

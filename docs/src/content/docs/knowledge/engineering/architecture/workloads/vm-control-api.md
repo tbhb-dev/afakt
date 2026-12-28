@@ -328,7 +328,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 
 | Mode | Disks | Steps |
 | --- | --- | --- |
-| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script |
+| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script. Both fetches depend on [an open question](../workspaces/contents.md#open-question) |
 | `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else |
 | `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from the last boot | Mount, and compare the generation with the one on the disk. Keep the disks without formatting them. Skip the fetch and the setup script |
 | `resume` | The same roles, with a new `scratch` | The same, and prepare the scratch disk |
