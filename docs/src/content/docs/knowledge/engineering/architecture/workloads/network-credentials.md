@@ -26,7 +26,6 @@ x-afakt-relations:
     - ../../../../../../requirements/server/locked-credential-store.yaml
     - ../../../../../../requirements/server/other-accounts-refused.yaml
     - ../../security/controls/credential-in-the-server.md
-    - ../../security/controls/private-model-socket.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
