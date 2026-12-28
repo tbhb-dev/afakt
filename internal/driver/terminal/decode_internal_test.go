@@ -6,7 +6,6 @@
 package terminal
 
 import (
-	"bytes"
 	"errors"
 	"testing"
 	"time"

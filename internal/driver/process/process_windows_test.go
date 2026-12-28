@@ -5,7 +5,6 @@ package process_test
 
 import (
 	"bufio"
-	"errors"
 	"os"
 	"os/exec"
 	"strconv"
