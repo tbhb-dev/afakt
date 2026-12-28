@@ -713,12 +713,26 @@ def _fixture(path: str) -> bool:
 
 
 GOLANGCI = re.compile(r"(?:^|/)\.golangci[\w.-]*\.ya?ml$")
-RULES_INDENT = 4
-RULE_START = re.compile(r"^ {4}rules:[ \t]*$")  # linters.exclusions.rules in golangci
+RULE_START = re.compile(r"^\s+rules:[ \t]*$")
 
 
 def _indent(line: str) -> int:
     return len(line) - len(line.lstrip())
+
+
+def _parents(lines: list[str], index: int) -> list[str]:
+    """List the keys that hold the line at `index`, nearest first."""
+    parents: list[str] = []
+    indent = _indent(lines[index])
+    for line in reversed(lines[:index]):
+        if (
+            line.strip()
+            and not line.lstrip().startswith("#")
+            and _indent(line) < indent
+        ):
+            parents.append(line.strip())
+            indent = _indent(line)
+    return parents
 
 
 def _exclusion_rules(
@@ -729,12 +743,21 @@ def _exclusion_rules(
     A rule is its `- ` line, its lines below, and the comments right above it. Any
     line of the block before the first rule belongs to the lines before it.
     """
-    start = next((i for i, line in enumerate(lines) if RULE_START.match(line)), None)
+    # Only linters.exclusions.rules: other lists of rules turn linters on.
+    start = next(
+        (
+            i
+            for i, line in enumerate(lines)
+            if RULE_START.match(line)
+            and _parents(lines, i) == ["exclusions:", "linters:"]
+        ),
+        None,
+    )
     if start is None:
         return None
     end = start + 1
     while end < len(lines) and (
-        not lines[end].strip() or _indent(lines[end]) > RULES_INDENT
+        not lines[end].strip() or _indent(lines[end]) > _indent(lines[start])
     ):
         end += 1
     block = lines[start + 1 : end]
@@ -774,27 +797,60 @@ def _shrinks(old: bytes, new: bytes) -> bool:
     return pos == len(middle)
 
 
-def _ignores(blob: bytes | None) -> dict[str, set[str]]:
-    """List the ignores of Ruff and import-linter in a pyproject.toml, by owner."""
-    if blob is None:
-        return {}
-    tool = tomllib.loads(blob.decode()).get("tool", {})
-    found: dict[str, set[str]] = {}
-    per_file = tool.get("ruff", {}).get("lint", {}).get("per-file-ignores", {})
-    for name, codes in per_file.items():
-        found[f"ruff {name}"] = {str(code) for code in codes}
-    for index, contract in enumerate(tool.get("importlinter", {}).get("contracts", [])):
-        owner = f"contract {contract.get('id') or contract.get('name') or index}"
-        found[owner] = {str(entry) for entry in contract.get("ignore_imports", [])}
-    return found
+# Tables of `[tool]` that no linter reads. Every other table may switch a rule off.
+FREE_TOOLS = frozenset(
+    {"uv", "pytest", "mutmut", "coverage", "hatch", "setuptools", "pdm", "poetry"}
+)
+TIGHT_KEY = re.compile(r"ignore|exclude")  # a list under it only switches rules off
+
+
+def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) -> bool:
+    """Say whether `new` switches off more than `old` under one key.
+
+    A value under a key about ignores or excludes may lose entries and gain none,
+    at any depth. Anything else must stay as it was, so a changed limit, a lost
+    rule or a lost contract counts, and lists compare by position. In a new file
+    (`fresh`) only the ignores count.
+    """
+    tight = tight or bool(TIGHT_KEY.search(key))
+    if isinstance(new, dict):
+        before = old if isinstance(old, dict) else {}
+        if not (tight or fresh) and any(name not in new for name in before):
+            return True
+        return any(
+            _loosens(before.get(name), value, name, tight=tight, fresh=fresh)
+            for name, value in new.items()
+        )
+    if isinstance(new, list):
+        before = old if isinstance(old, list) else []
+        if tight and not any(isinstance(item, dict | list) for item in new):
+            kept = {json.dumps(item, sort_keys=True) for item in before}
+            return any(json.dumps(item, sort_keys=True) not in kept for item in new)
+        if not (tight or fresh) and len(new) != len(before):
+            return True
+        return any(
+            _loosens(
+                before[i] if i < len(before) else None,
+                item,
+                key,
+                tight=tight,
+                fresh=fresh,
+            )
+            for i, item in enumerate(new)
+        )
+    return not fresh and old != new
 
 
 def _grew(old: bytes | None, new: bytes) -> bool:
-    """Say whether a pyproject.toml has an ignore that the old one didn't have."""
-    before = _ignores(old)
+    """Say whether a pyproject.toml switches off more than the old one did."""
+    before = tomllib.loads(old.decode()).get("tool", {}) if old else {}
+    after = tomllib.loads(new.decode()).get("tool", {})
+    if any(name not in after and name not in FREE_TOOLS for name in before):
+        return True
     return any(
-        not entries <= before.get(owner, set())
-        for owner, entries in _ignores(new).items()
+        _loosens(before.get(name), table, name, tight=False, fresh=old is None)
+        for name, table in after.items()
+        if name not in FREE_TOOLS
     )
 
 
