@@ -10,7 +10,7 @@ import { sample } from './times'
 import { run } from './sb-c09-patterns'
 import { areas } from './sb-c09-patterns'
 import { SiblingTabs } from '@afakt/ui'
-import { AppShell } from '@afakt/ui'
+import { DemoShell } from './DemoShell'
 import { RangeIndicator } from '@afakt/ui'
 
 import { createPortal } from 'react-dom'
@@ -47,6 +47,7 @@ export function Workspace({
   const counts = lost ? undefined : { now: Number(!!alarm), today: 0 }
   return (
     <div
+      ref={focusSkip ? (node) => node?.querySelector<HTMLElement>('.shell-skip')?.focus() : undefined}
       className="audience-frame"
       onClick={(e) => {
         if ((e.target as Element).closest('.width'))
@@ -54,22 +55,13 @@ export function Workspace({
             preference,
             String(
               e.currentTarget
-                .querySelector('.shell')
+                .querySelector('.demo-nav')
                 ?.getAttribute('data-compact') !== 'true',
             ),
           )
       }}
     >
-      <a
-        ref={(node) => {
-          if (focusSkip) node?.focus()
-        }}
-        className="jump"
-        href="#workspace"
-      >
-        Skip to content
-      </a>
-      <AppShell
+      <DemoShell
         defaultCollapsed={
           collapsed ?? localStorage.getItem(preference) === 'true'
         }
@@ -77,7 +69,7 @@ export function Workspace({
         counts={counts}
       >
         <Destination {...start} {...{ alarm, signal, lost, fail, counts }} />
-      </AppShell>
+      </DemoShell>
     </div>
   )
 }
@@ -126,14 +118,16 @@ function Destination({
     const sync = () => setMenu(shell.querySelector('nav'))
     sync()
     const observer = new MutationObserver(sync)
-    observer.observe(shell, { childList: true })
+    // A narrow screen adds the navigation to the page only while its drawer is open.
+    observer.observe(shell, { childList: true, subtree: true })
     return () => observer.disconnect()
   }, [shell])
   const [layer, name] = route.split(' / ')
   const factory = layer === 'Factory',
     active = !lost && !!alarm
   function visit(path: string) {
-    shell?.querySelector<HTMLDialogElement>('.workspace-drawer')?.close()
+    // The portalled links aren't in the drawer's React tree, so close the drawer here.
+    shell?.querySelector<HTMLButtonElement>('[aria-label="Close navigation"]')?.click()
     remember('')
     go(path)
     show('')
@@ -219,7 +213,7 @@ function Destination({
                 </Button>
               ))}
             </>,
-            shell.querySelector('header')!,
+            shell.querySelector('.demo-bar')!,
           )}
           {createPortal(
             <>

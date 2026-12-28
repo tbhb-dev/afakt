@@ -1,81 +1,182 @@
-import { expect, userEvent, within } from 'storybook/test'
-import { SbC42AccountAndSignInStatesSignedInAccount as signedInAccount } from '@afakt/fixtures'
-import React from 'react'
-import { AppShell } from './AppShell'
+import { expect, userEvent, waitFor, type within } from 'storybook/test'
+import React, { useState } from 'react'
+import * as S from './AppShellParts'
+
+type Canvas = { canvas: ReturnType<typeof within> }
+
+// The links act as a router's do: they change the page without loading one.
+const link = (name: string) => <a href={'/' + name.toLowerCase()} onClick={(e) => e.preventDefault()}>{name}</a>
+
+function Page({ left = true, right = true, open }: { left?: boolean; right?: boolean; open?: boolean }) {
+  return (
+    <S.AppShell>
+      <S.AppShellHeader>
+        <S.AppShellPanelButton panel="left" label="Navigation" />
+        <strong>afakt</strong>
+        <S.AppShellPanelButton panel="right" label="Details" />
+      </S.AppShellHeader>
+      {left && (
+        <S.AppShellLeftPanel label="Navigation" defaultOpen={open}>
+          <nav aria-label="Main">{link('Server')} {link('Clients')}</nav>
+        </S.AppShellLeftPanel>
+      )}
+      <S.AppShellContent>
+        <h1>Server</h1>
+        <p>One server is running.</p>
+      </S.AppShellContent>
+      {right && (
+        <S.AppShellRightPanel label="Details" defaultOpen={open}>
+          {link('Log')}
+        </S.AppShellRightPanel>
+      )}
+    </S.AppShell>
+  )
+}
+
+function ControlledPage() {
+  const [open, setOpen] = useState(true)
+  return (
+    <S.AppShell>
+      <S.AppShellHeader>
+        <S.AppShellPanelButton panel="right" label="Details" />
+      </S.AppShellHeader>
+      <S.AppShellContent>
+        <h1>Server</h1>
+        <p>The page says the details are {open ? 'open' : 'closed'}.</p>
+        <button type="button" onClick={() => setOpen(true)}>Show details</button>
+      </S.AppShellContent>
+      <S.AppShellRightPanel label="Details" open={open} onOpenChange={setOpen}>
+        {link('Log')}
+      </S.AppShellRightPanel>
+    </S.AppShell>
+  )
+}
 
 export default {
   tags: ['experimental'],
   title: 'Components/App shell',
-  component: AppShell,
+  component: S.AppShell,
   parameters: {
     layout: 'fullscreen',
     viewport: {
       options: {
         phone: { name: 'Phone', styles: { width: '390px', height: '900px' } },
-        desktop: {
-          name: 'Desktop',
-          styles: { width: '77rem', height: '48rem' },
-        },
+        desktop: { name: 'Desktop', styles: { width: '77rem', height: '48rem' } },
       },
     },
   },
   globals: { viewport: { value: 'desktop' } },
-  render: (args) => (
-    <AppShell {...args}>
-      <p className="muted">No issues assigned to you.</p>
-    </AppShell>
-  ),
+  render: Page,
 }
 
-export const Expanded = {
-  args: { defaultCollapsed: false },
-  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByRole('navigation', { name: 'Workspaces' })).toBeTruthy()
-    expect(canvasElement.textContent).toContain('No issues assigned to you.')
-    expect(canvas.getByRole('region', { name: 'Alarm counts' }).textContent).toContain('Alarms unknown')
+const phone = { globals: { viewport: { value: 'phone' } } }
+const light = { globals: { mode: 'light' } }
+
+export const AllParts = {}
+export const AllPartsLight = { ...light }
+export const WithoutLeftPanel = { args: { left: false } }
+export const WithoutRightPanel = { args: { right: false } }
+export const WithoutPanels = { args: { left: false, right: false } }
+export const PanelsClosed = {
+  args: { open: false },
+  play: async ({ canvas }: Canvas) => {
+    const button = canvas.getByRole('button', { name: 'Navigation' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(canvas.queryByRole('complementary')).toBeNull()
+    await userEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    expect(canvas.getByRole('complementary', { name: 'Navigation' })).toHaveAttribute('id', button.getAttribute('aria-controls'))
   },
 }
-export const Collapsed = { args: { defaultCollapsed: true } }
-export const WithAlarms = {
-  render: () => (
-    <AppShell counts={{ now: 1, today: 2 }}>
-      <p className="muted">No issues assigned to you.</p>
-    </AppShell>
-  ),
-  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByRole('region', { name: 'Alarm counts' }).textContent).toBe('FactoryNow 1Today 2')
+export const Phone = { ...phone }
+export const PhoneLight = { globals: { ...phone.globals, ...light.globals } }
+export const PhoneWithoutLeftPanel = { ...WithoutLeftPanel, ...phone }
+export const PhoneWithoutRightPanel = { ...WithoutRightPanel, ...phone }
+export const PhoneWithoutPanels = { ...WithoutPanels, ...phone }
+export const PhonePanelsClosed = { args: { open: false }, ...phone }
+
+export const SkipLink = {
+  play: async ({ canvas }: Canvas) => {
+    const address = location.href
+    await userEvent.tab()
+    expect(canvas.getByRole('link', { name: 'Skip to content' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(canvas.getByRole('main')).toHaveFocus()
+    expect(location.href).toBe(address)
   },
 }
 
-export const Knowledge = {
-  args: { defaultCollapsed: true, defaultCurrent: 'Reading a document' },
-  render: (args) => (
-    <AppShell {...args}>
-      <p>Restore the last verified session before reconnecting the client.</p>
-    </AppShell>
-  ),
+export const PhoneDrawerKeyboard = {
+  ...phone,
+  play: async ({ canvas }: Canvas) => {
+    const button = canvas.getByRole('button', { name: 'Navigation' })
+    expect(canvas.queryByRole('dialog')).toBeNull()
+    button.focus()
+    // Escape closes the drawer, and so does a router's link. Both return the focus.
+    for (const keys of ['{Escape}', '{Tab}{Enter}']) {
+      await userEvent.keyboard('{Enter}')
+      // Radix focuses the drawer itself when it holds only links, and Tab reaches the first one.
+      await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Navigation' })).toHaveFocus())
+      expect(button).toHaveAttribute('aria-expanded', 'true')
+      await userEvent.keyboard(keys)
+      await waitFor(() => expect(button).toHaveFocus())
+      expect(canvas.queryByRole('dialog')).toBeNull()
+      expect(button).toHaveAttribute('aria-expanded', 'false')
+    }
+  },
 }
 
-export const SignedIn = { args: { defaultAccount: signedInAccount } }
-export const SignedOut = { args: { defaultAccount: { state: 'signed-out' } } }
-export const SigningIn = { args: { defaultAccount: { state: 'signing-in' } } }
-export const SessionExpired = { args: { defaultAccount: { state: 'expired' } } }
-export const IdentityUnavailable = { args: { defaultAccount: { state: 'unavailable' } } }
-export const Phone = {
-  ...SignedIn,
-  globals: { viewport: { value: 'phone' } },
-}
-export const KeyboardFocus = {
-  ...SignedIn,
-  parameters: {
-    // Radix hides the page behind an open menu, and axe reports the hidden trigger.
-    // Storybook's Vitest runner mounts stories in an unnamed div under body rather than #storybook-root.
-    a11y: { context: { exclude: ['#storybook-root', 'body > [data-aria-hidden="true"]'] } },
+export const PhoneDrawerOpen = {
+  ...phone,
+  play: async ({ canvas }: Canvas) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Navigation' }))
+    expect(await canvas.findByRole('dialog', { name: 'Navigation' })).toBeVisible()
   },
-  play: async ({ canvas }) => {
-    canvas.getByRole('button', { name: /Alex/ }).focus()
-    await userEvent.keyboard('{ArrowDown}')
+}
+
+export const PhoneSheet = {
+  ...phone,
+  play: async ({ canvas }: Canvas) => {
+    const button = canvas.getByRole('button', { name: 'Details' })
+    await userEvent.click(button)
+    const sheet = await canvas.findByRole('dialog', { name: 'Details' })
+    // The page beside the sheet stays usable, and Tab leaves the sheet.
+    await userEvent.click(canvas.getByRole('heading', { name: 'Server' }))
+    expect(sheet).toBeVisible()
+    canvas.getByRole('link', { name: 'Log' }).focus()
+    await userEvent.tab()
+    expect(sheet.contains(document.activeElement)).toBe(false)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(button).toHaveFocus())
+    expect(canvas.queryByRole('dialog')).toBeNull()
+  },
+}
+
+export const Controlled = {
+  render: ControlledPage,
+  play: async ({ canvas }: Canvas) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
+    expect(canvas.getByText('The page says the details are closed.')).toBeVisible()
+    expect(canvas.queryByRole('complementary')).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Show details' }))
+    expect(canvas.getByRole('complementary', { name: 'Details' })).toBeVisible()
+  },
+}
+
+export const PhoneControlled = {
+  ...phone,
+  render: ControlledPage,
+  play: async ({ canvas }: Canvas) => {
+    // The page says open, and a narrow screen still starts with the sheet closed.
+    expect(canvas.queryByRole('dialog')).toBeNull()
+    await userEvent.click(canvas.getByRole('button', { name: 'Details' }))
+    expect(await canvas.findByRole('dialog', { name: 'Details' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    expect(canvas.getByText('The page says the details are closed.')).toBeVisible()
+    const show = canvas.getByRole('button', { name: 'Show details' })
+    await userEvent.click(show)
+    expect(await canvas.findByRole('dialog', { name: 'Details' })).toBeVisible()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(show).toHaveFocus())
   },
 }

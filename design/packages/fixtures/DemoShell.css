@@ -1,19 +1,19 @@
-.shell {
-  display: grid;
-  grid-template-columns: var(--afakt-layout-width-navigation) minmax(0, 1fr);
-  grid-template-rows: auto auto 1fr;
-  height: var(--afakt-layout-height-viewport);
+/* The demo's header has two rows, which bring their own spacing. */
+.shell > header.shell-header:has(> .demo-bar) {
+  display: block;
+  padding: 0;
 }
-.shell[data-compact='true'] {
-  grid-template-columns: var(--afakt-layout-width-rail) minmax(0, 1fr);
+.shell > .shell-panel:has(> .demo-nav[data-compact='true']) {
+  width: var(--afakt-layout-width-rail);
 }
-.shell header,
+.demo-bar,
 .strip {
   display: flex;
   align-items: center;
   gap: var(--afakt-space-12);
   padding: var(--afakt-space-12) var(--afakt-space-16);
-  grid-column: 1/-1;
+}
+.demo-bar {
   border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
 }
 .strip {
@@ -25,13 +25,7 @@
 .strip span {
   color: var(--afakt-color-fg-muted);
 }
-.shell nav {
-  padding: var(--afakt-space-8);
-  background: var(--afakt-color-surface-level-1);
-  border-right: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-default);
-  overflow: auto;
-}
-.shell nav :is(button, a) {
+.demo-nav :is(button, a) {
   width: 100%;
   display: flex;
   align-items: center;
@@ -42,59 +36,59 @@
   color: inherit;
   font-weight: var(--afakt-font-weight-semibold);
 }
-.shell nav .reticle { display: grid; }
-.shell nav .width {
+.demo-nav .reticle { display: grid; }
+.demo-nav .width {
   width: auto;
   margin-left: auto;
   padding: var(--afakt-space-8) var(--afakt-space-12);
 }
-.shell nav .eyebrow {
+.demo-nav .eyebrow {
   margin: var(--afakt-space-24) 0 var(--afakt-space-8) var(--afakt-space-8);
 }
-.shell ul {
+.demo-nav ul {
   margin: var(--afakt-space-4) 0 var(--afakt-space-8);
   padding: 0;
   list-style: none;
 }
-.shell nav a {
+.demo-nav a {
   color: var(--afakt-color-fg-muted);
   padding-left: var(--afakt-space-32);
   font-weight: var(--afakt-font-weight-regular);
 }
 @media (forced-colors: active) {
-  .shell nav [aria-current] {
+  .demo-nav [aria-current] {
     outline: var(--afakt-stroke-selection-width) solid CanvasText;
     outline-offset: calc(-1 * var(--afakt-stroke-selection-width));
   }
 }
-.shell nav button[data-current='true'],
-.shell nav [aria-current],
-.shell [data-current='true'][data-state='closed'] button {
+.demo-nav button[data-current='true'],
+.demo-nav [aria-current],
+.demo-nav [data-current='true'][data-state='closed'] button {
   box-shadow: inset 0 0 0 var(--afakt-stroke-rule-width) var(--afakt-color-border-control);
   background: var(--afakt-color-surface-control);
   color: var(--afakt-color-fg-default);
 }
-.shell button svg:last-child:not(:only-child) {
+.demo-nav button svg:last-child:not(:only-child) {
   margin-left: auto;
 }
-.shell nav [aria-expanded='false'] svg:last-child:not(:only-child) {
+.demo-nav [aria-expanded='false'] svg:last-child:not(:only-child) {
   transform: rotate(-90deg);
 }
-[data-compact='true'] nav .eyebrow {
+.demo-nav[data-compact='true'] .eyebrow {
   display: none;
 }
-[data-compact='true'] nav button {
+.demo-nav[data-compact='true'] button {
   padding: var(--afakt-space-8) var(--afakt-space-4);
   justify-content: center;
   gap: var(--afakt-space-4);
 }
-[data-compact='true'] nav .width {
+.demo-nav[data-compact='true'] .width {
   width: 100%;
   margin-bottom: var(--afakt-space-12);
 }
-.shell nav svg { flex-shrink: 0; }
-.shell nav a { overflow-wrap: anywhere; }
-.shell nav .section-flyout {
+.demo-nav svg { flex-shrink: 0; }
+.demo-nav a { overflow-wrap: anywhere; }
+.demo-nav .section-flyout {
   border-radius: var(--afakt-shape-panel-corner);
   width: var(--afakt-layout-width-navigation);
   max-height: var(--radix-popover-content-available-height);
@@ -103,21 +97,10 @@
   border: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-control);
   padding: var(--afakt-space-8);
 }
-.shell nav .section-flyout a { padding-left: var(--afakt-space-8); }
+.demo-nav .section-flyout a { padding-left: var(--afakt-space-8); }
 .shell-context { display: flex; gap: var(--afakt-space-12); }
-.shell main {
-  background: linear-gradient(var(--afakt-color-surface-canvas) 0 0) center / calc(100% - var(--afakt-space-24)) 100% no-repeat, var(--afakt-surface-grid-pattern), var(--afakt-color-surface-canvas);
-  padding: var(--afakt-space-24);
-  overflow: auto;
-}
-.shell main:focus {
-  outline: none;
-}
 @media (max-width: 42rem) {
-  .shell[data-compact] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .shell > header {
+  .demo-bar {
     flex-wrap: wrap;
     gap: var(--afakt-space-8);
     padding: var(--afakt-space-8);
@@ -134,37 +117,19 @@
     font: var(--afakt-text-label-small);
     color: var(--afakt-color-fg-muted);
   }
-  .shell > header .btn {
+  .demo-bar .btn {
     display: flex;
     padding: var(--afakt-space-8);
-  }
-  .shell > header .btn {
     align-items: center;
     justify-content: center;
   }
   .shell .zone-toggle {
     margin-right: 0;
   }
-  .shell > .strip {
+  .shell .strip {
     white-space: nowrap;
     gap: var(--afakt-space-12);
     padding: var(--afakt-space-8);
-  }
-  .workspace-drawer {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    width: var(--afakt-layout-width-navigation);
-    height: 100%;
-    max-height: 100%;
-    color: inherit;
-    background: var(--afakt-color-surface-level-1);
-  }
-  .workspace-drawer nav {
-    min-height: 100%;
-  }
-  .shell main {
-    padding: var(--afakt-space-16);
   }
   .shell .tabs {
     gap: 0;

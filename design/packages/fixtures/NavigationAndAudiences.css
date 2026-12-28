@@ -1,23 +1,9 @@
-.audience-frame .jump {
-  position: absolute;
-  inset-inline-start: var(--afakt-space-12);
-  transform: translateY(-110%);
-  background: var(--afakt-color-surface-level-1);
-  color: var(--afakt-color-link-default);
-  z-index: var(--afakt-layer-sticky);
-}
-.audience-frame .jump:focus {
-  position: static;
-  display: block;
-  padding: var(--afakt-space-8);
-  transform: none;
-}
 .audience-frame .shell nav > :not(.reticle:has(> .btn), .layer-menu),
-.audience-frame header > .operator,
-.audience-frame header > .muted {
+.audience-frame .demo-bar > .operator,
+.audience-frame .demo-bar > .muted {
   display: none;
 }
-.audience-frame .shell header {
+.audience-frame .demo-bar {
   flex-wrap: wrap;
   gap: var(--afakt-space-4);
 }
@@ -34,20 +20,17 @@
 .audience-frame .shell nav a {
   padding-inline-start: var(--afakt-space-12);
 }
-.audience-frame .shell main {
-  min-height: 0;
-}
-.audience-frame .shell > .strip {
+.audience-frame .shell .strip {
   flex-wrap: wrap;
   white-space: normal;
 }
-.audience-frame .shell > header {
+.audience-frame .demo-bar {
   font-size: 0;
 }
 .audience-frame header strong {
   font: var(--afakt-text-body-medium);
 }
-.audience-frame .shell > .strip > b {
+.audience-frame .shell .strip > b {
   display: none;
 }
 .audience-frame .route-detail {
@@ -62,10 +45,10 @@
   /* token-check: allow flex grow factor, a ratio with no token */
   flex: 2 1 var(--afakt-layout-width-lane);
 }
-.audience-frame .shell[data-compact='true'] > nav .layer-menu :is(button, a) > span:first-of-type {
+.audience-frame .demo-nav[data-compact='true'] .layer-menu :is(button, a) > span:first-of-type {
   display: none;
 }
-.audience-frame .shell[data-compact='true'] > nav .layer-menu a {
+.audience-frame .demo-nav[data-compact='true'] .layer-menu a {
   justify-content: center;
   padding-inline: var(--afakt-space-4);
 }

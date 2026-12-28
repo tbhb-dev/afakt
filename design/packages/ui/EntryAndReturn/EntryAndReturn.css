@@ -1,4 +1,4 @@
-.arrival .shell > .strip {
+.arrival .shell .strip {
   flex-wrap: wrap;
   white-space: normal;
   gap: var(--afakt-space-8);
@@ -15,10 +15,6 @@
 }
 .arrival p {
   max-width: var(--afakt-layout-measure-prose);
-}
-.arrival .skip:not(:focus) {
-  position: absolute;
-  clip-path: inset(50%);
 }
 @media (min-width: 66rem) {
   .arrival .overview {
