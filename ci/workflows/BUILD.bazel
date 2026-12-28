@@ -71,7 +71,7 @@ sh_test(
     srcs = ["go_fetch_test.sh"],
     args = ["$(rootpath @rules_go//go)"],
     data = [
-        "//.github:workflows/ci.yml",
+        "//:all_files",
         "//:go.mod",
         "//:go.sum",
         # The go command reads each go.mod that go_deps reads.
