@@ -48,7 +48,7 @@ None.
 
 ## Detection
 
-The start fails in less than a second, with `listen on`, the address, and the system's reason. On a Mac or Linux, that's `bind: address already in use`. On Windows, it's `bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.` The error doesn't say which program has the port. By then, afakt has already opened its database and started its built-in services. If both programs can start on a Mac, you don't get an error.
+The start fails in less than a second, with `listen on`, the address, and the system's reason. On a Mac or Linux, that's `bind: address already in use`. On Windows, it's `bind: Only one usage of each socket address (protocol/network address/port) is normally permitted.` The error ends with `if the port is taken, choose another with --port`. It doesn't say which program has the port. By then, afakt has already opened its database and started its built-in services. If both programs can start on a Mac, you don't get an error.
 
 If the other program is a server with the same data folder or the same database, the error is `server-already-running: another afakt server uses the folder` with its path, or `server-already-running: another afakt server uses this database`.
 
@@ -70,4 +70,4 @@ If it's another program, also one that listens on `*:8080` on a Mac, start afakt
 
 ### Not built yet
 
-Nobody has decided whether the error should name `--port`.
+Nothing.

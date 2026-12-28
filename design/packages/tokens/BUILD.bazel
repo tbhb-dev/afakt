@@ -314,6 +314,8 @@ tokens_test(
         "*.helper",
         "*.invalid-text",
         "*.mark",
+        "*.label",
+        "*.title",
         "*.border",
         "*.border-*",
         "*.ring",
