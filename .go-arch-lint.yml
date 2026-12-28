@@ -818,7 +818,7 @@ deps:
                   drv_files_host, out_imagecache, out_registryhttp, out_gitbundle, out_llmlink, out_releasebundle,
                   out_terminaltool, out_vmimage, out_vmimagetest, out_vmprovider, out_vmprovider_local, s_faults,
                   drv_files, drv_folders, boot_localworkload, out_vmprovidertest]
-    canUse: [oci_registry, pty, xsys, term]  # Only a test can use pty.
+    canUse: [oci_registry]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, domain_workload, app_workload, workflow, activities,
                   boot_localworkload]
