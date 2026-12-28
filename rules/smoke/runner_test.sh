@@ -16,7 +16,8 @@ mkdir -p "$BIT_WORKSPACE_DIR"
 export BIT_BAZEL_BINARY=$TEST_TMPDIR/bazel
 cat >"$BIT_BAZEL_BINARY" <<'MOCK'
 #!/usr/bin/env bash
-[[ $* == *' shutdown' || $* == *' --remote_header=Bazel-Cache-Repository='* ]] || exit 1
+[[ $* == *' shutdown' ||
+  " $* " == *' --remote_header=Bazel-Cache-Repository=tbhb-dev/afakt '* ]] || exit 1
 printf 'GOPROXY=%s\n' "${GOPROXY-<unset>}"
 MOCK
 chmod +x "$BIT_BAZEL_BINARY"
