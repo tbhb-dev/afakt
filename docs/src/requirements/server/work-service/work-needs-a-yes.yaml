@@ -1,0 +1,45 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz56fv4ehfskc44agz7eg5r
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - no origin of a work item may start work of this risk alone, and the operator hasn't said yes to it
+  system: work service
+  shall: hold back all work on it, and show it in the operator's list
+x-afakt-reason: A program that looks for improvements can find more work than anybody needs.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/decide-spending.yaml"
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  waits-for-a-yes:
+    method: test
+    level: part
+    shows: A daily run for improvements writes a work item with a medium risk, and another agent approves it. Neither a plan nor a build starts, and the item is in the operator's list. After the operator says yes, the work starts.
+  incident-starts-alone:
+    method: test
+    level: part
+    shows: An incident leads to a defect that makes the product work again. After another agent has approved it, the build starts without the operator.
+  origin-is-checked:
+    method: test
+    level: part
+    shows: An agent writes a work item and names an incident as its origin, but that one is over or belongs to another project. The item waits for the operator.
+  second-origin:
+    method: test
+    level: part
+    shows: A person with access asks for the same thing as the daily run. Their message becomes a second origin, and the build starts without another yes.
+  low-risk:
+    method: test
+    level: part
+    shows: An item from the same run has a low risk. The approval of another agent is enough for it.
+  risk-goes-up:
+    method: test
+    level: part
+    shows: A build for this item also changes a rule for reviews. Its pull waits for the operator, although both the item and the pull have an approval.
+  right-gets-lost:
+    method: test
+    level: part
+    shows: The operator lets the daily run start work with a medium risk alone. One of its changes causes an incident. The next item with a medium risk waits again.

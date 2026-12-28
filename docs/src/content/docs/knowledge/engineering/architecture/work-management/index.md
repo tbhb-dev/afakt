@@ -28,7 +28,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 ![Each kind of work, with its subject on the left and its result on the right. Launches for a work item leave a version of the plan or a report, and builds leave a head. The fix of a pull is a new head or an answer to each finding. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./launches.d2)
 
 - **A [work item](work-items.md) describes one result that a project should deliver.** It includes the criteria that show when it's `done`.
-- **Its [intent](work-items.md#intent) says why, and where that comes from.** A person, an agent, an incident, or an automation can start work.
+- **Its [intent](work-items.md#intent) says why, and links to its [origin](origins.md).** A person, an agent, an incident, or an automation can start work.
 - **A [goal](work-items.md#goals) is a work item that its children deliver.** Initiatives and epics are goals.
 - **A [plan](work-items.md#plan) describes how to do it.** Small work items don't need one.
 - **A [pull](pulls.md) proposes a change to the code of one repository.** On GitHub, that's a pull request.
@@ -61,7 +61,7 @@ A big change goes through these steps, and somebody checks each result before th
 
 | Step | Reads | Writes |
 | --- | --- | --- |
-| Write the item | The source of the intent, and the needs | An open work item |
+| Write the item | The origin of the intent, and the needs | An open work item |
 | Check it | A review of the work item | A verdict on this version. After an approval, the item is ready |
 | Plan | The work item and its requirements | A version of the plan |
 | Check the plan | A review of the plan, and the criteria | A verdict on this version |
@@ -120,6 +120,8 @@ Some requirements exist because of GitHub, and they link to the [constraint](/kn
 Decisions exist only for the points in this list. Treat everything else on these pages as a proposal.
 
 - The names of the entities are work item and pull.
+- Intent can come from any origin, and not only from people.
+- A loop that looks for improvements has a limit. What it can start alone depends on the risk.
 - Every record links to where it began.
 - afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
 - Work can go across repositories and integrations. One work item can have pulls in any repository of its project.

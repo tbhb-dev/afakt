@@ -65,29 +65,9 @@ Milestones and cycles aren't goals, because they group work by time and across t
 
 The intent says what should be different, and why. Every approved work item leads back to one, which is either its own or the one of its nearest parent that has any. It isn't a record of its own.
 
-**Intent can come from anywhere:** people, agents, incidents, a loop that looks for improvements, or any other automation. It links to its source, such as a message or a measurement. An item can have two or more sources, for example when users report what a check has already found.
+**An intent can come from anywhere.** It links to its [origin](origins.md), such as what a person said, an incident, or a measurement. What an origin can start without the operator depends on its kind, and for improvements also on the risk.
 
-A reviewer compares the item with that source and not only with its description, which an agent may have written. If no person asked for the work, the reviewer also judges whether the product needs it. The item then has to name the [need](requirements.md) or the target that it serves.
-
-### Rights of each source
-
-Another agent approves every item before work on it starts. For some sources, that's enough. For the others, the item [also waits for the operator](../../../../../../requirements/server/work-service/source-needs-a-yes.yaml):
-
-| Source | Example | Needs a yes from the operator |
-| --- | --- | --- |
-| A person with access | Somebody asks for faster tests | No |
-| An agent that works with that person | While they talk, it notices a second cause | No |
-| A goal or an approved plan | The plan splits a goal into three items | No |
-| An incident, a problem, or a failed check on a target branch | A release deletes files | No, if the work makes the product do again what it did before |
-| A missed target | Half of all requests take longer than promised | No, unless the target itself should change |
-| Work that got stuck | The same step has failed in five launches | No, unless an agent would get more rights |
-| A new version of a dependency | A library has a security fix | Only for a major update |
-| A program or an agent that looks for improvements | A daily run finds the same code in three places | Yes, until this source has proved itself |
-| A stranger | An issue in a public repository | A person with access [accepts it](../project-management/integrations.md#edits-from-outside) |
-
-**afakt checks the source that an item names.** An incident that's over doesn't count, and neither does one from another project. Otherwise, an agent could get around the yes with a link to any incident.
-
-**A new source starts with “yes”.** The operator can change that for each source in a project, and take it back at any time. To help with that, afakt counts the approved items of each source, and how often they were `done` in the end.
+A reviewer compares the item with that origin and not only with its description, which an agent may have written. If no person asked for the work, the reviewer also judges whether the product needs it. The item then has to name the [need](requirements.md) or the target that it serves.
 
 ## Criteria
 
