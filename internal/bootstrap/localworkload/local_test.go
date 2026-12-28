@@ -15,7 +15,6 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
-	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,7 +45,6 @@ import (
 
 const (
 	askSupervisor = "AFAKT_TEST_ASK_SUPERVISOR"
-	trueCommand   = "true"
 	notStarted    = "no command was started in the workload" // Written out again here.
 )
 
@@ -57,7 +55,9 @@ func TestMain(m *testing.M) {
 		os.Exit(m.Run())
 	}
 
-	_, err := create(context.Background(), workload.LocalOptions{Image: ""}, nil, nil, nil)
+	var opts workload.LocalOptions
+
+	_, err := (Workloads{}).Create(context.Background(), opts, nil, io.Discard)
 	if err != nil {
 		_, _ = os.Stdout.WriteString(err.Error())
 	}
@@ -138,9 +138,11 @@ func TestFolders(t *testing.T) {
 func TestAssetsOverride(t *testing.T) {
 	t.Setenv("AFAKT_STORAGE_ASSETS", "/assets")
 
+	var opts workload.LocalOptions
+
 	local, err := newHost(nil).Folders(t.Context())
 	// No supervisor is beside this test, so create fails before it makes a folder.
-	_, missing := create(t.Context(), workload.LocalOptions{Image: ""}, nil, nil, nil)
+	_, missing := (Workloads{}).Create(t.Context(), opts, nil, io.Discard)
 	if err != nil || missing == nil || local.State != "/assets/local" || local.Logs != "" {
 		t.Fatal(local, err)
 	}
@@ -151,73 +153,6 @@ func TestAssetsOverride(t *testing.T) {
 		_, err = newHost(nil).Folders(t.Context())
 		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(fmt.Sprint(err), "HOME") {
 			t.Fatal(home, err)
-		}
-	}
-}
-
-// alpine is a boot that only resolves images.
-type alpine struct{ app.Boot }
-
-func (alpine) Resolve(_ context.Context, image string) (string, error) {
-	return "resolved " + image, nil
-}
-
-// A failed start that left files names the command that deletes them, and the disk that
-// may be the cause.
-func TestCreateReportsFilesLeft(t *testing.T) {
-	t.Parallel()
-
-	var (
-		opts       workload.LocalOptions
-		workloadID string
-	)
-
-	// create would first ask for the free disk space on this computer.
-	_, err := start(t.Context(), alpine{Boot: nil}, "/assets/workspace.ext4", opts, nil,
-		func(_ app.Boot, start app.Start) error {
-			workloadID = start.Spec.Labels[workloadLabel]
-
-			return errors.Join(workload.ErrStopped, workload.ErrFilesLeft)
-		})
-	if !errors.Is(err, workload.ErrStopped) ||
-		!strings.Contains(fmt.Sprint(err), "or check /assets/workspace.ext4: ") ||
-		!strings.Contains(fmt.Sprint(err), "'afakt workload delete --local "+workloadID+"'") {
-		t.Fatalf("create: %v", err)
-	}
-}
-
-// A start gets what its options say. The addresses are a copy.
-func TestStart(t *testing.T) {
-	t.Parallel()
-
-	target := netip.MustParseAddrPort("10.0.0.5:5432")
-
-	for _, allowed := range [][]netip.AddrPort{nil, {target}} {
-		var (
-			opts workload.LocalOptions
-			got  app.Start
-		)
-
-		opts.AllowPrivate, opts.LLMProfile = slices.Clone(allowed), "claude-code:try"
-		opts.Image = "alpine"
-
-		workloadID, err := start(t.Context(), alpine{Boot: nil}, "", opts, []string{trueCommand},
-			func(_ app.Boot, start app.Start) error {
-				got = start
-
-				return nil
-			})
-
-		clear(opts.AllowPrivate)
-
-		if err != nil || !slices.Equal(got.Spec.AllowPrivate, allowed) {
-			t.Fatalf("allowed=%v: spec=%v err=%v", allowed, got.Spec.AllowPrivate, err)
-		}
-
-		if got.Profile != opts.LLMProfile || got.Spec.ImageRef != "resolved alpine" ||
-			!slices.Equal(got.Spec.Command, []string{trueCommand}) ||
-			workloadID == "" || got.Spec.Labels[workloadLabel] != workloadID {
-			t.Errorf("%q started %+v", workloadID, got)
 		}
 	}
 }

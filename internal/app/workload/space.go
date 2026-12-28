@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package localworkload
+package workload
 
 import (
 	"fmt"
@@ -10,8 +10,8 @@ import (
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
-// checkSpace refuses a new workload when the disk of folder has less than
-// [workload.MinFreeSpace] left, or when free can't tell.
+// checkSpace refuses a new workload when its disk has less than
+// [workload.MinFreeSpace] left.
 func checkSpace(left uint64) error {
 	if left >= workload.MinFreeSpace {
 		return nil
