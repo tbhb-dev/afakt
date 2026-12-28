@@ -139,7 +139,7 @@ The timeline shows what happened to the product, and what somebody did about it.
 
 **It's a view and not another log.** afakt sorts what it has already, such as alarms, deployments, launches, and messages to the operator. Only the notes are new.
 
-- **Only the responder writes notes,** such as a guess or the reason for a step. Each one has its source.
+- **Only the responder writes notes,** such as a guess, an observation, or the reason for a step. Each one has its source.
 - **An entry says when something happened, and when afakt learned about it.** A long time between them means that an alarm is missing.
 - **Nobody edits a note.** A correction is a new one.
 - **No secrets or private data go into a note.** Link to the log instead.

@@ -104,7 +104,7 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 3. **Tell the users.** The notes of the bad release and of its replacement both say what's wrong and what to do.
 4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `defect`. Other releases with it need a withdrawal too.
 
-**An agent may withdraw a release alone.** Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
+**An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
 
 **A withdrawal doesn't stop what already runs.** No new deployment can use the release, and afakt [opens a change](../change-management/environments.md#environments) wherever it runs. Going back in one environment isn't a withdrawal, because the release may be fine elsewhere.
 

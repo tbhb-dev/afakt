@@ -43,7 +43,7 @@ After a review of a work item or a plan asked for changes, `write` and `plan` ca
 
 Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
 
-Some launches fail. Then the subject shows the failure, and still needs the work.
+Some launches end without a result. Then the subject shows the failure. It still needs the work.
 
 ## Parts of the link
 

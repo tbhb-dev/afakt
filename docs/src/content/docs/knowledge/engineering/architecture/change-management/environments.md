@@ -120,7 +120,7 @@ A **hold** keeps new attempts away from a target. It has a reason, an author, an
 | The operator says so | What they choose, up to the whole project | Only when they say so |
 | [Safe mode](../fdir/responses.md#safe-mode) | Everything | With safe mode |
 
-**A hold never stops a running attempt.** Halfway is worse. For the same reason, somebody can still finish or undo a [halfway](changes.md#failed-attempts) change while the hold is there. Stopping an attempt is a decision of its own, by the operator or by an agent that contains damage.
+**A hold never stops a running attempt,** because halfway is worse than either end. Somebody can also still finish or undo a [halfway](changes.md#failed-attempts) change while the hold is there. Stopping an attempt is a decision of its own. The operator makes it, or an agent that contains damage.
 
 ## Open questions
 

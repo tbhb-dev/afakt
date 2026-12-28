@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Problem management
 
-A **problem** is what's behind failures that have happened or could happen, whether that's one cause or more. It isn't over when the product works again, because by then, often nobody knows why it failed. It goes on. Only evidence that the cause no longer exists can end it.
+A **problem** is what's behind failures that have happened or could happen, whether that's one cause or more. It isn't over when the product works again. By then, often nobody knows why it failed. It goes on until evidence shows that the cause no longer exists, or until somebody decides to live with it.
 
 These pages describe a planned design without any code yet. It's the same for every product that the factory makes, and a proposal except for the [settled points](#settled-points).
 
@@ -42,13 +42,13 @@ A problem leads to work items, and these have the criteria and the plans.
 
 ## The model in one picture
 
-![A problem has cases, which are incidents or failed launches, checks, and merges. Faults in the knowledge base of the product can belong to it. A workaround helps with the next incident. Its explanation says what the causes are, and has a review, which gets a verdict. That leads to work items, and these to pulls and changes. A verification shows whether the causes still exist. The boxes of incidents, failures, faults, reviews, verdicts, work items, pulls, changes, and verifications have dashed lines, because other pages describe them.](./model.d2)
+![A problem has cases, which are incidents or failed launches, checks, and merges. Some problems refer to faults in the knowledge base of the product. A workaround helps with the next incident. Its explanation says what the causes are, and has a review, which gets a verdict. That leads to work items, and these to pulls and changes. A verification shows whether the causes still exist. The boxes of incidents, failures, faults, reviews, verdicts, work items, pulls, changes, and verifications have dashed lines, because other pages describe them.](./model.d2)
 
 Other pages describe the records with dashed lines.
 
 - **Each failure that belongs to the problem is a [case](problems.md#cases).** Most cases are incidents. A test that fails by chance is one too.
 - **A program [opens a problem](problems.md#when-afakt-opens-a-problem), and an agent [looks into it](causes.md) later.** Opening one costs nearly nothing. Most investigations wait for the second case.
-- **Until then, a [workaround](problems.md#workaround) helps.** Whoever handles the next incident gets it at once.
+- **Until then, a [workaround](problems.md#workaround) says what to do.** Whoever handles the next incident gets it at once.
 - **An [explanation](causes.md#explanations) has the causes, with evidence.** Nearly always, there's more than one. Another agent tries to refute it before anybody relies on it.
 - **Work items remove the causes.** Even when they're `done`, the problem isn't `solved` until the [watch](problems.md#the-watch) is over.
 - **Silence is evidence only if it lasted long enough.** How long depends on how often the failure came before.

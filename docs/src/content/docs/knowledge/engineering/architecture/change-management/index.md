@@ -39,11 +39,11 @@ Its structure is like the one of a pull:
 
 ## The model in one picture
 
-![A change has one version of its steps at a time, and any number of attempts. Procedures can supply them. Reviews ask about the steps, and so does a question to the operator if the change is reserved for them. A program, an agent, or a person works on an attempt, which carries out the steps and alters targets. Holds keep new attempts away. Each environment is a target too. A change can lead to a deployment, which is one release in one environment. Work items and changes connect in any number, both ways. Merges and releases can start changes. Work items, pulls, releases, reviews, and questions have dashed lines, because other pages describe them.](./model.d2)
+![A change has one version of its steps at a time, and any number of attempts. Procedures can supply them. Reviews ask about the steps, and so does a question to the operator if the change is reserved for them. A program, an agent, or a person works on an attempt, which carries out the steps and alters targets. Holds keep new attempts away from a target. Each environment is one too. A change can lead to a deployment, which is one release in one environment. Work items and changes connect in any number, both ways. Merges and releases can start changes. Work items, pulls, releases, reviews, and questions have dashed lines, because other pages describe them.](./model.d2)
 
 - **[Changes](changes.md)** has the record, its steps and attempts, and what happens when one fails.
 - **[Environments](environments.md)** has what a change can alter, what runs where, and how two changes stay out of each other's way.
-- **[Permission and access](permission.md)** says what may run without asking.
+- **[Permission and access](permission.md)** says what may run without asking, and how an agent gets the access for it.
 
 ## An example
 

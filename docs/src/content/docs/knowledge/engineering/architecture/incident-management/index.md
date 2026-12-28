@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 An **incident** is a time in which a product fails its users, or is about to. These pages say how afakt notices one, who acts, and what shows that it's over. That holds for hosted services, apps, and libraries.
 
-This page is a proposal. The only decision so far is that incidents, problems, changes, and releases each get a design of their own.
+This page is a proposal. Nobody has built any of it. The only decision so far is that incidents, problems, changes, and releases each get a design of their own.
 
 ## The model in one picture
 
@@ -27,7 +27,7 @@ This page is a proposal. The only decision so far is that incidents, problems, c
 - **One [responder](response.md) works on it.** If possible, that's an agent. It first gets the product to work again, and leaves the cause for later.
 - **Nobody gets more rights from an incident.** Each step is an action that an alarm allows, a [change](../change-management/index.md), or the [withdrawal of a release](../release-management/publishing.md#withdrawals), under the usual rules.
 - **An [end condition](incidents.md#end-condition) shows that it's over.** Whoever restored the product never judges that.
-- **Restored isn't fixed.** As long as nobody knows the cause, a problem takes over that question, and the incident can close.
+- **Restored isn't fixed.** If nobody knows the cause, a problem takes over that question, and the incident can close.
 - **Its [timeline](incidents.md#timeline) comes from afakt's own records.** Only its notes are from the responder.
 
 [Problems](../problem-management/index.md), [changes, environments, and deployments](../change-management/index.md), and [releases](../release-management/index.md) have pages of their own.

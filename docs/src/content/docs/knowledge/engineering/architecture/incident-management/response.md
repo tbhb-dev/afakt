@@ -52,9 +52,9 @@ An incident changes only the order. Its launches, reviews, and changes go first.
 
 The server decides from facts when an agent hands over to the operator. These are the [conditions of the alarms](../alarms/index.md#handover-conditions), such as no time left. The time is the shortest one from its alarms, or an hour without any (proposed).
 
-**The operator gets one message for each incident,** also if it has no alarm. With the level `now`, it comes at once, and otherwise at the handover. It goes the same way as [the one of an alarm](../alarms/delivery.md). Quiet hours count. The incident's alarms don't send their own, except for each one with the level `now`.
+**The operator gets one message for each incident,** also if it has no alarm. With the level `now`, it comes at once. Otherwise, it comes at the handover. It goes the same way as [the one of an alarm](../alarms/delivery.md), so they can acknowledge or shelve it, and quiet hours count. The incident's alarms don't send their own, except for each one with the level `now`.
 
-If the operator has to decide something, they get a [question](../work-management/questions.md) about the incident. Steps can start without an agent, too.
+If the operator has to decide something, they get a [question](../work-management/questions.md) about the incident. They can also start each step without an agent.
 
 **The product has to be safe without an answer.** At night, nobody may give one. If the damage grows, the responder can turn the product off.
 
