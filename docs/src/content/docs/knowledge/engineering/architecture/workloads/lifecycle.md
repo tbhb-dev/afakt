@@ -15,6 +15,14 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 2}
+x-afakt-paths:
+  - internal/domain/workload/
+  - internal/workflow/
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/worker/second-start.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -63,13 +71,12 @@ Most of the design follows from these rules:
 
 ### Uses of the `terminated` state
 
-The word is common for the end of something, so three items have a state with this name. These pages always say which one they mean:
+The word is common for the end of something, so two items have a state with this name. These pages always say which one they mean:
 
 | Whose state | Meaning of `terminated` | What still exists |
 | --- | --- | --- |
 | The workload's | It ended as planned. Final | Its record, and the workspace unless somebody discarded it |
 | A container's, in the [status](model.md#status) | Its main process has ended. Not final, because a restart or a `start` makes it `running` again | The container's files |
-| The lease's, in today's code | The worker has given up the virtual machine after a planned end, a failed boot, or a crash, or after an expired or revoked lease | The record of the workload, which is then `terminated` or `lost` |
 
 An `exited` workload shows the difference best. All its main containers are `terminated`, and the workload isn't, because it can start again.
 
@@ -325,7 +332,7 @@ A lease limits the life of a workload. When the first of these runs out, afakt t
 
 - **In use** means that a launch, a command from `exec` or `shell`, or a main process runs, or that somebody has the editor open (proposed). A container with `hold` doesn't count, and neither does a paused or an `exited` workload. An app that waits for requests is in use, which leaves the `ttl` to end it.
 - **The supervisor enforces both limits.** It keeps them on disk, and they work while the worker is down. A workload has no supervisor before its first boot, and none while it's `exited`. The server watches both limits then (proposed). With `--local`, nobody does: an `exited` workload only takes disk space there, and stays until a `delete`.
-- **In the code, the lease has states of its own,** from `requested` to `terminated` (`internal/domain/workload/lease.go`). They describe the worker's claim on a virtual machine. While the lease is `running`, the workload can be `created`, `idle`, `busy`, or `quarantined`. For `exited`, the code needs one more state of the lease, in which the worker has the disks and no virtual machine (proposed). A `terminated` lease can belong to a workload that's `lost`, as [Uses of the `terminated` state](#uses-of-the-terminated-state) explains. Users and launches only see the state of the workload.
+- **In the code, the lease has no states of its own.** Users and launches only see the state of the workload.
 - **The lease generation** is a counter in the workload's record. It goes up at each boot, when a new worker takes over the workload, and at the termination. For each write that a guest causes, the database compares that number. It refuses an older one. That stops a worker that has lost its workload without noticing it.
 
 ## Termination
@@ -513,17 +520,17 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 [Local workloads](../../../../manual/explanation/workloads/index.md) have a shorter life:
 
 - **The commands are** `create`, `run`, `exec`, `shell`, `list`, `view`, and `delete`. `start`, `stop`, and `logs` wait for the new guest connection.
-- **`create` also starts the container.** A command after `--` becomes its main process, and when that ends, the workload is `exited`. The virtual machine runs on, until a `delete`.
+- **`create` also starts the container.** Without a command, `catatonit -P` keeps it open. When the main process of `create` or `run` exits with a status, the supervisor records it and asks the guest to save its disks before it stops the virtual machine. The workload is `exited` and keeps its files and status unless `run --rm` deletes it. New `exec` and `shell` calls refuse it from the exit record.
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
-- **The lease has no limits.** A workload runs until a `delete` or a restart of the computer.
+- **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
-- **The transition table in `internal/domain/workload/state.go`** has the states of this page, except `quarantined`. It still lets a launch claim an `idle` workload and return it to `idle`, and has no way from `exited` to `provisioning`.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The `workloads` table already allows the states of this page, except `quarantined`, but no code writes to it.
 - **The `workspaces` table has older names for some states:** `parking`, `parked`, and `released`. It refuses `suspending`, `suspended`, and `deleted`.
 
 ## Open questions
 
 - **Does an ended workload start again under the same ID, on all its disks?** Recommendation: yes, as described. `exec` after the end then only takes a `start`, and `/tmp` and installed packages are still there. The other choice is to end the workload for good and continue the workspace in a new one. That's one way less to continue, but it loses those files, and a local workload has no workspace resource to continue with.
-- **Do `idle` and `busy` become one state, `running`?** A launch doesn't wait in a running workload anymore. The difference only says whether an agent works in it. The launch's own record says that too. Recommendation: yes, together with the change to the code. `exec` still needs `--allow-busy` during a launch.
+- **Do `idle` and `busy` become one state, `running`?** A launch doesn't wait in a running workload anymore. The difference only says whether an agent works in it. The launch's own record says that too. Recommendation: yes. `exec` still needs `--allow-busy` during a launch.
 - **When does an agent's program end that waits for the next message?** The workload keeps its memory until then. Recommendation: after 5 minutes, as with the auto-suspend delay. The price is a boot before the next answer. Nobody has measured how often people come back later than that.
 - **Which way does the next launch of an agent take?** Recommendation: start the same workload again while it's there. After that, create a new workload, as in [Launches](#launches). A new workload each time would be simpler, and would pack and unpack the disks for each message that comes a little late.
 - **Which command deletes a workspace?** Recommendation: `afakt workspace delete`, which refuses while a launch runs. For a workload that still exists, `delete --discard` does both.

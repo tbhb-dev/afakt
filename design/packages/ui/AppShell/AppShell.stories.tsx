@@ -1,4 +1,4 @@
-import { userEvent } from 'storybook/test'
+import { expect, userEvent, within } from 'storybook/test'
 import { SbC42AccountAndSignInStatesSignedInAccount as signedInAccount } from '@afakt/fixtures'
 import React from 'react'
 import { AppShell } from './AppShell'
@@ -27,13 +27,27 @@ export default {
   ),
 }
 
-export const Expanded = { args: { defaultCollapsed: false } }
+export const Expanded = {
+  args: { defaultCollapsed: false },
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('navigation', { name: 'Workspaces' })).toBeTruthy()
+    expect(canvasElement.textContent).toContain('No issues assigned to you.')
+    expect(canvas.getByRole('region', { name: 'Alarm counts' }).textContent).toContain('Alarms unknown')
+  },
+}
 export const Collapsed = { args: { defaultCollapsed: true } }
-export const WithAlarms = () => (
-  <AppShell counts={{ now: 1, today: 2 }}>
-    <p className="muted">No issues assigned to you.</p>
-  </AppShell>
-)
+export const WithAlarms = {
+  render: () => (
+    <AppShell counts={{ now: 1, today: 2 }}>
+      <p className="muted">No issues assigned to you.</p>
+    </AppShell>
+  ),
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.getByRole('region', { name: 'Alarm counts' }).textContent).toBe('FactoryNow 1Today 2')
+  },
+}
 
 export const Knowledge = {
   args: { defaultCollapsed: true, defaultCurrent: 'Reading a document' },

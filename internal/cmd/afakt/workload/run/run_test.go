@@ -72,7 +72,7 @@ func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
 		{
 			args: []string{local, "--disk", "scratch=0B", "--", pwd}, code: 125,
-			diagnostic: "error: usage: --disk scratch needs a size of at most 1TiB, such as 64GiB\n",
+			diagnostic: "error: usage: --disk scratch needs a size above zero and up to 1TiB, in B, KiB, MiB, GiB, or TiB\n",
 		},
 		{args: []string{local, terminalInput, "--", pwd}, command: []string{pwd}, input: true, terminal: "dumb"},
 		{

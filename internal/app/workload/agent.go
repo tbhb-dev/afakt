@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload runs coding agents in workloads.
 package workload
 
 import (
@@ -54,6 +55,7 @@ func (a Agent) Launch(ctx context.Context, launch workload.AgentLaunch) workload
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
+			Worker:     launch.Worker,
 		},
 		// End option parsing so words such as doctor are prompts.
 		[]string{"claude", "-p", "--", launch.Prompt}, &stdout, &stderr)

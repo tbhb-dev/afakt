@@ -8,12 +8,17 @@ package vmprovider //nolint:testpackage // Damage a disk under its private names
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"pgregory.net/rapid"
+
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -136,22 +141,20 @@ func TestPackArgument(t *testing.T) {
 	resources.Docker = true
 
 	docker := packArgument(resources)
-	if plain != " afakt.packs=fuse" || docker != " afakt.packs=fuse,docker" {
+	if plain != " afakt.packs=none" || docker != " afakt.packs=docker" {
 		t.Fatalf("%q, with Docker %q", plain, docker)
 	}
 }
 
-// Only a local workload with a blank disk marked new gets the script, linked or
-// not.
+// Only a local workload with a blank disk marked new gets the script.
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
 	var plan boot
 
-	plan.Assets = t.TempDir()
-	path, moved := filepath.Join(plan.Assets, workspaceDisk), filepath.Join(t.TempDir(), "disk")
-	made := errors.Join(PrepareDisks(plan.Assets), os.Rename(path, moved),
-		os.Rename(path+newMark, moved+newMark), os.Symlink(moved, path), PrepareDisks(plan.Assets))
+	plan.Templates = t.TempDir()
+	path := filepath.Join(plan.Templates, workspaceDisk)
+	made := PrepareDisks(plan.Templates)
 	local, localErr := plan.firstBoot("panic=1", path)
 
 	used := filepath.Join(t.TempDir(), "used")
@@ -162,12 +165,12 @@ func TestFirstBootGate(t *testing.T) {
 	plan.Managed = true
 	managed, managedErr := plan.firstBoot("", path)
 	plan.Managed = false
-	removed := os.Remove(moved + newMark)
+	removed := os.Remove(path + newMark)
 	unmarked, unmarkedErr := plan.firstBoot("", path)
 
 	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
 	// The script runs again after a restart, and nobody can answer on a console.
-	if err != nil || !strings.HasPrefix(local, "panic=1 rdinit=") ||
+	if err != nil || local != "panic=1"+supervisor.FirstBoot ||
 		!strings.Contains(local, "mkfs.ext4 -qF -J size=64 ") {
 		t.Fatal(err, local)
 	}
@@ -179,4 +182,44 @@ func TestFirstBootGate(t *testing.T) {
 	if !errors.Is(missingErr, os.ErrNotExist) {
 		t.Fatal(missingErr)
 	}
+}
+
+func TestCommandLinePrintable(t *testing.T) {
+	t.Parallel()
+
+	_, script, _ := strings.Cut(supervisor.FirstBoot, ` sh -c "`)
+	check := exec.CommandContext(t.Context(), "/bin/sh", "-n")
+	check.Stdin = strings.NewReader(strings.TrimSuffix(script, `"`))
+
+	out, err := check.CombinedOutput()
+	if err != nil || script == "" {
+		t.Fatalf("first boot script: %v, %s", err, out)
+	}
+
+	var plan boot
+
+	plan.Templates = t.TempDir()
+
+	err = PrepareDisks(plan.Templates)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	disk := filepath.Join(plan.Templates, workspaceDisk)
+
+	rapid.Check(t, func(draw *rapid.T) {
+		size := rapid.Int64Range(diskSize, workload.MaxDiskSize)
+		scratch, work := size.Draw(draw, "scratch"), size.Draw(draw, "work")
+
+		var resources workload.Resources
+
+		resources.Docker = rapid.Bool().Draw(draw, "docker")
+		args := fmt.Sprintf("panic=1 afakt.scratch=%d afakt.work=%d", scratch, work)
+		line, err := plan.firstBoot(args+packArgument(resources), disk)
+
+		if err != nil || !strings.HasSuffix(line, supervisor.FirstBoot) ||
+			strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {
+			draw.Fatalf("kernel command line: %q, %v", line, err)
+		}
+	})
 }

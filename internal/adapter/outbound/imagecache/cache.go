@@ -18,9 +18,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -32,11 +35,13 @@ const (
 	UsesFile = "cache-uses"
 
 	lockFile = "lock"
-	// workloads holds a link to the folder of each workload that recorded its uses.
-	workloads = "workloads"
+	// workloads holds the absolute path of each workload folder that recorded its uses.
+	workloads = "workload-folders"
 
 	private = 0o600
 )
+
+var _ error = syscall.Errno(0) // The errortype analyzer needs it.
 
 // Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
 // until [Record] has named what the workload uses. It waits for a running cleanup until ctx ends.
@@ -46,7 +51,7 @@ func Use(ctx context.Context, dir string) (files.Lock, error) {
 	name := filepath.Join(dir, lockFile)
 
 	err := errors.Join(os.MkdirAll(filepath.Join(dir, workloads), 0o700), //nolint:mnd // Private.
-		files.Create(name))
+		atomicfile.Create(name))
 	if err != nil {
 		return nil, fmt.Errorf("prepare the image cache: %w", err)
 	}
@@ -57,6 +62,24 @@ func Use(ctx context.Context, dir string) (files.Lock, error) {
 	}
 
 	return held, nil
+}
+
+// Cache is the image cache for a caller that needs no lock of a system.
+type Cache struct{}
+
+// Use is [Use]. Its error has no path, because a person can get it.
+func (Cache) Use(ctx context.Context, dir string) (func(), error) {
+	held, err := Use(ctx, dir)
+	if err == nil {
+		return func() { _ = held.Unlock() }, nil
+	}
+
+	reason := "the cache can't be used"
+	if errors.Is(err, syscall.ENOSPC) {
+		reason = "the disk is full"
+	}
+
+	return nil, &port.ImageError{Kind: port.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the
@@ -74,12 +97,8 @@ func Record(dir, folder string, uses []string) error {
 
 	sum := sha256.Sum256([]byte(folder))
 
-	err = os.Symlink(folder, filepath.Join(dir, workloads, hex.EncodeToString(sum[:])))
-	if errors.Is(err, fs.ErrExist) {
-		return nil
-	}
-
-	return errors.Join(err)
+	return errors.Join(os.WriteFile(filepath.Join(dir, workloads, hex.EncodeToString(sum[:])),
+		[]byte(folder), private))
 }
 
 type entry struct {
@@ -89,7 +108,7 @@ type entry struct {
 
 // Clean removes partial downloads, and then the files that nobody used for the longest time until
 // the cache has at most limit bytes. What a workload uses stays. It does nothing while anyone holds
-// [Use]. Under the limit it reads no file's content.
+// [Use]. Under the limit it reads only the workload folder records.
 func Clean(dir string, limit int64) error {
 	held, err := host.New().TryLock(filepath.Join(dir, lockFile), files.Exclusive)
 	if errors.Is(err, files.ErrLocked) {
@@ -175,7 +194,8 @@ func entries(dir string) ([]entry, int64, error) {
 	return found, total, nil
 }
 
-// removePartials removes what broken downloads left. A writer holds a lock on its file.
+// removePartials removes unfinished downloads and their lock files while Clean
+// holds the cache's exclusive lock. Every writer holds Use while downloading.
 func removePartials(folder string) error {
 	list, err := os.ReadDir(folder)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -183,35 +203,27 @@ func removePartials(folder string) error {
 	}
 
 	for _, file := range list {
-		name := filepath.Join(folder, file.Name())
-
-		held, lockErr := host.New().TryLock(name, files.Exclusive)
-		if errors.Is(lockErr, files.ErrLocked) {
-			continue
-		}
-
-		if lockErr == nil {
-			lockErr = errors.Join(os.Remove(name), held.Unlock())
-		}
-
-		err = errors.Join(err, lockErr)
+		err = errors.Join(err, os.Remove(filepath.Join(folder, file.Name())))
 	}
 
 	return errors.Join(err)
 }
 
-// forget drops the links to workload folders that are gone.
+// forget drops records for workload folders that are gone.
 func forget(dir string) error {
 	list, err := os.ReadDir(filepath.Join(dir, workloads))
-	for _, link := range list {
-		name := filepath.Join(dir, workloads, link.Name())
+	for _, record := range list {
+		name := filepath.Join(dir, workloads, record.Name())
 
-		_, statErr := os.Stat(name)
-		if errors.Is(statErr, fs.ErrNotExist) {
-			statErr = os.Remove(name)
+		folder, readErr := readFolder(name)
+		if readErr == nil {
+			_, readErr = os.Stat(folder)
+			if errors.Is(readErr, fs.ErrNotExist) {
+				readErr = os.Remove(name)
+			}
 		}
 
-		err = errors.Join(err, statErr)
+		err = errors.Join(err, readErr)
 	}
 
 	return errors.Join(err)
@@ -226,8 +238,11 @@ func used(dir string) (map[string]bool, error) {
 
 	kept := make(map[string]bool)
 
-	for _, link := range list {
-		folder := filepath.Join(dir, workloads, link.Name())
+	for _, record := range list {
+		folder, err := readFolder(filepath.Join(dir, workloads, record.Name()))
+		if err != nil {
+			return nil, err
+		}
 
 		held, err := holds(folder)
 
@@ -249,6 +264,12 @@ func used(dir string) (map[string]bool, error) {
 	}
 
 	return kept, nil
+}
+
+func readFolder(name string) (string, error) {
+	data, err := os.ReadFile(filepath.Clean(name))
+
+	return string(data), errors.Join(err)
 }
 
 // holds reports whether the workload in folder still needs what it uses. It does while its

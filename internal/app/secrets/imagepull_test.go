@@ -19,6 +19,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -46,13 +47,13 @@ func newImageFixture(records ...secret.Secret) (fixture, imageValues) {
 
 	for _, record := range records {
 		fix.database.records[record.ID] = record
-		_ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
+		_, _ = fix.values.Put(context.Background(), keyOf(record), []byte(madeUpValue+record.ID))
 	}
 
 	return fix, values
 }
 
-func keyOf(record secret.Secret) string { return port.SecretKey("d1", record.ID, record.Version) }
+func keyOf(record secret.Secret) string { return secret.Key("d1", record.ID, record.Version) }
 
 func imageToken(id string, created int64) secret.Secret {
 	var record secret.Secret
@@ -243,13 +244,13 @@ func TestGrantImagePullFails(t *testing.T) {
 			func(fix fixture) { _ = fix.values.Delete(context.Background(), keyOf(newer)) },
 			secrets.ErrNoImageToken, 1, 1,
 		},
-		"locked": {store(port.ErrSecretStoreLocked), port.ErrSecretStoreLocked, 1, 1},
-		"denied": {store(port.ErrSecretStoreDenied), port.ErrSecretStoreDenied, 1, 1},
+		"locked": {store(secret.ErrSecretStoreLocked), secret.ErrSecretStoreLocked, 1, 1},
+		"denied": {store(secret.ErrSecretStoreDenied), secret.ErrSecretStoreDenied, 1, 1},
 		"unavailable": {
-			store(port.ErrSecretStoreUnavailable), port.ErrSecretStoreUnavailable, 1, 1,
+			store(secret.ErrSecretStoreUnavailable), secret.ErrSecretStoreUnavailable, 1, 1,
 		},
 		"unanswered": {
-			store(port.ErrSecretStoreUnanswered), port.ErrSecretStoreUnanswered, 1, 1,
+			store(secret.ErrSecretStoreUnanswered), secret.ErrSecretStoreUnanswered, 1, 1,
 		},
 		"no audit log": {
 			func(fix fixture) { fix.database.logErr = errDown },
@@ -257,11 +258,11 @@ func TestGrantImagePullFails(t *testing.T) {
 		},
 		"no records": {func(fix fixture) { fix.database.listErr = errDown }, errDown, 0, 0},
 		"no lock": {
-			func(fix fixture) { fix.lock.err = port.ErrServerLockLost },
-			port.ErrServerLockLost, 0, 0,
+			func(fix fixture) { fix.lock.err = ownership.ErrServerLockLost },
+			ownership.ErrServerLockLost, 0, 0,
 		},
 		"late lock": { // The lock goes while a person answers the prompt.
-			func(fix fixture) { fix.lock.after = 1 }, port.ErrServerLockLost, 1, 1,
+			func(fix fixture) { fix.lock.after = 1 }, ownership.ErrServerLockLost, 1, 1,
 		},
 	} {
 		fix, values := newImageFixture(older, newer)
@@ -282,5 +283,106 @@ func TestGrantImagePullFails(t *testing.T) {
 		if strings.Contains(fmt.Sprint(fix.output, grant, err), madeUpValue) {
 			t.Errorf("%s: the log, the grant or the error shows the value", name)
 		}
+	}
+}
+
+// pulls notes what a pull does, in order. It stands for the cache and the images.
+type pulls struct {
+	fixture
+
+	steps            []string
+	useErr, fetchErr error
+	during           func()
+}
+
+const signedDigest = "signed"
+
+func (p *pulls) Use(_ context.Context, dir string) (func(), error) {
+	p.note("use " + dir)
+
+	return func() { p.note("release") }, p.useErr
+}
+
+func (p *pulls) Fetch(
+	_ context.Context, token port.SecretValue, cache, reference string,
+) (string, error) {
+	p.note(fmt.Sprintf("fetch %s to %s with %s, %s", reference, cache, token, token.Reveal()))
+	p.during()
+
+	if p.fetchErr != nil {
+		return "", p.fetchErr
+	}
+
+	return signedDigest, nil
+}
+
+func (p *pulls) pull(ctx context.Context) (string, error) {
+	pull := secrets.Pull{Cache: p, Images: p, Unsupported: nil}
+
+	return pull.Route(p.service, "p1", "CACHE")(ctx, "latest")
+}
+
+func (p *pulls) note(step string) {
+	p.steps = append(p.steps, fmt.Sprintf("%d %s", len(p.database.entries), step))
+}
+
+// The audit entry comes before the cache's lock, and the lock lasts until the download is over.
+// The end of the caller wins over a failure, but not over a digest.
+func TestPullRoute(t *testing.T) {
+	t.Parallel()
+
+	refused := &port.ImageError{Kind: port.ErrImageRefused, Reason: ""}
+	all := []string{
+		"1 use CACHE", "1 fetch latest to CACHE with [secret], " + madeUpValue + "a", "1 release",
+	}
+
+	for name, test := range map[string]struct {
+		ends                   bool
+		useErr, fetchErr, want error
+		steps                  []string
+	}{
+		"works":     {ends: false, useErr: nil, fetchErr: nil, want: nil, steps: all},
+		"ends late": {ends: true, useErr: nil, fetchErr: nil, want: nil, steps: all},
+		"fails":     {ends: false, useErr: nil, fetchErr: refused, want: refused, steps: all},
+		"ends":      {ends: true, useErr: nil, fetchErr: refused, want: context.Canceled, steps: all},
+		"no cache":  {ends: false, useErr: refused, fetchErr: nil, want: refused, steps: all[:1]},
+	} {
+		fix, _ := newImageFixture(imageToken("a", 1))
+		ctx, cancel := context.WithCancel(t.Context())
+		fake := &pulls{fix, nil, test.useErr, test.fetchErr, func() {
+			if test.ends {
+				cancel()
+			}
+		}}
+
+		digest, err := fake.pull(ctx)
+
+		cancel()
+
+		if (digest == signedDigest) != (test.want == nil) || !errors.Is(err, test.want) ||
+			!slices.Equal(fake.steps, test.steps) {
+			t.Errorf("%s: %q, %v, %q", name, digest, err, fake.steps)
+		}
+	}
+}
+
+func TestPullRouteRefuses(t *testing.T) {
+	t.Parallel()
+
+	fix, _ := newImageFixture()
+	fake := &pulls{fix, nil, nil, nil, func() {}}
+
+	digest, err := fake.pull(t.Context())
+	if digest != "" || !errors.Is(err, secrets.ErrNoImageToken) || fake.steps != nil {
+		t.Errorf("no token: %q, %v, %q", digest, err, fake.steps)
+	}
+
+	var here secrets.Pull
+
+	elsewhere := here
+	elsewhere.Unsupported = errDown
+
+	if here.Route(nil, "p1", "") != nil || elsewhere.Route(nil, "p1", "CACHE") != nil {
+		t.Error("a route without a cache, or without local workloads")
 	}
 }

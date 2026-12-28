@@ -148,14 +148,16 @@ func captured(t *testing.T) (*machine, network, string) {
 
 	given, programs, destination := make(chan network, 1), loopback(t), loopback(t)
 	guest := signIn(t, func(config *agent.Config, host *guestconn.Config) {
-		host.Dial = func(_ context.Context, name string, _ uint16) (guestconn.Conn, error) {
-			if name == "down.test" {
-				return nil, net.ErrClosed
-			}
+		host.Dial = dialFunc(
+			func(_ context.Context, name string, _ uint16) (guestconn.Conn, error) {
+				if name == "down.test" {
+					return nil, net.ErrClosed
+				}
 
-			//nolint:errcheck,forcetypeassert // TCP listener
-			return net.DialTCP("tcp4", nil, destination.Addr().(*net.TCPAddr))
-		}
+				//nolint:errcheck,forcetypeassert // TCP listener
+				return net.DialTCP("tcp4", nil, destination.Addr().(*net.TCPAddr))
+			},
+		)
 		config.Network = func(ctx context.Context, _ []string, dial capture.DialFunc) error {
 			given <- network{ctx, dial}
 

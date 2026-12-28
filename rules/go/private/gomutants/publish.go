@@ -9,7 +9,7 @@ import (
 )
 
 // publishMode is the mode of the log and the report.
-const publishMode = 0o644
+const publishMode = 0o600
 
 // publish writes gomutants' output and then the report. It writes neither when
 // ctx has ended: a stopped run has no result, and Bazel would cache one.

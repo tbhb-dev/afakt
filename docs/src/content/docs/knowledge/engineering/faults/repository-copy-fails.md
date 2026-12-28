@@ -29,11 +29,11 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/adapter/outbound/gitbundle/outcomes_internal_test.go#TestBundleCleanup"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepository"
+  - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepository"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestSendRepositoryError"
+  - test: "internal/adapter/outbound/gitbundle/copy_test.go#TestSendRepositoryError"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/repository_test.go#TestCreateRepository"
+  - test: "internal/app/workload/repository_internal_test.go#TestCreateRepository"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/create-command.yaml]
@@ -41,12 +41,12 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/git.go
     names: [find, checkVersion, run, runTo]
   - file: internal/adapter/outbound/gitbundle/head.go
-    names: [ReadHead, head]
+    names: [head]
   - file: internal/adapter/outbound/gitbundle/bundle.go
-    names: [New, Close, bundle, pack]
-  - file: internal/bootstrap/localworkload/repository.go
-    names: [sendRepository, sendRepositoryInput, stopRepositoryCopy, createRepository, killFailedCopy, writeRepositoryMessage]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+    names: [Bundle, makeBundle, bundle, pack]
+  - file: internal/app/workload/repository.go
+    names: [sendRepository, CreateWithRepository, killFailedCopy, writeRepositoryMessage]
+  - file: internal/app/workload/start.go
     names: [Create, createWithRepository]
 ---
 
@@ -106,7 +106,7 @@ For an unpacking error, afakt reports the exit status and can show the end of Gi
 
 afakt reports the error and keeps Git's ownership check. Canceling a call stops Git and the programs that it started, and removes the temporary folder. If something kills afakt without canceling the call, Git finishes its pack by itself and the temporary folder stays. In the source repository, afakt runs only `git rev-parse`, which starts none of the programs named by the repository's settings. Bundle creation takes place in a bare repository with no remotes, refs, or settings from the source repository. Missing objects cause a failure without a fetch.
 
-When reading the bundle fails, afakt tries to stop the command before closing its input. If the command won't stop, afakt drops the connection without sending the end of input. Git writes the branch reference after checkout. A [guest that stops answering](guest-stops-answering.md) can hold up a copy for five minutes. After any failed or canceled copy, `create --repo` deletes the workload with an uncanceled context and doesn't print an ID. If deleting it leaves files behind or fails for another reason, `create` returns both errors with the workload's ID and `afakt workload delete --local ID`.
+When reading the bundle fails, afakt tries to stop the command, and then drops the connection without sending the end of the input. Git never takes a part for the whole bundle, even if the command won't stop. Git writes the branch reference after checkout. A [guest that stops answering](guest-stops-answering.md) can hold up a copy for five minutes. After any failed or canceled copy, `create --repo` deletes the workload with an uncanceled context and doesn't print an ID. If deleting it leaves files behind or fails for another reason, `create` returns both errors with the workload's ID and `afakt workload delete --local ID`.
 
 ### What to do
 

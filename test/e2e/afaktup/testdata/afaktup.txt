@@ -35,6 +35,10 @@ stderr '^error: usage:'
 ! stdout .
 stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
 
+! afaktup update v1.2.3
+! stdout .
+stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
+
 # Windows names the folder itself, so there the check would read the real list.
 [windows] stop
 
@@ -47,3 +51,12 @@ stderr '\Aerror: failure: no absolute home folder\n\z'
 ! afaktup install
 ! stdout .
 stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup update
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+env HOME=$WORK XDG_DATA_HOME=$WORK
+! afaktup update
+! stdout .
+stderr '\Aerror: failure: update: afakt isn.t installed: run "afaktup install"\n\z'

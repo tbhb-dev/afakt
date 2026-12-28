@@ -77,7 +77,7 @@ jobs:
             >"$RUNNER_TEMP/sources" || affected=true
           sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$RUNNER_TEMP/sources" >"$RUNNER_TEMP/paths"
           if grep -Fxqf "$RUNNER_TEMP/paths" "$RUNNER_TEMP/changed" ||
-            ! git diff --quiet "$BASE_SHA" HEAD -- .github/previews .github/workflows/previews-build.yml \
+            ! git diff --quiet "$BASE_SHA" HEAD -- ci/previews .github/workflows/previews-build.yml \
               MODULE.bazel .bazelrc .bazelversion pnpm-lock.yaml; then
             affected=true
           fi

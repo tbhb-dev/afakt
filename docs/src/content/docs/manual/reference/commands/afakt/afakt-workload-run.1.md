@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--rm] [-i [-t]] [-- COMMAND [ARG...]]
+afakt workload run --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-i [-t]] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -41,7 +41,7 @@ With `--rm`, `run` deletes the workload once the command has ended, for whatever
 `COMMAND` has the [network of a workload](afakt-workload.1.md#description), with or without an LLM profile:
 
 - It can connect to any public address on the internet over TCP, and send there everything that it can read in the workload.
-- It can't connect to your Mac or to private networks.
+- It can't connect to your Mac or to private networks, except to a target that you pass with [`--allow-private`](#options).
 - The image has to bring the programs and the CA roots that it needs.
 
 Without `-i`, the command reads an empty input. Pass `-i` to forward standard input, and add `-t` to give the command a terminal.
@@ -98,6 +98,9 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 
 `--disk NAME=SIZE`
 : Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`. The home folder uses `scratch`.
+
+`--allow-private ADDRESS:PORT`
+: Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The same limits apply as in [`create`](afakt-workload-create.1.md#options).
 
 `--image REF`
 : Use the public container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md).

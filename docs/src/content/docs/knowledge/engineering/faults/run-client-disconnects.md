@@ -15,23 +15,25 @@ x-afakt-fault-probability: 4
 x-afakt-fault-criticality: 16
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestDisconnect"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestDisconnect"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestAbandonedRun"
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestAbandonedRun"
     shows: stand-in
   - test: "internal/adapter/supervisor/guesttest/attach_test.go#TestClientLeavesStart"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestWait"
+  - test: "internal/app/workload/wait_test.go#TestWait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestRunRestoresTerminal"
+  - test: "internal/adapter/outbound/terminaltool/attend_test.go#TestRunRestoresTerminal"
     shows: stand-in
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/main_darwin.go
+  - file: internal/adapter/outbound/vmprovider/main.go
     names: [attach, abandon, insist, sender]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [Serve]
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [Run, wait]
+  - file: internal/app/workload/start.go
+    names: [Run]
+  - file: internal/app/workload/wait.go
+    names: [wait]
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
   can-cause: [create-interrupted.md, workload-left-running.md]
@@ -71,7 +73,7 @@ If the caller goes before the main process starts, the supervisor discards the w
 
 A workload without `--rm` then loses everything that runs in it. If the guest couldn't save, it also loses what wasn't on its disks yet. `list` shows its exit status as `unknown`. The files stay, but afakt can't start the workload again.
 
-With `--rm`, the supervisor also stops the virtual machine and removes the files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run`.
+If the main process reports an exit status, the supervisor records it and shuts down the virtual machine. With `--rm`, it also removes the workload's files. If the caller ends before the supervisor starts, [the partial folder can remain](create-interrupted.md) until the next `run`.
 
 ### What to do
 

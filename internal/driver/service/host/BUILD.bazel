@@ -17,6 +17,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = select({
         "@rules_go//go/platform:android": [
+            "//internal/driver/linux/service",
             "//internal/driver/service",
         ],
         "@rules_go//go/platform:darwin": [
@@ -26,6 +27,7 @@ go_library(
             "//internal/driver/macos/service",
         ],
         "@rules_go//go/platform:linux": [
+            "//internal/driver/linux/service",
             "//internal/driver/service",
         ],
         "@rules_go//go/platform:windows": [

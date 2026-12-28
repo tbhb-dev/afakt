@@ -12,14 +12,19 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/af",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/bootstrap/kb",
         "//internal/cmd/af/factory",
         "//internal/cmd/af/root",
         "//internal/cmdutil",
+        "//internal/support/idbytes",
     ],
 )
 
 go_test(
     name = "af_test",
     srcs = ["af_test.go"],
+    data = glob(["testdata/**"]),
+    # keep: Embed the entire directory as the test corpus.
+    embedsrcs = glob(["testdata/assemble/**"]),
     deps = [":af"],
 )

@@ -354,7 +354,7 @@ func run(ctx context.Context, c runConfig) (result, []byte, error) {
 	// The fake git answers with this exact root, and gomutants compares
 	// it with the paths of the files it mutates.
 	work, mod := w.Dir, w.Mod
-	if err := runnerMkdir(filepath.Join(work, "bin"), 0o755); err != nil {
+	if err := runnerMkdir(filepath.Join(work, "bin"), 0o700); err != nil {
 		return result{}, nil, err
 	}
 	pattern := "./" + c.pkg
@@ -362,7 +362,7 @@ func run(ctx context.Context, c runConfig) (result, []byte, error) {
 		pattern = "."
 	}
 	common := []string{"--cache=off", "--config", filepath.Join(work, "gomutants.yml")}
-	if err := runnerWriteFile(filepath.Join(work, "gomutants.yml"), nil, 0o644); err != nil {
+	if err := runnerWriteFile(filepath.Join(work, "gomutants.yml"), nil, 0o600); err != nil {
 		return result{}, nil, err
 	}
 	if c.workers > 0 {
@@ -451,7 +451,7 @@ func setUpFakeGit(work string, s slice) error {
 			b.WriteString(strings.Repeat("-\n", n) + strings.Repeat("+\n", n))
 		}
 	}
-	if err := fakeGitWriteFile(filepath.Join(work, "changes.diff"), []byte(b.String()), 0o644); err != nil {
+	if err := fakeGitWriteFile(filepath.Join(work, "changes.diff"), []byte(b.String()), 0o600); err != nil {
 		return err
 	}
 	self, err := fakeGitExecutable()
@@ -466,7 +466,7 @@ func setUpFakeGit(work string, s slice) error {
 	if fakeGitGOOS == "windows" {
 		name += ".exe"
 	}
-	return fakeGitWriteFile(filepath.Join(work, "bin", name), data, 0o755)
+	return fakeGitWriteFile(filepath.Join(work, "bin", name), data, 0o700)
 }
 
 func fakeGit(args []string) int {

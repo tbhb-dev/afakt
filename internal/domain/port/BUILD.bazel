@@ -11,28 +11,12 @@ go_library(
     srcs = [
         "doc.go",
         "images.go",
-        "llmprofiles.go",
-        "modellink.go",
-        "modelprovider.go",
-        "outbox.go",
-        "secretaudit.go",
-        "secretauditreader.go",
         "secretprovider.go",
-        "secrets.go",
-        "secretstore.go",
-        "serverlock.go",
-        "serverstatus.go",
-        "vmdriver.go",
         "vmprovider.go",
-        "workloadstore.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/port",
     visibility = ["//:__subpackages__"],
-    deps = [
-        "//internal/domain/llmprofile",
-        "//internal/domain/secret",
-        "//internal/domain/workload",
-    ],
+    deps = ["//internal/domain/workload"],
 )
 
 go_test(
@@ -40,7 +24,6 @@ go_test(
     srcs = [
         "images_test.go",
         "secretprovider_test.go",
-        "secretstore_test.go",
     ],
     visibility = [
         "//:__pkg__",

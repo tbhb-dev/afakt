@@ -27,5 +27,5 @@ func Main(ctx context.Context, version string, args []string, streams service.St
 
 	//nolint:contextcheck // The handler reads ctx from the command, which gets it from service.Main.
 	return service.Main(ctx, service.Worker, version, args, streams,
-		service.Configured(service.WorkerPort, version, streams, worker.Run))
+		service.Configured(service.WorkerPort, version, streams, worker.Run(streams.LookupEnv)))
 }

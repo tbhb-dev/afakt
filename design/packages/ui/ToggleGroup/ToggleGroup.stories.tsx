@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { ToggleGroup } from './ToggleGroup'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -46,3 +47,12 @@ export const Multiple = () => (
     defaultValue={hosts.slice(0, 2)}
   />
 )
+export const SelectMultiple = {
+  tags: ['test-case'],
+  render: () => <ToggleGroup type="multiple" aria-label="Status" options={['Open', 'Closed']} />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const open = within(canvasElement).getByRole('button', { name: 'Open' })
+    await userEvent.click(open)
+    await expect(open).toHaveAttribute('aria-pressed', 'true')
+  },
+}

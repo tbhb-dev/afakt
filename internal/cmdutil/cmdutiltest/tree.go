@@ -45,7 +45,7 @@ func CheckTree(t *testing.T, cmd *cobra.Command) {
 // vocabulary explicit so adding a word requires reviewing its role.
 const (
 	noun = "(config|kb|llm|pr|profile|server|worker|workload)"
-	verb = "(check|show|start|healthcheck|create|run|exec|delete|shell|list|query|view|size|coverage)"
+	verb = "(assemble|check|show|start|healthcheck|create|run|exec|delete|shell|list|query|view|size|coverage)"
 )
 
 var (
@@ -73,7 +73,7 @@ func checkShape(full string, hasSubcommands, runnable bool, report func(string, 
 	case "af", "afakt", "afakt-server", "afakt-worker", "afaktup",
 		"af version", "afakt version", "afaktup version":
 		return
-	case "afaktup check", "afaktup install", "af kb generate-id":
+	case "afaktup check", "afaktup install", "afaktup update", "af kb generate-id":
 		// go-cli-007 exceptions: afaktup acts on one thing, the installation,
 		// and generate-id ends with what it prints.
 		return

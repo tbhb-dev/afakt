@@ -10,19 +10,13 @@ set -euo pipefail
 
 root=$(pwd -P)
 tool="$root/@@TOOL@@"
-manifest=@@MANIFEST@@
+sources="$root/"@@SOURCES@@
 config=@@CONFIG@@
 
 ws="$TEST_TMPDIR/ws"
 mkdir -p "$ws"
-count=0
-while IFS=$'\t' read -r src dest; do
-  mkdir -p "$ws/$(dirname "$dest")"
-  cp "$src" "$ws/$dest"
-  if [[ $dest == *.go ]]; then
-    count=$((count + 1))
-  fi
-done <"$manifest"
+cp -RL "$sources/." "$ws"
+count=@@COUNT@@
 if ((count == 0)); then
   echo "go_arch_lint_test: FAIL: no Go file to check, which proves nothing" >&2
   exit 1

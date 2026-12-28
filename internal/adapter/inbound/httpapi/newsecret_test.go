@@ -25,6 +25,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
+const tcpNetwork, unixNetwork = "tcp", "unix"
+
 const (
 	madeUp    = "made-up-value-9c41"
 	newSecret = `{"name":"claude","type":"claude-code-oauth-token"`
@@ -75,7 +77,7 @@ func serve(t *testing.T, network string, register registerFunc) *server {
 	requireOK(t, err)
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 
-	address := map[string]string{"unix": dir + "/s", "tcp": "127.0.0.1:0"}[network]
+	address := map[string]string{unixNetwork: dir + "/s", tcpNetwork: "127.0.0.1:0"}[network]
 
 	var lc net.ListenConfig
 
@@ -151,8 +153,8 @@ func encode(value string) string { return base64.StdEncoding.EncodeToString([]by
 
 func withValue(value string) string { return newSecret + `,"value":"` + encode(value) + `"}` }
 
-func failure(code port.SecretCode) error {
-	return &port.SecretError{Code: code, Detail: "detail of " + string(code), Granted: false}
+func failure(code secret.Code) error {
+	return &secret.Error{Code: code, Detail: "detail of " + string(code)}
 }
 
 type answerTest struct {
@@ -175,34 +177,34 @@ func answerTests(good string) []answerTest {
 		{"", newSecret + `,"` + madeUp + `":"` + encode(madeUp) + `"}`, nil, 400, invalid},
 		{dryRun, newSecret + "}", nil, 200, `{"tool":"/project/claude/false"}`},
 		{dryRun, newSecret + `,"skip_check":true}`, nil, 200, "/project/claude/true"},
-		{dryRun, newSecret + "}", failure(port.SecretToolMissing), 422, "detail of tool"},
+		{dryRun, newSecret + "}", failure(secret.ToolMissing), 422, "detail of tool"},
 		{dryRun, newSecret + "}", secret.ErrNameTaken, 409, "secret-exists"},
 		{dryRun, good, nil, 400, invalid},
 		{"?dry_run=false", good, nil, 400, invalid},
 		{"?dry_run=false", newSecret + "}", nil, 400, invalid},
 		{dryRun + "&dry_run=false", newSecret + "}", nil, 400, invalid},
 		{"", good, secret.ErrNameTaken, 409, "secret-exists"},
-		{"", good, port.ErrSecretTooLarge, 413, large},
+		{"", good, secret.ErrSecretTooLarge, 413, large},
 		{"", good, secret.ErrInvalidName, 422, "invalid-name"},
 		{"", good, secrets.ErrUnknownType, 422, "unknown-type"},
 		{"", good, secrets.ErrTypeUnavailable, 422, "type-unavailable"},
-		{"", good, failure(port.SecretValueInvalid), 422, "detail of value-invalid"},
-		{"", good, failure(port.SecretValueRefused), 422, "value-refused"},
-		{"", good, failure(port.SecretToolMissing), 422, "tool-missing"},
-		{"", good, failure(port.SecretToolUntested), 422, "tool-untested"},
-		{"", good, failure(port.SecretToolFailed), 422, "tool-failed"},
-		{"", good, failure(port.SecretInternal), 500, "internal-error"},
+		{"", good, failure(secret.ValueInvalid), 422, "detail of value-invalid"},
+		{"", good, failure(secret.ValueRefused), 422, "value-refused"},
+		{"", good, failure(secret.ToolMissing), 422, "tool-missing"},
+		{"", good, failure(secret.ToolUntested), 422, "tool-untested"},
+		{"", good, failure(secret.ToolFailed), 422, "tool-failed"},
+		{"", good, failure(secret.Internal), 500, "internal-error"},
 		{"", good, io.ErrUnexpectedEOF, 500, "internal-error"},
-		{"", good, failure(port.SecretCheckFailed), 502, "check-failed"},
-		{"", good, failure(port.SecretTimeout), 504, "timeout"},
-		{"", good, port.ErrSecretStoreLocked, 503, "secret-store-locked"},
-		{"", good, port.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
-		{"", good, port.ErrSecretStoreDenied, 503, "secret-store-denied"},
-		{dryRun, newSecret + "}", port.ErrNoSecretStore, 503, "Mac's keychain so far"},
+		{"", good, failure(secret.CheckFailed), 502, "check-failed"},
+		{"", good, failure(secret.Timeout), 504, "timeout"},
+		{"", good, secret.ErrSecretStoreLocked, 503, "secret-store-locked"},
+		{"", good, secret.ErrSecretStoreUnanswered, 503, "secret-store-unanswered"},
+		{"", good, secret.ErrSecretStoreDenied, 503, "secret-store-denied"},
+		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
 		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
 		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
 		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
-		{"", good, port.ErrSecretStoreUnavailable, 503, "see the server's log"},
+		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}
 }
@@ -267,7 +269,7 @@ func TestNewSecretAnswers(t *testing.T) {
 func TestNewSecretRefusesCallerFirst(t *testing.T) {
 	t.Parallel()
 
-	for network, uid := range map[string]int{"tcp": os.Geteuid(), "unix": os.Geteuid() + 1} {
+	for network, uid := range map[string]int{tcpNetwork: os.Geteuid(), unixNetwork: os.Geteuid() + 1} {
 		srv := start(t, network, uid, nil)
 		begin := time.Now()
 
@@ -332,7 +334,7 @@ func TestNewSecretCancelled(t *testing.T) {
 				<-ctx.Done()
 
 				if !test.saving {
-					return secret.Secret{}, failure(port.SecretCancelled)
+					return secret.Secret{}, failure(secret.Cancelled)
 				}
 
 				stored = true

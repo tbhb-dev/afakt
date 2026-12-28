@@ -67,6 +67,7 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 
 | What you see | Go to |
 | --- | --- |
+| `sign-in-not-renewed` | [The server can't renew an agy sign-in](../../knowledge/engineering/faults/sign-in-not-renewed.md) |
 | `Failed to authenticate. API Error: 401` | [The model provider refuses a secret](../../knowledge/engineering/faults/provider-refuses-secret.md) |
 | `You've hit your 5-hour limit` | [An account reaches its usage limit](../../knowledge/engineering/faults/usage-limit-reached.md) |
 | `upstream-unreachable` | [The model provider doesn't answer](../../knowledge/engineering/faults/provider-unreachable.md) |

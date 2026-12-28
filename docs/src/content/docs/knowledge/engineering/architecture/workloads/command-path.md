@@ -32,7 +32,10 @@ This page follows `afakt workload exec --local ID -- COMMAND` from the command l
 
 | Package | Its part |
 | --- | --- |
-| `internal/bootstrap/localworkload` | Finds the workload and returns the exit status. Also passes on signals and input |
+| `internal/app/workload` | Starts the command and returns its exit status. Also passes on signals and input |
+| `internal/bootstrap/localworkload` | Puts the parts together, and takes the signals that `afakt` gets |
+| `internal/adapter/outbound/terminaltool` | Reads the terminal in raw mode, and follows the size of its window |
+| `internal/adapter/outbound/vmprovider/local` | Finds the workload |
 | `internal/adapter/outbound/vmprovider` | Both ends of the control socket: the client in `afakt`, and `Serve` in the supervisor |
 | `internal/adapter/control` | Both ends of a request on the control socket. The supervisor's end checks the key and the request |
 | `internal/adapter/supervisor` | What the supervisor does with its guest, from the sign-in to the save of the disks |
@@ -57,7 +60,7 @@ On macOS, the supervisor's Unix socket is at `afakt/ID/control` under the tempor
 
 The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE_ASSETS` or `storage.assets` selects another folder for workloads, it's `supervisor.log` in the workload's folder. After a failed start, a copy stays as `ID.failed.log` in the folder for logs, or beside the workloads' folders if you selected another one.
 
-`enter` refuses the command in four cases:
+`Enter` in `vmprovider/local` refuses the command in four cases:
 
 1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`. If the `exited` file exists all the same, the error is the one for an ended workload.
@@ -109,7 +112,7 @@ Every 5 seconds, or less often during a silence, the supervisor checks whether t
 
 ## Run it in the container
 
-1. The guest takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder and then becomes the command. `afakt` names that folder in each request, and it's always `/workspace` (`workspaceGuest`). Without a name, it would be the main process's.
+1. The guest takes the container's spec, and has containerd start `/.afakt/bin/afakt-launch` beside process 1, as user 1000, without capabilities, with `no_new_privs` and `HOME`. The working folder for `runc` is always `/`. The launcher enters the command's folder and then becomes the command. `afakt` names that folder in each request, and it's always `/workspace` (`workspaceDir`). Without a name, it would be the main process's.
 2. The output comes through containerd's pipes into a log of up to 16 MiB in the guest's `/run`. When the log is full, the command waits for its reader.
 3. When the first process of the command ends, the guest reads the rest for up to 1 second, without the time in which the log waits for its reader. Then it sends the exit code. What the command left running goes on, and the guest discards what it prints.
 
@@ -135,12 +138,12 @@ The process doesn't depend on its client. If `afakt` goes away, the process goes
 | Sending the key | 1 second | `Authenticate` in `control` |
 | Sending the request | 5 seconds | `requestTimeout` in `control` |
 | Size of a request | 64 KiB | `MaxMessage` in `support/guestconn` |
-| Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `localworkload` |
+| Waiting for a silent guest before a command starts | 60 seconds | `answerWait` in `app/workload` |
 | Opening the streams of a command that has started | 60 seconds | `openTimeout` in `inbound/guestconn` |
 | Killing a command after an interrupted start | 1 second | `abandon` in `vmprovider` |
-| Holding back the end of the input | 0.1 seconds | `endDelay` in `localworkload` |
-| Reads of the terminal that wait for a shell or for `run -it` | 1,024 | `copyInput` in `localworkload` |
-| Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `localworkload` |
+| Holding back the end of the input | 0.1 seconds | `endDelay` in `app/workload` |
+| Reads of the terminal that wait for a shell or for `run -it` | 1,024 | `copyInput` in `app/workload` |
+| Killing a shell that nobody can get back to | 0.5 seconds | `killWait` in `app/workload` |
 | Commands at a time | 64 | `maxCommands` in `supervisor` |
 | Output that nobody has read yet | 16 MiB for each command | `tasklog` |
 
@@ -181,4 +184,4 @@ Arguments travel as JSON, so `afakt` refuses bytes that aren't UTF-8, and the su
 - **`afakt-workload-proxy`,** a separate process without rights, reads everything that the guest sends.
 - **`afakt-guest-agent`** replaces `afakt-guest-init`, with s6 as the first process in the guest.
 - **The launcher applies Landlock** in the container before it becomes the command. [Container processes](container-init.md) describes it.
-- **The virtual machine stops when the main process has ended.** Today, it runs on until a `delete`, although `exec` refuses to work. A `start` then boots the workload again.
+- **`start` boots an exited workload again.** When the main process ends today, the supervisor records the status. It asks the guest to save before stopping the virtual machine.

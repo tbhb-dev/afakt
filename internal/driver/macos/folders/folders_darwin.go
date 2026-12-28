@@ -17,7 +17,7 @@ import (
 // Local resolves the folders for local workloads. Their sockets are in the
 // user's temporary directory, where a path is short enough for one.
 func (r Resolver) Local(
-	ctx context.Context, lookup folders.Lookup, assets string,
+	ctx context.Context, lookup folders.Lookup, assets folders.Assets,
 ) (folders.Folders, error) {
 	paths, err := folders.Local(r, lookup, assets)
 	if err != nil {
@@ -45,9 +45,11 @@ func (r Resolver) Local(
 
 // Resolve finds the folders below the user's Library. Without an absolute HOME,
 // it returns only the ones that don't need it.
-func (Resolver) Resolve(lookup folders.Lookup, assets string, _ bool) (folders.Folders, error) {
-	paths := found(folders.Own(lookup, assets))
-	paths.platform(lookup)
+func (Resolver) Resolve(
+	lookup folders.Lookup, assets folders.Assets, _ bool,
+) (folders.Folders, error) {
+	paths := found(folders.Own(assets))
+	paths.platform(lookup, assets.Env)
 
 	return folders.Folders(paths), nil
 }
@@ -55,11 +57,10 @@ func (Resolver) Resolve(lookup folders.Lookup, assets string, _ bool) (folders.F
 // found has a method that fills in the folders of this system.
 type found folders.Folders
 
-func (f *found) platform(lookup folders.Lookup) {
+func (f *found) platform(lookup folders.Lookup, override string) {
 	home, _ := lookup("HOME")
 	library := filepath.Join(home, "Library")
 	support := filepath.Join(library, "Application Support", "dev.afakt")
-	override, _ := lookup(folders.AssetsEnv)
 
 	// Only the environment override moves the server's database, never a
 	// storage.assets from a file.

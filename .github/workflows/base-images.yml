@@ -43,7 +43,7 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
+        run: ci/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Build the base image
@@ -109,11 +109,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           repo="ghcr.io/tbhb-dev/afakt-$IMAGE"
-          version=$(.github/release/version.sh | sed -n 's/^image=//p')
+          version=$(ci/release/version.sh | sed -n 's/^image=//p')
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          .github/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"
+          ci/release/push-built.sh "$RUNNER_TEMP/layout" "$DIGEST" "$repo:$version"
           if [[ -z $DIGEST ]]; then exit 0; fi
-          .github/release/sign-image.sh "$repo" "$DIGEST" "$version"
+          ci/release/sign-image.sh "$repo" "$DIGEST" "$version"
 
   # vm-base's kernel embeds images/kernel/production.pem and refuses unsigned
   # modules. Linux builds the packs without the key, the signing runner signs
@@ -148,7 +148,7 @@ jobs:
         id: select
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/release/select-image.sh >> "$GITHUB_OUTPUT"
+        run: ci/release/select-image.sh >> "$GITHUB_OUTPUT"
       - if: steps.select.outputs.image
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Build the VM image for signing
@@ -157,7 +157,7 @@ jobs:
         env:
           VERSION: ${{ steps.select.outputs.image }}
         run: |
-          .github/release/prepare-vm-base.sh build "$RUNNER_TEMP/vm-base"
+          ci/release/prepare-vm-base.sh build "$RUNNER_TEMP/vm-base"
           if [[ -d $RUNNER_TEMP/vm-base/modules ]]; then echo "$VERSION" > "$RUNNER_TEMP/vm-base/version"; fi
       - if: steps.build.outputs.sign == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -276,8 +276,8 @@ jobs:
         id: verify
         if: steps.staged.outputs.version
         run: |
-          openssl=$(.github/release/openssl4.sh "$RUNNER_TEMP/openssl")
-          PATH=$openssl:$PATH .github/release/prepare-vm-base.sh publish "$RUNNER_TEMP/vm-base" \
+          openssl=$(ci/release/openssl4.sh "$RUNNER_TEMP/openssl")
+          PATH=$openssl:$PATH ci/release/prepare-vm-base.sh publish "$RUNNER_TEMP/vm-base" \
             "$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"
       - name: Publish and sign the VM image
         if: steps.verify.outputs.publish == 'true'
@@ -292,4 +292,4 @@ jobs:
             oras push --format 'go-template={{.digest}}' "ghcr.io/tbhb-dev/afakt-$IMAGE:$VERSION" \
               "$target.tar:application/vnd.afakt.vm.v1.tar"
           )
-          .github/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"
+          ci/release/sign-image.sh "ghcr.io/tbhb-dev/afakt-$IMAGE" "$digest" "$VERSION"

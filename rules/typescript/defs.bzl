@@ -8,6 +8,7 @@ load("@bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
 load(
     "//private:checks.bzl",
     _biome_test = "biome_test",
+    _depcruise_rules_test = "depcruise_rules_test",
     _depcruise_test = "depcruise_test",
     _eslint_test = "eslint_test",
     _knip_test = "knip_test",
@@ -18,6 +19,7 @@ load(
 )
 
 biome_test = _biome_test
+depcruise_rules_test = _depcruise_rules_test
 depcruise_test = _depcruise_test
 eslint_test = _eslint_test
 knip_test = _knip_test

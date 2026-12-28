@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // Each of these is refused before anything reaches a supervisor.
@@ -34,7 +35,7 @@ func TestEarlyRefusals(t *testing.T) {
 	handle, plan, provider := new(guest), new(boot), new(Provider)
 
 	// Nothing can be made under a device.
-	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/a/control"
+	handle.logPath, plan.Socket = "/dev/null/log", "/dev/null/afakt/a/control"
 	provider.Sockets = strings.Repeat("x", maxSocketPath)
 
 	_, logErr := handle.openSupervisorLog()
@@ -43,19 +44,6 @@ func TestEarlyRefusals(t *testing.T) {
 
 	if logErr == nil || listenErr == nil || !errors.Is(deep, os.ErrInvalid) {
 		t.Fatal(logErr, listenErr, deep)
-	}
-}
-
-func TestLaunchRefusesOpenEgress(t *testing.T) {
-	t.Parallel()
-
-	var spec workload.WorkloadSpec
-
-	spec.Egress = workload.EgressOpen
-
-	_, err := new(Provider).Launch(t.Context(), spec)
-	if !errors.Is(err, workload.ErrUnsupported) {
-		t.Fatal(err)
 	}
 }
 
@@ -72,7 +60,7 @@ func TestStartAdopts(t *testing.T) {
 	handle.dir, handle.done = t.TempDir(), make(chan struct{})
 	lock := filepath.Join(handle.dir, ownerLock)
 
-	err := errors.Join(writeBoot(handle.dir, plan), files.Create(lock))
+	err := errors.Join(writeBoot(handle.dir, plan), atomicfile.Create(lock))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,12 +72,7 @@ func TestStartAdopts(t *testing.T) {
 		return // For the nil analyzer.
 	}
 
-	live, err := liveSupervisor(handle.dir)
-	if !live || err != nil {
-		t.Fatal("a held lock isn't a live supervisor", err)
-	}
-
-	var spec workload.WorkloadSpec
+	var spec workload.WorkloadSpec // Without sizes, a start takes the defaults.
 
 	err = new(Provider).start(t.Context(), handle, spec)
 	if err != nil {
@@ -134,10 +117,9 @@ func TestOwnerLockIsReleased(t *testing.T) {
 		"start": func(provider Provider, handle *guest) {
 			_ = provider.start(t.Context(), handle, new(boot).Spec)
 		},
-		"live supervisor": func(_ Provider, handle *guest) { _, _ = liveSupervisor(handle.dir) },
-		"lost":            func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
-		"adopt":           func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
-		"discard":         func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
+		"lost":    func(provider Provider, _ *guest) { _, _ = provider.Lost("one") },
+		"adopt":   func(provider Provider, _ *guest) { _, _ = provider.Adopt("one") },
+		"discard": func(provider Provider, _ *guest) { _ = provider.DiscardLost("one") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -303,10 +285,8 @@ func TestFailedStartKeepsLog(t *testing.T) {
 			}
 
 			found, skipped, listErr := provider.List()
-			_, stranded, runErr := provider.Running()
-
-			if errors.Join(listErr, runErr) != nil || len(found)+len(skipped)+len(stranded) != 0 {
-				t.Fatalf("list: %v, %v, %v", found, skipped, stranded)
+			if listErr != nil || len(found)+len(skipped) != 0 {
+				t.Fatalf("list: %v, %v, %v", found, skipped, listErr)
 			}
 		})
 	}
@@ -404,6 +384,27 @@ func TestFailedStartReportsLeftovers(t *testing.T) {
 	}
 }
 
+// The command of a create can end before the first answer of its supervisor. The
+// launch has worked all the same, and the workload's folder stays, with the status.
+func TestShortCommand(t *testing.T) {
+	t.Parallel()
+
+	provider := standInProvider(t, newFixtureRegistry(t), "printf 7 >exited")
+
+	var spec workload.WorkloadSpec
+
+	spec.ImageRef, spec.Labels = fixtureImage, map[string]string{idLabel: "one"}
+
+	_, err := provider.Launch(t.Context(), spec)
+	status, ended, exitErr := provider.Exited("one")
+	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
+
+	err = errors.Join(err, exitErr, globErr)
+	if err != nil || status != 7 || !ended || len(failed) != 0 {
+		t.Fatalf("status %d, ended %t, logs of failed starts %q: %v", status, ended, failed, err)
+	}
+}
+
 // A create that can't write its first files leaves no folder.
 //
 //nolint:paralleltest // The limits hold for the whole process.
@@ -484,10 +485,10 @@ func TestFailedStartKeepsOthersFolder(t *testing.T) {
 			//nolint:gosec // The folder can't be written to.
 			return errors.Join(os.Remove(filepath.Join(dir, ownerLock)), os.Chmod(dir, 0o500))
 		},
-		"lost": func(dir string, end func()) error {
+		"managed": func(dir string, end func()) error {
 			end()
 
-			return os.WriteFile(filepath.Join(dir, lostRecord), nil, privateFile)
+			return os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -37,4 +37,4 @@ jobs:
           # Nobody can make a deleted signature again. So this only lists what
           # would go, until the operator has seen the list and agreed. Deleting
           # also needs `packages: write` above.
-          python3 .github/release/prune_bases.py --dry-run
+          python3 ci/release/prune_bases.py --dry-run

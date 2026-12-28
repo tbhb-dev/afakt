@@ -37,7 +37,7 @@ linked_test(
         "go.tbhb.dev/afakt/internal/adapter/outbound/gitsnapshot",
         "go.tbhb.dev/afakt/internal/adapter/outbound/kbcue",
         "go.tbhb.dev/afakt/internal/adapter/outbound/kbmarkdown",
-        "go.tbhb.dev/afakt/internal/app/kbcheck",
+        "go.tbhb.dev/afakt/internal/app/kb",
         "go.tbhb.dev/afakt/internal/bootstrap/kb",
         "go.tbhb.dev/afakt/internal/domain/kb",
         "go.tbhb.dev/afakt/internal/domain/kblint",
@@ -45,8 +45,10 @@ linked_test(
         "go.tbhb.dev/afakt/internal/domain/kbquery",
         "go.tbhb.dev/afakt/internal/domain/typeid",
         "go.yaml.in/yaml/v3",
+        "go.tbhb.dev/afakt/internal/lintpackages",
         "go.tbhb.dev/afakt/internal/prsize",
         "go.tbhb.dev/afakt/internal/support/errs",
+        "go.tbhb.dev/afakt/internal/support/idbytes",
     ] + select({
         "@rules_go//go/platform:windows": ["github.com/inconshreveable/mousetrap"],
         "//conditions:default": [],
@@ -84,6 +86,7 @@ linked_test(
         "github.com/yuin/goldmark/v2",
         "go.yaml.in/yaml/v2",
         "golang.org/x/crypto",
+        "golang.org/x/mod",
         "golang.org/x/net",
         "golang.org/x/sync",
         "golang.org/x/sys",
@@ -124,6 +127,7 @@ linked_test(
         visibility = [
             "//images/base-alpine:__pkg__",
             "//images/base-ubuntu:__pkg__",
+            "//images/workload-agents:__pkg__",
         ],
     )
     for arch in [

@@ -15,7 +15,7 @@ exports_files(["package.json"])
 npm_link_all_packages(name = "node_modules")
 
 # //design:site_files needs this target in each subpackage. It's empty, because
-# the wrong answers here would fail //design:typecheck.
+# no test of the design system reads the answers.
 js_library(
     name = "site_files",
     visibility = ["//design:__pkg__"],
@@ -109,6 +109,7 @@ copy_to_directory(
     srcs = ["//docs:dist"],
     include_srcs_patterns = ["docs/dist/knowledge/design/components/**/*.md"],
     replace_prefixes = {"docs/dist/knowledge/design/components": ""},
+    tags = ["manual"],  # It builds the docs site, and only `:button` needs it.
 )
 
 agent_use(

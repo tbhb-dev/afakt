@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/cmdutil",
         "//internal/config",
+        "//internal/driver/service/host",
         "//vendor/github.com/spf13/cobra",
     ],
 )
@@ -26,5 +27,6 @@ go_test(
         ":service",
         "//internal/cmdutil/cmdutiltest",
         "//internal/config",
+        "//internal/driver/service/host",
     ],
 )

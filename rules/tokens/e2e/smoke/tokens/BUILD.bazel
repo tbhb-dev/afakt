@@ -80,6 +80,7 @@ tokens_bundle(
 js_test(
     name = "css_test",
     data = [
+        "semantic.tokens.json",
         ":css",
         ":values",
     ],

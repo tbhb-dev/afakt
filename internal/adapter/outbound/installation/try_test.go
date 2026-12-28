@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 )
 
@@ -40,7 +41,7 @@ func try(t *testing.T, scripts map[string]script) string {
 		}
 	}
 
-	err := inst.TryPrograms(t.Context(), "v1")
+	err := inst.Try(t.Context(), release.Current, "v1")
 	if err != nil {
 		return strings.ReplaceAll(err.Error(), folder, "FOLDER")
 	}
@@ -51,7 +52,7 @@ func try(t *testing.T, scripts map[string]script) string {
 func TestTryPrograms(t *testing.T) {
 	t.Parallel()
 
-	const afakt, workload, more = "afakt", "afakt-workload", "afakt-more"
+	const afakt, workload, thirdParty, echoV2 = "afakt", "afakt-workload", "cloud-hypervisor", "echo v2"
 
 	if (host.Driver{}).Executable(afakt) != afakt {
 		t.Skip("a shell script is no program here")
@@ -64,18 +65,29 @@ func TestTryPrograms(t *testing.T) {
 		want   string
 	}{
 		"complete": {nil, ""},
-		"one more": {map[string]script{more: {`[ "$*" = --version ] && echo v1`, programMode}}, ""},
-		"one more with a wrong answer": {
-			map[string]script{more: {"echo v2", programMode}},
-			`afakt-more of v1: it gives another version: "v2\n"`,
+		"third-party version": {
+			map[string]script{thirdParty: {`[ "$*" = --version ] && echo "cloud-hypervisor v48.0"`, programMode}}, "",
 		},
-		"one more with a line after its version": {
-			map[string]script{more: {"echo v1; echo more", programMode}},
-			`afakt-more of v1: it gives another version: "v1\nmore\n"`,
+		"broken third-party program": {
+			map[string]script{thirdParty: {"echo no memory >&2; exit 3", programMode}},
+			`cloud-hypervisor of v1: try FOLDER/cloud-hypervisor: exit status 3: "no memory"`,
+		},
+		"afakt with a wrong version": {
+			map[string]script{afakt: {echoV2, programMode}}, `afakt of v1: it gives another version: "v2\n"`,
+		},
+		"afakt-server with a wrong version": {
+			map[string]script{"afakt-server": {echoV2, programMode}}, `afakt-server of v1: it gives another version: "v2\n"`,
+		},
+		"afakt-worker with a wrong version": {
+			map[string]script{"afakt-worker": {echoV2, programMode}}, `afakt-worker of v1: it gives another version: "v2\n"`,
+		},
+		"afakt-workload with a line after its version": {
+			map[string]script{workload: {"echo v1; echo more", programMode}},
+			`afakt-workload of v1: it gives another version: "v1\nmore\n"`,
 		},
 		"broken afakt": {
 			map[string]script{afakt: {"echo v1; echo no memory >&2; exit 3", programMode}},
-			"afakt of v1: try FOLDER/afakt: exit status 3: no memory",
+			`afakt of v1: try FOLDER/afakt: exit status 3: "no memory"`,
 		},
 		"no afakt": {
 			map[string]script{afakt: missing}, "afakt of v1: it's missing or can't run",
@@ -104,7 +116,7 @@ func TestTryPrograms(t *testing.T) {
 func TestTryProgramsWithoutVersion(t *testing.T) {
 	t.Parallel()
 
-	err := install(t).TryPrograms(t.Context(), "v1")
+	err := install(t).Try(t.Context(), release.Current, "v1")
 	if err == nil || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "of v1") {
 		t.Errorf("a version that isn't installed: %v", err)
 	}
@@ -145,7 +157,7 @@ echo spoiled >"$copy"
 		}.write(t, filepath.Join(inst.Folder("v1"), updater))
 		write(t, saved, "saved")
 
-		err := inst.TryCheck(t.Context(), "v1")
+		err := inst.Try(t.Context(), release.Updater, "v1")
 		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v", end, err)
 		}
@@ -168,5 +180,5 @@ func TestTryCheckWithoutState(t *testing.T) {
 	inst := install(t)
 	script{body: found + "exit 100", mode: programMode}.
 		write(t, filepath.Join(inst.Folder("v1"), updater))
-	check(t, inst.TryCheck(t.Context(), "v1"))
+	check(t, inst.Try(t.Context(), release.Updater, "v1"))
 }

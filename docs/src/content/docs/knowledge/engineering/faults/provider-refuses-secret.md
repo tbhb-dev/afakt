@@ -19,13 +19,11 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodex"
     shows: stand-in
-  - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyExpiry"
-    shows: stand-in
   - test: "internal/app/llmgateway/agy_test.go#TestGatewayAgyRefusals"
     shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexSignIn"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestCodexCheckExpiry"
+  - test: "internal/adapter/outbound/secretprovider/codexlogin/check_test.go#TestCheckExpiry"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -58,7 +56,7 @@ A Claude Code token lasts for a year, and its owner can revoke it at any time. P
 
 A Codex access token lasts about ten days. afakt records its expiry at import and uses that time when it reads the profile. afakt doesn't renew the token. The SQLite server test exercises an expired profile with a synthetic sign-in. The gateway test covers a token that ChatGPT refuses before it expires.
 
-An `agy` sign-in expires in about an hour, and afakt can't renew it yet either. Before calling Google, the gateway refuses an expired access token (including one that expires while the request body arrives) with status 403 and the code `sign-in-expired`, because `agy` shows a 403 message at once instead of retrying a 503.
+For an expired `agy` access token, see [The server can't renew an agy sign-in](sign-in-not-renewed.md).
 
 ## Prevention
 
@@ -71,6 +69,10 @@ The agent's program shows the provider's own error. Claude Code 2.1.346 shows `F
 When a saved Codex access token expires, the profile shows `needs-rotation` with reason `secret-needs-rotation`.
 
 An upload with an expired token gets HTTP 422 with `value-invalid`. The message says `tokens.access_token.exp has passed. Sign in to Codex again.`
+
+The server rejects an upload without `tokens.id_token` with HTTP 422 and `value-invalid`, saying `tokens.id_token must be a nonempty string`.
+
+The server rejects an upload with a disallowed `tokens.oauth_provenance` with HTTP 422 and `value-invalid`, saying `tokens.oauth_provenance must be absent, null, or an object with the OpenAI issuer and client ID`.
 
 ## Handling
 

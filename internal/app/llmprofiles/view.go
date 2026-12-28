@@ -10,7 +10,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 // Get returns the profile, and loads its secret unless memory has it. The call can
@@ -24,7 +25,7 @@ func (s *Service) Get(
 	reason := err
 	if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
 		// Only this caller stopped waiting. The load goes on, and can still succeed.
-		reason = port.ErrSecretStoreUnavailable
+		reason = secret.ErrSecretStoreUnavailable
 	}
 
 	view, known := viewAfter(record, reason)
@@ -103,13 +104,14 @@ func viewAfter(record llmprofile.Record, err error) (llmprofile.View, bool) {
 		view.State, view.Reason = llmprofile.StateNeedsRotation, llmprofile.ReasonSecretMissing
 	case errors.Is(err, secrets.ErrAuditUnavailable):
 		view.Reason = llmprofile.ReasonAuditUnavailable
-	case errors.Is(err, port.ErrSecretStoreLocked):
+	case errors.Is(err, secret.ErrSecretStoreLocked):
 		view.Reason = llmprofile.ReasonSecretStoreLocked
-	case errors.Is(err, port.ErrSecretStoreUnanswered):
+	case errors.Is(err, secret.ErrSecretStoreUnanswered):
 		view.Reason = llmprofile.ReasonSecretStoreUnanswered
-	case errors.Is(err, port.ErrSecretStoreDenied):
+	case errors.Is(err, secret.ErrSecretStoreDenied):
 		view.Reason = llmprofile.ReasonSecretStoreDenied
-	case errors.Is(err, port.ErrSecretStoreUnavailable), errors.Is(err, port.ErrServerLockLost):
+	case errors.Is(err, secret.ErrSecretStoreUnavailable),
+		errors.Is(err, ownership.ErrServerLockLost):
 		view.Reason = llmprofile.ReasonSecretStoreUnavailable
 	default:
 		return view, false

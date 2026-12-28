@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - credentials
+x-afakt-id: 01maqwwttsfavv9hcrktx9n3gs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server can save sign-ins on the computer
+  when: the server starts again, also after an update of afakt
+  system: server
+  shall: use the saved sign-ins without a person
+x-afakt-reason: Computers restart at night, and agents would otherwise wait for somebody until the morning.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  restart:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: The server stops and starts again. A model request with a saved profile works, and nothing asks a person.
+  update:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+    shows: After an update to a newer release, a model request with the same profile works without a new sign-in.

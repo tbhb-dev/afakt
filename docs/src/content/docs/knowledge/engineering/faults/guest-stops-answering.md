@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/follow_test.go#TestAwait"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestSilentWorkload"
+  - test: "internal/adapter/outbound/vmprovider/local/host_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/shell_darwin_test.go#TestShellLeave"
+  - test: "internal/app/workload/exec_internal_test.go#TestSilentWorkload"
     shows: stand-in
-  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+  - test: "internal/adapter/outbound/terminaltool/shell_test.go#TestShellLeave"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatch"
     shows: stand-in
@@ -39,15 +41,17 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-disk-full.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [supervise]
   - file: internal/adapter/supervisor/save.go
     names: [Watch]
   - file: internal/adapter/outbound/vmprovider/guest.go
     names: [Await]
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [live, answerWait]
-  - file: internal/bootstrap/localworkload/shell_darwin.go
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [Enter]
+  - file: internal/app/workload/exec.go
+    names: [answerWait]
+  - file: internal/app/workload/shell.go
     names: [copyInput, killUnreachable]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]
@@ -120,7 +124,7 @@ A guest with the limit answers when memory runs out, and a program ends with sta
 
 `exec` and `shell` ask the guest for an answer before they start anything. Without one after 60 seconds, they fail with status 1 and leave the workload running. If the guest answers and then hangs, they wait without a limit. `run` keeps trying for as long as the supervisor runs.
 
-The supervisor turns the virtual machine off only when someone asks, when the virtual machine ends, when [the guest's connection breaks](guest-connection-breaks.md), or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. At most 64 commands can wait at once. One more fails right away and says so.
+The supervisor turns the virtual machine off only when someone asks, when [the main process has ended](main-process-ends-first.md), when the virtual machine ends, when [the guest's connection breaks](guest-connection-breaks.md), or when [a command still runs after its `run` has ended](run-client-disconnects.md). When silence is the only problem, the supervisor leaves the virtual machine on. At most 64 commands can wait at once. One more fails right away and says so.
 
 Canceling a sent `exec` before its answer arrives queues a notice. That call still occupies one of the supervisor's 16 slots until the supervisor writes the notice. New calls that need a slot wait if all 16 are in use. When the guest reads the notice, it skips the start or kills the command's process group. Background programs keep running if the command's first process has already ended. A pause right after startup leaves the guest a minute to open the command's streams. After that, `exec` fails with `the connection to the guest was lost, and the command may still be running`, and nobody gets the output.
 

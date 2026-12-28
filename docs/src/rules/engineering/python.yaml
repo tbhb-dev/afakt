@@ -28,7 +28,7 @@ x-afakt-rules:
         program: "@afakt_rules//tools:pyrefly_test"
         shows: The environment that Bazel makes from `rules/uv.lock` has every package that the `afakt_rules` module imports, tests included.
       - method: inspection
-        shows: What a test imports, or a file in `.github/`, `deploy/`, or the root, is in the `pyproject.toml` for that folder, and each dependency that a change adds to a `pyproject.toml` is in the `uv.lock` beside it too.
+        shows: What a test imports, or a file in `ci/`, `deploy/`, or `test/`, is in the `pyproject.toml` for that folder, and each dependency that a change adds to a `pyproject.toml` is in the `uv.lock` beside it too.
   python-003:
     level: must
     rule: Pass `pyrefly` with the `strict` preset on `src` and `tests`, checking the `linux` platform.
@@ -48,7 +48,7 @@ x-afakt-rules:
     reason: One broad rule set and one formatter remove style discussion from review.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: "`ruff` has nothing to report or to format in the Python files outside test data: in the changed ones on a pull request and in every one on `main`."
       - method: inspection
         shows: The `pyproject.toml` of each project with Python code, apart from the examples in `e2e/`, selects `ALL` for `ruff` and sets the line length to 88.
@@ -58,7 +58,7 @@ x-afakt-rules:
     reason: Python 3.14 and later defer annotation evaluation. The import adds noise and hides real forward references.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: Outside test data and the examples in `e2e/`, a Python file doesn't import `annotations` from `__future__`, because the `ruff` rule `TID251` refuses it.
   python-006:
     level: must
@@ -66,7 +66,7 @@ x-afakt-rules:
     reason: Small, shallow functions are easier to test and review.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: The `ruff` rule `C901` doesn't find a function with a `mccabe` complexity over 15 in the Python files, apart from test data and the examples in `e2e/`.
       - method: test
         program: "@afakt_rules//tools:complexipy_test"
@@ -75,7 +75,7 @@ x-afakt-rules:
         program: "@afakt_rules_python//private:complexipy_test"
         shows: Those in `rules/python/private/` stay within the same limit.
       - method: inspection
-        shows: "`complexipy` counts 15 or less for each changed function in `.github/`, `deploy/`, and the root, and no `pyproject.toml` sets a higher limit for it or for `mccabe`."
+        shows: "`complexipy` counts 15 or less for each changed function in `ci/`, `deploy/`, and `test/`, and no `pyproject.toml` sets a higher limit for it or for `mccabe`."
   python-007:
     level: must
     rule: Remove unused code instead of keeping it for a later caller.
@@ -101,7 +101,7 @@ x-afakt-rules:
         program: "@afakt_rules_python//private:bandit_test"
         shows: The source files in `rules/python/private/` pass too.
       - method: inspection
-        shows: In the changed source files of `.github/` and `deploy/`, each line that `bandit` reports has a `nosec` comment.
+        shows: In the changed source files of `ci/` and `deploy/`, each line that `bandit` reports has a `nosec` comment.
   python-010:
     level: must
     rule: "Give each `__init__.py` a short docstring and nothing else: no imports, re-exports, or code."
@@ -122,7 +122,7 @@ x-afakt-rules:
     reason: A list of arguments prevents shell injection.
     verification:
       - method: test
-        program: //:hooks_test
+        program: //ci/run:hooks_test
         shows: "`ruff` doesn't find a literal `shell=True` (`S602` and `S604`), or a call that always starts a shell, such as `os.system` (`S605`)."
       - method: inspection
         shows: Each call that starts a program gets every argument by itself, such as in a list or a tuple, its `shell` argument is never a variable, and no code calls `asyncio.create_subprocess_shell`.

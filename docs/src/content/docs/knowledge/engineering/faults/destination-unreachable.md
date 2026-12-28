@@ -19,7 +19,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused"
     shows: stand-in
-  - test: "internal/bootstrap/workload/dial_internal_test.go#TestLocalEgress"
+  - test: "internal/bootstrap/workload/workload_test.go#TestLocalEgress"
+    shows: stand-in
+  - test: "internal/app/supervisor/dial_internal_test.go#TestDialPublic"
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/connect_test.go#TestStalledTunnels"
     shows: stand-in
@@ -37,28 +39,48 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/tunnel_test.go#TestTunnelCutOffResets"
     shows: stand-in
-  - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusalsKeepTheRule"
+  - test: "internal/app/supervisor/refusals_internal_test.go#TestRefusalsKeepTheRule"
     shows: stand-in
-  - test: "internal/bootstrap/workload/refusals_internal_test.go#TestRefusedAtOnce"
+  - test: "internal/bootstrap/workload/workload_test.go#TestRefusedAtOnce"
+    shows: stand-in
+  - test: "internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse"
+    shows: stand-in
+  - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialAllowed"
+    shows: stand-in
+  - test: "internal/guest/capture/abandoned_test.go#TestAbandonedConnections"
+    shows: stand-in
+  - test: "internal/guest/capture/abandoned_test.go#TestHalfCloseAndIdle"
+    shows: stand-in
+  - test: "internal/guest/capture/abandoned_test.go#TestServerCloseWhileReaderPauses"
+    shows: stand-in
+  - test: "internal/guest/capture/abandoned_test.go#TestAbandonedSlotsProperty"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/connect_test.go#TestAbandonedTunnels"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/connect_test.go#TestHalfClosedTunnelWaitsForAnswer"
+    shows: stand-in
+  - test: "internal/adapter/inbound/guestconn/connect_test.go#TestTunnelSlotsProperty"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, connectAny, defaultTimeout]
-  - file: internal/bootstrap/workload/dial.go
-    names: [ConnectPublic, publicDial]
+  - file: internal/bootstrap/workload/workload.go
+    names: [ConnectPublic]
+  - file: internal/app/supervisor/dial.go
+    names: [PublicDialer]
   - file: internal/adapter/inbound/guestconn/connect.go
     names: [connect, relay, maxTunnels, defaultWriteTimeout]
   - file: internal/guest/capture/capture.go
-    names: [forward, relay, reset, dialTimeout]
+    names: [forward, relay, reset, dialTimeout, halfCloseTimeout]
   - file: internal/guest/capture/limit.go
     names: [Limit, maxOpen, maxPerSecond]
   - file: internal/guest/dns/table.go
     names: [Lookup, assign, maxNames]
   - file: internal/guest/dns/server.go
     names: [answer]
-  - file: internal/bootstrap/workload/refusals.go
+  - file: internal/app/supervisor/refusals.go
     names: [refusals, record, maxRefused]
   - file: internal/adapter/outbound/vmprovider/view.go
     names: [View]
@@ -84,9 +106,9 @@ Downloads, tests, Git commands, and package installs in the workload fail. Sever
 - **afakt refuses the address,** because it isn't public, or because the Mac has an interface in its network.
 - **A program passes a limit.** A workload can have 64 open connections, and open 64 new ones in any second.
 - **The name server in the workload is full.** It has addresses for 65,534 names until the virtual machine stops.
-- **Given-up connections use up the places.** If a program gives up on a server that accepted its connection and then never answers or closes it, that connection keeps one of the 64 places until the server closes it or the workload ends. Only a server that hangs causes this.
+- **Given-up connections hold their places for a short time.** If a program gives up on a server that accepted its connection and then never answers or closes it, closing the socket looks the same on the wire as closing only its sending side while waiting for an answer. That connection keeps one of the 64 places until no bytes arrive for 30 seconds in the guest, and then resets and frees its place. On the host, a stream whose sending side ended without canceling also resets if no bytes arrive for the tunnel's write limit (2 minutes by default, up to 5 minutes for the model).
 
-The tests in the repository reproduce failed and refused connections and the limits at `64f9ae427`, with stand-ins for the servers. A test of the guest's part alone showed the kept places: after 64 programs had sent a request to a silent stand-in and closed, the next connection still reset 30 seconds later. The code shows that the host waits without a limit too. A trial with a real guest on a Mac, with a VM image built from `079f5287e`, showed the reset for a name that doesn't exist and for a private address. Nobody has tried the limits with a real guest.
+The tests in the repository reproduce failed and refused connections and the limits at `64f9ae427`, with stand-ins for the servers. Stand-in tests also cover abandoned connections, half-closed connections that still receive slow answers, and idle open connections on both the guest and the host. A trial with a real guest on a Mac, with a VM image built from `079f5287e`, showed the reset for a name that doesn't exist and for a private address. Nobody has tried the limits with a real guest.
 
 ## Prevention
 
@@ -104,17 +126,17 @@ Each of these lines has `refused a connection of the guest`. Its reason has `egr
 
 ### What afakt does
 
-The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
+The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection while both sides remain open. Once the program closes its sending side, the guest resets the connection and frees its place if no bytes arrive for 30 seconds. The host does the same after the tunnel's write limit (2 minutes by default, up to 5 minutes for the model) if the guest ended its sending side without canceling. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
 
 For a refused address or internal name, the supervisor records the first refusal of each target under each rule in its log, before returning the refusal to the guest. Each rule keeps at most 1,000 targets. Target 1,001 logs one line saying that the rule's list is full.
 
 ### What to do
 
 1. Run `afakt workload view --local ID` and read the `Log` row to find the supervisor's log. Search that file for `refused a connection of the guest` and read its `rule` field. Because `delete` and `run --rm` remove the supervisor's log, run the command again without `--rm` if you need to read it.
-2. A line with a `rule` field means that afakt refused the address or the name. Use a public one. No setting allows another.
+2. A line with a `rule` field means that afakt refused the address or the name. Use a public one. For `rule="private address"` on a private IPv4 device (RFC 1918) that this workload needs, run it again with `--allow-private ADDRESS:PORT`. No setting allows any other refused address. The Mac's own addresses remain refused with `rule="the host's own address"`.
 3. When the log doesn't show a refusal rule, read the line's `reason`, such as `no such host`, and try that name and port on the Mac itself. A program that works there may be passing a limit in the workload: more than 64 connections at once, or more than 64 in a second.
 4. If each new connection resets, or lookups of new names fail, make a new workload. `delete` removes the old one with its files, so [take your work out](../../../manual/guides/workloads/take-work-out.md) first.
 
 ### Not built yet
 
-The plan still has a status of its own for a refused address in the guest connection, and a line for each connection that succeeds or ends. A name that a rule refuses would look like one that doesn't exist. Nobody has decided how afakt ends a connection that its program has given up.
+The plan still has a status of its own for a refused address in the guest connection, and a line for each connection that succeeds or ends. A name that a rule refuses would look like one that doesn't exist.

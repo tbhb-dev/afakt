@@ -39,9 +39,17 @@ go_library(
 go_test(
     name = "capture_test",
     srcs = [
+        "abandoned_test.go",
         "capture_test.go",
+        "export_test.go",
         "limit_test.go",
     ],
+    # A failure then prints its seed, and no file that ends with the sandbox.
+    args = [
+        "-rapid.checks=20",
+        "-rapid.nofailfile",
+    ],
+    embed = [":capture"],
     visibility = ["//:__pkg__"],
-    deps = [":capture"],
+    deps = ["//vendor/pgregory.net/rapid"],
 )

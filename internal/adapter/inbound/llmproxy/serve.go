@@ -17,7 +17,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/llm"
+	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/support/httphead"
 )
 
@@ -35,12 +36,27 @@ const (
 
 var errHeadTimeout = errors.New("the request head took too long")
 
+// Link carries a model request from a supervisor to the server.
+type Link interface {
+	// Send streams message, the harness's request as message/http, and returns
+	// the head of the server's answer and its body, which the caller closes. Host is
+	// the name that the harness connected to. Ending the context ends the request, the
+	// answer included. Send or a read of the body can return an error matching
+	// [llm.ErrModelServerHung] if the connection stops responding. The server
+	// might already have received the request.
+	Send(
+		ctx context.Context, host string, message io.Reader,
+	) (llm.ModelResponse, io.ReadCloser, error)
+}
+
 type connection struct {
 	source *bufio.Reader
 	sink   *io.PipeWriter // what fills source
 	out    *bufio.Writer
-	link   port.ModelLink
+	link   Link
 	copies *sync.WaitGroup
+	name   string
+	local  bool
 }
 
 // Serve answers the requests on one connection of an agent, one at a time, and
@@ -49,7 +65,13 @@ type connection struct {
 //
 // It limits the wait for a request, its head, and each write of an answer.
 // Limits on an upload and on the start of an answer are the server's job.
-func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
+func Serve(ctx context.Context, conn net.Conn, link Link) {
+	serveConn(ctx, conn, network.ModelName, link, false)
+}
+
+func serveConn(
+	ctx context.Context, conn net.Conn, name string, link Link, local bool,
+) {
 	var copies sync.WaitGroup
 
 	defer copies.Wait() // once everything that they read and write is closed
@@ -73,6 +95,7 @@ func Serve(ctx context.Context, conn net.Conn, link port.ModelLink) {
 	served := &connection{
 		source: bufio.NewReader(source), sink: sink,
 		out: bufio.NewWriter(stalling{conn}), link: link, copies: &copies,
+		name: name, local: local,
 	}
 	for served.next(ctx) {
 	}
@@ -88,12 +111,14 @@ func (c *connection) next(ctx context.Context) bool {
 	}
 
 	switch {
-	case !strings.EqualFold(head.Host, Name) && !strings.EqualFold(head.Host, Name+":443"):
+	case !strings.EqualFold(head.Host, c.name) && !strings.EqualFold(head.Host, c.name+":443"):
 		c.refuse(head.Method, http.StatusBadRequest, "ambiguous-authority",
-			"the request has to be for "+Name)
+			"the request has to be for "+c.name)
 	case value(head, "Upgrade") != "":
 		c.refuse(head.Method, http.StatusUpgradeRequired, "upgrade-refused",
 			"upgrades aren't supported")
+	case c.local:
+		return c.answerToken(head)
 	default:
 		return c.forward(ctx, head)
 	}
@@ -144,19 +169,19 @@ func (c *connection) forward(ctx context.Context, head httphead.Head) bool {
 		_ = sink.CloseWithError(err)
 	})
 
-	response, err := c.link.Send(ctx, Name, message)
+	response, body, err := c.link.Send(ctx, network.ModelName, message)
 	if err != nil {
 		c.refuseSend(head.Method, err, bad.Load())
 
 		return false
 	}
 
-	defer func() { _ = response.Body.Close() }()
+	defer func() { _ = body.Close() }()
 
 	// An answer that overtakes the upload leaves bytes that nobody is going to read.
 	again := sent.Load() && !strings.EqualFold(value(head, "Connection"), "close")
 
-	return c.answer(head.Method, response, again) && again
+	return c.answer(head.Method, response, body, again) && again
 }
 
 // upload writes the request for the server: the head as it came, without the
@@ -216,7 +241,9 @@ func uploadChunks(sink io.Writer, source *bufio.Reader) error {
 
 // answer passes the server's answer on, each piece as it arrives. An answer that
 // breaks off gets no last chunk, so it never looks complete.
-func (c *connection) answer(method string, response port.ModelResponse, again bool) bool {
+func (c *connection) answer(
+	method string, response llm.ModelResponse, body io.Reader, again bool,
+) bool {
 	bodyless := method == http.MethodHead || response.Status == http.StatusNoContent ||
 		response.Status == http.StatusNotModified
 	chunked := !bodyless && http.Header(response.Header).Get("Content-Length") == ""
@@ -228,14 +255,14 @@ func (c *connection) answer(method string, response port.ModelResponse, again bo
 		return bodyless
 	}
 
-	body := flushing{to: c.out, out: c.out}
+	pieces := flushing{to: c.out, out: c.out}
 	chunks := httputil.NewChunkedWriter(c.out)
 
 	if chunked {
-		body.to = chunks
+		pieces.to = chunks
 	}
 
-	_, err := io.Copy(body, response.Body)
+	_, err := io.Copy(pieces, body)
 	if err != nil {
 		return false
 	}
@@ -248,7 +275,7 @@ func (c *connection) answer(method string, response port.ModelResponse, again bo
 	return c.out.Flush() == nil
 }
 
-func (c *connection) answerHead(response port.ModelResponse, chunked, again bool) {
+func (c *connection) answerHead(response llm.ModelResponse, chunked, again bool) {
 	_, _ = fmt.Fprintf(c.out, "HTTP/1.1 %d %s\r\n", response.Status,
 		http.StatusText(response.Status))
 	_ = http.Header(response.Header).WriteSubset(c.out, map[string]bool{

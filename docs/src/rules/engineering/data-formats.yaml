@@ -28,8 +28,11 @@ x-afakt-rules:
       - method: test
         program: //:golangci_lint_test
         shows: Apart from lines whose `nolint` comment gives the reason, `gosec` doesn't find a mode above `0600` in a call of `os.WriteFile`, `os.OpenFile`, or `os.Chmod` in the root module.
+      - method: test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either.
       - method: inspection
-        shows: A state file or ledger that the code creates in another way, such as with `os.Create`, through an `os.Root`, in `rules/go`, or in another language, has the mode `0600`, and a comment beside each wider mode says which reader needs it.
+        shows: A state file or ledger that the code creates in another way, such as with `os.Create`, through an `os.Root`, or in another language, has the mode `0600`, and a comment beside each wider mode says which reader needs it.
   data-formats-004:
     level: must
     rule: "Write a ledger as UTF-8 JSON Lines: one JSON object per line, each ended by a newline. A line breaks only at its end."

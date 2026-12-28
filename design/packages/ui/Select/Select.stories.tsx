@@ -1,3 +1,4 @@
+import { expect } from 'storybook/test'
 import React from 'react'
 import { Select } from './Select'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
@@ -39,4 +40,12 @@ export const Hover = {
 export const Focus = {
   render: () => <Default />,
   play: interaction('button', 'focus'),
+}
+
+export const Named = {
+  tags: ['test-case'],
+  render: () => <Example label="Owner" />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('combobox', { name: 'Owner' })).toHaveAttribute('aria-expanded', 'false')
+  },
 }

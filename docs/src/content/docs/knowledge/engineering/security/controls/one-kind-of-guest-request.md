@@ -18,16 +18,18 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/guestconn/connect.go
     names: [connect, maxTunnels]
-  - file: internal/bootstrap/workload/dial.go
-    names: [Dial, maxNewModel]
+  - file: internal/domain/network/network.go
+    names: [RouteTo]
+  - file: internal/app/supervisor/dial.go
+    names: [ModelDialer, maxNewModel]
   - file: internal/adapter/inbound/llmproxy/proxy.go
-    names: [Connect, maxConnections]
+    names: [Dial, maxConnections]
 x-afakt-values:
   - text: 64 connections
     file: internal/adapter/inbound/guestconn/connect.go
     code: "maxTunnels = 64"
   - text: 64 new connections
-    file: internal/bootstrap/workload/dial.go
+    file: internal/app/supervisor/dial.go
     code: "maxNewModel = 64"
   - text: 16 at a time
     file: internal/adapter/inbound/llmproxy/proxy.go
@@ -38,7 +40,7 @@ x-afakt-requirements:
     evidence:
       - test: internal/adapter/supervisor/guesttest/guest_test.go#TestTunnelsRefused
         shows: stand-in
-      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+      - test: internal/bootstrap/workload/workload_test.go#TestModelOnly
         shows: stand-in
   - id: open-connections
     text: The guest can't have more than 64 connections open.
@@ -46,23 +48,29 @@ x-afakt-requirements:
       - test: internal/adapter/inbound/guestconn/connect_test.go#TestTunnelTargetsAndLimit
         shows: stand-in
   - id: only-the-model
-    text: Only a connection to `llm.afakt.internal` on port 443 reaches the model proxy.
+    text: The model proxy accepts only `llm.afakt.internal` on port 443 and, for `agy` profiles, `oauth2.googleapis.com` on port 443. It accepts at most 16 at a time for each host.
     evidence:
-      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialTargets
+      - test: internal/domain/network/network_test.go#TestTokenCasePortDot
         shows: stand-in
-      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+      - test: internal/app/supervisor/dial_internal_test.go#TestDialTargets
+        shows: stand-in
+      - test: internal/bootstrap/workload/workload_test.go#TestModelOnly
+        shows: stand-in
+      - test: internal/adapter/inbound/llmproxy/token_test.go#TestTokenPlaces
+        shows: stand-in
+      - test: internal/bootstrap/workload/workload_test.go#TestAgyTokenProxy
         shows: stand-in
   - id: fixed-profile
     text: The guest can't choose the workload or the LLM profile of its requests.
     evidence:
-      - test: internal/adapter/supervisor/guesttest/model_test.go#TestModelOnly
+      - test: internal/bootstrap/workload/workload_test.go#TestModelOnly
         shows: stand-in
   - id: limited-connections
     text: The guest can't go over the limits on connections to the model.
     evidence:
-      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialLimits
+      - test: internal/app/supervisor/dial_internal_test.go#TestDialLimits
         shows: stand-in
-      - test: internal/bootstrap/workload/dial_internal_test.go#TestDialPlaces
+      - test: internal/bootstrap/workload/workload_test.go#TestDialPlaces
         shows: stand-in
   - id: no-other-message
     text: Any other request ends the session.
@@ -87,7 +95,7 @@ One workload can have at most 64 connections at a time. Where a connection goes 
 
 **A public address or name.** The supervisor connects to it, after [a check of each address](public-addresses-only.md), and copies the bytes in both directions without reading them.
 
-**The model.** With an LLM profile, `llm.afakt.internal` on port 443 leads to the model proxy. That connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. Of these connections, the supervisor accepts at most 64 new connections for each second, and 16 at a time.
+**The model.** With an LLM profile, `llm.afakt.internal` on port 443 leads to the model proxy. That connection ends in the supervisor, which reads the requests in it and passes each one to [the user's server](private-model-socket.md), together with the workload's ID and the profile that the user chose. For an `agy` profile, `oauth2.googleapis.com` on port 443 also leads to the proxy. The token request ends in the supervisor, which sends the placeholder directly to the guest. The supervisor refuses other ports or spellings of the token host. Across these hosts it accepts at most 64 new connections each second, with at most 16 open at a time for each host.
 
 After a refusal, the guest gets only a status and never a reason. That status tells it whether the target had a wrong form, afakt refused it, or no place was free.
 
@@ -97,7 +105,7 @@ After a refusal, the guest gets only a status and never a reason. That status te
 | --- | --- |
 | After a refusal, the guest gets a status without the reason. | `TestTunnelsRefused`, `TestModelOnly` |
 | The guest can't have more than 64 connections open. | `TestTunnelTargetsAndLimit` |
-| Only a connection to `llm.afakt.internal` on port 443 reaches the model proxy. | `TestDialTargets`, `TestModelOnly` |
+| The model proxy accepts only `llm.afakt.internal` on port 443 and, for `agy` profiles, `oauth2.googleapis.com` on port 443. It accepts at most 16 at a time for each host. | `TestTokenCasePortDot`, `TestDialTargets`, `TestModelOnly`, `TestTokenPlaces`, `TestAgyTokenProxy` |
 | The guest can't choose the workload or the LLM profile of its requests. | `TestModelOnly` |
 | The guest can't go over the limits on connections to the model. | `TestDialLimits`, `TestDialPlaces` |
 | Any other request ends the session. | `TestBadMessages`, `TestStreamsThatEndASession` |
@@ -111,4 +119,4 @@ After a refusal, the guest gets only a status and never a reason. That status te
 
 ## Source files
 
-`Dial` in [`dial.go`](../../../../../../../../internal/bootstrap/workload/dial.go) compares the target, and `Connect` in [`proxy.go`](../../../../../../../../internal/adapter/inbound/llmproxy/proxy.go) limits the open connections. `connect` in [`connect.go`](../../../../../../../../internal/adapter/inbound/guestconn/connect.go) limits the open connections of a guest.
+`RouteTo` in [`network.go`](../../../../../../../../internal/domain/network/network.go) compares the target. `ModelDialer` in [`dial.go`](../../../../../../../../internal/app/supervisor/dial.go) limits the new connections to the model proxy, and `Dial` in [`proxy.go`](../../../../../../../../internal/adapter/inbound/llmproxy/proxy.go) limits the open connections. `connect` in [`connect.go`](../../../../../../../../internal/adapter/inbound/guestconn/connect.go) limits the open connections of a guest.

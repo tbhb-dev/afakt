@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqrvthtfnn88qxkzp77vsex
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: typing `afakt` wouldn't start the installed version
+  system: updater
+  shall: say so at the end of an installation, and say what to change
+x-afakt-reason: The installation would otherwise look fine, while the command is missing or starts another program.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  not-on-the-path:
+    method: test
+    level: part
+    shows: The folder for commands isn't on `PATH`. `afaktup install` installs, and then warns and names the folder.
+  another-first:
+    method: test
+    level: part
+    shows: Another `afakt` comes first on `PATH`. The warning has the path of that file.

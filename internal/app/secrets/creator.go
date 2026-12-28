@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -23,15 +24,18 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
-// Reasons why a server can create no secrets. Each wraps port.ErrSecretStoreUnavailable.
+// Reasons why a server can create no secrets. Each wraps secret.ErrSecretStoreUnavailable.
 var (
 	// ErrPostgres means that the server uses PostgreSQL.
-	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", port.ErrSecretStoreUnavailable)
+	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
 	// ErrMemoryDatabase means that the server's database is only in memory.
-	ErrMemoryDatabase = fmt.Errorf("%w: the database is in memory", port.ErrSecretStoreUnavailable)
+	ErrMemoryDatabase = fmt.Errorf(
+		"%w: the database is in memory",
+		secret.ErrSecretStoreUnavailable,
+	)
 	// ErrOpenFolder means that another user can change the data folder or one above it.
 	ErrOpenFolder = fmt.Errorf(
-		"%w: another user can change the folder", port.ErrSecretStoreUnavailable,
+		"%w: another user can change the folder", secret.ErrSecretStoreUnavailable,
 	)
 )
 
@@ -52,20 +56,28 @@ type NewSecret struct {
 // Creator validates a new secret value through a provider and stores it.
 type Creator struct {
 	service   *Service
-	providers map[secret.Type]port.SecretProvider
+	providers map[secret.Type]Provider
 	homes     Homes
 	refusal   error
 	mu        sync.Mutex
 	stopping  bool
+	stopped   chan struct{}
 	saving    sync.WaitGroup
+	renewals  map[string]*renewal
 }
 
 // NewCreator returns a Creator backed by service, providers, and homes. A non-nil
 // refusal is the reason why this server can create no secrets.
 func NewCreator(
-	svc *Service, provs map[secret.Type]port.SecretProvider, homes Homes, refusal error,
+	svc *Service, provs map[secret.Type]Provider, homes Homes, refusal error,
 ) *Creator {
-	return &Creator{svc, maps.Clone(provs), homes, refusal, sync.Mutex{}, false, sync.WaitGroup{}}
+	var creator Creator
+
+	creator.service, creator.homes, creator.refusal = svc, homes, refusal
+	creator.providers, creator.renewals = maps.Clone(provs), make(map[string]*renewal)
+	creator.stopped = make(chan struct{})
+
+	return &creator
 }
 
 // Prepare says whether Create could store a secret like record, and stores nothing. It
@@ -83,7 +95,7 @@ func (c *Creator) Prepare(
 		return "", err
 	}
 
-	preparer, ok := provider.(port.SecretPreparer)
+	preparer, ok := provider.(Preparer)
 	if skipCheck || !ok {
 		return "", nil
 	}
@@ -112,7 +124,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 	case size == 0:
 		return secret.Secret{}, ErrEmptyValue
 	case size > maxSecretBytes:
-		return secret.Secret{}, port.ErrSecretTooLarge
+		return secret.Secret{}, secret.ErrSecretTooLarge
 	case stopping:
 		return secret.Secret{}, errCancelled()
 	}
@@ -122,13 +134,7 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 		return secret.Secret{}, err
 	}
 
-	home, err := c.homes.Make()
-	if err != nil {
-		return secret.Secret{}, fmt.Errorf("create secret: %w", err)
-	}
-	defer c.removeHome(ctx, home)
-
-	result, state, err := validateNew(ctx, provider, home, request.Value, request.SkipCheck)
+	result, state, err := c.validateNew(ctx, provider, request.Value, request.SkipCheck)
 	if err != nil {
 		return secret.Secret{}, err
 	}
@@ -136,10 +142,13 @@ func (c *Creator) Create(ctx context.Context, request NewSecret) (secret.Secret,
 	return c.save(ctx, request, result, state)
 }
 
-// Shutdown stops admitting new saves and waits for admitted saves to finish within ctx.
+// Shutdown stops admitting saves and renewals, and waits for both within ctx.
 func (c *Creator) Shutdown(ctx context.Context) error {
 	c.mu.Lock()
-	c.stopping = true
+	if !c.stopping {
+		c.stopping = true
+		close(c.stopped)
+	}
 	c.mu.Unlock()
 
 	done := make(chan struct{})
@@ -149,7 +158,69 @@ func (c *Creator) Shutdown(ctx context.Context) error {
 	case <-done:
 		return nil
 	case <-ctx.Done():
-		return ctx.Err() //nolint:wrapcheck // Callers inspect context errors directly.
+		c.CancelRenewals()
+		c.service.log.WarnContext(context.WithoutCancel(ctx), "new sign-in unsaved at shutdown")
+
+		return fmt.Errorf("wait for sign-in saves: %w", ctx.Err())
+	}
+}
+
+// CancelRenewals interrupts renewals when their server loses the database lock.
+func (c *Creator) CancelRenewals() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	for _, run := range c.renewals {
+		run.cancel()
+	}
+}
+
+type renewal struct {
+	done   chan struct{}
+	err    error // Published when done closes.
+	retry  time.Time
+	cancel context.CancelFunc
+}
+
+// Refresh renews the secret if this version is still current and due.
+func (c *Creator) Refresh(ctx context.Context, secretID string, version uint64) error {
+	c.mu.Lock()
+	run := c.renewals[secretID]
+
+	if run == nil || (!run.retry.IsZero() && !time.Now().Before(run.retry)) {
+		if c.stopping || ctx.Err() != nil {
+			c.mu.Unlock()
+
+			return errCancelled()
+		}
+
+		work, cancel := context.WithCancel(context.WithoutCancel(ctx))
+		run = &renewal{done: make(chan struct{}), err: nil, retry: time.Time{}, cancel: cancel}
+		c.renewals[secretID] = run
+		c.saving.Go(func() {
+			defer cancel()
+
+			err := c.renew(work, secretID, version, run)
+			c.mu.Lock()
+			defer c.mu.Unlock()
+
+			c.report(context.WithoutCancel(ctx), secretID, run, err)
+
+			if err == nil {
+				delete(c.renewals, secretID)
+			} else {
+				run.retry = time.Now().Add(time.Minute)
+			}
+		})
+	}
+
+	c.mu.Unlock()
+
+	select {
+	case <-run.done:
+		return run.err
+	case <-ctx.Done():
+		return fmt.Errorf("wait for sign-in renewal: %w", ctx.Err())
 	}
 }
 
@@ -161,7 +232,7 @@ func (c *Creator) removeHome(ctx context.Context, home string) {
 }
 
 //nolint:ireturn // Returns the configured provider interface for Create and Prepare.
-func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretProvider, error) {
+func (c *Creator) target(ctx context.Context, rec secret.Secret) (Provider, error) {
 	err := c.service.CheckNew(ctx, rec)
 	if c.refusal != nil && !passesRefusal(err) {
 		return nil, c.refusal
@@ -176,33 +247,33 @@ func (c *Creator) target(ctx context.Context, rec secret.Secret) (port.SecretPro
 	case !ok || prov == nil:
 		return nil, ErrTypeUnavailable
 	case c.homes == nil:
-		return nil, port.ErrSecretStoreUnavailable
+		return nil, secret.ErrSecretStoreUnavailable
 	default:
 		return prov, nil
 	}
 }
 
 func passesRefusal(err error) bool {
-	return errors.Is(err, port.ErrNoSecretStore) ||
+	return errors.Is(err, secret.ErrNoSecretStore) ||
 		errors.Is(err, ErrUnknownType) ||
 		errors.Is(err, secret.ErrInvalidName) ||
 		errors.Is(err, context.Canceled) ||
 		errors.Is(err, context.DeadlineExceeded)
 }
 
-func validateNew(
-	ctx context.Context, prov port.SecretProvider, home string, val port.SecretValue, skip bool,
+func (c *Creator) validateNew(
+	ctx context.Context, prov Provider, val port.SecretValue, skip bool,
 ) (port.SecretResult, secret.State, error) {
-	person := &givenPerson{sync.Mutex{}, val, false}
-	opts := port.SecretOptions{Browser: false}
-	res, err := Create(ctx, prov, 0, home, person, opts)
-
-	switch {
-	case err != nil:
-		return port.SecretResult{}, "", err
-	case skip:
-		return res, secret.Unchecked, nil
+	res, err := Clean(ctx, prov, val)
+	if err != nil || skip {
+		return res, secret.Unchecked, err
 	}
+
+	home, err := c.homes.Make()
+	if err != nil {
+		return port.SecretResult{}, "", fmt.Errorf("create secret: %w", err)
+	}
+	defer c.removeHome(ctx, home)
 
 	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
@@ -246,37 +317,110 @@ func (c *Creator) save(
 }
 
 func errCheckRequired() error {
-	return &port.SecretError{
-		Code:    port.SecretValueInvalid,
-		Detail:  "this type requires a check before it can be stored",
-		Granted: false,
+	return &secret.Error{
+		Code:   secret.ValueInvalid,
+		Detail: "this type requires a check before it can be stored",
 	}
 }
 
 func errCancelled() error {
-	return &port.SecretError{Code: port.SecretCancelled, Detail: "", Granted: false}
+	return &secret.Error{Code: secret.Cancelled, Detail: ""}
 }
 
-type givenPerson struct {
-	mu    sync.Mutex
-	value port.SecretValue
-	asked bool
+// report publishes the first result for callers. Only the renewal worker calls it.
+func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err error) {
+	if run.err != nil {
+		return
+	}
+
+	if err != nil {
+		c.service.log.WarnContext(ctx, "sign-in-not-renewed", "secret_id", secretID, "error", err)
+	}
+
+	run.err = err
+	close(run.done)
 }
 
-func (*givenPerson) Show(context.Context, string) error         { return nil }
-func (*givenPerson) Open(context.Context, string, string) error { return nil }
+func (c *Creator) renew(ctx context.Context, secretID string, version uint64, run *renewal) error {
+	current, _, err := c.service.reconcileVersions(ctx, secretID, 0, nil)
+	if err != nil || current.Version != version || current.Type != secret.AgyLogin {
+		return err
+	}
 
-func (p *givenPerson) Ask(context.Context, port.SecretQuestion) (port.SecretValue, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	grant, err := c.service.GrantForProfile(ctx, secretID)
+	if err != nil || grant.Version != version {
+		return err
+	}
 
-	if p.asked {
-		return port.SecretValue{}, &port.SecretError{
-			Code: port.SecretValueInvalid, Detail: "", Granted: false,
+	signIn, err := secret.ParseAgySignIn(grant.Value())
+	if err != nil || !signIn.Due(time.Now()) {
+		return errors.Join(err)
+	}
+
+	return c.refreshGrant(ctx, grant, run)
+}
+
+func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) error {
+	provider, ok := c.providers[secret.AgyLogin].(Refresher)
+	if !ok || c.homes == nil || c.refusal != nil {
+		return errors.Join(ErrTypeUnavailable, c.refusal)
+	}
+
+	home, err := c.homes.Make()
+	if err != nil {
+		return fmt.Errorf("renew sign-in: %w", err)
+	}
+	defer c.removeHome(ctx, home)
+
+	result, err := Refresh(ctx, provider, home, port.NewSecretValue(grant.Value()))
+	if err != nil {
+		return err
+	}
+
+	value := result.Value.Reveal()
+	defer clear(value)
+
+	return c.saveRenewal(ctx, grant, value, run)
+}
+
+func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {
+	// The replacement may contain the only usable refresh token.
+	for {
+		_, late, err := c.service.reconcileVersions(ctx, grant.SecretID, grant.Version, value)
+		switch {
+		case err == nil || errors.Is(err, secret.ErrNotFound):
+			return nil
+		case errors.Is(err, ownership.ErrServerLockLost):
+			return err
+		}
+
+		c.report(context.WithoutCancel(ctx), grant.SecretID, run, err)
+
+		if !c.retrySave(ctx, late) {
+			return err
+		}
+	}
+}
+
+// retrySave waits until the next attempt to save a replacement, and reports whether there
+// is one. Nothing else writes the secret meanwhile, because its renewal still runs. While
+// the last write can still finish, only its end leads to the next one.
+func (c *Creator) retrySave(ctx context.Context, late <-chan struct{}) bool {
+	if late != nil {
+		select {
+		case <-late:
+			return true
+		case <-ctx.Done():
+			return false
 		}
 	}
 
-	p.asked = true
+	select {
+	case <-time.After(time.Minute):
+		return true
+	case <-ctx.Done():
+	case <-c.stopped:
+	}
 
-	return p.value, nil
+	return false
 }

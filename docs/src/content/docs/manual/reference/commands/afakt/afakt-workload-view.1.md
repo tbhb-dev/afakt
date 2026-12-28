@@ -132,7 +132,7 @@ One object with `schema_version`, which is `v1`, and `workload`. It uses the sam
 `damaged`
 : A list of records that `view` couldn't read, each with `record` and `reason`.
 
-The JSON leaves out each field that `view` doesn't know. `view` also reports a failure to view the workload as JSON, on standard error. A usage error is plain text.
+The JSON leaves out each field that `view` doesn't know. `view` also reports a failure as JSON, on standard error. That includes a wrong option or argument. Only output options that contradict each other, such as `--json --plain`, give an error in plain text.
 
 ## Exit status
 

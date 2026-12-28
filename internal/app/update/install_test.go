@@ -24,7 +24,8 @@ func TestInstallAfterStops(t *testing.T) {
 	t.Parallel()
 
 	steps := rapid.SampledFrom([]string{
-		"lock", list, clean, verify, download, current, updater, useCurrent, useUpdater, "link",
+		"lock", list, clean, sign, verify, stage, download, add, current, updater,
+		tryCurrent, tryUpdater, useCurrent, useUpdater, linkAfakt, linkUp,
 	})
 	version := rapid.SampledFrom([]string{"", "v1", newest, "v3"})
 
@@ -42,7 +43,7 @@ func TestInstallAfterStops(t *testing.T) {
 		host.failAt, host.installed = "", false
 		install(run, host)
 
-		if host.installed != wanted || !host.ready || host.current < newest ||
+		if host.installed != wanted || !host.ready || !host.updaterReady || host.current < newest ||
 			host.updater < newest {
 			run.Fatalf("the run that nothing stopped left %+v", host)
 		}
@@ -52,14 +53,14 @@ func TestInstallAfterStops(t *testing.T) {
 // install checks what holds for every run.
 func install(run *rapid.T, host *host) {
 	before := *host
-	host.calls = nil
+	host.calls, host.told = nil, nil
 
 	version, err := on(host).Install(run.Context())
 	// What a cleanup leaves is no failure.
 	stopped := host.failAt != clean && slices.Contains(host.calls, host.failAt)
 
 	if (err != nil) != stopped || err == nil && version != host.current ||
-		host.busy || len(host.wrong) > 0 ||
+		!host.tidy() || host.warned() != (host.failAt == clean && slices.Contains(host.calls, clean)) ||
 		wrongMove(before.current, host.current) || wrongMove(before.updater, host.updater) {
 		run.Fatalf("stopped: %t, but %q, %v: from %+v to %+v", stopped, version, err, before, host)
 	}
@@ -74,7 +75,7 @@ func TestInstallMovesEachLink(t *testing.T) {
 	for _, test := range []struct{ current, updater, failAt, wantCurrent, wantUpdater string }{
 		{"v1", "v3", "", newest, "v3"},
 		{"v3", "v1", "", "v3", newest},
-		{"v1", "v1", useCurrent, "v1", newest}, // A broken afakt.
+		{"v1", "v1", tryCurrent, "v1", newest}, // A broken afakt.
 	} {
 		host := newHost(test.current, test.updater)
 		host.failAt = test.failAt
@@ -96,5 +97,64 @@ func TestInstallKeepsForeignFiles(t *testing.T) {
 	_, err := on(host).Install(t.Context())
 	if !errors.Is(err, update.ErrForeign) || len(host.calls) > 0 {
 		t.Errorf("%v, calls %q", err, host.calls)
+	}
+}
+
+func TestFirstInstallLinksAfaktBeforeUpdaterTrial(t *testing.T) {
+	t.Parallel()
+
+	host := newHost("", "")
+	host.failAt = tryUpdater
+	host.stop = func() {
+		if !host.ready {
+			t.Error("afakt is missing during the afaktup trial")
+		}
+	}
+
+	_, err := on(host).Install(t.Context())
+	if !errors.Is(err, errFake) || host.current != newest || host.updater != "" ||
+		!host.ready || host.updaterReady {
+		t.Errorf("after the afaktup trial failed: %v, %+v", err, host)
+	}
+}
+
+// Nothing large is downloaded before the signature is right, and the place of the
+// download is empty again afterwards.
+func TestInvalidSignatureNeverDownloads(t *testing.T) {
+	t.Parallel()
+
+	steps := []string{sign, verify, "downloading", stage, download, add, unstage}
+
+	for failAt, want := range map[string][]string{
+		"": steps, sign: steps[:1], verify: steps[:2], stage: steps[:4],
+		download: {sign, verify, "downloading", stage, download, unstage}, add: steps,
+	} {
+		host := newHost("v1", "v1")
+		host.failAt = failAt
+
+		_, err := on(host).Install(t.Context())
+
+		got := slices.DeleteFunc(slices.Clone(host.calls), func(call string) bool {
+			return !slices.Contains(steps, call)
+		})
+		if errors.Is(err, errFake) != (failAt != "") || !slices.Equal(got, want) ||
+			(host.current == newest) != (failAt == "") || len(host.wrong) > 0 {
+			t.Errorf("failed at %q: %v, calls %q, wrong %q", failAt, err, got, host.wrong)
+		}
+	}
+}
+
+// Without its command, afakt can't be hidden.
+func TestInstallWarnsOfAnotherAfakt(t *testing.T) {
+	t.Parallel()
+
+	for failAt, want := range map[string][]string{"": {"another one"}, linkAfakt: nil} {
+		host := newHost("", "")
+		host.failAt, host.hidden = failAt, "another one"
+
+		_, err := on(host).Install(t.Context())
+		if errors.Is(err, errFake) != (failAt != "") || !slices.Equal(host.told, want) {
+			t.Errorf("failed at %q: %v, told %q", failAt, err, host.told)
+		}
 	}
 }

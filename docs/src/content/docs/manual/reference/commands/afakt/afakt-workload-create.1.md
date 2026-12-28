@@ -27,14 +27,14 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--repo PATH] [-- COMMAND [ARG...]]
+afakt workload create --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--repo PATH] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
 ```
 
 ## Description
 
 Starts a new workload and waits until it can run commands. The workload's ID goes to standard output and progress goes to standard error, so a script can capture the ID on its own.
 
-Programs in the new workload can connect to any public address on the internet over TCP. That's so with or without an LLM profile, and no option changes it. Connections to your Mac and to private networks fail. Programs can still send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to a public server. The image has to bring the programs and the CA roots that they need. [`afakt workload`](afakt-workload.1.md#description) describes the network, its [limits](afakt-workload.1.md#known-limits), and the logs.
+Programs in the new workload can connect to any public address on the internet over TCP. That's so with or without an LLM profile, and no option turns it off. Connections to your Mac and to private networks fail, except to a target that you pass with [`--allow-private`](#options). Programs can still send [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md) in the workload to a public server. The image has to bring the programs and the CA roots that they need. [`afakt workload`](afakt-workload.1.md#description) describes the network, its [limits](afakt-workload.1.md#known-limits), and the logs.
 
 Without `--image`, the command uses afakt's Alpine base image from `ghcr.io`. With `--image REF`, it pulls any public image without a sign-in, using Docker naming rules: without a registry, `debian:stable` means `docker.io/library/debian:stable`, and no tag means `latest`. The command resolves a tag to a digest once and records both. Before booting the VM, it rejects missing or private images and images without a build for this Mac's CPU. It also refuses an image whose `USER` is something other than `1000`, `1000:1000`, `root`, `0`, `root:root`, or `0:0`. An image without a `USER` works too. Commands run as user 1000 in each case, also in an image that names root. An image can have up to 256 variables, and its settings can take up to 31 KiB.
 
@@ -44,7 +44,7 @@ The virtual machine's image belongs to the installed `afakt`: each version boots
 
 `create` tries again if there's no connection, if it breaks, if no byte arrives for 30 seconds, or after the status 408, 429, or any from 500 on. It makes at most three tries for each part of an image. Each one continues where the last one stopped, if the registry supports that. If the registry accepts connections but doesn't send any data, that takes about 90 seconds. `create` then fails with `image-registry-unreachable` or `image-download-slow`. The whole download can take longer. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
 
-That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes what `afakt` used longest ago, until the rest fits. It keeps the disks and VM images that your other workloads use, running or stopped, but not those of a `lost` workload, or of an `exited` one after a restart of the Mac. It skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
+That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes unused files in order of when `afakt` last used them, starting with the oldest, until the rest fits. A local workload protects its cached image disks and VM images while its supervisor runs. Once the supervisor ends, a later cleanup can delete those files if no other workload uses them. `create` skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
 
 Each time, `create` sets the mode of the workloads folder, its state folder, and the cache folder to `0700`, so other accounts can't open them. It does the same to the log folder, unless `AFAKT_STORAGE_ASSETS` or `storage.assets` names the workloads folder. That includes a folder that you name, and the command fails if it can't change a mode.
 
@@ -65,6 +65,9 @@ If the terminal closes or `afakt` crashes while the images download, a `lost` wo
 
 `--disk NAME=SIZE`
 : Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`. The home folder uses `scratch`.
+
+`--allow-private ADDRESS:PORT`
+: Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The Mac's own addresses, private IPv6, `100.64.0.0/10`, loopback, and link-local addresses stay refused.
 
 `--image REF`
 : Use the public container image `REF` instead of afakt's Alpine base image. Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.

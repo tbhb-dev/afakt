@@ -13,6 +13,8 @@ generated:
     harness: claude-code
     model: anthropic:claude-opus-5-6
     at: "2026-12-25T00:22:11Z"
+x-afakt-paths:
+  - internal/cmd/afakt/llm/profile/create/
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -60,8 +62,10 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 1. In another terminal, on a computer with a browser and `agy`, run the line below. It signs in from a temporary home folder, so your own `agy` keeps its sign-in. Then it prints the file that `agy` saved there:
 
    ```sh
-   sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token"'
+   sh -c 'd=$(mktemp -d) || exit; trap '\''rm -rf "$d"'\'' EXIT INT TERM; HOME="$d" AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true AGY_CLI_DISABLE_AUTO_UPDATE=true agy login && cat "$d/.gemini/antigravity-cli/antigravity-oauth-token-unified"'
    ```
+
+   After the browser step, `agy` can ask for a plan. Type the number of yours.
 
 2. Paste the line that starts with `{"token":`, up to its last `}`, at the hidden prompt. It takes up to 32 KiB and drops line breaks. Press Enter afterward, or Ctrl+D if Enter does nothing.
 
@@ -69,7 +73,7 @@ Without `--secret`, each new `agy` profile asks for a new sign-in, even if the s
 
 As with [the prompt for Claude](#sign-in-to-claude), you need a terminal. When you're done, copy something else, and close the window that showed the sign-in. Until then, both still have it.
 
-**An `agy` sign-in lasts about an hour,** and afakt can't renew it yet. After that, the server refuses a workload's model requests with `sign-in-expired`.
+An `agy` access token lasts about an hour. When a workload sends a request with less than four minutes left, the server runs `agy` to renew the sign-in and saves the new token. Install `agy` 1.6.4 or newer on the server's computer. If the token expires and renewal fails, see [The server can't renew an agy sign-in](../../../../knowledge/engineering/faults/sign-in-not-renewed.md).
 
 ## Arguments
 
@@ -112,7 +116,7 @@ These happen before the command creates a profile:
 : The new secret can't have the name `claude-code-NAME` or `agy-NAME`, because another one has it or it's too long. No command replaces the value of a secret yet. Choose another name for the profile, with at most 51 characters for `claude-code` and 59 for `agy`.
 
 `value-invalid`
-: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line of the file.
+: What you pasted isn't one whole Claude token. The message says whether it looks like an API key, a damaged token, or something else. Run the command again, and copy the whole token and nothing else. For `agy`, it means that you didn't paste the whole line that [the sign-in command](#sign-in-to-agy) prints. Sign in again with that command.
 
 `value-refused`
 : Claude refuses the token. Either it no longer works, or a part is missing, such as the second of two lines. Copy the whole token again, or make a new one with `claude setup-token`. If Claude refuses your organization or your account, a new token doesn't help.

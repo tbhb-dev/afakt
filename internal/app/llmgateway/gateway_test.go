@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -17,8 +18,8 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -42,14 +43,14 @@ const (
 	noAudit     = "503|audit-unavailable" + again
 )
 
-var errDatabase = fmt.Errorf("%w: disk I/O error", port.ErrDatabaseUnavailable)
+var errDatabase = fmt.Errorf("%w: disk I/O error", secret.ErrDatabaseUnavailable)
 
 // backing has one LLM profile and its secret. It stands in for the database, the
 // audit log, and the server's lock.
 type backing struct {
-	port.SecretStore
-	port.LLMProfileStore
-	port.SecretAuditLog
+	secrets.Records
+	llmprofiles.Store
+	secrets.AuditLog
 	*secretstoretest.Fake
 
 	profiles                        *llmprofiles.Service
@@ -57,6 +58,7 @@ type backing struct {
 	atProfile, atSecret             secret.State // As the read of each record finds it.
 	profileErr, secretErr, auditErr error
 	grants                          int // The audit entries.
+	stallProfile, stallOnRenewal    bool
 }
 
 func newBacking(t *testing.T) *backing {
@@ -70,7 +72,7 @@ func newBacking(t *testing.T) *backing {
 	service := secrets.New(&back, &back, &back, &back, slog.New(slog.DiscardHandler), "d1")
 	back.profiles = llmprofiles.New(&back, &back, service)
 
-	err := back.Put(t.Context(), port.SecretKey("d1", secretID, 1), []byte(token))
+	_, err := back.Put(t.Context(), secret.Key("d1", secretID, 1), []byte(token))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,9 +81,15 @@ func newBacking(t *testing.T) *backing {
 }
 
 func (b *backing) ReadLLMProfile(
-	_ context.Context, projectID string, key llmprofile.Lookup,
+	ctx context.Context, projectID string, key llmprofile.Lookup,
 ) (llmprofile.Record, error) {
 	var record llmprofile.Record
+
+	if b.stallProfile {
+		<-ctx.Done()
+
+		return record, errDatabase
+	}
 
 	if projectID != project || key.Ref.Name != profileName ||
 		key.Ref.Provider.SecretType() != b.kind {
@@ -113,12 +121,10 @@ func (b *backing) AppendSecretAudit(context.Context, secret.AuditEntry) error {
 
 func (*backing) Held(context.Context) error { return nil }
 
-func (*backing) Release() error { return nil }
-
 // ask sends message through a gateway, and expects the verdict. It returns the
 // answer's header, its body, and the log line.
 func (b *backing) ask(
-	t *testing.T, upstream port.ModelProvider, profile, message, want string,
+	t *testing.T, upstream llmgateway.Provider, profile, message, want string,
 ) (http.Header, string, string) {
 	t.Helper()
 
@@ -126,7 +132,7 @@ func (b *backing) ask(
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
 	forwarder := llmgateway.NewForwarder(upstream, log, ignoreTimeout)
-	gateway := llmgateway.NewGateway(b.profiles, forwarder, project)
+	gateway := llmgateway.NewGateway(b.profiles, forwarder, project, nil)
 
 	got, header, body := uploadAll(t, func(w http.ResponseWriter, r *http.Request) {
 		gateway.Serve(r.Context(), w, r.Body, "workload", profile)
@@ -212,11 +218,11 @@ func TestGatewayRefuses(t *testing.T) {
 		"to rotate":         {named, first(secret.NeedsRotation, nil), rotate, false},
 		"to rotate in load": {named, load(secret.NeedsRotation, nil), rotate, true},
 		"missing":           {named, first(secret.Missing, nil), missing, false},
-		"missing in load":   {named, store(port.ErrSecretNotFound), missing, true},
-		"locked":            {named, store(port.ErrSecretStoreLocked), locked, true},
-		"denied":            {named, store(port.ErrSecretStoreDenied), denied, true},
-		"unanswered":        {named, store(port.ErrSecretStoreUnanswered), unheard, true},
-		"unavailable":       {named, store(port.ErrSecretStoreUnavailable), lost, true},
+		"missing in load":   {named, store(secret.ErrSecretNotFound), missing, true},
+		"locked":            {named, store(secret.ErrSecretStoreLocked), locked, true},
+		"denied":            {named, store(secret.ErrSecretStoreDenied), denied, true},
+		"unanswered":        {named, store(secret.ErrSecretStoreUnanswered), unheard, true},
+		"unavailable":       {named, store(secret.ErrSecretStoreUnavailable), lost, true},
 		"database":          {named, first(secret.Ready, errDatabase), noData, false},
 		"database in load":  {named, load(secret.Ready, errDatabase), noData, false},
 		"no audit":          {named, func(b *backing) { b.auditErr = errDatabase }, noAudit, false},
@@ -245,7 +251,7 @@ func TestGatewayRepeatsFailure(t *testing.T) {
 	t.Parallel()
 
 	back := newBacking(t)
-	back.Fail(port.ErrSecretStoreLocked)
+	back.Fail(secret.ErrSecretStoreLocked)
 
 	for range 2 {
 		back.wantRefusal(t, named, harness(), locked, true)
@@ -283,18 +289,18 @@ func TestGatewayAnswers(t *testing.T) {
 	} {
 		back, sent := newBacking(t), ""
 		if test.grants == 0 {
-			back.Fail(port.ErrSecretStoreLocked)
+			back.Fail(secret.ErrSecretStoreLocked)
 		}
 
 		upstream := provider(func(
-			ctx context.Context, request port.ModelRequest,
-		) (port.ModelResponse, error) {
+			ctx context.Context, request llm.ModelRequest,
+		) (llm.ModelResponse, io.ReadCloser, error) {
 			sent = fmt.Sprint(request.Header)
 			header := http.Header{"X-Limit": {"5h"}, "Location": {"https://elsewhere.example/"}}
-			got, err := answers(header, strings.NewReader("theirs"))(ctx, request)
+			got, body, err := answers(header, strings.NewReader("theirs"))(ctx, request)
 			got.Status = test.status
 
-			return got, err
+			return got, body, err
 		})
 		header, body, line := back.ask(
 			t, upstream, named, post(test.fields, ""), strconv.Itoa(test.status)+"|||",

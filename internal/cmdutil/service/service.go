@@ -18,6 +18,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // The services, and the ports that they use by default.
@@ -28,10 +29,7 @@ const (
 	WorkerPort = 8081
 )
 
-const (
-	tryOption  = "try"  // Only the server has it.
-	nameOption = "name" // Only the worker has it.
-)
+const nameOption = "name" // Only the worker has it.
 
 // Runner runs a service with its configuration until ctx ends.
 type Runner func(context.Context, *slog.Logger, config.Config) error
@@ -61,12 +59,12 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 	// Only the server takes a lock on the database.
 	if name == Server {
 		names = append(names, "postgres-direct-url")
-
-		flags.Bool(tryOption, false, "Start on a copy of the database, and stop once ready")
 	}
 
 	if name == Worker {
-		flags.String(nameOption, "", "Worker name (workers do not run agents yet)")
+		flags.String(
+			nameOption, "", "Worker name (requires --temporal-address and --temporal-namespace)",
+		)
 	}
 
 	for _, option := range names {
@@ -85,10 +83,15 @@ func NewCmdStart(use, name string, handle Handler) *cobra.Command {
 	}
 
 	cmd.RunE = func(cmd *cobra.Command, _ []string) error {
-		for _, option := range []string{"port", "no-user-config", tryOption, nameOption} {
+		for _, option := range []string{"port", "no-user-config", nameOption} {
 			if flags.Changed(option) {
 				options[option] = flags.Lookup(option).Value.String()
 			}
+		}
+
+		refusal := host.NamedWorkerRefusal()
+		if refusal != nil && options[nameOption] != "" {
+			return errors.Join(refusal)
 		}
 
 		return handle(cmd, options)
@@ -109,21 +112,6 @@ func Configured(port uint16, version string, streams Streams, run Runner) Handle
 		cfg.Version = version
 
 		return run(cmd.Context(), slog.New(slog.NewJSONHandler(streams.Stderr, nil)), cfg)
-	}
-}
-
-// ConfiguredServer is Configured for the server. With --try, it runs try instead
-// of run.
-func ConfiguredServer(version string, streams Streams, run, try Runner) Handler {
-	handleRun := Configured(ServerPort, version, streams, run)
-	handleTry := Configured(ServerPort, version, streams, try)
-
-	return func(cmd *cobra.Command, options map[string]string) error {
-		if options[tryOption] == "true" {
-			return handleTry(cmd, options)
-		}
-
-		return handleRun(cmd, options)
 	}
 }
 

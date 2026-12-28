@@ -21,10 +21,12 @@ const defaultTimeout = 10 * time.Second
 // Fixture supplies a provider and guest commands.
 type Fixture struct {
 	Timeout    time.Duration // Per guest. Zero uses the ten-second default.
-	VMProvider port.VMProvider
-	Spec       workload.WorkloadSpec
-	Echo       workload.Command // Copy stdin to stdout and exit 7.
-	Block      workload.Command // Wait for stdin.
+	VMProvider interface {
+		Launch(ctx context.Context, spec workload.WorkloadSpec) (port.Guest, error)
+	}
+	Spec  workload.WorkloadSpec
+	Echo  workload.Command // Copy stdin to stdout and exit 7.
+	Block workload.Command // Wait for stdin.
 }
 
 func check(t *testing.T, err error) {

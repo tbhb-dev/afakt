@@ -41,7 +41,7 @@ var (
 	)
 	errDiskName  = errors.New("use workspace or scratch")
 	errDiskTwice = errors.New("is given twice")
-	errDiskSize  = errors.New("needs a size of at most 1TiB, such as 64GiB")
+	errDiskSize  = errors.New("needs a size above zero and up to 1TiB, in B, KiB, MiB, GiB, or TiB")
 )
 
 // Each successive binary unit is 2^10 times the previous one.

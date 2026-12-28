@@ -19,8 +19,10 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [mac-memory-short.md, mac-disk-full.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [Create, find]
+  - file: internal/app/workload/start.go
+    names: [Create]
+  - file: internal/adapter/outbound/vmprovider/local/host.go
+    names: [find]
 ---
 
 # Someone leaves a workload running
@@ -29,7 +31,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 1 | 4 | 4 | Read in code | No |
 
-A workload runs until someone deletes it, and nobody may remember to.
+A workload runs until its main process ends or someone deletes it. Without a command, it never ends by itself, and nobody may remember to delete it.
 
 ## Effect
 
@@ -37,7 +39,7 @@ It uses memory until the Mac restarts, and disk space until someone deletes it. 
 
 ## Cause
 
-A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its workload running after the command ends, which makes the probability 4. This comes from reading the code.
+A closed terminal, a script that ends before its cleanup, or an agent that doesn't clean up. Each `run` without `--rm` also leaves its files on the disk after the command ends, which makes the probability 4. This comes from reading the code.
 
 ## Prevention
 

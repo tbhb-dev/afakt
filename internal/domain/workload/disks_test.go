@@ -34,7 +34,7 @@ func TestParseDisks(t *testing.T) {
 		}
 	}
 
-	const badSize = "--disk workspace needs a size of at most 1TiB, such as 64GiB"
+	const badSize = "--disk workspace needs a size above zero and up to 1TiB, in B, KiB, MiB, GiB, or TiB"
 
 	for _, value := range []string{
 		"", "-1GiB", "1GB", "1e1GiB", "0B", "1.0000000000000001TiB", strings.Repeat("9", 4096) + "B",

@@ -20,7 +20,7 @@ function write(file: string, content: string) {
   writeFileSync(join(root, file), content)
 }
 const records = globSync("docs/src/{constraints,needs,requirements,rules,systems}/**/*.yaml")
-for (const file of [...records, ...globSync("docs/cue/*.cue"), "docs/frontmatter.schema.json", "docs/src/records/texts.json"]) write(file, readFileSync(file, "utf8"))
+for (const file of [...records, ...globSync("docs/cue/*.cue"), ...globSync("rules/docs/schemas/*"), "docs/src/records/texts.json"]) write(file, readFileSync(file, "utf8"))
 
 const examples: { parts: object; sentence: string }[] = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)

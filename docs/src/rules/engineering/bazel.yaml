@@ -15,10 +15,11 @@ x-afakt-rules:
         program: //:gazelle_go
         shows: With `-mode=diff`, Gazelle proposes no change to a `BUILD.bazel` file for the Go packages of the root module.
       - method: test
+        program: "@afakt_rules_go//:gazelle"
+        shows: With `-mode=diff`, as CI runs it, Gazelle proposes no change in the rules module either.
+      - method: test
         program: //:gazelle.check
         shows: Gazelle proposes no change for the JavaScript and TypeScript packages either.
-      - method: inspection
-        shows: In `rules/go`, `bazel run //:gazelle -- -mode=diff` proposes no change.
       - method: inspection
         shows: Where Gazelle leaves a `BUILD.bazel` file alone, as with `gazelle:ignore` and in the other modules below `rules/`, the targets have the sources and imports of the package.
   bazel-002:
@@ -30,11 +31,11 @@ x-afakt-rules:
         shows: No changed `BUILD.bazel` file declares a Go target beside a Python one.
   bazel-003:
     level: must
-    rule: Declare each test target for one package's tests, and don't add a catch-all test target or test suite that gathers unrelated tests. The only exception is a suite that brings the tests of other Bazel modules into `//...`.
-    reason: A narrow target keeps affected-test selection precise.
+    rule: Declare each test target for one package's tests, and don't add a catch-all test target or test suite that gathers unrelated tests. The only exceptions are a suite that brings the tests of other Bazel modules into `//...`, and `//design:stories_test`, which runs the stories of all components.
+    reason: A narrow target keeps affected-test selection precise. Stories share one test, because each start of Vitest and Chromium takes more processor time than the stories of most components do.
     verification:
       - method: inspection
-        shows: The test files of each new test target belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has tests from that package alone or, like `//:rules_tests`, from other modules alone.
+        shows: The test files of each new test target, except `//design:stories_test`, belong to the package of its `BUILD.bazel` file, and a changed `test_suite` has tests from that package alone or, like `//test/rules:rules_tests`, from other modules alone.
   bazel-005:
     level: must
     rule: Let each test finish inside the Bazel timeout class it declares, from short (60 seconds) up to eternal (900 seconds).
@@ -52,12 +53,13 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: "`gocognit`, with a limit of 15, and `cyclop`, with a limit of 10, accept every Go function in the root module."
       - method: test
-        program: //:hooks_test
+        program: "@afakt_rules_go//tests/self:golangci_lint_test"
+        shows: In `rules/go`, the same linters find nothing either, apart from the exception in the [Go standard](go.yaml).
+      - method: test
+        program: //ci/run:hooks_test
         shows: The `C901` check of Ruff, with its limit of 15, accepts every function in the changed Python files, `rules/` included.
       - method: inspection
         shows: Each project with TypeScript or JavaScript has an `eslint_test`, which always checks cognitive complexity with a limit of 15, or turns on `noExcessiveCognitiveComplexity` in its `biome.json` with that limit.
-      - method: inspection
-        shows: In `rules/go`, where `//:golangci_lint_test` doesn't look, `gocognit` with a limit of 15 accepts the changed code.
       - method: inspection
         shows: A changed function in shell or Starlark has at most 14 conditions and loops.
   bazel-009:
@@ -69,11 +71,11 @@ x-afakt-rules:
         shows: In `.github/workflows/`, each job with `steps` has `timeout-minutes` too, with a number up to 90.
   bazel-010:
     level: must
-    rule: Run CI checks through `bazel test`, and keep every other `run:` step of a workflow, except one `bazel build` or `bazel fetch` command, on the list in `.github/outside-bazel.yml`.
+    rule: Run CI checks through `bazel test`, and keep every other `run:` step of a workflow, except one `bazel build` or `bazel fetch` command, on the list in `ci/workflows/outside-bazel.yml`.
     reason: Bazel caches test results, so CI repeats only the checks that a change affects.
     verification:
       - method: test
-        program: //:outside_bazel_test
+        program: //ci/workflows:outside_bazel_test
         shows: Each `run:` step is one Bazel command that tests, builds, or fetches, or the list has it with a reason, and the list has no entry without its step.
       - method: inspection
         shows: No `uses:` step of a workflow lints, scans, or tests the code by itself.

@@ -22,9 +22,9 @@ x-afakt-code:
     names: [Copy]
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
-  - file: internal/bootstrap/localworkload/local_darwin.go
+  - file: internal/app/workload/wait.go
     names: [wait]
-  - file: internal/bootstrap/localworkload/exec.go
+  - file: internal/app/workload/exec.go
     names: [execute, interrupt]
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
@@ -41,6 +41,8 @@ A destination for standard output or standard error of `run` or `exec` stops acc
 ## Effect
 
 The caller waits for its output write and can't report the command's result. Severity is 2 because someone must unblock the destination. Once 16 MiB of its output are unread, the command in the workload has to wait too.
+
+After the main process exits, the supervisor sends the remaining output before it stops the virtual machine, unless `run` ends first. A stalled reader can delay that.
 
 ## Cause
 

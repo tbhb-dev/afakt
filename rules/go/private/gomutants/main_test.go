@@ -6,6 +6,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,7 +63,7 @@ func fakeGomutants(rc string) int {
 		return 3
 	}
 	if name := os.Getenv("FAKE_GOMUTANTS_DIRECTORY"); name != "" {
-		if err := os.Mkdir(filepath.Join("..", name), 0o755); err != nil {
+		if err := os.Mkdir(filepath.Join("..", name), 0o700); err != nil {
 			return 3
 		}
 		if name == "report.json" {
@@ -79,11 +80,11 @@ func fakeGomutants(rc string) int {
 		return 0
 	}
 	if has("--changed-since") {
-		out, err := exec.Command("git", "diff", "--merge-base", "base").Output()
+		out, err := exec.CommandContext(context.Background(), "git", "diff", "--merge-base", "base").Output()
 		if err != nil || !strings.Contains(string(out), "@@ -5,4 +5,4 @@") {
 			return 3
 		}
-		root, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+		root, err := exec.CommandContext(context.Background(), "git", "rev-parse", "--show-toplevel").Output()
 		if wd, _ := os.Getwd(); err != nil || strings.TrimSpace(string(root)) != wd {
 			return 3
 		}
@@ -91,7 +92,7 @@ func fakeGomutants(rc string) int {
 	for i, a := range args {
 		if a == "--output" && i+1 < len(args) {
 			if js, ok := os.LookupEnv("FAKE_GOMUTANTS_JSON"); ok {
-				if err := os.WriteFile(args[i+1], []byte(js), 0o644); err != nil {
+				if err := os.WriteFile(args[i+1], []byte(js), 0o600); err != nil {
 					return 3
 				}
 			}
@@ -106,10 +107,10 @@ func fakeGomutants(rc string) int {
 func write(t *testing.T, dir, name, content string) string {
 	t.Helper()
 	p := filepath.Join(dir, name)
-	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return p
@@ -365,15 +366,10 @@ func TestCrossCheck(t *testing.T) {
 // unsetenv unsets key for the rest of the test and restores it after.
 func unsetenv(t *testing.T, key string) {
 	t.Helper()
-	old, ok := os.LookupEnv(key)
+	t.Setenv(key, "") // Restores the variable after the test.
 	if err := os.Unsetenv(key); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
-		if ok {
-			_ = os.Setenv(key, old)
-		}
-	})
 }
 
 func runFake(t *testing.T, changes, rc string, js *string) (int, string) {
@@ -935,10 +931,10 @@ func TestRunMainErrors(t *testing.T) {
 				_, want = os.ReadFile(c.manifest)
 			case "log":
 				c.log = filepath.Join(blocked, "log")
-				want = os.WriteFile(c.log, nil, 0o644)
+				want = os.WriteFile(c.log, nil, 0o600)
 			case "report":
 				c.report = filepath.Join(blocked, "report")
-				want = os.WriteFile(c.report, nil, 0o644)
+				want = os.WriteFile(c.report, nil, 0o600)
 			}
 			code, diagnostic := captureStderr(t, func() int { return runMain(t.Context(), runnerArgs(c)) })
 			if code != 1 || diagnostic != fmt.Sprintf("gomutants: %v\n", want) {
@@ -1015,15 +1011,15 @@ func TestRunSetupErrors(t *testing.T) {
 				var expected error
 				if stage == "directory" {
 					name := write(t, dir, suffix, "")
-					expected = os.Mkdir(name, 0o755)
+					expected = os.Mkdir(name, 0o700)
 				} else {
-					if e := os.Mkdir(filepath.Join(dir, suffix), 0o755); e != nil {
+					if e := os.Mkdir(filepath.Join(dir, suffix), 0o700); e != nil {
 						t.Fatal(e)
 					}
 					if stage == "read report" {
 						_, expected = os.ReadFile(filepath.Join(dir, suffix))
 					} else {
-						expected = os.WriteFile(filepath.Join(dir, suffix), nil, 0o644)
+						expected = os.WriteFile(filepath.Join(dir, suffix), nil, 0o600)
 					}
 				}
 				var ep *os.PathError
@@ -1090,7 +1086,7 @@ func TestRunnerOptionsAndWrites(t *testing.T) {
 			oldWrite, oldMkdir := runnerWriteFile, runnerMkdir
 			var written []string
 			runnerWriteFile = func(name string, data []byte, mode os.FileMode) error {
-				if mode != 0o644 {
+				if mode != 0o600 {
 					t.Errorf("write %s mode = %o", name, mode)
 				}
 				written = append(written, filepath.Base(name))
@@ -1099,7 +1095,7 @@ func TestRunnerOptionsAndWrites(t *testing.T) {
 			made := false
 			runnerMkdir = func(name string, mode os.FileMode) error {
 				made = true
-				if filepath.Base(name) != "bin" || mode != 0o755 {
+				if filepath.Base(name) != "bin" || mode != 0o700 {
 					t.Errorf("mkdir %s mode = %o", name, mode)
 				}
 				return oldMkdir(name, mode)
@@ -1191,7 +1187,14 @@ func TestEntryPoint(t *testing.T) {
 			fakeGitOutput = &output
 			os.Args = tc.args
 			code, diagnostic := captureStderr(t, func() (code int) {
-				defer func() { code = recover().(int) }()
+				defer func() {
+					value := recover()
+					status, ok := value.(int)
+					if !ok {
+						t.Errorf("main panicked with %v, not an exit status", value)
+					}
+					code = status
+				}()
 				main()
 				return -1
 			})
@@ -1211,7 +1214,7 @@ func TestSetUpFakeGit(t *testing.T) {
 		t.Run(goos, func(t *testing.T) {
 			fakeGitGOOS = goos
 			work := t.TempDir()
-			if err := os.Mkdir(filepath.Join(work, "bin"), 0o755); err != nil {
+			if err := os.Mkdir(filepath.Join(work, "bin"), 0o700); err != nil {
 				t.Fatal(err)
 			}
 			var writes []string
@@ -1234,7 +1237,7 @@ func TestSetUpFakeGit(t *testing.T) {
 			if goos == "windows" {
 				name += ".exe"
 			}
-			if want := []string{"changes.diff 644", name + " 755"}; !reflect.DeepEqual(writes, want) {
+			if want := []string{"changes.diff 600", name + " 700"}; !reflect.DeepEqual(writes, want) {
 				t.Fatalf("writes %v; want %v", writes, want)
 			}
 			data, err = os.ReadFile(filepath.Join(work, "bin", name))
@@ -1250,7 +1253,7 @@ func TestSetUpFakeGitErrors(t *testing.T) {
 	t.Cleanup(func() { fakeGitExecutable = old })
 	want := errors.New("executable unavailable")
 	fakeGitExecutable = func() (string, error) { return "", want }
-	if err := setUpFakeGit(t.TempDir(), fullSlice); err != want {
+	if err := setUpFakeGit(t.TempDir(), fullSlice); !errors.Is(err, want) {
 		t.Fatalf("executable: %v", err)
 	}
 	missing := filepath.Join(t.TempDir(), "missing")
@@ -1259,7 +1262,7 @@ func TestSetUpFakeGitErrors(t *testing.T) {
 	if err := setUpFakeGit(t.TempDir(), fullSlice); err == nil || err.Error() != readErr.Error() {
 		t.Fatalf("read executable: %v; want %v", err, readErr)
 	}
-	diffErr := os.WriteFile(filepath.Join(missing, "changes.diff"), nil, 0o644)
+	diffErr := os.WriteFile(filepath.Join(missing, "changes.diff"), nil, 0o600)
 	if err := setUpFakeGit(missing, fullSlice); err == nil || err.Error() != diffErr.Error() {
 		t.Fatalf("write diff: %v; want %v", err, diffErr)
 	}
@@ -1270,7 +1273,7 @@ func TestSetUpFakeGitErrors(t *testing.T) {
 	if fakeGitGOOS == "windows" {
 		gitName += ".exe"
 	}
-	gitErr := os.WriteFile(filepath.Join(work, "bin", gitName), nil, 0o755)
+	gitErr := os.WriteFile(filepath.Join(work, "bin", gitName), nil, 0o600)
 	if err := setUpFakeGit(work, fullSlice); err == nil || err.Error() != gitErr.Error() {
 		t.Fatalf("write git: %v; want %v", err, gitErr)
 	}

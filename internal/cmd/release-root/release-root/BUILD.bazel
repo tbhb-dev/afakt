@@ -12,7 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/release-root/release-root",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/outbound/releaselist",
+        "//internal/bootstrap/releasesigner",
         "//internal/cmd/release-root/create",
         "//internal/cmd/release-root/factory",
         "//internal/cmd/release-root/renew",
@@ -26,7 +26,7 @@ go_test(
     srcs = ["releaseroot_test.go"],
     deps = [
         ":release-root",
-        "//internal/adapter/outbound/releaselist",
+        "//internal/bootstrap/releasesigner",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
     ],
 )

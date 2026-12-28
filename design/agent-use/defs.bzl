@@ -10,7 +10,7 @@ load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@bazel_lib//lib:copy_file.bzl", "copy_file")
 
 def agent_use(name, page):
-    """Writes a component's briefs and checks its saved answers.
+    """Runs a component's agent use test, or briefs and checks saved answers.
 
     Args:
         name: Component slug and command name.
@@ -33,11 +33,15 @@ def agent_use(name, page):
             package + "/" + answers,
             package + "/instructions.md",
             package + "/" + task_copy,
+            package + "/models.json",
             docs + "/index.md",
             docs + "/code/index.md",
             docs + "/accessibility/index.md",
         ],
         data = [":pages", "instructions.md", "models.json", task_copy],
+        # It needs the docs site, which takes minutes to build. No test uses it,
+        # so `//...` leaves it out.
+        tags = ["manual"],
     )
     for answer in native.glob([answers + "/*/answer.tsx"], allow_empty = True):
         run = answer.split("/")[-2]

@@ -3,7 +3,7 @@
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
-load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_test", "eslint_test", "knip_test", "pnpm_audit_test", "stryker_test", "tsc_test", "vitest_test")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "eslint_test", "knip_test", "pnpm_audit_test", "stryker_test", "tsc_test", "vitest_test")
 load("@bazel_skylib//rules:diff_test.bzl", "diff_test")
 load("@bazel_skylib//rules:write_file.bzl", "write_file")
 load("@npm//:defs.bzl", "npm_link_all_packages")
@@ -69,6 +69,13 @@ depcruise_test(
     name = "depcruise_test",
     srcs = PROJECT,
     node_modules = [":node_modules"],
+)
+
+# The project's own rule still refuses a planted cycle.
+depcruise_rules_test(
+    name = "depcruise_rules_test",
+    srcs = ["tsconfig.json"],
+    cases = {"proof/depcruise_rules/cycle": "no-circular"},
 )
 
 vitest_test(
@@ -286,6 +293,34 @@ expect_failure_test(
     test = ":proof_depcruise_cycle",
 )
 
+# Three cases that a planted-case test must fail: the cycle under another
+# rule's name, a file that no rule refuses, and a cycle that a second rule
+# refuses too.
+depcruise_rules_test(
+    name = "proof_depcruise_rules",
+    srcs = ["tsconfig.json"],
+    cases = {
+        "proof/depcruise_rules/cycle": "no-helper",
+        "proof/depcruise_rules/clean": "no-circular",
+        "proof/depcruise_rules/two": "no-circular",
+    },
+    config = "proof/depcruise_rules/.dependency-cruiser.cjs",
+    tags = PROOF_TAGS,
+)
+
+[
+    expect_failure_test(
+        name = "proof_depcruise_rules_{}_fails".format(case),
+        pattern = pattern,
+        test = ":proof_depcruise_rules",
+    )
+    for case, pattern in {
+        "wrong_rule": "FAIL proof/depcruise_rules/cycle: want no-helper, got no-circular",
+        "unrefused": "FAIL proof/depcruise_rules/clean: want no-circular, got no rule",
+        "second_rule": "FAIL proof/depcruise_rules/two: want no-circular, got (no-circular, no-helper|no-helper, no-circular)",
+    }.items()
+]
+
 vitest_test(
     name = "proof_vitest_failing_test",
     srcs = ["proof/vitest_fail/sum.test.ts"],
@@ -405,6 +440,7 @@ expect_failure_test(
 # the launchers' dependencies; the list must be empty.
 PLAIN_LAUNCHERS = [
     ":biome_test_launcher",
+    ":depcruise_rules_test_launcher",
     ":depcruise_test_launcher",
     ":eslint_test_launcher",
     ":knip_test_launcher",

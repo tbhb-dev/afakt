@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvqjfp7s9keza3bwmye5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the operator hasn't told the server to listen on another address
+  system: server
+  shall: let only programs on the same computer connect to it
+x-afakt-reason: The server can start programs and use paid accounts, and nobody else on the network has any business with it.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-computer:
+    method: test
+    level: whole
+    shows: The server runs with its defaults. A request from the same computer gets an answer, and another computer in the network can't connect to any port of the server or its built-in services. The system's list of open ports shows only loopback addresses for them.
