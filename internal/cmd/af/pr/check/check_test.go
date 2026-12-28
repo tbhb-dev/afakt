@@ -40,9 +40,27 @@ const (
 
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
+// summary is what Bazel 9.3 writes about one test, cut down.
+func summary(label, status string) string {
+	return "event {\nid {\n  test_summary {\n    label: \"" + label + "\"\n  }\n}\n" +
+		"test_summary {\n  total_run_count: 1\n  overall_status: " + status + "\n}\n}\n"
+}
+
+// A test's log is in the events too, and a build error has a label and no summary.
+const otherEvents = `progress {
+  stderr: "    a_test.go:5: overall_status: TIMEOUT\n"
+}
+id {
+  target_completed {
+    label: "//p:broken_test"
+  }
+}
+`
+
 type scenario struct {
 	diff, fail, format  string   // The changed Go files, what fails, and the output mode.
 	pages               string   // The changed docs pages.
+	events              string   // What Bazel writes about the tests that fail.
 	args, want, without []string // The arguments, and what the log does and doesn't hold.
 	commits             string   // The pushed commit and HEAD.
 	stderr              io.Writer
@@ -76,6 +94,16 @@ func (s scenario) exec(_ context.Context, stdout, _ io.Writer, name string, args
 	}
 
 	return s.call(line)
+}
+
+// tests logs a call of bazelisk test, and has Bazel's events if it fails.
+func (s scenario) tests(_ context.Context, _ io.Writer, args ...string) (string, error) {
+	err := s.call("bazelisk test " + strings.Join(args, " "))
+	if err != nil {
+		return s.events, err
+	}
+
+	return "", nil
 }
 
 // part logs its arguments, and what p's test wrote if one names that profile.
@@ -112,6 +140,7 @@ func run(t *testing.T, test scenario) (string, error) {
 		test.part(coveragePart),
 		lint,
 		test.exec,
+		test.tests,
 	)
 	cmd.SetArgs(test.args)
 	err := cmd.ExecuteContext(t.Context())
@@ -152,7 +181,11 @@ func TestCheck(t *testing.T) {
 		},
 		"wrong knowledge base": {
 			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
-			want: []string{"//docs:kb_check_test //docs:records_test\n", "FAIL knowledge base\n", "PASS JS"},
+			events: summary("//docs:kb_check_test", "TIMEOUT"),
+			want: []string{
+				"//docs:kb_check_test //docs:records_test\n", "PASS JS",
+				"FAIL knowledge base\n//docs:kb_check_test ran out of time\nThe computer may be busy",
+			},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
@@ -175,19 +208,65 @@ func TestCheck(t *testing.T) {
 			want: []string{"FAIL Go formatting\n", "FAIL no other edits\n", "push again:\np/p.go"},
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
-			got, err := run(t, test)
+		t.Run(name, test.verify)
+	}
+}
 
-			if (err != nil) != (test.fail != "") {
-				t.Errorf("unexpected error result: %v", err)
-			}
+// verify runs the command, and looks for what the case wants and doesn't.
+func (s scenario) verify(t *testing.T) {
+	t.Helper()
 
-			for _, text := range slices.Concat(test.want, test.without) {
-				if strings.Contains(got, text) != slices.Contains(test.want, text) {
-					t.Errorf("%q is missing or unwanted in:\n%s", text, got)
-				}
-			}
-		})
+	got, err := run(t, s)
+
+	if (err != nil) != (s.fail != "") {
+		t.Errorf("unexpected error result: %v", err)
+	}
+
+	for _, text := range slices.Concat(s.want, s.without) {
+		if strings.Contains(got, text) != slices.Contains(s.want, text) {
+			t.Errorf("%q is missing or unwanted in:\n%s", text, got)
+		}
+	}
+}
+
+func TestNamesTests(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	err := errors.Join(os.Mkdir("p", 0o750), os.WriteFile("p/BUILD.bazel", nil, 0o600))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Without subtests, because t.Chdir rules out t.Parallel.
+	for _, test := range []struct {
+		fail, events, want string
+		without            []string
+	}{
+		{ // Tests that didn't pass.
+			"-- //p:p_test",
+			summary("//p:slow_test", "TIMEOUT") + otherEvents +
+				summary("//p:bad_test", "FAILED") + summary("//p:good_test", "PASSED") +
+				summary("//p:flaky_test", "FLAKY"),
+			"FAIL tests\n//p:slow_test ran out of time\n//p:bad_test failed\n" +
+				"The computer may be busy, so you can run the same command again.\nerror: fake failure\n",
+			[]string{"good_test", "flaky_test", "broken_test"},
+		},
+		{ // A build error.
+			"-- //p:p_test", otherEvents, "FAIL tests\nerror: fake failure\n",
+			[]string{"broken_test", "busy"},
+		},
+		{ // A lint test failed.
+			"format_test", summary("//:format_test", "FAILED"),
+			"FAIL linters and formatting\n//:format_test failed\nerror: ",
+			[]string{"busy"},
+		},
+	} {
+		var named scenario
+
+		named.diff, named.args = goFile, []string{hookFlag}
+		named.fail, named.events = test.fail, test.events
+		named.want, named.without = []string{test.want}, test.without
+		named.verify(t)
 	}
 }
 
