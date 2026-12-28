@@ -71,6 +71,34 @@ ensure_head() {
   at_head
 }
 
+# profiles: where the time of each Bazel command of the selection went, from the
+# profiles in the output base. The CPU and network figures are the machine's, so
+# they hold what else the job did meanwhile.
+profiles() {
+  local base cpus
+  cpus=$(nproc) || return 0
+  base=$(deadline 60 "${isolate[@]}" bazel info output_base 2>/dev/null) || return 0
+  echo "Bazel's profiles after $((SECONDS - start)) s of selection, $cpus processors:"
+  gzip -dc "$base"/command-*.profile.gz | jq -rn '
+    def r: . * 10 | round / 10;
+    def s: . / 1e6 | r;
+    def mean: if length == 0 then 0 else add / length end;
+    def wall: reduce sort[] as [$from, $to] ([0, 0];
+      if $to > .[1] then [.[0] + $to - ([$from, .[1]] | max), $to] else . end) | .[0];
+    def counter($name): [.[] | select(.ph == "C" and .name == $name) | .args[] | tonumber];
+    [inputs | .otherData.profile_start_ts as $at | .traceEvents
+      | ([.[] | select(.ts) | .ts + (.dur // 0)] | max) as $end
+      | [.[] | select(.cat == "build phase marker")] as $marks
+      | [.[] | select(.cat == "Fetching repository" and .dur > 50000)] as $fetches
+      | {$at, text: [
+          "\($end | s) s. Phases: \([range($marks | length) as $i
+            | "\($marks[$i].name) \(($marks[$i + 1].ts // $end) - $marks[$i].ts | s)"] | join(", "))",
+          if $end > 1e6 then "  a fetch ran for \($fetches | map([.ts, .ts + .dur]) | wall | s) s, \($fetches | length) above 50 ms; processors: Bazel \(counter("CPU usage (Bazel)") | mean | r), machine \(counter("CPU usage (total)") | mean | r); received \(counter("Network Down usage (total)") | (add // 0) / 8 | round) MB; GC \([.[] | select(.cat == "gc notification") | .dur] | add // 0 | s) s" else empty end,
+          if $end > 5e6 then ($fetches | sort_by(-.dur)[:8][]
+            | "    \(.dur | s) s from \(.ts | s): \(.name[:100])") else empty end]}]
+    | sort_by(.at) | .[0].at as $first | .[] | "at \((.at - $first) / 1000 | r) s: \(.text | join("\n"))"'
+}
+
 # finish MODE REASON: MODE is `all` or `selected`. REASON can hold a changed
 # path, so it loses control characters here and Markdown in the summary. A
 # selection holds only for the clean head the tools analyzed, so finish
@@ -99,6 +127,8 @@ finish() {
   line+=$(printf '%s' "$reason" | LC_ALL=C sed 's/[[:punct:]]/\\&/g')
   printf '### Affected Bazel targets\n\n%s\n' "$line" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
   echo "affected-targets: $count: $reason" | show
+  # Only a summary, so its failure changes nothing.
+  [[ -z $ran ]] || profiles 2>&1 | show || true
   exit 0
 }
 
