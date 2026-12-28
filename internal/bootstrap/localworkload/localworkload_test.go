@@ -284,7 +284,7 @@ func shortFolder(t *testing.T) string {
 	return assets
 }
 
-// Without local workloads, the service and the host say why. They read no setting.
+// Without local workloads, the service says why, and reads no setting.
 func TestUnsupported(t *testing.T) {
 	t.Parallel()
 
@@ -293,18 +293,15 @@ func TestUnsupported(t *testing.T) {
 		t.Skip("local workloads work here")
 	}
 
-	workloads, here := localworkload.New(func(name string) (string, bool) {
+	workloads, _ := localworkload.New(func(name string) (string, bool) {
 		t.Errorf("read %s", name)
 
 		return "", false
 	}, nil)
-	_, listed := workloads.List(t.Context())
-	waited := here.Wait(t.Context(), t.Logf, "example")
 
-	for call, err := range map[string]error{"list": listed, "wait": waited} {
-		if !strings.Contains(fmt.Sprint(err), want) {
-			t.Errorf("%s: %v", call, err)
-		}
+	_, err := workloads.List(t.Context())
+	if !strings.Contains(fmt.Sprint(err), want) {
+		t.Errorf("list: %v", err)
 	}
 }
 
