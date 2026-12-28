@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+apiVersion: v1
+kind: Service
+metadata:
+  {{- include "afakt-server.metadata" . | nindent 2 }}
+spec:
+  selector:
+    {{- include "afakt-server.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

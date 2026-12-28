@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mayjwem9erdrx76htf5nbyqx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server has a web UI
+  if: a request to the web UI names another host than the web UI's address
+  system: server
+  shall: refuse the request
+x-afakt-reason: A page on the internet can point a name of its own at the server's address, and the browser would then let it read the answers.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/security/threats/web-ui-used-by-others.md"
+x-afakt-verification:
+  other-name:
+    method: test
+    level: part
+    shows: A request with the right address but another `Host` gets the status 403. That holds for the page and the API. The same request with the right name gets an answer.
