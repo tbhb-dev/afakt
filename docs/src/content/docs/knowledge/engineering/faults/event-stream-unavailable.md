@@ -45,7 +45,7 @@ The server starts, does its other work, and answers 200 on `/readyz`. Severity i
 - **A NATS server outside refuses the stream,** because the server's account lacks JetStream, the rights for it, or enough storage. This comes from reading the code.
 - **A NATS server outside doesn't answer within five seconds.** This comes from reading the code.
 
-Both reproductions ran a real `afakt-server` on Linux, built from the code of `eac17de69`. Nobody has seen this in ordinary use, so probability is 2, a guess.
+Both reproductions ran a real `afakt-server` on Linux, built from the code of `184ca90ee`. Nobody has seen this in ordinary use, so probability is 2, a guess.
 
 ## Prevention
 
