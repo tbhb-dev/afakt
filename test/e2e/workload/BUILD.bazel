@@ -10,21 +10,13 @@ go_test(
     name = "workload_test",
     size = "medium",
     timeout = "long",
-    srcs = ["workload_linux_test.go"],
+    srcs = ["workload_test.go"],
     data = [
         "//cmd/afakt",  # keep: the script stages the release files
         "//cmd/afakt-workload",  # keep
         "@cloud_hypervisor//file",  # keep
     ],
-    embedsrcs = select({
-        "@rules_go//go/platform:android": [
-            "testdata/local.txt",
-        ],
-        "@rules_go//go/platform:linux": [
-            "testdata/local.txt",
-        ],
-        "//conditions:default": [],
-    }),
+    embedsrcs = ["testdata/local.txt"],
     env = {
         "AFAKT_TEST_CLI": "$(rootpath //cmd/afakt)",
         "AFAKT_TEST_HYPERVISOR": "$(rootpath @cloud_hypervisor//file)",
@@ -37,17 +29,9 @@ go_test(
         "requires-network",
     ],
     target_compatible_with = ["@platforms//os:linux"],
-    deps = select({
-        "@rules_go//go/platform:android": [
-            "//internal/support/testkit",
-            "//vendor/github.com/creack/pty",
-            "//vendor/github.com/rogpeppe/go-internal/testscript",
-        ],
-        "@rules_go//go/platform:linux": [
-            "//internal/support/testkit",
-            "//vendor/github.com/creack/pty",
-            "//vendor/github.com/rogpeppe/go-internal/testscript",
-        ],
-        "//conditions:default": [],
-    }),
+    deps = [
+        "//internal/support/testkit",
+        "//vendor/github.com/creack/pty",
+        "//vendor/github.com/rogpeppe/go-internal/testscript",
+    ],
 )

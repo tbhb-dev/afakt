@@ -56,7 +56,7 @@ bazel() {
       //internal/adapter/outbound/cloudhypervisor/boottest:images.txt \
       //internal/adapter/outbound/vmimage:{,hyperv/}images.txt
     if [[ $* == *//test/e2e/workload:workload_test* ]]; then
-      printf '%s\n' //test/e2e/workload:workload_linux_test.go //cmd/afakt-workload:main.go
+      printf '%s\n' //test/e2e/workload:workload_test.go //cmd/afakt-workload:main.go
     fi
     ;;
   *) return 1 ;;
@@ -138,7 +138,7 @@ change internal/driver/linux/cloudhypervisor/vm_test.go kernel
 change images/vm-base/containerd_osv_test.go
 change internal/driver/linux/vmsandbox/launcher.go hostile boot
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
-change test/e2e/workload/workload_linux_test.go boot
+change test/e2e/workload/workload_test.go boot
 change cmd/afakt-workload/main.go binary boot
 change internal/adapter/outbound/vmimage/images.txt boot vm_pins
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot vm_pins

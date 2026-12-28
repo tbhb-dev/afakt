@@ -168,7 +168,6 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "linux_only",
-    visibility = ["//test/lint:__pkg__"],
 )
 
 # The architecture rules don't cover images, so only golangci-lint lists these.
@@ -180,7 +179,6 @@ filegroup(
         "//images/vm-base:go_targets",
     ],
     output_group = "linux_only",
-    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -188,7 +186,6 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "macos_only",
-    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
@@ -196,7 +193,6 @@ filegroup(
     testonly = True,
     srcs = [":go_targets"],
     output_group = "windows_only",
-    visibility = ["//test/lint:__pkg__"],
 )
 
 filegroup(
