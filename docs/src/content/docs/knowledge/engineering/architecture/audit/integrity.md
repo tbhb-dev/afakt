@@ -94,7 +94,7 @@ The fingerprints alone wouldn't be enough. The observer never sees a record, so 
 | --- | --- | --- |
 | A hostile guest, root included | Lie in its [claims](claims.md). Cause thousands of records | It can't write or delete any. Claims have a label, and [limits](writing.md#limits) apply |
 | A proxy under the guest's control | Hold records and receipts back | It can't change them. The workload is `pending`, and after 5 minutes without a receipt, its [external connections close](../workloads/network-policies.md#age-limit-of-the-rules) |
-| Somebody with a copy of the database | Read the log | It has no secrets, but shows who did what |
+| Somebody with a copy of the database | Read the log | It shows who did what. Secrets aren't in it, unless a guest hid one in a [name that it chose](record.md#what-never-gets-in) |
 | **A program that runs as the server's user** | Change or delete records in the database file. Act through the server, or lie in its place | `verify` on another computer shows each change up to the observer's last checkpoint. **What it does from then on can be wrong or missing** |
 | A worker, or an administrator of its computer | Stop its supervisors, or control them and lie about what they do. Delete records that the server doesn't have yet | The server has everything up to the last receipt. A chain without its end shows |
 | Somebody who controls the observer too | Everything | Nothing in afakt |

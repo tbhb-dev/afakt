@@ -19,6 +19,7 @@ x-afakt-relations:
     - ../../../../../../systems/audit-commands.yaml
     - ../../../../../../requirements/command-line-tool/audit-commands/coverage-of-answers.yaml
     - ../../../../../../requirements/command-line-tool/audit-commands/find-changed-record.yaml
+    - ../../../../../../requirements/command-line-tool/audit-commands/find-changed-rules.yaml
     - ../../../../../../requirements/command-line-tool/audit-commands/check-an-export.yaml
 ---
 
@@ -134,7 +135,7 @@ A guest chooses the names in its lookups, and the paths of its programs. Such te
 
 ## Who may read
 
-**Only the operator reads the log.** To an attacker, it shows what an operator could notice, and which sites others can use. Other people and agents get a permission for it [once somebody needs that](index.md#left-for-later).
+**Only the operator reads the log.** To an attacker, it shows what an operator could notice, and which sites others can use. Other people and agents get a permission for it [once somebody needs that](index.md#left-for-later). An agent that works on an [alarm](writing.md#alarms) can only have the server save an export. The server puts it into a folder that the agent can't open.
 
 Callers can't sign in yet. Until they can, the operator is whoever uses the server's socket as its own user, and that includes an agent that a person runs outside a workload. The commands use that socket too. An API for other programs [comes later](index.md#left-for-later).
 
@@ -152,7 +153,7 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 | `records.jsonl` | The records, one in each line, each with its [fingerprint](record.md#the-bytes-of-a-record). Any tool that reads the Open Cybersecurity Schema Framework (OCSF) can read this file |
 | `chains.json` | The coverage, the version of afakt, and for each chain its writer and last checkpoint |
 | `checkpoints.jsonl` | The checkpoints with the observer's signatures |
-| `policies/` | Each version of the rules that a record refers to. `verify` compares each text with its [SHA-256 in the log](record.md#the-decision) |
+| `policies/` | Each version of the rules that a record refers to. `verify` compares each text with its [SHA-256 in the log](record.md#the-decision), also after the record of the change [has expired](storage.md#expiry) |
 
 **An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with a checkpoint after them. A part of the log could lack either. After a year, an export has [about 0.2 GB](storage.md#growth), and 3 GB once somebody unpacks it. For only some records, without a proof, use `list --json`.
 

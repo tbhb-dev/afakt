@@ -78,7 +78,7 @@ The trace ID connects them. An audit record leads to the logs of the same reques
 - Each grant of a credential has one audit record. A model request points to the record of its grant.
 - Each operation of the API states what it audits. That includes operations that only read. See tbhb-dev/afakt#308.
 - An [audit record](../observability/index.md#kinds-of-records) never exists as telemetry only.
-- No secret, prompt, or body is ever in a record.
+- afakt doesn't put secrets, prompts, or bodies into a record. Only a guest can, with a [name that it chooses](record.md#what-never-gets-in).
 
 Everything else is a proposal.
 
@@ -108,7 +108,7 @@ Everything else is a proposal.
 
 ## Copies of the log
 
-The log has no secrets, but it shows who did what, and where a workload connects to. A copy needs the same care as the database:
+afakt doesn't put secrets into the log, but a guest can hide one in a [name that it chooses](record.md#what-never-gets-in). The log also shows who did what, and where a workload connects to. A copy needs the same care as the database:
 
 | Place | Gets | Who can read it |
 | --- | --- | --- |

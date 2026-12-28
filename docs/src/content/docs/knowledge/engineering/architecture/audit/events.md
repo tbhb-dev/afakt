@@ -154,7 +154,7 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 | Event | Writer | When | Kind | Holds |
 | --- | --- | --- | --- | --- |
 | `audit.read` | Server | An operator queries or exports | [`after`](writing.md#kind-of-a-new-event) | Filter, and list, view, or export |
-| `audit.expire` | Server | Records go because of their age | `change` | [Where the log begins now](storage.md#expiry) |
+| `audit.expire` | Server | Records go because of their age | `change` | [Where the log begins now](storage.md#expiry), and the hashes of the rules that other records refer to |
 | `audit.gap` | Both | A record is missing | `after` | Chain, start, end, number, and reason |
 | `audit.close` | Supervisor | Its chain ends | `after` | The reason |
 
@@ -170,11 +170,12 @@ Agents never act on GitHub themselves. afakt does it with its own token, and wri
 | `sessions.create`, `sessions.delete` | [Authentication](https://schema.ocsf.io/1.10.0/classes/authentication) (3002) | `Logon`, `Logoff` |
 | `afakt.start`, `afakt.update`, `workers.update` | [Application Lifecycle](https://schema.ocsf.io/1.10.0/classes/application_lifecycle) (6002) | `Start`, `Update` |
 | `audit.expire`, `audit.gap`, `audit.close` | [Event Log Activity](https://schema.ocsf.io/1.10.0/classes/event_log_actvity) (1008) | `Delete`, `Other` with the text `gap`, `Stop` |
-| Everything else, also `audit.read` | [API Activity](https://schema.ocsf.io/1.10.0/classes/api_activity) (6003) | `Create`, `Read`, `Update`, or `Delete`. The full name is in `api.operation` |
+| Everything else, also `audit.read` | [API Activity](https://schema.ocsf.io/1.10.0/classes/api_activity) (6003) | `Create`, `Read`, `List`, `Update`, or `Delete`. The full name is in `api.operation` |
 
 - **API Activity is for everything that somebody asks of afakt,** also when the request doesn't come over the API, such as a grant for the model gateway. OCSF has narrower classes for some of it. For example, the ones for accounts describe users and groups, and those for files describe files on a computer that the writer can see.
 - **In a refusal, the activity is what somebody wanted,** except for connections, where OCSF has `Refuse`.
 - **A refusal by the server is API Activity,** also for a command, because Process Activity needs a process. Only a refused sign-in keeps its class, Authentication.
+- **Application Lifecycle needs `application`.** That's the program that starts or changes. Event Log Activity needs `log_name`, which is `afakt-audit`. In Authentication, `service` is afakt's server.
 - **[`events.yaml`](adding-an-event.md#list-of-events) has the class and the activity of each event.**
 
 ## Refusals

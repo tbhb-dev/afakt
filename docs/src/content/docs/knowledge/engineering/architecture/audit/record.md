@@ -183,6 +183,7 @@ The extension also allows the OCSF profile `trace` in every class. Without that,
 
 **With `ai_agent` in a record, the launch is the actor.** OCSF asks for that. Some of its classes need an `actor` as well, and that's the part of afakt that acts for the launch. Without `ai_agent`, the actor is the user, or the app if there's no user.
 
+- **Some classes have `actor` only with the profile `host` of OCSF.** These are Network Activity, DNS Activity, and Application Lifecycle. If such a record has an `actor`, its `metadata.profiles` also lists `host`.
 - **A person's record also has the session,** which is the sign-in in the dashboard, or the token. The name of `src_endpoint` says how they came: `socket`, `web`, `api`, or `editor`.
 - **All programs in a workload count as one actor,** the launch. Agents that an agent starts inside its workload do too. [Workload identity](../workloads/identity.md#from-the-workload-to-the-server) has the reason.
 - **The launch's own first record has the authority behind it.** Its actor is whoever asked for the launch, such as a person or another launch. OCSF calls such an authority a [`delegation`](https://schema.ocsf.io/1.10.0/objects/delegation). Here, it has the launch's ID, the start, the end if there's a limit, and in `parent_uid` the launch that asked for it. `afakt audit view` follows these records until it gets to a person, or to one that has [expired](storage.md#expiry).
@@ -202,7 +203,7 @@ The extension also allows the OCSF profile `trace` in every class. Without that,
 
 A refusal also has the status `Failure`, because what somebody wanted didn't happen.
 
-**The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. The SHA-256 of each text is in its `policies.update` record, and `afakt.start` repeats the one of the rules in force. That way, `afakt audit verify` also finds a changed text. The server doesn't keep the data that a rule looked at, such as somebody's groups, and `afakt audit view` says so.
+**The server keeps the text of each version of the rules** for as long as a record refers to it. An ID alone would soon mean nothing. The SHA-256 of each text is in its `policies.update` record, and `afakt.start` repeats the one of the rules in force. Those records go after a year. For that reason, each [`audit.expire`](storage.md#expiry) repeats the hashes of all versions that a remaining record refers to. `afakt audit verify` compares them with the texts. The server doesn't keep the data that a rule looked at, such as somebody's groups, and `afakt audit view` says so.
 
 ## Intent and outcome
 

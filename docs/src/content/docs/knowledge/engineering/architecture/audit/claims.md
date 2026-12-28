@@ -50,7 +50,7 @@ They say what the workload did, and not which of its programs did it.
 | Claim | Can the host check it? | How | What the check shows |
 | --- | --- | --- | --- |
 | Hash of the program (`process.sha256`) | Partly | Look for it in the [list of files](#list-of-files) of the workload's read-only disks | A match shows that such a file is on one of these disks. It doesn't show that this program opened the connection. Without a match, either the claim is wrong or the program came later, for example from a build |
-| Path of the program (`process.path`) | Partly | Compare the path and the hash together with the same list | The image has this file at this path. Nobody outside the guest knows whether it's still there, or ran at all. With another hash, somebody has replaced the file. In a container with a [read-only root](../workloads/container-filesystem.md#root-filesystem), that can't happen. Then the claim is wrong, or somebody controls the guest |
+| Path of the program (`process.path`) | Partly | Compare the path and the hash together with the same list | The image has this file at this path. Nobody outside the guest knows whether it's still there, or ran at all. With another hash, [it depends on the place](#a-wrong-claim) |
 | Programs that started it (`process.ancestors`) | No | Only the guest's kernel knows this | |
 | Container (`process.container`) | Partly | Compare it with the containers that afakt has asked for | A container with this name should be there. Containers from Docker inside the workload aren't in the host's records |
 | `process.verified` | No | The guest compared two of its own answers | |
@@ -159,6 +159,14 @@ An example:
 
 ## A wrong claim
 
+Another hash at a path of the image isn't always a contradiction. The supervisor knows the container's mounts, because it sets them:
+
+| Where the path is | Result | Reason |
+| --- | --- | --- |
+| On a [read-only root](../workloads/container-filesystem.md#root-filesystem), and not below a writable mount | `contradicts` | No program in the container can replace this file |
+| On a writable root, or below a writable mount, such as a home folder that starts with the image's files | `not-possible` | An honest upgrade changes the file |
+| Anywhere, if the guest says that the program has mounts of its own, for example inside `bwrap` | `not-possible` | The program can see another file at this path |
+
 A `contradicts` means that somebody controls the guest, or that afakt has a bug. Both need somebody's attention, so it raises [an alarm](writing.md#alarms). A rule may refuse the connection because of it.
 
 afakt doesn't start a quarantine by itself then. As long as nobody knows how often afakt's own bugs cause this, that would stop honest workloads.
@@ -172,7 +180,7 @@ afakt doesn't start a quarantine by itself then. As long as nobody knows how oft
 ## Tests that have to pass
 
 - A guest that claims the path and the hash of `gh`, while another program connects. The check says `matches`, and no rule allows the connection because of it.
-- Another hash for a program of the image, in a container with a read-only root. The result is `contradicts`, and an alarm comes. With a writable root, it's `not-possible`.
+- Another hash for a program of the image, on a read-only root. The result is `contradicts`, and an alarm comes. With a writable root, or with a writable mount over the path, it's `not-possible`, and there's no alarm.
 - A program that the workload built itself. The result is `not-possible`, and there's no alarm.
 - A container that afakt never asked for, once with Docker in the workload and once without. The results are `not-possible` and `contradicts`.
 - A claim with a check inside it. The proxy refuses the request, because the guest can't send `claim_checks`.

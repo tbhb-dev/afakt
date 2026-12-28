@@ -64,7 +64,7 @@ These tables replace `secret_audit_events`. After a crash, the server [finds an 
 | Chains of supervisors: names, connections, and violations | 90 days after the workload's end | People ask what a workload sent when they hear about a problem. Nine of ten records are of this kind |
 | The server's chain: everything else | 365 days, and longer if a supervisor's chain still needs it | Who had a credential, and who changed a rule, still matters after months. The amount is small |
 | Checkpoints of the observer | As long as the records that they cover | |
-| Versions of the rules | As long as a record refers to them | |
+| Versions of the rules, and their hashes | As long as a record refers to them | `verify` can then still show that nobody has changed the text |
 
 **Choose the time by how late you'd still look.** After it, the log can only say that it doesn't know anymore.
 
@@ -79,11 +79,12 @@ Once a day, the server deletes what's too old:
 
 The steps:
 
-1. The server writes `audit.expire`. That has the two dates, the supervisors' chains that go, the first number that stays in its own chain, and the fingerprint and the running hash before it. A long list of chains needs more than one record. In the same transaction, it marks what goes in `audit_chains`. Answers leave these records out from then on.
+1. The server writes `audit.expire`. That has the two dates, the supervisors' chains that go, the first number that stays in its own chain, and the fingerprint and the running hash before it. It also has the version and the SHA-256 of the rules in force, and of each older version that a remaining record refers to. Long lists need more than one record. In the same transaction, it marks what goes in `audit_chains`. Answers leave these records out from then on.
 2. It deletes the rows, at most 5,000 at a time. After a crash, the next run deletes the rest.
 
 - **`verify` starts at the hashes that are in `audit.expire`.** Wrong ones there would show at the observer's next checkpoint. If rows or chains are missing beyond what it names, it's an error.
-- **The newest `audit.expire` always stays.** Each answer uses it to call the time before that `expired`.
+- **The newest `audit.expire` always stays,** with all its parts. Each answer uses it to call the time before that `expired`.
+- **The hash of a version of the rules outlasts its own record.** Rules can be in force for years, but their `policies.update` goes after one. From then on, the hash is in each `audit.expire`. `verify` compares all copies that are still there. If one is wrong, it differs from the older ones.
 - **An outcome can outlast its intent.** `view` then says that the intent has expired.
 - **Expired rows can still be in free pages of the file,** and in backups and exports. Keep backups for a shorter time than the records, or accept that.
 

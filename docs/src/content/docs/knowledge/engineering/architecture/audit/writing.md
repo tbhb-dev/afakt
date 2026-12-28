@@ -22,6 +22,7 @@ x-afakt-relations:
     - ../../../../../../requirements/server/audit-with-the-change.yaml
     - ../../../../../../requirements/server/audit-never-delays-end.yaml
     - ../../../../../../requirements/server/audit-gap.yaml
+    - ../../../../../../requirements/supervisor/audit-gap.yaml
     - ../../../../../../requirements/supervisor/audit-before-connection.yaml
     - ../../../../../../requirements/supervisor/audit-until-receipt.yaml
     - ../../../../../../requirements/supervisor/audit-silent-server.yaml
@@ -205,16 +206,17 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 
 | Alarm | Level | Faults | `after` | `agent-time` | `agent-tries` | `actions` | `ends-when` | `procedure` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Somebody may have changed the audit log | Now | `audit-log-changed`, `audit-checkpoint-refused` | 0 | 0 | 1 | Export the log | An operator closes it | `changed-audit-log` |
+| Somebody may have changed the audit log | Now | `audit-log-changed`, `audit-checkpoint-refused` | 0 | 0 | 1 | Save an export | An operator closes it | `changed-audit-log` |
 | The server can't write its audit log | Now | `audit-log-not-writable` | 1 minute | 0 | 3 | Delete unused images | The fault ends | `free-disk-space` |
-| A workload's audit records don't fit | Now | `audit-batch-refused` | 0 | 0 | 1 | Quarantine the workload, export the log | An operator closes it | `changed-audit-log` |
+| A workload's audit records don't fit | Now | `audit-batch-refused` | 0 | 0 | 1 | Quarantine the workload, save an export | An operator closes it | `changed-audit-log` |
 | A workload's audit file is full | Today | `supervisor-audit-file-full` | 5 minutes | 2 hours | 3 | Delete unused images | The fault ends | `free-disk-space` |
 | A workload's audit records don't arrive | Today | `audit-receipts-missing`, `audit-file-left-behind` | 15 minutes | 4 hours | 3 | None | The fault ends | `missing-audit-records` |
-| Audit records are missing | Today | `audit-records-lost`, and each new `audit.gap` without a fault of its own | 0 | 1 day | 1 | Export the log | Somebody has written down the reason | `missing-audit-records` |
+| Audit records are missing | Today | `audit-records-lost`, and each new `audit.gap` without a fault of its own | 0 | 1 day | 1 | Save an export | Somebody has written down the reason | `missing-audit-records` |
 | A workload's claim can't be true | Today | `claim-contradicted` | 0 | 2 hours | 1 | Quarantine the workload | Somebody has written down the reason | `contradicted-claim` |
 | Old audit records stay | Today | `audit-expiry-failed` | 2 days | 1 day | 3 | None | The fault ends | `free-disk-space` |
 
 - **The first one is `now` because of who may be behind it.** An agent that runs as the server's user could have changed the log. That's the case where [the agent that should answer is the suspect](../alarms/index.md#levels), and another one answers.
+- **An agent that works on an alarm doesn't read the log.** It has the server save an export, which [only the operator can open](reading.md#who-may-read).
 - **`observer-silent` belongs to the [observer](../fdir/observer.md#who-watches-the-observer),** and not to the log.
 
 ## Open questions
