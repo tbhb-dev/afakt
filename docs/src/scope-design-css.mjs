@@ -10,7 +10,7 @@ const design = /\/(?:design\/packages|@afakt)\/(?:ui|views|fixtures)\//
 // above it. A scoped selector never matches the root itself either, and a
 // portal's root is the dialog or menu, so match it there as well.
 function rescope(rule) {
-  const selectors = rule.selectors.map((s) => s.replace(/:root\b/g, ":scope").replace(/^body(\.[\w-]+)?(?=\s|$)/, ":scope"))
+  const selectors = rule.selectors.map((s) => s.replace(/:root\b/g, ":scope").replace(/^body(?=\s|$)/, ":scope"))
   const roots = selectors.filter((s) => !s.includes(":scope")).map((s) => {
     const [, base, pseudo] = s.match(/^(.*?)((?:::[\w-]+(?:\([^)]*\))?)*)$/)
     return `:scope.afakt-portal:is(${base})${pseudo}`

@@ -67,7 +67,7 @@ func TestFindRefusesRelativeEntries(t *testing.T) {
 			t.Setenv("GODEBUG", godebug)
 			t.Setenv("PATH", entry+":"+good)
 
-			_, err := makeBundle(t.Context(), root)
+			_, err := makeBundle(t.Context(), root, "")
 			if !errors.Is(err, exec.ErrDot) || read(calls) != "" {
 				t.Errorf("%q %q: ran %q, error %v", entry, godebug, read(calls), err)
 			}
@@ -112,7 +112,7 @@ func TestFindRefusesOldVersions(t *testing.T) {
 		write(run, calls, "")
 
 		// An accepted Git fails too, because it answers rev-parse with its version.
-		_, err := makeBundle(t.Context(), folder)
+		_, err := makeBundle(t.Context(), folder, "")
 
 		refused := errors.Is(err, errVersion)
 		if refused == accepted || refused != (read(calls) == "version\n") {
@@ -233,7 +233,7 @@ func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	}
 
 	read := func() error {
-		_, err := found.head(t.Context(), root)
+		_, err := found.head(t.Context(), root, "")
 
 		return err
 	}

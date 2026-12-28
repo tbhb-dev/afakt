@@ -22,6 +22,8 @@ func (e Error) Error() string { return string(e) }
 const (
 	// ErrInvalidLaunch is a launch with a field outside its limit.
 	ErrInvalidLaunch Error = "invalid agent launch"
+	// ErrPromptTooLarge is a launch with a prompt over 256 KiB.
+	ErrPromptTooLarge Error = "the prompt is over 256 KiB"
 	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
 	ErrLaunchUnacknowledged Error = "launch start was not acknowledged"
 	// ErrLaunchPending means that a launch still ran when the wait for its result ended.
@@ -42,9 +44,15 @@ const (
 	ErrLaunchUnreadable Error = "the launch's result isn't one"
 )
 
-const maxPrompt = 4 << 10 // Bytes.
+const maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can make 6 of one.
 
 var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// The harnesses that a launch can run.
+const (
+	Claude = "claude"
+	Codex  = "codex"
+)
 
 // Launch asks a worker to run a coding agent once, in an empty workload.
 //
@@ -73,10 +81,11 @@ type Result struct {
 }
 
 // Validate returns an [ErrInvalidLaunch] that names the first field outside its
-// limit. The error doesn't repeat what's in the field.
+// limit, or [ErrPromptTooLarge]. The error doesn't repeat what's in the field.
 func (l Launch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
 	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
+	provider := providerOf(l.Harness)
 
 	for _, field := range []struct {
 		valid bool
@@ -84,13 +93,12 @@ func (l Launch) Validate() error {
 	}{
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
-		{l.Harness == "claude", "harness"},
-		{profileErr == nil && profile.Provider == llmprofile.ClaudeCode, "llm_profile"},
+		{provider != "", "harness"},
+		{profileErr == nil && profile.Provider == provider, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
-		// claude -p -- ends option parsing, so prompts may start with a hyphen.
 		{
-			len(l.Prompt) <= maxPrompt && utf8.ValidString(l.Prompt) &&
-				strings.TrimSpace(l.Prompt) != "" && !strings.ContainsRune(l.Prompt, 0),
+			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
+				!strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
 	} {
@@ -99,5 +107,22 @@ func (l Launch) Validate() error {
 		}
 	}
 
+	if len(l.Prompt) > maxPrompt {
+		return ErrPromptTooLarge
+	}
+
 	return nil
+}
+
+// providerOf returns the LLM provider that a harness needs, or nothing for a harness
+// that no launch can run.
+func providerOf(harness string) llmprofile.Provider {
+	switch harness {
+	case Claude:
+		return llmprofile.ClaudeCode
+	case Codex:
+		return llmprofile.Codex
+	default:
+		return ""
+	}
 }

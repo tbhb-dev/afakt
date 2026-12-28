@@ -6,6 +6,7 @@ package localworkload_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -359,8 +360,8 @@ func TestLocalControlKey(t *testing.T) {
 	t.Log("created", workloadID, "found it twice with its", len(key), "byte key, deleted it")
 }
 
-// TestRunMain runs main processes in real guests. The guest gets nothing from the
-// caller's environment, and a canceled run stops and removes its workload.
+// TestRunMain runs main processes in real guests. The guest gets its input unchanged and
+// nothing from the caller's environment, and a canceled run stops and removes its workload.
 func TestRunMain(t *testing.T) {
 	assets := os.Getenv("AFAKT_VZ_TEST")
 	if assets == "" {
@@ -380,7 +381,11 @@ func TestRunMain(t *testing.T) {
 
 	workloads, _ := localworkload.New(os.LookupEnv, nil, nil)
 
+	prompt := strings.Repeat("a prompt\n", 256<<10/len("a prompt\n"))
+	same := fmt.Sprintf(`test "$(sha256sum)" = "%x  -"`, sha256.Sum256([]byte(prompt)))
+
 	for script, want := range map[string]int{
+		same + " && echo err >&2":          0,
 		"env; echo err >&2; exit 7":        7,
 		"echo err >&2; echo up; sleep 300": app.UnknownStatus, // Canceled at its first output.
 	} {
@@ -397,7 +402,7 @@ func TestRunMain(t *testing.T) {
 		}}
 		began := time.Now()
 		workloadID, code, err := workloads.RunMain(
-			run, opts, []string{"sh", "-c", script}, stdout, &stderr,
+			run, opts, []string{"sh", "-c", script}, strings.NewReader(prompt), stdout, &stderr,
 		)
 		_, gone := workloads.View(ctx, workloadID)
 

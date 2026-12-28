@@ -18,6 +18,12 @@
           "maximum": 9007199254740991
         }
       }
+    },
+    "ServerStopping": {
+      "description": "The plain text of a server that's about to stop and takes no new request. It ends in a newline.",
+      "type": "string",
+      "maxLength": 51,
+      "pattern": "^the server is about to stop, so try again shortly\\n$"
     }
   }
 }

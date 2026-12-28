@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygc9zsfwkvzpqsdnq8zqc2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: nobody knows whether a launch has started
+  system: agent commands
+  shall: not repeat the request, and show a warning that the agent may be running, with any ID that the server gave the launch
+x-afakt-reason: A second request can run the agent twice, and each run uses the account's limits.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/decide-spending.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  temporal-silent:
+    method: test
+    level: part
+    shows: Temporal doesn't confirm the start. The message has the launch's ID from the server's answer, and the server got one request.
+  connection-breaks:
+    method: test
+    level: part
+    shows: If the connection breaks before the server's answer, the message says that the agent may be running and that the ID is unknown. The server got one request.
+  server-off:
+    method: test
+    level: part
+    shows: Without a running server, the message says that no launch started.

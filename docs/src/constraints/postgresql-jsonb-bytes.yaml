@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://www.postgresql.org/docs/18/datatype-json.html
+    title: JSON types in PostgreSQL 18
+x-afakt-id: 01mayhfwpkfrybkv7kabg4tepg
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: PostgreSQL
+  fact: doesn't provide the original text of a value in a `jsonb` column
+x-afakt-consequence: The order of the fields and the spaces change, so a hash over the original doesn't fit anymore. afakt has to store such text as bytes.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A new major version of PostgreSQL

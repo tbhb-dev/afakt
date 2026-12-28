@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+image:
+  digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+postgres:
+  url: postgres://afakt@postgres.example.com/afakt
+  passwordSecret: {name: afakt-postgres, key: password}
+temporal:
+  address: temporal.example.com:7233
+  namespace: afakt
+nats:
+  url: nats://nats.example.com:4222
+  credentialsSecret: {name: afakt-nats, key: credentials}
