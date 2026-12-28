@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstrbf9fag0g8c00jy1fy
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person opens a shell
+  system: shell command
+  shall: start a login shell that knows the type and the size of the person's terminal
+x-afakt-reason: Colors, keys, and editors work from the start, and the person finds the settings of the image's user.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  type:
+    method: test
+    level: whole
+    shows: In the shell, `TERM` has the value from the person's terminal.
+  size:
+    method: test
+    level: whole
+    shows: In the shell, `stty size` prints the size of the person's window.
+  no-type:
+    method: test
+    level: part
+    shows: Without a `TERM`, the shell gets `dumb`.

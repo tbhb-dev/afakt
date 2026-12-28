@@ -97,7 +97,7 @@ const (
 	Kill      Signal = "KILL"
 )
 
-// Error is a comparable provider failure.
+// Error is a comparable failure of a provider or of an image pull.
 type Error string
 
 func (e Error) Error() string { return string(e) }
