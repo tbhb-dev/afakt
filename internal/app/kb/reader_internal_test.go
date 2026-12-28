@@ -221,6 +221,25 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	}
 }
 
+// A commit from before the knowledge base covers nothing, and that's an answer.
+func TestAssembleCommitWithoutPages(t *testing.T) {
+	t.Parallel()
+
+	sources := onDisk(nil)
+
+	_, err := reader(sources).Assemble(t.Context(), "", "HEAD", nil, nil)
+	if !errors.Is(err, errNoView) {
+		t.Errorf("a commit that can't be opened: got %v", err)
+	}
+
+	sources.views[commitView()] = map[string]string{readme: ""}
+
+	got, err := reader(sources).Assemble(t.Context(), "", "HEAD", []string{readme}, nil)
+	if err != nil || got.Commit != headCommit || len(got.Binding)+len(got.Index) != 0 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
 // noCommit has no revision that a command can name.
 type noCommit struct{ *repository }
 
