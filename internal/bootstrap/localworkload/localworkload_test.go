@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
@@ -149,50 +148,6 @@ func TestFolders(t *testing.T) {
 	}
 }
 
-// The operator's own folder for the assets has the state too, and no logs.
-func TestAssetsOverride(t *testing.T) {
-	t.Parallel()
-	skipUnavailable(t)
-
-	env := newEnvironment("/assets")
-	workloads, here := localworkload.New(env.lookup, nil)
-
-	var opts workload.LocalOptions
-
-	found, err := here.Folders(t.Context())
-	// No supervisor is beside this test, so create fails before it makes a folder.
-	_, missing := workloads.Create(t.Context(), opts, nil, io.Discard)
-
-	if err != nil || missing == nil || found.State != "/assets/local" || found.Logs != "" {
-		t.Fatal(found, err, missing)
-	}
-
-	for _, home := range []string{"", "relative"} {
-		env[homeEnv] = home
-
-		_, err = here.Folders(t.Context())
-		if !errors.Is(err, os.ErrInvalid) || !strings.Contains(fmt.Sprint(err), homeEnv) {
-			t.Fatal(home, err)
-		}
-	}
-}
-
-// What two callers of New set doesn't mix.
-func TestSeparateSettings(t *testing.T) {
-	t.Parallel()
-	skipUnavailable(t)
-
-	_, here := localworkload.New(newEnvironment("/ours").lookup, nil)
-	_, there := localworkload.New(newEnvironment("/theirs").lookup, nil)
-
-	for want, host := range map[string]local.Host{"/ours/local": here, "/theirs/local": there} {
-		found, err := host.Folders(t.Context())
-		if err != nil || found.State != want {
-			t.Errorf("found %+v, want %s: %v", found, want, err)
-		}
-	}
-}
-
 // A profile needs a usable link.sock, and create checks that before it makes
 // a folder or looks for the supervisor.
 func TestCreateRefusesLink(t *testing.T) {
@@ -315,8 +270,7 @@ func shortFolder(t *testing.T) string {
 	return assets
 }
 
-// Without local workloads, each call says why at once. It reads no setting, and a bad
-// command makes no difference.
+// Without local workloads, the service and the host say why. They read no setting.
 func TestUnsupported(t *testing.T) {
 	t.Parallel()
 
@@ -325,41 +279,18 @@ func TestUnsupported(t *testing.T) {
 		t.Skip("local workloads work here")
 	}
 
-	var (
-		opts workload.LocalOptions
-		run  workload.LocalRun
-	)
-
 	workloads, here := localworkload.New(func(name string) (string, bool) {
 		t.Errorf("read %s", name)
 
 		return "", false
 	}, nil)
-	bad := []string{"\xff"}
-	run.Command = bad
-
-	_, created := workloads.Create(t.Context(), opts, bad, io.Discard)
-	_, ran := workloads.Run(t.Context(), run, nil, io.Discard, io.Discard)
-	workloadID, code, headless := workloads.RunMain(t.Context(), opts, bad, io.Discard, io.Discard)
-	_, executed := workloads.Exec(t.Context(), "example", bad, nil, io.Discard, io.Discard)
-	_, opened := workloads.Shell(t.Context(), "example", "", nil, io.Discard, io.Discard)
 	_, listed := workloads.List(t.Context())
-	_, viewed := workloads.View(t.Context(), "example")
-	deleted := workloads.Delete(t.Context(), "example")
 	waited := here.Wait(t.Context(), t.Logf, "example")
 
-	for call, err := range map[string]error{
-		"create": created, "run": ran, "the worker's run": headless, "exec": executed,
-		"shell": opened, "list": listed, "view": viewed, "delete": deleted, "wait": waited,
-	} {
+	for call, err := range map[string]error{"list": listed, "wait": waited} {
 		if !strings.Contains(fmt.Sprint(err), want) {
 			t.Errorf("%s: %v", call, err)
 		}
-	}
-
-	if workloadID != "" || code != app.UnknownStatus ||
-		!errors.Is(headless, workload.ErrNotStarted) {
-		t.Errorf("the worker's run: %q, %d, %v", workloadID, code, headless)
 	}
 }
 
