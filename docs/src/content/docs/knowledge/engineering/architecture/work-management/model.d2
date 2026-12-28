@@ -40,10 +40,17 @@ review: Review
 verdict: Verdict
 question: Question
 answer: Answer
+knowledge: Knowledge base {
+  system: System
+  requirement: Requirement
+}
 
 project -> integration: has
 project -> repository: has
 project -> item: has
+repository -> knowledge: has
+item -> knowledge.system: is about
+item -> knowledge.requirement: "criteria\nrefer to"
 item -> plan: has
 item <-> pull: "any number,\nboth ways"
 repository -> pull: has

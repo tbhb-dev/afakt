@@ -19,9 +19,9 @@ The execution layer doesn't know this model. It runs [agent launches](../../../t
 
 ## The model in one picture
 
-![Projects have work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. Each pull belongs to one repository and has one head at a time. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on heads and on the commits that a merge tests. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
+![Projects have work items, repositories, and integrations. A work item can have a plan and can wait for a question, which gets an answer. Work items connect to any number of pulls, and pulls to any number of work items. A work item is about systems, and its criteria can refer to requirements. Both are in the product's knowledge base, which is in a repository. Each pull belongs to one repository and has one head at a time. Reviews ask about work items, plans, and heads, and each review gets a verdict. Checks run on heads and on the commits that a merge tests. A merge brings a head into the target branch. The boxes of repositories, pulls, heads, checks, and merges have dashed lines, because they come from the forge through an integration.](./model.d2)
 
-Dashed boxes come from the forge, through an [integration](../project-management/integrations.md).
+Dashed boxes come from the forge, through an [integration](../project-management/integrations.md). The [knowledge base](../project-management/index.md#knowledge-bases) says what the product is, and consists of files in a repository.
 
 [Agent launches](launches.md) aren't in this picture, because a line would go from them to nearly every box. The next one has them in the middle, by kind of work. On the left is what a launch works on, and on the right is what it leaves.
 
@@ -37,6 +37,7 @@ Dashed boxes come from the forge, through an [integration](../project-management
 - **A [launch](launches.md) works on one record and leaves others.** Often, that's a work item, but it can also be a pull that needs a fix or a review that needs a verdict.
 - **A [merge](pulls.md#merges) is one attempt to bring a head into the target branch.** It can fail, and a later one can succeed.
 - **A merge never finishes a work item.** Its criteria have to hold, and [verifications](requirements.md#verifications) show whether they do.
+- **A [system](requirements.md#systems) is a part of the product.** Work items link to the ones that they're about. Each system then shows its open work.
 - **A [requirement](requirements.md) still counts after the work is over.** Criteria can refer to one, and the item is `done` only if the product meets it.
 
 ## An example
@@ -96,13 +97,15 @@ afakt stores the whole model in its own database. For some parts, the forge has 
 | The link between a pull and a work item | afakt |
 | What each launch worked on, and what it left | afakt |
 | Verifications and validations | afakt |
-| Needs, constraints, and requirements | Files in a repository |
+| Needs, constraints, requirements, and systems | Files in a repository |
 | Reviews, and the verdicts that somebody gives in afakt | afakt |
 | The verdicts and checks that allowed a merge | afakt |
 | Repositories, pulls, heads, merges, and the merge queue | The forge. afakt reads it again before it acts |
 | Checks, and verdicts that somebody gives on the forge | The forge |
 
-## Needs, requirements, and other records
+## afakt's own requirements
+
+The model is the same for every product that afakt builds. afakt is one of them, and its own knowledge base says what it has to do for this model.
 
 In the server, the work service has the records of this model and says what happens next. The integration service syncs them. Each has [requirements](/knowledge/engineering/requirements/) of its own, which are drafts. They come from the [needs](/knowledge/product/needs/) of the operator, and one of these needs is new: to keep the forges and trackers that they already use.
 
@@ -115,9 +118,12 @@ Decisions exist only for the points in this list. Treat everything else on these
 - The names of the entities are work item and pull.
 - Every record links to where it began.
 - afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
+- Work can go across repositories and integrations. One work item can have pulls in any repository of its project.
 - GitHub is the only forge at the start.
 - A launch can work on a work item. It can also work on what belongs to one, such as a pull or a review.
 - A review has a verdict, and a question has an answer.
+- Work items link to systems. These are the ones in the inventory of the product.
+- Each product that afakt builds has its own knowledge base, with its needs, requirements, systems, and everything else. afakt's is one of them.
 - A question is a record of its own. When a project uses GitHub for its work, questions can be issues there, and so can work items.
 - A [project](../project-management/index.md) is the container for work items and much else.
 - Initiatives and epics are work items of the type `goal`. That's a trial, and use can change it.
@@ -130,6 +136,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - **Pull** means the record in afakt, and pull request the one on GitHub. Downloading an image is always an image pull, as in the route `/image-pulls`.
 - **Head** is the commit that a pull proposes. It isn't called a revision, because `revision` counts the changes to a record in afakt's API.
 - **Plan** describes how to do one work item, and never the order of the items in a project.
+- **System** means a part of a product. GitHub and other services that an integration connects to are always outside systems.
 - **Change** has only its ordinary meaning.
 
 ## Later

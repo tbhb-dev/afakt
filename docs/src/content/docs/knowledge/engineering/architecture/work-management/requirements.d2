@@ -7,31 +7,27 @@ vars: {
   }
 }
 
-classes: {
-  file: {
-    style.stroke-dash: 5
-  }
-}
-
 direction: right
 
 validation: Validation
 goal: Goal
-need: Need {
-  class: file
-}
 item: Work item
 criterion: Criterion
-requirement: Requirement {
-  class: file
+knowledge: Knowledge base {
+  label.near: top-left
+  need: Need
+  requirement: Requirement
+  system: System
 }
 verification: Verification
 
 validation -> goal: judges
-goal -> need: serves
+goal -> knowledge.need: serves
 goal -> item: has
 item -> criterion: has
-criterion -> requirement: refers to
-requirement -> need: derives from
-verification -> requirement: is about
+item -> knowledge.system: is about
+criterion -> knowledge.requirement: refers to
+knowledge.requirement -> knowledge.need: derives from
+knowledge.requirement -> knowledge.system: is about
+verification -> knowledge.requirement: is about
 verification -> criterion: is about

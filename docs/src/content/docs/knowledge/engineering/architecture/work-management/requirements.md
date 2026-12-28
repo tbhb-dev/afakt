@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Work and requirements
-description: How work items connect to needs and requirements, and what shows that a result is right. Covers criteria that refer to a requirement, verifications, and validations.
+description: How work items connect to needs, requirements, and systems, and what shows that a result is right. Covers systems, criteria that refer to a requirement, verifications, and validations.
 x-afakt-id: 01maxfddcwfrnvtqgfqnx6kg7v
 x-afakt-architecture-status: wip
 generated:
@@ -18,21 +18,43 @@ sidebar: {order: 4}
 
 A requirement says what a product must do for as long as the product exists. [Work items](work-items.md) are over at some point. Because of that, the two are separate records, and a work item refers to a requirement instead of repeating it.
 
-This page is a proposal, except for the [settled points](index.md#settled-points). [Requirements management](../../../processes/requirements-management/index.md) describes how people and agents write needs and requirements. A project can also do without them, and its work items then have only criteria of their own.
+This page is a proposal, except for the [settled points](index.md#settled-points). [Requirements management](../../../processes/requirements-management/index.md) describes how people and agents write needs and requirements. They're in the [knowledge base](../project-management/index.md#knowledge-bases) of the product. A project can also do without one, and its work items then have only criteria of their own.
 
 ## The links
 
-![A goal serves a need, and a requirement derives from the same need. The goal has a work item as its child, with a criterion that refers to the requirement. Each verification shows whether the product meets the requirement or the criterion. Validations judge the goal. The boxes of the need and the requirement have dashed lines, because they're files in a repository.](./requirements.d2)
+![A goal serves a need, and a requirement derives from the same need. The goal has a work item as its child, with a criterion that refers to the requirement. Both the work item and the requirement are about a system. Each verification shows whether the product meets the requirement or the criterion. Validations judge the goal. A box for the product's knowledge base has the need, the requirement, and the system in it.](./requirements.d2)
 
-Dashed boxes are files in a repository, and afakt keeps the rest.
+Everything in the knowledge base is a file in a repository, and afakt keeps the rest.
 
 | From | To | Meaning | Number |
 | --- | --- | --- | --- |
 | Work item | Need | The result serves this need | Any |
+| Work item | System | The item is about this part of the product | Any |
 | Criterion | Requirement | The item is `done` only if the product meets it | 0 or 1 |
 | Requirement | Need or constraint | Where the requirement comes from | 1 or more |
+| Requirement | System | The part of the product that has to meet it | 1 |
+| System | System | The bigger part that contains it | 0 or 1 |
 | Verification | Requirement or criterion | One attempt to show that it's met | 1 |
 | Validation | Goal | One judgment of the result | 1 |
+
+## Systems
+
+A **system** is a part of a product that can have requirements, such as a service or a command. The whole product is one too, and contains all the others. Each product has its own inventory of them, and [afakt's](/knowledge/engineering/systems/) is an example.
+
+A work item links to the systems that it's about. The link helps in both directions:
+
+- **Each system shows its open work,** including the work on every system inside it.
+- **A launch starts with the right records.** It gets the requirements and the known faults of the systems behind its work item.
+
+Some rules for these links:
+
+- **The smallest system that fits is the right one.** A change to two of them has a link to each.
+- **A requirement brings its system along.** When a criterion refers to a requirement, the item is also about that requirement's system.
+- **A pull has the systems of its work items.** It doesn't have links of its own, so a pull without an item has no systems.
+- **A new system has no record yet.** Until a pull adds one, the item links to the system around it.
+- **Verdicts still count after a change to these links.** The criteria are the same as before.
+
+Work items have no labels for the areas of a product, because systems do that job.
 
 ## From an intent to a requirement
 

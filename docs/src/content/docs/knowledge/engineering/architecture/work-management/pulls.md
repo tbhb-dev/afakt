@@ -36,6 +36,7 @@ A repository belongs to one [project](../project-management/index.md). It comes 
 | [State](#states) | One of the four states | 1 |
 | [Head](#heads) | The commit that it proposes | 1 at a time |
 | [Merges](#merges) | The attempts to merge it | Any. At most one succeeds |
+| Blockers | Pulls that have to merge first, also in other repositories. They can't form a circle | Any |
 | [Work items](#work-items-of-a-pull) | What it's for | Any |
 
 ## States

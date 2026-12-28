@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Integrations
-description: How a project works with outside systems such as forges and issue trackers. Covers what afakt syncs, which system has the last word, external records, events, and people without access.
+description: How a project works with outside systems such as forges and issue trackers. Covers what afakt syncs, which side has the last word, external records, events, and people without access.
 x-afakt-id: 01maxftyp1fz7tefwa34hpp9gq
 x-afakt-architecture-status: wip
 generated:
@@ -16,7 +16,7 @@ sidebar: {order: 1}
 
 # Integrations
 
-An **integration** connects a project to one outside system, such as a forge or an issue tracker. afakt can send records there and get events back. Its own database always has the whole model, so no other part of afakt has to know which systems a project uses.
+An **integration** connects a project to one outside system, such as a forge or an issue tracker. afakt can send records there and get events back. Its own database always has the whole model, so no other part of afakt has to know which outside systems a project uses.
 
 A project can have any number of integrations. Its code can be in two forges while its issues are in a tracker from somebody else.
 
@@ -26,7 +26,7 @@ The model allows that, and afakt starts with GitHub alone. Except for these poin
 
 | Part | Meaning | Number |
 | --- | --- | --- |
-| System | The kind of system and its address | 1 |
+| Outside system | Its kind and its address | 1 |
 | Scope | What it covers there, such as an organization, a repository, or a team | 1 or more |
 | Credentials | The [secrets](../secrets/index.md) for calls, and for checking events | Any |
 | Accounts | Which outside account belongs to which person | Any |
@@ -34,7 +34,7 @@ The model allows that, and afakt starts with GitHub alone. Except for these poin
 
 ## What afakt syncs
 
-For each kind of record, the integration says which way it goes and which system has the last word. Here's a project with three of them:
+For each kind of record, the integration says which way it goes and which side has the last word. Here's a project with three of them:
 
 | Integration | Records | Direction | Last word |
 | --- | --- | --- | --- |
@@ -44,7 +44,7 @@ For each kind of record, the integration says which way it goes and which system
 | A second forge | Repositories, pulls, merges, and checks | Both | That forge |
 | An issue tracker | Work items | Both | afakt |
 
-**Each record has one system with the last word,** for all the parts that sync. If two systems shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
+**For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
 **For work items and questions, that's always afakt.** A tracker doesn't know the criteria or the verifications, so it can't say that something is `done`.
 
@@ -54,7 +54,7 @@ An **external record** is what stands for a record of afakt in an outside system
 
 | Part of the link | Meaning |
 | --- | --- |
-| Integration | Which system it's in |
+| Integration | Which outside system it's in |
 | External ID and address | Where to find it there |
 | Versions | The last version that afakt has seen on each side |
 | Gone | Whether somebody deleted it there |
@@ -89,7 +89,7 @@ An event says which repository it's about, and the integration service finds the
 
 Work in afakt goes on without the outside system. Changes for it wait until it's back. Only steps that need its last word stop, such as a merge.
 
-Once the system answers again, the integration brings in what happened in the meantime, including earlier attempts to merge. If the system no longer has a part of it, the record in afakt says that it's unknown.
+Once it answers again, the integration brings in what happened in the meantime, including earlier attempts to merge. If the outside system no longer has a part of it, the record in afakt says that it's unknown.
 
 The [faults](../work-management/faults.md#integration-service) of an integration have a list of their own.
 
