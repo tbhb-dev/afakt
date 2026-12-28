@@ -22,6 +22,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: A pull is in the merge queue when the operator pauses its only work item. It leaves the queue, and afakt puts it back after the pause.
+  stopped-launch:
+    method: test
+    level: part
+    shows: The operator stops a launch that builds a work item. The item is paused in their name, and no other launch for it starts. An agent can't end that pause.
   clock:
     method: test
     level: part

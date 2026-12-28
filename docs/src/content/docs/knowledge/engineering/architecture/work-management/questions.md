@@ -79,7 +79,8 @@ A coding agent can also stop in the middle of a [session](../../../terms/agent-s
 
 With an [integration](../project-management/integrations.md), a question can also be an issue on GitHub, and its answer a comment there. The record in afakt is the same as in any other project.
 
+**Comments only count from the person's own account** (proposed). They're never a permission. An agent could write one with that person's token. If an answer allows a [reserved change](../change-management/permission.md#who-decides) or signs off a goal, afakt needs proof that the person is there. The issue then has a link to the question in afakt.
+
 ## Open questions
 
-1. **Which comments on GitHub count as an answer?** The proposal is only those from the person's own account. For a sign-off, that may not be enough.
-2. **Is asking a person to do something also a question?** The proposal is yes, with “done” as the answer. An example is a setting that only they can change.
+1. **Is asking a person to do something also a question?** The proposal is yes, with “done” as the answer. An example is a setting that only they can change.

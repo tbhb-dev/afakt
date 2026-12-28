@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: What work waits for
-description: Everything that can hold up a work item or a pull, with the person or program that has to act and a limit for each. Covers pauses, the list for one person, and how the operator hears about long waits.
+description: Everything that can hold up work items, pulls, changes, and releases, with a limit for each and the person or program that has to act. Covers pauses, the list for one person, and how the operator hears about long waits.
 x-afakt-id: 01may3vqghew29qxnjkvjeyzn9
 x-afakt-architecture-status: wip
 generated:
@@ -16,7 +16,7 @@ sidebar: {order: 7}
 
 # What work waits for
 
-For each open [work item](work-items.md) and each open [pull](pulls.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
+For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), and [release](../release-management/releases.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -31,10 +31,13 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
 | The end of a draft | The author, or the next launch if the author isn't a person | The pull becomes a `draft` | 7 days |
 | A running [launch](launches.md) | The agent | The launch starts | The launch's own time limit |
-| A repair, after three launches in a row have failed | The agent that gets the [alarm](../alarms/index.md) | The third one fails | 1 day |
 | A free computer | afakt | The launch could start | 1 hour |
 | Another work item | Whoever that one waits for | Somebody adds the blocker, or the other one opens again | None |
 | Another pull | Whoever that one waits for | Somebody adds the blocker | None |
+| A [target](../change-management/environments.md#changes-to-the-same-target) that another attempt has | Whoever works on that attempt | The change or the pull could start | 1 hour |
+| The end of a [hold](../change-management/environments.md#holds) | Whoever has to meet its condition, or else its author | The hold starts | 1 day |
+| A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
+| A target branch that [fails a check](reviews.md#checks) | Whoever works on its `defect` | The check fails again | 1 hour |
 | The [merge queue](pulls.md#merges) | The forge | The pull enters the queue | 1 hour |
 | An outside system that's down | Its owner | The first call fails | 1 hour |
 | The end of a [pause](#pauses) | Whoever paused it | The pause starts | 7 days |
@@ -46,7 +49,7 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 **A review can lose its reviewer.** If a person takes one and doesn't judge within the limit, a launch can take it over.
 
-**After a failed launch, the next one can start.** The item shows each failure. After the third in a row, afakt doesn't start another one of [the same kind](launches.md#kinds-of-work), because that would probably fail as well. After the repair, the count starts again.
+**After a failed launch, the next one can start.** The item shows each failure. After the third in a row, afakt doesn't start another one of [the same kind](launches.md#kinds-of-work), because that would probably fail as well. It [asks the operator](questions.md), and after the answer, the count starts again.
 
 **One wait leads.** Some places have room for only one. Screens and commands all show the same one there. A pause always leads. Without one, it's the wait that the reader can end, or else the one whose limit comes first. A wait without a limit comes last, and between equals, the older one leads.
 
@@ -54,7 +57,7 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 ## Pauses
 
-Somebody can pause a work item or a pull, with a reason. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
+Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
 
 - **No new launch starts.** One that runs already can finish.
 - **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
@@ -63,7 +66,9 @@ Somebody can pause a work item or a pull, with a reason. A pause on an item also
 
 **Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
 
-Anybody who may work in the project can end a pause.
+**Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. If afakt ends a launch by itself, nothing pauses.
+
+**Only the operator can end a pause of their own.** Anybody who may work in the project can end any other.
 
 ## The list for one person
 

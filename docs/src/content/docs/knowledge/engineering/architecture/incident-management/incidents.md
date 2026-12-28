@@ -37,7 +37,7 @@ A **signal** is what points to an incident. The first one opens it.
 | Signal | Who opens the incident |
 | --- | --- |
 | An [alarm](../alarms/index.md) whose [definition](../alarms/definitions.md) says that it affects users | A program, at once |
-| Any other alarm | The agent that answers it, if users have trouble. It goes on as the responder |
+| Any other alarm | The agent that answers it, if users have trouble. Then its launch ends, and a new agent becomes the responder, with its notes |
 | Something that an agent notices during other work | That agent |
 | What the operator says | The agent that they said it to, or a command |
 | An alarm or an incident in an outside tool | The [integration](../project-management/integrations.md) |

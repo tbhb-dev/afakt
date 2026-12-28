@@ -73,7 +73,9 @@ Its changes then need a review again. That ends when a pull has corrected the pr
 
 ## Access for one attempt
 
-**An agent never gets a secret,** as everywhere [in afakt](../secrets/access.md#who-can-do-what). Without an attempt, it can only take the actions that an alarm allows. When one starts, the part of the server that adds the credentials gets a [grant](../secrets/access.md#grants) for it:
+**An agent never gets a secret,** as everywhere [in afakt](../secrets/access.md#who-can-do-what). Without an attempt, it can only take the actions that an alarm allows, and contain damage. For containment, the server has a fixed list of operations that stop, revoke, or isolate something. The server does them itself, and only at the targets of the incident. The incident shows each one. A review follows.
+
+When an attempt starts, the part of the server that adds the credentials gets a [grant](../secrets/access.md#grants) for it:
 
 | Part | Meaning |
 | --- | --- |

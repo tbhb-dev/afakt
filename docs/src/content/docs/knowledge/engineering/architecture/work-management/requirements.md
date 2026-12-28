@@ -82,7 +82,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 | Part | Meaning |
 | --- | --- |
-| Subject | A criterion, or one of the verifications that a requirement expects. In both cases, it's one version of the text |
+| Subject | A criterion, one of the verifications that a requirement expects, the [end condition](../incident-management/incidents.md#end-condition) of an incident, or the [explanation](../problem-management/causes.md#explanations) of a problem. It's always one version |
 | Object | What it looked at, such as a commit, a release, or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
