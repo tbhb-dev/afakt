@@ -825,7 +825,7 @@ def _loosens(old: object, new: object, key: str, *, tight: bool, fresh: bool) ->
     if isinstance(new, list):
         items = cast("list[object]", new)
         before = cast("list[object]", old) if isinstance(old, list) else []
-        if tight and not any(isinstance(item, dict | list) for item in items):
+        if tight and not any(type(item) in {dict, list} for item in items):
             kept = {json.dumps(item, sort_keys=True) for item in before}
             return any(json.dumps(item, sort_keys=True) not in kept for item in items)
         if not (tight or fresh) and len(items) != len(before):
