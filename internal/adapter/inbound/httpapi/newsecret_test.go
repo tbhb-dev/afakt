@@ -154,7 +154,7 @@ func encode(value string) string { return base64.StdEncoding.EncodeToString([]by
 func withValue(value string) string { return newSecret + `,"value":"` + encode(value) + `"}` }
 
 func failure(code port.SecretCode) error {
-	return &port.SecretError{Code: code, Detail: "detail of " + string(code), Granted: false}
+	return &port.SecretError{Code: code, Detail: "detail of " + string(code)}
 }
 
 type answerTest struct {

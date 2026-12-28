@@ -55,6 +55,27 @@ def _test_library(name):
     util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/clean"])
     analysis_test(name = name, impl = _expect_reports("clean"), target = name + "_subject")
 
+def _test_library_linted_once(name):
+    """A library with a test, in builds with and without cgo, takes one full lint."""
+    _expect_read(name, ["builds:builds_test", "builds/pure"], ["builds cgo", "builds_test", "pure"])
+
+def _test_untested_library_linted_once(name):
+    """Without a test, one of the two builds takes the full lint."""
+    _expect_read(name, ["builds", "builds/pure"], ["builds", "builds cgo", "pure"])
+
+def _expect_read(name, srcs, reports):
+    util.helper_target(fixture_lint_test, name = name + "_subject", srcs = ["{}/{}".format(FIXTURE, t) for t in srcs])
+
+    def impl(env, target):
+        read = [
+            f.basename.partition(".golangci-lint-")[0] + (" cgo" if f.basename.endswith(".cgo.txt") else "")
+            for f in target[DefaultInfo].default_runfiles.files.to_list()
+            if ".golangci-lint-" in f.basename and f.extension == "txt"
+        ]
+        env.expect.that_collection(read).contains_exactly(reports)
+
+    analysis_test(name = name, impl = impl, target = name + "_subject")
+
 def _test_follows_deps_and_embed(name):
     util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
     analysis_test(name = name, impl = _expect_reports("a", "b", "b_test"), target = name + "_subject")
@@ -561,12 +582,14 @@ def analysis_test_suite(name):
             _test_report_parts_more_roots,
             _test_report_parts_none,
             _test_library,
+            _test_library_linted_once,
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
             _test_rule_kinds,
             _test_scopes_to_go_mod,
             _test_skip_macos_darwin,
             _test_skip_macos_linux,
+            _test_untested_library_linted_once,
             _test_scan_source_outside_module,
             _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,

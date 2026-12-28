@@ -16,7 +16,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/release"
 	fileshost "go.tbhb.dev/afakt/internal/driver/files/host"
-	"go.tbhb.dev/afakt/internal/support/program"
 )
 
 // Tells the errortype analyzer how ExitError is used.
@@ -50,7 +49,7 @@ func (i Installation) tryPrograms(ctx context.Context, version string) error {
 	for _, name := range names {
 		path := filepath.Join(i.Folder(version), name)
 
-		answer, err := program.Try(ctx, os.Environ(), path, "--version")
+		answer, err := tryProgram(ctx, os.Environ(), path, "--version")
 
 		switch name {
 		case i.driver.Executable("afakt"), i.driver.Executable("afakt-server"),
@@ -137,7 +136,7 @@ func (i Installation) tryCheck(ctx context.Context, version string) error {
 
 	path := filepath.Join(i.Folder(version), i.driver.Executable("afaktup"))
 
-	err = checked(program.Try(ctx, environ, path, "check", "--json"))
+	err = checked(tryProgram(ctx, environ, path, "check", "--json"))
 	if err != nil {
 		return fmt.Errorf("try afaktup check of %s: %w", version, err)
 	}

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"pgregory.net/rapid"
 
@@ -90,6 +91,9 @@ func (s *starter) Bundle(
 
 	return testBundle(0), io.NopCloser(strings.NewReader("")), err
 }
+
+//nolint:ireturn // As the interface says.
+func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
 
 func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
 
@@ -177,12 +181,13 @@ func TestNothingStarted(t *testing.T) {
 			stderr bytes.Buffer
 		)
 
-		check := func(what string, err error) {
+		check := func(what, workloadID string, err error) {
 			t.Helper()
 
 			fault, _ := faults.Of(err)
-			if errors.Is(err, os.ErrInvalid) == full || (fault == faults.MacDiskFull) != full {
-				t.Errorf("%s: %v", what, err)
+			if workloadID != "" || errors.Is(err, os.ErrInvalid) == full ||
+				(fault == faults.MacDiskFull) != full {
+				t.Errorf("%s: %q, %v", what, workloadID, err)
 			}
 
 			if !slices.Equal(host.steps, want) || stderr.Len() != 0 {
@@ -192,23 +197,23 @@ func TestNothingStarted(t *testing.T) {
 			host.steps = nil
 		}
 
-		_, err := host.service().Create(t.Context(), opts, command, &stderr)
-		check("create", err)
+		workloadID, err := host.service().Create(t.Context(), opts, command, &stderr)
+		check("create", workloadID, err)
 
 		run.Command = command
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
-		check("run", err)
+		check("run", "", err)
 
 		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
 
-		check("the worker's run", err)
+		check("the worker's run", "", err)
 
 		opts.Repository = repoFolder
-		_, err = host.service().Create(t.Context(), opts, command, &stderr)
-		check("create with a repository", err)
+		workloadID, err = host.service().Create(t.Context(), opts, command, &stderr)
+		check("create with a repository", workloadID, err)
 	}
 }
 
@@ -302,6 +307,24 @@ func TestRunMainStart(t *testing.T) {
 	}
 }
 
+// After the boot, a worker's run has the status of the main process, and the error of a
+// removal that failed.
+func TestRunMainEnd(t *testing.T) {
+	t.Parallel()
+
+	host, attached := newStarter(""), newStubborn(errRepoLocked)
+	host.attached = attached
+
+	close(attached.killed)
+
+	_, code, err := host.service().
+		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
+	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
+		errors.Is(err, workload.ErrNotStarted) {
+		t.Errorf("the worker's run: %d, %v", code, err)
+	}
+}
+
 // If nobody can read the ID, nothing boots.
 func TestRunWithoutID(t *testing.T) {
 	t.Parallel()
@@ -316,7 +339,8 @@ func TestRunWithoutID(t *testing.T) {
 	}
 }
 
-// A signal in the middle of a boot removes the workload, if that got so far.
+// A signal in the middle of a boot removes the workload, if that got so far. In raw
+// mode, the terminal would send no signal.
 func TestRunInterruptedBoot(t *testing.T) {
 	t.Parallel()
 
@@ -328,12 +352,40 @@ func TestRunInterruptedBoot(t *testing.T) {
 			host.attached = attached
 		}
 
-		_, err := host.service().Run(t.Context(), opts, nil, io.Discard, io.Discard)
+		opts.Streams.Terminal = "xterm"
+
+		_, err := host.service().Run(t.Context(), opts, os.Stdin, io.Discard, io.Discard)
+		if slices.Contains(host.steps, "raw") {
+			t.Errorf("the boot had the terminal in raw mode: %q", host.steps)
+		}
+
 		if !errors.Is(err, ErrInterrupted) || attached.removed != removals ||
 			errors.Is(err, errRepoLocked) != (removals > 0) {
 			t.Errorf("%d removals, want %d: %v", attached.removed, removals, err)
 		}
 	}
+}
+
+// Liveness: Ctrl-C gets to a main process that runs, and a second one ends the wait.
+// Without them, the run waits forever, and the bubble fails.
+func TestRunPassesSignals(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var run workload.LocalRun
+
+		host, proc := newStarter(""), newStubborn(nil)
+		defer close(proc.killed)
+
+		host.attached = proc
+		service := host.service()
+		service.Signals = pressed{Host: nil, Signals: host, guest: nil}
+
+		_, err := service.Run(t.Context(), run, nil, io.Discard, io.Discard)
+		if got := <-proc.sent; !errors.Is(err, context.Canceled) || got != workload.Interrupt {
+			t.Errorf("the main process got %v: %v", got, err)
+		}
+	})
 }
 
 // If the terminal closes while a repository gets copied, nothing boots.

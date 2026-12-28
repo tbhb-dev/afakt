@@ -49,7 +49,7 @@ func (c *checkouts) Recent(
 	return kb.Changes{Recent: c.recent}, nil
 }
 
-func (c *checkouts) Exists(_ context.Context, _, name string) bool { return c.exists[name] }
+func (c *checkouts) Exists(_, name string) bool { return c.exists[name] }
 
 func twoCheckouts(t *testing.T) *checkouts {
 	t.Helper()

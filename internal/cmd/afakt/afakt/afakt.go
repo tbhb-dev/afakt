@@ -60,15 +60,13 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 
 	workloads, _ := localworkload.New(os.LookupEnv, calls)
 
-	cmd := root.NewCmdRoot(factory.Factory{
+	return root.Execute(ctx, factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
 		Version:     version,
 		StartServer: launch(service.Server), StartWorker: launch(service.Worker),
 		LocalWorkloads: workloads, Server: newServer(version),
 		Prompter: ask,
-	})
-
-	return root.Execute(ctx, cmd, args)
+	}, args)
 }
 
 // record returns what records the calls of a command, and a function that sends the rest. If there's no collector, or

@@ -50,7 +50,9 @@ jobs:
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
       - name: Build vm-base, the workspace disk and the workload image
         run: |
-          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+          # Try again after any proxy error, as .bazelrc does.
+          GOPROXY='https://proxy.golang.org|https://proxy.golang.org/,direct' \
+            go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
           PATH=$(go env GOPATH)/bin:$PATH
           # The guest kernel loads only signed modules. Trust a throwaway key.
           ci/release/sign-test-vm-base.sh key "$RUNNER_TEMP/test-key"

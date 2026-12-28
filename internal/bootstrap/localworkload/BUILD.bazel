@@ -61,7 +61,6 @@ go_test(
     # keep: use one dependency list on all platforms that build the local commands.
     deps = [
         "//internal/adapter/outbound/vmprovider",
-        "//internal/adapter/outbound/vmprovider/local",
         "//internal/adapter/outbound/vmprovider/vmprovidertest",
         "//internal/app/workload",
         "//internal/domain/port",

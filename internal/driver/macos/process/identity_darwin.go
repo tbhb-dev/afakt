@@ -11,8 +11,11 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
-// SZOMB in <sys/proc.h>: ended, and not yet collected by its parent.
-const zombie = 5
+// From <sys/proc.h>.
+const (
+	zombie  = 5      // SZOMB: ended, and not yet collected by its parent.
+	exiting = 0x2000 // P_WEXIT: about to end.
+)
 
 // Identity tells a running process apart from a later one with the same ID.
 func (System) Identity(pid int) (string, error) {

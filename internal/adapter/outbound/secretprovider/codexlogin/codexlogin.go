@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
@@ -197,22 +196,12 @@ func parseRenewed(file *os.File, old signIn) ([]byte, time.Time) {
 }
 
 func fail(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+	return &port.SecretError{Code: code, Detail: detail}
 }
 
-// Create asks for the whole file and preserves its bytes.
-func (*Provider) Create(
-	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
+// Clean keeps every byte of the file. Check says whether afakt can use it.
+func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
-
-	value, err := person.Ask(ctx, port.SecretQuestion{
-		Prompt: "Supply the contents of Codex's auth.json.",
-		Hidden: true, File: true, Choices: nil,
-	})
-	if err != nil {
-		return result, &port.SecretError{Code: port.SecretInternal, Detail: "", Granted: false}
-	}
 
 	result.Value = value
 
@@ -243,5 +232,5 @@ func (*Provider) Check(
 		return account, nil
 	}
 
-	return account, &port.SecretError{Code: port.SecretValueInvalid, Detail: detail, Granted: false}
+	return account, &port.SecretError{Code: port.SecretValueInvalid, Detail: detail}
 }

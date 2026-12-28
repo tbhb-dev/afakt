@@ -113,6 +113,8 @@ fixture_lint_test(
     expect_linted_exclude_files = [
         FIXTURE + "/a:repo_files",
         FIXTURE + "/b:repo_files",
+        FIXTURE + "/builds:repo_files",
+        FIXTURE + "/builds/pure:repo_files",
         FIXTURE + "/targets:repo_files",
     ],
 )
@@ -218,6 +220,39 @@ fixture_lint_test(
     srcs = FIXTURE_TARGETS,
     report_parts = 4,
     tags = PROOF_TAGS,
+)
+
+# A package that is built with and without cgo, with a finding in each file.
+fixture_lint_test(
+    name = "proof_builds",
+    srcs = [
+        FIXTURE + "/builds:builds_test",
+        FIXTURE + "/builds/pure",
+    ],
+    tags = PROOF_TAGS,
+)
+
+[
+    expect_failure_test(
+        name = "proof_{}_fails".format(file),
+        pattern = "builds/{}.go:[0-9]+:11: Error return value of `os.Remove` is not checked".format(file),
+        test = ":proof_builds",
+    )
+    for file in [
+        "builds",
+        "builds_test",
+        "internal_test",
+        "nocgo",
+        "nocgo_tab",
+    ]
+]
+
+# One finding for each file above, two in nocgo_tab.go, and no report that
+# onlyTested is unused. Two there, so that missing them can't hide that report.
+expect_failure_test(
+    name = "proof_builds_finding_count",
+    pattern = "reported 6 issues in 3 linted targets",
+    test = ":proof_builds",
 )
 
 PROOF_REASONS = {
