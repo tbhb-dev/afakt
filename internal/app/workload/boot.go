@@ -6,7 +6,6 @@ package workload
 import (
 	"context"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -18,7 +17,7 @@ type Boot interface {
 	// Resolve returns the reference of image, or of the default image without one.
 	Resolve(ctx context.Context, image string) (string, error)
 	// Launch boots a workload that outlives this command.
-	Launch(ctx context.Context, start Start) (port.Guest, error)
+	Launch(ctx context.Context, start Start) (Guest, error)
 	// Run boots a workload for a command that waits for its main process.
 	Run(ctx context.Context, start Start) (Attached, error)
 }

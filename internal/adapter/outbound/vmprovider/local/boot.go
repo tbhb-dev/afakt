@@ -13,7 +13,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -61,7 +60,7 @@ func (b *boot) Resolve(_ context.Context, image string) (string, error) {
 // Launch boots a workload that outlives this command.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func (b *boot) Launch(ctx context.Context, start app.Start) (port.Guest, error) {
+func (b *boot) Launch(ctx context.Context, start app.Start) (app.Guest, error) {
 	provider := b.provider
 	provider.Profile = start.Profile
 

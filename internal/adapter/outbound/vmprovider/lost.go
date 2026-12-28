@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
@@ -130,7 +130,7 @@ func discardBoot(dir string) error {
 // The folder stays if the supervisor ends without a kill from this handle.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func (p Provider) Adopt(workloadID string) (port.Guest, error) {
+func (p Provider) Adopt(workloadID string) (app.Guest, error) {
 	dir := p.Folder(workloadID)
 
 	lock, err := host.New().TryLock(filepath.Join(dir, ownerLock), files.Shared)

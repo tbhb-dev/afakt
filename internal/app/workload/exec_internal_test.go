@@ -17,13 +17,12 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // folderGuest records the folder of the last command.
 type folderGuest struct {
-	port.Guest
+	Guest
 
 	folder string
 }
@@ -31,7 +30,7 @@ type folderGuest struct {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *folderGuest) Start(
 	_ context.Context, cmd workload.Command, _, _ io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	g.folder = cmd.Dir
 
 	return nil, io.ErrClosedPipe
@@ -56,8 +55,8 @@ func TestStartsInWorkspace(t *testing.T) {
 }
 
 // found is a workload that answers at once.
-func found(guest port.Guest) standIn {
-	return entering(func(context.Context) (port.Guest, error) { return guest, nil })
+func found(guest Guest) standIn {
+	return entering(func(context.Context) (Guest, error) { return guest, nil })
 }
 
 // A signal ends the context. That counts even if the workload has answered by then, and
@@ -68,7 +67,7 @@ func TestInterruptedBeforeStart(t *testing.T) {
 	var guest folderGuest
 
 	ended := endedContext{Context: t.Context()}
-	fails := entering(func(context.Context) (port.Guest, error) { return nil, os.ErrNotExist })
+	fails := entering(func(context.Context) (Guest, error) { return nil, os.ErrNotExist })
 
 	for name, run := range map[string]func(context.Context, Local) (int, error){
 		"exec": func(ctx context.Context, local Local) (int, error) {
@@ -79,7 +78,7 @@ func TestInterruptedBeforeStart(t *testing.T) {
 		},
 	} {
 		ctx, cancel := context.WithCancel(t.Context())
-		hangs := entering(func(connecting context.Context) (port.Guest, error) {
+		hangs := entering(func(connecting context.Context) (Guest, error) {
 			cancel()
 
 			if connecting.Err() == nil {
@@ -121,7 +120,7 @@ func TestFailedByContext(t *testing.T) {
 
 	ctx := endedContext{Context: t.Context()}
 
-	_, err := begin(ctx, nil, func() {}, func() (port.Process, error) { return nil, ctx.Err() })
+	_, err := begin(ctx, nil, func() {}, func() (Process, error) { return nil, ctx.Err() })
 	if err == nil || err.Error() != maybeStarted {
 		t.Errorf("start: %v", err)
 	}
@@ -132,13 +131,13 @@ const cleanUp = 100 * time.Millisecond
 
 // waitingGuest ends the start of a command only after its context has ended.
 type waitingGuest struct {
-	port.Guest
+	Guest
 
 	starting chan struct{} // Closed when Start is called.
 	ended    chan struct{} // Closed when Start returns.
 	// proc is what Start returns, as if the command had started just before the end
 	// of the context. Without it, Start fails.
-	proc port.Process
+	proc Process
 }
 
 func newWaitingGuest() waitingGuest {
@@ -148,7 +147,7 @@ func newWaitingGuest() waitingGuest {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g waitingGuest) Start(
 	ctx context.Context, _ workload.Command, _, _ io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	defer close(g.ended)
 
 	close(g.starting)
@@ -164,7 +163,7 @@ func (g waitingGuest) Start(
 
 // killable records the signals to a command that has started.
 type killable struct {
-	port.Process
+	Process
 
 	sent chan workload.Signal
 }
@@ -225,7 +224,7 @@ func TestInterruptedDuringKill(t *testing.T) {
 			signals <- os.Interrupt
 		}()
 
-		_, err := begin(t.Context(), signals, cancel, func() (port.Process, error) {
+		_, err := begin(t.Context(), signals, cancel, func() (Process, error) {
 			<-ctx.Done()
 
 			return proc, nil
@@ -263,7 +262,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 		}
 	}()
 
-	connect := entering(func(context.Context) (port.Guest, error) { return guest, nil })
+	connect := entering(func(context.Context) (Guest, error) { return guest, nil })
 	began := time.Now()
 
 	_, err := Exec(ctx, connect, "", nil, nil, io.Discard, io.Discard, signals)
@@ -280,7 +279,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 // quietProcess is a command that reads its input to the end, and then works for
 // workTime. Without an end, it waits.
 type quietProcess struct {
-	port.Guest
+	Guest
 
 	ignores bool // whether it ignores an interrupt
 	began   time.Time
@@ -307,7 +306,7 @@ func newQuietProcess(ignores bool) *quietProcess {
 //nolint:ireturn // Guest.Start returns the process port.
 func (p *quietProcess) Start(
 	context.Context, workload.Command, io.Writer, io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	return p, nil
 }
 
@@ -464,7 +463,7 @@ func (c inputCase) run() inputResult {
 		}
 	})
 
-	connect := entering(func(context.Context) (port.Guest, error) { return proc, nil })
+	connect := entering(func(context.Context) (Guest, error) { return proc, nil })
 	_, err := Exec(context.Background(), connect, "", nil, reader, io.Discard, io.Discard, signals)
 	returned := time.Since(proc.began)
 
@@ -529,7 +528,7 @@ func TestInputEnd(t *testing.T) {
 type silent struct{ wait time.Duration }
 
 //nolint:ireturn // It stands in for a Local.
-func (s *silent) Enter(_ context.Context, _ string, wait time.Duration) (port.Guest, error) {
+func (s *silent) Enter(_ context.Context, _ string, wait time.Duration) (Guest, error) {
 	s.wait = wait
 
 	return nil, os.ErrDeadlineExceeded

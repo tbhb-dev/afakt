@@ -13,7 +13,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -44,7 +43,7 @@ func (c *computer) Open(context.Context) (Boot, string, error) {
 //nolint:ireturn // As the interface says.
 func (c *computer) Enter(
 	_ context.Context, workloadID string, _ time.Duration,
-) (port.Guest, error) {
+) (Guest, error) {
 	return nil, c.step("enter", workloadID)
 }
 
@@ -196,11 +195,11 @@ type pressed struct {
 	Host
 	Signals
 
-	guest port.Guest
+	guest Guest
 }
 
 //nolint:ireturn // As the interface says.
-func (p pressed) Enter(context.Context, string, time.Duration) (port.Guest, error) {
+func (p pressed) Enter(context.Context, string, time.Duration) (Guest, error) {
 	return p.guest, nil
 }
 

@@ -16,7 +16,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
@@ -75,7 +74,7 @@ func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) e
 //nolint:ireturn // The provider returns the Guest port.
 func (h Host) Enter(
 	ctx context.Context, workloadID string, wait time.Duration,
-) (port.Guest, error) {
+) (app.Guest, error) {
 	provider, err := h.open(ctx)
 	if err != nil {
 		return nil, err
@@ -107,7 +106,7 @@ func (h Host) Enter(
 
 // await gives the guest until wait to answer. One that still boots gets no time.
 func await(
-	ctx context.Context, provider vmprovider.Provider, guest port.Guest, workloadID string,
+	ctx context.Context, provider vmprovider.Provider, guest app.Guest, workloadID string,
 	wait time.Duration,
 ) error {
 	if provider.Booting(workloadID) {
@@ -231,7 +230,7 @@ func (h Host) open(ctx context.Context) (vmprovider.Provider, error) {
 // find returns the guest of a workload whose supervisor runs.
 //
 //nolint:ireturn // The provider returns the Guest port.
-func find(provider vmprovider.Provider, workloadID string) (port.Guest, error) {
+func find(provider vmprovider.Provider, workloadID string) (app.Guest, error) {
 	lost, err := provider.Lost(workloadID)
 	if err != nil {
 		return nil, refusal(workloadID, err)
