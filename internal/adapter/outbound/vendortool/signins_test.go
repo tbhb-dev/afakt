@@ -19,9 +19,8 @@ import (
 )
 
 const (
-	private    = 0o700
-	signIns    = "sign-ins"
-	postgresDB = "postgres://db"
+	private = 0o700
+	signIns = "sign-ins"
 )
 
 // stateFolder returns a folder that doesn't exist yet, in a folder that only this user
