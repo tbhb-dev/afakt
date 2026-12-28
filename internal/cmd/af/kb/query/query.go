@@ -30,6 +30,7 @@ func NewCmdQuery(
 	cmd.Use, cmd.Short = "query [NAME:VALUE...]", "Find pages and records by their fields"
 	cmd.Long = "List the pages and records that match every filter, or all of them without a filter.\n" +
 		"id:VALUE takes the permanent ID of a file, or the ID of a rule, and then shows the rule too.\n" +
+		"field.KEY:VALUE compares any front matter field, with a dot before each nested name.\n" +
 		"Exit 0 with or without results, 1 for a wrong filter or a failed read, and 2 for interruption."
 	cmd.Example = "  af kb query type:Policy\n  af kb query id:go-layout-003"
 	all := cmd.Flags().Bool("all", false, "Show every result")
