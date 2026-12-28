@@ -119,8 +119,9 @@ func run(t *testing.T, test scenario) (string, error) {
 	return test.log.String(), err
 }
 
-//nolint:paralleltest,exhaustruct_v5 // Chdir sets the folder, and a case names what it changes.
-func TestCheck(t *testing.T) {
+// workspace changes to a folder with a Go package and the coverage profile of its test.
+func workspace(t *testing.T) {
+	t.Helper()
 	t.Chdir(t.TempDir())
 
 	for name, content := range map[string]string{
@@ -134,6 +135,11 @@ func TestCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+//nolint:paralleltest,exhaustruct_v5 // Chdir sets the folder, and a case names what it changes.
+func TestCheck(t *testing.T) {
+	workspace(t)
 
 	for name, test := range map[string]scenario{
 		"no Go files": {
@@ -162,6 +168,8 @@ func TestCheck(t *testing.T) {
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},
+		"a wrong word":      {fail: "cspell", want: []string{"FAIL linters and formatting\n", "PASS BUILD files\n"}},
+		"a new exception":   {fail: "baselines", want: []string{"FAIL linter exceptions\n", "PASS BUILD files\n"}},
 		"unformatted Go": {
 			diff: goFile, args: []string{hookFlag}, fail: "golangci_fmt_tool",
 			want: []string{"FAIL Go formatting\n", "FAIL no other edits\n", "push again:\np/p.go"},
