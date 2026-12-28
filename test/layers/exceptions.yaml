@@ -12,7 +12,6 @@
     internal/bootstrap/server/doc.go: [is one file too many]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
-    internal/bootstrap/server/llmprofiles_internal_test.go: [is one file too many]
     internal/bootstrap/server/models.go: [
       has the method countedGateway.Serve, is one file too many, uses net.Listener,
       uses net/http.HandlerFunc, uses net/http.Request, uses net/http.ResponseWriter]
@@ -24,6 +23,3 @@
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]
-- reason: The package goes away. Each interface moves beside its caller.
-  files:
-    internal/domain/port/vmprovider.go: [declares an interface in Guest, declares an interface in Process]

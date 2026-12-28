@@ -24,7 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -140,7 +140,7 @@ func TestTrial(t *testing.T) {
 //nolint:ireturn // The fixture uses the Guest port returned by Provider.
 func launchWithControlCheck(ctx context.Context, t *testing.T, provider vmprovider.Provider,
 	spec workload.WorkloadSpec,
-) (port.Guest, error) {
+) (app.Guest, error) {
 	t.Helper()
 
 	probeCtx, cancel := context.WithCancel(ctx)
@@ -345,7 +345,7 @@ func TestCrash(t *testing.T) {
 	t.Log("killed", child.Pid, "parent", os.Getpid(), "no disks")
 }
 
-func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc port.Process) {
+func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc app.Process) {
 	t.Helper()
 
 	select {
@@ -467,7 +467,7 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 
 // bootID reads the guest kernel's identifier for this boot. It needs no
 // writable workspace, which nothing prepares on this launch path.
-func bootID(t *testing.T, guest port.Guest) string {
+func bootID(t *testing.T, guest app.Guest) string {
 	t.Helper()
 
 	var out bytes.Buffer
@@ -1039,7 +1039,7 @@ func TestEmptyInput(t *testing.T) {
 	discardKept(t, provider)
 }
 
-func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
+func catNothing(ctx context.Context, guest app.Guest) (time.Duration, error) {
 	start := time.Now()
 
 	proc, err := guest.Start(ctx, shell("exec cat"), io.Discard, io.Discard)

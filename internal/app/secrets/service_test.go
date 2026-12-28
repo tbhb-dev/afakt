@@ -370,6 +370,36 @@ func TestFailures(t *testing.T) {
 	}
 }
 
+// People see a secret in every state but deleted.
+func TestView(t *testing.T) {
+	t.Parallel()
+
+	fix := newFixture()
+
+	stored, err := fix.add(t, secret.ClaudeCodeOAuthToken)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := fix.service.View(t.Context(), stored.ID)
+	if err != nil || got != stored {
+		t.Errorf("got %+v, %v, want %+v", got, err, stored)
+	}
+
+	stored.State = secret.Deleted
+	fix.database.records[stored.ID] = stored
+
+	_, err = fix.service.View(t.Context(), stored.ID)
+	if !errors.Is(err, secret.ErrNotFound) {
+		t.Errorf("a deleted secret: %v", err)
+	}
+
+	_, err = fix.service.View(t.Context(), "gone")
+	if !errors.Is(err, secret.ErrNotFound) {
+		t.Errorf("a secret that nobody created: %v", err)
+	}
+}
+
 func TestGrantNeedsAuditAndState(t *testing.T) {
 	t.Parallel()
 

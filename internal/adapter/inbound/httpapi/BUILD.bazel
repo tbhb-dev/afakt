@@ -48,6 +48,7 @@ go_test(
         "llmprofiles_test.go",
         "newsecret_test.go",
         "requests_test.go",
+        "secrets_test.go",
         "server_internal_test.go",
         "server_test.go",
     ],
