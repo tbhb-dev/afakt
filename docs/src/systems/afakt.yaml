@@ -3,5 +3,5 @@ type: System
 title: afakt
 description: A software factory. Agents turn what people ask for into software that's built, released, and running.
 x-afakt-id: 01mafy08pkefabrqdhhhns89j8
-x-afakt-system-status: draft
+x-afakt-system-status: approved
 x-afakt-model: afakt

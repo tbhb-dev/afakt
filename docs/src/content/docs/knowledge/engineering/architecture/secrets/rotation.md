@@ -43,7 +43,7 @@ Each value is one immutable item in the [store](stores.md). The database record 
 2. Read the current value through an audited profile grant. Run `agy usage --json` in a private temporary home.
 3. Write the new item as version 8. Change the record from 7 to 8, only if it still says 7 and the secret is still present.
 4. Delete version 7 as soon as the record names version 8. Requests already using version 7 have the value in memory.
-5. Remove the temporary home after saving the replacement. If the save fails, retry with the same replacement once a minute while the server runs and holds the lock.
+5. Remove the temporary home after saving the replacement. If the save fails, retry with the same replacement after a minute, while the server runs and holds the lock. If the store can still finish the failed write, retry when that write ends.
 
 ## Sign-ins that change in use
 
