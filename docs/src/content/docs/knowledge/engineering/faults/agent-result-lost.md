@@ -15,6 +15,8 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/app/launch/launch_test.go#TestEnding"
+    shows: stand-in
   - test: "internal/adapter/outbound/temporalserver/agent_test.go#TestAgentResultIdentity"
     shows: stand-in
   - test: "internal/adapter/inbound/httpapi/agent_test.go#TestLaunchResult"

@@ -24,6 +24,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/guestconn"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor/supervisortest"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 	"go.tbhb.dev/afakt/internal/guest/tasklog"
 	shared "go.tbhb.dev/afakt/internal/support/guestconn"
@@ -97,16 +98,18 @@ func onBox(t *testing.T, test func(*box)) {
 
 	synctest.Test(t, func(t *testing.T) {
 		machine := &box{ //nolint:exhaustruct_v5 // the rest starts at zero
-			testVM: newMachine(t), t: t,
+			testVM: supervisortest.New(t), t: t,
 			streams: make(chan error, 1000), runs: map[string]chan guestv1.SignalName{},
 		}
-		machine.room = 0 // A paused guest blocks the connection.
+		machine.Room = 0 // A paused guest blocks the connection.
 		//nolint:exhaustruct_v5 // no containerd
-		machine.calls.Health = answer[guestv1.HealthParams](guestv1.HealthResult{UptimeMs: 42})
-		machine.calls.Exec, machine.calls.Signal = machine.exec, machine.signal
-		machine.calls.ContainerStart = machine.main
-		machine.config.OnAttach = func() bool { return !machine.refuses }
-		machine.guest, machine.conn = machine.connect(t)
+		machine.Calls.Health = supervisortest.Answer[guestv1.HealthParams](
+			guestv1.HealthResult{UptimeMs: 42},
+		)
+		machine.Calls.Exec, machine.Calls.Signal = machine.exec, machine.signal
+		machine.Calls.ContainerStart = machine.main
+		machine.Config.OnAttach = func() bool { return !machine.refuses }
+		machine.guest, machine.conn = machine.Connect(t)
 		machine.router, _ = control.NewRouter(machine.guest, slog.New(slog.DiscardHandler))
 
 		test(machine)
@@ -131,7 +134,7 @@ func (b *box) signal(_ context.Context, params guestv1.SignalParams) (struct{}, 
 func (b *box) main(
 	ctx context.Context, start guestv1.ContainerStartParams,
 ) (guestv1.ContainerStartResult, error) {
-	b.started <- hostconn.RequestID(ctx)
+	b.Started <- hostconn.RequestID(ctx)
 
 	main := params(b.program)
 	main.Id, main.Tunnel = *start.TaskId, start.Tunnel
@@ -351,7 +354,7 @@ func TestPausedGuest(t *testing.T) {
 		onBox(t, func(box *box) {
 			began, got := time.Now(), make(chan string, 20)
 			box.before, box.after = test.before, test.after
-			box.until.Store(new(began.Add(test.asleep)))
+			box.Until.Store(new(began.Add(test.asleep)))
 
 			for i := range 20 {
 				go func() { got <- box.cat(fmt.Sprint("cat-", i)) }()
@@ -390,7 +393,7 @@ func TestNoRoom(t *testing.T) {
 		main, _ := box.attach(box.t.Context())
 		box.expect(echo(main), catted)
 
-		box.until.Store(new(time.Now().Add(time.Minute)))
+		box.Until.Store(new(time.Now().Add(time.Minute)))
 
 		for range 2 { // The guest reads the first one, and the other one blocks the connection.
 			go box.term(box.t.Context())

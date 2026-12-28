@@ -15,8 +15,8 @@ import (
 
 const (
 	profilesPath = "/api/v1/llm-profiles"
-	// The server's maxView is 35 seconds, and its write deadline is 5 seconds later. The
-	// client waits 5 more, so that it never gives up before the server.
+	// The server's write deadline is 5 seconds after llmprofile.LoadLimit. The client waits
+	// 5 more, so that it never gives up before the server.
 	viewLimit = 45 * time.Second
 )
 

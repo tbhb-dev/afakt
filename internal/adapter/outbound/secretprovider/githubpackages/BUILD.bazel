@@ -26,8 +26,5 @@ go_test(
     data = glob(["testdata/**"]),
     embed = [":githubpackages"],
     visibility = ["//:__pkg__"],
-    deps = [
-        "//internal/app/secrets",
-        "//internal/domain/port",
-    ],
+    deps = ["//internal/domain/port"],
 )

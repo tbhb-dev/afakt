@@ -17,7 +17,6 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/agentrun",
         "//internal/domain/workload",
         "//vendor/go.temporal.io/api/enums/v1:enums",
         "//vendor/go.temporal.io/api/serviceerror",

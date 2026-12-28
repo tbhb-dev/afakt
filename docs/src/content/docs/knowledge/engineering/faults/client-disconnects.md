@@ -35,7 +35,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [command-input-cut.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local.go
+  - file: internal/app/workload/service.go
     names: [Exec]
   - file: internal/app/workload/exec.go
     names: [begin, interrupt]

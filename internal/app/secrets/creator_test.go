@@ -42,35 +42,20 @@ func (h *fakeHomes) Remove(string) error {
 type fakeProvider struct {
 	expires, exact time.Time
 	err, checkErr  error
-	askTwice, boom bool
+	boom           bool
 	onCheck        func()
 	checks         atomic.Int32
 }
 
-func (p *fakeProvider) Create(
-	ctx context.Context, _ string, person secrets.Person, _ port.SecretOptions,
-) (port.SecretResult, error) {
+func (p *fakeProvider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	if p.boom {
 		panic(madeUpValue)
 	} else if p.err != nil {
 		return port.SecretResult{}, p.err
 	}
 
-	_ = person.Show(ctx, "line")
-
-	var question port.SecretQuestion
-
-	val, err := person.Ask(ctx, question)
-	if err == nil && p.askTwice {
-		_, err = person.Ask(ctx, question)
-	}
-
-	if err != nil {
-		return port.SecretResult{}, err //nolint:wrapcheck // Forward error.
-	}
-
 	return port.SecretResult{
-		Value: val, Account: port.SecretAccount{Name: "", Expires: time.Time{}},
+		Value: value, Account: port.SecretAccount{Name: "", Expires: time.Time{}},
 		Expires: p.expires, AccessExpires: time.Time{},
 	}, nil
 }
@@ -117,7 +102,7 @@ func oneProv(prov secrets.Provider) map[secret.Type]secrets.Provider {
 func newCFix() creatorFix {
 	fix := newFixture()
 	homes, prov := &fakeHomes{nil, nil, atomic.Int32{}}, &fakeProvider{
-		time.Time{}, time.Time{}, nil, nil, false, false, nil, atomic.Int32{},
+		time.Time{}, time.Time{}, nil, nil, false, nil, atomic.Int32{},
 	}
 
 	return creatorFix{fix, homes, prov, secrets.NewCreator(fix.service, oneProv(prov), homes, nil)}
@@ -191,8 +176,8 @@ func TestCreatorSuccessAndSkipCheck(t *testing.T) {
 func TestCreatorProviderFailures(t *testing.T) {
 	t.Parallel()
 
-	refused := &port.SecretError{Code: port.SecretValueRefused, Detail: "", Granted: false}
-	failed := &port.SecretError{Code: port.SecretCheckFailed, Detail: "", Granted: false}
+	refused := &port.SecretError{Code: port.SecretValueRefused, Detail: ""}
+	failed := &port.SecretError{Code: port.SecretCheckFailed, Detail: ""}
 
 	for _, test := range []struct {
 		code  port.SecretCode
@@ -201,7 +186,6 @@ func TestCreatorProviderFailures(t *testing.T) {
 		{port.SecretValueRefused, func(p *fakeProvider) { p.err = refused }},
 		{port.SecretCheckFailed, func(p *fakeProvider) { p.checkErr = failed }},
 		{port.SecretInternal, func(p *fakeProvider) { p.boom = true }},
-		{port.SecretValueInvalid, func(p *fakeProvider) { p.askTwice = true }},
 	} {
 		fix := newCFix()
 		test.setup(fix.prov)
@@ -250,6 +234,7 @@ func TestCreatorPreconditions(t *testing.T) {
 	fix = newCFix()
 	fix.homes.makeErr = errDown
 	assertCreate(t, fix, newReq(val, false), errDown, 0)
+	assertCreate(t, fix, newReq(val, true), nil, 1) // Without a check, nothing needs a folder.
 
 	fix = newCFix()
 	fix.prov.onCheck = func() { fix.values.Fail(secret.ErrSecretStoreLocked) }
@@ -265,7 +250,7 @@ func TestCreatorPreconditions(t *testing.T) {
 func TestCreatorPrepare(t *testing.T) {
 	t.Parallel()
 
-	missing := &port.SecretError{Code: port.SecretToolMissing, Detail: "", Granted: false}
+	missing := &port.SecretError{Code: port.SecretToolMissing, Detail: ""}
 
 	for _, test := range []struct {
 		code  port.SecretCode

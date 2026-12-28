@@ -15,7 +15,6 @@ read -r _ </run/ready
 s6-rc-init -c /compiled /run/service
 s6-rc -u change guest-ready
 # Exercise the kernel lock on every boot, before starting workloads.
-grep -qw fuse /proc/filesystems
 /guest check-module-lock </dev/null
 s6-svscanctl -t /run/service
 wait "$scan"

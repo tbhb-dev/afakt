@@ -9,9 +9,8 @@
     internal/bootstrap/localworkload/doc.go: [is one file too many]
     internal/bootstrap/localworkload/local.go: [
       has the method Workloads.Create, has the method Workloads.Run, has the method Workloads.RunMain,
-      uses crypto/rand.Text, has the method Workloads.View, has the method Workloads.List,
-      has the method Workloads.Exec, has the method Workloads.Shell, uses os.File, has the method Workloads.Delete,
-      has the method Workloads.createWithRepository, is one file too many, has the method repositoryTarget.Launch,
+      has the method Workloads.View, has the method Workloads.List, has the method Workloads.Exec,
+      has the method Workloads.Shell, uses os.File, has the method Workloads.Delete, is one file too many,
       has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp, uses os.RemoveAll,
       uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
       uses internal/support/faults.ErrSilent, uses syscall.ENOSPC, uses os.LookupEnv]
@@ -21,9 +20,6 @@
       has the method Workloads.View, has the method Workloads.Delete, has the method Workloads.Shell, uses os.File]
     internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
     internal/bootstrap/localworkload/local_test.go: [is one file too many]
-    internal/bootstrap/localworkload/space.go: [
-      uses internal/support/faults.MacDiskFull, uses internal/support/faults.Wrap, is one file too many]
-    internal/bootstrap/localworkload/space_test.go: [is one file too many]
 - reason: Gateway, sign-ins, sockets and files still have to move to their layers.
   files:
     internal/bootstrap/server/agy_internal_test.go: [is one file too many]
@@ -64,14 +60,6 @@
       uses go.temporal.io/sdk/client.DialContext, uses go.temporal.io/sdk/worker.New,
       uses go.temporal.io/sdk/worker.SetBinaryChecksum]
     internal/bootstrap/worker/run_test.go: [is one file too many]
-- reason: The way to the model proxy still has to move to its adapter.
-  files:
-    internal/bootstrap/workload/dial_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/models_internal_test.go: [is one file too many]
-    internal/bootstrap/workload/refusals_internal_test.go: [is one file too many]
-- reason: The tests of the guest session borrow the supervisor's wiring.
-  files:
-    internal/adapter/supervisor/guesttest/model_test.go: [imports internal/bootstrap/workload]
 - reason: These commands still pick an adapter, a driver, or a reader themselves.
   files:
     internal/cmd/afakt/afakt/afakt.go: [imports internal/adapter/outbound/serverapi]

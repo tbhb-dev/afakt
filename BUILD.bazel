@@ -32,6 +32,14 @@ stage_rules(
     visibility = ["//ci/renovate:__pkg__"],
 )
 
+# The schemas that docs/cue shares with other repositories, where `af kb` reads them.
+filegroup(
+    name = "docs_schemas",
+    srcs = [":rule_files"],
+    output_group = "docs_schemas",
+    visibility = ["//docs:__pkg__"],
+)
+
 filegroup(
     name = "workspace_configs",
     srcs = [":rule_files"],
