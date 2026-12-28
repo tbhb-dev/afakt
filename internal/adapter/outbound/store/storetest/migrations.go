@@ -55,13 +55,6 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		if project != "default" {
 			t.Errorf("first project: got %q, want default", project)
 		}
-
-		for _, table := range []string{
-			"workers", "workspaces", "workloads", "workload_execs", "outbox_messages",
-			"idempotency_keys",
-		} {
-			checkAbsent(t, database, table)
-		}
 	})
 
 	t.Run("tries a failed migration again", func(t *testing.T) {
@@ -89,6 +82,56 @@ func Migrations(t *testing.T, migrations fs.FS, empty EmptyDatabase) {
 		must(t, open())
 		checkRecord(t, database)
 	})
+
+	t.Run("drops the unused tables with their rows", func(t *testing.T) {
+		t.Parallel()
+
+		open, database := empty(t)
+		checkUnusedTables(t, migrations, open, database)
+	})
+}
+
+// checkUnusedTables starts with the database of a version that still wrote to the tables.
+func checkUnusedTables(
+	t *testing.T, migrations fs.FS, open func() error, database *sql.DB,
+) {
+	t.Helper()
+
+	const before = 18
+
+	files, err := fs.Glob(migrations, "migrations/*")
+	must(t, err)
+
+	for index, file := range files {
+		if index == before {
+			break
+		}
+
+		data, err := fs.ReadFile(migrations, file)
+		must(t, err)
+		execute(t, database, string(data))
+	}
+
+	execute(t, database, fmt.Sprintf(`
+		CREATE TABLE schema_migrations (version bigint NOT NULL PRIMARY KEY, dirty boolean NOT NULL);
+		INSERT INTO schema_migrations VALUES (%[1]d, false);
+		INSERT INTO workspaces (id, project_id, disk_key_id, spec_document)
+		SELECT '%[2]s', id, 'key', '{}' FROM projects;
+		INSERT INTO workloads (id, project_id, type, workspace_id, spec_document, status_document)
+		SELECT '%[2]s', id, 'job', '%[2]s', '{}', '{}' FROM projects;
+		INSERT INTO workload_execs (id, workload_id, container, state, spec_document)
+		VALUES ('%[2]s', '%[2]s', 'workload', 'running', '{}');`,
+		before, "01980000-0000-7000-8000-000000000001"))
+
+	must(t, open())
+	checkRecord(t, database)
+
+	for _, table := range []string{
+		"workers", "workspaces", "workloads", "workload_execs", "outbox_messages",
+		"idempotency_keys",
+	} {
+		checkAbsent(t, database, table)
+	}
 }
 
 type connection interface {
