@@ -20,18 +20,7 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-![A caller's launch request goes through the API server to the agent dispatcher and agent launcher workflows, whose activities on a worker prepare the workspace, claim a warm guest and run the harness](./launch.d2)
-
-Today, `POST /api/v1/agent-launch-requests` on the server's Unix socket accepts a request for a named worker from the server's own user. After checking the LLM profile, it starts `AgentLauncher` (`agent-launch/<id>`) directly on `agents/<worker>` in Temporal, with no object store, outbox, or agent dispatcher yet. `GET /api/v1/agent-launches/<id>/result` on the same socket reads that workflow's result from Temporal and waits up to two seconds for it. The server stores none of it. The steps below describe the planned design.
-
-1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
-2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
-3. `PrepareWorkspace` and `ProvisionWorkload` prepare the workspace and its workload, as in [Workspace preparation](#workspace-preparation).
-4. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
-5. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers and ends the launch's gateway access. Afterwards the workload is `exited`, and its [auto-suspend delay](workspaces/suspend-and-resume.md#auto-suspend-delay) starts. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
-6. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
-
-A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
+[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, `PrepareWorkspace` and `ProvisionWorkload` get the workspace and the workload for it from the layers below, as in [Workspace preparation](#workspace-preparation).
 
 ## Model request
 
@@ -55,11 +44,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Session, attach, and takeover
 
-1. `afakt agent start` queues an Agent Client Protocol (ACP) launch, which opens a session. Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the hop, `afakt-workload`, and the supervisor link.
-2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
-3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
-4. `afakt agent send` signals the session workflow, which hands messages to the owner in order.
-5. If the owner's server stops, the restarted server, or in hosted mode another server, takes the lapsed owner lease at the next owner epoch. That owner records the running turn as `interrupted` and starts a fresh adapter. Then it loads the conversation. It never retries the turn.
+[Sessions](agents/execution.md#sessions-and-agent-start) in the agent execution design has the steps.
 
 ## Workspace preparation
 

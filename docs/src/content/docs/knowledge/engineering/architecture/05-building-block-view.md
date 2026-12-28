@@ -2,12 +2,9 @@
 description: The programs, stores, and components of afakt, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
-    model: anthropic:claude-sonnet-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:62a5b28813a5f903
-    at: "2026-12-24T02:47:06Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T04:53:12Z"
 status: draft
 updated: "2026-12-28"
 tags: [afakt, architecture]
@@ -72,11 +69,11 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar and write an audit entry (proposed). |
+| API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar. Each one states its [audit records](audit/adding-an-event.md#statement-of-an-api-operation), and the package behind it writes them (proposed). |
 | Session owner | (Proposed) The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each request to its workload and logs it. The design binds it to a launch and stores a record (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
-| MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |
-| Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). |
+| MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides on every call, and writes it into [a table of its own](audit/events.md#what-gets-in-and-what-doesnt). |
+| Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). It also takes the supervisors' signed [audit records](audit/writing.md#from-a-supervisor-to-the-server), and answers with a signed receipt (proposed). |
 | Certificate authority | (Proposed) Issues and renews SPIFFE X.509 SVIDs. |
 | Secrets service | Creates, refreshes, and lends secrets. See [Secrets](secrets/index.md). |
 | Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
@@ -164,6 +161,8 @@ Take the first line that fits:
 6. It decides something and also calls the outside: a use case.
 
 If the code only connects such parts, it's composition.
+
+Code for agents, such as launches, harnesses, and sessions, gets packages of its own, such as `internal/domain/agent` and `internal/app/agent`. Workload packages never import them (proposed). [Agent architecture](agents/index.md#the-boundary) has the line between the two.
 
 ### Code for one operating system
 

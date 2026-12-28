@@ -6,15 +6,12 @@ x-afakt-id: 01mag7azrzezwszpskp0rny3sc
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
-      model: anthropic:claude-sonnet-5-6
-      effort: high
-      surface: sdk-cli
-      session: sha-256-64:62a5b28813a5f903
-      at: "2026-12-24T02:47:06Z"
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 4}
 ---
@@ -24,7 +21,7 @@ sidebar: {order: 4}
 
 # Workload identity
 
-A person picks a workload by its ID. The host has to know which virtual machine is on the other end of a connection. For the server, the question is which workload, and which agent in it, a request comes from. This page describes how each of them can be sure.
+A person picks a workload by its ID. The host has to know which virtual machine is on the other end of a connection. For the server, the question is which workload a request comes from. This page describes how each of them can be sure. [Agent identity](../agents/identity.md) adds which launch and which agent runs in the workload.
 
 **The guest only authenticates to its own host.** None of its keys work anywhere else. The host knows which virtual machine it's talking to, and the server relies on the host's word. If an attacker takes over a guest, they don't find a key there that's useful in another place.
 
@@ -53,7 +50,6 @@ Inside a deployment, each party has a [SPIFFE](https://spiffe.io/docs/latest/spi
 | Server | `spiffe://example.com/server/ID` | Certificate |
 | Worker | `spiffe://example.com/worker/HOST` | Certificate |
 | Supervisor | `spiffe://example.com/workload/ID/supervisor` | Certificate, in memory only |
-| Launch | `spiffe://example.com/workload/ID/launch/ID` | The server's own records, and a token that the supervisor gets for it |
 | Workload | `spiffe://example.com/workload/ID` | Not at all. The supervisor speaks for it |
 
 - **The supervisor and its workload are different parties.** The supervisor's rights cover its own work, such as reporting the state. They don't extend to requests from the guest.
@@ -86,6 +82,7 @@ A worker can only vouch for workloads that the server placed on it. A stolen wor
 | Guest certificate of the guest connection, and its key | Supervisor | Guest. The proxy has only the certificate | One boot | Authenticating the guest to the proxy |
 | Certificate and key for `dns.afakt.internal` | Supervisor | Guest | One boot | Encrypted name lookups inside the guest (proposed) |
 | Supervisor key | Supervisor | Its memory | About an hour | The supervisor connection |
+| Key of the audit chain (proposed) | Supervisor | Its memory | One start of the supervisor | Signing [audit records](../audit/integrity.md#the-chain). The server gets the public half with the first certificate request |
 | Launch token | Server | Supervisor's memory, perhaps the proxy's too | About 5 minutes | Requests of one launch |
 | Certificate authority of the workload | Supervisor | Its memory | One boot | Certificates for internal names. See [Network credentials](network-credentials.md) |
 | Disk key | Server | Server, encrypted. A worker gets it to suspend or resume one time | The workspace | Disks of suspended workspaces. See [VM disks](vm-disks.md) |
@@ -116,25 +113,12 @@ The handshake has 4 seconds, and the guest's first message, `hello`, has 2 secon
 
 ## From the workload to the server
 
-A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor connection, which already identifies the workload. More rules apply to the launch in it:
+A model request, or another request to one of afakt's own services, goes to the proxy. The proxy sends it over the supervisor connection, which already identifies the workload and its boot. Launches get [more rules](../agents/identity.md#attribution-of-a-request). These apply to every request:
 
-1. **If a launch runs, the request is from that launch.** Otherwise, it's from the workload.
-2. **The server looks that up in its records,** each time the proxy opens a stream. The guest can't influence it. When the launch ends, the server cancels its streams.
-3. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
-4. **A workload can never do more than its launch.** On its own, it may read its record and report its ports and telemetry. After the end of a launch, what still runs in its last moments gains nothing.
-5. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
-6. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
-7. **The supervisor's own requests use a separate interface** on the supervisor connection, with types of its own. The proxy never passes a request from the guest there. It does open the streams, so a proxy under the guest's control could send something too. For that reason, the server gives this interface no rights beyond this one workload (proposed).
-
-- **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest. [Process identity](process-identity.md) describes what the guest reports for display.
-- **A virtual machine serves one launch at most,** because it stops with the launch's program. For a warm virtual machine, the workload's claim determines which agent the machine serves (proposed), because nothing of a workload has run in it before.
-- **A workload serves one agent from its creation to its end,** or none at all.
-  - Later launches of the same agent can start the same workload again. No process from the earlier launch remains. If its files are hostile, the agent only attacks itself.
-  - Another agent needs a new workload, and so does the first agent after a time without one.
-  - The files can move to the new workload. afakt treats them as input that nobody has checked.
-- **afakt fixes an agent's rights when it creates the agent.** Later, they can only shrink. [Network policies](network-policies.md) has the rule for connections. Somebody who approves a request during a launch fulfills a condition that was already there, and doesn't add a right.
-- **Agents that an agent starts share its identity.** afakt shows which of them did something if the harness reports it, and never bases a permission on it.
-- **The launch token** has the [token format of SPIFFE](https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/), and it only works together with the supervisor's certificate. Each stream to the server for the launch has it in the `Authorization` header, outside the guest's own request. The guest never gets it. Who adds it, the supervisor or the proxy, remains an open question in [Network credentials](network-credentials.md#open-questions). The server checks the certificate and the token, that both name the same workload, and that the launch still runs. When the launch ends, the server closes the streams and refuses the token, whatever its expiry time.
+1. **Credentials from the guest don't count.** For internal names, the proxy removes `Authorization`, cookies, and API keys from the request. A token that a person pasted into a workload can't act there.
+2. **The server checks every request by itself,** also on a connection that's already open. The identity says who asks, and not what they may do.
+3. **An unknown request fails.** It doesn't fall back to the rights of the supervisor or the worker.
+4. **The supervisor's own requests use a separate interface** on the supervisor connection, with types of its own. The proxy never passes a request from the guest there. It does open the streams, so a proxy under the guest's control could send something too. For that reason, the server gives this interface no rights beyond this one workload (proposed).
 
 ## Who may use a workload
 
@@ -153,7 +137,7 @@ After a wrong key, the supervisor closes the connection. A caller has 1 second t
 
 ## Telemetry
 
-Each span, metric, and log line from the supervisor has the workload's ID as `afakt.workload.id`. While a launch runs, it has `afakt.agent.id` and `afakt.agent_launch.id` as well, and the spans belong to the trace of the launch. Traffic without a launch only has the workload's ID.
+Each span, metric, and log line from the supervisor has the workload's ID as `afakt.workload.id`. [Agent identity](../agents/identity.md#telemetry) says how its spans join the trace of a launch.
 
 ## When something fails
 
@@ -175,7 +159,6 @@ These run on all three systems before a release that uses certificates:
 - A worker sends a certificate request for a workload on another host. The server refuses it.
 - A certificate request has an old lease generation, or is for another role. The server refuses both.
 - The worker restarts, or the supervisor crashes. After the restart, the worker vouches for the supervisor again. After the crash, the workload is `lost`.
-- A launch ends while it has an open stream. The server closes the stream (proposed).
 - A worker missed a change of the root certificate. It joins again with its permanent key (proposed).
 - Certificates expire during a sleep. The connections fail during the sleep, and work after the worker has a new certificate.
 - One peer knows the hybrid key exchange against quantum computers, and another doesn't. Both connect, and a record says which method they used (proposed). Go's defaults alone don't show that.
@@ -188,7 +171,7 @@ These run on all three systems before a release that uses certificates:
 - **There's a control key,** as this page describes. `create` makes it, and the supervisor reads it from its standard input.
 - **The guest signs in.** For each boot, the supervisor makes two certificates and puts the guest's files into its initrd. [One connection for each boot](../../security/controls/one-connection-per-boot.md) says how they protect the connection and where the key stays.
 - **The supervisor of a local workload has no certificate.** On a Mac, the server takes model requests on a Unix socket that only its own user can open. It treats every program of that user as a supervisor. No supervisor connects yet. Certificates come with the worker.
-- **SPIFFE IDs, certificates, and launch tokens** come with the server. Commands in a local workload don't need them. Tokens come last. Until then, the server's records alone identify a launch.
+- **SPIFFE IDs and certificates** come with the server. Commands in a local workload don't need them.
 
 ## Open questions
 

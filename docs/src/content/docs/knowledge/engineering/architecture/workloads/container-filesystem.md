@@ -74,18 +74,7 @@ Paths in memory last until the container ends. After a restart, `/run` and `/dev
 
 ### Input, context, and output
 
-A launch gets its material and leaves its results in these folders:
-
-| Folder | Contents | Variable |
-| --- | --- | --- |
-| `/input` | What the task works on, such as an attachment, a data file, or a specification. It comes from the caller | `AFAKT_INPUT_DIR` |
-| `/context` | Background, so that the agent understands the task. That's a copy of the issue, the data of the pull request, and earlier reviews | `AFAKT_CONTEXT_DIR` |
-| `/output` | What the launch leaves for the caller. That's a draft such as `commit-msg.md`, `pr-body.md`, or `pr-review.json`, and each file that the agent's profile declares | `AFAKT_OUTPUT_DIR` |
-
-- **They're outside the repository,** so nothing in them gets into a commit by accident.
-- **`/input` and `/context` are read-only and belong to one launch.** Before the next one in the same workload, the guest agent replaces both. Only the log of the setup script stays, `/context/setup.log`.
-- **`/output` is on the workspace disk.** A suspend keeps it, and a later launch of the same agent sees the files of an earlier one. Another agent gets only `/workspace`, so its `/output` starts empty.
-- **None of them has a credential.** Credentials stay on the host. See [Network credentials](network-credentials.md).
+Main containers get `/input`, `/context`, and `/output`. [The run's folders](../agents/execution.md#the-runs-folders) says what goes into them.
 
 ### Root filesystem
 
