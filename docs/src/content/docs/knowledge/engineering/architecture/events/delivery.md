@@ -50,7 +50,7 @@ A webhook has no change in afakt's database yet, so it doesn't use the outbox. T
 | Subjects | `afakt.events.>` | `afakt.external.>` |
 | Keeps an event for | 24 hours | 3 days |
 | At most | 256 MiB | 64 MiB |
-| Largest message | 8 KiB | 8 KiB |
+| Largest message: 8 KiB for the event, and the rest for NATS headers | 9 KiB | 9 KiB |
 | When it's full | The oldest event goes | The oldest event goes |
 | Drops a repeat within | 2 minutes | 2 minutes |
 | Copies in hosted mode | 3 | 3 |
@@ -77,8 +77,10 @@ A webhook has no change in afakt's database yet, so it doesn't use the outbox. T
 | Reader | How it reads | When it comes back |
 | --- | --- | --- |
 | The web UI, through the server | From a position that the server gives with each event | It sends its last position. If the stream still has everything after it, the server goes on from there. Otherwise, the server says `reset`, and the browser loads everything again |
-| Another server | From now on, without confirming | It reads again whatever it holds in memory |
+| Another server | From now on, without confirming | It listens again, and then reads whatever it holds in memory |
 | The integration service, and parts that start work | With a position that NATS keeps, confirming each event | NATS goes on with the first event that it hasn't confirmed |
+
+**The position comes before the loading.** For a new page, and with each `reset`, the server first gives the newest position in the stream. The browser then loads its records, and asks for all events after that position. In the other order, it would miss a change during the loading.
 
 **In embedded mode, every start of the server leads to a `reset`.** The position includes the run of the server that it's from. NATS [confirms a message before it's on disk](../../../../../../constraints/nats-confirms-before-disk.yaml), so the last events can be missing after a power cut, and NATS gives their numbers to new ones. A browser that relied on the number alone would miss some. Loading everything once after a restart takes a moment, and afakt doesn't have to write each event to disk before it goes on.
 
