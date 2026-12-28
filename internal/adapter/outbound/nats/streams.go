@@ -11,6 +11,8 @@ import (
 
 	"github.com/nats-io/nats-server/v2/server"
 	"github.com/nats-io/nats.go/jetstream"
+
+	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // The stream for events from outside afakt, such as webhooks.
@@ -58,6 +60,14 @@ func (b Bus) EnsureStreams(ctx context.Context) error {
 	}
 
 	return nil
+}
+
+// ReportNoStream reports err, with which EnsureStreams failed.
+func ReportNoStream(ctx context.Context, reporter faults.Reporter, err error) {
+	reporter.Report(ctx, faults.Report{
+		Fault: faults.EventStreamUnavailable, Subject: externalStream, State: faults.Unresolved,
+		Since: time.Now(), Tries: 1, LastError: err.Error(), Source: "start the server",
+	})
 }
 
 func (b Bus) ensureExternal(ctx context.Context) error {

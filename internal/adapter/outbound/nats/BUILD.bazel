@@ -16,6 +16,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/nats",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/support/faults",
         "//vendor/github.com/nats-io/nats.go:nats_go",
         "//vendor/github.com/nats-io/nats.go/jetstream",
         "//vendor/github.com/nats-io/nats-server/v2/server",

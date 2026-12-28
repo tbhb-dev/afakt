@@ -273,8 +273,5 @@ func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
 
 	log.ErrorContext(ctx, "the stream for external events isn't set up: webhooks may not become "+
 		"events until you repair the cause and restart the server", "error", err)
-	faults.LogReporter{Log: log}.Report(ctx, faults.Report{
-		Fault: faults.EventStreamUnavailable, Subject: "nats", State: faults.Unresolved,
-		Since: time.Now(), Tries: 1, LastError: err.Error(), Source: "start the server",
-	})
+	nats.ReportNoStream(ctx, faults.LogReporter{Log: log}, err)
 }

@@ -21,7 +21,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/outbound/nats/streams.go
-    names: [EnsureStreams]
+    names: [EnsureStreams, ReportNoStream]
   - file: internal/bootstrap/server/run.go
     names: [ensureStreams, natsFolder]
 ---
