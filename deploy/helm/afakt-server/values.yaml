@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+# values.schema.json checks these. Set each empty address, name and digest.
+image:
+  repository: ghcr.io/tbhb-dev/afakt-server
+  digest: ""  # sha256:... The release sets it.
+
+postgres:
+  url: ""  # postgres://USER@HOST/DATABASE, without a password
+  # directUrl: the same database without a connection pooler, for the server's lock
+  passwordSecret: {name: "", key: ""}  # An existing Secret
+
+temporal:
+  address: ""  # HOST:PORT
+  namespace: ""
+
+nats:
+  url: ""  # nats://HOST:PORT, without a user
+  credentialsSecret: {name: "", key: ""}  # An existing Secret
+
+# The key of GitHub's webhooks, in an existing Secret. Without it, the server
+# refuses them.
+# webhooks:
+#   github:
+#     secret: {name: "", key: ""}
+
+# More settings for config.toml, as TOML text in a string. The text goes into a
+# ConfigMap and the schema can't check it, so don't put a password into it.
+config: ""
+
+resources:
+  requests: {memory: 384Mi}
+  limits: {memory: 1Gi}
+nodeSelector: {}
+tolerations: []
+podAnnotations: {}

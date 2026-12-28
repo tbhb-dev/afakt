@@ -81,7 +81,7 @@ func createProfile(
 	checker *wirecheck.Checker, projectID string, service LLMProfileService,
 ) secretHandler {
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -156,7 +156,7 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
 		key, err := llmprofile.ParseLookup(request.PathValue("ref"))
 		if err != nil {
-			return 0, nil, err //nolint:wrapcheck // No answer holds an error's text.
+			return 0, nil, err
 		}
 
 		// The answer gets ServeListener's usual time once the wait is over.
@@ -194,7 +194,7 @@ func updateProfile(projectID string, service LLMProfileService) secretHandler {
 			return 0, nil, err
 		}
 
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -244,7 +244,7 @@ func readTarget(request *http.Request) (llmprofile.Lookup, llmprofile.Profile, e
 
 	key, err := llmprofile.ParseLookup(request.PathValue("ref"))
 	if err != nil {
-		return key, seen, err //nolint:wrapcheck // No answer holds an error's text.
+		return key, seen, err
 	}
 
 	tags := request.Header.Values(tagField)

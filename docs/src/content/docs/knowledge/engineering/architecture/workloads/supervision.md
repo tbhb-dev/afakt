@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T21:30:00Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
@@ -167,7 +166,7 @@ Each workload has a folder that only its user can open:
 | File | Contents | Written by |
 | --- | --- | --- |
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
-| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload | Worker, before anything else |
+| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
 | Lease generation file | The current lease generation | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
@@ -182,6 +181,7 @@ Each workload has a folder that only its user can open:
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
 - **The hypervisor process can write to its disks only.** It can't open the other files. The control socket is outside the folder, and the hypervisor process can't open it either.
 - **The worker doesn't trust any file that the hypervisor process can write.**
+- **[Audit records](../audit/writing.md#from-a-supervisor-to-the-server) that the server hasn't confirmed yet aren't in this folder** (proposed). For each supervisor, the worker keeps a file in a folder of its own. A `delete` of the workload leaves the file alone until the server has everything in it.
 
 ## Control socket
 
@@ -348,7 +348,7 @@ On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Comman
 | --- | --- | --- |
 | Who prepares and starts | The worker | `afakt`, in `create` or `run` |
 | Who may use it | Policy on the server | Whoever can open the folder |
-| Audit | The server's audit log | A log of events in the folder |
+| Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
 | Owner | A worker with a lease generation | None. Any `afakt` of the same user |
 | Time limits | The supervisor. The server, while the workload is `exited` (proposed) | The supervisor. Nobody, while the workload is `exited` |
 | After a crash of the supervisor | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |
@@ -365,7 +365,7 @@ The folder is in the user's own data:
 
 The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
 
-**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
+**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones (proposed). They share the memory and CPUs of the host, and nothing divides those between them.
 
 **Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
 

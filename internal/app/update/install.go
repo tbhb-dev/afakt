@@ -17,7 +17,10 @@ var ErrForeign = errors.New("files in the way: move them, then run \"afaktup ins
 
 // Install installs the newest release, or repairs it. It returns the version whose
 // afakt runs afterwards.
-func (u Updater) Install(ctx context.Context) (string, error) {
+func (u Updater) Install(whole context.Context) (string, error) {
+	ctx, stop := u.Limit(whole)
+	defer stop()
+
 	// First, so that nothing is downloaded in vain.
 	foreign := u.Installation.Foreign(ctx)
 	if len(foreign) > 0 {
@@ -35,11 +38,11 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("install: %w", err)
 	}
 
-	current, err := u.apply(ctx, newest, true, u.link)
+	current, err := u.apply(ctx, whole, newest, true, u.link)
 
 	// The next update then tries at once. This claims none: only one that ran says so.
-	if err == nil && u.State.Load(ctx).Error != "" {
-		err = u.State.Save(ctx, release.Record{}) //nolint:exhaustruct_v5 // An empty one.
+	if err == nil && u.State.Load(whole).Error != "" {
+		err = u.State.Save(whole, release.Record{}) //nolint:exhaustruct_v5 // An empty one.
 	}
 
 	if err != nil {
@@ -56,7 +59,7 @@ func (u Updater) Install(ctx context.Context) (string, error) {
 // With repair, it downloads a version that's there anew. Without, it downloads only
 // one that isn't. link runs for each program after its trial.
 func (u Updater) apply(
-	ctx context.Context, listed release.Release, repair bool,
+	ctx, whole context.Context, listed release.Release, repair bool,
 	link func(context.Context, release.Program) error,
 ) (string, error) {
 	current, updater, err := u.linked(ctx)
@@ -76,7 +79,11 @@ func (u Updater) apply(
 	}
 
 	if wanted {
-		err = u.add(ctx, listed)
+		var stop context.CancelFunc
+
+		ctx, stop, err = u.add(ctx, whole, listed)
+		defer stop()
+
 		if err != nil {
 			return "", err
 		}
@@ -104,28 +111,34 @@ func (u Updater) wanted(
 }
 
 // add verifies the signature of a release, and only then downloads its bundle and
-// adds it as a version, or repairs that version.
-func (u Updater) add(ctx context.Context, listed release.Release) error {
+// adds it as a version, or repairs that version. The download runs under whole, so
+// only an interrupt and its own limits end it. add returns the context for what
+// comes next: after a download, one with a new limit.
+func (u Updater) add(
+	ctx, whole context.Context, listed release.Release,
+) (context.Context, context.CancelFunc, error) {
 	err := u.verify(ctx, listed)
 	if err != nil {
-		return err
+		return ctx, func() {}, err
 	}
 
 	u.Notices.Downloading(ctx, listed.Version, listed.Platforms[u.Platform].Size)
 
 	stage, err := u.Installation.Stage(ctx)
 	if err != nil {
-		return errors.Join(err)
+		return ctx, func() {}, errors.Join(err)
 	}
 	// Also after a failure, so that a full disk gets its space back.
 	defer stage.Clear(context.WithoutCancel(ctx))
 
-	err = u.Bundles.Archive(ctx, listed, u.Platform, stage.Path())
+	err = u.Bundles.Archive(whole, listed, u.Platform, stage.Path())
+	next, stop := u.Limit(whole)
+
 	if err != nil {
-		return fmt.Errorf("download: %w", err)
+		return next, stop, fmt.Errorf("download: %w", err)
 	}
 
-	return errors.Join(stage.Add(ctx, listed.Version))
+	return next, stop, errors.Join(stage.Add(next, listed.Version))
 }
 
 // move brings a program from its version up to the listed one, and then runs link.

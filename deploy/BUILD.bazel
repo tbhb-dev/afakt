@@ -6,6 +6,12 @@ load("@afakt_rules_python//:defs.bzl", "pytest_test")
 
 repo_files()
 
+filegroup(
+    name = "afakt_server_chart",
+    srcs = glob(["helm/afakt-server/**"]),
+    visibility = ["//test/e2e/chart:__pkg__"],
+)
+
 pytest_test(
     name = "server_update_test",
     srcs = [

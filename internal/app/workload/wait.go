@@ -8,12 +8,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"sync/atomic"
-	"syscall"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -24,15 +21,21 @@ const (
 )
 
 // keyboard is the standard input of a run with -t, which is a terminal.
-type keyboard struct{ *os.File }
+type keyboard struct{ io.Reader }
 
 // Attend starts the main process of a new workload and sees it to its end. Then it
 // deletes the workload if opts ask for that. A first signal on signals goes to the
 // process, and a second one ends the wait. With a terminal in opts.Streams, stdin is
 // that one.
 func Attend(
-	ctx context.Context, attached Attached, terminal Terminal, workloadID string,
-	opts workload.LocalRun, stdin io.Reader, stdout, stderr io.Writer, signals <-chan os.Signal,
+	ctx context.Context,
+	attached Attached,
+	terminal Terminal,
+	workloadID string,
+	opts workload.LocalRun,
+	stdin io.Reader,
+	stdout, stderr io.Writer,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	code, killed, err := attend(ctx, attached, terminal, opts.Streams.Terminal != "",
 		stdin, stdout, stderr, signals)
@@ -47,12 +50,12 @@ func Attend(
 
 func attend(
 	ctx context.Context, proc Attached, terminal Terminal, interactive bool,
-	stdin io.Reader, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (int, bool, error) {
 	var size *workload.TerminalSize
 
-	if file, ok := stdin.(*os.File); ok && interactive {
-		stdin, size = keyboard{file}, usableSize(ctx, terminal, int(file.Fd()))
+	if interactive {
+		stdin, size = keyboard{stdin}, usableSize(ctx, terminal, stdin)
 	}
 
 	//nolint:contextcheck // The terminal lasts as long as wait, not as the command's context.
@@ -66,7 +69,7 @@ func runResult(code int, err error, killed bool) (int, error) {
 	switch {
 	case err != nil:
 		return 0, err
-	case code == killedStatus && !killed:
+	case code == workload.KilledStatus && !killed:
 		return code, errMemory
 	default:
 		return code, nil
@@ -89,8 +92,8 @@ func finished(err error) bool {
 //
 //nolint:cyclop,gocognit // One loop over all that can happen to a main process.
 func wait(
-	proc port.Process, start func() error, terminal Terminal, stdin io.Reader,
-	signals <-chan os.Signal,
+	proc Process, start func() error, terminal Terminal, stdin io.Reader,
+	signals <-chan workload.Signal,
 ) (_ int, _ bool, err error) {
 	//nolint:exhaustruct_v5 // Remaining fields hold wait state populated as events arrive.
 	state := &mainWait{
@@ -141,7 +144,7 @@ func wait(
 }
 
 type mainWait struct {
-	proc     port.Process
+	proc     Process
 	terminal Terminal
 	stdin    io.Reader
 
@@ -206,7 +209,7 @@ func (m *mainWait) attach(running bool) error {
 func (m *mainWait) openKeyboard(keys keyboard) error {
 	gone := make(chan error, 1)
 
-	restore, err := console(context.Background(), m.terminal, int(keys.Fd()), m.proc, nil,
+	restore, err := console(context.Background(), m.terminal, keys.Reader, m.proc, nil,
 		func(failed error) {
 			// A write fails once the program has ended, and its status says how.
 			if errors.Is(failed, errTerminalRead) {
@@ -223,7 +226,7 @@ func (m *mainWait) openKeyboard(keys keyboard) error {
 	return nil
 }
 
-func (m *mainWait) signal(sig os.Signal) error {
+func (m *mainWait) signal(sig workload.Signal) error {
 	if m.interrupted {
 		return interruption(stoppedWaiting)
 	}
@@ -234,9 +237,9 @@ func (m *mainWait) signal(sig os.Signal) error {
 	}
 
 	// The send must not delay a second interrupt.
-	go func() { _ = m.proc.Signal(guestSignal(sig)) }()
+	go func() { _ = m.proc.Signal(sig) }()
 
-	if sig == syscall.SIGTERM {
+	if sig == workload.Terminate {
 		m.killTimer = time.AfterFunc(termGrace, func() {
 			m.killed.Store(true)
 			_ = m.proc.Signal(workload.Kill)

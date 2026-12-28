@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx60fft92s0f6tjmy458
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the numbers of new audit records go on from its last checkpoint
+  system: observer
+  shall: add their fingerprints to its running hash, and sign a new checkpoint
+x-afakt-reason: Somebody who controls the server's computer then can't change old records without a trace.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+x-afakt-verification:
+  rewritten-chain:
+    method: test
+    level: part
+    shows: The test changes an old record and makes all later ones again. Then two more days pass. The check against the observer's checkpoints fails.

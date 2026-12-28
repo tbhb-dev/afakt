@@ -129,17 +129,10 @@ func TestMigrationLockTimeout(t *testing.T) {
 	t.Parallel()
 
 	path := emptySchema(t)
-	openStore(t, path)
-
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	// Migration 12 changes a table that a reader still holds.
-	const rewind = "DROP TABLE deployments; UPDATE schema_migrations SET version = 11"
-
-	_, err := database.ExecContext(t.Context(), rewind)
-	if err != nil {
-		t.Fatal(err)
-	}
+	storetest.MigrateTo(t, postgres.Migrations(), 11, database)
 
 	reader, err := database.BeginTx(t.Context(), nil)
 	if err != nil {
@@ -185,7 +178,7 @@ func lockServer(ctx context.Context, address string) (app.Lock, error) {
 	}
 	lock, _, err := direct.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The contract looks at the error.
+	return lock, err
 }
 
 func TestServerLockHolder(t *testing.T) {

@@ -81,7 +81,7 @@ func (p peer) expect(t *testing.T, id int, want string) {
 func hang(ctx context.Context, _ guestv1.ExecParams) (guestv1.ExecResult, error) {
 	<-ctx.Done()
 
-	return guestv1.ExecResult{}, ctx.Err() //nolint:wrapcheck // as it is
+	return guestv1.ExecResult{}, ctx.Err()
 }
 
 func serveCalls(t *testing.T, calls hostconn.Calls) (peer, <-chan error, func()) {

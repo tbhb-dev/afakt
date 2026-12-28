@@ -2,6 +2,8 @@
   border-radius: var(--afakt-shape-control-corner);
   display: inline-flex;
   align-items: center;
+  width: fit-content;
+  padding-inline-end: var(--afakt-space-8);
   gap: var(--afakt-space-4);
   font: var(--afakt-text-label-small);
   font-weight: var(--afakt-font-weight-semibold);

@@ -19,7 +19,7 @@ import (
 	"golang.org/x/term"
 
 	"go.tbhb.dev/afakt/internal/driver/process"
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 var _ error = (*exec.ExitError)(nil) // errors.AsType matches the pointer.
@@ -81,11 +81,11 @@ func Run(
 
 	var observeErr error
 
-	if childSig := host.ChildSignal(); childSig != nil {
+	if childSig := terminaldriver.ChildSignal(); childSig != nil {
 		signals := make(chan os.Signal, 1)
 		signal.Notify(signals, childSig)
 
-		observeErr = observeChild(ctx, cmd.Process, signals, host.CheckChild)
+		observeErr = observeChild(ctx, cmd.Process, signals, terminaldriver.CheckChild)
 		signal.Stop(signals)
 	}
 

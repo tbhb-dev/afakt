@@ -17,7 +17,8 @@ sys.path.insert(0, str(Path("ci/release").resolve()))
 import prune  # noqa: F401  # coverage measures the module by this name
 
 BASE = "/orgs/tbhb-dev/packages/container"
-OTHERS = ("afakt", "afakt-workload", "afakt-guest-init", "afakt-server")
+OTHERS = ("afakt", "afakt-workload", "afakt-guest-init")
+PACKAGES = (*OTHERS, "afakt-server", "afakt-bundle")
 TAGS = "repos/tbhb-dev/afakt/git/refs/tags"
 
 
@@ -93,7 +94,21 @@ def test_bundles_and_their_tags_stay_for_14_days(
     assert deleted == expected
 
 
-@pytest.mark.parametrize("package", [*OTHERS, "afakt-bundle"])
+def test_server_images_and_their_tags_stay_for_30_days(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Release 1 is expired, 2 has only its server's image left, and 15 is old but
+    # one of the newest ten. The bundles of 1 and 2 went long ago.
+    servers = [version(1, 31), version(2, 29), version(15, 40)]
+    bundles = [version(count, 13) for count in range(3, 16)]
+    packages = {"afakt-server": servers, "afakt-bundle": bundles}
+    assert run(monkeypatch, git_refs(range(1, 16)), packages) == [
+        f"{BASE}/afakt-server/versions/1",
+        f"{TAGS}/v0.1.0-dev.1+abcdef0",
+    ]
+
+
+@pytest.mark.parametrize("package", PACKAGES)
 def test_canceled_releases_go_after_a_day(
     package: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -136,7 +151,7 @@ def test_nothing_goes_without_the_git_tags(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     deleted: list[str] = []
-    packages = {name: [version(20, 30)] for name in (*OTHERS, "afakt-bundle")}
+    packages = {name: [version(20, 30)] for name in PACKAGES}
     with pytest.raises(error):
         run(monkeypatch, refs, packages, deleted=deleted)
     assert not deleted

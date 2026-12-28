@@ -44,7 +44,7 @@ export const collections = {
     "x-afakt-relations": z.object({ "derived-from": paths }),
     "x-afakt-verification": z.record(z.string(), z.object({
       method: z.string(),
-      level: z.enum(["part", "whole"]),
+      level: z.enum(["part", "whole"]).optional(),
       platforms: z.array(z.string()).optional(),
       shows: z.string(),
     })).default({}),

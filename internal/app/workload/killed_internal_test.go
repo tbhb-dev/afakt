@@ -14,26 +14,25 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 // standIn is a Local made of functions.
 type standIn struct {
-	enter  func(context.Context) (port.Guest, error)
+	enter  func(context.Context) (Guest, error)
 	exited func() (int, bool, error)
 }
 
 //nolint:ireturn // A stand-in returns whatever guest the test wants.
-func (s standIn) Enter(ctx context.Context, _ string, _ time.Duration) (port.Guest, error) {
+func (s standIn) Enter(ctx context.Context, _ string, _ time.Duration) (Guest, error) {
 	return s.enter(ctx)
 }
 
 func (s standIn) Exited(context.Context, string) (int, bool, error) { return s.exited() }
 
 // entering is a Local that nobody asks about the end of its main process.
-func entering(enter func(context.Context) (port.Guest, error)) standIn {
+func entering(enter func(context.Context) (Guest, error)) standIn {
 	return standIn{
 		enter:  enter,
 		exited: func() (int, bool, error) { return 0, false, workload.ErrUnsupported },
@@ -43,7 +42,7 @@ func entering(enter func(context.Context) (port.Guest, error)) standIn {
 // exiting is a Local that nobody enters.
 func exiting(exited func() (int, bool, error)) standIn {
 	return standIn{
-		enter:  func(context.Context) (port.Guest, error) { return nil, workload.ErrUnsupported },
+		enter:  func(context.Context) (Guest, error) { return nil, workload.ErrUnsupported },
 		exited: exited,
 	}
 }

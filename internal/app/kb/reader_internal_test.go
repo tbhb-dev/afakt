@@ -200,7 +200,7 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	files := withSchemas(map[string]string{source: page})
 	files[schemaFile] = "disk-status"
 	sources := onDisk(files)
-	sources.views[commitView(headCommit)] = withSchemas(map[string]string{source: page})
+	sources.views[commitView()] = withSchemas(map[string]string{source: page})
 
 	_, now, err := reader(sources).Load(t.Context(), "", "", nil, nil)
 	if status := pageAt(t, now, source).Status(); err != nil || status != "disk" {
@@ -218,6 +218,49 @@ func TestEachViewUsesItsSchemas(t *testing.T) {
 	if got.Commit != headCommit || len(got.Gaps) != 1 || len(items) != 1 ||
 		items[0].Status != "old" {
 		t.Errorf("commit: %+v", got)
+	}
+}
+
+// A commit from before the knowledge base covers nothing, and that's an answer.
+func TestAssembleCommitWithoutPages(t *testing.T) {
+	t.Parallel()
+
+	sources := onDisk(nil)
+
+	_, err := reader(sources).Assemble(t.Context(), "", "HEAD", nil, nil)
+	if !errors.Is(err, errNoView) {
+		t.Errorf("a commit that can't be opened: got %v", err)
+	}
+
+	sources.views[commitView()] = map[string]string{readme: ""}
+
+	got, err := reader(sources).Assemble(t.Context(), "", "HEAD", []string{readme}, nil)
+	if err != nil || got.Commit != headCommit || len(got.Binding)+len(got.Index) != 0 {
+		t.Errorf("got %+v, %v", got, err)
+	}
+}
+
+// noCommit has no revision that a command can name.
+type noCommit struct{ *repository }
+
+func (noCommit) ResolveCommit(context.Context, string, string) (string, error) {
+	return "", errNoView
+}
+
+// A wrong path is the error, even if the revision is wrong too.
+func TestAssemblePathBeforeCommit(t *testing.T) {
+	t.Parallel()
+
+	sources := noCommit{onDisk(nil)}
+
+	_, err := reader(sources).Assemble(t.Context(), "", "unknown", []string{above}, nil)
+	if !errors.Is(err, errOutside) {
+		t.Errorf("got %v", err)
+	}
+
+	_, err = reader(sources).Assemble(t.Context(), "", "unknown", nil, nil)
+	if !errors.Is(err, errNoView) {
+		t.Errorf("unknown revision: got %v", err)
 	}
 }
 
@@ -250,7 +293,7 @@ func TestNamesStartAtFolder(t *testing.T) {
 		}},
 	} {
 		sources := onDisk(files)
-		sources.views[commitView(headCommit)] = files
+		sources.views[commitView()] = files
 
 		err := row.run(reader(sources), row.inside)
 		if err != nil {
@@ -292,6 +335,7 @@ func TestQueryAnswer(t *testing.T) {
 	want := kbquery.Answer{
 		Results: []kbquery.Result{{
 			ID: "", Path: source, Type: "Fruit", Status: "", Title: "Pear", Description: "",
+			Rule: nil,
 		}},
 		Read: 2, Unreadable: []string{docs + "bad.md"}, Unmatched: nil,
 	}
@@ -351,7 +395,7 @@ func TestAssembleKnowsFilesOutsideDocs(t *testing.T) {
 	t.Parallel()
 
 	sources := onDisk(nil)
-	sources.views[commitView(headCommit)] = withSchemas(map[string]string{
+	sources.views[commitView()] = withSchemas(map[string]string{
 		source: `{"Data": {"x-afakt-relations": {"describes": ["../../../../README.md"]}}}`,
 		readme: "",
 	})

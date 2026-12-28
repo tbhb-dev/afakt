@@ -8,7 +8,6 @@ package vmprovider //nolint:testpackage // Exercise the private boot listener.
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,14 +18,15 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"pgregory.net/rapid"
 
+	"go.tbhb.dev/afakt/internal/adapter/control"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
-
-const bootOwnerID = "workload"
 
 // The guest formats the scratch disk on the host's word, so the host has to look
 // at the very copy that it attaches.
@@ -34,6 +34,8 @@ func TestMachineChecksScratch(t *testing.T) {
 	var plan boot
 
 	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
+	sizes := workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
+	plan.Spec.Resources.Disks = sizes
 
 	err := errors.Join(PrepareDisks(plan.Templates),
 		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
@@ -50,7 +52,7 @@ func TestMachineChecksScratch(t *testing.T) {
 
 	for _, argument := range []string{
 		" afakt.scratch.blank=1 ", " afakt.packs=none ",
-		fmt.Sprintf(" afakt.scratch=%d ", scratchSize), fmt.Sprintf(" afakt.work=%d ", workspaceSize),
+		fmt.Sprintf(" afakt.scratch=%d ", sizes.Scratch), fmt.Sprintf(" afakt.work=%d ", sizes.Workspace),
 	} {
 		if !strings.Contains(spec.CommandLine, argument) {
 			t.Fatalf("empty disks: %q is missing %q", spec.CommandLine, argument)
@@ -118,42 +120,6 @@ func checkSigned(t *testing.T, plan boot, spec workload.Machine) {
 	}
 }
 
-// The launching owner can stop a boot it hasn't adopted. A shutdown that's
-// waiting on the guest doesn't block a kill.
-func TestAuthorityDuringBoot(t *testing.T) {
-	t.Parallel()
-
-	owner := workload.Owner{WorkloadID: bootOwnerID, Generation: 1}
-	fence := new(authority)
-	fence.owner = owner
-
-	local, remote := net.Pipe()
-
-	t.Cleanup(func() { _ = local.Close(); _ = remote.Close() })
-
-	go func() {
-		var reply [1]byte
-		for {
-			_, err := remote.Read(reply[:])
-			if err != nil {
-				return
-			}
-		}
-	}()
-
-	if !fence.apply(local, [1]byte{'S'}, owner) || !fence.apply(local, [1]byte{'K'}, owner) {
-		t.Fatal("the launching owner couldn't stop the boot")
-	}
-
-	adopting := new(authority)
-	adopting.owner = owner
-	adopting.apply(local, [1]byte{'B'}, owner)
-
-	if !adopting.adopted {
-		t.Fatal("the launching owner couldn't adopt")
-	}
-}
-
 func TestHaltReportsTheSync(t *testing.T) {
 	t.Parallel()
 
@@ -197,42 +163,74 @@ func TestHaltReportsTheSync(t *testing.T) {
 	}
 }
 
-// A managed shutdown's command arrives under a deadline that the save outlasts.
+// askHalt sends one operation as a client does. The supervisor has to accept it.
+func askHalt(t *testing.T, stopping *halt, operation byte) net.Conn {
+	t.Helper()
+
+	request := make([]byte, control.KeySize+1)
+	request[control.KeySize] = operation
+
+	local, remote := net.Pipe()
+
+	t.Cleanup(func() { _ = remote.Close() })
+
+	go control.Authenticate(local, request[:control.KeySize], func(conn net.Conn, opcode byte) {
+		handleRequest(conn, opcode, stopping.request)
+	})
+
+	var ack [1]byte
+
+	_, err := remote.Write(request)
+	if err == nil {
+		_, err = io.ReadFull(remote, ack[:])
+	}
+
+	if err != nil || ack[0] != operation {
+		t.Fatalf("%c: answer %q, %v", operation, ack, err)
+	}
+
+	return remote
+}
+
+// A shutdown that waits for the guest doesn't hold up a kill.
+func TestKillDuringShutdown(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		stopping := newHalt()
+		shutdown := askHalt(t, stopping, 'S')
+
+		askHalt(t, stopping, 'K')
+		synctest.Wait()
+
+		if stopping.forced.Err() == nil {
+			t.Error("the kill waits for the shutdown")
+		}
+
+		go stopping.settle(false)
+
+		result, err := io.ReadAll(shutdown)
+		if err != nil || string(result) != "u" {
+			t.Fatalf("result of the shutdown: %q, %v", result, err)
+		}
+	})
+}
+
+// A save can take longer than a client has for its request.
 func TestSaveOutlastsTheCommand(t *testing.T) {
 	t.Parallel()
 
-	owner := workload.Owner{WorkloadID: bootOwnerID, Generation: 1}
-	fence := new(authority)
-	fence.owner = owner
+	synctest.Test(t, func(t *testing.T) {
+		stopping := newHalt()
+		shutdown := askHalt(t, stopping, 'S')
 
-	stopping := newHalt()
-	local, remote := net.Pipe()
+		time.AfterFunc(supervisor.SaveLimit, func() { stopping.settle(true) })
 
-	t.Cleanup(func() { _ = local.Close(); _ = remote.Close() })
-
-	go fence.command(local, stopping.request)
-
-	_ = remote.SetDeadline(time.Now().Add(resultLimit))
-
-	_, err := remote.Write([]byte{'S'})
-	if err == nil {
-		err = json.NewEncoder(remote).Encode(owner)
-	}
-
-	var reply [2]byte
-	if err == nil {
-		_, err = io.ReadFull(remote, reply[:1])
-	}
-
-	time.AfterFunc(stopLimit+time.Second, func() { stopping.settle(true) })
-
-	if err == nil {
-		_, err = io.ReadFull(remote, reply[1:])
-	}
-
-	if err != nil || reply != [2]byte{'S', savedResult} {
-		t.Fatalf("reply %q: %v", reply, err)
-	}
+		result, err := io.ReadAll(shutdown)
+		if err != nil || string(result) != string(rune(savedResult)) {
+			t.Fatalf("result of the shutdown: %q, %v", result, err)
+		}
+	})
 }
 
 // endingVM is a VM whose guest never powers it off.
@@ -343,14 +341,13 @@ func checkGuestFinish(t *testing.T, bootErr error) {
 }
 
 func TestStorageSizes(t *testing.T) {
-	sizes := rapid.SampledFrom([]int64{4 << 10, 1 << 20, diskSize})
-	targets := rapid.SampledFrom([]int64{2 << 10, 2 << 20, workspaceSize, scratchSize})
+	sizes := rapid.SampledFrom([]int64{4 << 10, diskSize, 64 << 30})
+	targets := rapid.SampledFrom([]int64{2 << 30, 32 << 30, 64 << 30, 1 << 40})
 
 	rapid.Check(t, func(draw *rapid.T) {
 		var plan boot
 
 		plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
-		plan.Managed = rapid.Bool().Draw(draw, "managed")
 
 		artifact := rapid.Bool().Draw(draw, "artifact")
 		marked := rapid.Bool().Draw(draw, "marked")
@@ -388,7 +385,7 @@ func TestStorageSizes(t *testing.T) {
 		}
 
 		expScratch, expWork := max(srcScratch, wantScratch), srcWork
-		if !plan.Managed && !artifact && marked && workBlank {
+		if !artifact && marked && workBlank {
 			expWork = max(srcWork, wantWork)
 		}
 
@@ -397,6 +394,27 @@ func TestStorageSizes(t *testing.T) {
 
 		checkDiskArgs(draw, args, expScratch, expWork)
 	})
+}
+
+// A boot record can hold any size.
+func TestGrowthLimits(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "copy")
+
+	err := writeSparse(path, diskSize, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, size := range []int64{0, 2<<30 - 1, 1<<40 + 1} {
+		err := growDisk(path, size)
+
+		info, statErr := os.Stat(path)
+		if !errors.Is(err, os.ErrInvalid) || statErr != nil || info.Size() != diskSize {
+			t.Fatalf("grow to %d: got %v, %v, %v", size, err, info, statErr)
+		}
+	}
 }
 
 func checkDiskArgs(draw *rapid.T, args string, scratch, work int64) {
@@ -527,7 +545,9 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 
 	t.Chdir(t.TempDir())
 
-	_, _, err = plan.storage(t.Context(), scratchSize, workspaceSize)
+	sizes := workload.DefaultDiskSizes()
+
+	_, _, err = plan.storage(t.Context(), sizes.Scratch, sizes.Workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -550,13 +570,13 @@ func TestStorageSecondStartLeavesDisks(t *testing.T) {
 		}
 	}
 
-	_, _, err = plan.storage(t.Context(), scratchSize*2, workspaceSize*2)
+	_, _, err = plan.storage(t.Context(), sizes.Scratch*2, sizes.Workspace*2)
 	if !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second storage: got %v, want %v", err, os.ErrExist)
 	}
 
-	checkUnchangedDisk(t, root, scratchDisk, scratchSize, originalWork)
-	checkUnchangedDisk(t, root, workDisk, workspaceSize, originalWork)
+	checkUnchangedDisk(t, root, scratchDisk, sizes.Scratch, originalWork)
+	checkUnchangedDisk(t, root, workDisk, sizes.Workspace, originalWork)
 }
 
 func checkUnchangedDisk(t *testing.T, root *os.Root, name string, size int64, contents string) {

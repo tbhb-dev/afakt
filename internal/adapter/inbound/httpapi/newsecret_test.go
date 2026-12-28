@@ -22,7 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -47,7 +46,7 @@ func (f fakeCreator) Prepare(
 	ctx context.Context, record secret.Secret, skipTool bool,
 ) (string, error) {
 	_, err := f(ctx, secrets.NewSecret{
-		Record: record, Value: port.NewSecretValue(nil), SkipCheck: skipTool, Actor: "",
+		Record: record, Value: secret.NewBytes(nil), SkipCheck: skipTool, Actor: "",
 	})
 
 	return fmt.Sprintf("/%s/%s/%t", record.ProjectID, record.Name, skipTool), err
@@ -264,7 +263,7 @@ func TestNewSecretAnswers(t *testing.T) {
 		shown.WriteString(body)
 
 		if status != test.status || !holds(body, test.want, said[test.want]) ||
-			header.Get("Cache-Control") != "no-store" ||
+			header.Get("Cache-Control") != noStore ||
 			(status == 201) != (header.Get("Location") == "/api/v1/secrets/secret_1") ||
 			(status < 300 || test.err != nil) != (created == 1) {
 			t.Errorf("%+v: got %d %v %s", test, status, header, body)

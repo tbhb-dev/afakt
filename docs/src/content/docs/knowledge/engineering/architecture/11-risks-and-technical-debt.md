@@ -2,14 +2,11 @@
 description: Design risks in afakt's architecture and the open work that answers each.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T16:47:31Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T02:31:22Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-25"
 tags: [afakt, architecture]
 title: Risks and technical debt
 type: Architecture Overview
@@ -30,7 +27,7 @@ These are risks in the design itself. A gap between the code and the design appe
 | On vz, the VM runs inside `afakt-workload`. | A supervisor crash ends the launch as `lost`. | By design on vz. Re-keying a surviving guest is open and applies only where the hypervisor runs outside the supervisor. |
 | The embedded Temporal server takes time to restart. | An upgrade or crash can stall workflows. | One measurement showed a 26 s gap, so it counts as an outage until a new handover measurement. |
 | Telemetry loss blinds detectors. | A dropped collector batch hides faults from the detectors that read telemetry. | Proposed: measure telemetry loss. The outside probe is the one detection channel that works independently of the server. |
-| Store growth has no bound until the design decides retention. | Records, transcripts, and telemetry grow until a disk fills. | The design sets retention for idempotency keys, model request records, outbox rows, and images. It keeps launches, sessions, and alarm occurrences indefinitely, and their expiry and the volume forecast still need a design. |
+| Store growth has no bound until the design decides retention. | Records, transcripts, and telemetry grow until a disk fills. | The design sets retention for idempotency keys, model request records, outbox rows, and images. It proposes one for the [audit log](audit/storage.md#growth), with a forecast. It keeps launches, sessions, and alarm occurrences indefinitely, and their expiry and the volume forecast still need a design. |
 | Model and Model Context Protocol (MCP) clients differ in their timeouts. | A long tool call can fail inside the harness before the gateway answers. | The gateway sends progress and answers before each harness's measured deadline. |
 
 ## Technical debt

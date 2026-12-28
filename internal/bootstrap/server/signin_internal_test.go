@@ -6,7 +6,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,7 +31,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
 )
@@ -53,8 +51,8 @@ func signIn() string {
 // fakeClaude keeps the value that it gets, and hands the home of a check to the test.
 type fakeClaude func(home string)
 
-func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (fakeClaude) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	result.Value = value
 
@@ -62,11 +60,11 @@ func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
 }
 
 func (f fakeClaude) Check(
-	_ context.Context, home string, _ port.SecretValue,
-) (port.SecretAccount, error) {
+	_ context.Context, home string, _ secret.Bytes,
+) (secret.Account, error) {
 	f(home)
 
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
+	return secret.Account{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
@@ -94,12 +92,12 @@ func (s slowStore) Put(
 
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err() //nolint:wrapcheck // A fake.
+		return nil, ctx.Err()
 	case <-s.end:
 	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
 	}
 
-	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+	return s.Fake.Put(ctx, key, value)
 }
 
 // endSave expects the server to still run after enough, ends the save, and returns what the
@@ -224,7 +222,7 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 		content, err := os.ReadFile(path) // #nosec G304 G122 -- The test's own folder.
 		texts = append(texts, string(content))
 
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}))
 
 	for _, value := range []string{routeValue, base64.StdEncoding.EncodeToString([]byte(routeValue))} {
@@ -434,8 +432,8 @@ func TestCodexSignIn(t *testing.T) {
 
 	t.Cleanup(func() { requireOK(t, stop()) })
 
-	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
-	raw, claims := codexAuthJSON(expires.Unix())
+	// The access token has ended. The sign-in hasn't.
+	raw, claims := codexAuthJSON(time.Now().Add(-14 * 24 * time.Hour).Unix())
 	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
 	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
 	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
@@ -468,7 +466,7 @@ func TestCodexSignIn(t *testing.T) {
 	checkKept(t, state, values, 0)
 
 	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
-		`"state":"ready"`, `"expiry":"exact"`, expires.Format(time.RFC3339))
+		`"state":"ready"`, `"expiry":"unknown"`)
 
 	var record struct {
 		ID string `json:"id"`
@@ -501,22 +499,12 @@ func checkSavedCodex(
 	const (
 		profiles = "/api/v1/llm-profiles"
 		ref      = profiles + "/codex:trial"
-		expire   = "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?"
 	)
 
 	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
 	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
 	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
-
-	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, database.Close()) })
-
-	_, err = database.ExecContext(t.Context(), expire, secretID)
-	requireOK(t, err)
-
-	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
-	expect("GET "+profiles, "", http.StatusOK, `"state":"needs-rotation"`)
+	expect("GET "+profiles, "", http.StatusOK, `"state":"ready"`)
 }
 
 func codexAuthJSON(seconds int64) (string, string) {

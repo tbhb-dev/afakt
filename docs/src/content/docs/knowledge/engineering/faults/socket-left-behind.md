@@ -3,7 +3,7 @@ type: Fault
 title: A killed server leaves its socket file behind
 description: The next server replaces the file, or keeps it and doesn't start.
 x-afakt-id: 01mafp26xhfqgs2hrd03g5tstx
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:02:38Z"
@@ -19,11 +19,13 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/driver/sockets/listen_internal_test.go#TestSocketKept"
     shows: stand-in
+  - test: "internal/bootstrap/server/listeners_internal_test.go#TestServerStatus"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/server.go
-    names: [prepareFolder]
+    names: [prepareFolder, serveAll]
   - file: internal/driver/sockets/listen.go
     names: [clearPath, remove]
 ---
@@ -42,7 +44,7 @@ None if the file is in a private folder, as the default one is. In any other fol
 
 ## Cause
 
-`kill -9`, a [crash](server-crash.md), or a power loss, on a server with a socket. Reproduced with `kill -9`. How often it happens is a guess.
+`kill -9`, a [crash](server-crash.md), or a power loss, on a server with a socket. A test in the repository reproduces it: it kills a server and starts another one on the same socket. How often it happens is a guess.
 
 ## Prevention
 
@@ -50,7 +52,7 @@ None. A killed process can't clean up.
 
 ## Detection
 
-If the server keeps the file, the start fails within seconds. The error has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check for a running server` and the reason. If a program answers, the error is `server-already-running: a program answers on this socket`. For a normal file or a symbolic link at the path, it's `the file isn't a socket, so afakt keeps it`. A server that replaces the file doesn't log it.
+The start fails if the server keeps the file. The error on Linux and a Mac has the file's path and `nothing answers on this socket, but afakt deletes only yours, in a folder of yours with mode 0700: check that no server uses it, then delete it`. If the check itself failed, the error has `check for a running server` and the reason. If a program answers, the error is `server-already-running: a program answers on this socket`. For a normal file or a symbolic link at the path, it's `the file isn't a socket, so afakt keeps it`. Windows shows only the path and the system's own reason. A server that replaces the file doesn't log it.
 
 ## Handling
 

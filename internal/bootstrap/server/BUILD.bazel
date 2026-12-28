@@ -18,6 +18,7 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/supervisorlink",
+        "//internal/adapter/inbound/web",
         "//internal/adapter/inbound/webhook",
         "//internal/adapter/outbound/egress",
         "//internal/adapter/outbound/imagecache",
@@ -59,7 +60,6 @@ go_test(
         "codex_internal_test.go",
         "handover_internal_test.go",
         "imagepulls_internal_test.go",
-        "llmprofiles_internal_test.go",
         "models_internal_test.go",
         "secretroutes_internal_test.go",
         "secrets_internal_test.go",
@@ -104,7 +104,6 @@ go_test(
         "//internal/domain/llmprofile",
         "//internal/domain/network",
         "//internal/domain/ownership",
-        "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/driver/service",
         "//internal/support/faults",

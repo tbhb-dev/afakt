@@ -169,7 +169,6 @@ func summarize(report kblint.Report, now *kb.Corpus, rules *kblint.Set) summary 
 	return result
 }
 
-//nolint:wrapcheck // The command wraps write errors.
 func (s summary) write(out io.Writer, format string, all bool) error {
 	limit := reportLimit
 	if all {

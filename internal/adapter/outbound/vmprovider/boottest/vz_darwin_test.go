@@ -24,7 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -140,7 +140,7 @@ func TestTrial(t *testing.T) {
 //nolint:ireturn // The fixture uses the Guest port returned by Provider.
 func launchWithControlCheck(ctx context.Context, t *testing.T, provider vmprovider.Provider,
 	spec workload.WorkloadSpec,
-) (port.Guest, error) {
+) (app.Guest, error) {
 	t.Helper()
 
 	probeCtx, cancel := context.WithCancel(ctx)
@@ -336,7 +336,7 @@ func TestCrash(t *testing.T) {
 	check(t, child.Kill())
 	awaitCrash(ctx, t, watcher.Done(), proc)
 
-	// For an unmanaged guest, reap removes the folder before closing Done.
+	// Without a shutdown, reap removes the folder before closing Done.
 	checkEmptyState(t, provider)
 
 	// Kill only verifies nothing remained on disk; reap removed the files.
@@ -345,7 +345,7 @@ func TestCrash(t *testing.T) {
 	t.Log("killed", child.Pid, "parent", os.Getpid(), "no disks")
 }
 
-func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc port.Process) {
+func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc app.Process) {
 	t.Helper()
 
 	select {
@@ -467,7 +467,7 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 
 // bootID reads the guest kernel's identifier for this boot. It needs no
 // writable workspace, which nothing prepares on this launch path.
-func bootID(t *testing.T, guest port.Guest) string {
+func bootID(t *testing.T, guest app.Guest) string {
 	t.Helper()
 
 	var out bytes.Buffer
@@ -487,55 +487,6 @@ func bootID(t *testing.T, guest port.Guest) string {
 	}
 
 	return id
-}
-
-//nolint:paralleltest // Uses the shared signed VZ fixture.
-func TestTerminateFence(t *testing.T) {
-	provider, spec := vzFixture(t)
-	ctx := t.Context()
-	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
-
-	old, err := provider.Launch(ctx, spec)
-	if err != nil || old == nil {
-		t.Errorf("launch: %v", err)
-
-		return
-	}
-
-	defer func() { _ = old.Kill(context.Background()) }()
-
-	pid := supervisor(t, provider).Pid
-
-	spec.Owner = workload.Owner{WorkloadID: "other", Generation: 2}
-
-	_, err = provider.Launch(ctx, spec)
-	if err == nil {
-		t.Fatal("adopted a different workload")
-	}
-
-	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 2}
-
-	next, err := provider.Launch(ctx, spec)
-	if err != nil || next == nil {
-		t.Errorf("launch: %v", err)
-
-		return
-	}
-
-	defer func() { _ = next.Kill(context.Background()) }()
-
-	if old.Shutdown(ctx) == nil || old.Kill(ctx) == nil {
-		t.Fatal("superseded worker stopped guest")
-	}
-
-	check(t, next.Health(ctx))
-
-	if supervisor(t, provider).Pid != pid {
-		t.Fatal("supervisor replaced")
-	}
-
-	check(t, next.Shutdown(ctx))
-	discardKept(t, provider)
 }
 
 // TestKeylessKill sends a kill to a running guest with no key and with a wrong
@@ -742,7 +693,7 @@ func dialHelper(ctx context.Context, t *testing.T) *os.File {
 	return helper
 }
 
-// TestSandboxedSupervisor boots a managed guest while the supervisor runs under
+// TestSandboxedSupervisor boots a guest while the supervisor runs under
 // a profile that lets it fork nothing and execute only its own binary. The
 // images come from the registry, fetched by this process.
 //
@@ -750,7 +701,6 @@ func dialHelper(ctx context.Context, t *testing.T) *os.File {
 func TestSandboxedSupervisor(t *testing.T) {
 	provider, spec := vzFixture(t)
 	spec.ImageRef = "alpine"
-	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
 
 	binary, err := filepath.EvalSymlinks(provider.Binary)
 	check(t, err)
@@ -991,8 +941,8 @@ grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
 	return found
 }
 
-// TestEmptyInput ends each command's input at once and sends no signal, as a
-// managed workload's exec does. Every command must end.
+// TestEmptyInput ends each command's input at once and sends no signal. Every
+// command must end.
 //
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestEmptyInput(t *testing.T) {
@@ -1039,7 +989,7 @@ func TestEmptyInput(t *testing.T) {
 	discardKept(t, provider)
 }
 
-func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
+func catNothing(ctx context.Context, guest app.Guest) (time.Duration, error) {
 	start := time.Now()
 
 	proc, err := guest.Start(ctx, shell("exec cat"), io.Discard, io.Discard)

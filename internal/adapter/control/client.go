@@ -159,7 +159,7 @@ func (s *Stream) Resize(size guestv1.TtySize) error {
 // Close closes the connection, which ends each call that waits. The command goes
 // on.
 func (s *Stream) Close() error {
-	return s.conn.Close() //nolint:wrapcheck // The connection's own error says enough.
+	return s.conn.Close()
 }
 
 // Copy writes the output to out and stderr until the exit status, and returns

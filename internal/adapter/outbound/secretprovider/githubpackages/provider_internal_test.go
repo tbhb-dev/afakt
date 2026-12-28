@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -38,7 +37,7 @@ func TestClean(t *testing.T) {
 		{"ghp_" + strings.Repeat("b", 35) + "-", "", secret.ValueInvalid},
 		{"github_pat_" + strings.Repeat("A", 80), "", secret.ValueInvalid},
 	} {
-		result, err := provider.Clean(port.NewSecretValue([]byte(input.given)))
+		result, err := provider.Clean(secret.NewBytes([]byte(input.given)))
 		assertCode(t, err, input.code)
 
 		if string(result.Value.Reveal()) != input.want ||
@@ -115,7 +114,7 @@ func TestCheck(t *testing.T) {
 		})
 
 		provider := New(client, func() time.Time { return now })
-		acct, err := provider.Check(t.Context(), "", port.NewSecretValue([]byte(token)))
+		acct, err := provider.Check(t.Context(), "", secret.NewBytes([]byte(token)))
 		assertCode(t, err, test.code)
 
 		if requests != 1 || strings.Contains(fmt.Sprint(err, logs.String()), token) ||

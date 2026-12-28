@@ -14,7 +14,6 @@ import (
 
 	_ "embed"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -34,23 +33,23 @@ var errRepositoryCopy = errors.New("copy repository into workload")
 
 // Repository reads the repositories on this computer.
 type Repository interface {
-	// Bundle makes a bundle with the files of the commit that's checked out in
-	// folder. The caller closes it.
-	Bundle(ctx context.Context, folder string) (workload.BundleInfo, io.ReadCloser, error)
+	// Bundle makes a bundle with the files of one commit in folder. commit is a whole ID,
+	// or "" for the checked-out commit. The caller closes the bundle.
+	Bundle(ctx context.Context, folder, commit string) (workload.BundleInfo, io.ReadCloser, error)
 }
 
 // RepositoryTarget is the new workload that a repository is copied into.
 type RepositoryTarget interface {
 	// Launch prepares the workload, calls before, and boots the workload if before
 	// returns no error. It returns the workload's ID and its guest.
-	Launch(ctx context.Context, before func() error) (string, port.Guest, error)
+	Launch(ctx context.Context, before func() error) (string, Guest, error)
 }
 
 // sendRepository checks out the bundle in a fresh workspace. The caller owns
 // the workload and its cleanup.
 func sendRepository(
 	ctx context.Context,
-	guest port.Guest,
+	guest Guest,
 	info workload.BundleInfo,
 	bundle io.Reader,
 ) error {
@@ -196,7 +195,7 @@ func CreateWithRepository(
 	}()
 
 	workloadID, guest, err := target.Launch(ctx, func() error {
-		made, file, bundleErr := repository.Bundle(ctx, path)
+		made, file, bundleErr := repository.Bundle(ctx, path, "")
 		if bundleErr != nil {
 			return errors.Join(bundleErr)
 		}
@@ -222,7 +221,7 @@ func CreateWithRepository(
 	return workloadID, nil
 }
 
-func killFailedCopy(ctx context.Context, guest port.Guest, workloadID string) error {
+func killFailedCopy(ctx context.Context, guest Guest, workloadID string) error {
 	err := guest.Kill(context.WithoutCancel(ctx))
 	if err == nil {
 		return nil

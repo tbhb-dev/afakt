@@ -75,6 +75,7 @@ if err != nil {
 ```go
 return faults.Retry(ctx, faults.Options{
 	Operation: "image.pull", Subject: registry, Limit: time.Hour, Tries: 3,
+	Again: []faults.Fault{faults.ImageRegistryUnreachable, faults.ImageDownloadSlow},
 	Fault: faults.ImageRegistryUnreachable, Reporter: reporter, Telemetry: telemetry,
 }, pull)
 ```

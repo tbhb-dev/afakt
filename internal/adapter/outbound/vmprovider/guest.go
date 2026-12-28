@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,7 +17,7 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -60,7 +59,7 @@ func (g *guest) health(ctx context.Context) error {
 // Await waits up to limit for the guest of a workload from [Provider.Adopt] to
 // answer, and never ends it. A question waits for as long as it can, so that a
 // silent guest has few of them left when it recovers.
-func Await(ctx context.Context, running port.Guest, limit time.Duration) error {
+func Await(ctx context.Context, running app.Guest, limit time.Duration) error {
 	handle, ok := running.(*guest)
 	if !ok {
 		return workload.ErrUnsupported
@@ -118,7 +117,7 @@ func fromSupervisor(answer *control.Error) bool {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *guest) Start(
 	ctx context.Context, cmd workload.Command, out, stderr io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	var params guestv1.ExecParams
 
 	params.Id, params.Container = randomID(), new(mainName)
@@ -458,47 +457,18 @@ func (g *guest) connect(ctx context.Context, operation byte) (net.Conn, error) {
 	return conn, nil
 }
 
-// authorize uses only the private host socket. A rejected or unanswered
-// request must never fall back to a signal against a managed supervisor.
-func (g *guest) authorize(ctx context.Context, operation byte) error {
-	conn, err := g.ask(ctx, operation, stopLimit)
-	if err != nil {
-		if ctx.Err() != nil { // A cancelled launch still ends its guest.
-			_ = g.Kill(context.WithoutCancel(ctx))
-		}
-
-		return workload.ErrStopped
-	}
-
-	return errors.Join(conn.Close())
-}
-
 // ask sends one operation. The supervisor has until limit to accept it.
 func (g *guest) ask(ctx context.Context, kind byte, limit time.Duration) (net.Conn, error) {
-	opcode := kind
-	if g.owner.Generation != 0 {
-		opcode = 'F'
-	}
-
-	conn, err := g.connect(ctx, opcode)
+	conn, err := g.connect(ctx, kind)
 	if err != nil {
 		return nil, err
 	}
 
 	_ = conn.SetDeadline(time.Now().Add(limit))
 
-	if g.owner.Generation != 0 {
-		_, err = conn.Write([]byte{kind})
-		if err == nil {
-			err = json.NewEncoder(conn).Encode(g.owner)
-		}
-	}
-
 	var ack [1]byte
-	if err == nil {
-		_, err = io.ReadFull(conn, ack[:])
-	}
 
+	_, err = io.ReadFull(conn, ack[:])
 	if !errors.Is(err, os.ErrDeadlineExceeded) && (err != nil || ack[0] != kind) {
 		err = errRefused
 	}
