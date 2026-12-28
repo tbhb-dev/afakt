@@ -26,11 +26,10 @@ Today, `POST /api/v1/agent-launch-requests` on the server's Unix socket accepts 
 
 1. The caller sends `POST /api/v1/agent-launch-requests`. The API server stores the prompt and inputs in the object store, commits the request and its outbox row in one transaction and starts the agent dispatcher, workflow ID `agent-launch-request/<id>`. It never starts a guest itself.
 2. The agent dispatcher checks the work key, the caller's name for the work, and that the account isn't blocked. A project allows one live launch per work key. It creates the launch in `queued` and waits for a slot. Then it picks a worker and finalizes the immutable launch spec. Last, it starts the agent launcher, `agent-launch/<id>`, on that worker's task queue.
-3. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
-4. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`. The guest checks out the start commit from the image and runs the repository's bootstrap. The design proposes fetching forward through the forge broker when the image is older.
-5. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
-6. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
-7. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
+3. `PrepareWorkspace` and `ProvisionWorkload` prepare the workspace and its workload, as in [Workspace preparation](#workspace-preparation).
+4. `RunHarness` starts the harness in a workload container. It heartbeats every 10 seconds with the state, the log offset, and the turn count. Every byte the harness sends leaves over the hop.
+5. `Collect` records whether the workspace changed and checks the declared drafts. `Cleanup` kills anything left in the workload's containers, ends the launch's gateway access and marks the workload idle. The launch ends with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost` or `refused`.
+6. The caller reads the result, the diff, and the drafts. afakt makes any signed commit after the launch, outside the guest.
 
 A launch's state changes commit in one transaction with an agent launch event and an outbox row. A guarded update refuses a change from a state the launch has left.
 
@@ -61,6 +60,14 @@ Ending the launch cuts every stream within a second of the commit, and later req
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
 4. `afakt agent send` signals the session workflow, which hands messages to the owner in order.
 5. If the owner's server stops, the restarted server, or in hosted mode another server, takes the lapsed owner lease at the next owner epoch. That owner records the running turn as `interrupted` and starts a fresh adapter. Then it loads the conversation. It never retries the turn.
+
+## Workspace preparation
+
+1. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
+2. `ProvisionWorkload` claims a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
+3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/index.md#open-question).
+
+[Filling](workspaces/contents.md#filling) has the details.
 
 ## Suspend and resume
 

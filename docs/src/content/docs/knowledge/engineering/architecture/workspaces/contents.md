@@ -188,7 +188,7 @@ Agents may commit as often as they like. These commits are checkpoints, and neve
 
 `afakt workload diff` on an `exited` workload shows the patch that the supervisor stored at the [end of the workload](../workloads/lifecycle.md#exit), and on a suspended workspace too (proposed).
 
-What becomes of the patch belongs to the design for agents. Whatever makes a commit from it applies it to its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
+What becomes of the patch and the archive of `/output` belongs to the design for agents. Whatever makes a commit from it applies it to its own copy of the repository at the start commit, and checks it there. The host never applies it to the workspace's files.
 
 ## Later
 

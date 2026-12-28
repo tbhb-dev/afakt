@@ -77,7 +77,7 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 
 1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID.
 2. A worker gets the disks and checks them against the record before it decrypts them. The server prefers the worker that still has a copy. Otherwise, another one with the same CPU architecture fetches them from the server's registry.
-3. It claims a virtual machine from the warm pool, and the supervisor attaches a copy of the disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
+3. It claims a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
 4. Before it mounts anything, the guest checks the generation. Then it mounts the disks. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed), with the command of the launch if there is one.
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
