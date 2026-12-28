@@ -53,7 +53,7 @@ On a Mac, the server keeps the values of secrets in the login keychain of its us
 
 Nobody can create a secret, and the server can't load one that isn't in its memory. It also [can't renew a sign-in](sign-in-not-renewed.md). [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload.
 
-After a restart, the server has to load each secret again, and it renews an `agy` sign-in about once an hour. If nobody opens the keychain in time, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
+After a restart, the server has to load each secret again, and it renews an `agy` sign-in about once an hour. Codex needs that only about every ten days. If nobody opens the keychain in time, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
 
 ## Cause
 
@@ -75,7 +75,7 @@ The server starts anyway, and skips the cleanup of half-created secrets until it
 
 If the server can't load a secret, the LLM gateway refuses requests with that secret for a minute, even if someone opens the keychain in the meantime. Then it tries again. Each refusal has `Retry-After: 5`, and the agent's program tries again by itself. In a trial, Claude Code went on for 193 seconds and Codex for 145. If the keychain is open by then, and the minute is over, the agent goes on by itself. With a stand-in for the keychain that opened after 7 seconds, Claude Code 2.1.346 finished its turn after 85 seconds. This affects agents after a restart of the server, because until then the server keeps a secret in memory. The secret also leaves the memory when someone deletes the last LLM profile that uses it.
 
-An `agy` agent can stop without a restart. Its access token lasts about an hour, and the server needs the open keychain to renew it. The old token works until it expires. Then the gateway refuses requests with status 403, and tells the agent's program not to try again. After a failed renewal, the server waits a minute. Then the next request starts another one.
+An `agy` agent can stop without a restart. Its access token lasts about an hour, and the server needs the open keychain to renew it. The same can happen with Codex, whose token lasts about ten days. The old token works until it expires. Then the gateway refuses requests with status 403, and tells the agent's program not to try again. After a failed renewal, the server waits a minute. Then the next request starts another one.
 
 ### What to do
 

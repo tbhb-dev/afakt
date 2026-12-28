@@ -67,7 +67,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
 
-afakt runs `claude` to check a new token, and `agy` to renew a sign-in when a workload uses it. Such a program can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
+afakt runs `claude` to check a new token, and `agy` or `codex` to renew a sign-in when a workload uses it. Such a program can wait for a network that never answers, or stop reacting for a reason of its own. The planned sign-in in the person's terminal has the same problem.
 
 ## Effect
 
@@ -87,7 +87,7 @@ None. afakt doesn't change how `claude` talks to the provider, so the time limit
 
 For a check, the error is `timeout`, with `this took too long`, after 2 minutes. The command that creates a profile says beforehand that the check can take that long.
 
-If a hung `agy` didn't write a new sign-in, the messages are the same as for [any other failed renewal](sign-in-not-renewed.md#detection). Until then, nothing says what the server waits for.
+If a hung `agy` or `codex` didn't write a new sign-in, the messages are the same as for [any other failed renewal](sign-in-not-renewed.md#detection). Until then, nothing says what the server waits for.
 
 In the terminal, afakt doesn't notice.
 
@@ -95,7 +95,7 @@ In the terminal, afakt doesn't notice.
 
 ### What afakt does
 
-A renewal has 45 seconds. The server ends `agy` and its process group 2 seconds before they're over. Then it reads the file, so a new sign-in that `agy` wrote before it hung isn't lost. With the real `agy` 1.6.4 on Linux, and a stand-in for Google that never answered anything after the new token, the renewal succeeded. After a failed renewal, the server waits a minute before it tries again.
+A renewal has 45 seconds with `agy`, and five minutes with `codex`. The server ends the program and its process group 2 seconds before they're over. Then it reads the file, so a new sign-in that the program wrote before it hung isn't lost. With the real `agy` 1.6.4 on Linux, and a stand-in for Google that never answered anything after the new token, the renewal succeeded. After a failed renewal, the server waits a minute before it tries again.
 
 After 2 minutes of a check, or when the client leaves, the server kills the program together with its process group, and deletes its folder. The name of the secret is still free. A process that the program started in a session of its own goes on running. The next check doesn't wait for one that hangs.
 
@@ -105,7 +105,7 @@ When a direct child stops on its own on Linux or macOS, afakt checks the child's
 
 ### What to do
 
-Check the network of the computer with the server, and try again. After a failed renewal, wait a minute first. If `agy` still doesn't renew the sign-in, follow [the steps for that](sign-in-not-renewed.md#what-to-do).
+Check the network of the computer with the server, and try again. After a failed renewal, wait a minute first. If neither helps, follow [the steps for that](sign-in-not-renewed.md#what-to-do).
 
 `afakt llm profile create` always checks a new Claude Code token. To store one without `claude`, send it to the server yourself, [as for `agy`](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server), with `"skip_check": true` and the type `claude-code-oauth-token`. Then create the profile with `--secret` and the name of the secret. The first model request shows whether the token works.
 
