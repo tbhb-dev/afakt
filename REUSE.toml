@@ -20,6 +20,7 @@ path = [
   "internal/cmd/vulnscan/vulnscan/testdata/fuzz/**",
   "internal/domain/llmprofile/testdata/fuzz/**",
   "internal/domain/secret/testdata/fuzz/**",
+  "internal/domain/workload/testdata/fuzz/**",
   "internal/driver/*/folders/testdata/matrix.txt",
   "internal/driver/macos/service/testdata/fuzz/**",
   "internal/guest/proxy/testdata/fuzz/**",
