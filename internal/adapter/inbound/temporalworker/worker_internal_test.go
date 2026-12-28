@@ -32,7 +32,7 @@ const (
 var (
 	errFakeWait, errFakeDial   = errors.New("wait failed"), errors.New("dial failed")
 	errFakeStart, errFakeFatal = errors.New("start failed"), errors.New("fatal temporal error")
-	errFakeServe               = errors.New("serve failed")
+	errFakeServe, errFakeLate  = errors.New("serve failed"), errors.New("fatal while stopping")
 )
 
 type fakePoller struct {
@@ -41,12 +41,16 @@ type fakePoller struct {
 	events   chan<- string
 	startErr error
 	wf, act  any
+	onFatal  func(error)
 }
 
 func (w *fakePoller) Close()                  { w.events <- "close" }
 func (w *fakePoller) RegisterWorkflow(wf any) { w.wf = wf; w.events <- "wf" }
 func (w *fakePoller) RegisterActivity(a any)  { w.act = a; w.events <- "act" }
-func (w *fakePoller) Stop()                   { w.events <- "stop" }
+
+// Stop also reports an error, which comes too late to be the worker's result.
+func (w *fakePoller) Stop() { w.events <- "stop"; w.onFatal(errFakeLate) }
+
 func (w *fakePoller) Start() error {
 	w.events <- "start"
 
@@ -99,7 +103,9 @@ func (p *stopProbe) sdk(name string) sdk {
 				opts.Logger.Info("dialed")
 			}
 
-			p.poller = &fakePoller{Client: nil, events: p.events, startErr: nil, wf: nil, act: nil}
+			p.poller = &fakePoller{
+				Client: nil, events: p.events, startErr: nil, wf: nil, act: nil, onFatal: nil,
+			}
 
 			if name == caseDialFail {
 				return nil, errFakeDial
@@ -109,6 +115,7 @@ func (p *stopProbe) sdk(name string) sdk {
 		},
 		newPoller: func(_ client.Client, queue string, opts worker.Options) poller {
 			p.queue, p.gotOpts = queue, opts
+			p.poller.onFatal = opts.OnFatalError
 
 			if name == "start-fail" {
 				p.poller.startErr = errFakeStart
@@ -150,7 +157,8 @@ func (p *stopProbe) serve(
 }
 
 // Safety and liveness: polling starts before readiness, the worker stops before
-// the client closes, and every failure mode returns without leaking the client.
+// the client closes, and every failure mode returns without leaking the client. An error
+// while the worker stops doesn't become its result.
 func TestWorkerStop(t *testing.T) {
 	t.Parallel()
 

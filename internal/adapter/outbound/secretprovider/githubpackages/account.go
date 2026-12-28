@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -29,7 +30,7 @@ func readAccount(
 
 	scopes := res.Header.Values(scopeHeader)
 	if len(scopes) != 1 || scopes[0] != "read:packages" {
-		return none, errCode(port.SecretValueRefused,
+		return none, errCode(secret.ValueRefused,
 			"the token needs the scope read:packages and no other")
 	}
 
@@ -37,18 +38,18 @@ func readAccount(
 	defer clear(data)
 
 	if err != nil || len(data) > maxResponseBytes {
-		return none, callFailure(ctx, port.SecretCheckFailed)
+		return none, callFailure(ctx, secret.CheckFailed)
 	}
 
 	var user struct {
 		Login string `json:"login"`
 	}
 	if json.Unmarshal(data, &user) != nil {
-		return none, errCode(port.SecretCheckFailed, "GitHub returned an unreadable account")
+		return none, errCode(secret.CheckFailed, "GitHub returned an unreadable account")
 	}
 
 	if user.Login != accountName {
-		return none, errCode(port.SecretValueRefused,
+		return none, errCode(secret.ValueRefused,
 			"the token has to belong to the account tbhb-agent")
 	}
 
@@ -62,7 +63,7 @@ func readAccount(
 
 func readExpiration(dates []string, now time.Time) (time.Time, error) {
 	if len(dates) == 0 || dates[0] == "" {
-		return time.Time{}, errCode(port.SecretValueRefused, "the token needs an end date")
+		return time.Time{}, errCode(secret.ValueRefused, "the token needs an end date")
 	}
 
 	date, layout := dates[0], utcDate
@@ -74,9 +75,9 @@ func readExpiration(dates []string, now time.Time) (time.Time, error) {
 
 	switch {
 	case len(dates) != 1 || err != nil || len(date) != len(layout) || expires.IsZero():
-		return time.Time{}, errCode(port.SecretCheckFailed, "GitHub's end date can't be read")
+		return time.Time{}, errCode(secret.CheckFailed, "GitHub's end date can't be read")
 	case expires.After(now.Add(366 * 24 * time.Hour)):
-		return time.Time{}, errCode(port.SecretValueRefused, "the token has to end within 366 days")
+		return time.Time{}, errCode(secret.ValueRefused, "the token has to end within 366 days")
 	default:
 		return expires.UTC(), nil
 	}
