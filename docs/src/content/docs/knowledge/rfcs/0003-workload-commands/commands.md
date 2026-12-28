@@ -105,6 +105,11 @@ func converse(
 		case cut = <-input:
 		case <-waiting:
 			cut = errLeft // afakt leaves the shell, as the leave keys do.
+
+			select { // An end of the input that's already there counts first.
+			case cut = <-input:
+			default:
+			}
 		}
 
 		input, waiting, late = nil, nil, time.After(exitWait)
@@ -143,7 +148,7 @@ func afterCut(proc Process, waitErr, cut error, signals <-chan workload.Signal) 
 | A failed read, or the end, of the terminal | The stream ends, and afakt doesn't send `KILL`. The answer is `may still be running`. | `TestShellTerminalReadFails` (step 4), `TestShellLosesTerminal` |
 | No exit within `exitWait`, 0.25 s, after the stream ended | The loop stops waiting for `Wait`, and goes on as the cause says. | `TestShellStalledOutput` (step 4) |
 
-- **The first cause counts.** After it, the loop takes no other input error and no signal. If a `SIGTERM` could still replace the cause, a shell whose terminal closed a moment before would get a `KILL`. `TestShellStalledOutput` tries both orders.
+- **The first cause counts.** After it, the loop takes no other input error and no signal. If a `SIGTERM` could still replace the cause, a shell whose terminal closed a moment before would get a `KILL`. If the end of the input and a signal are both ready, `select` picks one at random, and a closed terminal could get a `KILL`. After a signal, the loop takes an end of the input that's already waiting, which counts instead. `TestShellStalledOutput` tries both orders, and both ready 1,000 times.
 - **`exitWait` limits the wait for `Wait`,** which returns only after afakt has written the shell's output. A pipe that nobody reads can block that write, and the leave keys would then never end `shell`. With the 0.5 s for the `KILL`, `shell` stops waiting after 0.75 s, and the manual promises a second. The limit covers afakt's own wait. A message to a terminal that takes no output can still block.
 
 The [shell manual](../../../manual/reference/commands/afakt/afakt-workload-shell.1.md) says that the shell stays in the workload when the person closes the terminal. Every failed read of the terminal leaves the shell running, because a closed terminal can end the read with `io.EOF` or fail it with another error. On Linux, it's `EIO`. That came in 1 of 2,000 reads after a wait with `poll`, as [a closed terminal on Linux](steps.md#a-closed-terminal-on-linux) shows. Both drivers return `io.EOF` only for a read of 0 bytes. `TestShellTerminalReadFails` checks `io.EOF` and one other error, and `TestPollClosed` in step 4 checks the Linux driver.
@@ -158,11 +163,11 @@ Both limits end only afakt's own wait. The status is 2, as after every interrupt
 
 | Limit | What the person sees | What can go on in the workload |
 | --- | --- | --- |
-| `startGrace`: 2 s after Ctrl-C, the start of an `exec` or a `shell` still hasn't ended | `stopped waiting: the command may have run in the workload`, the same message as after any signal during a start | The command, because afakt doesn't know whether it started. Once afakt has ended, the supervisor cancels the request. The guest then skips the start or kills the command. A guest that hangs does that only when it answers again |
-| `exitWait`: 0.25 s after the leave keys or a `SIGTERM`, `shell` still has no exit status | After at most 0.5 s more, `killed the command in the workload`, or `the command may still be running in the workload` if the workload doesn't answer | After `killed`, only programs in the background. Without an answer, the shell too |
+| `startGrace`: 2 s after Ctrl-C, the start of an `exec` or a `shell` still hasn't ended | `stopped waiting: the command may have run in the workload`, the same message as after any signal during a start | The command, because afakt doesn't know whether it started. Once afakt has ended, the supervisor cancels the request if its answer hasn't arrived. The guest then skips the start or kills the command. A start whose answer arrived goes on. A guest that hangs does that only when it answers again |
+| `exitWait`: 0.25 s after the leave keys or a `SIGTERM`, `shell` still has no exit status | After at most 0.5 s more, `killed the command in the workload`, or `the command may still be running in the workload` if the workload doesn't answer | After `killed`, only programs in the background, and a program in the foreground that ignores `HUP`. The shell may also have ended by itself first, because a `KILL` to a process that has ended returns success in the guest. Without an answer, the shell too |
 | `exitWait`: 0.25 s after the terminal has closed, `shell` still has no exit status | Nothing, because the terminal is gone. With standard error in a file, that gets `the command may still be running in the workload` | The shell and all that runs in it, on purpose |
 
-The `KILL` goes to the process group of the shell. The program in the foreground ends with the shell, because it loses its terminal. A program that somebody started with `&` has a group of its own and goes on. A trial with `bash` and `sh` on Linux, outside a workload, showed this six times out of six. It's the same on main today.
+The `KILL` goes to the process group of the shell. The program in the foreground gets `HUP` when the shell ends, and ends unless it ignores `HUP`. A program that ignores it goes on, and so does a program that somebody started with `&`, which has a group of its own. A trial with `bash` and `sh` on Linux, outside a workload, showed this six times out of six. It's the same on main today.
 
 ## `run`
 
@@ -182,7 +187,7 @@ The copy is plain code in sequence: `io.Copy`, then `Close`, then `Wait`, under 
 
 - **`CheckCommand`** moves to `domain/workload`, with the same message: `the command must be UTF-8 and at most 32 KiB: invalid argument`. It wraps `fs.ErrInvalid`, the same value as `os.ErrInvalid`, because the domain's `depguard` list denies `os`. `TestCheckCommand` compares the whole text.
 - **`workload.KilledStatus`** is `128 + 9`, and replaces the value that `killed.go` builds from `syscall.SIGKILL`.
-- **`workload.Signal`:** every channel of signals in `app/workload` is a `<-chan workload.Signal`, and `guestSignal` goes. `.go-arch-lint.yml` lets `driver/signals` and the three signal drivers depend on `domain/workload`.
+- **`workload.Signal`:** every channel of signals in `app/workload` is a `<-chan workload.Signal`, and `guestSignal` goes. `.go-arch-lint.yml` lets `driver/signals` depend on `domain/workload`.
 
 ## The terminal and the lint rule
 
