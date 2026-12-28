@@ -326,7 +326,9 @@ df -k "$dir"
 # TestTerminateFence can't fetch its image: #1933.
 run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" except \
   TestShutdownWhileWriting TestEmptyInput TestTerminateFence
-run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except
+# TestUnsupported is for systems without local workloads, and skips itself on a Mac.
+run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except \
+  TestUnsupported
 
 # Both tests need the guest program of this commit, which confirms a save and the
 # end of an input, so they boot its image. The two runs are for the first test:

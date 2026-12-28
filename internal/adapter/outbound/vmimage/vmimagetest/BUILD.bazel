@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "archive.go",
         "image.go",
+        "private.go",
         "registry.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest",

@@ -39,11 +39,8 @@ go_library(
     ] + select({
         "@rules_go//go/platform:" + system: [
             "//internal/adapter/outbound/imagecache",
-            "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
             "//internal/adapter/outbound/vmimage",
-            "//internal/domain/workload",
-            "//vendor/oras.land/oras-go/v2/errdef",
         ]
         for system in _LOCAL_SYSTEMS
     } | {"//conditions:default": []}),
@@ -69,7 +66,6 @@ go_test(
         "//internal/support/faults",
     ] + select({
         "@rules_go//go/platform:" + system: [
-            "//internal/adapter/outbound/registryhttp",
             "//internal/adapter/outbound/releasebundle",
             "//internal/adapter/outbound/vmimage",
             "//internal/adapter/outbound/vmimage/vmimagetest",
