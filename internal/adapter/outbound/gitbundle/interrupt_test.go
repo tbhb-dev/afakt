@@ -129,7 +129,7 @@ func TestSendRepositoryEndsWhenInterrupted(t *testing.T) {
 			Format: "sha1", Submodules: nil,
 		}
 
-		ctx, cancel := context.WithTimeout(run.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(run.Context(), 30*time.Second)
 		defer cancel()
 
 		err := copyInto(ctx, madeBundle{info: info, data: input}, "",

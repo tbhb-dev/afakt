@@ -50,12 +50,9 @@ func (p copyProcess) Wait() (workload.Exit, error) {
 	return workload.Exit{Code: p.command.ProcessState.ExitCode()}, errors.Join(err)
 }
 
-// Signal ends the shell with everything it started, as a guest does when it ends a
-// process. The shell alone would leave a child that keeps the output open, and the
-// wait for the output would not end.
-func (p copyProcess) Signal(workload.Signal) error {
-	return errors.Join(process.KillGroup(context.Background(), p.command.Process.Pid))
-}
+// Signal also reaches the shell's children. One that lives on would hold the output
+// open, and Wait would never return.
+func (p copyProcess) Signal(workload.Signal) error { return errors.Join(p.command.Cancel()) }
 
 // copyGuest runs a copy on this computer, in a folder of its own, and stays after a
 // failure.
@@ -281,7 +278,7 @@ func checkInterruptedCopy(
 	guest.killed = mode == shellKilled
 
 	// A hung copy fails the test, a slow one doesn't: a machine can be busy.
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
 	err := copyInto(ctx, madeBundle{info: info, data: input}, "", guest)

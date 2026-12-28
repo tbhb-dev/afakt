@@ -4,14 +4,11 @@
 package rules
 
 import (
-	"fmt"
 	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/kb"
 	"go.tbhb.dev/afakt/internal/domain/kblint"
 )
-
-const retiredRulesKey = "x-afakt-retired-rules"
 
 //nolint:exhaustruct_v5 // Evidence needs a citation and, for retirement, its record.
 func checkCitations(page *kb.Page, corpus *kb.Corpus, emit kblint.Emit) {
@@ -58,46 +55,29 @@ func ruleRegistry(corpus *kb.Corpus) (map[string]bool, map[string]kblint.Related
 	retired := make(map[string]kblint.Related)
 	topics := make(map[string]bool)
 
-	for _, topic := range corpus.Pages {
-		if topic.Unreadable != "" || !kb.IsRecord(topic.Path) || topic.Type() != "Rules" {
-			continue
-		}
+	for _, page := range corpus.Pages {
+		for _, rule := range page.Rules() {
+			addTopic(topics, rule.ID)
 
-		if topic.Status() != "retired" {
-			rules, _ := topic.Data["x-afakt-rules"].(map[string]any)
-			for ruleID := range rules {
-				active[ruleID] = true
-				addTopic(topics, ruleID)
+			if !rule.Retired {
+				active[rule.ID] = true
+
+				continue
+			}
+
+			if earlier, exists := retired[rule.ID]; exists && earlier.Page <= page.Path {
+				continue
+			}
+
+			retired[rule.ID] = kblint.Related{
+				Page: page.Path,
+				At:   page.Place(rule.Key),
+				Note: "Retired here",
 			}
 		}
-
-		addRetiredRules(retired, topics, topic)
 	}
 
 	return active, retired, topics
-}
-
-func addRetiredRules(retired map[string]kblint.Related, topics map[string]bool, topic *kb.Page) {
-	list, _ := topic.Data[retiredRulesKey].([]any)
-	for index, value := range list {
-		ruleID, ok := value.(string)
-		if !ok {
-			continue
-		}
-
-		addTopic(topics, ruleID)
-
-		if earlier, exists := retired[ruleID]; exists && earlier.Page <= topic.Path {
-			continue
-		}
-
-		key := fmt.Sprintf("%s[%d]", retiredRulesKey, index)
-		retired[ruleID] = kblint.Related{
-			Page: topic.Path,
-			At:   topic.Place(key),
-			Note: "Retired here",
-		}
-	}
 }
 
 func addTopic(topics map[string]bool, ruleID string) {

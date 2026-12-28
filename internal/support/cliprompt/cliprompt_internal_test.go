@@ -17,7 +17,7 @@ import (
 	"github.com/creack/pty"
 	"golang.org/x/term"
 
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 const (
@@ -184,7 +184,7 @@ func (c *console) next(t *testing.T, terminal *os.File) string {
 	buf := make([]byte, 1000)
 
 	for c.deadline.Err() == nil {
-		count, err := host.Read(int(terminal.Fd()), time.Second, buf)
+		count, err := terminaldriver.Read(int(terminal.Fd()), time.Second, buf)
 		check(t, err)
 
 		if count > 0 {

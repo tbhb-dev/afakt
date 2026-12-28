@@ -176,13 +176,14 @@ func TestUpdateWaitsLongerEachTime(t *testing.T) {
 func TestUpdateRemembersAfterItsTimeIsUp(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 0)
-	defer cancel()
-
 	host := newHost("v1", "v1")
 	host.failAt = download
+	updater := on(host)
+	updater.Limit = func(ctx context.Context) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(context.WithValue(ctx, bounded{}, true), 0)
+	}
 
-	_, err := on(host).Update(ctx)
+	_, err := updater.Update(t.Context())
 	if !errors.Is(err, errFake) || !host.tidy() || host.saved.Failures != 1 ||
 		!strings.Contains(host.saved.Error, errFake.Error()) {
 		t.Errorf("%v: saved %+v, wrong %q", err, host.saved, host.wrong)

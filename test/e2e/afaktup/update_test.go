@@ -144,7 +144,9 @@ func hasData(path string) bool {
 	return err == nil && info != nil && info.Size() > 0
 }
 
-// kill ends the updater, once a part of the bundle is in the file at path.
+// kill ends the updater, once a part of the bundle is in the file at path. It holds
+// the connection until then: on a busy machine, an updater that sees a broken
+// download can still empty its folder between the signal and its end.
 func kill(path string, updater <-chan *os.Process, req *http.Request) {
 	process := <-updater
 
@@ -160,6 +162,8 @@ func kill(path string, updater <-chan *os.Process, req *http.Request) {
 	}
 
 	_ = process.Kill()
+
+	<-req.Context().Done()
 }
 
 func silence(_ string, _ <-chan *os.Process, req *http.Request) { <-req.Context().Done() }
@@ -182,8 +186,8 @@ func TestStoppedRuns(t *testing.T) {
 		"killed_in_the_download":       {"", kill, "", killed, "", false, true},
 		"killed_before_the_first_link": {"afakt kill", nil, "", killed, "", false, false},
 		"killed_between_the_links":     {"afaktup kill", nil, "", killed, "", true, true},
-		// Room for a slow and busy machine to get to the download.
-		"a_silent_server": {"", silence, "STANDIN_LIMIT=10s ", 1, "deadline exceeded", false, false},
+		// The limit leaves the download alone. It has room for a busy machine to get there.
+		"a_silent_server": {"", silence, "STANDIN_LIMIT=10s ", 1, "no data arrived", false, false},
 		"a_full_disk":     {"", nil, "ulimit -f 2048; ", 1, "file too large", false, false},
 	} {
 		t.Run(name, func(t *testing.T) {

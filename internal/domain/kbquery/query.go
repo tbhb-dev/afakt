@@ -30,6 +30,7 @@ type Query struct {
 	input   Input
 	known   map[string]kind
 	seen    map[string]bool
+	ruleID  string // The value of the id filter.
 	filters []filter
 }
 
@@ -37,8 +38,8 @@ type Query struct {
 type Filter struct {
 	Path string // The path that Add needs a Place for, as typed. Empty if it needs none.
 
-	text, value string
-	kind        kind
+	name, text, value string
+	kind              kind
 }
 
 // Place says what the path of a filter means in the repository.
@@ -56,6 +57,15 @@ type Result struct {
 	Status      string `json:"status"`
 	Title       string `json:"title"`
 	Description string `json:"description"`
+	Rule        *Rule  `json:"rule,omitempty"` // The rule that the id filter found the file by.
+}
+
+// Rule is one rule of the file of a topic.
+type Rule struct {
+	ID    string `json:"id"`
+	State string `json:"state"`           // "active" or "retired".
+	Level string `json:"level,omitempty"` // Only an active rule has a level and a text.
+	Text  string `json:"text,omitempty"`
 }
 
 // Answer lists the matching files and what the search couldn't cover.
@@ -94,7 +104,9 @@ func NewQuery(input Input) (*Query, error) {
 		return nil, err
 	}
 
-	return &Query{input: input, known: known, seen: make(map[string]bool), filters: nil}, nil
+	return &Query{
+		input: input, known: known, seen: make(map[string]bool), ruleID: "", filters: nil,
+	}, nil
 }
 
 // kinds lists the filters by name. Each relation that the schemas declare or a
@@ -102,7 +114,7 @@ func NewQuery(input Input) (*Query, error) {
 // one with such a name is a mistake in the schemas.
 func (input Input) kinds() (map[string]kind, error) {
 	known := map[string]kind{
-		"id":     field((*kb.Page).ID),
+		"id":     {once: true, quiet: false, place: never, parse: id},
 		"type":   field((*kb.Page).Type),
 		"status": field((*kb.Page).Status),
 		"tag":    {once: false, quiet: false, place: never, parse: tag},
@@ -148,6 +160,28 @@ func field(value func(*kb.Page) string) kind {
 	}
 
 	return kind{once: true, quiet: false, place: never, parse: parse}
+}
+
+// id matches a file by its own permanent ID, or by the ID of one of its rules.
+func id(want string, _ Place) (matcher, error) {
+	return func(page *kb.Page) bool { return page.ID() == want || rule(page, want) != nil }, nil
+}
+
+func rule(page *kb.Page, want string) *Rule {
+	for _, found := range page.Rules() {
+		if found.ID != want {
+			continue
+		}
+
+		state := "active"
+		if found.Retired {
+			state = "retired"
+		}
+
+		return &Rule{ID: want, State: state, Level: found.Level, Text: found.Text}
+	}
+
+	return nil
 }
 
 func tag(value string, _ Place) (matcher, error) {
@@ -283,7 +317,7 @@ func (q *Query) Parse(text string) (Filter, error) {
 
 	q.seen[name] = true
 
-	filter := Filter{Path: "", text: text, value: value, kind: kind}
+	filter := Filter{Path: "", name: name, text: text, value: value, kind: kind}
 	if kind.place(value) {
 		filter.Path = value
 	}
@@ -297,6 +331,10 @@ func (q *Query) Add(parsed Filter, place Place) error {
 	matches, err := parsed.kind.parse(parsed.value, place)
 	if err != nil {
 		return err
+	}
+
+	if parsed.name == "id" {
+		q.ruleID = parsed.value
 	}
 
 	q.filters = append(q.filters, filter{
@@ -325,7 +363,9 @@ func (q *Query) Run() Answer {
 		answer.Read++
 
 		if matchesAll(page, q.filters, found) {
-			answer.Results = append(answer.Results, result(page, q.input.Texts[page.Type()]))
+			item := result(page, q.input.Texts[page.Type()])
+			item.Rule = rule(page, q.ruleID)
+			answer.Results = append(answer.Results, item)
 		}
 	}
 
@@ -382,5 +422,6 @@ func result(page *kb.Page, pieces []kb.Piece) Result {
 		Status:      page.Status(),
 		Title:       cmp.Or(page.Title(), text, page.Path),
 		Description: description,
+		Rule:        nil,
 	}
 }
