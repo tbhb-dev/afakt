@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "page.go",
         "place.go",
+        "rules.go",
         "text.go",
         "view.go",
     ],
@@ -22,6 +23,7 @@ go_test(
     name = "kb_test",
     srcs = [
         "page_test.go",
+        "rules_test.go",
         "text_test.go",
     ],
     visibility = [

@@ -47,6 +47,7 @@ const (
 	homeEnv      = "HOME"
 	configEnv    = "AFAKT_CONFIG"
 	noUserConfig = "no-user-config"
+	publicIP     = "8.8.8.8"
 	portKey      = "port"
 	assetsEnv    = "AFAKT_STORAGE_ASSETS"
 	relativeDir  = "relative"
@@ -60,8 +61,6 @@ const (
 
 // resolver stands in for a system's driver.
 type resolver struct {
-	folders.Resolver
-
 	files    []string
 	err      error
 	relative bool
@@ -87,7 +86,7 @@ func (resolver) Local(
 }
 
 func loader(files []string, err error, relative bool) config.Loader {
-	return config.Loader{Folders: resolver{nil, files, err, relative}}
+	return config.Loader{Folders: resolver{files, err, relative}}
 }
 
 func TestLoadFlags(t *testing.T) {
@@ -534,6 +533,7 @@ func TestServerBinds(t *testing.T) {
 	defaults := load("[server]\nsocket='" + socket + "'")
 
 	checkListeners(t, defaults)
+	checkWebListen(t, load, defaults)
 
 	custom := load(`[server]
 api_address="fd00::1"
@@ -551,7 +551,7 @@ unauthenticated_binds=["loopback","fd00::1","8.8.8.8","::"]
 	}
 
 	custom.Socket = ""
-	for _, host := range []string{"8.8.8.8", "::", "100.64.1.2"} {
+	for _, host := range []string{publicIP, "::", "100.64.1.2"} {
 		custom.API = host
 		if !errors.Is(custom.Validate(), config.ErrBind) {
 			t.Errorf("accepted %s", host)
@@ -569,6 +569,7 @@ func TestServerLongSocket(t *testing.T) {
 		API:                  loopbackIP,
 		Socket:               root + strings.Repeat("s", 103-len(root)),
 		UnauthenticatedBinds: []string{"loopback", "unix"},
+		WebOrigin:            "", WebAddresses: nil, WebPort: 0,
 	}
 
 	err := server.Validate()
@@ -593,6 +594,55 @@ func TestServerLongSocket(t *testing.T) {
 			t.Errorf("long socket error %q missing %q", err, want)
 		}
 	}
+}
+
+func checkWebListen(t *testing.T, load func(string) config.Server, defaults config.Server) {
+	t.Helper()
+
+	off := defaults.WebListen() // Without web_origin.
+	defaults.WebOrigin = "https://a"
+	set := load("[server]\nweb_origin='https://a'\nweb_addresses=['10.1.2.3']\nweb_port=9")
+
+	got := fmt.Sprint(off, defaults.WebListen(), set.WebListen())
+	if got != "[] [127.0.0.1:8082 [::1]:8082] [10.1.2.3:9]" {
+		t.Error("the web UI listens on", got)
+	}
+}
+
+func TestWebSettings(t *testing.T) {
+	t.Parallel()
+
+	check := func(origin, want string, addresses ...string) {
+		t.Helper()
+
+		server := config.Server{
+			API: loopbackIP, Socket: "", UnauthenticatedBinds: []string{"loopback"},
+			WebOrigin: origin, WebAddresses: addresses, WebPort: 8082,
+		}
+
+		err := server.Validate()
+		if (err == nil) != (want == "") || err != nil && !strings.Contains(err.Error(), want) {
+			t.Errorf("%q at %q: got %v, want %q", origin, addresses, err, want)
+		}
+	}
+
+	good := "http://afakt.localhost:8082 https://a.example http://a:443 http://[::1]:8082"
+	for origin := range strings.FieldsSeq(good) {
+		check(origin, "", loopbackIP, "::1")
+	}
+
+	bad := "ftp://a a.example http:// http://a/ http://u@a http://a?x http://a: " +
+		"http://A.example http://a:80 https://a:443 http://a:08 http://a:65536"
+	for origin := range strings.FieldsSeq(bad) {
+		check(origin, "server.web_origin", loopbackIP)
+	}
+
+	for _, address := range []string{"0.0.0.0", "::", "10.0.0.1", publicIP, "localhost"} {
+		check("https://a", fmt.Sprintf("server.web_addresses %q", address), loopbackIP, address)
+	}
+
+	check("https://a", "server.web_addresses is empty")
+	check("", "", publicIP) // Without web_origin, nothing listens.
 }
 
 // Both programs refuse the same paths, and neither creates anything for a check.
@@ -697,7 +747,7 @@ func checkListeners(t *testing.T, defaults config.Server) {
 		{"::ffff:0.0.0.0", false},
 		{"100.63.255.255", false},
 		{"100.128.0.0", false},
-		{"8.8.8.8", false},
+		{publicIP, false},
 		{"2606:4700:4700::1111", false},
 		{"192.168.0.1", false},
 		{"fd00::1", false},

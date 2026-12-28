@@ -1,0 +1,64 @@
+---
+type: Rules
+title: Events
+description: Rules for the names, the content, the delivery, and the catalog of the events that afakt sends and reads through NATS.
+x-afakt-id: 01mayjn6r3fqzvhwqbwqyejj6k
+x-afakt-rules-status: draft
+x-afakt-scope: This standard covers each event that afakt sends or reads through NATS, in any language. The [events architecture](../../content/docs/knowledge/engineering/architecture/events/index.md) explains them, and says what isn't an event, such as an audit record, a line of a transcript, or telemetry. Those have rules of their own.
+x-afakt-rules:
+  events-001:
+    level: must
+    rule: Give each event type one record in `docs/src/events/`, with the one part of afakt that sends it, before or together with the code that sends it.
+    reason: Whoever changes an event finds its sender and all its readers in one place.
+    verification:
+      - method: inspection
+        shows: Each type that the code sends has a record in `docs/src/events/` with the same `x-afakt-event-type`.
+  events-002:
+    level: must
+    rule: Call a change event `dev.afakt.<kind>.changed` or `dev.afakt.<kind>.deleted`, and an external event `dev.afakt.external.<kind>.changed`. The kind of a change event is the record's name in the API, in the singular.
+    reason: A reader can tell from the type whether it's about one of afakt's own records.
+    verification:
+      - method: inspection
+        shows: Each type that the code sends has one of these forms.
+  events-003:
+    level: must
+    rule: Say in an event which record to read, and never what's in it. Its data has only the [fields for its kind](../../content/docs/knowledge/engineering/architecture/events/envelope.md#the-data).
+    reason: Old content can't mislead a reader, and no secret and no text by a stranger gets into a stream.
+    verification:
+      - method: inspection
+        shows: The JSON Schema of the event allows only those fields, and limits the form and the length of each value that comes from outside afakt.
+  events-004:
+    level: must
+    rule: Write a change event to the outbox in the same transaction as the change, and leave its publishing to the relay.
+    reason: A crash between the commit and the publishing would lose the event without a trace.
+    verification:
+      - method: inspection
+        shows: The transaction that changes the record also inserts the outbox row, and no code apart from the relay publishes to `AFAKT_EVENTS`.
+  events-005:
+    level: must
+    rule: Publish an external event only after you've verified its sender, such as by the signature of a webhook, and only to `AFAKT_EXTERNAL_EVENTS`.
+    reason: Nobody can make afakt look at a record by sending it a false message, and a flood from outside doesn't push out change events.
+    verification:
+      - method: inspection
+        shows: The code that receives the message refuses a wrong signature before it decodes the message, and publishes to no other stream.
+  events-006:
+    level: must
+    rule: Read the record before you act on an event, and keep the revision from the record and not from the event. Ignore a change event whose revision you already have. An external event has no revision, so always read the record for it.
+    reason: Events can come twice or in the wrong order, and a false revision could hide every later change.
+    verification:
+      - method: inspection
+        shows: A test sends the reader an event twice, an older one after a newer one, and a change event with a revision that's far too high, and the result is the same as without them.
+  events-007:
+    level: must
+    rule: Change the schema of an event, its sender, and all its readers in one pull request, without a version number and without code for the old form.
+    reason: Code for old forms stays forever, and nobody tests it.
+    verification:
+      - method: inspection
+        shows: The pull request changes each reader that the catalog names for the event, and no reader accepts two forms.
+  events-008:
+    level: must
+    rule: Confirm, count, and skip an event that doesn't fit its schema, and then read the records again that the reader needs.
+    reason: Right after an update, the stream can still have events in an old form, and one of them must not stop the others.
+    verification:
+      - method: inspection
+        shows: A test sends the reader an event with an unknown field, and then a good one, and the reader handles the good one.

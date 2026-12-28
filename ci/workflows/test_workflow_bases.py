@@ -83,6 +83,11 @@ KNOWN_BUILDERS = {
         '"$RUNNER_TEMP/signed/modules-${IMAGE#vm-base-}"',
     },
 }
+# Bytes a second, and for how many seconds, before Git ends a slow fetch.
+CHECKOUT_LIMIT = {
+    "GIT_HTTP_LOW_SPEED_LIMIT": "500000",
+    "GIT_HTTP_LOW_SPEED_TIME": "20",
+}
 # The whole job that tests the image with the agents, without the actions' pins.
 AGENT_JOB: dict[str, Any] = {
     "name": "Test the agents' image (${{ matrix.runner }})",
@@ -110,6 +115,7 @@ AGENT_JOB: dict[str, Any] = {
         {
             "name": "Check out the repository",
             "uses": "actions/checkout",
+            "env": CHECKOUT_LIMIT,
             "with": {"persist-credentials": False},
         },
         {
@@ -160,17 +166,28 @@ def bash(script: str, env: dict[str, str], cwd: Path | None = None) -> tuple[int
 def conclude(event: str, change: dict[str, Any]) -> int:
     """Run the final check of a run whose other jobs passed or stayed out."""
     jobs = ci()["jobs"]
-    off = [] if event == "push" else ["vet"]
+    off = ["smoke"] if event == "push" else ["vet"]
     results = {
         name: {"result": "skipped" if name in off else "success"}
         for name in jobs["conclusion"]["needs"]
     }
-    first = "github.event_name != 'push' && 'vet' || ''"
+    first = "github.event_name != 'push' && 'vet' || 'smoke'"
     assert first in step("conclusion", "Require successful checks")["with"]["skippable"]
     path = Path(".github/actions/ci-conclusion/action.yml")
     run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
     env = {"NEEDS": json.dumps(results | change), "SKIPPABLE": " ".join(off)}
     return bash(run, env)[0]
+
+
+def test_every_checkout_gives_up_on_a_slow_connection() -> None:
+    steps = [
+        (name, step)
+        for name, job in ci()["jobs"].items()
+        for step in job["steps"]
+        if step.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert steps
+    assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
@@ -182,6 +199,8 @@ def test_the_other_jobs_all_count(event: str) -> None:
     }
     assert conclude(event, {}) == 0
     assert conclude(event, {"checks": {"result": "skipped"}}) == 1
+    only_here = "vet" if event == "push" else "smoke"
+    assert conclude(event, {only_here: {"result": "skipped"}}) == 1
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
@@ -224,6 +243,7 @@ def run_bazel(
         "LINT_TARGETS": workflow_env["LINT_TARGETS"],
         "DOCS_TARGETS": workflow_env["DOCS_TARGETS"],
         "VET_TARGETS": workflow_env["VET_TARGETS"],
+        "SMOKE_TARGETS": workflow_env["SMOKE_TARGETS"],
         "RUNNER_TEMP": str(tmp_path),
         "TARGETS": str(tmp_path / "targets"),
     }
@@ -240,6 +260,7 @@ TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
 VET = ("vet", "Vet the code for Arm and Windows")
+SMOKE = ("smoke", "Smoke-test the rules")
 
 
 @pytest.mark.parametrize(
@@ -249,11 +270,13 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
     vet = run_bazel(tmp_path / "vet", VET, selection)
+    smoke = run_bazel(tmp_path / "smoke", SMOKE, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
     assert "//:nogo_windows_amd64_test" in vet[1]
+    assert smoke == (0, ["//test/rules:rules_smoke"])
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1] + smoke[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -575,6 +598,7 @@ def check_agent_image(name: str, text: str) -> None:
             "LINT_TARGETS",
             "OTHER_TARGETS",
             "OUTPUTS",
+            "SMOKE_TARGETS",
             "VET_TARGETS",
         }
         assert workflow["env"]["GO_ACTION_ENV"] == "--action_env=GOPROXY=off"

@@ -10,20 +10,18 @@ import (
 	"io"
 	"os"
 	"sync"
-	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // folderGuest records the folder of the last command.
 type folderGuest struct {
-	port.Guest
+	Guest
 
 	folder string
 }
@@ -31,7 +29,7 @@ type folderGuest struct {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g *folderGuest) Start(
 	_ context.Context, cmd workload.Command, _, _ io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	g.folder = cmd.Dir
 
 	return nil, io.ErrClosedPipe
@@ -56,8 +54,8 @@ func TestStartsInWorkspace(t *testing.T) {
 }
 
 // found is a workload that answers at once.
-func found(guest port.Guest) standIn {
-	return entering(func(context.Context) (port.Guest, error) { return guest, nil })
+func found(guest Guest) standIn {
+	return entering(func(context.Context) (Guest, error) { return guest, nil })
 }
 
 // A signal ends the context. That counts even if the workload has answered by then, and
@@ -68,7 +66,7 @@ func TestInterruptedBeforeStart(t *testing.T) {
 	var guest folderGuest
 
 	ended := endedContext{Context: t.Context()}
-	fails := entering(func(context.Context) (port.Guest, error) { return nil, os.ErrNotExist })
+	fails := entering(func(context.Context) (Guest, error) { return nil, os.ErrNotExist })
 
 	for name, run := range map[string]func(context.Context, Local) (int, error){
 		"exec": func(ctx context.Context, local Local) (int, error) {
@@ -79,7 +77,7 @@ func TestInterruptedBeforeStart(t *testing.T) {
 		},
 	} {
 		ctx, cancel := context.WithCancel(t.Context())
-		hangs := entering(func(connecting context.Context) (port.Guest, error) {
+		hangs := entering(func(connecting context.Context) (Guest, error) {
 			cancel()
 
 			if connecting.Err() == nil {
@@ -121,7 +119,7 @@ func TestFailedByContext(t *testing.T) {
 
 	ctx := endedContext{Context: t.Context()}
 
-	_, err := begin(ctx, nil, func() {}, func() (port.Process, error) { return nil, ctx.Err() })
+	_, err := begin(ctx, nil, func() {}, func() (Process, error) { return nil, ctx.Err() })
 	if err == nil || err.Error() != maybeStarted {
 		t.Errorf("start: %v", err)
 	}
@@ -132,13 +130,13 @@ const cleanUp = 100 * time.Millisecond
 
 // waitingGuest ends the start of a command only after its context has ended.
 type waitingGuest struct {
-	port.Guest
+	Guest
 
 	starting chan struct{} // Closed when Start is called.
 	ended    chan struct{} // Closed when Start returns.
 	// proc is what Start returns, as if the command had started just before the end
 	// of the context. Without it, Start fails.
-	proc port.Process
+	proc Process
 }
 
 func newWaitingGuest() waitingGuest {
@@ -148,7 +146,7 @@ func newWaitingGuest() waitingGuest {
 //nolint:ireturn // Guest.Start returns the process port.
 func (g waitingGuest) Start(
 	ctx context.Context, _ workload.Command, _, _ io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	defer close(g.ended)
 
 	close(g.starting)
@@ -164,7 +162,7 @@ func (g waitingGuest) Start(
 
 // killable records the signals to a command that has started.
 type killable struct {
-	port.Process
+	Process
 
 	sent chan workload.Signal
 }
@@ -176,8 +174,8 @@ func (p killable) Signal(sig workload.Signal) error {
 }
 
 type startCase struct {
-	events []os.Signal // nil is the end of the CLI's context.
-	waits  bool        // The exec waits for the end of the start.
+	events []workload.Signal // "" is the end of the CLI's context.
+	waits  bool              // The exec waits for the end of the start.
 }
 
 // An interrupt cancels the start and waits for its end. Only a second signal ends
@@ -187,14 +185,14 @@ func TestExecInterruptedDuringStart(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []startCase{
-		{[]os.Signal{nil}, true},
-		{[]os.Signal{os.Interrupt}, true},
-		{[]os.Signal{syscall.SIGTERM}, true},
-		{[]os.Signal{nil, os.Interrupt}, true},
-		{[]os.Signal{os.Interrupt, nil}, true},
-		{[]os.Signal{os.Interrupt, os.Interrupt}, false},
-		{[]os.Signal{nil, os.Interrupt, syscall.SIGTERM}, false},
-		{[]os.Signal{syscall.SIGTERM, nil, os.Interrupt}, false},
+		{[]workload.Signal{""}, true},
+		{[]workload.Signal{workload.Interrupt}, true},
+		{[]workload.Signal{workload.Terminate}, true},
+		{[]workload.Signal{"", workload.Interrupt}, true},
+		{[]workload.Signal{workload.Interrupt, ""}, true},
+		{[]workload.Signal{workload.Interrupt, workload.Interrupt}, false},
+		{[]workload.Signal{"", workload.Interrupt, workload.Terminate}, false},
+		{[]workload.Signal{workload.Terminate, "", workload.Interrupt}, false},
 	} {
 		for _, starts := range []bool{false, true} {
 			t.Run(fmt.Sprint(test.events, starts), func(t *testing.T) {
@@ -215,17 +213,17 @@ func TestInterruptedDuringKill(t *testing.T) {
 
 		ctx, cancel := context.WithCancel(t.Context())
 		proc := killable{Process: nil, sent: make(chan workload.Signal)}
-		signals := make(chan os.Signal)
+		signals := make(chan workload.Signal)
 
 		go func() {
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 
 			synctest.Wait() // The kill waits now, because nobody takes it.
 
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 		}()
 
-		_, err := begin(t.Context(), signals, cancel, func() (port.Process, error) {
+		_, err := begin(t.Context(), signals, cancel, func() (Process, error) {
 			<-ctx.Done()
 
 			return proc, nil
@@ -242,7 +240,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	guest, signals := newWaitingGuest(), make(chan os.Signal, 2)
+	guest, signals := newWaitingGuest(), make(chan workload.Signal, 2)
 	proc := killable{Process: nil, sent: make(chan workload.Signal, 2)}
 
 	if starts {
@@ -253,7 +251,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 		<-guest.starting
 
 		for _, event := range test.events {
-			if event == nil {
+			if event == "" {
 				cancel()
 			} else {
 				signals <- event
@@ -263,7 +261,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 		}
 	}()
 
-	connect := entering(func(context.Context) (port.Guest, error) { return guest, nil })
+	connect := entering(func(context.Context) (Guest, error) { return guest, nil })
 	began := time.Now()
 
 	_, err := Exec(ctx, connect, "", nil, nil, io.Discard, io.Discard, signals)
@@ -280,7 +278,7 @@ func (test startCase) check(t *testing.T, starts bool) {
 // quietProcess is a command that reads its input to the end, and then works for
 // workTime. Without an end, it waits.
 type quietProcess struct {
-	port.Guest
+	Guest
 
 	ignores bool // whether it ignores an interrupt
 	began   time.Time
@@ -307,7 +305,7 @@ func newQuietProcess(ignores bool) *quietProcess {
 //nolint:ireturn // Guest.Start returns the process port.
 func (p *quietProcess) Start(
 	context.Context, workload.Command, io.Writer, io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	return p, nil
 }
 
@@ -434,7 +432,7 @@ func (c inputCase) want() inputResult {
 func (c inputCase) run() inputResult {
 	_, event := c.times()
 	proc := newQuietProcess(c.event == ignored)
-	signals := make(chan os.Signal, 2)
+	signals := make(chan workload.Signal, 2)
 	reader, writer := io.Pipe()
 
 	var writing sync.WaitGroup
@@ -460,11 +458,11 @@ func (c inputCase) run() inputResult {
 		case loses:
 			proc.end(errInput)
 		case interrupts, ignored:
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 		}
 	})
 
-	connect := entering(func(context.Context) (port.Guest, error) { return proc, nil })
+	connect := entering(func(context.Context) (Guest, error) { return proc, nil })
 	_, err := Exec(context.Background(), connect, "", nil, reader, io.Discard, io.Discard, signals)
 	returned := time.Since(proc.began)
 
@@ -529,7 +527,7 @@ func TestInputEnd(t *testing.T) {
 type silent struct{ wait time.Duration }
 
 //nolint:ireturn // It stands in for a Local.
-func (s *silent) Enter(_ context.Context, _ string, wait time.Duration) (port.Guest, error) {
+func (s *silent) Enter(_ context.Context, _ string, wait time.Duration) (Guest, error) {
 	s.wait = wait
 
 	return nil, os.ErrDeadlineExceeded
@@ -557,4 +555,41 @@ func TestSilentWorkload(t *testing.T) {
 	if !errors.Is(shellErr, os.ErrDeadlineExceeded) || forShell.wait != time.Minute {
 		t.Errorf("shell after %v: %v", forShell.wait, shellErr)
 	}
+}
+
+// A second signal ends the wait without the grace of the first one, and exec doesn't
+// say that it killed a command that may go on.
+func TestExecSecondInterruptUnanswered(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		silent := newStubborn(nil)
+		silent.mute = true
+
+		defer close(silent.killed) // It ends the wait for the command.
+
+		signals := make(chan workload.Signal)
+
+		go func() {
+			time.Sleep(time.Second) // By then, the command runs.
+
+			signals <- workload.Interrupt
+
+			signals <- workload.Interrupt
+		}()
+
+		started := time.Now()
+		local := entering(func(context.Context) (Guest, error) { return silent, nil })
+		_, err := Exec(t.Context(), local, "", nil, nil, io.Discard, io.Discard, signals)
+		took := time.Since(started)
+
+		if err == nil || err.Error() != stillRunning || took != 2*time.Second {
+			t.Errorf("a silent workload: error %v after %v", err, took)
+		}
+
+		first, second := <-silent.sent, <-silent.sent
+		if first != workload.Kill && second != workload.Kill {
+			t.Errorf("sent %s and %s, but no kill", first, second)
+		}
+	})
 }
