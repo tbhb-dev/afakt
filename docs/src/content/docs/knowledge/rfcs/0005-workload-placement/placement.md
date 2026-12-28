@@ -47,7 +47,7 @@ On the command line, these are `--os`, `--require NAME=VALUE`, `--cpus`, `--memo
 
 ## What a worker reports
 
-A worker sends a report at its start and then every 10 seconds (proposed):
+As soon as a worker can take work, it sends a report, and then one every 10 seconds (proposed):
 
 - **Capabilities.** The worker finds `os`, `architecture`, and `hypervisor` by itself. A person can add others in its configuration, such as `network: home`, but can't change those three.
 - **What it offers:** processors, and its memory less a reserve.
@@ -70,7 +70,7 @@ If a worker is removed later and a waiting workload then fits nowhere, that work
 
 ## Waiting
 
-The server answers an accepted request with the ID at once. The workload is then `waiting`, a new state before `provisioning`. The `ttl` starts to count when the workload has a worker, as it does now.
+The server answers an accepted request with the ID at once. The workload is then `waiting`, a new state before `provisioning`, and an agent launch shows as `queued` meanwhile. The `ttl` starts to count when the workload has a worker, as it does now.
 
 The dispatcher's activity `AwaitPlacement` adds the workload to the list and ends when it has a place. It runs in the server and sends heartbeats. If the server restarts, Temporal starts the activity again, and it finds the same row. A day of waiting leaves only a few events in the workflow's history.
 
@@ -96,9 +96,9 @@ A workload that doesn't fit now stays in the list with the reason. The pass goes
 1. `AwaitPlacement` ends with the worker's name and the number of the reservation. Each new reservation of a workload has a higher number.
 2. The dispatcher starts the launcher on the task queue of that worker.
 3. Before the worker boots anything, it claims the reservation with this number on `link.sock`. The server accepts only the current number, and only from that worker.
-4. When the workload has ended and its virtual machine is gone, the worker gives the room back. It repeats this until the server answers.
+4. When the workload has ended and its virtual machine is gone, the worker gives the room back with the same number. It repeats this until the server answers.
 
-A claim belongs to one workload. The same claim sent twice gets the same answer.
+If the number is an old one, giving back changes nothing. So a late message about one start can't free the room of the next. A claim that arrives twice counts once, as long as its reservation still exists.
 
 ## When a part fails
 
@@ -108,8 +108,8 @@ A claim belongs to one workload. The same claim sent twice gets the same answer.
 | The worker falls silent after the claim | The workload stays there, and so does its reservation. After a minute, it shows as unreachable |
 | The worker refuses before the boot, for example because its disk is full | It gives the reservation back with a reason and a new report. The workload waits again with its old age |
 | The server restarts | The list, the reservations, and the workers are in the database. The scheduler makes a pass at the start |
-| The worker restarts | It finds its workloads through their supervisors and reports them |
-| The message that gives room back gets lost | Each answer to a report has the number of the last claim that the server accepted from this worker. The next report repeats it. If a claim up to that number isn't in the report, the server frees its room |
+| The worker restarts | It first finds its workloads through their supervisors, and only then sends a report. Until that report, the server places nothing new on it |
+| The message that gives room back gets lost | The server counts the claims that it accepts from a worker, and a repeated claim counts again. Each answer to a report has the current count, and the worker's next report repeats it. The server then frees the room of each claim up to that count whose workload isn't in the report |
 | No worker is there at all | Workloads wait, and [an alarm](../../../../../requirements/server/nothing-starts.yaml) says why |
 
 A workload with `--local` doesn't go through the server, so the scheduler doesn't know it. The comparison with free memory covers it later.

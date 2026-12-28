@@ -32,6 +32,8 @@ sidebar: {label: Order of work, order: 2}
 
 After step 2, nobody names a worker anymore. Steps 1 and 2 don't wait for the trial.
 
+**Until step 3, one approved requirement holds only in part.** [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory or disk is full because of other programs. After step 2, the scheduler knows only what workloads have reserved.
+
 Preferences, closeness to a cached image, and quotas come when somebody needs them.
 
 ## Tests
@@ -40,6 +42,7 @@ Preferences, closeness to a cached image, and quotas come when somebody needs th
 - **Two workers, one of them busy:** the next launch starts on the free one.
 - **One Mac and one Linux computer:** a launch that needs macOS waits for the Mac. A launch that runs anywhere goes to the Linux computer meanwhile.
 - **A worker stops between the reservation and the claim:** the launch runs once, on another worker. After its return, the first worker boots nothing.
+- **A restart of the worker** at each point between the claim and the end: it never has two workloads in one place, and no room stays reserved for a workload that's gone.
 - **A restart of the server** while launches wait: they start in the same order as without it.
 
 ## What changes in approved texts
