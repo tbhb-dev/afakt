@@ -748,6 +748,7 @@ deps:
   afaktup:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, boot_afaktup, cmdutil, domain_release, out_releasetest,
                   s_program]
+    canUse: [cobra]
   afaktup_root:
     mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_service,
                   afaktup_update, afaktup_version, cmdutil, cmdutiltest]

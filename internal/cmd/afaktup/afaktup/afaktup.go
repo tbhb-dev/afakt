@@ -13,6 +13,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"go.tbhb.dev/afakt/internal/bootstrap/afaktup"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/root"
@@ -87,6 +89,12 @@ func Main(ctx context.Context, options Options, args []string, stdout, stderr io
 		},
 	})
 	cmd.SetArgs(append([]string{}, args...))
+
+	return execute(ctx, cmd, args, stderr)
+}
+
+func execute(ctx context.Context, cmd *cobra.Command, args []string, stderr io.Writer) int {
+	var mode cmdutil.OutputMode
 
 	ran, err := cmd.ExecuteContextC(ctx)
 	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage {
