@@ -39,3 +39,40 @@ export const PlainText = {
     expect(canvasElement.querySelector('code')?.textContent).toBe('plain text')
   },
 }
+
+const measure = (canvasElement: HTMLElement) => ({
+  block: canvasElement.querySelector('.afakt-code-block')!.getBoundingClientRect(),
+  button: within(canvasElement).getByRole('button', { name: 'Copy' }).getBoundingClientRect(),
+  pre: canvasElement.querySelector('pre')!.getBoundingClientRect(),
+  code: canvasElement.querySelector('code')!.getBoundingClientRect(),
+  padding: parseFloat(getComputedStyle(canvasElement.querySelector('.afakt-code-block')!).paddingTop),
+})
+
+export const OneLine = {
+  tags: ['test-case'],
+  render: () => <CodeBlock code="bazelisk test //design:all" language="shellscript" />,
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const { block, button, pre, code, padding } = measure(canvasElement)
+    const middle = (box: DOMRect) => box.top + box.height / 2
+    expect(Math.abs(middle(code) - middle(button))).toBeLessThanOrEqual(1)
+    expect(button.left).toBeGreaterThanOrEqual(pre.right)
+    expect(block.height).toBeCloseTo(button.height + 2 * padding, 0)
+  },
+}
+
+export const LongLines = {
+  tags: ['test-case'],
+  render: () => (
+    <div style={{ width: 'var(--afakt-layout-width-lane)' }}>
+      <CodeBlock code={'set -eu\nbazelisk test //design/packages/ui/... //design/packages/fixtures/... --jobs=4\necho done'} language="shellscript" />
+    </div>
+  ),
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const { block, button, pre, padding } = measure(canvasElement)
+    const scroller = canvasElement.querySelector('pre')!
+    expect(button.top).toBeCloseTo(block.top + padding, 0)
+    expect(button.right).toBeCloseTo(block.right - padding, 0)
+    expect(pre.right).toBeLessThanOrEqual(button.left)
+    expect(scroller.scrollWidth).toBeGreaterThan(scroller.clientWidth)
+  },
+}
