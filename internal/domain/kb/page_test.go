@@ -155,7 +155,6 @@ func TestPageRelations(t *testing.T) {
 	}
 }
 
-//nolint:exhaustruct_v5 // Tests set only the fields under inspection.
 func TestValues(t *testing.T) {
 	t.Parallel()
 
@@ -188,7 +187,9 @@ func TestValues(t *testing.T) {
 		{nested, 6, nil},
 		{"other", word, nil},
 	} {
-		page := &kb.Page{Data: map[string]any{key: row.value}}
+		page := new(kb.Page)
+		page.Data = map[string]any{key: row.value}
+
 		if got := page.Values(row.key); !slices.Equal(got, row.want) {
 			t.Errorf("%q in %v: got %q, want %q", row.key, row.value, got, row.want)
 		}
