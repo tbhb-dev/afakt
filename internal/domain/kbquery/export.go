@@ -64,7 +64,6 @@ func (q *Query) Export(commit string) Export {
 
 	for _, page := range selected {
 		// maps.Collect gives no nil map, so missing front matter is {} in JSON.
-		// maps.Collect gives no nil map, so missing front matter is {} in JSON.
 		pages = append(pages, Page{
 			Result: result(page, q.input.Texts[page.Type()]), Body: string(page.Body),
 			FrontMatter: maps.Collect(maps.All(page.Data)), Relations: page.Relations(),

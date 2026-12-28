@@ -38,7 +38,7 @@ func NewCmdExport(
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "export [NAME:VALUE...]", "Write whole pages and records as JSON"
-	cmd.Long = "Write whole pages and records as JSON. Exit 0 also without any, 1 for a failure, 2 if interrupted."
+	cmd.Long = "Write whole files that match the filters of af kb query. Exit 0 ran, 1 failed, 2 interrupted."
 	cmd.Example = "  af kb export --json type:Requirement > requirements.json"
 	rev := cmd.Flags().String("at", "HEAD", "Export the knowledge base of this commit")
 	cmd.RunE = func(command *cobra.Command, filters []string) error {
