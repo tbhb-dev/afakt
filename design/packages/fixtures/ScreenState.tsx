@@ -1,6 +1,6 @@
 import { RecordText } from '@afakt/ui'
 import React, { createContext, useContext, useState } from 'react'
-import { AppShell } from '@afakt/ui'
+import { DemoShell } from './DemoShell'
 import { Button } from '@afakt/ui'
 import { Time } from '@afakt/ui'
 import { emptyResults } from './sb-c18-states-sweep'
@@ -66,17 +66,17 @@ export function useScreenNotice(current: string) {
   </>
 }
 
-export function ScreenShell(props: React.ComponentProps<typeof AppShell>) {
+export function ScreenShell(props: React.ComponentProps<typeof DemoShell>) {
   const scenario = useContext(Scenario)
   const [recovered, recover] = useState(false)
   const notice = useScreenNotice(scenario?.title ?? '')
-  if (!scenario || (scenario.failure && !notice)) return <AppShell {...props} />
-  if (recovered) return <Scenario.Provider value={null}><AppShell {...props} /></Scenario.Provider>
+  if (!scenario || (scenario.failure && !notice)) return <DemoShell {...props} />
+  if (recovered) return <Scenario.Provider value={null}><DemoShell {...props} /></Scenario.Provider>
   const { state, layer } = scenario
   const title = layer === 'Factory' || !props.defaultCurrent ? scenario.title : props.defaultCurrent
   const snapshot = state === 'StaleData' || state === 'ReadOnly'
   return (
-    <AppShell {...props} showHeading={snapshot && props.showHeading !== false}>
+    <DemoShell {...props} showHeading={snapshot && props.showHeading !== false}>
       {!snapshot && <>
         <div className="eyebrow">{layer} / {layer === 'Products' && notice ? 'Factory' : 'Sky Route'}</div>
         {!notice && <h1>{title}</h1>}
@@ -106,6 +106,6 @@ export function ScreenShell(props: React.ComponentProps<typeof AppShell>) {
         </>}
       </section>}
       {snapshot && props.children}
-    </AppShell>
+    </DemoShell>
   )
 }

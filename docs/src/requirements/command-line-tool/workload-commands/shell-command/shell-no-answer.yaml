@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstsyfzeaxvmrwpty7xks
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a workload doesn't answer for 60 seconds while the computer is awake
+  system: shell command
+  shall: fail with an error that has the ID of the workload
+x-afakt-reason: Without an error, a person waits for a prompt that never comes. `exec` gives up after the same time.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/keeps-running.yaml"
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  silent-workload:
+    method: test
+    level: part
+    shows: With a stand-in that never answers, `shell` fails after 60 seconds, and the error has the ID of the workload.

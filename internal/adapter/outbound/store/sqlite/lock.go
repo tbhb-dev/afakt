@@ -15,7 +15,7 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	folders "go.tbhb.dev/afakt/internal/driver/folders/host"
+	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -71,7 +71,7 @@ func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 func (f Folder) prepare(ctx context.Context) error {
 	before, _ := os.Lstat(f.State)
 
-	err := folders.New().PrepareDirectory(f.State)
+	err := folders.PrepareDirectory(f.State)
 	if err != nil {
 		return errors.Join(err)
 	}

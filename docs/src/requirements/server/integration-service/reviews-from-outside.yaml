@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bnbe0nb5emxtx2cgb3e
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody reviews a pull on the forge
+  system: integration service
+  shall: record the review and its verdict in afakt, with the versions that the reviewer saw
+x-afakt-reason: People review where they already are, and nobody has to copy the verdict.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keep-their-tools.yaml"
+x-afakt-verification:
+  changes-requested:
+    method: test
+    level: part
+    shows: A reviewer asks for changes on the forge. The same steps follow as after such a verdict in afakt.
+  without-permission:
+    method: test
+    level: part
+    shows: An account without permission approves one pull on the forge, and asks for changes on another. afakt shows both verdicts, and counts none of them. An approval also doesn't count if afakt can't tell which criteria the reviewer saw.
