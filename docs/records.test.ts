@@ -240,6 +240,7 @@ title: A disk is almost full
 description: The disk has little space left.
 ${id("r")}x-afakt-alarm-status: approved
 x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
 x-afakt-alarm-raised-by: server
 x-afakt-alarm-ends-when: the disk has enough space again
 x-afakt-consequence: No workload starts.
