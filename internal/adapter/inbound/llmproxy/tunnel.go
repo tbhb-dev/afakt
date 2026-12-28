@@ -27,8 +27,6 @@ func tunnel() (*Tunnel, *Tunnel) {
 }
 
 // Write sends to the other end.
-//
-//nolint:wrapcheck // A connection passes its errors through.
 func (t *Tunnel) Write(data []byte) (int, error) { return t.send.Write(data) }
 
 // WriteTimeout is how long one write of the guest connection's tunnel may take.
@@ -36,21 +34,19 @@ func (t *Tunnel) Write(data []byte) (int, error) { return t.send.Write(data) }
 func (*Tunnel) WriteTimeout() time.Duration { return stallTimeout }
 
 // CloseWrite ends what the other end receives.
-func (t *Tunnel) CloseWrite() error { return t.send.Close() } //nolint:wrapcheck // as above
+func (t *Tunnel) CloseWrite() error { return t.send.Close() }
 
 // Close closes both directions.
+//
+//nolint:wrapcheck // A connection passes its errors through.
 func (t *Tunnel) Close() error {
-	return cmp.Or(t.send.Close(), t.Conn.Close()) //nolint:wrapcheck // as above
+	return cmp.Or(t.send.Close(), t.Conn.Close())
 }
 
 // SetDeadline sets both deadlines.
-//
-//nolint:wrapcheck // as above
 func (t *Tunnel) SetDeadline(at time.Time) error {
-	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at))
+	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at)) //nolint:wrapcheck // as above
 }
 
 // SetWriteDeadline limits how long a send may wait for the other end.
-//
-//nolint:wrapcheck // as above
 func (t *Tunnel) SetWriteDeadline(at time.Time) error { return t.send.SetWriteDeadline(at) }
