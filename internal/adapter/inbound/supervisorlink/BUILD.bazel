@@ -16,7 +16,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/network",
-        "//internal/driver/folders/host",
+        "//internal/driver/folders",
     ],
 )
 
