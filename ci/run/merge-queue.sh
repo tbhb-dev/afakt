@@ -11,8 +11,9 @@
 #          the queue or on main, when nothing since then changes it. A job has
 #          to pass once in 24 hours, because the choice of jobs can miss a file.
 #          os=[...] holds the runners of the binary job, and binary=false,
-#          kernel=false and agents=false leave out a whole job. What the script
-#          can't read or compare leaves nothing out.
+#          kernel=false and agents=false leave out a whole job. An incomplete
+#          answer from GitHub, a failed comparison in Git, and a failed query
+#          leave nothing out.
 #        merge-queue.sh wait
 #          Returns once every merge group's macOS job has a runner, or after
 #          half an hour. A failed read doesn't hold anyone up.
