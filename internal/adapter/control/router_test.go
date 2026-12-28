@@ -211,6 +211,10 @@ func TestRouterErrors(t *testing.T) {
 			`control error -32603 disk_full: "no space left"`, "no space left",
 		},
 		{
+			fmt.Errorf("%w: %w", guestconn.ErrNoAnswer, context.DeadlineExceeded),
+			`control error -32005 deadline_exceeded: "timeout"`, "",
+		},
+		{
 			fmt.Errorf("%w: %w", guestconn.ErrNotSent, guestconn.ErrSessionEnded),
 			`control error -32006 not_sent: "call not sent to the guest"`, "",
 		},

@@ -47,3 +47,37 @@ func TestAwaitTCP(t *testing.T) {
 		t.Error("found a TCP address in a log without one")
 	}
 }
+
+// A log line that isn't JSON, such as the start of a panic, stays in the error with what follows it.
+func TestAwaitTCPShowsTheLineItCannotRead(t *testing.T) {
+	t.Parallel()
+
+	const crash = "panic: boom\n\ngoroutine 1 [running]:\nmain.main()\n"
+
+	reader, writer := io.Pipe()
+
+	go func() {
+		// The text arrives in pieces, as a crash writes it.
+		_, _ = io.WriteString(writer, start+crash[:13])
+		_, _ = io.WriteString(writer, crash[13:])
+	}()
+
+	_, _, err := testkit.AwaitTCP(reader)
+	if err == nil || !strings.Contains(err.Error(), "panic: boom") ||
+		!strings.Contains(err.Error(), "goroutine 1 [running]") ||
+		strings.Contains(err.Error(), `"service"`) {
+		t.Errorf("the error doesn't show the line: %v", err)
+	}
+
+	// A log that ends at once is shown whole, without the wait.
+	_, _, err = testkit.AwaitTCP(strings.NewReader(crash))
+	if err == nil || !strings.Contains(err.Error(), "main.main()") {
+		t.Errorf("the error doesn't show the end of the log: %v", err)
+	}
+
+	// A log that ends gives the plain error.
+	_, _, err = testkit.AwaitTCP(strings.NewReader(start))
+	if err == nil || !errors.Is(err, io.EOF) {
+		t.Errorf("got %v", err)
+	}
+}

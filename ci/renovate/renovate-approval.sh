@@ -95,6 +95,11 @@ main() {
   while IFS= read -r number; do
     [[ $number =~ ^[1-9][0-9]*$ ]] || continue
     pr=$(api "pulls/$number")
+    # GitHub works out `mergeable` when somebody asks, and the first answer is null.
+    if jq -e '.mergeable == null' <<<"$pr" >/dev/null; then
+      sleep 5
+      pr=$(api "pulls/$number")
+    fi
     head=$(jq -er '.head.sha' <<<"$pr")
     if ! rule 'current($head)' -e --arg head "$head" <<<"$pr" >/dev/null; then
       hold "$number" "PR is not ready, conflict-free, and on main"
