@@ -33,14 +33,6 @@ positions = [workflow.index(step) for step in steps]
 if positions != sorted(positions):
     sys.exit("fetch Go tools before the offline build")
 
-# Renovate regenerates vendor/, and CI checks what it wrote.
-for step in (
-    "bash third_party/vendor.sh",
-    "git diff --cached --exit-code --stat -- vendor",
-):
-    if step not in workflow:
-        sys.exit(f"CI must run {step}")
-
 prefix = "common --repo_env=GOPROXY="
 [policy] = [line[len(prefix):] for line in Path(".bazelrc").read_text().splitlines()
             if line.startswith(prefix)]

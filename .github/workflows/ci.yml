@@ -361,7 +361,7 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the file checks
         id: choose
-        run: bash ci/select/choose-jobs.sh vendor vm_pins
+        run: bash ci/select/choose-jobs.sh vm_pins
       # Commit messages are part of every diff.
       - name: Check hooks and commit messages
         timeout-minutes: 20
@@ -389,12 +389,6 @@ jobs:
         run: |
           ci/release/vm-images.sh check
           ci/release/vm-images.sh check-hyperv
-      - name: Check vendored Go sources and BUILD files
-        if: steps.choose.outputs.vendor == 'true'
-        run: |
-          bash third_party/vendor.sh
-          git add --force --all -- vendor
-          git diff --cached --exit-code --stat -- vendor
 
   # No runner here is arm64, and Windows runs only the tests that the binary
   # job names, so vet both from this one. Nobody waits for it on main.

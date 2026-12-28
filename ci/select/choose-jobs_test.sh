@@ -57,7 +57,7 @@ bazel() {
 }
 export -f bazel
 
-checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor
+checks=(binary mac kernel amd64_image arm_image hostile boot agents
   vm_pins)
 git init -q "$scratch/repo"
 cd "$scratch/repo"
@@ -102,8 +102,8 @@ change internal/adapter/inbound/temporalworker/slots.go binary mac
 change internal/adapter/inbound/temporalworker/servertest/agent_test.go binary mac
 # One page.
 change docs/src/content/docs/page.md
-change go.mod binary mac vendor
-change vendor/example.org/mod/mod.go vendor
+change go.mod binary mac
+change vendor/example.org/mod/mod.go
 # The VM image, the guest in it, the kernel's two builds and the hypervisor's driver.
 change images/vm-base/build.sh kernel amd64_image arm_image
 change internal/guest/hostconn/session.go kernel amd64_image arm_image
@@ -136,7 +136,7 @@ change cmd/af/main.go binary agents
 change .github/workflows/ci.yml "${checks[@]}"
 change README.md
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
-  chosen binary mac kernel hostile boot agents vendor vm_pins
+  chosen binary mac kernel hostile boot agents vm_pins
 # A push of another branch chooses by its diff and still picks mac.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/topic chosen mac
 
@@ -217,7 +217,7 @@ change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
 change rules/go/BUILD.bazel binary mac agents
 change rules/go/defs.bzl binary mac agents
-change rules/go/go.mod binary mac agents vendor
+change rules/go/go.mod binary mac agents
 change rules/go/go.sum binary mac agents
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
@@ -275,7 +275,7 @@ echo changed >>internal/app/app.go
 git commit -qam mixed
 chosen split_lint
 BASE_SHA=missing chosen 2>/dev/null
-checks=(binary mac kernel amd64_image arm_image hostile boot agents vendor
+checks=(binary mac kernel amd64_image arm_image hostile boot agents
   vm_pins)
 
 # A failed query or a missing base runs everything that it can't rule out.

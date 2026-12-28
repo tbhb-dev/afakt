@@ -75,3 +75,15 @@ stage_rules = rule(
     implementation = _stage,
     attrs = {"srcs": attr.label_keyed_string_dict(allow_files = True)},
 )
+
+def _vendor_manifest(ctx):
+    vendor = ctx.workspace_root.get_child("vendor")
+    ctx.watch_tree(vendor)
+    listing = ctx.execute(["sh", "-c", "cd \"$1\" && find . -type f | LC_ALL=C sort | xargs sha256sum", "sh", str(vendor)])
+    if listing.return_code:
+        fail("Hashing vendor/ failed: " + listing.stderr)
+    ctx.file("manifest.txt", listing.stdout)
+    ctx.file("BUILD.bazel", "exports_files([\"manifest.txt\"])\n")
+
+# One hash for each file of vendor/, so that a test can name the whole folder as one input.
+vendor_manifest = repository_rule(implementation = _vendor_manifest, local = True)

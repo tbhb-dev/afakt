@@ -101,6 +101,10 @@ rule_sources = use_repo_rule("//:files.bzl", "rule_sources")
 
 rule_sources(name = "rule_sources")
 
+vendor_manifest = use_repo_rule("//:files.bzl", "vendor_manifest")
+
+vendor_manifest(name = "vendor_manifest")
+
 # The Go packages whose lint and go fix findings the tests check.
 lint_selection = use_repo_rule("//:files.bzl", "lint_selection")
 
