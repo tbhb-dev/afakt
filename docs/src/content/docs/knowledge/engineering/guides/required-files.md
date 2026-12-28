@@ -6,12 +6,12 @@ x-afakt-id: 01mamgepfee6wr68pyzpf6zyrm
 x-afakt-guide-status: approved
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T17:18:00Z"
+  at: "2026-12-25T02:47:38Z"
 ---
 
 # Required files
 
-The [required files rule](../../../../../rules/engineering/required-files.yaml) is for repositories that use the baseline of the rules module. This page describes the program that checks it.
+The [required files rule](../../../../../rules/engineering/required-files.yaml) has the status retired, because it's only for repositories that use the baseline of the rules module, and afakt doesn't. This page describes the program that checks such a repository.
 
 `@afakt_rules//repo/tests:check_required_files` checks a consumer root against the baseline `manifest.toml` and `repo.schema.json`. A successful check exits with status 0. Check failures exit with status 1. The checker exits with status 2 if it can't read an input or if the schema fails while it validates the declaration. It doesn't check references in schema parts the declaration doesn't use.
 

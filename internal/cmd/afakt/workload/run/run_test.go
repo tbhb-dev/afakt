@@ -7,9 +7,12 @@ import (
 	"context"
 	"errors"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/creack/pty"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/workload/run"
@@ -42,10 +45,19 @@ func (e ended) Run(
 	return e.code, e.err
 }
 
-func TestFlags(t *testing.T) {
+func TestFlags(t *testing.T) { //nolint:funlen // One table of command lines.
 	t.Parallel()
 
-	const usage = "error: usage: give a command, and put -- before it\n"
+	const (
+		usage = "error: usage: give a command after --, " +
+			"or name an image with --image to run its own command\n"
+		needsLocal = "error: usage: --local is required; server workloads are not available yet\n"
+		image      = "--image"
+		hello      = "hello-world"
+		word       = "alpine"
+
+		terminalInput = "-it"
+	)
 
 	for _, test := range []struct {
 		args       []string
@@ -54,21 +66,35 @@ func TestFlags(t *testing.T) {
 		input      bool     //exhaustruct:optional
 		code       int      //exhaustruct:optional
 		diagnostic string   //exhaustruct:optional
+		terminal   string   //exhaustruct:optional // What the command gets, at a terminal.
+		set        string   //exhaustruct:optional // The caller's TERM.
 	}{
 		{args: []string{local, "--", pwd}, command: []string{pwd}},
+		{args: []string{local, terminalInput, "--", pwd}, command: []string{pwd}, input: true, terminal: "dumb"},
+		{
+			args: []string{local, "-i", "--tty", "--", pwd}, command: []string{pwd}, input: true,
+			terminal: "xterm", set: "xterm",
+		},
 		{args: []string{local, remove, "--", pwd}, command: []string{pwd}, remove: true},
 		{args: []string{local, "-i", "--", pwd}, command: []string{pwd}, input: true},
 		{args: []string{local, "--interactive", "--", pwd}, command: []string{pwd}, input: true},
 		{args: []string{local, "--", "ls", remove, "--", "-a"}, command: []string{"ls", remove, "--", "-a"}},
 		{args: []string{local}, code: 125, diagnostic: usage},
 		{args: []string{local, "--"}, code: 125, diagnostic: usage},
-		{args: []string{local, "alpine"}, code: 125, diagnostic: usage},
-		{args: []string{local, "alpine", "--", pwd}, code: 125, diagnostic: usage},
+		{args: []string{local, word}, code: 125, diagnostic: usage},
+		{args: []string{local, word, "--", pwd}, code: 125, diagnostic: usage},
+		{args: []string{local, image, hello}},
+		{args: []string{local, image, hello, "--"}},
+		{args: []string{local, terminalInput, image, hello}, input: true, terminal: "dumb"},
+		{args: []string{local, image, hello, word}, code: 125, diagnostic: usage},
+		{args: []string{"--", pwd}, code: 125, diagnostic: needsLocal},
+		{args: []string{image, hello}, code: 125, diagnostic: needsLocal},
+		{args: []string{"--"}, code: 125, diagnostic: needsLocal},
+		{args: []string{local, "-t", "--", pwd}, code: 125, diagnostic: "error: usage: -t needs -i too: give -it\n"},
 		{
-			args: []string{"--", pwd}, code: 125,
-			diagnostic: "error: usage: --local is required; server workloads are not available yet\n",
+			args: []string{local, terminalInput, "--", pwd}, code: 125,
+			diagnostic: "error: usage: -t needs a terminal on standard input: in a script, leave -t out\n",
 		},
-		{args: []string{local, "--tty", "--", pwd}, code: 125, diagnostic: "error: usage: unknown flag: --tty\n"},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
 			t.Parallel()
@@ -81,6 +107,7 @@ func TestFlags(t *testing.T) {
 				mode  cmdutil.OutputMode
 			)
 
+			deps.LookupEnv = func(string) (string, bool) { return test.set, test.set != "" }
 			cmd := run.NewCmdRun(deps, func(
 				_ context.Context, _ factory.LocalWorkloads,
 				opts workload.LocalRun, stdin io.Reader, _, _ io.Writer,
@@ -93,15 +120,37 @@ func TestFlags(t *testing.T) {
 			cmd.SetIn(strings.NewReader("hi"))
 			cmd.SetArgs(test.args)
 
+			if test.terminal != "" {
+				cmd.SetIn(openTerminal(t))
+			}
+
 			code := cmdutil.Exit(cmd.ExecuteContext(t.Context()), &errs, mode)
 			if code != test.code || errs.String() != test.diagnostic ||
 				!slices.Equal(got.Command, test.command) || got.Remove != test.remove ||
-				got.Streams.Input != test.input || (input != nil) != test.input {
+				got.Streams != (workload.Streams{Input: test.input, Terminal: test.terminal}) ||
+				(input != nil) != test.input {
 				t.Fatalf("status %d, stderr %q, opts %+v, stdin %t",
 					code, errs.String(), got, input != nil)
 			}
 		})
 	}
+}
+
+func openTerminal(t *testing.T) *os.File {
+	t.Helper()
+
+	_, terminal, err := pty.Open()
+	if errors.Is(err, pty.ErrUnsupported) {
+		t.Skip(err)
+	}
+
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = terminal.Close() })
+
+	return terminal
 }
 
 func TestImageFlag(t *testing.T) {

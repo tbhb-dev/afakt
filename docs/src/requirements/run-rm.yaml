@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a command that `run --rm` started ends
   system: afakt
-  shall: delete the workload, even if `run` itself has ended
+  shall: delete the workload, and a workspace that `run` made for it, even if `run` itself has ended
 x-afakt-reason: Nobody has to clean up the computer afterwards.
 x-afakt-relations:
   derived-from:
@@ -24,4 +24,8 @@ x-afakt-verification:
   closed-terminal:
     method: test
     level: whole
-    shows: After the terminal of `run --rm` closes, the command ends, and the workload and its files don't exist any more.
+    shows: After the terminal of `run --rm` closes, the command ends. Neither the workload nor the workspace that `run` made for it exists any more.
+  earlier-workspace:
+    method: test
+    level: whole
+    shows: After `run --rm` in a workspace from before, that workspace still exists, with the changes of this command.

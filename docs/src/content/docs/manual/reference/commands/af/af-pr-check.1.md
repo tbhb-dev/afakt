@@ -6,15 +6,15 @@ sidebar:
 description: Check a pull request before pushing.
 tags: [af, cli, docs]
 status: stable
-updated: "2026-12-24"
+updated: "2026-12-25"
 generated:
   - role: generated
-    harness: claude-code:2.1.346
-    model: anthropic:claude-sonnet-5-6
+    harness: claude-code:2.1.330
+    model: anthropic:claude-opus-5-6
     effort: high
     surface: sdk-cli
-    session: sha-256-64:f5a58a94b466ffb8
-    at: "2026-12-24T03:10:00Z"
+    session: sha-256-64:2ce9fc12e50db3e0
+    at: "2026-12-25T02:29:00Z"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -50,7 +50,7 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : Compare against the commit where the branch diverged from `REF`. The default is the value of `AFAKT_PR_BASE`, or `origin/main` when that's empty.
 
 `--hook`
-: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test` and `//:go_fix_test`, which are slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
+: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test`, which is slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -76,10 +76,10 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
-: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test` and `//:go_fix_test`, on the packages that `.github/lint-packages.sh` lists.
+: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test`, on packages that have a changed file or import a changed package or module. It checks every package when nothing changed, or when Go or a linter did.
 
-`front matter`
-: `//docs:cue_test`, if the branch changes a page or its rules in `docs/cue/`. It finds missing and unknown fields.
+`knowledge base`
+: `//docs:kb_check_test` and `//docs:records_test`, if the branch changes a page or its rules in `docs/cue/`. The first runs [`af kb check`](af-kb-check.1.md) on every page and record. The second reads every `.mdx` page with the parser of the site, and names the file and line of invalid syntax, such as an expression without its closing brace. It also reports the inline exceptions in guides that lack their reason or rule ID, and checks the records and their links.
 
 `BUILD files`
 : `bazelisk run //:gazelle_go -- -mode=diff`.

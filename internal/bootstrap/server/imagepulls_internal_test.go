@@ -1,0 +1,176 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/faults"
+)
+
+// serveImagePulls asks a server with this pull once for each reference. It returns a line with
+// the status and the answer of each.
+func serveImagePulls(
+	t *testing.T, log *slog.Logger, addresses <-chan string, pull imagePull, references ...string,
+) string {
+	t.Helper()
+
+	cfg := listenerConfig("127.0.0.1", filepath.Join(t.TempDir(), "api.sock"))
+	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
+	done := make(chan error, 1)
+
+	go func() {
+		done <- serve(ctx, log, cfg, httpapi.Checks{}, nil, nil,
+			new(secrets.Creator), nil, new(httpapi.Requests), serverfiles.New(nil), pull,
+			temporalserver.AgentStarter{Client: nil})
+	}()
+
+	finish := sync.OnceFunc(func() { stop(); requireOK(t, <-done) })
+	t.Cleanup(finish)
+
+	for range 2 {
+		<-addresses
+	}
+
+	var answers strings.Builder
+
+	send := caller(t, "unix", cfg.Server.Socket)
+
+	for _, reference := range references {
+		status, body := send("POST /api/v1/image-pulls", `{"reference":"`+reference+`"}`)
+		fmt.Fprintf(&answers, "%d %s\n", status, strings.TrimSpace(body))
+	}
+
+	finish()
+
+	return answers.String()
+}
+
+// imageTokenService has this packages token in the default project.
+func imageTokenService(t *testing.T, log *slog.Logger, token string) *secrets.Service {
+	t.Helper()
+
+	store, err := openStore(t.Context(), "")
+	requireOK(t, err)
+	t.Cleanup(func() { _ = store.Close() })
+
+	var record secret.Secret
+
+	record.ProjectID, record.Name = defaultProject, "images"
+	record.Type, record.State = secret.GitHubPackagesToken, secret.Ready
+	record.Expiry, record.ExpiresAt = secret.ExpiryExact, time.Now().Add(24*time.Hour)
+
+	service := secrets.New(store, secretstoretest.NewFake(0), store, &fakeLock{nil}, log,
+		deploymentOf(t, store))
+	_, err = service.Create(t.Context(), "tester", record, []byte(token))
+	requireOK(t, err)
+
+	return service
+}
+
+// Only the registry is a stand-in here. An image without a good signature fails, no part of it
+// arrives, and neither an answer nor the log shows the token or an address with a signature.
+func TestImagePull(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	token := "ghp_" + strings.Repeat("Z", 36)
+	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
+	site.SignIn = "tbhb-agent:" + token
+
+	var outage sync.Once
+
+	site.Fail = func(*http.Request) int {
+		status := 0
+
+		outage.Do(func() { status = http.StatusBadGateway })
+
+		return status
+	}
+
+	var (
+		logs      bytes.Buffer
+		fetcher   vmimage.Fetcher
+		cache     = t.TempDir()
+		addresses = make(chan string, 2)
+		log       = slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+		service   = imageTokenService(t, log, token)
+	)
+
+	fetcher.Transport, fetcher.Reporter = site, faults.LogReporter{Log: log}
+	pull := privateImage(fetcher).Route(service, defaultProject, cache)
+
+	answers := serveImagePulls(t, log, addresses, pull, "latest", "v9")
+	got := regexp.MustCompile(`(?m)^\d+|image-[a-z-]+`).FindAllString(answers, -1)
+
+	if !slices.Equal(got, []string{"502", "image-not-signed", "404", "image-not-found"}) {
+		t.Errorf("got %q in %s", got, answers)
+	}
+
+	if !strings.Contains(logs.String(), "fault="+faults.ImageRegistryUnreachable.String()) {
+		t.Errorf("the log lacks the registry's fault: %s", &logs)
+	}
+
+	for _, needle := range []string{
+		token, base64.StdEncoding.EncodeToString([]byte(token)),
+		base64.StdEncoding.EncodeToString([]byte(site.SignIn)), "signature=", "session",
+	} {
+		if strings.Contains(answers+logs.String(), needle) {
+			t.Errorf("%q is in %s %s", needle, answers, &logs)
+		}
+	}
+
+	parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+	if err != nil || len(parts) != 0 {
+		t.Errorf("the cache has %v: %v", parts, err)
+	}
+
+	answers = serveImagePulls(t, log, addresses, nil, "latest")
+	if !strings.HasPrefix(answers, "404 ") {
+		t.Errorf("without a pull: %s", answers)
+	}
+}
+
+// A file is where Sigstore's trusted root belongs, so nothing can check the signature. Nobody
+// may call it a bad one then.
+func TestImagePullWithoutTrustedRoot(t *testing.T) {
+	t.Parallel()
+
+	cache, site := t.TempDir(), vmimagetest.PrivateSite(t, runtime.GOARCH)
+	index := site.Registry.Tagged(vmimagetest.PrivateRepo, "latest")
+	site.Registry.Sign(t, index, []byte("unchecked"))
+	requireOK(t, os.WriteFile(filepath.Join(cache, "sigstore"), nil, 0o600))
+
+	var fetcher vmimage.Fetcher
+
+	fetcher.Transport = site
+	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
+
+	_, err := privateImage(fetcher).Images.Fetch(t.Context(), token, cache, "latest")
+	if err == nil || err.Error() != "image-pull-failed: Sigstore's trusted root can't be loaded" {
+		t.Errorf("without a trusted root: %v", err)
+	}
+}

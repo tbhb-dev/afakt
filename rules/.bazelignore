@@ -1,5 +1,6 @@
 .worktrees/
 astro/
+design/
 diagrams/d2/
 diagrams/structurizr/
 e2e/

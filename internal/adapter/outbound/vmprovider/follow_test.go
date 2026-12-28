@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -83,6 +84,47 @@ func TestCommandGetsReason(t *testing.T) {
 			!errors.Is(awaited, workload.ErrStopped) {
 			t.Errorf("later: %v, awaited: %v, %v", later, awaited, err)
 		}
+	}
+}
+
+// Safety: only an attach that certainly never reached the guest says that the main
+// process didn't start.
+func TestFollowNotStarted(t *testing.T) {
+	t.Parallel()
+
+	handle, listener, end := followed(t)
+	defer end()
+
+	go func() { // A supervisor that takes the request's start and hangs up.
+		conn, err := listener.Accept()
+		if err == nil {
+			_, _ = io.ReadFull(conn, make([]byte, control.KeySize+1))
+			_ = conn.Close()
+		}
+	}()
+
+	ended, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	for unstarted, ctx := range map[bool]context.Context{true: ended, false: t.Context()} {
+		life, lifeEnd, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		attached := handle.attach(lifeEnd, false)
+		followed := attached.Follow(ctx, nil, io.Discard, io.Discard)
+		_, waited := attached.Wait()
+		closed := attached.Close()
+		_, after := life.Read(make([]byte, 1)) // What a supervisor sees.
+		same := fmt.Sprint(followed) == fmt.Sprint(waited)
+
+		if errors.Is(followed, workload.ErrNotStarted) != unstarted ||
+			!same || closed != nil || !errors.Is(after, io.EOF) {
+			t.Error(unstarted, followed, waited, closed, after)
+		}
+
+		_ = life.Close()
 	}
 }
 
@@ -435,7 +477,7 @@ func TestTaskAttach(t *testing.T) {
 	}
 
 	err = proc.Signal(workload.Kill)
-	if got := <-played.signals; err != nil || got.Signal != "KILL" || *got.Container != mainName {
+	if got := <-played.signals; err != nil || !isMainKill(got) {
 		t.Fatalf("signal %+v: %v", got, err)
 	}
 
@@ -537,6 +579,52 @@ func TestContainerRequest(t *testing.T) {
 	if err != nil || imagedisk.CheckCreate(withNul) == nil {
 		t.Fatalf("NUL TERM accepted: %v", err)
 	}
+}
+
+// runUser is the user and group of every request.
+const runUser = "1000:1000"
+
+// The main process is the image's entry point and then the person's words. Without
+// words, the container is held open. The user is 1000, whichever form of root the
+// image names.
+func TestContainerArguments(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		words := rapid.SliceOfN(rapid.SampledFrom([]string{"a", "-b", "", "c d"}), 0, 3)
+
+		var (
+			image imagedisk.Image
+			spec  workload.WorkloadSpec
+		)
+
+		image.Digest = "sha256:" + strings.Repeat("a", 64)
+		image.Entrypoint, image.Cmd = words.Draw(run, "entrypoint"), words.Draw(run, "cmd")
+		image.User = rapid.SampledFrom([]string{
+			"", "1000", runUser, "root", "0", "root:root", "0:0",
+		}).Draw(run, "user")
+		spec.Command = words.Draw(run, "words")
+
+		params, err := containerCreate(image, spec)
+
+		err = errors.Join(err, checkImageConfig(image))
+		if err != nil {
+			run.Fatal(err)
+		}
+
+		if params.User != runUser || params.Hold != (len(spec.Command) == 0) {
+			run.Fatalf("user %q, hold %t", params.User, params.Hold)
+		}
+
+		if params.Hold && params.Args != nil {
+			run.Fatalf("a held container starts %q", *params.Args)
+		}
+
+		want := append(append([]string{}, image.Entrypoint...), spec.Command...)
+		if !params.Hold && (params.Args == nil || !slices.Equal(*params.Args, want)) {
+			run.Fatalf("args %v, want %q", params.Args, want)
+		}
+	})
 }
 
 // The end of its input doesn't end a command with a terminal. Its signals go to it
@@ -901,7 +989,7 @@ func (g *slowGuest) Signal(
 
 	time.Sleep(time.Until(start))
 
-	if params.Signal == "KILL" {
+	if params.Signal == killSignal {
 		delete(g.commands, *params.TaskId)
 	}
 

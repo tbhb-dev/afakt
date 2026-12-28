@@ -3,60 +3,20 @@
 // Copyright Tony Burns
 
 import "../terms/terms.css"
-import { load, synonyms } from "../terms/model"
+import { load } from "../terms/model"
+import TermEntry from "./TermEntry.astro"
 
 const { terms, aliases } = await load()
 const path = Astro.url.pathname
 const term = terms.find(term => term.href === path)
 const alias = aliases.find(alias => alias.href === path)
-const plain = (labels: string[]) => labels.map(label => ({ label, note: undefined }))
-const groups = term ? [
-  { title: "Short form", names: plain(term.shortForms) },
-  { title: "Also called", names: synonyms(term, "admitted") },
-  { title: "Don't use", names: synonyms(term, "deprecated") },
-  { title: "Former name", names: plain(term.formerNames) },
-].filter(group => group.names.length) : []
-// pagefind-ranking.mjs lists this page first when a search is exactly one of its names.
-const names = term && JSON.stringify([term.data.title, ...groups.flatMap(group => group.names.map(({ label }) => label))])
 const kinds = {
   initialism: "An initialism, said letter by letter.",
   acronym: "An acronym, said as a word.",
   "former-name": "A former name.",
 }
-// The Markdown copy gets each element with data-markdown. Its description already has the definition.
 ---
-{term && (
-  <div class="term-summary not-content" data-pagefind-meta="names[data-names]" data-names={names}>
-    {term.replacements.map(next => <p data-markdown>Use <a href={next.href}>{next.data.title}</a> instead.</p>)}
-    <p class="term-definition">{term.data.description}</p>
-    {groups.length > 0 && (
-      <dl data-markdown>
-        {groups.map(({ title, names }) => (
-          <div><dt>{title}</dt>{names.map(({ label, note }) => <dd><span data-pagefind-weight="10">{label}</span>{note && <span class="term-note">: {note}</span>}</dd>)}</div>
-        ))}
-      </dl>
-    )}
-  </div>
-)}
-<slot />
-{term && term.confusable.length > 0 && (
-  <section data-markdown class="term-confusable not-content" aria-labelledby="not-the-same-as">
-    <h2 id="not-the-same-as">Not the same as</h2>
-    <dl>{term.confusable.map(other => <div><dt><a href={other.href}>{other.data.title}</a></dt><dd>{other.data.description}</dd></div>)}</dl>
-  </section>
-)}
-{term && term.data.sources.length > 0 && (
-  <section data-markdown class="term-sources not-content" aria-labelledby="sources">
-    <h2 id="sources">Sources</h2>
-    <ul>{term.data.sources.map(source => <li><a href={source.resource}>{source.title}</a></li>)}</ul>
-  </section>
-)}
-{term && term.derivations.length > 0 && (
-  <section data-markdown class="term-sources not-content" aria-labelledby="derived-from">
-    <h2 id="derived-from">Derived from</h2>
-    <ul>{term.derivations.map(source => <li><a href={source.href}>{source.title}</a></li>)}</ul>
-  </section>
-)}
+{term ? <TermEntry {term}><slot /></TermEntry> : <slot />}
 {alias && <p data-markdown class="term-note not-content">{kinds[alias.data["x-afakt-alias-kind"]]}</p>}
 {alias && alias.replacements.map(next => <p data-markdown class="term-note not-content">Use <a href={next.href}>{next.data.title}</a> instead.</p>)}
 {alias && (

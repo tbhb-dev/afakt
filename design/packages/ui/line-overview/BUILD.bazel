@@ -1,25 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_run_binary")
+load("@afakt_rules_design//:defs.bzl", "elk_layout")
 load("//design:project.bzl", "design_project")
 
 package(default_visibility = ["//design/packages/ui:__subpackages__"])
 
-js_binary(
-    name = "generator",
-    entry_point = "layout.mjs",
-)
-
-js_run_binary(
+elk_layout(
     name = "generate",
-    srcs = [
-        "routes.ts",
-        "//design:node_modules/elkjs",
-    ],
-    outs = ["layout.json"],
-    chdir = "design/packages/ui/line-overview",
-    tool = ":generator",
+    out = "layout.json",
+    graph = "routes.ts",
+    options = {
+        "node": {
+            "width": 132,
+            "height": 132,
+        },
+        # IBM Plex Mono advances 0.6 em. Padding leaves room for the halo and arrow.
+        "label": {
+            "char_width": 8.4,
+            "padding": 16,
+            "height": 22,
+        },
+        "layout": {
+            "elk.algorithm": "layered",
+            "elk.direction": "RIGHT",
+            "elk.edgeRouting": "ORTHOGONAL",
+            "elk.layered.cycleBreaking.strategy": "MODEL_ORDER",
+            "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
+            "elk.layered.crossingMinimization.forceNodeModelOrder": "true",
+            "elk.layered.spacing.nodeNodeBetweenLayers": "8",
+            "elk.spacing.edgeNode": "16",
+            "elk.layered.spacing.edgeNodeBetweenLayers": "6",
+            "elk.spacing.edgeLabel": "6",
+            "elk.layered.edgeLabels.sideSelection": "SMART_UP",
+        },
+    },
     visibility = ["//design:__subpackages__"],
 )
 
@@ -59,7 +74,6 @@ design_project(
     srcs = [
         "LineOverview.stories.tsx",
         "line-overview.stories.tsx",
-        "line-overview.test.tsx",
     ],
     declaration = True,
     emit_declaration_only = True,
@@ -69,9 +83,8 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":line-overview",
-        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/vitest",
+        "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Charts",

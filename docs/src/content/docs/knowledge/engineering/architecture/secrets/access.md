@@ -30,7 +30,7 @@ This page is for people and agents who build the API, the audit log, or a part o
 | --- | --- | --- | --- |
 | The person who runs afakt | Yes | No | Only through [reveal](#reveal) |
 | LLM gateway | Lists and views its own types, and can ask for a refresh | Its own types | |
-| `afakt` with `--local` | No | No, but it can get an [image token](#tokens-for-private-images) (proposed) | No |
+| `afakt` with `--local` | No | No. It asks the server to download the [private image](#tokens-for-private-images) | No |
 | A worker, or an agent with an identity of its own | No | No | No |
 | A workload | No | Through the gateway, which adds the credential outside the workload | No |
 
@@ -44,10 +44,10 @@ Today, anyone who can connect to the API can call it. Until callers have to sign
 
 **A command notices a server that stops while the person is busy.** That code is ready, but no command uses it yet. While it waits for an answer or for a vendor's program, it asks the server every second whether it still runs. After two misses in a row, it ends with `server-stopped`, at most 3 seconds after the stop. One miss isn't enough, because a computer that slept can cause one. The command stops asking before it sends a request that saves something.
 
-For a server on another machine, a person runs the command there over SSH, and opens the link in a browser at hand. For a [Claude token](providers.md#claude), the person pastes the token instead:
+When the server is on another machine, a person first signs in with the vendor's tool on a computer with a browser. The command for the value then runs over SSH (proposed), here for a [Claude token](providers.md#claude):
 
 ```sh
-ssh -t build.example.com afakt secret create codex-login codex-primary --no-browser
+ssh -t build.example.com afakt secret create claude-code-oauth-token claude-primary
 ```
 
 **One gap remains.** An agent that a person runs outside a workload has the same user as the person. Through the socket, it can do everything except `reveal`.
@@ -60,14 +60,16 @@ A **grant** allows one part of the server to use one secret for one purpose:
 | --- | --- | --- |
 | LLM gateway | The model requests of one launch, through one profile | With the launch |
 | LLM gateway | Loading the secret of an LLM profile (`profile-load`) | When the server stops, the secret gets a new version, or someone deletes the secret or its last profile |
-| Image registry | One pull of afakt's private image (`image-pull`), once the server has a route for it | With the pull |
+| Image registry | One pull of afakt's private image (`image-pull`) | With the pull |
 | Secrets service | One refresh or one check | With the run |
 
 **Every grant also ends when someone [deletes](rotation.md#deletion) the secret.** If the type allows that part, the secrets service writes the audit entry and hands out the value. The part keeps it in memory until its grant ends or the record moves to a new version.
 
 ## Tokens for private images
 
-The server can [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) a classic GitHub token of type `github-packages-token`. It reads every package that its owner can read. afakt plans to use it to pull the private image.
+Classic GitHub tokens of type `github-packages-token` go through the server's [check and store](../../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-github-packages-token-through-the-server) step. Each token reads every package that its owner can read. Using that token, the server downloads afakt's private image on `POST /api/v1/image-pulls`.
+
+Each request must come from the server's own local user on its Unix socket. Callers send only a tag or a SHA-256 digest while the server fixes the package's name and checks the publishing workflow's signature before any part of the image arrives. A caller can have any version that the workflow ever signed downloaded into its own user's cache, and gets neither the token nor a link. That signature shows who published an image, and not that it's the newest one. The server leaves cleanup of the cache to your next `create`.
 
 For one pull, the secrets service skips `deleted`, `unchecked`, and tokens past an exact expiry (not an estimated one), then grants the project's newest remaining token when it's `ready`. If that newest token isn't `ready` or has no value in the secret store, the grant fails with `image-token-missing`, and never takes an older one.
 
@@ -95,11 +97,9 @@ The routes start with `/api/v1` (proposed).
 | Request | For |
 | --- | --- |
 | `POST /secrets` | `create`, with a value that the person has already |
-| `POST /secret-runs` | `rotate`, with the secret's ID |
-| `GET /secret-runs/{id}/events` | What the [provider](providers.md#the-interface) shows, opens, and asks, and the result without the value, as server-sent events. A client that lost the connection continues from the last event |
-| `POST /secret-runs/{id}/answer`, `POST /secret-runs/{id}/cancel` | One answer, or the end of the run |
 | `GET /secrets`, and `GET`, `PATCH`, or `DELETE /secrets/{id}` | `list`, `view`, `update`, and `delete`. The last two need `If-Match` |
 | `POST /secrets/{id}/reveal` | `reveal` |
+| `POST /image-pulls` | Downloads afakt's private image into the server user's cache for a given `reference` (tag or SHA-256 digest), after checking its signature. Returns the signed `digest`, and never the token or a link |
 | `POST /llm-profiles`, `GET /llm-profiles` | [LLM profiles](#llm-profiles): creates one, or lists them with the newest first. With `?secret_id=`, only those with that secret |
 | `GET /llm-profiles/{ref}` | One of the LLM profiles, by its ID or a name such as `claude-code:primary`. This request loads the secret, so it can wait for a person. A list never does |
 | `PATCH /llm-profiles/{ref}`, `DELETE /llm-profiles/{ref}` | Points one of the LLM profiles to another secret, or deletes it. Both need `If-Match` with the `ETag` of a view. It has the profile's ID and revision. An old one gets status 412, also when a new profile has the same name. The server doesn't load a secret for these requests |
@@ -108,17 +108,19 @@ With `?dry_run=true`, a request only checks the caller, the options, the vendor'
 
 ### Creating a secret
 
-**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes only a Claude token. For any other type, the answer is `type-unavailable`.
+**`create` is one request, because the vendor's sign-in runs in the person's terminal.** Today, `afakt server` takes a Claude token, a saved sign-in of Codex or `agy`, and a token for GitHub packages. For an API key, the answer is `type-unavailable`.
 
 1. `POST /secrets?dry_run=true` has the name and the type. The answer is the path of the vendor's program that the server accepts, or an empty path if the sign-in needs none.
 2. The person runs `claude setup-token` in another terminal. Then they paste the value at the hidden prompt of [`afakt llm profile create`](../../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#sign-in-to-claude). Later, the command runs the program from step 1 itself (proposed).
 3. `POST /secrets` has the value too, in base64. The server checks it with the vendor and stores it. The answer is the record. With `skip_check`, there's no check.
 
+`rotate` is to take a new value in the same way (proposed). It has no route yet.
+
 A value can have 32 KiB, and a whole request 64 KiB. Other callers get their refusal before the server reads anything, and no request is ever in a log. After 3 minutes, the server gives up. It also does so when the client leaves or when it stops itself, but a save that has started still finishes. A server that stops waits up to a minute for it before it closes the database.
 
 **The server creates secrets only with its own database on disk.** Otherwise, the answer is `secret-store-unavailable`, with a fixed message giving the reason and what to change: no store on this system, PostgreSQL, a database in memory, or a data folder (or one above it) that another user could change. The last one points to the warning at the start of the log instead of putting the path in the answer.
 
-This works for a [Claude token](providers.md#claude). How `create` signs in to Codex and Antigravity is open.
+[Each provider](providers.md#each-provider) says how a person gets the value of its type.
 
 ## Reveal
 
@@ -144,4 +146,4 @@ A program that already controls the person's account can also wait for a real `r
 
 ## Open questions
 
-1. **Does GitHub's container registry accept an installation token outside GitHub's own workflows?** GitHub documents only a classic personal access token. Recommendation: test it before building any of this, with both of the package permissions that the [API](https://docs.github.com/en/rest/apps/apps#create-an-installation-access-token-for-an-app) knows, `packages` and `organization_packages`. If the registry refuses, pulls go through the server, which adds one classic token as the gateway does for model requests.
+1. **How does the server pull the private image after GitHub refused an App installation token?** Settled: in a trial, GitHub's registry refused a GitHub App token. Pulls go through the server's `POST /api/v1/image-pulls` route, which keeps a classic `github-packages-token` inside the server and never hands the token or a signed link to a caller.

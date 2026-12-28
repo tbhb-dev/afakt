@@ -5,62 +5,55 @@ load("//design:project.bzl", "site_files")
 # gazelle:resolve js @afakt/tokens //design/packages/tokens
 # gazelle:resolve js @afakt/ui //design/packages/ui
 # gazelle:js_validate_import_statements error
-# gazelle:js_test_files {dirname}_tests **/*.{test,stories}.tsx
+# gazelle:js_test_files {dirname}_tests **/*.stories.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
+# gazelle:exclude agent-use
+# gazelle:exclude testdata
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_typescript//:defs.bzl", "biome_test")
-load("@aspect_rules_js//js:defs.bzl", "js_binary", "js_library", "js_run_binary", "js_test")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
+load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "tsc_test")
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 
-repo_files()
+# testdata holds imports that //design:boundaries_rules_test wants refused.
+repo_files(exclude = ["testdata/**"])
+
+exports_files(["package.json"])
 
 site_files()
 
-js_library(
-    name = "runner",
-    srcs = ["run-tests.mjs"],
-    visibility = [":__subpackages__"],
-)
-
-js_library(
-    name = "test_support",
-    srcs = [
-        "accessibility.mjs",
-        "package.json",
-        "stories.test.mjs",
-    ],
-    types = ["accessibility.mjs"],
-    visibility = [":__subpackages__"],
-)
-
 npm_link_all_packages(name = "node_modules")
 
-SOURCES = [
+GENERATED = [
+    "//design/packages/tokens:bundle",
+    "//design/packages/tokens:css",
     "//design/packages/tokens:editor_extension",
-    ":site_files",
-    "//design/packages/tokens:tokens.css",
-    "//design/packages/ui/line-overview:layout.json",
-    ":node_modules",
+    "//design/packages/tokens:values",
+    "//design/packages/ui/line-overview:generate",
 ]
 
-js_binary(
-    name = "cli",
-    entry_point = "build.mjs",
+# Not `storybook`: that output directory would hold //design/storybook's outputs.
+storybook_build(
+    name = "storybook_dist",
+    srcs = [":repo_files"] + GENERATED,
+    config_dir = "storybook",
+    framework = "react",
+    node_modules = ":node_modules",
+    visibility = [
+        "//design/packages/ui/AlarmList:__pkg__",
+        "//design/packages/ui/DataTable:__pkg__",
+    ],
 )
 
-js_run_binary(
-    name = "storybook",
-    srcs = SOURCES,
-    chdir = "design",
-    env = {
-        "STORYBOOK_DISABLE_TELEMETRY": "1",
-        "CI": "true",
-    },
-    out_dirs = ["storybook-static"],
-    tool = ":cli",
+storybook_dev(
+    name = "dev",
+    config_dir = "storybook",
+    framework = "react",
+    generated = GENERATED,
+    node_modules = ":node_modules",
 )
 
 js_test(
@@ -73,23 +66,11 @@ js_test(
     entry_point = "docs.test.mjs",
 )
 
-js_test(
-    name = "typecheck",
-    chdir = "design",
-    data = SOURCES,
-    entry_point = "typecheck.mjs",
-)
-
-js_test(
-    name = "smoke_test",
-    chdir = "design",
-    data = [
-        ":node_modules/@radix-ui/colors",
-        ":node_modules/elkjs",
-        ":site_files",
-        ":storybook",
-    ],
-    entry_point = "smoke.mjs",
+tsc_test(
+    name = "tsc_test",
+    srcs = [":repo_files"] + GENERATED,
+    node_modules = [":node_modules"],
+    strip_prefix = "design",
 )
 
 biome_test(
@@ -115,14 +96,29 @@ ts_config(
     deps = [":node_modules/vite"],
 )
 
-js_test(
+depcruise_test(
     name = "boundaries_test",
-    chdir = "design",
-    data = [
-        "forbidden.ts.fixture",
-        ":site_files",
+    srcs = [":repo_files"] + GENERATED,
+    dirs = [
+        "docs",
+        "packages",
+        "storybook",
     ],
-    entry_point = "boundaries.mjs",
+    node_modules = [":node_modules"],
+    strip_prefix = "design",
+)
+
+# Each rule of .dependency-cruiser.cjs still refuses its planted imports.
+depcruise_rules_test(
+    name = "boundaries_rules_test",
+    srcs = ["tsconfig.json"],
+    cases = {
+        "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/deep-import": "package-name-alone",
+        "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
+        "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/tokens-imports-ui": "no-cycle",
+    },
 )
 
 js_test(
@@ -132,27 +128,21 @@ js_test(
         "raw-values.fixtures.mjs",
         ":node_modules",
         ":site_files",
-        "//design/packages/tokens:tokens.css",
+        "//design/packages/tokens:values.json",
     ],
     entry_point = "raw-values.mjs",
 )
 
-js_test(
-    name = "browser_test",
-    size = "large",
-    chdir = "design",
-    data = [
-        ":node_modules/playwright",
-        ":node_modules/vite",
-        ":storybook",
-        "@afakt_rules_playwright//:browsers_path",
-        "@afakt_rules_playwright//:chromium",
-    ],
-    entry_point = "browser.test.mjs",
-    env = {
-        "AFAKT_PLAYWRIGHT_BROWSERS": "$(rlocationpath @afakt_rules_playwright//:chromium)",
-        "AFAKT_PLAYWRIGHT_HELPER": "$(rlocationpath @afakt_rules_playwright//:browsers_path)",
-    },
-    patch_node_fs = False,
-    shard_count = 4,
+# The same check for //design/agent-use. rules_js refuses a plain file from
+# another package as an entry point.
+js_library(
+    name = "raw_values_check",
+    srcs = ["raw-values.mjs"],
+    visibility = ["//design/agent-use:__pkg__"],
+)
+
+js_library(
+    name = "raw_values_fixtures",
+    srcs = ["raw-values.fixtures.mjs"],
+    visibility = ["//design/agent-use:__pkg__"],
 )

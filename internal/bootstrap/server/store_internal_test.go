@@ -5,13 +5,15 @@ package server
 
 import (
 	"errors"
-	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 )
+
+var _ error = syscall.Errno(0) // Tells errortype how syscall uses it.
 
 func TestStoreFolder(t *testing.T) {
 	t.Parallel()
@@ -27,14 +29,6 @@ func TestStoreFolder(t *testing.T) {
 		}
 	}
 
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = "relative"
-
-	_, err := lockServer(t.Context(), slog.New(slog.DiscardHandler), cfg)
-	if !errors.Is(err, os.ErrInvalid) {
-		t.Errorf("lock of a relative folder: %v", err)
-	}
-
 	store, err := openStore(t.Context(), folder)
 	requireOK(t, err)
 	requireOK(t, store.Close())
@@ -43,36 +37,39 @@ func TestStoreFolder(t *testing.T) {
 	requireOK(t, err)
 }
 
-func TestPermissionWarning(t *testing.T) {
+func TestDatabaseFiles(t *testing.T) {
 	t.Parallel()
 
-	state := t.TempDir()
-	requireOK(t, os.Chmod(state, 0o755)) // #nosec G302 -- Exercise the permission repair.
+	for _, lost := range []string{"server.db", "server.db.lock"} {
+		cfg := listenerConfig("127.0.0.1", "")
+		cfg.Folders.Store = stateFolder(t)
 
-	info, err := os.Stat(state)
-	if err != nil || info.Mode().Perm() != 0o755 {
-		t.Skipf("no such permissions here: %v", err)
-	}
+		folder := sqlite.Folder{State: cfg.Folders.Store, Log: nil}
 
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = state
+		held, lockFile, err := folder.Acquire(t.Context())
+		if err != nil || held == nil {
+			t.Fatalf("lock %v, %v", held, err)
 
-	var logged strings.Builder
+			return
+		}
 
-	// The second start has nothing to change.
-	for range 2 {
-		lock, err := lockServer(t.Context(), slog.New(slog.NewJSONHandler(&logged, nil)), cfg)
+		store, err := openStore(t.Context(), cfg.Folders.Store)
 		requireOK(t, err)
 
-		if lock != nil {
-			requireOK(t, lock.Release())
+		files, err := databaseFiles(nil, cfg, lockFile)
+		if err != nil || files == nil {
+			t.Fatalf("files %v, %v", files, err)
+
+			return
 		}
-	}
 
-	const want = `"level":"WARN","msg":"changed a folder's permissions","folder":"database",` +
-		`"before":"drwxr-xr-x","after":"drwx------"}` + "\n"
+		before := files.Present(t.Context())
+		requireOK(t, os.Remove(filepath.Join(cfg.Folders.Store, lost)))
 
-	if got := logged.String(); !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 {
-		t.Errorf("log: %s", got)
+		if after := files.Present(t.Context()); !before || after {
+			t.Errorf("with all files %t, without %s %t: want true and false", before, lost, after)
+		}
+
+		requireOK(t, errors.Join(store.Close(), held.Release()))
 	}
 }

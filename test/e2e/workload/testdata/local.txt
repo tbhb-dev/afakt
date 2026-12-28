@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+cp $CLI afakt
+cp $SUPERVISOR afakt-workload
+cp $HYPERVISOR cloud-hypervisor
+chmod 0700 afakt
+chmod 0700 afakt-workload
+chmod 0700 cloud-hypervisor
+
+env HOME=$WORK
+env AFAKT_CONFIG=/dev/null
+env XDG_CACHE_HOME=$WORK/c
+env XDG_DATA_HOME=$WORK/d
+env XDG_STATE_HOME=$WORK/s
+env XDG_RUNTIME_DIR=$WORK/r
+
+exec sh run 0 --image alpine:3.23 -- echo hi
+cmp stdout hello
+exec ./afakt workload list --local --json
+cmp stdout empty.json
+exec ls -A d/afakt/local
+! stdout .
+
+# A shell goes on after its terminal has closed.
+exec sh lost
+cmp stdout runs
+
+# The default image also returns a nonzero command status when the CLI must
+# create the fallback socket directory.
+env XDG_STATE_HOME=
+env XDG_RUNTIME_DIR=
+env AFAKT_STORAGE_ASSETS=$WORK/a
+exec sh run 7 -- sh -c 'exit 7'
+! stdout .
+exec ./afakt workload list --local --json
+cmp stdout empty.json
+exec ls -A a/local
+! stdout .
+exec ls -A .local/state/afakt/run
+! stdout .
+
+# A new workload gets a copy of a repository, and a pipe feeds a command there.
+exec git init -q --template= repo
+cp hello repo/hello
+exec git -C repo add hello
+exec git -C repo -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
+exec sh copy
+cmp stdout copied
+exec ls -A a/local
+! stdout .
+
+-- hello --
+hi
+-- runs --
+the shell runs
+-- lost --
+workload=$(timeout -k 5s 2m ./afakt workload create --local --image alpine:3.23) || exit
+status=0
+timeout -k 5s 1m lose-terminal ./afakt workload shell --local "$workload" || status=$?
+timeout -k 5s 1m ./afakt workload exec --local "$workload" -- \
+    sh -c 'id=$(cat shell) && kill -0 "${id:?}" && echo the shell runs' || status=$?
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
+exit "$status"
+-- copied --
+hi
+piped
+-- copy --
+workload=$(timeout -k 5s 2m ./afakt workload create --local --repo repo) || exit
+status=0
+echo piped | timeout -k 5s 1m ./afakt workload exec -i --local "$workload" -- cat hello - || status=$?
+timeout -k 5s 1m ./afakt workload delete --local "$workload" >&2 || exit
+exit "$status"
+-- empty.json --
+{"schema_version":"v1","workloads":[]}
+-- run --
+want=$1
+shift
+status=0
+timeout -k 5s 2m ./afakt workload run --local --rm "$@" || status=$?
+if [ "$status" -ne "$want" ]; then
+    printf 'workload exited %s, want %s\n' "$status" "$want" >&2
+    for log in s/afakt/*.log a/local/*.log a/local/*/supervisor.log; do
+        if [ -f "$log" ]; then
+            cat "$log" >&2
+        fi
+    done
+    exit 1
+fi

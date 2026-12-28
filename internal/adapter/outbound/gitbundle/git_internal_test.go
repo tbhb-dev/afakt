@@ -60,7 +60,7 @@ func TestFindRefusesRelativeEntries(t *testing.T) {
 			t.Setenv("GODEBUG", godebug)
 			t.Setenv("PATH", entry+":"+good)
 
-			_, err := ReadHead(t.Context(), root)
+			_, err := makeBundle(t.Context(), root)
 			if !errors.Is(err, exec.ErrDot) || read(calls) != "" {
 				t.Errorf("%q %q: ran %q, error %v", entry, godebug, read(calls), err)
 			}
@@ -105,7 +105,7 @@ func TestFindRefusesOldVersions(t *testing.T) {
 		write(run, calls, "")
 
 		// An accepted Git fails too, because it answers rev-parse with its version.
-		_, err := ReadHead(t.Context(), folder)
+		_, err := makeBundle(t.Context(), folder)
 
 		refused := errors.Is(err, errVersion)
 		if refused == accepted || refused != (read(calls) == "version\n") {
@@ -280,13 +280,14 @@ func runCounted(t *testing.T, fake string, size int, stream string) (string, str
 	return out, text, err
 }
 
-// A canceled call returns although a child of Git still holds its output. It
-// needs a real child process, so it runs in real time.
+// A canceled call returns although a child that has left Git's group still
+// holds its output. It needs a real child process, so it runs in real time.
 func TestRunEndsWithChildHoldingOutput(t *testing.T) {
 	t.Parallel()
 
 	fake := filepath.Join(t.TempDir(), "git")
-	write(t, fake, "#!/bin/sh\n/bin/sleep 20 &\nwait")
+	// set -m puts the child in its own process group, so the group kill misses it.
+	write(t, fake, "#!/bin/bash\nset -m\n/bin/sleep 20 &\nwait")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()

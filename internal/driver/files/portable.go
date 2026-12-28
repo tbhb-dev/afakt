@@ -8,11 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"time"
 )
-
-const private = 0o600
 
 const pollLock = 20 * time.Millisecond
 
@@ -47,44 +44,25 @@ func Poll(ctx context.Context, try func() error) error {
 	}
 }
 
-// Create ensures that a lock file exists at path. It leaves an existing one as is.
-func Create(path string) error {
-	// An exclusive create never opens an existing file, which might be locked.
-	//nolint:gosec // The caller chose its own folder.
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL, private)
-	if errors.Is(err, os.ErrExist) {
-		return nil
-	}
-
-	if err == nil {
-		err = file.Close()
-	}
-
-	return wrap("create the lock", err)
-}
-
-// Replace writes data to path. A reader sees the old file or the whole new one. On
-// Linux and macOS, only this account can read it. On Windows, it gets the rights of
-// its folder, which the files driver can close. The name of the temporary file starts
-// with a dot and has no known ending, so launchd and systemd never load one that a
-// crash left behind.
-func Replace(path string, data []byte) error {
-	// CreateTemp makes a private file, except on Windows.
-	file, err := os.CreateTemp(filepath.Dir(path), ".new-*")
+// SocketOwner returns the user ID that owns the Unix socket at path, which owner
+// reads from the file's description. Any other file, also a symbolic link to a
+// socket, gives [os.ErrInvalid]. An unknown owner gives [errors.ErrUnsupported].
+func SocketOwner(path string, owner func(os.FileInfo) (int, bool)) (int, error) {
+	info, err := os.Lstat(path)
 	if err != nil {
-		return wrap("replace", err)
+		return 0, wrap("inspect socket", err)
 	}
 
-	defer func() { _ = os.Remove(file.Name()) }() // Nothing is left after the rename.
-
-	_, written := file.Write(data)
-
-	err = errors.Join(written, file.Sync(), file.Close())
-	if err == nil {
-		err = os.Rename(file.Name(), path)
+	if info.Mode().Type() != os.ModeSocket {
+		return 0, fmt.Errorf("%q isn't a socket: %w", path, os.ErrInvalid)
 	}
 
-	return wrap("replace", err)
+	user, known := owner(info)
+	if !known {
+		return 0, wrap("find the owner of the socket", errors.ErrUnsupported)
+	}
+
+	return user, nil
 }
 
 func wrap(what string, err error) error {

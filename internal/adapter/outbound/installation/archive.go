@@ -14,7 +14,7 @@ import (
 	"regexp"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
 
@@ -75,7 +75,7 @@ func Unpack(archive io.Reader, folder string) error {
 	}
 
 	//nolint:wrapcheck // It says what it does.
-	return files.Create(filepath.Join(folder, program.InUse))
+	return atomicfile.Create(filepath.Join(folder, program.InUse))
 }
 
 func extract(stream *io.LimitedReader, root *os.Root) error {

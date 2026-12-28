@@ -11,6 +11,7 @@ go_library(
     srcs = ["serve.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink",
     visibility = ["//:__subpackages__"],
+    deps = ["//internal/domain/network"],
 )
 
 go_test(

@@ -47,7 +47,7 @@ if ((Get-FileHash -LiteralPath $wrapper -Algorithm SHA256).Hash -ne $expected) {
   <!-- WinSW reports exit 0 as a service stop. Signal failure on any worker exit. -->
   <workingdirectory>%BASE%</workingdirectory>
   <executable>%SystemRoot%\System32\cmd.exe</executable>
-  <arguments>/d /c .\bin\afakt.exe worker &amp; exit /b 1</arguments>
+  <arguments>/d /c .\bin\afakt-worker.exe &amp; exit /b 1</arguments>
   <logpath>%BASE%\logs</logpath>
   <log mode="roll-by-size">
     <sizeThreshold>10240</sizeThreshold>

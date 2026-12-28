@@ -8,7 +8,7 @@ import (
 	"context"
 	"io"
 
-	"go.tbhb.dev/afakt/internal/app/update"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 // Factory holds dependencies for one invocation.
@@ -16,5 +16,7 @@ type Factory struct {
 	Stdout, Stderr io.Writer
 	Version        string
 	Getenv         func(string) string
-	Check          func(context.Context) (update.Status, error)
+	Check          func(context.Context) (release.Status, error)
+	Install        func(context.Context) (string, error)
+	Update         func(context.Context) (string, error)
 }

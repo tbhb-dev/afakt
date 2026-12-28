@@ -6,7 +6,7 @@ MODULE.bazel.lock -diff linguist-generated
 uv.lock -diff linguist-generated
 mise.lock -diff linguist-generated
 /pnpm-lock.yaml -diff linguist-generated
-/.github/previews/package-lock.json -diff linguist-generated
+/ci/previews/package-lock.json -diff linguist-generated
 
 rules/**/*.d2.svg linguist-generated
 rules/**/*.d2.png binary linguist-generated
@@ -17,7 +17,7 @@ rules/**/workspace.json -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.svg -text linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/diagrams/*.png binary linguist-generated
 docs/src/content/docs/knowledge/engineering/architecture/workspace.json -text linguist-generated
-internal/cmd/afaktup/afaktup/1.root.json -text linguist-generated
+internal/adapter/outbound/releasefeed/1.root.json -text linguist-generated
 rules/lint/gitleaks/base.toml linguist-generated whitespace=-blank-at-eof
 rules/lint/gitleaks/upstream.toml linguist-vendored whitespace=-blank-at-eof
 internal/bootstrap/server/testdata/*.http -text

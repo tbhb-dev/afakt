@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: recover
-x-afakt-fault-severity: 1
+x-afakt-fault-severity: 2
 x-afakt-fault-probability: 4
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/supervisor/guesttest/save_test.go#TestWatchSyncsClockAfterSleep"
@@ -36,15 +36,15 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 1 | 4 | 4 | Read in code | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Recover | 2 | 4 | 8, critical | Read in code | Stand in |
 
 afakt sets the guest's clock at startup. While the workload runs, the supervisor can send the current time again when the host clock jumps.
 
 ## Effect
 
-Files, commits, and logs from the workload have the wrong time, which can confuse build tools. Severity is 1 while workloads have no network.
+Files, commits, and logs from the workload have the wrong time, which can confuse build tools. Severity is 2, because work that needs a connection can also stop until the clock is right again, without a loss.
 
-With a network, some connections would fail, but not all:
+Some connections to public servers fail, but not all:
 
 | Certificate or sign-in | With a clock that's behind |
 | --- | --- |
@@ -70,7 +70,7 @@ For the two connections of afakt's own, the long validity of the certificates.
 
 ## Detection
 
-After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. In the workload, a program may refuse a certificate that isn't valid yet. One that uses OpenSSL says `certificate is not yet valid`, and one in Go says `certificate has expired or is not yet valid`.
+After a health answer, the supervisor compares how much the host's wall and monotonic clocks have advanced since the last sync. A difference of at least one second in either direction prompts a correction. In the workload, a program can refuse the certificate of a public site as not valid yet or expired. One that uses OpenSSL says `certificate is not yet valid`, and one in Go says `certificate has expired or is not yet valid`.
 
 ## Handling
 

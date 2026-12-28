@@ -2,12 +2,42 @@
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("//:fixture.bzl", "storybook_fixture")
 
 repo_files()
 
+# What a subpackage's storybook_test shares with this Storybook.
+js_library(
+    name = "config",
+    srcs = glob([".storybook/**"]) + ["package.json"],
+    visibility = ["//react:__subpackages__"],
+)
+
+# What a story imports and the workspace doesn't hold.
+genrule(
+    name = "generated",
+    outs = [
+        "src/generated.css",
+        "src/generated.json",
+    ],
+    cmd = """
+echo '.generated { font-weight: 700; }' > $(location src/generated.css)
+echo '{"source": "generated"}' > $(location src/generated.json)
+""",
+)
+
 storybook_fixture(
+    addons = True,
+    brand = "Smoke design system",
     framework = "react",
+    generated = [":generated"],
     heading = "Hello from React",
     refusals = True,
+    # The library brings Badge.tsx only as its dependency, and a read-only
+    # copy of the story, which the source file must not be copied over.
+    stories = [
+        "//react/src/Badge:stories",
+        "//react/src/Badge:Badge.stories.tsx",
+    ],
 )

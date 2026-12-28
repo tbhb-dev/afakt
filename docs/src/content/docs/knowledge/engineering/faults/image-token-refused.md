@@ -16,15 +16,15 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 9
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/vmimage/image_test.go#TestImageSignIn"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [PullImage, pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch, failure]
   - file: internal/adapter/outbound/registryhttp/registry.go
     names: [statusError, ErrRefused]
 ---
@@ -65,4 +65,4 @@ Check that `tbhb-agent` can read the package `afakt-workload-agents`. If it can,
 
 ### Not built yet
 
-The plan is that the server stores the token as a secret and passes the error on with these steps. No command or route does that yet.
+The server exposes `POST /api/v1/image-pulls` on a Mac and passes `image-token-refused` with these steps. No workload command calls the route yet.

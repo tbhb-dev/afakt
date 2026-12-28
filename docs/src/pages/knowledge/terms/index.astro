@@ -5,13 +5,16 @@
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
 import TermFilter from "../../../components/TermFilter.astro"
 import TermList from "../../../components/TermList.astro"
+import { draftsPath, draftsSentence } from "../../../terms/drafts"
 import { description, load, title } from "../../../terms/model"
 
 const { terms, aliases } = await load()
+const draftCount = terms.filter(term => term.data["x-afakt-term-status"] === "draft").length
 const counts = Map.groupBy(terms.flatMap(term => term.data.tags), area => area)
 const areas = [...counts].map(([area, all]) => ({ area, count: all.length })).sort((a, b) => a.area.localeCompare(b.area))
 ---
 <StarlightPage frontmatter={{ title, description, type: "Index", status: "stable", tags: ["terms"], tableOfContents: false }}>
+  <p><a href={draftsPath}>Term drafts</a>{draftsSentence(draftCount)}</p>
   <TermFilter areas={areas} />
   <TermList terms={terms} aliases={aliases} />
 </StarlightPage>

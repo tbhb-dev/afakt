@@ -5,15 +5,16 @@
 // under /storybook/<framework>/, and opens its story in the pinned Chromium:
 // the story must render its heading, and no request may fail. The build
 // must hold no project.json, whose build time would make each build differ.
+// With a brand, the sidebar must show it, as the manager config says.
 //
-// Usage: dist_test.mjs <dist dir> <base> <story id> <heading>
+// Usage: dist_test.mjs <dist dir> <base> <story id> <heading> [brand]
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import http from "node:http";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const [dist, base, story, heading] = process.argv.slice(2);
+const [dist, base, story, heading, brand] = process.argv.slice(2);
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR;
 const { browsersPath } = await import(
   pathToFileURL(join(runfiles, process.env.AFAKT_PLAYWRIGHT_HELPER)).href
@@ -73,6 +74,9 @@ try {
   const frame = page.frameLocator("#storybook-preview-iframe");
   const found = frame.getByRole("heading", { name: heading });
   await found.waitFor({ timeout: 60_000 });
+  if (brand) {
+    await page.getByText(brand).first().waitFor({ timeout: 10_000 });
+  }
 } catch (error) {
   failures.push(String(error.message ?? error).split("\n")[0]);
 } finally {

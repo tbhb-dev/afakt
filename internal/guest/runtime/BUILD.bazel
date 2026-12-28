@@ -59,6 +59,7 @@ go_test(
     name = "runtime_test",
     srcs = [
         "groups_linux_test.go",
+        "input_linux_test.go",
         "main_linux_test.go",
         "memory_linux_test.go",
         "process_linux_test.go",
@@ -69,7 +70,11 @@ go_test(
         "workload_linux_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
-    args = ["-rapid.nofailfile"],
+    # Every test file is for Linux, so no other system knows the flag.
+    args = select({
+        "@platforms//os:linux": ["-rapid.nofailfile"],
+        "//conditions:default": [],
+    }),
     embed = [":runtime"],
     visibility = ["//:__pkg__"],
     deps = select({

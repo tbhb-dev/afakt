@@ -24,7 +24,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/releaselist"
+	"go.tbhb.dev/afakt/internal/domain/release"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -42,18 +42,18 @@ type Fetcher struct {
 	Transport http.RoundTripper
 }
 
-// Signature returns the .sigstore.json file of platform's bundle in release, and
+// Signature returns the .sigstore.json file of platform's bundle in listed, and
 // downloads nothing of the bundle itself.
 func (f Fetcher) Signature(
-	ctx context.Context, release releaselist.Release, platform string,
+	ctx context.Context, listed release.Release, platform string,
 ) ([]byte, error) {
 	var data []byte
 
-	listed := release.Platforms[platform]
-	err := f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+	bundle := listed.Platforms[platform]
+	err := f.call(ctx, bundle, func(ctx context.Context, repo *remote.Repository) error {
 		var err error
 
-		data, err = signature(ctx, repo, listed, platform)
+		data, err = signature(ctx, repo, bundle, platform)
 
 		return err
 	})
@@ -62,14 +62,14 @@ func (f Fetcher) Signature(
 }
 
 func signature(
-	ctx context.Context, repo *remote.Repository, listed releaselist.Platform, platform string,
+	ctx context.Context, repo *remote.Repository, bundle release.Platform, platform string,
 ) ([]byte, error) {
 	desc, err := find(ctx, repo, platform, ".sigstore.json")
 	if err != nil {
 		return nil, err
 	}
 
-	if desc.Digest.String() == listed.Digest {
+	if desc.Digest.String() == bundle.Digest {
 		return nil, fmt.Errorf("%w: the signature has the digest of the archive", errRelease)
 	}
 
@@ -86,38 +86,38 @@ func signature(
 }
 
 // Archive writes platform's bundle to the new file path, and checks that it has
-// the size and the digest that release lists. To download nothing large in vain,
+// the size and the digest that it lists. To download nothing large in vain,
 // verify the signature of that digest first.
 func (f Fetcher) Archive(
-	ctx context.Context, release releaselist.Release, platform, path string,
+	ctx context.Context, listed release.Release, platform, path string,
 ) error {
-	listed := release.Platforms[platform]
+	bundle := listed.Platforms[platform]
 
-	return f.call(ctx, listed, func(ctx context.Context, repo *remote.Repository) error {
+	return f.call(ctx, bundle, func(ctx context.Context, repo *remote.Repository) error {
 		desc, err := find(ctx, repo, platform, "")
 		if err != nil {
 			return err
 		}
 
-		if desc.Digest.String() != listed.Digest || desc.Size != listed.Size {
-			return mismatch(desc.Size, desc.Digest.String(), listed.Size, listed.Digest)
+		if desc.Digest.String() != bundle.Digest || desc.Size != bundle.Size {
+			return mismatch(desc.Size, desc.Digest.String(), bundle.Size, bundle.Digest)
 		}
 
 		return save(ctx, repo, desc, path)
 	})
 }
 
-// call runs try with the repository of listed, under one limit for all of its requests.
+// call runs try with the repository of bundle, under one limit for all of its requests.
 func (f Fetcher) call(
 	ctx context.Context,
-	listed releaselist.Platform,
+	bundle release.Platform,
 	try func(context.Context, *remote.Repository) error,
 ) error {
-	if listed.Size <= 0 || listed.Size == math.MaxInt64 {
+	if bundle.Size <= 0 || bundle.Size == math.MaxInt64 {
 		return errRelease
 	}
 
-	repo, err := f.repository(listed.Address)
+	repo, err := f.repository(bundle.Address)
 	if err != nil {
 		return err
 	}

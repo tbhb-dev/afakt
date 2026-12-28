@@ -28,6 +28,9 @@ go_library(
         "@rules_go//go/platform:linux": [
             "//internal/driver/linux/terminal",
         ],
+        "@rules_go//go/platform:windows": [
+            "//internal/driver/windows/terminal",
+        ],
         "//conditions:default": [],
     }),
 )

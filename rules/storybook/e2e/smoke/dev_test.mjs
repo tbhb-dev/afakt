@@ -17,6 +17,16 @@
 // temp directory, redirect the base without its slash, refuse paths
 // outside it, and exit 0 on SIGTERM.
 //
+// With generated files (AFAKT_SMOKE_GENERATED, a CSS file and a JSON one that
+// Generated.stories.tsx imports), the workspace holds no CSS file and a stale
+// JSON one. The server must give the story both generated files, send nothing
+// when the CSS file is deleted and an update when its new content is there, and
+// refuse to start when the file is missing.
+//
+// With the consumer's add-ons (AFAKT_SMOKE_ADDONS), the server must compile
+// src/Docs.mdx, which only addon-docs does, serve what that page imports, and
+// run the preset of the add-on in .storybook/addon.
+//
 // Usage: dev_test.mjs [--refusals] <dev binary> <launcher binary> <base> <file>...
 
 import { spawn } from "node:child_process";
@@ -24,8 +34,11 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -48,6 +61,33 @@ function workspaceCopy(name) {
   }
   return workspace;
 }
+
+// Runfiles paths of what Bazel generated for the stories.
+const generated = (process.env.AFAKT_SMOKE_GENERATED ?? "").split(" ").filter(Boolean);
+
+// The test's runfiles again, of links, but for the files in `copies`, which are
+// its own: it can delete and rewrite them as `bazel build` does an output.
+// Those in `omit` aren't there at all.
+function ownRunfiles(to, copies, omit = [], from = process.env.TEST_SRCDIR) {
+  mkdirSync(to);
+  for (const entry of readdirSync(from)) {
+    const below = (paths) =>
+      paths.filter((path) => path.startsWith(`${entry}/`)).map((path) => path.slice(entry.length + 1));
+    if (omit.includes(entry)) {
+      continue;
+    }
+    if (copies.includes(entry)) {
+      writeFileSync(join(to, entry), readFileSync(join(from, entry)));
+    } else if (below(copies).length > 0) {
+      ownRunfiles(join(to, entry), below(copies), below(omit), join(from, entry));
+    } else {
+      symlinkSync(join(from, entry), join(to, entry), "junction");
+    }
+  }
+  return to;
+}
+// A binary started with these finds its runfiles there.
+const runfilesAt = (dir) => ({ TEST_SRCDIR: dir, RUNFILES_DIR: dir });
 
 // Storybook reports some failures on stdout, so a refusal's message is
 // looked for in both streams.
@@ -89,7 +129,28 @@ async function refuses(label, args, env, code, message, bin = devBin) {
   }
 }
 
-const workspace = workspaceCopy("workspace");
+// The real path, which is how Vite names the files it serves.
+const workspace = realpathSync(workspaceCopy("workspace"));
+const pkg = dirname(dirname(files.find((file) => file.endsWith(".storybook/main.ts"))));
+const scratch = realpathSync(process.env.TEST_TMPDIR);
+const css = generated.find((path) => path.endsWith(".css"));
+const json = generated.find((path) => path.endsWith(".json"));
+let own = {};
+if (generated.length > 0) {
+  own = runfilesAt(ownRunfiles(join(scratch, "runfiles"), generated));
+  // A copy an old checkout still holds.
+  writeFileSync(join(workspace, json.slice("_main/".length)), '{"source": "stale"}\n');
+  await refuses(
+    "a generated file is missing",
+    [],
+    {
+      BUILD_WORKSPACE_DIRECTORY: workspace,
+      ...runfilesAt(ownRunfiles(join(scratch, "runfiles-missing"), generated, [css])),
+    },
+    1,
+    `generated file ${css.slice("_main/".length)} is missing; run bazel build on its target`,
+  );
+}
 
 if (refusals) {
   await refuses(
@@ -199,7 +260,6 @@ if (refusals) {
     1,
     "planted main failure",
   );
-  const pkg = dirname(dirname(main));
   const manifest = join(process.env.TEST_TMPDIR, "broken.manifest");
   writeFileSync(
     manifest,
@@ -264,7 +324,7 @@ mkdirSync(tmp);
 // is Ctrl-C's: SIGINT to the whole process group.
 const { child, exited, output } = start(
   [`--port=${port}`, "--base", base],
-  { BUILD_WORKSPACE_DIRECTORY: workspace, TMPDIR: tmp },
+  { BUILD_WORKSPACE_DIRECTORY: workspace, TMPDIR: tmp, ...own },
   devBin,
   refusals,
 );
@@ -310,6 +370,106 @@ const after = await fetch(`${url}iframe.html`).then(
   (error) => error.message,
 );
 const origin = `http://127.0.0.1:${port}`;
+
+// Waits up to `ms` for `done`, and returns whether it came.
+async function until(done, ms = 15_000) {
+  const end = Date.now() + ms;
+  while (!done()) {
+    if (Date.now() > end) {
+      return false;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return true;
+}
+
+async function checkGenerated() {
+  const text = async (path) => (await fetch(`${origin}${path}`)).text();
+  // The story's module, as the browser asks for it, and what it imports.
+  const story = await text(`${base}@fs${join(workspace, pkg, "src", "Generated.stories.tsx")}`);
+  const imported = (name) => story.match(new RegExp(`"([^"]*/${name.replace(".", "\\.")}[^"]*)"`))?.[1];
+  const sheet = imported("generated.css");
+  const linked = imported("generated.json");
+  if (!sheet || !linked) {
+    failures.push(`generated: the story's module didn't resolve its imports:\n${story.slice(0, 600)}`);
+    return;
+  }
+  if (!(await text(sheet)).includes("font-weight: 700")) {
+    failures.push(`generated: ${sheet}, absent from the workspace, isn't Bazel's file`);
+  }
+  const address = (await text(linked)).match(/export default "([^"]+)"/)?.[1];
+  const content = address ? await text(address) : "";
+  if (!content.includes('"generated"')) {
+    failures.push(`generated: the ?url of the JSON file gave ${JSON.stringify(content)}, not Bazel's file`);
+  }
+
+  const messages = [];
+  const socket = new WebSocket(`ws://127.0.0.1:${port}${base}`, "vite-hmr");
+  socket.addEventListener("message", (event) => messages.push(event.data));
+  const updates = () => messages.filter((data) => /"(update|full-reload)"/.test(data));
+  if (!(await until(() => messages.length > 0))) {
+    failures.push("generated: the HMR socket never connected");
+  }
+  // A package that Vite first finds in the story's request makes it pre-bundle
+  // again and reload the page. That isn't the deletion's doing, so wait until
+  // the socket has been quiet.
+  for (let seen = -1, waits = 0; seen !== messages.length && waits < 10; waits += 1) {
+    seen = messages.length;
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+  }
+  const file = join(own.TEST_SRCDIR, css);
+  // The server may serve from a generated file's directory, which a
+  // neighbour that no module imports shows.
+  writeFileSync(join(dirname(file), "beside.txt"), "beside");
+  if ((await text(`${base}@fs${join(dirname(file), "beside.txt")}`)) !== "beside") {
+    failures.push("generated: the generated files' directory isn't in server.fs.allow");
+  }
+  // Twice: Vite's own watcher forgets a file once it's deleted.
+  for (const weight of [800, 900]) {
+    const before = updates().length;
+    rmSync(file);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    if (updates().length !== before) {
+      failures.push(`generated: deleting the file sent ${updates().slice(before)}`);
+    }
+    writeFileSync(file, `.generated { font-weight: ${weight}; }\n`);
+    if (!(await until(() => updates().slice(before).some((data) => data.includes("generated.css"))))) {
+      failures.push(`generated: no update for the file's new content, ${weight}`);
+    }
+    const served = await text(sheet);
+    if (!served.includes(`font-weight: ${weight}`)) {
+      failures.push(`generated: the server still serves the old file, not ${weight}`);
+    }
+  }
+  socket.close();
+}
+if (generated.length > 0 && status === 200) {
+  await checkGenerated().catch((error) => failures.push(`generated: ${error.stack}`));
+}
+async function checkAddons() {
+  if (!(await (await fetch(`${url}iframe.html`)).text()).includes('name="smoke-addon"')) {
+    failures.push("add-ons: the preset in .storybook/addon didn't run");
+  }
+  const page = await fetch(`${origin}${base}@fs${join(workspace, pkg, "src", "Docs.mdx")}?import`);
+  const body = await page.text();
+  if (page.status !== 200 || !body.includes("_createMdxContent")) {
+    failures.push(`add-ons: Docs.mdx didn't compile: ${page.status}\n${body.slice(0, 600)}`);
+    return;
+  }
+  const imports = [...body.matchAll(/(?:from|import) "(\/[^"]+)"/g)].map((match) => match[1]);
+  if (imports.length === 0) {
+    failures.push(`add-ons: Docs.mdx imports nothing:\n${body.slice(0, 600)}`);
+  }
+  for (const path of imports) {
+    const { status: got } = await fetch(`${origin}${path}`);
+    if (got !== 200) {
+      failures.push(`add-ons: ${path}, which Docs.mdx imports, answered ${got}`);
+    }
+  }
+}
+if (process.env.AFAKT_SMOKE_ADDONS === "1" && status === 200) {
+  await checkAddons().catch((error) => failures.push(`add-ons: ${error.stack}`));
+}
 // Each answer, or the error that came instead.
 async function answer(path) {
   try {
@@ -377,7 +537,6 @@ if (existsSync(join(nodeModules, ".afakt-storybook-links")) === empty) {
   );
 }
 // The generated config lives outside the workspace.
-const pkg = dirname(dirname(files.find((file) => file.endsWith(".storybook/main.ts"))));
 if (existsSync(join(workspace, pkg, ".afakt-storybook"))) {
   failures.push("server: the generated config landed in the workspace");
 }

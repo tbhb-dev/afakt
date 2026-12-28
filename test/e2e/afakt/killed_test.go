@@ -19,8 +19,10 @@ import (
 )
 
 // The test ends kills first starts, and spreads the first migrationKills of them
-// over the time that the migrations take. The others come later in the start.
-const kills, migrationKills = 12, 10
+// over the time that the migrations take. The others come later in the start. On
+// a busy machine, all of them can miss a transaction. Up to mostKills, more kills
+// then follow, each as soon as a transaction runs, until one interrupts it.
+const kills, migrationKills, mostKills = 12, 10, 60
 
 // look separates two looks at the server's files.
 const look = 100 * time.Microsecond
@@ -36,15 +38,20 @@ func TestKilledFirstStart(t *testing.T) {
 	migrating := server.migrating(t)
 	server.kill()
 
-	interrupted := 0
+	interrupted, number := 0, 0
 
-	for number := range kills {
+	for ; number < kills || interrupted == 0 && number < mostKills; number++ {
 		folder := filepath.Join(root, strconv.Itoa(number))
-		moment := migrating * time.Duration(number) / migrationKills
 
 		server = startServer(t, binary, folder)
 		server.awaitDatabase(t)
-		<-time.After(moment)
+
+		if number < kills {
+			<-time.After(migrating * time.Duration(number) / migrationKills)
+		} else {
+			server.awaitTransaction(t)
+		}
+
 		server.kill()
 
 		if exists(server.journal()) {
@@ -55,13 +62,13 @@ func TestKilledFirstStart(t *testing.T) {
 
 		err := <-server.ready
 		if err != nil {
-			t.Errorf("the start after a kill %s into the migrations: %v", moment, err)
+			t.Errorf("the start after kill %d: %v", number, err)
 		}
 
 		server.kill()
 	}
 
-	t.Logf("%d of %d kills interrupted migrations of %s", interrupted, kills, migrating)
+	t.Logf("%d of %d kills interrupted migrations of %s", interrupted, number, migrating)
 
 	if interrupted == 0 {
 		t.Error("no kill interrupted the migrations")
@@ -157,6 +164,23 @@ func (s serverRun) awaitDatabase(t *testing.T) {
 		select {
 		case err := <-s.ready:
 			t.Fatalf("the server made no database: %v", err)
+		case <-time.After(look):
+		}
+	}
+}
+
+// awaitTransaction returns once a transaction runs, or once the server listens.
+func (s serverRun) awaitTransaction(t *testing.T) {
+	t.Helper()
+
+	for !exists(s.journal()) {
+		select {
+		case err := <-s.ready:
+			if err != nil {
+				t.Fatalf("the server ended before a transaction: %v", err)
+			}
+
+			return
 		case <-time.After(look):
 		}
 	}

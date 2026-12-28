@@ -6,6 +6,7 @@ package typeid_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 )
@@ -28,6 +29,45 @@ func TestUUID(t *testing.T) {
 			if err != nil || uuid != row.uuid {
 				t.Errorf("UUID of %s: got %q, %v", value, uuid, err)
 			}
+		}
+	}
+}
+
+// The time and the bytes alone decide an ID. The version and the variant replace the
+// first four bits and bits 16 and 17, whatever the caller gives there.
+func TestFixedEntropy(t *testing.T) {
+	t.Parallel()
+
+	now := time.UnixMilli(1645557742000)
+
+	for _, row := range []struct {
+		random [10]byte
+		uuid   string
+		suffix string
+	}{
+		{
+			[10]byte{}, "017f22e2-79b0-7000-8000-000000000000", "01fwhe4ydge008000000000000",
+		},
+		{
+			[10]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff},
+			"017f22e2-79b0-7fff-bfff-ffffffffffff", "01fwhe4ydgfzzvzzzzzzzzzzzz",
+		},
+		// The example of RFC 9562, with other bits in the place of its version and variant.
+		{
+			[10]byte{0xac, 0xc3, 0x58, 0xc4, 0xdc, 0x0c, 0x0c, 0x07, 0x39, 0x8f},
+			"017f22e2-79b0-7cc3-98c4-dc0c0c07398f", "01fwhe4ydgfk1shh6w1g60eecf",
+		},
+	} {
+		before := row.random
+		got := typeid.New("thing", now, row.random)
+
+		if got != "thing_"+row.suffix || typeid.Suffix(now, row.random) != row.suffix {
+			t.Errorf("%x: got %q, want the suffix %q", row.random, got, row.suffix)
+		}
+
+		uuid, err := typeid.UUID("thing", got)
+		if err != nil || uuid != row.uuid || row.random != before {
+			t.Errorf("%x: got the UUID %q, %v, want %q", before, uuid, err, row.uuid)
 		}
 	}
 }

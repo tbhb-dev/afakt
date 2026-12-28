@@ -43,10 +43,10 @@ func commitFile(t *testing.T, root, name, body string) {
 	do(t, root, "commit", "-q", "-m", body)
 }
 
-func unpack(t *testing.T, bundle *Bundle, format string) (string, string) {
+func unpack(t *testing.T, bundle *packed, format string) (string, string) {
 	t.Helper()
 
-	data, err := io.ReadAll(bundle.File)
+	data, err := io.ReadAll(bundle.file)
 	hdr, _, ok := bytes.Cut(data, []byte("\n\n"))
 
 	if err != nil || int64(len(data)) != bundle.Size || !ok {
@@ -103,7 +103,7 @@ func checkBundleFolder(t *testing.T, format, folder string) {
 	wantC := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD")
 	wantT := do(t, folder, "--no-replace-objects", "rev-parse", "HEAD^{tree}")
 
-	bundle, err := New(t.Context(), folder)
+	bundle, err := makeBundle(t.Context(), folder)
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
@@ -111,7 +111,7 @@ func checkBundleFolder(t *testing.T, format, folder string) {
 	}
 
 	dest, hdr := unpack(t, bundle, format)
-	if bundle.Close() != nil {
+	if bundle.file.Close() != nil {
 		t.Fatal("close failed")
 	}
 
@@ -201,15 +201,15 @@ func checkSecretsBundle(t *testing.T, root string, secs []string) {
 
 	before := repositoryFiles(t, root)
 
-	bundle, err := New(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root)
 	if err != nil || bundle == nil {
-		t.Fatalf("New: %v", err)
+		t.Fatalf("makeBundle: %v", err)
 
 		return
 	}
 
 	dest, hdr := unpack(t, bundle, "sha1")
-	_ = bundle.Close()
+	_ = bundle.file.Close()
 
 	checkRepositoryFiles(t, root, before)
 
@@ -218,6 +218,16 @@ func checkSecretsBundle(t *testing.T, root string, secs []string) {
 	if do(t, dest, "rev-list", "--count", bundle.Commit) != "1" ||
 		slices.ContainsFunc(secs, func(sec string) bool { return strings.Contains(all, sec) }) {
 		t.Fatalf("bundle leaked secret or wrong commit count in %q", hdr)
+	}
+}
+
+// A caller compares the reader with nil, so a refusal gives a plain one.
+func TestRefusalWithoutReader(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	info, reader, err := Repository{}.Bundle(t.Context(), t.TempDir())
+	if err == nil || reader != nil || info.Size != 0 {
+		t.Errorf("a folder without a repository: got %+v, %v, %v", info, reader, err)
 	}
 }
 
@@ -236,15 +246,15 @@ func TestMissingObject(t *testing.T) { //nolint:paralleltest // repository sets 
 
 	before := repositoryFiles(t, repo)
 
-	bundle, err := New(t.Context(), repo)
+	bundle, err := makeBundle(t.Context(), repo)
 	if bundle != nil {
-		_ = bundle.Close()
+		_ = bundle.file.Close()
 	}
 
 	checkRepositoryFiles(t, repo, before)
 
 	if err == nil || read(ran) != "" {
-		t.Fatalf("New: err=%v ran=%q", err, read(ran))
+		t.Fatalf("makeBundle: err=%v ran=%q", err, read(ran))
 	}
 
 	if _, _ = plain(t, repo, "cat-file", "-p", blob); read(ran) == "" {

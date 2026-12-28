@@ -5,7 +5,7 @@
 
 Diagrams under docs/, one subdirectory deep and with an import, whose
 committed renders the check passes, and proofs that the check fails on
-each planted defect under proofs/.
+each planted defect under proofs/. renderer/ runs the synchronous renderer.
 """
 
 module(name = "afakt_rules_d2_smoke")
@@ -28,3 +28,5 @@ local_path_override(
     module_name = "afakt_rules_d2",
     path = "../..",
 )
+
+bazel_dep(name = "aspect_rules_js", version = "3.5.2")

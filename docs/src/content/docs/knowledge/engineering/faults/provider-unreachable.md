@@ -21,9 +21,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/llmgateway/stream_test.go#TestForwardCuts"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestHostileProvider"
+  - test: "internal/adapter/outbound/llmupstream/forward_test.go#TestHostileProvider"
     shows: stand-in
-  - test: "internal/bootstrap/server/models_internal_test.go#TestSilentProvider"
+  - test: "internal/adapter/outbound/llmupstream/provider_test.go#TestSilentProvider"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -32,8 +32,10 @@ x-afakt-code:
     names: [Send, pieceTimeout]
   - file: internal/app/llmgateway/stream.go
     names: [forward, answerTimeout, unreachable, record]
-  - file: internal/bootstrap/server/models.go
-    names: [dialPublic, providerTimeout]
+  - file: internal/adapter/outbound/llmupstream/options.go
+    names: [Strict]
+  - file: internal/app/llmgateway/timeout.go
+    names: [Timeout]
 ---
 
 # The model provider is down or doesn't answer
@@ -89,6 +91,7 @@ In place of `private address`, the first one can have:
 - `shared address`, in `100.64.0.0/10`, which some private networks use
 - `special-purpose address`, for the other reserved ranges
 - `invalid address`
+- `the host's own address`
 - `address in the host's own network`
 - `address that can't be compared with the host's networks`, if afakt can't list those
 
@@ -108,8 +111,8 @@ Look at the provider's status page, and check the network of the computer with t
 
 If afakt refused the provider, waiting doesn't help:
 
-- **For an address,** look up `api.anthropic.com` on that computer. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
-- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt `api.anthropic.com` there.
+- **For an address,** look up the provider's name on that computer: `api.anthropic.com` for a `claude-code` profile, and `chatgpt.com` for a `codex` one. If the answer isn't a public address, allow the name in the filter, or change the settings of the name server.
+- **For a certificate,** check the computer's clock, and look for a proxy or a security program that decrypts traffic. Exempt the provider's name there.
 
 ### Not built yet
 

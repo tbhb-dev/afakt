@@ -15,7 +15,7 @@ x-afakt-rules:
         program: //docs:check_test
         shows: The site loads each page of the docs, and refuses an unknown field or status on a page whose type has no CUE schema.
       - method: test
-        program: //docs:cue_test
+        program: //docs:kb_check_test
         shows: The CUE schemas in `docs/cue/` accept the fields of each page, and refuse an unknown one on types such as `Guide`.
       - method: inspection
         shows: For Markdown outside `docs/src/`, such as the reference pages in `rules/`, `frontmatter.schema.json` in `rules/docs/schemas/` accepts the frontmatter.

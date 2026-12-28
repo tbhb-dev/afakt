@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs"
 import { dark, light } from "@afakt/tokens/values"
-import { luminance } from "@afakt/tokens/luminance"
+import Color from "colorjs.io"
 import { propsTable } from "./props-table.mjs"
 
 const text = value => ({ type: "text", value })
@@ -52,8 +52,8 @@ function TokenTable({ prefix, contrast }) {
           row.push("")
           continue
         }
-        const [a, b] = colors.map(luminance).sort((x, y) => y - x)
-        row.push(((a + 0.05) / (b + 0.05)).toFixed(2) + ":1")
+        const [fg, bg] = colors
+        row.push(new Color(bg).contrast(fg, "WCAG21").toFixed(2) + ":1")
       }
     }
     rows.push(row)

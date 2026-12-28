@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"worker\": \"alpha\", \"harness\": \"claude\", \"llm_profile\": \"claude-code:primary\", \"image_digest\": \"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\", \"prompt\": \"- Reply\"}")

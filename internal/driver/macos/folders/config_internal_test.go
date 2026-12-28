@@ -24,7 +24,7 @@ func TestHostConfigFiles(t *testing.T) {
 	}
 
 	for home, want := range map[string][]string{
-		"/home": {file, "/home" + file}, "relative": nil, "": nil,
+		"/home": {file, "/home" + file}, relativeDir: nil, "": nil,
 	} {
 		got, err := driver.HostConfigFiles(func(name string) (string, bool) {
 			return home, name == "HOME"

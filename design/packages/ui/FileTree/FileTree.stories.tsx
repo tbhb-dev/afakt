@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { expect, within } from 'storybook/test'
 import { ScreenShell } from '@afakt/fixtures'
 import '../Disabled/Disabled.css'
 import { SbC37FileTreeComponentChanges as changes, SbC37FileTreeComponentCompacted as compacted, SbC37FileTreeComponentDeep as deep, SbC37FileTreeComponentRepository as repository, SbC37FileTreeComponentTypes as types } from '@afakt/fixtures'
@@ -29,7 +30,13 @@ export const DeepNesting = () => <Example files={deep} />
 export const CompactedFolders = () => <Example files={compacted} />
 export const SelectionSynced = () => <Example files={changes} sync />
 export const ManyFileTypes = () => <Example files={types} />
-export const Empty = () => <Example files={[]} />
+export const Empty = {
+  render: () => <Example files={[]} />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const example = within(canvasElement).getByRole('article')
+    await expect(within(example).getByRole('status').textContent).toBe('No files to show.')
+  },
+}
 export const Loading = () => <Example files={[]} loading />
 export const Error = () => <Example files={[]} error="Couldn’t load files. Check your connection and reload." />
 export const Phone = () => <Example files={changes} phone />

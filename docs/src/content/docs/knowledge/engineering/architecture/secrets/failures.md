@@ -30,7 +30,6 @@ This page is for people and agents who build the commands or the gateway. The [m
 - **An error never contains a value** or text from the vendor's tool.
 - **A message ends with what to do next,** such as the whole command `afakt secret rotate codex-primary`.
 - **After a failed `rotate`, the old value remains.** After a failed `create`, the name is still free.
-- **When the vendor had already granted access,** the message adds `OpenAI may still list this sign-in. Remove it at:` and the address.
 
 ## Store
 
@@ -43,15 +42,14 @@ The server doesn't stop when its store fails. `afakt secret list` and `view` sti
 | What stops | What happens |
 | --- | --- |
 | The command, during a `create` | The [request](access.md#creating-a-secret) ends with its client. The server stops the check and doesn't store the value. If the save has already started, the server finishes it |
-| The command, during a run | The run ends after 2 minutes, unless the person connects again. After Ctrl-C, it ends at once with `cancelled` |
-| The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. After a refresh, the server first [looks for a new sign-in](rotation.md#after-a-crash). Then it deletes the folder |
-| The server, during a sign-in | The person starts again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
+| The vendor's tool or the [provider](providers.md#panics-limits-and-cancelling) | `tool-failed`, `internal-error`, or `timeout`. For `agy`, the server saves a usable replacement before it removes the temporary home |
+| The server, during a check | The person sends the value again. The next start ends the tool and deletes its [folder](providers.md#vendors-tools) in `sign-ins`, beside the database |
 
 [Rotation](rotation.md#after-a-crash) covers a server that stops while it writes a new value.
 
-## Private images (proposed)
+## Private images
 
-A private image needs the server with `--local` too, even if the image is in the cache. Without the server, `afakt workload create --local` fails with `server-unreachable`. When the App can't read the image, the code is `token-refused`, and the message has the page where the App gets access.
+The server stores the token and pulls afakt's private image on `POST /api/v1/image-pulls`, checking the publishing workflow's signature on every pull. When there's no usable checked token, the code is `image-token-missing`. When GitHub refuses the token or `tbhb-agent` can't read the package, the code is `image-token-refused`, and the message tells the person to check access or store a replacement token under a new name. Missing images return `image-not-found`, invalid signatures return `image-not-signed`, and other failures return `image-pull-failed`. No command or worker gets a credential for images.
 
 ## Running agents
 
@@ -59,11 +57,11 @@ The gateway answers in the form that the vendor uses, because the agent's own pr
 
 | Situation | Status and code | The server pauses the launch |
 | --- | --- | --- |
-| A refresh takes up to 60 seconds | None, the request waits | No |
-| A refresh takes longer | `503` | No |
+| An `agy` sign-in is due for renewal | The request waits up to 60 seconds for renewal and another profile read | No |
+| Renewal fails while the previous token still works | The gateway can send the request with that token | No |
+| The gateway has no usable `agy` token after renewal | `403`, [`sign-in-not-renewed`](../../faults/sign-in-not-renewed.md) | No |
 | Store locked, and the gateway doesn't have the value in memory | `503`, `secret-store-locked` | Yes |
 | Store didn't answer in time, and the gateway doesn't have the value in memory | `503`, `secret-store-unanswered` | Yes |
-| Vendor's tool missing for a refresh | `503`, `tool-missing` | Yes |
 | Secret expired or revoked | `403`, `secret-needs-rotation` | Yes |
 | Secret's value missing from the store | `403`, `secret-missing` | Yes |
 | Vendor refuses the secret with a `401` | The vendor's own answer | No |

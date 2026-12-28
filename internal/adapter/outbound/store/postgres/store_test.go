@@ -8,14 +8,20 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/ownership"
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 )
+
+// nowhere is the address of a database that refuses every connection.
+const nowhere = "postgres://127.0.0.1:1/db"
 
 // emptySchema creates a schema, which stands for a database, and returns a
 // connection string for its owner, who isn't a superuser.
@@ -92,8 +98,6 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 
-	storetest.Workloads(t, store, store, database, true)
-	storetest.Outbox(t, store, store, database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
@@ -106,13 +110,13 @@ func TestProperties(t *testing.T) {
 
 	path := emptySchema(t) + " synchronous_commit=off"
 	database := storetest.OpenSQL(t, "pgx", path)
-	storetest.Properties(t, openStore(t, path), openStore(t, path), database, true)
+	storetest.Properties(t, openStore(t, path), openStore(t, path), database)
 }
 
 func TestMigrations(t *testing.T) {
 	t.Parallel()
 
-	storetest.Migrations(t, func(t *testing.T) (func() error, *sql.DB) {
+	storetest.Migrations(t, postgres.Migrations(), func(t *testing.T) (func() error, *sql.DB) {
 		t.Helper()
 
 		path := emptySchema(t)
@@ -121,9 +125,67 @@ func TestMigrations(t *testing.T) {
 	})
 }
 
-//nolint:ireturn // The contract takes the port.
-func lockServer(ctx context.Context, path string) (port.ServerLock, error) {
-	return postgres.LockServer(ctx, path, "") //nolint:wrapcheck // The contract looks at the error.
+func TestMigrationLockTimeout(t *testing.T) {
+	t.Parallel()
+
+	path := emptySchema(t)
+	openStore(t, path)
+
+	database := storetest.OpenSQL(t, "pgx", path)
+
+	// Migration 12 changes a table that a reader still holds.
+	const rewind = "DROP TABLE deployments; UPDATE schema_migrations SET version = 11"
+
+	_, err := database.ExecContext(t.Context(), rewind)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	reader, err := database.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	defer func() { _ = reader.Rollback() }()
+
+	_, err = reader.ExecContext(t.Context(), "SELECT FROM secret_audit_events")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const reason = "0012_allow_profile_load_audit.up.sql: " +
+		"ERROR: canceling statement due to lock timeout (SQLSTATE 55P03)"
+
+	impatient := path + " lock_timeout=100"
+
+	err = open(t.Context(), impatient)
+	if err == nil || !strings.HasSuffix(err.Error(), "migrate database: "+reason) {
+		t.Fatalf("got %v, want %s", err, reason)
+	}
+
+	var version int
+
+	const recorded = "SELECT version FROM schema_migrations"
+
+	err = database.QueryRowContext(t.Context(), recorded).Scan(&version)
+	if err != nil || version != 11 {
+		t.Fatalf("recorded %d after the failure, want 11: %v", version, err)
+	}
+
+	err = errors.Join(reader.Rollback(), open(t.Context(), impatient))
+	if err != nil {
+		t.Fatalf("the start after the lock ended: %v", err)
+	}
+}
+
+//nolint:ireturn // The contract takes the lock of any database.
+func lockServer(ctx context.Context, address string) (app.Lock, error) {
+	direct := postgres.Direct{
+		DirectURL: address, URL: nowhere, PasswordFile: "", Log: slog.New(slog.DiscardHandler),
+	}
+	lock, _, err := direct.Acquire(ctx)
+
+	return lock, err //nolint:wrapcheck // The contract looks at the error.
 }
 
 func TestServerLockHolder(t *testing.T) {
@@ -143,7 +205,7 @@ func TestServerLockLost(t *testing.T) {
 
 	path := emptySchema(t)
 
-	first, err := postgres.LockServer(t.Context(), path, "")
+	first, err := lockServer(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 
@@ -159,7 +221,7 @@ func TestServerLockLost(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	next, err := postgres.LockServer(t.Context(), path, "")
+	next, err := lockServer(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 
@@ -167,7 +229,7 @@ func TestServerLockLost(t *testing.T) {
 	}
 
 	err = first.Held(t.Context())
-	if !errors.Is(err, port.ErrServerLockLost) {
+	if !errors.Is(err, ownership.ErrServerLockLost) {
 		t.Errorf("the first server: %v", err)
 	}
 

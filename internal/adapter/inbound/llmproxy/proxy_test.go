@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/network"
 )
 
 // workload is a proxy that runs, and what its harness trusts.
@@ -30,12 +30,12 @@ type workload struct {
 
 // start runs a proxy. It has to be called in a bubble, which then fails a test
 // that leaves a goroutine behind.
-func start(t *testing.T, server link) workload {
+func start(t *testing.T, server link, localTokenHosts ...string) workload {
 	t.Helper()
 
-	authority, roots := newCA(t)
+	authority, roots := newCA(t, localTokenHosts...)
 
-	proxy, err := llmproxy.New(authority, server)
+	proxy, err := llmproxy.New(authority, server, localTokenHosts...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,14 +61,23 @@ func start(t *testing.T, server link) workload {
 func (w workload) connect(t *testing.T) *llmproxy.Tunnel {
 	t.Helper()
 
-	conn, err := w.proxy.Connect(t.Context(), llmproxy.Name, 443)
-	if err != nil {
-		t.Fatal(err)
+	return w.connectHost(t, network.ModelName)
+}
+
+func (w workload) connectHost(t *testing.T, name string) *llmproxy.Tunnel {
+	t.Helper()
+
+	conn, err := w.proxy.Dial(t.Context(), name, 443)
+
+	// The guest connection finds a longer write limit on a Tunnel.
+	tunnel, ok := conn.(*llmproxy.Tunnel)
+	if err != nil || !ok {
+		t.Fatalf("got %T, %v", conn, err)
 	}
 
-	t.Cleanup(func() { _ = conn.Close() })
+	t.Cleanup(func() { _ = tunnel.Close() })
 
-	return conn
+	return tunnel
 }
 
 // dial opens a connection and does the harness's side of TLS.
@@ -79,7 +88,7 @@ func (w workload) dial(t *testing.T) agent {
 
 	config.MinVersion = tls.VersionTLS13
 	config.RootCAs = w.roots
-	config.ServerName = llmproxy.Name
+	config.ServerName = network.ModelName
 	config.NextProtos = []string{"h2", "http/1.1"}
 
 	conn := tls.Client(w.connect(t), &config)
@@ -108,8 +117,8 @@ func TestHarness(t *testing.T) {
 
 		var got []string
 
-		server := func(_ context.Context, message io.Reader) (port.ModelResponse, error) {
-			all, err := io.ReadAll(message)
+		server := func(_ context.Context, message io.Reader) (io.Reader, error) {
+			all, _ := io.ReadAll(message) // A cut request differs from the wanted one.
 			got = append(got, string(all))
 			answer, events := io.Pipe()
 
@@ -123,7 +132,7 @@ func TestHarness(t *testing.T) {
 				_ = events.Close()
 			}()
 
-			return ok(answer), err
+			return answer, nil
 		}
 
 		client := start(t, server).dial(t)
@@ -152,7 +161,7 @@ func TestSixteenAtOnce(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		proxy := start(t, func(ctx context.Context, message io.Reader) (port.ModelResponse, error) {
+		proxy := start(t, func(ctx context.Context, message io.Reader) (io.Reader, error) {
 			<-release
 
 			return echo(ctx, message)
@@ -164,7 +173,7 @@ func TestSixteenAtOnce(t *testing.T) {
 			agents[index].send(plain)
 		}
 
-		_, err := proxy.proxy.Connect(t.Context(), llmproxy.Name, 443)
+		_, err := proxy.proxy.Dial(t.Context(), network.ModelName, 443)
 		if !errors.Is(err, llmproxy.ErrBusy) {
 			t.Errorf("the 17th: %v", err)
 		}
@@ -187,13 +196,13 @@ func TestSixteenAtOnce(t *testing.T) {
 func TestWorkloadEnd(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		proxy := start(t, func(ctx context.Context, message io.Reader) (port.ModelResponse, error) {
+		proxy := start(t, func(ctx context.Context, message io.Reader) (io.Reader, error) {
 			_, _ = io.Copy(io.Discard, message)
 			answer, events := io.Pipe()
 
 			context.AfterFunc(ctx, func() { _ = events.CloseWithError(ctx.Err()) })
 
-			return ok(answer), nil
+			return answer, nil
 		})
 
 		proxy.connect(t) // in its handshake
@@ -217,7 +226,7 @@ func TestWorkloadEnd(t *testing.T) {
 			t.Error("the answer looks whole")
 		}
 
-		_, err = proxy.proxy.Connect(t.Context(), llmproxy.Name, 443)
+		_, err = proxy.proxy.Dial(t.Context(), network.ModelName, 443)
 		if !errors.Is(err, llmproxy.ErrEnded) {
 			t.Errorf("after the end: %v", err)
 		}
@@ -237,8 +246,8 @@ func TestConnectRefusals(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		proxy := start(t, echo)
 
-		for name, number := range map[string]uint16{llmproxy.Name: 80, "example.com": 443} {
-			_, err := proxy.proxy.Connect(t.Context(), name, number)
+		for name, number := range map[string]uint16{network.ModelName: 80, "example.com": 443} {
+			_, err := proxy.proxy.Dial(t.Context(), name, number)
 			if !errors.Is(err, llmproxy.ErrTarget) {
 				t.Errorf("%s:%d: %v", name, number, err)
 			}

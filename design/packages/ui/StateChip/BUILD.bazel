@@ -30,10 +30,7 @@ design_project(
 design_project(
     name = "StateChip_tests",
     testonly = True,
-    srcs = [
-        "StateChip.stories.tsx",
-        "StateChip.test.tsx",
-    ],
+    srcs = ["StateChip.stories.tsx"],
     declaration = True,
     emit_declaration_only = True,
     no_emit = False,
@@ -42,9 +39,8 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":StateChip",
-        "//design:node_modules/@testing-library/react",
         "//design:node_modules/@types/react",
-        "//design:node_modules/vitest",
+        "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Time",

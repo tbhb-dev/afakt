@@ -1,5 +1,6 @@
 packages:
   - design
+  - design/agent-use
   - design/packages/tokens
   - design/packages/ui
   - design/packages/fixtures

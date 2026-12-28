@@ -1,0 +1,28 @@
+{
+  "color": {
+    "$type": "color",
+    "surface": {
+      "page": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1] } },
+      "raised": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1] } }
+    },
+    "fg": {
+      "body": {
+        "$value": { "colorSpace": "oklch", "components": [0.2, 0, "none"] }
+      },
+      "strong": { "$value": { "colorSpace": "srgb", "components": [0.1, 0.1, 0.1] } },
+      "faint": {
+        "$value": {
+          "colorSpace": "srgb",
+          "components": [0.4654, 0.4654, 0.4654]
+        }
+      }
+    },
+    "accent": { "$value": "{color.fg.strong}" }
+  },
+  "button": {
+    "$type": "color",
+    "ok": { "$value": "{color.accent}" },
+    "literal": { "$value": { "colorSpace": "srgb", "components": [0.1, 0.1, 0.1] } },
+    "bad": { "$value": "{palette.red}" }
+  }
+}

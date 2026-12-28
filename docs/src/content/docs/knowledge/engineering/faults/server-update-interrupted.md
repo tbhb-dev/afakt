@@ -54,7 +54,7 @@ None.
 ## Detection
 
 - **Server:** `pending-update` beside `.env` records the target tag. If the target is already healthy on the next run, the journal of `afakt-update.service` says `Finished interrupted update to` followed by the tag.
-- **Worker:** nothing. The script exits with status 0. `afakt --version` shows the new version, although the old one runs, or none on Windows.
+- **Worker:** nothing. The script exits with status 0. `afakt-worker --version` shows the new version, although the old one runs, or none on Windows.
 
 Both leave a folder whose name starts with `tmp`, beside `.env` or beside the program.
 

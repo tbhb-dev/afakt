@@ -21,8 +21,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
+	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 )
 
 const token = "sk-ant-oat01-made-up-for-this-test-only" //nolint:gosec // Made up.
@@ -31,31 +31,40 @@ var errStatusLine = errors.New("malformed status line")
 
 func ignoreTimeout(context.Context) {}
 
-type provider func(context.Context, port.ModelRequest) (port.ModelResponse, error)
+type provider func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error)
 
 func (p provider) Send(
-	ctx context.Context, _ port.ModelScope, r port.ModelRequest,
-) (port.ModelResponse, error) {
+	ctx context.Context, _ llm.ModelScope, r llm.ModelRequest,
+) (llm.ModelResponse, io.ReadCloser, error) {
 	return p(ctx, r)
 }
 
+// scoped is a provider that also sees the scope of each request.
+type scoped func(context.Context, llm.ModelScope, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error)
+
+func (p scoped) Send(
+	ctx context.Context, scope llm.ModelScope, r llm.ModelRequest,
+) (llm.ModelResponse, io.ReadCloser, error) {
+	return p(ctx, scope, r)
+}
+
 func answers(header http.Header, body io.Reader) provider {
-	return func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
-		return port.ModelResponse{
-			Status: http.StatusOK, Header: header, Body: io.NopCloser(body),
-		}, nil
+	return func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+		return llm.ModelResponse{Status: http.StatusOK, Header: header}, io.NopCloser(body), nil
 	}
 }
 
 // full is a provider that answers each request.
-func full(ctx context.Context, sent port.ModelRequest) (port.ModelResponse, error) {
+func full(ctx context.Context, sent llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
 	return answers(http.Header{}, strings.NewReader("answer"))(ctx, sent)
 }
 
 func binding() llmgateway.Binding {
 	return llmgateway.Binding{
-		Scope:   port.ModelScope{WorkloadID: "workload", SecretID: "secret", SecretVersion: 1},
-		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: "test"},
+		Scope: llm.ModelScope{
+			WorkloadID: "workload", SecretID: "secret", SecretVersion: 1, Host: "",
+		},
+		Profile: llmprofile.Ref{Provider: llmprofile.ClaudeCode, Name: profileName},
 	}
 }
 
@@ -133,8 +142,8 @@ func TestForwardAnswers(t *testing.T) {
 	target := logged + "/more?beta=true"
 
 	upstream := provider(func(
-		ctx context.Context, sent port.ModelRequest,
-	) (port.ModelResponse, error) {
+		ctx context.Context, sent llm.ModelRequest,
+	) (llm.ModelResponse, io.ReadCloser, error) {
 		if sent.Target != target || sent.Header[1].Value != "Bearer "+token ||
 			string(sent.Body) != `{"model":"haiku"}` {
 			t.Errorf("sent %+v", sent)
@@ -164,8 +173,8 @@ func TestForwardRefuses(t *testing.T) {
 	const unreachable = "upstream-unreachable"
 
 	fails := func(err error) provider {
-		return func(context.Context, port.ModelRequest) (port.ModelResponse, error) {
-			return port.ModelResponse{}, err
+		return func(context.Context, llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+			return llm.ModelResponse{}, nil, err
 		}
 	}
 	wrapping := func(err error) provider { return fails(fmt.Errorf("%w: %w", errStatusLine, err)) }
@@ -179,11 +188,11 @@ func TestForwardRefuses(t *testing.T) {
 	}{
 		"no answer": {fails(quoting), harness(), unreachable, 502, "i/o timeout"},
 		"certificate": {
-			wrapping(port.ErrModelCertificate), harness(), unreachable, 502,
+			wrapping(llm.ErrModelCertificate), harness(), unreachable, 502,
 			"model provider's certificate isn't accepted",
 		},
 		"address": {
-			wrapping(&port.ModelAddressError{Name: "provider.test", Kind: "private address"}),
+			wrapping(&llm.ModelAddressError{Name: "provider.test", Kind: "private address"}),
 			harness(), unreachable, 502,
 			"refused the address of provider.test: private address",
 		},
@@ -269,16 +278,20 @@ type blocked struct {
 }
 
 func blockedStates() map[string]blocked {
-	waits := provider(func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
-		<-ctx.Done()
+	waits := provider(
+		func(ctx context.Context, _ llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+			<-ctx.Done()
 
-		return port.ModelResponse{}, ctx.Err()
-	})
-	silent := provider(func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
-		body := io.NopCloser(held{ctx})
+			return llm.ModelResponse{}, nil, ctx.Err()
+		},
+	)
+	silent := provider(
+		func(ctx context.Context, _ llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
+			body := io.NopCloser(held{ctx})
 
-		return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
-	})
+			return llm.ModelResponse{Status: http.StatusOK, Header: nil}, body, nil
+		},
+	)
 
 	return map[string]blocked{
 		"request": {full, false, 5 * time.Minute},
@@ -370,10 +383,10 @@ func TestLateHeadCloses(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		body := &lateBody{strings.NewReader("late"), false}
-		waitForTimeout := func(ctx context.Context, _ port.ModelRequest) (port.ModelResponse, error) {
+		waitForTimeout := func(ctx context.Context, _ llm.ModelRequest) (llm.ModelResponse, io.ReadCloser, error) {
 			<-ctx.Done()
 
-			return port.ModelResponse{Status: http.StatusOK, Header: nil, Body: body}, nil
+			return llm.ModelResponse{Status: http.StatusOK, Header: nil}, body, nil
 		}
 		calls, answer := 0, httptest.NewRecorder()
 		log := slog.New(slog.DiscardHandler)

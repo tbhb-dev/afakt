@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, userEvent, within } from 'storybook/test'
 import { Collapsible } from './Collapsible'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -23,14 +24,27 @@ const Example = (
     {historyRun.checks.passed} passed · {historyRun.checks.running} running
   </Collapsible>
 )
-export const Default = () => <Example />
+const DefaultCollapsible = () => <Example />
+export const Default = {
+  render: () => <DefaultCollapsible />,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const canvas = within(canvasElement)
+    const content = `${historyRun.checks.passed} passed · ${historyRun.checks.running} running`
+    expect(canvasElement.textContent).not.toContain(content)
+    const trigger = canvas.getByRole('button')
+    expect(trigger.getAttribute('aria-expanded')).toBe('false')
+    await userEvent.click(trigger)
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    expect(canvasElement.textContent).toContain(content)
+  },
+}
 export const Open = () => <Example defaultOpen />
 export const Disabled = () => <Example disabled />
 export const Hover = {
-  render: () => <Default />,
+  render: () => <DefaultCollapsible />,
   play: interaction('button', 'hover'),
 }
 export const Focus = {
-  render: () => <Default />,
+  render: () => <DefaultCollapsible />,
   play: interaction('button', 'focus'),
 }

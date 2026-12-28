@@ -7,12 +7,14 @@ package vmprovider //nolint:testpackage // Share the cached archive fixture.
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,9 +23,11 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"oras.land/oras-go/v2/errdef"
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/faults/faultstest"
 )
 
@@ -33,7 +37,7 @@ func TestWrongDigestStopsLaunch(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = wrongContent
+	reg.SetIntercept(wrongContent)
 
 	started := filepath.Join(t.TempDir(), "started")
 	provider := standInProvider(t, reg, "touch '"+started+"'")
@@ -58,13 +62,118 @@ func TestWrongDigestStopsLaunch(t *testing.T) {
 	}
 }
 
+// A failed image stage is a [workload.ErrImage] that reads as its cause and still
+// has it.
+func TestImageStageFails(t *testing.T) {
+	t.Parallel()
+
+	for name, test := range map[string]struct {
+		publish, down bool
+		has           func(error) bool
+	}{
+		// The registry doesn't have the image.
+		"missing": {false, false, func(err error) bool { return errors.Is(err, errdef.ErrNotFound) }},
+		// The fetch works, but the layer is no archive, so no disk comes of it.
+		"unfit": {true, false, func(err error) bool {
+			return strings.HasPrefix(err.Error(), "image ubuntu@sha256:")
+		}},
+		"no registry": {false, true, func(err error) bool {
+			fault, _ := faults.Of(err)
+
+			return fault == faults.ImageRegistryUnreachable
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			reg := newFixtureRegistry(t)
+			if test.publish {
+				reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
+			}
+
+			provider := standInProvider(t, reg, "exit 0")
+			if test.down {
+				reg.Close()
+			}
+
+			var spec workload.WorkloadSpec
+
+			spec.ImageRef = ubuntuImage
+
+			_, err := provider.Launch(t.Context(), spec)
+			if !errors.Is(err, workload.ErrImage) || !test.has(err) ||
+				strings.Contains(err.Error(), workload.ErrImage.Error()) {
+				t.Fatalf("launch: %v", err)
+			}
+		})
+	}
+}
+
+// Safety: an end of the context never counts as an image error, at whichever
+// request it comes. The image always fails, so without that end, it's one.
+func TestEndedContextIsNoImageError(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		reg := newFixtureRegistry(t)
+		if rapid.Bool().Draw(draw, "image exists, but is unfit") {
+			reg.Image(t, "test/afakt-base-ubuntu", runtime.GOARCH)
+		}
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+
+		var ending endingTransport
+
+		ending.next, ending.end = reg.from.fetcher.Transport, cancel
+		// Zero means that the context doesn't end. A launch makes fewer than 12 requests.
+		ending.at = rapid.Int32Range(0, 12).Draw(draw, "ends at request")
+		ending.answered = rapid.Bool().Draw(draw, "ends after the answer")
+
+		provider := standInProvider(t, reg, "exit 0")
+		provider.images.fetcher.Transport = &ending
+
+		var spec workload.WorkloadSpec
+
+		spec.ImageRef = ubuntuImage
+
+		_, err := provider.Launch(ctx, spec)
+		if err == nil || errors.Is(err, workload.ErrImage) != (ctx.Err() == nil) {
+			draw.Fatalf("context: %v, launch: %v", ctx.Err(), err)
+		}
+	})
+}
+
+// endingTransport ends a context at one request, before it or after its answer.
+type endingTransport struct {
+	next     http.RoundTripper
+	end      context.CancelFunc
+	at       int32
+	answered bool
+	asked    atomic.Int32
+}
+
+func (e *endingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	now := e.asked.Add(1) == e.at
+	if now && !e.answered {
+		e.end()
+	}
+
+	response, err := e.next.RoundTrip(req)
+	if now {
+		e.end()
+	}
+
+	return response, errors.Join(err)
+}
+
 // A failed fetch leaves a managed workload free to launch again: it has no disk
 // yet.
 func TestFailedFetchManagedRetry(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	reg.Intercept = wrongContent
+	reg.SetIntercept(wrongContent)
 
 	started := filepath.Join(t.TempDir(), "started")
 	provider := standInProvider(t, reg, "test -f boot/image && touch '"+started+"'")
@@ -87,7 +196,7 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 		}
 	}
 
-	reg.Intercept = nil
+	reg.SetIntercept(nil)
 
 	// The stand-in exits at once, so the launch stops after it starts.
 	_, err = provider.Launch(t.Context(), spec)
@@ -187,7 +296,8 @@ func newLateStart(t *testing.T) lateStart {
 // open file, as a fork does, and closes the copy later, as a late exec does.
 func (late lateStart) fail(draw *rapid.T, closes int) {
 	copied := make(chan int, 1)
-	late.reg.Intercept = func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
+
+	intercept := func(writer http.ResponseWriter, request *http.Request, content []byte) bool {
 		var want unix.Stat_t
 
 		_ = unix.Stat(filepath.Join(late.provider.Folder("late"), ownerLock), &want)
@@ -201,9 +311,10 @@ func (late lateStart) fail(draw *rapid.T, closes int) {
 
 		return wrongContent(writer, request, content)
 	}
+	late.reg.SetIntercept(intercept)
 
 	_, err := late.provider.Launch(draw.Context(), late.spec)
-	late.reg.Intercept = nil
+	late.reg.SetIntercept(nil)
 
 	if err == nil || errors.Is(err, workload.ErrStopped) || len(copied) == 0 {
 		draw.Fatalf("a launch from wrong content: %v, copies: %d", err, len(copied))
@@ -226,24 +337,14 @@ func (late lateStart) arrival() <-chan *os.File {
 	return arrived
 }
 
-// disturb does what else can happen to the folder of a supervisor that's late: a
-// look for a live one, and another launch, which adopts it.
+// disturb launches the workload of a supervisor that's late again, up to four
+// times. Each launch has to adopt that supervisor.
 func (late lateStart) disturb(draw *rapid.T) []*guest {
 	dir := late.provider.Folder("late")
 
-	var adopted []*guest
+	adopted := make([]*guest, rapid.IntRange(0, 4).Draw(draw, "launches while late"))
 
-	events := rapid.SliceOfN(rapid.SampledFrom([]string{"look", "launch"}), 0, 4)
-	for _, event := range events.Draw(draw, "while late") {
-		if event == "look" {
-			live, err := liveSupervisor(dir)
-			if !live || err != nil {
-				draw.Fatalf("a late supervisor isn't live: %v", err)
-			}
-
-			continue
-		}
-
+	for index := range adopted {
 		handle := new(guest)
 		handle.dir, handle.done, handle.owner = dir, make(chan struct{}), late.spec.Owner
 		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
@@ -257,7 +358,7 @@ func (late lateStart) disturb(draw *rapid.T) []*guest {
 			draw.Fatalf("a second launch didn't adopt the late supervisor: %v", err)
 		}
 
-		adopted = append(adopted, handle)
+		adopted[index] = handle
 	}
 
 	return adopted
@@ -301,14 +402,14 @@ func TestLaunchLog(t *testing.T) {
 		var spec workload.WorkloadSpec
 
 		reg := newFixtureRegistry(t)
-		reg.Intercept = func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
+		reg.SetIntercept(func(writer http.ResponseWriter, _ *http.Request, _ []byte) bool {
 			fails := asked.Add(1) <= failures
 			if fails {
 				writer.WriteHeader(http.StatusServiceUnavailable)
 			}
 
 			return fails
-		}
+		})
 
 		provider := standInProvider(t, reg, "echo supervisor")
 		provider.Logs, spec.ImageRef = t.TempDir(), fixtureImage

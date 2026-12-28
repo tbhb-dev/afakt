@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01maqpcgr6ffpatxbzy4438dj6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives `run` an image and no command
+  system: run command
+  shall: run the image's own command
+x-afakt-reason: People expect an image to do what its author made it for, without repeating its command.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  own-command:
+    method: test
+    level: whole
+    shows: "`run` with the `hello-world` image and no command prints its greeting and exits 0."
+  none:
+    method: test
+    level: part
+    shows: "For an image that has neither an entry point nor a default command, `run` fails before a virtual machine starts."

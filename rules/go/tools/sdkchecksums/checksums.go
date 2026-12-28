@@ -38,7 +38,10 @@ func Module(data []byte, read ReadFile) ([]Pin, error) {
 		}
 		call, ok := assign.RHS.(*build.CallExpr)
 		if ok && build.FormatString(call.X) == "use_extension" && len(call.List) >= 2 &&
-			strings.HasSuffix(literal(call.List[0]), "rules_go//go:extensions.bzl") && literal(call.List[1]) == "go_sdk" {
+			strings.HasSuffix(
+				literal(call.List[0]),
+				"rules_go//go:extensions.bzl",
+			) && literal(call.List[1]) == "go_sdk" {
 			aliases[build.FormatString(assign.LHS)] = true
 		}
 	}
@@ -49,7 +52,8 @@ func Module(data []byte, read ReadFile) ([]Pin, error) {
 			continue
 		}
 		dot, ok := call.X.(*build.DotExpr)
-		if !ok || !aliases[build.FormatString(dot.X)] || (dot.Name != "download" && dot.Name != "from_file") {
+		if !ok || !aliases[build.FormatString(dot.X)] ||
+			(dot.Name != "download" && dot.Name != "from_file") {
 			continue
 		}
 		attrs := map[string]build.Expr{}
@@ -69,8 +73,11 @@ func Module(data []byte, read ReadFile) ([]Pin, error) {
 		version := literal(attrs["version"])
 		if dot.Name == "from_file" {
 			label := literal(attrs["go_mod"])
-			if !strings.HasPrefix(label, "//:") || strings.ContainsAny(strings.TrimPrefix(label, "//:"), "/\\") {
-				return nil, errors.New("MODULE.bazel: from_file requires a workspace-root go_mod label")
+			if !strings.HasPrefix(label, "//:") ||
+				strings.ContainsAny(strings.TrimPrefix(label, "//:"), "/\\") {
+				return nil, errors.New(
+					"MODULE.bazel: from_file requires a workspace-root go_mod label",
+				)
 			}
 			mod, err := read(strings.TrimPrefix(label, "//:"))
 			if err != nil {
@@ -79,16 +86,30 @@ func Module(data []byte, read ReadFile) ([]Pin, error) {
 			version = modVersion(string(mod))
 		}
 		if version == "" {
-			return nil, errors.New("MODULE.bazel: SDK version must be explicit or present in go.mod")
+			return nil, errors.New(
+				"MODULE.bazel: SDK version must be explicit or present in go.mod",
+			)
 		}
 		for _, entry := range dict.List {
 			platform := literal(entry.Key)
 			pair, ok := entry.Value.(*build.ListExpr)
-			if !ok || len(pair.List) != 2 || platform == "" || literal(pair.List[0]) == "" || literal(pair.List[1]) == "" {
-				return nil, errors.New("MODULE.bazel: sdks entries must be platform: [filename, sha256] literals")
+			if !ok || len(pair.List) != 2 || platform == "" || literal(pair.List[0]) == "" ||
+				literal(pair.List[1]) == "" {
+				return nil, errors.New(
+					"MODULE.bazel: sdks entries must be platform: [filename, sha256] literals",
+				)
 			}
 			pos, _ := entry.Span()
-			pins = append(pins, Pin{fmt.Sprintf("MODULE.bazel:%d", pos.Line), version, platform, literal(pair.List[0]), literal(pair.List[1])})
+			pins = append(
+				pins,
+				Pin{
+					fmt.Sprintf("MODULE.bazel:%d", pos.Line),
+					version,
+					platform,
+					literal(pair.List[0]),
+					literal(pair.List[1]),
+				},
+			)
 		}
 	}
 	return pins, nil
@@ -145,7 +166,8 @@ func Lock(data []byte) ([]Pin, error) {
 		return nil
 	}
 	isSDK := func(extension string) bool {
-		return strings.HasSuffix(extension, "//go:extensions.bzl%go_sdk") && strings.Contains(extension, "rules_go")
+		return strings.HasSuffix(extension, "//go:extensions.bzl%go_sdk") &&
+			strings.Contains(extension, "rules_go")
 	}
 	for extension, facts := range lock.Facts {
 		if !isSDK(extension) {
@@ -175,8 +197,13 @@ func Lock(data []byte) ([]Pin, error) {
 		for key, entry := range entries {
 			source := "MODULE.bazel.lock:" + extension + ":" + key
 			for name, repo := range entry.Generated {
-				if repo.RuleClassName == "go_download_sdk" || strings.HasSuffix(repo.RepoRuleID, "%go_download_sdk_rule") {
-					if err := add(source+":"+name, repo.Attributes.Version, repo.Attributes.SDKs); err != nil {
+				if repo.RuleClassName == "go_download_sdk" ||
+					strings.HasSuffix(repo.RepoRuleID, "%go_download_sdk_rule") {
+					if err := add(
+						source+":"+name,
+						repo.Attributes.Version,
+						repo.Attributes.SDKs,
+					); err != nil {
 						return nil, err
 					}
 				}
@@ -230,9 +257,22 @@ func Compare(pins []Pin, data []byte) (int, error) {
 		want, ok := index[key][pin.Filename]
 		switch {
 		case !ok:
-			failures = append(failures, fmt.Sprintf("%s: %s %s: unknown published archive", pin.Source, key, pin.Filename))
+			failures = append(
+				failures,
+				fmt.Sprintf("%s: %s %s: unknown published archive", pin.Source, key, pin.Filename),
+			)
 		case want != pin.SHA256:
-			failures = append(failures, fmt.Sprintf("%s: %s %s: sha256 mismatch: recorded %s, published %s", pin.Source, key, pin.Filename, pin.SHA256, want))
+			failures = append(
+				failures,
+				fmt.Sprintf(
+					"%s: %s %s: sha256 mismatch: recorded %s, published %s",
+					pin.Source,
+					key,
+					pin.Filename,
+					pin.SHA256,
+					want,
+				),
+			)
 		}
 	}
 	if len(failures) > 0 {

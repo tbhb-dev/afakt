@@ -26,13 +26,26 @@ _NOT_WINDOWS = select({
 
 _CONTRAST_KEYS = ["background", "foreground", "large_text"]
 _CONTRAST_LEVELS = ["AA", "AAA"]
+_ALIAS_RULE_KEYS = ["not_values_of", "targets", "tokens"]
+
+_TOKENS = "a token id, a pattern or a list of them, such as color.text or color.fg.*"
+_FILES = "a file, a pattern or a list of them, such as base.tokens.json or radix/*"
+
+def _patterns_error(value, kind = _TOKENS):
+    patterns = value if type(value) == "list" else [value]
+    if not patterns or [p for p in patterns if type(p) != "string" or p in ["", "!"]]:
+        return "must be " + kind
+    if not [p for p in patterns if not p.startswith("!")]:
+        return "needs a pattern without !, since ! only excludes"
+    return None
 
 def contrast_error(contrast, level):
     """Why `contrast` and `level` can't configure tokens_test, or None when they can.
 
     Args:
         contrast: A list of dicts, each with `foreground` and `background`
-            token ids and an optional `large_text` bool.
+            (a token id, a pattern, or a list of them) and an optional
+            `large_text` bool.
         level: The WCAG 2 level, "AA" or "AAA".
 
     Returns:
@@ -47,10 +60,55 @@ def contrast_error(contrast, level):
             if key not in _CONTRAST_KEYS:
                 return "contrast[{}]: unknown key {}; the keys are {}".format(i, repr(key), ", ".join(_CONTRAST_KEYS))
         for key in ["foreground", "background"]:
-            if type(pair.get(key)) != "string" or not pair[key]:
-                return "contrast[{}]: {} must be a token id, such as color.text".format(i, key)
+            error = _patterns_error(pair.get(key))
+            if error:
+                return "contrast[{}]: {} {}".format(i, key, error)
         if type(pair.get("large_text", False)) != "bool":
             return "contrast[{}]: large_text must be True or False".format(i)
+    return None
+
+def alias_rules_error(alias_rules):
+    """Why `alias_rules` can't configure tokens_test, or None when it can.
+
+    Args:
+        alias_rules: A list of dicts, each with `tokens` and `targets` and an
+            optional `not_values_of`, each a token id, a pattern, or a list
+            of them.
+
+    Returns:
+        An error message, or None.
+    """
+    for i, rule in enumerate(alias_rules):
+        if type(rule) != "dict":
+            return "alias_rules[{}]: expected a dict with tokens and targets, got {}".format(i, repr(rule))
+        for key in rule:
+            if key not in _ALIAS_RULE_KEYS:
+                return "alias_rules[{}]: unknown key {}; the keys are {}".format(i, repr(key), ", ".join(_ALIAS_RULE_KEYS))
+        for key in _ALIAS_RULE_KEYS:
+            if key == "not_values_of" and key not in rule:
+                continue
+            error = _patterns_error(rule.get(key))
+            if error:
+                return "alias_rules[{}]: {} {}".format(i, key, error)
+    return None
+
+def checks_error(contrast_covers, raw_values):
+    """Why these attributes can't configure tokens_test, or None when they can.
+
+    Args:
+        contrast_covers: A token id, a pattern, or a list of them; [] for none.
+        raw_values: A file, a pattern, or a list of them; [] for no check.
+
+    Returns:
+        An error message, or None.
+    """
+    for name, value, kind in [
+        ("contrast_covers", contrast_covers, _TOKENS),
+        ("raw_values", raw_values, _FILES),
+    ]:
+        error = None if value == [] else _patterns_error(value, kind)
+        if error:
+            return "{}: {}".format(name, error)
     return None
 
 def radix_scales_error(scales):
@@ -141,7 +199,16 @@ def name_error(options):
                 return "{}: {} may hold only letters, digits, - and _".format(key, repr(value))
     return None
 
-def tokens_test(name, resolver, srcs, contrast = [], contrast_level = "AA", **kwargs):
+def tokens_test(
+        name,
+        resolver,
+        srcs,
+        contrast = [],
+        contrast_level = "AA",
+        contrast_covers = [],
+        alias_rules = [],
+        raw_values = [],
+        **kwargs):
     """Checks a DTCG 2025.10 resolver document and its token files with Terrazzo.
 
     Every token file the resolver names goes through Terrazzo's parser and
@@ -157,17 +224,40 @@ def tokens_test(name, resolver, srcs, contrast = [], contrast_level = "AA", **kw
       theme that forgets a role token. The message blames the files of the
       context that lacks it, when one modifier tells them apart;
     - a `$ref` to anything but a file in `srcs`, so nothing is fetched;
-    - a contrast pair below its WCAG 2 minimum in any permutation.
+    - a contrast pair below its WCAG 2 minimum in any permutation;
+    - a color token that `contrast_covers` names and no `contrast` entry
+      has as its foreground;
+    - a token that breaks an alias rule in any permutation;
+    - a raw value in a file that `raw_values` doesn't name;
+    - a pattern that matches no token, or in `raw_values` no file.
 
     Warnings fail the test too. Each problem prints as `file: problem`, with
     the permutations it occurs in when not all of them.
 
-    Contrast pairs run Terrazzo's `a11y/min-contrast` rule (WCAG 2.1
-    contrast ratio) on the resolved colors of every permutation:
+    A dimension's unit may be `px`, `em`, `rem`, `ch`, `vw`, `vh` or `dvh`.
+    DTCG itself allows only `px` and `rem`, so another tool may refuse a
+    file that uses the others.
+
+    A group's own token, `$root`, goes by the group's name, as in Terrazzo:
+    `color.line.$root` is `color.line`, in messages and in `contrast`.
+
+    In `contrast`, `contrast_covers` and `alias_rules`, tokens are named by
+    id or by pattern, one or a list of them. `*` matches any characters, dots
+    included, and a leading `!` excludes:
+    `["color.fg.*", "!color.fg.inverse*"]`. Each
+    pattern must match a token, and a pattern without `!` must still match
+    one after the exclusions, so a renamed token can't drop out of a check:
+
+        tokens.resolver.json: contrast[3]: color.foo.* matches no token
+
+    Each `contrast` entry checks every foreground on every background, with
+    the WCAG 2.1 contrast ratio of the resolved colors, in every
+    permutation. The ratio is compared unrounded, and a failure shows it
+    rounded down to two places:
 
         contrast = [
             {"foreground": "color.text", "background": "color.surface"},
-            {"foreground": "color.accent", "background": "color.surface", "large_text": True},
+            {"foreground": ["color.accent", "color.icon.*"], "background": "color.surface*", "large_text": True},
         ],
 
     AA needs 4.5:1, or 3:1 for large text; AAA needs 7:1, or 4.5:1. The
@@ -176,6 +266,35 @@ def tokens_test(name, resolver, srcs, contrast = [], contrast_level = "AA", **kw
     browser draws it. A background with alpha below 1 fails the pair: what
     shows through it isn't known.
 
+    `contrast_covers` finds a new token that no `contrast` entry checks yet.
+    With `["color.fg.*", "*.on-solid"]`, a new `badge.on-solid` fails until
+    an entry has it as its foreground:
+
+        tokens.resolver.json: badge.on-solid matches contrast_covers, but isn't the foreground of any contrast entry
+
+    `raw_values` names the files that may hold raw values, by their path from
+    the resolver's folder, as in `["base.tokens.json", "radix/*"]`. In every
+    other file and in the resolver's inline groups, a value of any type must
+    be an alias, or be made only of aliases. A value that every permutation
+    overrides counts, too:
+
+        semantic.tokens.json: docs.page.bg has a raw value, which raw_values allows only in base.tokens.json
+
+    Each `alias_rules` entry restricts what the tokens it names may be. Each
+    one must be an alias as a whole, and the token it aliases directly must
+    match `targets`. With `not_values_of`, its resolved value must also equal
+    that of none of those tokens in the same permutation:
+
+        alias_rules = [{
+            "not_values_of": "palette.red.*",
+            "targets": "color.*",
+            "tokens": "docs.*",
+        }],
+
+    A failure names the file that writes the token:
+
+        semantic.tokens.json: docs.page.bg aliases palette.blue.3, which alias_rules[0] doesn't allow
+
     The resolver's inline token groups are linted as files are, and named
     by where they sit, such as `tokens.resolver.json (set base, source 2)`.
 
@@ -183,13 +302,20 @@ def tokens_test(name, resolver, srcs, contrast = [], contrast_level = "AA", **kw
         name: Target name.
         resolver: The resolver document (`*.resolver.json`).
         srcs: The token files the resolver refers to.
-        contrast: Foreground and background token ids that must meet
+        contrast: Foreground and background tokens that must meet
             `contrast_level` in every permutation, with `large_text` for
             text at least 18pt, or 14pt bold.
         contrast_level: "AA" or "AAA".
+        contrast_covers: Tokens that must be the foreground of a `contrast`
+            entry if they're colors.
+        alias_rules: Dicts with `tokens`, `targets` and optionally
+            `not_values_of`, as above.
+        raw_values: Files that may hold raw values. Every file may if it's
+            empty.
         **kwargs: Passed to `tree_check_test`, such as `strip_prefix`.
     """
-    error = contrast_error(contrast, contrast_level)
+    error = contrast_error(contrast, contrast_level) or alias_rules_error(alias_rules)
+    error = error or checks_error(contrast_covers, raw_values)
     if error:
         fail(error)
     env = dict(_ENV)
@@ -209,7 +335,13 @@ def tokens_test(name, resolver, srcs, contrast = [], contrast_level = "AA", **kw
         tool_args = [
             "check",
             "{config}",
-            json.encode({"contrast": contrast, "contrast_level": contrast_level}),
+            json.encode({
+                "alias_rules": alias_rules,
+                "contrast": contrast,
+                "contrast_covers": contrast_covers,
+                "contrast_level": contrast_level,
+                "raw_values": raw_values,
+            }),
         ],
         # The success line, or the count of problems a failure ends with,
         # so a failure reads as its problems and not as an empty scan.
@@ -265,9 +397,13 @@ def tokens_css(
     `--color-text`, behind `prefix` when given: `--afakt-color-text` for
     `prefix = "tbhb"`.
 
-    Each color also gets Terrazzo's `@media (color-gamut: p3)` and `rec2020`
-    blocks when its value lies outside sRGB. The output is the same bytes
-    for the same inputs.
+    A mode block sets `color-scheme` for its mode. A string that uses
+    `var()` for a changing token is redeclared with its aliases, so a
+    nested mode picks up the new value. A reference to an undefined
+    property with the configured prefix is an error.
+
+    sRGB colors use six or eight hex digits. Colors outside sRGB still
+    get Terrazzo's `@media (color-gamut: p3)` and `rec2020` blocks.
 
     The resolver may have only the theme and mode modifiers (either may be
     absent), each with a default context; the mode's contexts are exactly
@@ -290,8 +426,6 @@ def tokens_css(
             own; "" for none.
         **kwargs: Passed to `js_run_binary`.
     """
-    resolver_label = native.package_relative_label(resolver)
-    error = main_repo_file_error("resolver", resolver_label)
     options = {
         "dark": dark,
         "light": light,
@@ -300,10 +434,45 @@ def tokens_css(
         "prefix": prefix,
         "theme_modifier": theme_modifier,
     }
-    error = error or name_error(options)
+    _tokens_output(name, resolver, srcs, "css", [out or name + ".css"], options, **kwargs)
+
+def tokens_values(name, resolver, srcs, json = "values.json", mjs = "values.mjs", mode_modifier = "mode", **kwargs):
+    """Exports resolved CSS values by token ID, in light and dark.
+
+    The tokens keep the order of the source files. Colors use sRGB hex.
+    Typography values are objects with CSS strings as fields. Other
+    modifiers use their default contexts. Without a mode modifier, both
+    exports have the same values.
+
+    Args:
+        name: Target name.
+        resolver: The DTCG resolver document.
+        srcs: The token files the resolver refers to.
+        json: JSON output with light and dark objects.
+        mjs: ES module with named light and dark exports.
+        mode_modifier: The modifier whose contexts are light and dark.
+        **kwargs: Passed to `js_run_binary`.
+    """
+    options = {"mode_modifier": mode_modifier}
+    _tokens_output(name, resolver, srcs, "values", [json, mjs], options, **kwargs)
+
+def tokens_bundle(name, resolver, srcs, out = "tokens.json", **kwargs):
+    """Writes a standalone DTCG resolver with its token sources inlined.
+
+    Args:
+        name: Target name.
+        resolver: The DTCG resolver document.
+        srcs: The token files the resolver refers to.
+        out: The bundled JSON document.
+        **kwargs: Passed to `js_run_binary`.
+    """
+    _tokens_output(name, resolver, srcs, "bundle", [out], {}, **kwargs)
+
+def _tokens_output(name, resolver, srcs, command, outs, options, **kwargs):
+    resolver_label = native.package_relative_label(resolver)
+    error = name_error(options) or main_repo_file_error("resolver", resolver_label)
     if error:
         fail(error)
-    out = out or name + ".css"
     kwargs.setdefault("target_compatible_with", _NOT_WINDOWS)
 
     # The resolver and srcs, at their paths in the main repository, in one
@@ -324,12 +493,15 @@ def tokens_css(
         name = name,
         tool = Label("//:tokens"),
         srcs = [":" + tree],
-        outs = [out],
+        outs = outs,
         args = [
-            "css",
+            command,
             "$(rootpath :{})".format(tree),
             _main_repo_path(resolver_label),
-            _main_repo_path(native.package_relative_label(out)),
+        ] + [
+            _main_repo_path(native.package_relative_label(out))
+            for out in outs
+        ] + [
             # js_run_binary splits its args as a shell would; the quotes
             # keep the JSON's, and name_error keeps quotes out of it.
             "'" + json.encode(options) + "'",
@@ -347,12 +519,10 @@ def radix_palettes(name, scales, **kwargs):
     values, not the light ones reversed), each a group `palette.<scale>` of
     the solid steps `1` to `12` and the alpha steps `a1` to `a12` (Radix's
     `blueA1` is `palette.blue.a1`), with `$type: color`. Each value is
-    Radix's Display P3 color converted to an `oklch` color object, with
-    Radix's sRGB hex as the `hex` fallback; an alpha step keeps the P3
-    value's `alpha`, and its six-digit hex drops the sRGB value's alpha.
-    Lightness and chroma are rounded to four decimals, hue to two and alpha
-    to three, so the files are stable. An achromatic step gets hue 0. The
-    scales come from the `@radix-ui/colors` this module pins.
+    Radix's sRGB color as an `srgb` color object: `components` and, on an
+    alpha step, `alpha` are Radix's bytes divided by 255, unrounded, and
+    `hex` is the color's six digits. The scales come from the
+    `@radix-ui/colors` this module pins.
 
     The values are Radix's, under the MIT license, so each file comes with
     a REUSE `.license` sidecar naming Radix (2021) and the MIT license.

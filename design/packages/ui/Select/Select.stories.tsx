@@ -1,3 +1,4 @@
+import { expect } from 'storybook/test'
 import React from 'react'
 import { Select } from './Select'
 import { FixturesHosts as hosts } from '@afakt/fixtures'
@@ -22,7 +23,14 @@ const Example = (
 ) => <Select options={hosts} {...props} />
 export const Default = () => <Example />
 export const Selected = () => <Example defaultValue={hosts[1]} />
-export const Open = () => <Example defaultOpen />
+export const Open = {
+  render: () => <Example defaultOpen />,
+  parameters: {
+    // Radix hides the page behind an open menu, and axe reports the hidden trigger.
+    // Storybook's Vitest runner mounts stories in an unnamed div under body rather than #storybook-root.
+    a11y: { context: { exclude: ['#storybook-root', 'body > [data-aria-hidden="true"]'] } },
+  },
+}
 export const Invalid = () => <Example invalid />
 export const Disabled = () => <Example disabled />
 export const Hover = {
@@ -32,4 +40,12 @@ export const Hover = {
 export const Focus = {
   render: () => <Default />,
   play: interaction('button', 'focus'),
+}
+
+export const Named = {
+  tags: ['test-case'],
+  render: () => <Example label="Owner" />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('combobox', { name: 'Owner' })).toHaveAttribute('aria-expanded', 'false')
+  },
 }

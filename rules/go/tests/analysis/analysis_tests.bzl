@@ -1,63 +1,76 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Analysis tests: which targets the golangci-lint aspect lints, and the
-rules' validation."""
+"""Analysis tests: the targets that golangci_lint_test lints, and the rules' validation."""
 
 load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
-load("@rules_go//go:def.bzl", "go_binary")
+load("@rules_go//go:def.bzl", "go_binary", "go_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
-load("@rules_testing//lib:util.bzl", "util")
-load("//:defs.bzl", "GolangciLintInfo", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_scan_test", "go_mod_tidy_test", "golangci_lint_aspect_factory", "gomutants_test")
+load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
+load("//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
-load("//tests/golangci:linters.bzl", "fixture_lint", "fixture_lint_test")
-load("//tests/siblings:linters.bzl", "app_lint")
+load("//tests/golangci:linters.bzl", "fixture_lint_test", "outside_lint_test")
+load("//tests/siblings:linters.bzl", "app_lint_test")
 
 FIXTURE = "//tests/golangci/fixture"
 
-tests_only_lint = golangci_lint_aspect_factory(
-    config = Label("//tests/golangci/fixture:.golangci.yml"),
-    rule_kinds = ["go_test"],
-)
+def _written(target, extension):
+    """The lines of the files with this extension that the target writes."""
+    return [
+        line
+        for action in target[TestingAspectInfo].actions
+        for f in action.outputs.to_list()
+        if f.extension == extension
+        for line in action.content.splitlines()
+    ]
 
-def _reports_impl(ctx):
-    return [DefaultInfo(files = depset(transitive = [t[GolangciLintInfo].reports for t in ctx.attr.deps]))]
+# Expects these targets in golangci-lint's runs, by name. With ` rest`, only the
+# files of a target count that the build with the other cgo setting leaves out.
+def _lints_test(name, srcs, lints, lint_test = fixture_lint_test, packages = ["*"], **kwargs):
+    util.helper_target(lint_test, name = name + "_subject", srcs = srcs, packages = packages, testonly = True)
 
-def _reports_rule(aspect):
-    return rule(
-        implementation = _reports_impl,
-        attrs = {"deps": attr.label_list(aspects = [aspect])},
-    )
-
-# The reports an aspect makes for `deps`, as default outputs.
-fixture_reports = _reports_rule(fixture_lint)
-tests_only_reports = _reports_rule(tests_only_lint)
-app_reports = _reports_rule(app_lint)
-
-def _report_files(*names):
-    predicates = []
-    for name in names:
-        predicates.append(matching.str_matches("*/{}.golangci-lint-*.txt".format(name)))
-        predicates.append(matching.str_matches("*/{}.golangci-lint-*.covers".format(name)))
-    return predicates
-
-def _expect_reports(*names):
     def impl(env, target):
-        paths = [f.short_path for f in target[DefaultInfo].files.to_list()]
-        env.expect.that_collection(paths).contains_exactly_predicates(_report_files(*names))
+        roots = {}
+        for line in _written(target, "roots"):
+            root, _, file = line.partition("\t")
+            roots[root.rpartition(":")[2] + (" rest" if file else "")] = True
+        env.expect.that_collection(roots.keys()).contains_exactly(lints)
 
-    return impl
+    analysis_test(name = name, impl = impl, target = name + "_subject", **kwargs)
 
 def _test_library(name):
-    util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/clean"])
-    analysis_test(name = name, impl = _expect_reports("clean"), target = name + "_subject")
+    _lints_test(name, [FIXTURE + "/clean"], ["clean"])
+
+def _test_library_linted_once(name):
+    # A library with a test, in builds with and without cgo, gets checked whole once.
+    _lints_test(name, [FIXTURE + "/builds:builds_test", FIXTURE + "/builds/pure"], ["builds rest", "builds_test", "pure"])
+
+def _test_untested_library_linted_once(name):
+    # Without a test, one of the two builds checks it whole.
+    _lints_test(name, [FIXTURE + "/builds", FIXTURE + "/builds/pure"], ["builds", "builds rest", "pure"])
+
+def _test_library_tested_in_another_build(name):
+    # The test takes its library's files, also from another system's build.
+    util.helper_target(
+        go_binary,
+        name = name + "_windows",
+        embed = [FIXTURE + "/a"],
+        goarch = "arm64",
+        goos = "windows",
+        pure = "on",
+        tags = ["manual"],
+    )
+    _lints_test(name, [FIXTURE + "/a:a_test", ":" + name + "_windows"], ["a_test"])
+
+def _test_library_chosen_without_its_test(name):
+    util.helper_target(go_test, name = name + "_test", srcs = ["//tests/gomod/tidy:main.go"], embed = [FIXTURE + "/a"])
+    _lints_test(name, [":" + name + "_test"], ["a"], outside_lint_test, [Label(FIXTURE + "/a").package])
 
 def _test_follows_deps_and_embed(name):
-    util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
-    analysis_test(name = name, impl = _expect_reports("a", "b", "b_test"), target = name + "_subject")
+    _lints_test(name, [FIXTURE + "/b:b_test"], ["a", "b_test"])
 
 def _test_binary_without_sources(name):
     # A binary that only embeds a library has nothing of its own to lint.
@@ -67,8 +80,7 @@ def _test_binary_without_sources(name):
         embed = [FIXTURE + "/clean"],
         tags = ["manual"],
     )
-    util.helper_target(fixture_reports, name = name + "_subject", deps = [":" + name + "_binary"])
-    analysis_test(name = name, impl = _expect_reports("clean"), target = name + "_subject")
+    _lints_test(name, [":" + name + "_binary"], ["clean"])
 
 _DepsInfo = provider(doc = "The names of a target's `deps`.", fields = ["names"])
 
@@ -130,29 +142,23 @@ def _test_go_targets_linux(name):
 def _test_go_targets_darwin(name):
     _go_targets_test(name, "darwin_arm64", ["built_binary", "go_targets", "macos_test", "portable", "run", "tested_test"])
 
-def _skip_macos_test(name, platform, names):
-    util.helper_target(fixture_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_cgo_test"], testonly = True)
-    analysis_test(
-        name = name,
-        impl = _expect_reports(*names),
-        target = name + "_subject",
-        config_settings = _on(platform),
-    )
-
 def _test_skip_macos_linux(name):
-    _skip_macos_test(name, "linux_amd64", ["a", "b", "b_cgo_test"])
+    _lints_test(name, [FIXTURE + "/b:b_cgo_test"], ["a", "b_cgo_test"], config_settings = _on("linux_amd64"))
 
-# The test's report stays, to say which files it covers.
 def _test_skip_macos_darwin(name):
-    _skip_macos_test(name, "darwin_arm64", ["b_cgo_test"])
+    _lints_test(name, [FIXTURE + "/b:b_cgo_test"], [], config_settings = _on("darwin_arm64"))
 
-def _test_rule_kinds(name):
-    util.helper_target(tests_only_reports, name = name + "_subject", deps = [FIXTURE + "/b:b_test"], testonly = True)
-    analysis_test(name = name, impl = _expect_reports("b_test"), target = name + "_subject")
+def _test_skip_macos_covers(name):
+    """Another system lints the files of a skipped test, so nobody misses them."""
+    util.helper_target(fixture_lint_test, name = name + "_subject", srcs = [FIXTURE + "/b:b_cgo_test"], testonly = True)
+
+    def impl(env, target):
+        env.expect.that_collection(_written(target, "covered")).contains("tests/golangci/fixture/b/b_test.go")
+
+    analysis_test(name = name, impl = impl, target = name + "_subject", config_settings = _on("darwin_arm64"))
 
 def _test_scopes_to_go_mod(name):
-    util.helper_target(app_reports, name = name + "_subject", deps = ["//tests/siblings/app/label:label_test"], testonly = True)
-    analysis_test(name = name, impl = _expect_reports("label", "label_test"), target = name + "_subject")
+    _lints_test(name, ["//tests/siblings/app/label:label_test"], ["label_test"], lint_test = app_lint_test)
 
 def _expect_failure(text):
     def impl(env, target):
@@ -405,52 +411,6 @@ def _test_mutation_oses_bad_name(name):
         expect_failure = True,
     )
 
-def _test_fix_without_go_sources(name):
-    util.helper_target(
-        go_fix_test,
-        name = name + "_subject",
-        srcs = [FIXTURE + ":repo_files"],
-        go_mod = FIXTURE + ":go.mod",
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _expect_failure("srcs reach no Go source of the main repository"),
-        target = name + "_subject",
-        expect_failure = True,
-    )
-
-def _test_fix_source_outside_module(name):
-    util.helper_target(
-        go_fix_test,
-        name = name + "_subject",
-        srcs = ["//tests/gofix/outdated"],
-        go_mod = "//tests/gofix/modern:go.mod",
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _expect_failure("tests/gofix/outdated/outdated.go is not in the module directory *tests/gofix/modern/"),
-        target = name + "_subject",
-        expect_failure = True,
-    )
-
-def _test_fix_proxy_not_a_proxy(name):
-    util.helper_target(
-        go_fix_test,
-        name = name + "_subject",
-        srcs = ["//tests/gofix/modern"],
-        go_mod = "//tests/gofix/modern:go.mod",
-        proxy = "//tests/gofix/modern:go.mod",
-        tags = ["manual"],
-    )
-    analysis_test(
-        name = name,
-        impl = _expect_failure("proxy must be a go_mod_proxy repository's :proxy target"),
-        target = name + "_subject",
-        expect_failure = True,
-    )
-
 def analysis_test_suite(name):
     test_suite(
         name = name,
@@ -459,9 +419,6 @@ def analysis_test_suite(name):
             _test_arch_lint_without_go_sources,
             _test_binary_without_sources,
             _test_deadcode_without_go_targets,
-            _test_fix_proxy_not_a_proxy,
-            _test_fix_source_outside_module,
-            _test_fix_without_go_sources,
             _test_follows_deps_and_embed,
             _test_go_targets_darwin,
             _test_go_targets_linux,
@@ -471,12 +428,16 @@ def analysis_test_suite(name):
             _test_gomutants_mutation_oses,
             _test_mutation_oses_bad_name,
             _test_library,
+            _test_library_chosen_without_its_test,
+            _test_library_linted_once,
+            _test_library_tested_in_another_build,
             _test_lint_src_reaching_nothing,
             _test_main_repo_label,
-            _test_rule_kinds,
             _test_scopes_to_go_mod,
+            _test_skip_macos_covers,
             _test_skip_macos_darwin,
             _test_skip_macos_linux,
+            _test_untested_library_linted_once,
             _test_scan_source_outside_module,
             _test_scan_tags,
             _test_tidy_proxy_not_a_proxy,

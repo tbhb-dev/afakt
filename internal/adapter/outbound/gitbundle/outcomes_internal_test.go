@@ -12,9 +12,12 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/driver/process"
 )
 
 const (
@@ -120,13 +123,13 @@ func checkRepositoryChange(t *testing.T, root, original, action, moment string) 
 		wrap(makePack, action, "")
 	}
 
-	bundle, err := New(t.Context(), root)
+	bundle, err := makeBundle(t.Context(), root)
 	if err != nil || bundle == nil {
 		t.Fatal(err)
 
 		return
 	}
-	defer func() { _ = bundle.Close() }()
+	defer func() { _ = bundle.file.Close() }()
 
 	_, err = os.Stat(hit)
 	if err != nil {
@@ -140,7 +143,7 @@ func checkRepositoryChange(t *testing.T, root, original, action, moment string) 
 	checkBundleObjects(t, root, original, bundle)
 }
 
-func checkBundleObjects(t *testing.T, root, source string, bundle *Bundle) {
+func checkBundleObjects(t *testing.T, root, source string, bundle *packed) {
 	t.Helper()
 
 	dest, header := unpack(t, bundle, bundle.Format)
@@ -234,10 +237,10 @@ func runBundleOutcome(t *testing.T, root, step string) {
 		wrapGit(t)(step, "echo '"+injected+"' >&2; exit 70", "")
 	}
 
-	bundle, err := New(ctx, root)
+	bundle, err := makeBundle(ctx, root)
 	if bundle != nil {
 		t.Cleanup(func() {
-			err := bundle.Close()
+			err := bundle.file.Close()
 			if err != nil {
 				t.Error(err)
 			}
@@ -260,8 +263,64 @@ func expectedBundleError(step string, err error) bool {
 	}
 }
 
-// Opening the FIFO tells the reader to cancel. The wrapper then blocks in a
-// shell builtin, so cancellation ends the only process at the barrier.
+type readyChild struct {
+	pid      int
+	identity string
+	err      error
+}
+
+// waitGone fails the test unless the child is soon gone. A killed process closes its
+// files, which ends the copy, a moment before the system reports it as gone.
+func (c readyChild) waitGone(t *testing.T) {
+	t.Helper()
+
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		after, err := process.Identity(context.Background(), c.pid)
+		if errors.Is(err, process.ErrGone) || err == nil && after != c.identity {
+			return
+		}
+
+		if time.Now().After(end) {
+			t.Errorf("child %d still running (before %q, after %q): %v",
+				c.pid, c.identity, after, err)
+
+			return
+		}
+	}
+}
+
+// readReadyChild reads the child PID written to ready and captures its identity.
+func readReadyChild(ctx context.Context, ready string) readyChild {
+	//nolint:gosec // Test FIFO.
+	out, err := exec.CommandContext(ctx, "/bin/cat", ready).Output()
+	if err != nil {
+		return readyChild{pid: 0, identity: "", err: err}
+	}
+
+	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		return readyChild{
+			pid:      0,
+			identity: "",
+			err:      fmt.Errorf("parse child PID %q: %w", out, err),
+		}
+	}
+
+	identity, err := process.Identity(ctx, pid)
+	if err != nil {
+		return readyChild{
+			pid:      pid,
+			identity: "",
+			err:      fmt.Errorf("child %d identity: %w", pid, err),
+		}
+	}
+
+	return readyChild{pid: pid, identity: identity, err: nil}
+}
+
+// Starting a child and writing its ID to the FIFO tells the reader to record
+// its identity and cancel. The test needs real processes, so it runs in real
+// time. If the test fails, the child ends by itself after 60 seconds.
 func cancelAtPack(t *testing.T) context.Context {
 	t.Helper()
 
@@ -273,27 +332,28 @@ func cancelAtPack(t *testing.T) context.Context {
 	}
 
 	t.Setenv("COPY_TEST_READY", ready)
-	wrapGit(t)(makePack, `: >"$COPY_TEST_READY"; read -r unused <"$COPY_TEST_READY"`, "")
+	wrapGit(t)(makePack, `/bin/sleep 60 & echo $! >"$COPY_TEST_READY"; wait`, "")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
-	reader := make(chan error, 1)
+	reader := make(chan readyChild, 1)
 
 	go func() {
-		err := exec.CommandContext(ctx, "/bin/cat", ready).Run() //nolint:gosec // Test FIFO.
-		if err == nil {
-			cancel()
-		}
+		defer cancel()
 
-		reader <- err
+		reader <- readReadyChild(ctx, ready)
 	}()
 
 	t.Cleanup(func() {
 		cancel()
 
-		err := <-reader
-		if err != nil {
-			t.Errorf("pack did not reach cancellation barrier: %v", err)
+		child := <-reader
+		if child.err != nil {
+			t.Errorf("pack did not reach cancellation barrier: %v", child.err)
+
+			return
 		}
+
+		child.waitGone(t)
 	})
 
 	return ctx

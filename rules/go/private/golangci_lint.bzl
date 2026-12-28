@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""golangci-lint as a per-package Bazel aspect, and a test over its reports.
+"""A test that runs golangci-lint once over all of a module's Go targets.
 
-Each go_library, go_binary and go_test of the main repository gets its own
-action that runs the real golangci-lint binary with the consumer's config.
-The action loads the package through a static GOPACKAGESDRIVER
+An aspect collects the go_library, go_binary and go_test targets that `srcs`
+reach. For each build of them (a system, an architecture, with or without
+cgo), one action runs the real golangci-lint binary with the consumer's
+config. It loads the packages through a static GOPACKAGESDRIVER
 (`//private/driver`) that answers from the metadata rules_go's
-`go_pkg_info_aspect` computed: sources and export data of the package and
+`go_pkg_info_aspect` computed: sources and export data of the packages and
 of every dependency, the standard library included. No go command builds
 anything, and no module cache, network or Bazel server is used, so each
 report is an ordinary cacheable action output.
+
+One action for each package would read the dependencies from source again for
+every one of them, which is most of the work.
 """
 
 load("@afakt_rules//shell:defs.bzl", "SHELL_ATTRS", "SHELL_TOOLCHAINS", "shell_executable")
@@ -25,22 +29,17 @@ load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_inf
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
 
-GolangciLintInfo = provider(
-    doc = "golangci-lint reports of a target and the main-repository targets it depends on.",
-    fields = {
-        "reports": """depset of files: per linted target a report `<name>.golangci-lint-<key>.txt`
-(one finding per line, empty when clean) and next to it `<name>.golangci-lint-<key>.covers`
-(`variant=lib` or `variant=test`, then the linted source files). `<key>` tells the
-aspects made by different factory calls apart.""",
-    },
+_LintInfo = provider(
+    doc = "The Go targets that a target reaches, itself included.",
+    fields = {"lints": "depset of structs, one for each target (`_lint`)"},
 )
 
 GO_TOOLCHAIN = "@rules_go//go:toolchain"
 
-DEFAULT_RULE_KINDS = ["go_binary", "go_library", "go_test"]
+_RULE_KINDS = ["go_binary", "go_library", "go_test"]
 
 # golangci-lint can't type-check cgo code, and on macOS a test with this tag
-# reaches some. Its report is empty there, and only the other systems lint it.
+# reaches some. Only the other systems lint it.
 _SKIP_MACOS_TAG = "no-go-lint-macos"
 
 def _path(f):
@@ -49,21 +48,20 @@ def _path(f):
 def _pkg_json_line(f):
     return "pkg_json=" + f.path
 
-def driver_config(ctx, out, pkg_info, roots, stdlib, test_main = False):
+def driver_config(ctx, out, pkg_info, roots, stdlib, mode, test_main = False):
     """Writes the static driver's config file.
 
     Args:
-        ctx: The aspect or rule context with the `_go_config` attribute
-            and the Go toolchain.
+        ctx: The rule context with the Go toolchain.
         out: The file to write.
         pkg_info: GoPkgInfo of the roots, which covers their dependencies.
-        roots: Package IDs (labels) to answer with.
+        roots: Package IDs (labels) to answer with. golangci_lint.sh adds its own.
         stdlib: The GoStdLib provider.
+        mode: The GoConfigInfo of the roots' build.
         test_main: Also answer with the generated main package of each root
             that is a go_test.
     """
     toolchain = ctx.toolchains[GO_TOOLCHAIN]
-    mode = ctx.attr._go_config[GoConfigInfo]
 
     # rules_go installs instrumented archives under a suffixed directory.
     install_dir = mode.goos + "_" + mode.goarch
@@ -88,6 +86,17 @@ def driver_config(ctx, out, pkg_info, roots, stdlib, test_main = False):
     args.add_all(pkg_info.pkg_json_files, map_each = _pkg_json_line)
     ctx.actions.write(out, args)
 
+def merge_pkg_info(infos):
+    """Merges the GoPkgInfo of many targets of the same build, for driver_config and driver_inputs."""
+    stdlib_json = [i.stdlib_json_file for i in infos if i.stdlib_json_file]
+    return struct(
+        stdlib_json_file = stdlib_json[0] if stdlib_json else None,
+        stdlib_cache_dir = depset(transitive = [i.stdlib_cache_dir for i in infos if i.stdlib_cache_dir]),
+        pkg_json_files = depset(transitive = [i.pkg_json_files for i in infos]),
+        compiled_go_files = depset(transitive = [i.compiled_go_files for i in infos]),
+        export_files = depset(transitive = [i.export_files for i in infos]),
+    )
+
 def driver_inputs(ctx, pkg_info, stdlib):
     """The files the driver and the tool read, besides the config.
 
@@ -104,7 +113,7 @@ def driver_inputs(ctx, pkg_info, stdlib):
     rules_go's nogo facts can seed its cache.
 
     Args:
-        ctx: The aspect or rule context.
+        ctx: The rule context.
         pkg_info: GoPkgInfo of the roots.
         stdlib: The GoStdLib provider.
 
@@ -161,18 +170,21 @@ def action_binary(ctx):
             return f
     return ctx.executable._golangci_lint
 
+# With more targets than this, a run gets four threads.
+_FEW_TARGETS = 8
+
 def lint_resources(_os_name, num_inputs):
-    """What Bazel reserves for one lint action, which starts at most so many at once.
+    """What Bazel reserves for a run over a few targets, which starts at most so many at once.
 
     golangci-lint reads its dependencies from source, so its memory grows with
     the action's inputs. Measured with golangci-lint 2.16.0 on Linux over
-    afakt's 241 linted targets, as the peak resident memory of the whole
+    afakt's 241 targets, one in each run, as the peak resident memory of the whole
     process tree: 154 to 438 MB below 6000 inputs (most are the Go SDK's),
     397 MB for the median target, and 2440 MB for 16804 inputs, the most. 0.15 MB
     for each input covers all but two of them, a package with SQLite as Go
     source and its test, which took up to 1518 MB for 6970 inputs. No action
-    used more than 1.03 cores (golangci_lint.sh sets GOMAXPROCS=1), so Bazel's
-    default of one CPU stands.
+    used more than 1.03 cores with one thread, so Bazel's default of one CPU
+    stands.
 
     Args:
         _os_name: The execution platform's OS, which Bazel passes.
@@ -183,112 +195,62 @@ def lint_resources(_os_name, num_inputs):
     """
     return {"memory": num_inputs * 15 // 100}
 
+# Measured as above: 3944 MB over 350 targets of afakt with 22720 inputs, 3264 MB
+# over 162 targets with 20247 inputs, and 671 MB over 10 targets with 8355 inputs.
+def module_lint_resources(_os_name, num_inputs):
+    """What Bazel reserves for a run over many targets, which has four threads."""
+    return {"cpu": 4, "memory": num_inputs // 5}
+
 def _repo_relative(file):
     repo = file.owner.repo_name
     return file.short_path.removeprefix("../" + repo + "/") if repo else file.short_path
 
-def _lint(target, ctx):
-    pkg_info = target[GoPkgInfo]
-    stdlib = ctx.attr._go_stdlib[GoStdLib]
-    name = "{}.golangci-lint-{}".format(target.label.name, ctx.attr._key)
+def _lint_aspect_impl(target, ctx):
+    mode = ctx.attr._go_config[GoConfigInfo]
 
-    config = ctx.actions.declare_file(name + ".driver")
-    driver_config(ctx, config, pkg_info, [str(target[GoArchive].data.label)], stdlib)
-
-    # Which files the report speaks for. golangci_lint_test merges reports
-    # by it: findings in a file a test variant covers come from test
-    # variants only, as golangci-lint itself lints a package with tests only
-    # as its test variant.
-    covered = _covered_go_files(target, ctx)
-    covers = ctx.actions.declare_file(name + ".covers")
-    ctx.actions.write(covers, "".join(
-        ["variant={}\n".format("test" if ctx.rule.kind == "go_test" else "lib")] +
-        [_repo_relative(f) + "\n" for f in covered],
-    ))
-
-    go_mod = ctx.file._go_mod if hasattr(ctx.attr, "_go_mod") else None
-    mirror = ctx.actions.declare_file(name + ".mirror")
-    ctx.actions.write(mirror, "".join([
-        f.path + "\n"
-        for f in covered + [ctx.file._config] + ([go_mod] if go_mod else []) + ctx.files._data
-    ]))
-
-    golangci_lint = action_binary(ctx)
-
-    report = ctx.actions.declare_file(name + ".txt")
-    if _skipped(ctx):
-        ctx.actions.write(report, "")
-        return [report, covers]
-    args = ctx.actions.args()
-    args.add(golangci_lint)
-    args.add(ctx.executable._report)
-    args.add(ctx.executable._driver)
-    args.add(config)
-    args.add(ctx.toolchains[GO_TOOLCHAIN].sdk.go)
-    args.add(ctx.file._config)
-    args.add(go_mod.path if go_mod else "")
-    args.add(mirror)
-    args.add(report)
-    args.add(target.label.workspace_root)
-    args.add_all(ctx.attr._args)
-
-    ctx.actions.run(
-        executable = ctx.executable._runner,
-        arguments = [args],
-        inputs = depset(
-            [config, mirror, ctx.file._config] + ([go_mod] if go_mod else []) + ctx.files._data,
-            transitive = [driver_inputs(ctx, pkg_info, stdlib)],
-        ),
-        outputs = [report],
-        tools = [golangci_lint, ctx.executable._report, ctx.executable._driver],
-        mnemonic = "GolangciLint",
-        progress_message = "Linting %{label} with golangci-lint",
-        resource_set = lint_resources,
-        toolchain = GO_TOOLCHAIN,
-    )
-    return [report, covers]
-
-def _skipped(ctx):
-    return _SKIP_MACOS_TAG in ctx.rule.attr.tags and ctx.attr._go_config[GoConfigInfo].goos == "darwin"
-
-def _in_module(target, ctx):
-    if not hasattr(ctx.attr, "_go_mod"):
-        return True
-    mod_pkg = ctx.attr._go_mod.label.package
-    pkg = target.label.package
-    if not mod_pkg:
-        return not pkg.startswith("vendor/")
-    return pkg == mod_pkg or pkg.startswith(mod_pkg + "/")
-
-def _golangci_lint_aspect_impl(target, ctx):
-    transitive = []
-
-    # What a skipped test reaches is in its configuration, with cgo.
-    for attr in ("deps", "embed") if not _skipped(ctx) else ():
-        for dep in getattr(ctx.rule.attr, attr, []) or []:
-            if GolangciLintInfo in dep:
-                transitive.append(dep[GolangciLintInfo].reports)
-
-    direct = []
-    if (ctx.rule.kind in ctx.attr._rule_kinds and
-        target.label.repo_name in ("", ctx.attr._config.label.repo_name) and
-        _in_module(target, ctx) and
-        GoPkgInfo in target and
-        GoArchive in target and
-        _own_go_files(ctx)):
-        direct = _lint(target, ctx)
-
-    reports = depset(direct, transitive = transitive)
-    return [
-        GolangciLintInfo(reports = reports),
-        OutputGroupInfo(golangci_lint = reports),
+    # golangci-lint can't read this test there, so what it reaches doesn't count either.
+    skipped = _SKIP_MACOS_TAG in ctx.rule.attr.tags and mode.goos == "darwin"
+    transitive = [
+        dep[_LintInfo].lints
+        for attr in ("deps", "embed")
+        for dep in getattr(ctx.rule.attr, attr, []) or []
+        if _LintInfo in dep and not skipped
     ]
+    direct = []
+    if ctx.rule.kind in _RULE_KINDS and GoPkgInfo in target and GoArchive in target and _own_go_files(ctx):
+        sources = tuple(_covered_go_files(target, ctx))
+        direct.append(struct(
+            # What decides which files a build compiles, except for cgo.
+            build = (target.label.workspace_root, mode.goos, mode.goarch, mode.race, mode.msan, tuple(mode.tags)),
+            cgo = not mode.pure,
+            files = tuple([_repo_relative(f) for f in sources]),
+            id = str(target[GoArchive].data.label),
+            label = target.label,
+            mode = mode,
+            pkg_info = target[GoPkgInfo],
+            skipped = skipped,
+            sources = sources,
+            stdlib = ctx.attr._go_stdlib[GoStdLib],
+            test = ctx.rule.kind == "go_test",
+        ))
+    return [_LintInfo(lints = depset(direct, transitive = transitive))]
+
+_lint_aspect = aspect(
+    implementation = _lint_aspect_impl,
+    attr_aspects = ["deps", "embed"],
+    requires = [go_pkg_info_aspect],
+    provides = [_LintInfo],
+    attrs = {
+        "_go_config": attr.label(default = Label("@rules_go//:go_config")),
+        "_go_stdlib": attr.label(default = Label("@rules_go//:stdlib")),
+    },
+)
 
 def main_repo_label(value):
     """Resolves a label given to a factory in the main repository.
 
     A string label in an attribute default resolves in the repository of
-    the .bzl that calls `aspect()`, which is afakt_rules_go, not the
+    the .bzl that calls `rule()`, which is afakt_rules_go, not the
     consumer: `"//:.golangci.yml"` would silently name this module's own
     config. So a `//` string is taken as a main-repository label; any other
     string must be passed as a `Label`.
@@ -305,28 +267,166 @@ def main_repo_label(value):
         fail("{} is ambiguous here: pass Label(\"{}\") or a //-label of the main repository".format(repr(value), value))
     return Label("@@" + value)
 
-def golangci_lint_aspect_factory(
+def _in_module(label, config, go_mod):
+    if label.repo_name not in ("", config.repo_name):
+        return False
+    if not go_mod:
+        return True
+    if not go_mod.package:
+        return not label.package.startswith("vendor/")
+    return label.package == go_mod.package or label.package.startswith(go_mod.package + "/")
+
+def _runs(lints):
+    """Shares the targets among the runs, one for each build, so that no file gets checked twice.
+
+    golangci-lint itself checks a package with tests only together with them:
+    a function that only tests use isn't unused. So a test takes its library's
+    files, also from another build. And a library that is built with and
+    without cgo has the same files twice, so its second build checks only the
+    files that the first one leaves out: those targets are in `rest`, the others
+    in `whole`. Go knows which files those are, and golangci_lint.sh asks it.
+    """
+    tested = {(l.build, l.cgo, f): True for l in lints if l.test for f in l.files}
+    tested_anywhere = {f: True for l in lints if l.test for f in l.files}
+    linted, runs = {}, {}
+    for l in [l for l in lints if l.cgo] + [l for l in lints if not l.cgo]:
+        if l.skipped:
+            continue
+        run = runs.setdefault((l.build, l.cgo), struct(whole = [], rest = []))
+
+        # A target without files has only generated ones, which no finding names.
+        if l.test or not l.files:
+            run.whole.append(l)
+            continue
+        same, other = [
+            (l.build, cgo, l.files) in linted or all([(l.build, cgo, f) in tested for f in l.files])
+            for cgo in (l.cgo, not l.cgo)
+        ]
+        linted[(l.build, l.cgo, l.files)] = True
+        if other and not same:
+            run.rest.append(l)
+        elif not same and not all([f in tested_anywhere for f in l.files]):
+            run.whole.append(l)
+    return [run for run in runs.values() if run.whole or run.rest]
+
+def _lint(ctx, name, run, many):
+    """Runs golangci-lint for one of `_runs`, with four threads if the module has `many` targets."""
+    lints = run.whole + run.rest
+    first = lints[0]
+    pkg_info = merge_pkg_info([l.pkg_info for l in lints])
+    config = ctx.actions.declare_file(name + ".driver")
+    driver_config(ctx, config, pkg_info, [], first.stdlib, first.mode)
+
+    roots = ctx.actions.declare_file(name + ".roots")
+    ctx.actions.write(roots, "".join(
+        [l.id + "\n" for l in run.whole] +
+        ["{}\t{}\n".format(l.id, f) for l in run.rest for f in l.files],
+    ))
+
+    files = [ctx.file._config] + ctx.files._go_mod + ctx.files._data
+    mirror = ctx.actions.declare_file(name + ".mirror")
+    paths = {f.path: True for l in lints for f in l.sources} | {f.path: True for f in files}
+    ctx.actions.write(mirror, "".join([path + "\n" for path in paths]))
+
+    golangci_lint = action_binary(ctx)
+    report = ctx.actions.declare_file(name + ".txt")
+    args = ctx.actions.args()
+    args.add(golangci_lint)
+    args.add(ctx.executable._report)
+    args.add(ctx.executable._driver)
+    args.add(config)
+    args.add(ctx.toolchains[GO_TOOLCHAIN].sdk.go)
+    args.add(ctx.file._config)
+    args.add(ctx.files._go_mod[0].path if ctx.files._go_mod else "")
+    args.add(mirror)
+    args.add(report)
+    args.add(first.label.workspace_root)
+    args.add(roots)
+    args.add(4 if many else 1)
+
+    ctx.actions.run(
+        executable = ctx.executable._runner,
+        arguments = [args],
+        inputs = depset(
+            [config, mirror, roots] + files,
+            transitive = [driver_inputs(ctx, pkg_info, first.stdlib)],
+        ),
+        outputs = [report],
+        tools = [golangci_lint, ctx.executable._report, ctx.executable._driver],
+        mnemonic = "GolangciLint",
+        progress_message = "Linting %{{label}} for {}/{} with golangci-lint".format(first.mode.goos, first.mode.goarch),
+        resource_set = module_lint_resources if many else lint_resources,
+        toolchain = GO_TOOLCHAIN,
+    )
+    return report
+
+def _golangci_lint_test_impl(ctx):
+    go_mod = ctx.attr._go_mod[0].label if ctx.attr._go_mod else None
+    lints = {}
+    for t in ctx.attr.srcs:
+        reached = [l for l in t[_LintInfo].lints.to_list() if _in_module(l.label, ctx.attr._config.label, go_mod)]
+        if not reached:
+            fail("{} reaches no Go target of the main repository to lint".format(t.label))
+        lints.update({(l.build, l.cgo, l.id): l for l in reached})
+    lints = lints.values()
+
+    # Choose first: a library whose test isn't chosen gets checked alone.
+    runs = _runs([l for l in lints if "*" in ctx.attr.packages or l.label.package in ctx.attr.packages])
+    reports = [_lint(ctx, "{}.{}".format(ctx.label.name, i), run, len(lints) > _FEW_TARGETS) for i, run in enumerate(runs)]
+
+    unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}
+    expected = ctx.actions.declare_file(ctx.label.name + ".expected")
+    ctx.actions.write(expected, "".join([
+        _repo_relative(f) + "\n"
+        for f in ctx.files.expect_linted
+        if f.extension == "go" and f.owner.repo_name == ctx.label.repo_name and f not in unbuilt
+    ]))
+    covered = ctx.actions.declare_file(ctx.label.name + ".covered")
+    ctx.actions.write(covered, "".join([f + "\n" for f in {f: True for l in lints for f in l.files}]))
+
+    script = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.expand_template(
+        template = ctx.file._test_runner,
+        output = script,
+        substitutions = {
+            "@@COUNT@@": str(len({l.id: True for run in runs for l in run.whole + run.rest})),
+            "@@COVERED@@": covered.short_path,
+            "@@EXCLUDES@@": " ".join([shell.quote(p) for p in ctx.attr.expect_linted_exclude]),
+            "@@EXPECTED@@": expected.short_path,
+            "@@REPORTS@@": " ".join([shell.quote(f.short_path) for f in reports]),
+        },
+        is_executable = True,
+    )
+    executable, runfiles = shell_executable(ctx, script, ctx.runfiles(files = [covered, expected] + reports))
+    return [
+        DefaultInfo(executable = executable, runfiles = runfiles),
+        OutputGroupInfo(golangci_lint = depset(reports)),
+    ]
+
+def golangci_lint_test_factory(
         config,
         go_mod = None,
         tool = Label("@afakt_rules_golangci_lint//:golangci-lint"),
-        data = [],
-        args = [],
-        rule_kinds = DEFAULT_RULE_KINDS):
-    """Makes a golangci-lint aspect.
-
-    Assign the result to a global in a .bzl file:
+        data = []):
+    """Makes a test rule that fails when golangci-lint reports any issue.
 
     ```starlark
-    golangci_lint = golangci_lint_aspect_factory(config = Label("//:.golangci.yml"))
+    golangci_lint_test = golangci_lint_test_factory(config = Label("//:.golangci.yml"))
     ```
 
-    The aspect lints each matching target of the main repository, and
-    follows `deps` and `embed` to lint the main-repository targets those
-    reach. On macOS it leaves out a go_test tagged `no-go-lint-macos`, which
-    is for a test with `pure = "off"` that reaches cgo code. Build
-    `--aspects=//tools/lint:linters.bzl%golangci_lint
-    --output_groups=golangci_lint` for the reports, or wrap targets in a
-    test made by `golangci_lint_test_factory`.
+    The test takes `srcs`, the Go targets to lint, and lints the
+    main-repository targets that they reach through `deps` and `embed`, too.
+    It fails when a report holds a finding, printing them all, and a target
+    in `srcs` that reaches nothing to lint fails analysis. Findings in a
+    library's files come from a go_test that embeds it when `srcs` reach one,
+    as golangci-lint lints a package with tests only as its test variant. On
+    macOS it leaves out a go_test tagged `no-go-lint-macos`, which is for a
+    test with `pure = "off"` that reaches cgo code.
+
+    The test lints only what `srcs` reach, so a package nothing lists is
+    silently unlinted. `expect_linted` closes that: give it the repository's
+    files (a `repo_files` target), and the test fails on any `.go` file in
+    it that no run covers, unless `expect_linted_exclude` matches it.
 
     Args:
         config: Label of the golangci-lint config: a `Label`, or a string
@@ -339,149 +439,6 @@ def golangci_lint_aspect_factory(
         tool: The golangci-lint binary, a label like `config`.
         data: Files the config refers to (a depguard list, a custom
             dictionary), labels like `config`.
-        args: Extra `golangci-lint run` flags.
-        rule_kinds: Rule kinds to lint.
-
-    Returns:
-        An aspect.
-    """
-    config = main_repo_label(config)
-    go_mod = main_repo_label(go_mod) if go_mod else None
-    tool = main_repo_label(tool)
-    data = [main_repo_label(d) for d in data]
-
-    # Two aspects can lint the same target (two configs), so each names its
-    # outputs by a key derived from its settings.
-    key = str(hash(repr([str(config), str(go_mod), str(tool), data, args, rule_kinds]))).replace("-", "n")
-    attrs = {
-        "_args": attr.string_list(default = args),
-        "_config": attr.label(default = config, allow_single_file = True),
-        "_data": attr.label_list(default = data, allow_files = True),
-        "_driver": attr.label(
-            default = Label("//private/driver"),
-            executable = True,
-            cfg = "exec",
-        ),
-        "_go_config": attr.label(default = Label("@rules_go//:go_config")),
-        "_go_stdlib": attr.label(default = Label("@rules_go//:stdlib")),
-        "_golangci_lint": attr.label(default = tool, executable = True, allow_files = True, cfg = "exec"),
-        "_key": attr.string(default = key),
-        "_report": attr.label(
-            default = Label("//private/report"),
-            executable = True,
-            cfg = "exec",
-        ),
-        "_rule_kinds": attr.string_list(default = rule_kinds),
-        "_runner": attr.label(
-            default = Label("//private:golangci_lint_runner"),
-            executable = True,
-            cfg = "exec",
-        ),
-    }
-
-    # An aspect's private attribute needs a default, so a missing go.mod is
-    # a missing attribute.
-    if go_mod:
-        attrs["_go_mod"] = attr.label(default = go_mod, allow_single_file = True)
-    return aspect(
-        implementation = _golangci_lint_aspect_impl,
-        attr_aspects = ["deps", "embed"],
-        requires = [go_pkg_info_aspect],
-        toolchains = [GO_TOOLCHAIN],
-        provides = [GolangciLintInfo],
-        attrs = attrs,
-    )
-
-def selected(f, packages):
-    """Whether a test with the `packages` attribute checks the report `f`."""
-    return "*" in packages or f.owner.package in packages
-
-def _report_short_path(f):
-    return f.short_path if f.extension == "txt" else None
-
-def write_report_manifest(ctx, reports):
-    """Writes the list of report files in `reports`, by short path.
-
-    Args:
-        ctx: The rule context.
-        reports: A depset from GolangciLintInfo.reports.
-
-    Returns:
-        The manifest file.
-    """
-    manifest = ctx.actions.declare_file(ctx.label.name + ".reports")
-    args = ctx.actions.args()
-    args.set_param_file_format("multiline")
-    args.add_all(reports, map_each = _report_short_path)
-    ctx.actions.write(manifest, args)
-    return manifest
-
-def _golangci_lint_test_impl(ctx):
-    for t in ctx.attr.srcs:
-        if not t[GolangciLintInfo].reports:
-            fail("{} reaches no Go target of the main repository to lint".format(t.label))
-    reports = depset(transitive = [t[GolangciLintInfo].reports for t in ctx.attr.srcs]).to_list()
-
-    # Every .covers file says what was linted, but only the reports of the
-    # selected packages are read, so only their lint actions run.
-    covers = [f for f in reports if f.extension == "covers"]
-    reports = [f for f in reports if f.extension == "txt" and selected(f, ctx.attr.packages)]
-    manifest = write_report_manifest(ctx, depset(reports))
-    all_covers = ctx.actions.declare_file(ctx.label.name + ".all-covers")
-    ctx.actions.write(all_covers, "".join([f.short_path + "\n" for f in covers]))
-
-    unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}
-    expected = ctx.actions.declare_file(ctx.label.name + ".expected")
-    ctx.actions.write(expected, "".join([
-        _repo_relative(f) + "\n"
-        for f in ctx.files.expect_linted
-        if f.extension == "go" and f.owner.repo_name == ctx.label.repo_name and f not in unbuilt
-    ]))
-
-    script = ctx.actions.declare_file(ctx.label.name + ".sh")
-    ctx.actions.expand_template(
-        template = ctx.file._runner,
-        output = script,
-        substitutions = {
-            "@@COVERS@@": all_covers.short_path,
-            "@@EXCLUDES@@": " ".join([shell.quote(p) for p in ctx.attr.expect_linted_exclude]),
-            "@@EXPECTED@@": expected.short_path,
-            "@@MANIFEST@@": manifest.short_path,
-            "@@MERGE@@": ctx.executable._merge.short_path,
-        },
-        is_executable = True,
-    )
-    executable, runfiles = shell_executable(
-        ctx,
-        script,
-        ctx.runfiles(files = [manifest, all_covers, expected, ctx.executable._merge] + covers + reports),
-    )
-    return [DefaultInfo(executable = executable, runfiles = runfiles)]
-
-def golangci_lint_test_factory(aspect):
-    """Makes a test rule that fails when golangci-lint reports any issue.
-
-    ```starlark
-    golangci_lint_test = golangci_lint_test_factory(golangci_lint)
-    ```
-
-    The test takes `srcs`, the Go targets to lint (and through `deps` and
-    `embed`, the main-repository targets they reach). It fails when any
-    report holds a finding, printing them all, and when no package was
-    linted at all; a target in `srcs` that reaches nothing to lint fails
-    analysis. Findings in a library's files come from a go_test that embeds
-    it when `srcs` reach one, as golangci-lint lints a package with tests
-    only as its test variant, and a package linted in two configurations
-    (a go_binary with `pure`, `goos` or `static` transitions its deps)
-    reports a finding once.
-
-    The aspect lints only what `srcs` reach, so a package nothing lists is
-    silently unlinted. `expect_linted` closes that: give it the repository's
-    files (a `repo_files` target), and the test fails on any `.go` file in
-    it that no report covers, unless `expect_linted_exclude` matches it.
-
-    Args:
-        aspect: An aspect from `golangci_lint_aspect_factory`.
 
     Returns:
         A test rule.
@@ -489,7 +446,7 @@ def golangci_lint_test_factory(aspect):
     return rule(
         implementation = _golangci_lint_test_impl,
         test = True,
-        toolchains = SHELL_TOOLCHAINS,
+        toolchains = [GO_TOOLCHAIN] + SHELL_TOOLCHAINS,
         doc = "Fails when golangci-lint reports an issue in `srcs` or the main-repository targets they depend on.",
         attrs = SHELL_ATTRS | {
             "expect_linted": attr.label_list(
@@ -508,17 +465,31 @@ def golangci_lint_test_factory(aspect):
                 doc = "Bazel packages whose findings the test checks, or `*` for every one. Every file in `expect_linted` must be linted either way.",
             ),
             "srcs": attr.label_list(
-                aspects = [aspect],
+                aspects = [_lint_aspect],
                 mandatory = True,
                 doc = "Go targets to lint.",
             ),
-            "_merge": attr.label(
-                default = Label("//private:golangci_lint_merge.sh"),
-                allow_single_file = True,
+            "_config": attr.label(default = main_repo_label(config), allow_single_file = True),
+            "_data": attr.label_list(default = [main_repo_label(d) for d in data], allow_files = True),
+            "_driver": attr.label(
+                default = Label("//private/driver"),
                 executable = True,
-                cfg = "target",
+                cfg = "exec",
+            ),
+            # A list, because a private attribute with one label needs a default.
+            "_go_mod": attr.label_list(default = [main_repo_label(go_mod)] if go_mod else [], allow_files = True),
+            "_golangci_lint": attr.label(default = main_repo_label(tool), executable = True, allow_files = True, cfg = "exec"),
+            "_report": attr.label(
+                default = Label("//private/report"),
+                executable = True,
+                cfg = "exec",
             ),
             "_runner": attr.label(
+                default = Label("//private:golangci_lint_runner"),
+                executable = True,
+                cfg = "exec",
+            ),
+            "_test_runner": attr.label(
                 default = Label("//private:golangci_lint_test.sh.tpl"),
                 allow_single_file = True,
             ),

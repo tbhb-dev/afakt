@@ -232,8 +232,9 @@ Some workloads may only talk to approved sites. For them, a list of names isn't 
 ## In the first iteration
 
 - **The limits on CPU, memory, and disks** are there, with fixed sizes.
-- **There's no network beyond the model,** so traffic limits, breakers, and the block have nothing to do yet.
-- **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files.
+- **A workload can connect to every public address,** with at most 64 connections open and 64 new ones in any second. There's no limit on speed or on the number of bytes, and no circuit breaker.
+- **There's no egress block.** afakt can't take the network away from a running workload yet.
+- **There's no quarantine.** `delete` kills the virtual machine without asking the guest, and also deletes its files. That's also how to cut off its connections.
 - **Time limits don't exist** for local workloads.
 
 ## Open questions

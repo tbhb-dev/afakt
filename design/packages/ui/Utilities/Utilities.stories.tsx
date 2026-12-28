@@ -1,5 +1,6 @@
 import { RecordText } from '../RecordText/RecordText'
 import React from 'react'
+import { expect } from 'storybook/test'
 import { CheckIcon } from '@radix-ui/react-icons'
 import * as U from './Utilities'
 import { ToggleGroup } from '../ToggleGroup/ToggleGroup'
@@ -63,3 +64,10 @@ export const Default = () => (
     <VisuallyHidden />
   </div>
 )
+export const HiddenText = {
+  tags: ['test-case'],
+  render: () => <U.VisuallyHidden>More actions</U.VisuallyHidden>,
+  play: async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    await expect(canvasElement.textContent).toBe('More actions')
+  },
+}

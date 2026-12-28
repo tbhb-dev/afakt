@@ -10,22 +10,22 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/check"
 	"go.tbhb.dev/afakt/internal/cmd/afaktup/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/release"
 )
 
 func TestCheck(t *testing.T) {
 	t.Parallel()
 
-	first := update.Status{Current: "", Updater: "", Newest: "v2", Update: true}
-	latest := update.Status{Current: "v2", Updater: "v2", Newest: "v2", Update: false}
+	first := release.Status{Current: "", Updater: "", Newest: "v2", Update: true}
+	latest := release.Status{Current: "v2", Updater: "v2", Newest: "v2", Update: false}
 
 	inJSON := []string{"--json"}
 
 	for _, test := range []struct {
-		status   update.Status
+		status   release.Status
 		err      error
 		args     []string
 		code     int
@@ -49,7 +49,7 @@ func TestCheck(t *testing.T) {
 		)
 
 		deps.Stdout, deps.Getenv = &stdout, func(string) string { return "" }
-		cmd := check.NewCmdCheck(deps, func(context.Context) (update.Status, error) {
+		cmd := check.NewCmdCheck(deps, func(context.Context) (release.Status, error) {
 			return test.status, errors.Join(test.err)
 		})
 		cmd.SilenceErrors, cmd.SilenceUsage = true, true

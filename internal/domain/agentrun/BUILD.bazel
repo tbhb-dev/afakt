@@ -18,7 +18,6 @@ go_test(
     srcs = ["run_test.go"],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
-    data = glob(["testdata/**"]),
     visibility = ["//internal/domain:__pkg__"],
     deps = [
         ":agentrun",

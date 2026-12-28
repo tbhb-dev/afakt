@@ -6,7 +6,9 @@ package files_test
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -16,7 +18,23 @@ import (
 
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
+
+const child = "AFAKT_TEST_CHILD"
+
+// With the variable set, the test binary only waits for its input to close, so
+// that a test can hand it a lock.
+func TestMain(m *testing.M) {
+	if os.Getenv(child) == "1" {
+		_, _ = os.Stdout.WriteString("up")
+		_, _ = io.Copy(io.Discard, os.Stdin)
+
+		os.Exit(0)
+	}
+
+	os.Exit(m.Run())
+}
 
 func TestLock(t *testing.T) {
 	t.Parallel()
@@ -70,7 +88,7 @@ func TestLock(t *testing.T) {
 func create(t *testing.T, path string) {
 	t.Helper()
 
-	err := files.Create(path)
+	err := atomicfile.Create(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,6 +118,31 @@ func unlock(locks ...files.Lock) error {
 	}
 
 	return err
+}
+
+// A lock keeps describing its file after another one has taken its path.
+func TestLockStat(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "owner")
+	create(t, path)
+
+	lock := expect(t, path, files.Shared, nil)
+	if lock == nil {
+		return // Unreachable after expect.
+	}
+
+	err := os.Rename(path, path+".old")
+	create(t, path)
+
+	locked, statErr := lock.Stat()
+	old, oldErr := os.Stat(path + ".old")
+	current, currentErr := os.Stat(path)
+
+	err = errors.Join(err, statErr, oldErr, currentErr, unlock(lock))
+	if err != nil || !os.SameFile(locked, old) || os.SameFile(locked, current) {
+		t.Errorf("the lock describes %v: %v", locked, err)
+	}
 }
 
 // Whatever happens before, a lock is given exactly when no other one excludes it.
@@ -177,43 +220,67 @@ func TestWaitLock(t *testing.T) {
 	})
 }
 
-func TestReplace(t *testing.T) {
+// The child keeps the lock after the parent has closed its copy.
+func TestLockSharedWithChild(t *testing.T) {
 	t.Parallel()
 
-	folder := t.TempDir()
-	path := filepath.Join(folder, "file")
+	path := filepath.Join(t.TempDir(), "owner")
 
-	for _, want := range []string{"old", "new"} {
-		before, _ := os.Stat(path)      // At first, there's none.
-		_ = os.SameFile(before, before) // On Windows, only this reads the file's ID.
-
-		err := files.Replace(path, []byte(want))
-		after, _ := os.Stat(path)
-		got, readErr := os.ReadFile(path) //nolint:gosec // The test's own folder.
-
-		// Whoever reads the old file must not see a part of the new data in it.
-		written := os.SameFile(before, after)
-		if errors.Join(err, readErr) != nil || string(got) != want || written {
-			t.Fatalf("Replace: %q, into the old file: %t, %v, %v", got, written, err, readErr)
-		}
-	}
-
-	taken := filepath.Join(folder, "taken")
-
-	err := os.Mkdir(taken, 0o700)
+	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	// A file can't take the place of a folder, and there's no such folder as "no".
-	for _, path := range []string{taken, filepath.Join(folder, "no", "file")} {
-		if files.Replace(path, nil) == nil {
-			t.Errorf("Replace wrote %s", path)
-		}
+	create(t, path)
+
+	lock := expect(t, path, files.Exclusive, nil)
+	if lock == nil {
+		return // Unreachable after expect.
 	}
 
-	left, err := filepath.Glob(filepath.Join(folder, ".new-*"))
-	if err != nil || len(left) > 0 {
-		t.Errorf("Replace left %v: %v", left, err)
+	//nolint:gosec // This test's own program.
+	command := exec.CommandContext(t.Context(), self)
+	command.Env = []string{child + "=1"}
+	lock.ShareWith(command)
+
+	stdin, err := command.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = command.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = io.ReadFull(stdout, make([]byte, len("up")))
+
+	err = errors.Join(err, lock.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	expect(t, path, files.Shared, files.ErrLocked)
+
+	err = errors.Join(stdin.Close(), command.Wait())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	after, err := host.New().WaitLock(t.Context(), path, files.Exclusive)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = unlock(after)
+	if err != nil {
+		t.Error(err)
 	}
 }

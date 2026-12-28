@@ -9,8 +9,10 @@ repo_files()
 go_library(
     name = "httpapi",
     srcs = [
+        "agent.go",
         "doc.go",
         "health.go",
+        "imagepulls.go",
         "llmprofiles.go",
         "newsecret.go",
         "requests.go",
@@ -21,12 +23,14 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
+        "//internal/app/launch",
         "//internal/app/secrets",
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
         "//internal/domain/typeid",
-        "//internal/support/process",
+        "//internal/domain/workload",
+        "//internal/driver/sockets/host",
         "//internal/support/wirecheck",
     ],
 )
@@ -34,20 +38,29 @@ go_library(
 go_test(
     name = "httpapi_test",
     srcs = [
+        "agent_test.go",
         "health_test.go",
+        "imagepulls_test.go",
         "llmprofiles_internal_test.go",
         "llmprofiles_test.go",
         "newsecret_test.go",
         "requests_test.go",
     ],
+    args = ["-rapid.nofailfile"],
     data = glob(["testdata/**"]),
     embed = [":httpapi"],
     deps = [
         "//api/server/v1",
+        "//internal/app/launch",
         "//internal/app/secrets",
+        "//internal/domain/agentrun",
         "//internal/domain/llmprofile",
         "//internal/domain/port",
         "//internal/domain/secret",
+        "//internal/domain/typeid",
+        "//internal/domain/workload",
+        "//internal/support/idbytes",
         "//internal/support/wirecheck",
+        "//vendor/pgregory.net/rapid",
     ],
 )

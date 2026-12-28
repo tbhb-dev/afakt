@@ -10,12 +10,16 @@ package scratch
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
+	"time"
 )
 
 // The scratch copy is for the user who runs the tool.
@@ -23,6 +27,10 @@ const (
 	dirMode  = 0o700
 	fileMode = 0o600
 )
+
+// waitDelay is how long a command's output may stay open after the command
+// has ended or been killed. Bazel gives a runner 15 seconds to stop.
+const waitDelay = 2 * time.Second
 
 // manifestFields is the number of fields in a manifest line.
 const manifestFields = 3
@@ -195,16 +203,33 @@ func pointSiblings(entries []Entry, mod string) error {
 	return nil
 }
 
-// Command is name run in dir with env, its output appended to out.
-func Command(name string, args []string, dir string, env []string, out *bytes.Buffer) *exec.Cmd {
-	//nolint:gosec,noctx // Bazel names the program, and no caller has a context yet.
-	cmd := exec.Command(name, args...)
+// Command is name run in dir with env, its output appended to out. When ctx
+// ends, the process that runs name is killed, and nothing that it started.
+func Command(
+	ctx context.Context,
+	name string,
+	args []string,
+	dir string,
+	env []string,
+	out *bytes.Buffer,
+) *exec.Cmd {
+	//nolint:gosec // Bazel names the program.
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = waitDelay
 	cmd.Dir = dir
 	cmd.Env = env
 	cmd.Stdout = out
 	cmd.Stderr = out
 
 	return cmd
+}
+
+// UntilStopped calls run with a context that an interrupt or SIGTERM ends.
+func UntilStopped(run func(ctx context.Context) int) int {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	return run(ctx)
 }
 
 // Environ is base with the go command's settings replaced: the SDK's go

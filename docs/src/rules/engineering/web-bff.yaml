@@ -20,13 +20,6 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: One file calls `createClient` from `openapi-fetch` with the generated types and a relative address, and the rest of the browser code sends its requests to the `BFF` only through that client.
-  web-bff-003:
-    level: must
-    rule: Render contract-defined errors with safe text and a request ID when available.
-    reason: Users can act on failures, and support can find a trace. [Problem Details](https://www.rfc-editor.org/rfc/rfc9457)
-    verification:
-      - method: inspection
-        shows: For each error in the contract, the page shows its own words or a field that the contract calls safe to show, and the request ID if the response has one.
   web-bff-004:
     level: must
     rule: Keep OAuth and API tokens in the `BFF` and never send them to the browser.
@@ -101,6 +94,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: A change to the approval flow has a test where a valid proof passes and one where the `BFF` refuses a missing or wrong proof.
+x-afakt-retired-rules:
+  - web-bff-003
 x-afakt-relations:
   see-also:
     - standards.yaml

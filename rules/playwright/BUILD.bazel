@@ -86,6 +86,7 @@ bzl_library(
     deps = [
         "//private:browsers",
         "//private:browsers_rule",
+        "//private:js_test",
     ],
 )
 

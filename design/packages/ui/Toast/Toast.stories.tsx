@@ -1,4 +1,5 @@
 import React from 'react'
+import { expect, within } from 'storybook/test'
 import { Toast } from './Toast'
 import { FixturesHistoryRun as historyRun } from '@afakt/fixtures'
 import { interaction } from '@afakt/fixtures'
@@ -25,6 +26,12 @@ const Example = (props: Partial<React.ComponentProps<typeof Toast>>) => (
 export const Default = () => <Example />
 export const Open = () => <Example defaultOpen />
 export const Disabled = () => <Example disabled />
+Disabled.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
+  const button = within(canvasElement).getByRole('button')
+  expect(button).toBeDisabled()
+  button.click()
+  expect(within(document.body).queryByText(/running/)).toBeNull()
+}
 export const Hover = {
   render: () => <Default />,
   play: interaction('button', 'hover'),

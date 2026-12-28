@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01mar3f03bft8a0wf5ygctr0w5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an update to a release has failed
+  system: updater
+  shall: wait longer before each new try of that release, for at most an hour, and try a newer release at once
+x-afakt-reason: A broken release would otherwise cost the same download again and again.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  longer-waits:
+    method: test
+    level: part
+    shows: After each of five failures of one release, the wait is 10, 20, 40, 60, and again 60 minutes.
+  newer-release:
+    method: test
+    level: part
+    shows: During such a wait, a newer release appears. The next `afaktup update` runs it.
+  restart-in-between:
+    method: test
+    level: part
+    shows: After a restart of the computer during a wait, the next `afaktup update` still waits for the rest of it.

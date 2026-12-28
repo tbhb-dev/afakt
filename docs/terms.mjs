@@ -81,7 +81,7 @@ export function check(pages) {
     }
     if (!isTerm(data)) continue
     const name = slug(data.title)
-    if (!name || name === "index" || file !== folder + name + ".md") fail(file, `title gives ${name}.md; use a nonreserved slug and matching filename`)
+    if (!name || ["index", "drafts"].includes(name) || file !== folder + name + ".md") fail(file, `title gives ${name}.md; use a nonreserved slug and matching filename`)
     claim(file, data.title)
   }
   for (const { file, data, links, text } of pages.filter(page => isTerm(page.data))) {

@@ -16,9 +16,9 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageUnsigned"
+  - test: "internal/bootstrap/server/imagepulls_internal_test.go#TestImagePull"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
     shows: stand-in
   - test: "internal/adapter/outbound/releasebundle/releasebundle_test.go#TestImageSignature"
     shows: stand-in
@@ -27,8 +27,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [PullImage, pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [Fetch, failure]
   - file: internal/adapter/outbound/vmimage/image.go
     names: [checkSigner, ErrSignatureGone, ErrTooManySignatures]
   - file: internal/adapter/outbound/releasebundle/releasebundle.go
@@ -79,4 +79,4 @@ Look at the last run of the workflow `afakt-workload-agents.yml`, and run it aga
 
 ### Not built yet
 
-The plan is that the server passes the error on with these steps.
+The server exposes `POST /api/v1/image-pulls` on a Mac and passes `image-not-signed` with these steps. No workload command calls the route yet.

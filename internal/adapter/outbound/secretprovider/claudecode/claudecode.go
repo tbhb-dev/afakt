@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package claudecode asks for a Claude Code OAuth token, and checks one.
+// Package claudecode cleans and checks a Claude Code OAuth token.
 package claudecode
 
 import (
 	"bytes"
 	"context"
 	"errors"
-	"path/filepath"
 	"regexp"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
+	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -43,23 +44,18 @@ var (
 
 // Claude returns the vendortool specification for the claude CLI.
 func Claude(personHome string) vendortool.Vendor {
-	folders := []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"}
-	if filepath.IsAbs(personHome) {
-		folders = append([]string{filepath.Join(personHome, ".local", "bin")}, folders...)
-	}
-
 	return vendortool.Vendor{
-		Name: "claude", Folders: folders, Answer: versionRe,
+		Name: "claude", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
 		Oldest: "v2.1.346", Before: "v2.2.0", Requirement: requirement,
 	}
 }
 
-// Provider creates and checks claude-code-oauth-token secrets.
+// Provider cleans and checks claude-code-oauth-token secrets.
 type Provider struct{ claude vendortool.Vendor }
 
 var (
-	_ port.SecretProvider = (*Provider)(nil)
-	_ port.SecretPreparer = (*Provider)(nil)
+	_ secrets.Provider = (*Provider)(nil)
+	_ secrets.Preparer = (*Provider)(nil)
 )
 
 // New returns a provider for claude-code-oauth-token secrets.
@@ -72,33 +68,16 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 	return tool.Path(), err
 }
 
-// Create prompts the person once for a Claude Code OAuth token.
-func (*Provider) Create(
-	ctx context.Context, _ string, person port.SecretPerson, _ port.SecretOptions,
-) (port.SecretResult, error) {
+// Clean refuses anything but a whole Claude Code OAuth token.
+func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
-	err := person.Show(ctx, "Run this on a computer with a browser: claude setup-token")
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
-
-	question := port.SecretQuestion{
-		Prompt: "Paste the token (it stays hidden), then press Ctrl+D:",
-		Hidden: true, File: false, Choices: nil,
-	}
-
-	answer, err := person.Ask(ctx, question)
-	if err != nil {
-		return result, callFailure(ctx, port.SecretInternal)
-	}
-
-	raw := answer.Reveal()
+	raw := value.Reveal()
 	defer clear(raw)
 
 	trimmed := bytes.TrimSpace(raw)
 
-	err = validateToken(trimmed)
+	err := validateToken(trimmed)
 	if err != nil {
 		return result, err
 	}
@@ -117,26 +96,26 @@ func validateToken(raw []byte) error {
 	case tokenRe.Match(raw):
 		return nil
 	case bytes.Contains(raw, []byte(oauthPrefix)):
-		return errCode(port.SecretValueInvalid, damagedToken)
+		return errCode(secret.ValueInvalid, damagedToken)
 	case bytes.Contains(raw, []byte(apiKeyPrefix)):
-		return errCode(port.SecretValueInvalid, apiKey)
+		return errCode(secret.ValueInvalid, apiKey)
 	}
 
-	return errCode(port.SecretValueInvalid, noToken)
+	return errCode(secret.ValueInvalid, noToken)
 }
 
-func callFailure(ctx context.Context, code port.SecretCode) error {
+func callFailure(ctx context.Context, code secret.Code) error {
 	if errors.Is(ctx.Err(), context.Canceled) {
-		return errCode(port.SecretCancelled, "")
+		return errCode(secret.Cancelled, "")
 	}
 
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return errCode(port.SecretTimeout, "")
+		return errCode(secret.Timeout, "")
 	}
 
 	return errCode(code, "")
 }
 
-func errCode(code port.SecretCode, detail string) error {
-	return &port.SecretError{Code: code, Detail: detail, Granted: false}
+func errCode(code secret.Code, detail string) error {
+	return &secret.Error{Code: code, Detail: detail}
 }

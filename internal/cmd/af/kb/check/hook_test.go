@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb/check"
@@ -32,14 +33,14 @@ const (
 		`"tool_input":{"file_path":"/repo/a.md"},"tool_response":["ignored"]}`
 	replaceCall = `{"hookEventName":"PostToolUse","cwd":"/work","duration_ms":3595000,` +
 		`"toolCall":{"args":{"Path":"/repo/a.md"}},"result":"done"}`
-	clean = "af kb check: no mistakes. Checked the links, relations, " +
-		"and IDs of 5 pages, and the fields and sections of the changed ones.\n"
-	unchecked = "On pages that didn't change, this covers links, relations, and IDs, " +
-		"but not fields and sections.\n"
+	clean = "af kb check: no mistakes. Checked the links, relations, IDs, " +
+		"and rule citations of 5 pages, and the fields and sections of the changed ones.\n"
+	unchecked = "On pages that didn't change, this covers links, relations, IDs, " +
+		"and rule citations, but not fields and sections.\n"
 	silent = "{}\n"
 	hint   = "The check can't tell whether your last change caused them. " +
 		"If the total is higher than in the answer before, something since then did.\n" +
-		"`af kb check --base \"\" --plain --all` in /repo shows them.\n"
+		"`af kb check --plain --all` in /repo shows them.\n"
 )
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
@@ -83,18 +84,18 @@ func answerCall(
 	t.Helper()
 
 	load := func(
-		_ context.Context, dir, tree, base string, staged bool, pages []string,
+		_ context.Context, dir, tree string, pages []string,
 		selected func(string) bool,
-	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
+	) (kblint.Report, *kb.Corpus, error) {
 		checkSelected(t, selected)
 
-		if dir != root || tree+base != "" || staged || len(pages) != 0 {
-			t.Errorf("unexpected load inputs: %s %s %s %v %v", dir, tree, base, staged, pages)
+		if dir != root || tree != "" || len(pages) != 0 {
+			t.Errorf("unexpected load inputs: %s %s %v", dir, tree, pages)
 		}
 
 		return kblint.Report{
-			Pages: 5, Findings: findings, Skipped: []kblint.Scope{kblint.BaseScope},
-		}, nil, nil, failure
+			Pages: 5, Findings: findings,
+		}, new(kb.Corpus), failure
 	}
 	changed := func(_ context.Context, dir, file string, since time.Time) (
 		string, func(string) bool,
@@ -121,6 +122,32 @@ func mistake(level kblint.Level, page string, related ...kblint.Related) kblint.
 	return kblint.Finding{
 		Rule: ruleName, Level: level, Page: page, Message: "Bad.", Related: related,
 	}
+}
+
+//nolint:exhaustruct_v5 // The hook selects findings by the pages they mention.
+func TestCitationSelection(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(check *rapid.T) {
+		count := rapid.IntRange(1, 20).Draw(check, "other errors")
+		citation := mistake(kblint.Error, "guide.md", kblint.Related{Page: edited})
+		citation.Rule = "rule.invalid-citation"
+		citation.Message = "Rule topic-001 is retired."
+		items := []kblint.Finding{citation}
+
+		for index := range count {
+			items = append(items, mistake(kblint.Error, fmt.Sprintf("other-%d.md", index)))
+		}
+
+		items = rapid.Permutation(items).Draw(check, "findings")
+		out := answerCall(t, editCall, checkout, nil, items...)
+		expect(t, out, `\nguide.md\n  error rule.invalid-citation: Rule topic-001 is retired.`,
+			fmt.Sprintf("Not shown here: %d finding", count))
+
+		if strings.Contains(out, "error "+string(ruleName)) {
+			check.Fatalf("unrelated error shown: %s", out)
+		}
+	})
 }
 
 //nolint:exhaustruct_v5 // Tests supply only the fields used by the command.
@@ -290,9 +317,9 @@ func TestHookUsage(t *testing.T) {
 //nolint:exhaustruct_v5 // The hook uses only these fields.
 func FuzzHook(f *testing.F) {
 	load := func(
-		context.Context, string, string, string, bool, []string, func(string) bool,
-	) (kblint.Report, *kb.Corpus, *kb.Corpus, error) {
-		return kblint.Report{Pages: 1}, new(kb.Corpus), nil, nil
+		context.Context, string, string, []string, func(string) bool,
+	) (kblint.Report, *kb.Corpus, error) {
+		return kblint.Report{Pages: 1}, new(kb.Corpus), nil
 	}
 	changed := func(context.Context, string, string, time.Time) (string, func(string) bool) {
 		return checkout, nil

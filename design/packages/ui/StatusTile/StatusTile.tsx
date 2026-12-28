@@ -11,10 +11,10 @@ export function StatusTile({ check, status, value }: {
 }) {
   return (
     <section className="ground">
-      <h2 className="afakt-text-label-small">{check}</h2>
+      <h2 className="status-tile-check">{check}</h2>
       <div className="linked-record" data-status={status}>
         <i aria-hidden="true" /><strong>{status}</strong>
-        <span className={status === 'Unknown' ? 'muted' : 'afakt-text-data-large'}>{value}</span>
+        <span className={status === 'Unknown' ? 'muted' : 'status-tile-value'}>{value}</span>
       </div>
     </section>
   )

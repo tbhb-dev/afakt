@@ -21,8 +21,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
-  - file: internal/bootstrap/server/temporal.go
-    names: [startTemporal]
+  - file: internal/adapter/outbound/temporalserver/running.go
+    names: [Open]
   - file: internal/bootstrap/server/store.go
     names: [openStore]
 ---
@@ -33,7 +33,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
 
-The server's built-in Temporal keeps its jobs in memory, but the database is a file. If the server restarts during a create or its cleanup, it forgets the job, and the record stays.
+No server creates workloads as a job yet. The plan is in tbhb-dev/afakt#510. The server's built-in Temporal keeps its jobs in memory, but the database is a file. If the server restarts during such a create or its cleanup, it forgets the job, and the record stays.
 
 ## Effect
 
@@ -41,7 +41,7 @@ The record says `provisioning` or `terminating` forever. If a virtual machine ha
 
 ## Cause
 
-Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). Reproduced with a stand-in guest and the real built-in Temporal. A create has 6 hours at most, and how often a restart hits one is a guess. No afakt program picks up such a job yet.
+Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). Reproduced with a stand-in guest and the real built-in Temporal, in a trial workflow that afakt no longer has. How often a restart hits a create is a guess.
 
 ## Prevention
 

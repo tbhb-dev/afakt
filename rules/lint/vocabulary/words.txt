@@ -8,6 +8,7 @@ Bubblewrap
 catatonit
 containerd
 GitHub
+gosec
 gVisor
 initrd
 Kata

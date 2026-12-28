@@ -9,8 +9,8 @@ load("@afakt_rules//lint:defs.bzl", "ast_grep_lint")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_fix_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
-load(":linters.bzl", "root_lint_test", "self_lint_test")
+load("//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_tidy_test", "gobco_test", "gomutants_test", "govulncheck", "govulncheck_test")
+load(":linters.bzl", "self_lint_test")
 
 repo_files()
 
@@ -41,20 +41,6 @@ self_lint_test(
     expect_linted_exclude = ["tests/*"],
 )
 
-# The packages that pass the root module's linters.
-root_lint_test(
-    name = "golangci_lint_root_test",
-    srcs = ["//:go_targets"],
-    expect_linted = ["//:repo_files"],
-    expect_linted_exclude = ["tests/*"],
-    packages = [
-        "private/gobco",
-        "private/govulncheck",
-        "private/report",
-        "private/scratch",
-    ],
-)
-
 go_arch_lint_test(
     name = "go_arch_lint_test",
     srcs = ["//:go_targets"],
@@ -70,14 +56,6 @@ go_deadcode_test(
 go_mod_tidy_test(
     name = "go_mod_tidy_test",
     srcs = ["//:go_srcs"],
-    go_mod = "//:go.mod",
-    go_sum = "//:go.sum",
-    proxy = "@self_go_mod_proxy//:proxy",
-)
-
-go_fix_test(
-    name = "go_fix_test",
-    srcs = ["//:go_targets"],
     go_mod = "//:go.mod",
     go_sum = "//:go.sum",
     proxy = "@self_go_mod_proxy//:proxy",

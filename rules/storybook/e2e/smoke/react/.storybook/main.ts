@@ -2,5 +2,7 @@
 // Copyright Tony Burns
 
 export default {
-  stories: ["../src/**/*.stories.tsx"],
+  stories: ["../src/**/*.mdx", "../src/**/*.stories.tsx"],
+  // One add-on from the consumer's node_modules, one of its own.
+  addons: ["@storybook/addon-docs", "./addon"],
 };

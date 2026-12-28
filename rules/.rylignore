@@ -4,6 +4,8 @@ tmp/
 lint/private/cspell/pnpm-lock.yaml
 astro/pnpm-lock.yaml
 astro/e2e/*/pnpm-lock.yaml
+design/pnpm-lock.yaml
+design/e2e/*/pnpm-lock.yaml
 playwright/e2e/*/pnpm-lock.yaml
 storybook/pnpm-lock.yaml
 storybook/e2e/*/pnpm-lock.yaml

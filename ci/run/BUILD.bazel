@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@afakt_rules_python//:defs.bzl", "pytest_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+repo_files()
+
+pytest_test(
+    name = "watchdog_test",
+    srcs = [
+        "test_watchdog.py",
+        "//:.bazelrc",
+        "//.github:workflows/ci.yml",
+    ],
+    args = ["ci/run/test_watchdog.py"],
+    coverage = ["test_watchdog"],
+)
+
+sh_test(
+    name = "hang_watchdog_test",
+    size = "medium",
+    srcs = ["hang-watchdog_test.sh"],
+    data = ["hang-watchdog.ps1"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "merge_queue_test",
+    size = "small",
+    srcs = ["merge-queue_test.sh"],
+    data = ["merge-queue.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "fuzz_script_test",
+    size = "small",
+    srcs = ["fuzz_test.sh"],
+    args = ["$(rootpath fuzz.sh)"],
+    data = ["fuzz.sh"],
+    target_compatible_with = ["@platforms//os:linux"],
+)
+
+sh_test(
+    name = "keep_crash_test",
+    size = "small",
+    srcs = ["keep-crash_test.sh"],
+    data = ["keep-crash.sh"],
+)
+
+HOOK_TOOLS = select({
+    "@platforms//os:macos": [
+        "@prek_mac//:prek",
+        "@ruff_mac//:ruff",
+    ],
+    "//conditions:default": [
+        "@prek_linux//:prek",
+        "@ruff_linux//:ruff",
+    ],
+})
+
+sh_test(
+    name = "hooks_test",
+    srcs = ["hooks.sh"],
+    args = [
+        "$(rootpath @afakt_rules_cog//:cog)",
+        "$(rootpath @afakt_rules//lint/private:gitleaks)",
+    ] + select({
+        "@platforms//os:macos": [
+            "$(rootpath @prek_mac//:prek)",
+            "$(rootpath @ruff_mac//:ruff)",
+        ],
+        "//conditions:default": [
+            "$(rootpath @prek_linux//:prek)",
+            "$(rootpath @ruff_linux//:ruff)",
+        ],
+    }),
+    data = [
+        "@afakt_rules//lint/private:gitleaks",
+        "@afakt_rules_cog//:cog",
+    ] + HOOK_TOOLS,
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# CI passes the range of the pull request. The script runs the check as the merge
+# base has it, so that a pull request can't change the check that judges it.
+sh_test(
+    name = "lint_baselines_test",
+    size = "small",
+    srcs = ["lint_baselines.sh"],
+    args = ["$(rootpath @afakt_rules//lint:lint_baselines_python)"],
+    data = ["@afakt_rules//lint:lint_baselines_python"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# CI passes the pull request's merge commit, and the test measures it against its first parent.
+sh_test(
+    name = "pr_size_test",
+    size = "small",
+    srcs = ["pr_size.sh"],
+    args = ["$(rootpath //cmd/af)"],
+    data = ["//cmd/af"],
+    tags = [
+        "manual",
+        "no-sandbox",
+    ],
+)
+
+# Gazelle in diff mode reads the repository's files, which the test declares, so Bazel reuses a
+# result until one of them changes. It exits 1 when a BUILD file would change.
+sh_test(
+    name = "gazelle_go_test",
+    size = "small",
+    srcs = ["gazelle_go.sh"],
+    args = [
+        "$(rootpath //:gazelle_go)",
+        "$(rootpath @afakt_rules_go//:gazelle)",
+    ],
+    data = [
+        "//:all_files",
+        "//:gazelle_go",
+        "//:go.mod",
+        "//:go.sum",
+        "@afakt_rules_go//:gazelle",
+    ],
+)
+
+sh_test(
+    name = "gazelle_js_test",
+    size = "small",
+    srcs = ["gazelle_js.sh"],
+    args = ["$(rootpath //:gazelle.check)"],
+    data = [
+        "//:all_files",
+        "//:gazelle.check",
+    ],
+)

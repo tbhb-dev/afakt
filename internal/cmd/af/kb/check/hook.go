@@ -33,8 +33,8 @@ const (
 	// long they ran.
 	recently = 5 * time.Second
 	// A schema finding is always about its own page, and checking all of them takes time.
-	othersNote = "On pages that didn't change, this covers links, relations, and IDs, " +
-		"but not fields and sections.\n"
+	othersNote = "On pages that didn't change, this covers links, relations, IDs, " +
+		"and rule citations, but not fields and sections.\n"
 )
 
 var (
@@ -177,7 +177,7 @@ func (h hook) check(ctx context.Context, call hookCall) string {
 }
 
 func (h hook) text(ctx context.Context, root string, touched func(string) bool) string {
-	report, now, base, err := h.load(ctx, root, "", "", false, nil, touched)
+	report, now, err := h.load(ctx, root, "", nil, touched)
 	if err != nil {
 		return "af kb check failed, so nothing checked your change: " + excerpt(err.Error()) +
 			"\nRun `bazel test //docs:kb_check_test` instead.\n"
@@ -185,8 +185,8 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 
 	findings, shown := arrange(report.Findings, touched)
 	if len(findings) == 0 {
-		return fmt.Sprintf("af kb check: no mistakes. Checked the links, relations, "+
-			"and IDs of %d %s, and the fields and sections of the changed ones.\n",
+		return fmt.Sprintf("af kb check: no mistakes. Checked the links, relations, IDs, "+
+			"and rule citations of %d %s, and the fields and sections of the changed ones.\n",
 			report.Pages, cmdutil.Plural(report.Pages, "page"))
 	}
 
@@ -194,9 +194,9 @@ func (h hook) text(ctx context.Context, root string, touched func(string) bool) 
 		now = new(kb.Corpus) // nilaway doesn't know that only an error comes without pages.
 	}
 
-	report.Findings, report.Skipped = findings, nil
+	report.Findings = findings
 
-	return summarize(report, now, base, h.rules).fit(shown, root)
+	return summarize(report, now, h.rules).fit(shown, root)
 }
 
 // fit lists the first findings, at most shown, that keep the text under the
@@ -279,6 +279,6 @@ func notShown(findings []finding, limit int, root string) string {
 	return fmt.Sprintf("Not shown here: %d %s%s.\n"+
 		"The check can't tell whether your last change caused them. "+
 		"If the total is higher than in the answer before, something since then did.\n"+
-		"`af kb check --base \"\" --plain --all` in %s shows them.\n",
+		"`af kb check --plain --all` in %s shows them.\n",
 		len(findings), cmdutil.Plural(len(findings), "finding"), pages, root)
 }

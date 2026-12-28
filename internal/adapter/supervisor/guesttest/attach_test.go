@@ -20,6 +20,7 @@ import (
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
+	"go.tbhb.dev/afakt/internal/adapter/supervisor/supervisortest"
 	"go.tbhb.dev/afakt/internal/guest/hostconn"
 )
 
@@ -70,7 +71,7 @@ func TestAttach(t *testing.T) {
 
 		_, other := box.attachTo(box.t.Context(), "other", 0)
 		_, later := box.attachTo(box.t.Context(), "main", 1)
-		box.expect(fmt.Sprint(other, later, len(box.started)), notAttachable+" "+notAttachable+" 0")
+		box.expect(fmt.Sprint(other, later, len(box.Started)), notAttachable+" "+notAttachable+" 0")
 
 		got := make(chan string, 2)
 
@@ -100,7 +101,7 @@ func TestRefusedAttach(t *testing.T) {
 		box.refuses = false
 		_, two := box.attach(box.t.Context())
 
-		box.expect(fmt.Sprint(one, two, len(box.started)), notAttachable+" "+notAttachable+" 0")
+		box.expect(fmt.Sprint(one, two, len(box.Started)), notAttachable+" "+notAttachable+" 0")
 		box.expect(box.term(box.t.Context()), `control error -32603 internal: "it doesn't run"`)
 	})
 }
@@ -201,7 +202,7 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 
 	between := func(codes string) {
 		synctest.Wait()
-		b.expect(fmt.Sprint(b.codes, isOver(b.guest)), codes+" false")
+		b.expect(fmt.Sprint(b.Codes, isOver(b.guest)), codes+" false")
 
 		if leaves {
 			cancel()
@@ -218,7 +219,7 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 	}
 
 	_ = b.conn.Send(fmt.Appendf(nil, `{"jsonrpc":"2.0","method":"container.exited",`+
-		`"params":{"name":"main","finished_at_ms":1,"request_id":%q,"reason":"exited","code":7}}`, <-b.started))
+		`"params":{"name":"main","finished_at_ms":1,"request_id":%q,"reason":"exited","code":7}}`, <-b.Started))
 
 	between("[7]")
 
@@ -308,6 +309,8 @@ func TestAttachInputSecret(t *testing.T) {
 
 		_, writeErr := stream.Write([]byte(marker))
 		_, copyErr := stream.Copy(io.Discard, io.Discard)
+
+		<-box.guest.Ended()
 		all := fmt.Sprint(logs.String(), writeErr, copyErr, box.guest.Err())
 
 		if (writeErr == nil && copyErr == nil) || strings.Contains(all, marker) {
@@ -357,13 +360,13 @@ func checkAttachSizeRefused(t *testing.T) {
 func checkAttachSizeForwarded(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		machine, got := newMachine(t), make(chan *guestv1.TtySize, 1)
-		c := &machine.config.Create
+		machine, got := supervisortest.New(t), make(chan *guestv1.TtySize, 1)
+		c := &machine.Config.Create
 		c.Hold, c.Tty, c.Stdin = false, true, true
 		c.Args, c.WorkingDir = new([]string{"sh"}), new("/")
 		c.Security.Main = &guestv1.TaskSecurity{Landlock: "none"}
-		machine.config.OnAttach = func() bool { return true }
-		machine.calls.ContainerStart = func(
+		machine.Config.OnAttach = func() bool { return true }
+		machine.Calls.ContainerStart = func(
 			_ context.Context, p guestv1.ContainerStartParams,
 		) (guestv1.ContainerStartResult, error) {
 			got <- p.TtySize
@@ -371,7 +374,7 @@ func checkAttachSizeForwarded(t *testing.T) {
 			return guestv1.ContainerStartResult{Started: true}, nil
 		}
 
-		guest, _ := machine.connect(t)
+		guest, _ := machine.Connect(t)
 		size := &guestv1.TtySize{Width: 120, Height: 40}
 
 		_, tun, err := guest.Attach(t.Context(), attachReq(size))
@@ -390,30 +393,30 @@ func checkAttachSizeForwarded(t *testing.T) {
 func checkOldImage(t *testing.T, onCreate bool) {
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
-		machine := newMachine(t)
+		machine := supervisortest.New(t)
 		old := &hostconn.CallError{
 			Code: guestv1.ErrorCodeInvalidParams, Reason: "streams_unsupported",
 			Err: errors.New("streams_unsupported"), //nolint:err113 // test fixture
 		}
 
 		if onCreate {
-			machine.create(func() error { return old })
-			go machine.boot(t.Context())
+			machine.Create(func() error { return old })
+			go machine.Boot(t.Context())
 
-			_, err := supervisor.Start(t.Context(), machine, machine.config)
+			_, err := supervisor.Start(t.Context(), machine, machine.Config)
 			checkTooOld(t, err)
 
 			return
 		}
 
-		machine.config.OnAttach = func() bool { return true }
-		machine.calls.ContainerStart = func(
+		machine.Config.OnAttach = func() bool { return true }
+		machine.Calls.ContainerStart = func(
 			context.Context, guestv1.ContainerStartParams,
 		) (guestv1.ContainerStartResult, error) {
 			return guestv1.ContainerStartResult{}, old
 		}
 
-		guest, _ := machine.connect(t)
+		guest, _ := machine.Connect(t)
 		_, _, err := guest.Attach(t.Context(), attachReq(nil))
 		<-guest.Ended()
 		checkTooOld(t, err)

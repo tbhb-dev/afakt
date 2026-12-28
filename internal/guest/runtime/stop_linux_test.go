@@ -212,8 +212,8 @@ func (v *virtual) cutOff(process fake, deadline time.Duration) bool {
 	return waits && cut < min(v.natural(process), deadline)
 }
 
-// within reports whether at is from, or at most a poll after it.
-func within(at, from time.Duration) bool {
+// withinPoll reports whether at is from, or at most a poll after it.
+func withinPoll(at, from time.Duration) bool {
 	return at >= from && at <= from+eventPoll
 }
 
@@ -222,7 +222,7 @@ func within(at, from time.Duration) bool {
 func (v *virtual) misordered(finished, deadline time.Duration) bool {
 	terms := v.all[0].terms
 
-	return finished >= 0 && (len(terms) == 0 || !within(terms[0], min(finished, deadline)))
+	return finished >= 0 && (len(terms) == 0 || !withinPoll(terms[0], min(finished, deadline)))
 }
 
 // eachWrong checks every process, and returns when the last running command
@@ -270,12 +270,12 @@ func (v *virtual) wrongs(hold bool, stopped error, took time.Duration) []string 
 
 	forbid(hold && v.misordered(finished, deadline),
 		"commands ended at %v, and process 1 got TERM at %v", finished, v.all[0].terms)
-	forbid(v.killed != never && !within(v.killed, deadline),
+	forbid(v.killed != never && !withinPoll(v.killed, deadline),
 		"killed at %v, with the deadline at %v", v.killed, deadline)
-	forbid(stopped == nil && (left > 0 || !within(took, empty)),
+	forbid(stopped == nil && (left > 0 || !withinPoll(took, empty)),
 		"saved at %v with %d left, empty at %v", took, left, empty)
 	forbid(stopped != nil && (left == 0 || !survivor || !errors.Is(stopped, errSurvived) ||
-		!within(took, v.killed+killWait)),
+		!withinPoll(took, v.killed+killWait)),
 		"%v at %v with %d left, killed at %v", stopped, took, left, v.killed)
 
 	return wrong

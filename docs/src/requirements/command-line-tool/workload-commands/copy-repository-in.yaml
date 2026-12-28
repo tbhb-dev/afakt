@@ -1,0 +1,35 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mapq9nfvecp8s4fx8s8zwqc2
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person creates a local workload with `--repo PATH`
+  system: workload commands
+  shall: put the files of the checked-out commit in /workspace without history, uncommitted files, or running repository programs
+x-afakt-reason: An agent needs the project's checked-out files without exposing earlier commits, local secrets, or running untrusted repository settings on the Mac.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  commit:
+    method: test
+    level: part
+    shows: "`TestCommit` and `TestBundle` read the checked-out commit and produce a single-commit bundle with the same tree ID."
+  secrets:
+    method: test
+    level: part
+    shows: "`TestSecretsStay` keeps uncommitted, untracked, ignored, config, stash, and earlier-commit secrets, author details, and branch name out of the bundle."
+  isolation:
+    method: test
+    level: part
+    shows: "`TestNothingRuns` and `TestMissingObject` don't run any program named by the repository and fetch nothing when an object is missing."
+  unpack:
+    method: test
+    level: part
+    shows: "`TestSendRepository`, `TestSendRepositoryLimit`, and `TestSendRepositoryError` unpack the bundle cleanly, don't leave a commit after failure, bound waits, and quote diagnostics."
+  create:
+    method: test
+    level: part
+    shows: "`TestCreateRepository` checks that bundling and the notice with quoted submodules finish before launch. It also checks that the ID comes back only after success, and that `create` deletes the workload after any failed or canceled copy."

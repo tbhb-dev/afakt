@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,7 +22,9 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/support/files"
+	"go.tbhb.dev/afakt/internal/driver/files"
+	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 const (
@@ -267,9 +270,9 @@ func checkOlder(t *testing.T, provider Provider) {
 	// Only an ended main process leaves an exit record, even a damaged one.
 	dir := provider.Folder("older")
 	path := filepath.Join(dir, ownerLock)
-	createErr := files.Create(path)
+	createErr := atomicfile.Create(path)
 
-	lock, lockErr := files.TryLock(path, files.Exclusive)
+	lock, lockErr := host.New().TryLock(path, files.Exclusive)
 	if lockErr == nil {
 		defer func() { _ = lock.Close() }()
 	}
@@ -315,5 +318,66 @@ func checkView(t *testing.T, provider Provider, listed string) {
 	view, err := provider.View("one")
 	if err != nil || !strings.HasPrefix(listed, summarize([]workload.Local{view.Local})) {
 		t.Fatalf("view: %+v, %v", view, err)
+	}
+}
+
+func TestViewLog(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name string
+		logs string
+	}{
+		{"chosen", ""},
+		{"default", t.TempDir()},
+	} {
+		provider, _ := localFolder(t)
+		provider.Logs = test.logs
+
+		view, err := provider.View("one")
+		want := provider.supervisorLog(provider.Folder("one"))
+
+		if err != nil || view.Log != want {
+			t.Errorf("%s: got %q, %v, want %q", test.name, view.Log, err, want)
+		}
+	}
+}
+
+// Safety: view shows the image's own command only once its record says what it is.
+func TestViewImageCommand(t *testing.T) {
+	t.Parallel()
+
+	provider, _ := localFolder(t)
+	dir := provider.Folder("one")
+
+	record, err := readBoot(dir)
+
+	record.Spec.ImageCommand = true
+
+	err = errors.Join(err, writeBoot(dir, record))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		settings string // Empty for no file.
+		command  []string
+		damaged  int
+	}{
+		{"", nil, 0},
+		{"{", nil, 1},
+		{`{}`, nil, 0},
+		{`{"entrypoint":["/app"],"cmd":["serve"]}`, []string{"/app", "serve"}, 0},
+	} {
+		if test.settings != "" {
+			path := filepath.Join(dir, imageSettings)
+			err = os.WriteFile(path, []byte(test.settings), privateFile)
+		}
+
+		view, viewErr := provider.View("one")
+		if errors.Join(err, viewErr) != nil || !slices.Equal(view.Command, test.command) ||
+			(view.HasCommand != nil) != (test.command != nil) || len(view.Damaged) != test.damaged {
+			t.Errorf("%q: %+v, %v, %v", test.settings, view, err, viewErr)
+		}
 	}
 }

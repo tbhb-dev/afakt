@@ -1,0 +1,38 @@
+---
+type: Requirement
+tags:
+  - deployment
+x-afakt-id: 01maqzxvreeqv9w0y5dx8xgzex
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server runs on macOS or Linux, with its built-in database on a disk
+  when: the operator tries a version of afakt
+  system: server
+  shall: start that version on a copy of the database, say whether it gets ready, and after a success keep a copy from before the try
+x-afakt-reason: A version that doesn't work with the operator's data then shows it before the update, while the old one still runs.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  works:
+    method: test
+    level: whole
+    platforms:
+      - macOS
+      - Linux
+    shows: A server runs. A try of a newer version ends with status 0 within a minute. Requests to the running server work the whole time, and its records are the same. After the update, the newer version has the same records.
+  does-not-work:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: The new version can't bring the copy into its own form. The try ends with status 1 and the reason, and the running server isn't affected.
+  way-back:
+    method: test
+    level: part
+    platforms:
+      - macOS
+      - Linux
+    shows: After a try that worked with an existing database, a copy of the database from before the try is there, and the old version starts with it.

@@ -30,10 +30,10 @@ import (
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagedisk"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/vz"
 	"go.tbhb.dev/afakt/internal/adapter/supervisor"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/driver/hypervisor"
+	"go.tbhb.dev/afakt/internal/driver/macos/vz"
 	"go.tbhb.dev/afakt/internal/support/guestconn"
 )
 
@@ -52,6 +52,15 @@ const (
 
 	memory      = 2 << 30
 	scratchSize = 2 << 30
+
+	consoleLimit = 64 << 10
+
+	// kernelCrash is on the console after a crash. The kernel then starts again.
+	kernelCrash = "Kernel panic"
+
+	// newScratch is what afakt adds for a scratch disk without data, so the guest
+	// doesn't read all of it before it formats it.
+	newScratch = " afakt.scratch.blank=1"
 )
 
 // machine describes a VM with a fresh scratch disk over the published files in
@@ -76,7 +85,7 @@ func machine(
 	host, credentials, err := guestconn.New()
 	cache, cacheErr := imagedisk.Open(filepath.Join(inputs, "images"))
 	image, imageErr := cache.Image(t.Context(), filepath.Join(inputs, "oci"), "arm64", "")
-	image.WorkingDir = "/workspace" // This is a mount.
+	image.WorkingDir = "/workspace" // Not the image's /go: the next boot reads these files.
 	err = errors.Join(err, cloneErr, cacheErr, imageErr, os.WriteFile(scratch, nil, 0o600),
 		os.Truncate(scratch, scratchSize),
 		credentials.WriteInitrd(filepath.Join(inputs, "initrd"), signed))
@@ -84,7 +93,7 @@ func machine(
 		t.Fatal(err)
 	}
 
-	args := "panic=1"
+	args := "panic=1 afakt.packs=none" + newScratch
 	disks := []workload.Disk{
 		{Name: "base", Path: base, ReadOnly: true},
 		{Name: "scratch", Path: scratch, ReadOnly: false},
@@ -130,28 +139,35 @@ func inputs(t *testing.T) string {
 	return folder
 }
 
-// boot starts a VM, and destroys it after the test.
+// boot starts a VM, and destroys it after the test. console gets what the guest
+// writes there, and a failed test shows it.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func boot(t *testing.T, spec workload.Machine) port.VM {
+//nolint:ireturn // The test passes on the VM that vz started.
+func boot(t *testing.T, spec workload.Machine, console *bytes.Buffer) hypervisor.VM {
 	t.Helper()
 
-	var driver vz.Driver
+	driver := vz.Driver{Console: console}
 
 	running, err := driver.Start(t.Context(), spec)
 	if err != nil || running == nil {
 		panic(fmt.Sprint("start: ", err))
 	}
 
-	t.Cleanup(func() { destroy(t, running) })
+	t.Cleanup(func() {
+		destroy(t, running) // The console is whole after this.
+
+		if t.Failed() {
+			t.Logf("the guest's console:\n%.*s", consoleLimit, console.String())
+		}
+	})
 
 	return running
 }
 
 // start boots a VM, signs its guest in, and has it make the container.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func start(t *testing.T, work string, command ...string) (port.VM, guest, workload.Machine) {
+//nolint:ireturn // It returns the VM of launch and its description.
+func start(t *testing.T, work string, command ...string) (hypervisor.VM, guest, workload.Machine) {
 	t.Helper()
 
 	spec, config := machine(t, work, command...)
@@ -160,14 +176,30 @@ func start(t *testing.T, work string, command ...string) (port.VM, guest, worklo
 	return running, connected, spec
 }
 
+// watched returns a console for boot. After the test, it checks that the guest's kernel
+// didn't crash, because a second start can work and hide that.
+func watched(t *testing.T) *bytes.Buffer {
+	t.Helper()
+
+	console := new(bytes.Buffer)
+
+	t.Cleanup(func() { // It runs after the one of boot, when the console is whole.
+		if strings.Contains(console.String(), kernelCrash) {
+			t.Errorf("the guest's kernel crashed:\n%.*s", consoleLimit, console.String())
+		}
+	})
+
+	return console
+}
+
 // launch does what start does, with a machine that the test has already.
 //
-//nolint:ireturn // The VMDriver port returns the VM port.
-func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (port.VM, guest) {
+//nolint:ireturn // It returns the VM of boot with its guest.
+func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (hypervisor.VM, guest) {
 	t.Helper()
 
 	began := time.Now()
-	running := boot(t, spec)
+	running := boot(t, spec, watched(t))
 
 	connected, err := connect(t, running.Guest(), config)
 	if err != nil {
@@ -179,7 +211,7 @@ func launch(t *testing.T, spec workload.Machine, config supervisor.Config) (port
 	return running, connected
 }
 
-func destroy(t *testing.T, running port.VM) {
+func destroy(t *testing.T, running hypervisor.VM) {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), bootLimit)
@@ -192,7 +224,7 @@ func destroy(t *testing.T, running port.VM) {
 }
 
 // ends checks how the VM ended and that its guest port closed.
-func ends(t *testing.T, running port.VM, want workload.VMExit) {
+func ends(t *testing.T, running hypervisor.VM, want workload.VMExit) {
 	t.Helper()
 
 	select {
@@ -211,7 +243,7 @@ func ends(t *testing.T, running port.VM, want workload.VMExit) {
 }
 
 // stop saves the workspace, after which the VM ends by itself.
-func stop(t *testing.T, running port.VM, connected guest) {
+func stop(t *testing.T, running hypervisor.VM, connected guest) {
 	t.Helper()
 
 	began := time.Now()
@@ -292,13 +324,31 @@ func TestAttach(t *testing.T) {
 	stop(t, running, connected)
 }
 
+// Four VMs start at the same moment, because the guest's kernel once crashed only
+// then. Parallel subtests wait for the end of this function, and then all go on.
+//
+//nolint:paralleltest // Only its own VMs run beside each other.
+func TestFourAtOnce(t *testing.T) {
+	for number := range 4 {
+		spec, config := machine(t, "")
+
+		t.Run(strconv.Itoa(number), func(t *testing.T) {
+			t.Parallel()
+
+			running, connected := launch(t, spec, config)
+			connected.expect(`"works\n" "" 0 <nil>`, "", "exec", command("echo", "works"))
+			stop(t, running, connected)
+		})
+	}
+}
+
 // The guest has the certificates of another boot.
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestWrongCertificate(t *testing.T) {
 	spec, _ := machine(t, "")
 	_, other := machine(t, "")
-	running, began := boot(t, spec), time.Now()
+	running, began := boot(t, spec, watched(t)), time.Now()
 
 	_, err := connect(t, running.Guest(), other)
 	if err == nil || !strings.Contains(err.Error(), "refused each other's certificates") ||
@@ -333,11 +383,13 @@ func TestDestroy(t *testing.T) {
 }
 
 // Nobody has told this guest that its scratch disk is empty, so it looks for data
-// itself, and stops before it formats a disk that has some.
+// itself, and stops before it formats a disk that has some. The console of this
+// failed start says why.
 //
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestScratchWithData(t *testing.T) {
 	spec, _ := machine(t, "")
+	spec.CommandLine = strings.Replace(spec.CommandLine, newScratch, "", 1)
 
 	const last = scratchSize - 1<<19
 
@@ -353,7 +405,9 @@ func TestScratchWithData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	running := boot(t, spec)
+	var console bytes.Buffer
+
+	running := boot(t, spec, &console)
 
 	// The VM restarts whenever its init fails, so it never ends by itself. An
 	// ordinary guest dials in within a second, or a few on a busy Mac.
@@ -375,11 +429,19 @@ func TestScratchWithData(t *testing.T) {
 		!bytes.Equal(first, make([]byte, len(first))) {
 		t.Errorf("the guest changed the disk: %v, %v", firstErr, lateErr)
 	}
+
+	destroy(t, running) // The console is whole after this.
+
+	for _, want := range []string{"scratch is not blank", kernelCrash} {
+		if !strings.Contains(console.String(), want) {
+			t.Errorf("the console doesn't say %q: %q", want, console.String())
+		}
+	}
 }
 
-// hypervisor finds the process in which macOS runs the VM that holds disk. Other
+// vmProcess finds the process in which macOS runs the VM that holds disk. Other
 // VMs on this Mac don't hold it.
-func hypervisor(t *testing.T, disk string) int {
+func vmProcess(t *testing.T, disk string) int {
 	t.Helper()
 
 	ctx, cancel := context.WithTimeout(t.Context(), bootLimit)
@@ -422,7 +484,7 @@ func hypervisor(t *testing.T, disk string) int {
 //nolint:paralleltest // One VM at a time keeps the times comparable.
 func TestFailedVM(t *testing.T) {
 	running, _, spec := start(t, "")
-	pid := hypervisor(t, spec.Disks[1].Path)
+	pid := vmProcess(t, spec.Disks[1].Path)
 	began := time.Now()
 
 	err := unix.Kill(pid, unix.SIGKILL)
@@ -600,7 +662,7 @@ func TestKilledStarter(t *testing.T) {
 		t.Fatalf("the child started no VM: %q, %v", line, err)
 	}
 
-	pid, began := hypervisor(t, disk), time.Now()
+	pid, began := vmProcess(t, disk), time.Now()
 
 	err = child.Process.Kill()
 	for err == nil && time.Since(began) < powerOffLimit {

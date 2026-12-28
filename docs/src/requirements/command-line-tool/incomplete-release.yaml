@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - programs
+x-afakt-id: 01maqrvtjpfnfrshypb57fr07r
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a program of the same release is missing
+  system: command-line tool
+  shall: say which program is missing from which folder, and how to install it again
+x-afakt-reason: Another version of the program may be somewhere on the computer, and would fail in ways that nobody can explain.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  server-missing:
+    method: test
+    level: part
+    shows: Somebody deletes `afakt-server`, and an older one is on `PATH`. `afakt server start` starts nothing. The error has the folder and the command that repairs the installation.

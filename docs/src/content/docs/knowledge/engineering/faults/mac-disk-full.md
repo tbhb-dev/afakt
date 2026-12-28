@@ -15,36 +15,44 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/localworkload/space_test.go#TestCheckSpace"
+  - test: "internal/app/workload/space_internal_test.go#TestCheckSpace"
     shows: stand-in
-  - test: "internal/bootstrap/localworkload/local_darwin_test.go#TestPullImageFailure"
+  - test: "internal/adapter/outbound/vmprovider/local/boot_internal_test.go#TestStorageRefuses"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/main_darwin_test.go#TestKeepExit"
+  - test: "internal/adapter/outbound/vmimage/private_test.go#TestPrivateFailure"
+    shows: stand-in
+  - test: "internal/adapter/outbound/vmprovider/main_test.go#TestKeepExit"
     shows: stand-in
   - test: "internal/adapter/outbound/vmprovider/provider_test.go#TestFailedFirstWrite"
     shows: stand-in
-  - test: "internal/bootstrap/watchdog/watchdog_test.go#TestUnwritableFolder"
+  - test: "internal/adapter/outbound/watchdogrecord/watchdogrecord_test.go#TestUnwritableFolder"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [schedule-change-cut-short.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/space.go
+  - file: internal/app/workload/space.go
     names: [checkSpace]
-  - file: internal/bootstrap/localworkload/local_darwin.go
-    names: [pullFailure]
+  - file: internal/adapter/outbound/vmimage/private.go
+    names: [failure]
+  - file: internal/adapter/outbound/vmprovider/local/boot.go
+    names: [storage]
   - file: internal/adapter/outbound/vmprovider/disks.go
-    names: [createDisk, diskSize]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+    names: [createDisk, scratchSize, workspaceSize]
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [clone]
-  - file: internal/adapter/outbound/vmprovider/main_darwin.go
+  - file: internal/adapter/outbound/vmprovider/main.go
     names: [keepExit, recordExit]
-  - file: internal/bootstrap/watchdog/watchdog.go
-    names: [check]
+  - file: internal/app/watchdog/watchdog.go
+    names: [Run]
+  - file: internal/adapter/outbound/watchdogrecord/watchdogrecord.go
+    names: [Save]
   - file: internal/adapter/outbound/stackdump/stackdump.go
     names: [Open, Write]
   - file: internal/adapter/outbound/installation/add.go
     names: [Add]
+  - file: internal/adapter/outbound/agentstore/store.go
+    names: [AppendTranscript]
 ---
 
 # The Mac's disk fills up
@@ -53,7 +61,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-Each workload has two disks that can grow to 2 GiB each. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
+Each workload has a 64 GiB scratch disk and a 32 GiB workspace disk. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 
 ## Effect
 
@@ -62,13 +70,13 @@ Writes inside the guest fail, and that may damage its file system. Severity is 4
 Other parts of afakt meet a full disk too:
 
 - **The server** goes on, and `/readyz` still answers 200. If the disk fills up during its first start, that start fails. The next one [should work](migration-interrupted.md) after someone frees some space. If it can't write its audit log, a model request that has to load a secret gets `audit-unavailable`, and the agent's program tries again. That part comes from reading the code.
-- **`afaktup`** can't install an update. The old version keeps working.
-- **[`afakt server start --try`](../../../manual/reference/commands/afakt/afakt-server-start.1.md#try-another-version)** fails if two copies of the database don't fit. It deletes what it copied, and changes neither the database nor an earlier copy.
+- **`afaktup`** can't install an update. The old version keeps working. `afaktup update` saves a record before its work, and downloads nothing if it can't.
 - **The pull of afakt's private image** fails with `image-pull-failed: the disk is full`. No command uses it yet.
+- **The local agent run store** reports a failed transcript write with the system error. A failed append may have saved part of the input. After freeing space, a caller can read the saved byte count to resume copying. This comes from reading the code. No command uses the store yet.
 
 ## Cause
 
-Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB. The logs of deleted workloads take up to 1 GB together. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. `afaktup` has no command that installs anything yet. A person has to start the watchdog.
+Disks of old and running workloads, saved images, which take up to 50 GB, or anything else that fills the Mac. Each workload with an LLM profile also leaves a [log of its connections](../../../manual/reference/commands/afakt/afakt-workload.1.md#files) of at most 10 MiB. The logs of deleted workloads take up to 1 GB together. A workload that ended keeps its disks until someone deletes it, unless `run --rm` removed them. The probability is a guess, because nobody has counted. On Linux, the server and `afaktup` ran at `00763aa28` on a small file system in memory until it ran out of space, and so did the watchdog at `857270600`. For `afaktup install`, a limit on the size of a file stood for the full disk. A person has to start the watchdog.
 
 ## Prevention
 

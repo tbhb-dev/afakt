@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
@@ -23,28 +25,37 @@ import (
 
 const (
 	exampleID       = "example"
+	workloadCommand = "workload"
 	createCommand   = "create"
 	localFlag       = "--local"
 	guestCompletion = "__complete"
 )
 
 type localWorkloads struct {
+	calls int
 	id    string
 	image string
+	repo  string
 	args  []string
 	input bool
 	err   error
 
-	profile string
-	listed  []workload.Local
-	viewed  map[string]workload.LocalView
+	profile      string
+	allowPrivate []netip.AddrPort
+	listed       []workload.Local
+	viewed       map[string]workload.LocalView
 }
 
 func (local *localWorkloads) Create(
-	_ context.Context, opts workload.LocalOptions, command []string,
+	_ context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
-	local.id, local.image, local.args = exampleID, opts.Image, command
-	local.profile = opts.LLMProfile
+	local.calls++
+	local.id, local.image, local.repo, local.args = exampleID, opts.Image, opts.Repository, command
+	local.profile, local.allowPrivate = opts.LLMProfile, opts.AllowPrivate
+
+	if opts.Repository != "" {
+		_, _ = fmt.Fprintln(stderr, "copying")
+	}
 
 	return local.id, nil
 }
@@ -52,8 +63,10 @@ func (local *localWorkloads) Create(
 func (local *localWorkloads) Run(
 	_ context.Context, opts workload.LocalRun, stdin io.Reader, _, _ io.Writer,
 ) (int, error) {
+	local.calls++
 	local.id, local.image, local.args = exampleID, opts.Options.Image, opts.Command
-	local.profile, local.input = opts.Options.LLMProfile, stdin != nil
+	local.profile, local.allowPrivate = opts.Options.LLMProfile, opts.Options.AllowPrivate
+	local.input = stdin != nil
 
 	return 0, local.err
 }
@@ -61,6 +74,7 @@ func (local *localWorkloads) Run(
 func (local *localWorkloads) Exec(
 	_ context.Context, id string, args []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
+	local.calls++
 	local.id, local.args, local.input = id, args, stdin != nil
 
 	_, _ = fmt.Fprintln(stdout, "output")
@@ -77,20 +91,26 @@ func (local *localWorkloads) Shell(
 	io.Writer,
 	io.Writer,
 ) (int, error) {
+	local.calls++
+
 	return 3, nil
 }
 
 func (local *localWorkloads) Delete(_ context.Context, id string) error {
+	local.calls++
 	local.id = id
 
 	return nil
 }
 
 func (local *localWorkloads) List(context.Context) ([]workload.Local, error) {
+	local.calls++
+
 	return local.listed, nil
 }
 
 func (local *localWorkloads) View(_ context.Context, id string) (workload.LocalView, error) {
+	local.calls++
 	local.id = id
 
 	return local.viewed[id], local.err
@@ -122,7 +142,7 @@ func TestWorkloadProfileOutput(t *testing.T) {
 			deps.LocalWorkloads, deps.Server = local, server
 			deps.Stdout, deps.Stderr, deps.LookupEnv = &out, &diag, lookup(nil)
 
-			code := root.Execute(ctx, root.NewCmdRoot(deps), args)
+			code := root.Execute(ctx, deps, args)
 			if code != 0 || diag.Len() != 0 || len(server.asked) != 0 ||
 				strings.Contains(
 					out.String(),
@@ -135,12 +155,12 @@ func TestWorkloadProfileOutput(t *testing.T) {
 			return out.String()
 		}
 
-		const command, plainFlag, jsonFlag = "workload", "--plain", "--json"
+		const cmd, plainFlag, jsonFlag = workloadCommand, "--plain", "--json"
 
-		envelope := readProfileOutput(trial, run(command, "list", localFlag, jsonFlag))
-		checkProfileTable(trial, local.listed, run(command, "list", localFlag, plainFlag), escaped)
+		envelope := readProfileOutput(trial, run(cmd, "list", localFlag, jsonFlag))
+		checkProfileTable(trial, local.listed, run(cmd, "list", localFlag, plainFlag), escaped)
 
-		quiet := run(command, "list", localFlag, "-q")
+		quiet := run(cmd, "list", localFlag, "-q")
 		if quiet != local.listed[0].ID+"\n"+local.listed[1].ID+"\n" ||
 			len(envelope.Workloads) != len(local.listed) {
 			trial.Fatalf("quiet %q, list JSON %v", quiet, envelope)
@@ -149,10 +169,10 @@ func TestWorkloadProfileOutput(t *testing.T) {
 		for index, item := range local.listed {
 			checkProfileJSON(trial, envelope.Workloads[index], item)
 
-			plain := run(command, "view", localFlag, plainFlag, item.ID)
+			plain := run(cmd, "view", localFlag, plainFlag, item.ID)
 			detail := readProfileOutput(
 				trial,
-				run(command, "view", localFlag, jsonFlag, item.ID),
+				run(cmd, "view", localFlag, jsonFlag, item.ID),
 			).Workload
 			checkProfileDetail(trial, item, plain, escaped, detail)
 		}
@@ -268,7 +288,7 @@ func checkProfileJSON(trial *rapid.T, fields map[string]any, item workload.Local
 type localWorkloadCase struct {
 	args, command          []string
 	id, output, diagnostic string
-	image                  string //exhaustruct:optional
+	image, repo            string //exhaustruct:optional
 	code                   int
 }
 
@@ -346,6 +366,14 @@ func TestCreateCommand(t *testing.T) {
 			code:       0,
 		},
 		{
+			args:       []string{createCommand, localFlag, "--", "-x"},
+			command:    []string{"-x"},
+			id:         exampleID,
+			output:     exampleID + "\n",
+			diagnostic: "",
+			code:       0,
+		},
+		{
 			args:       []string{createCommand, localFlag, "--image", "debian:stable", "--", "apt", "--version"},
 			command:    []string{"apt", "--version"},
 			id:         exampleID,
@@ -371,12 +399,13 @@ func TestCreateCommand(t *testing.T) {
 			code:       1,
 		},
 		{
-			args:       []string{"run", localFlag},
-			command:    nil,
-			id:         "",
-			output:     "",
-			diagnostic: "error: usage: give a command, and put -- before it\n",
-			code:       125,
+			args:    []string{"run", localFlag},
+			command: nil,
+			id:      "",
+			output:  "",
+			diagnostic: "error: usage: give a command after --, " +
+				"or name an image with --image to run its own command\n",
+			code: 125,
 		},
 	} {
 		t.Run(strings.Join(test.args, " "), func(t *testing.T) {
@@ -384,6 +413,33 @@ func TestCreateCommand(t *testing.T) {
 
 			test.check(t)
 		})
+	}
+}
+
+func TestCreateRepoCommand(t *testing.T) {
+	t.Parallel()
+
+	const (
+		repoFlag = "--repo"
+		cmdErr   = "error: usage: --repo can't be used with a command after --; " +
+			"leave out the command and use exec or shell\n"
+	)
+
+	for _, test := range []localWorkloadCase{
+		{
+			[]string{createCommand, localFlag, repoFlag, "."},
+			nil, exampleID, exampleID + "\n", "copying\n", "", ".", 0,
+		},
+		{
+			[]string{createCommand, localFlag, repoFlag, "   "},
+			nil, "", "", "error: usage: --repo needs a path\n", "", "", 1,
+		},
+		{
+			[]string{createCommand, localFlag, repoFlag, ".", "--", "ls"},
+			nil, "", "", cmdErr, "", "", 1,
+		},
+	} {
+		test.check(t)
 	}
 }
 
@@ -398,21 +454,216 @@ func (test localWorkloadCase) check(t *testing.T) {
 
 	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
 
-	args := append([]string{"workload"}, test.args...)
-	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+	args := append([]string{workloadCommand}, test.args...)
+	code := root.Execute(t.Context(), deps, args)
 
 	if code != test.code || local.id != test.id {
 		t.Fatalf("status %d, ID %q", code, local.id)
 	}
 
 	if !slices.Equal(local.args, test.command) || local.image != test.image ||
-		local.input != slices.Contains(test.args, "-i") {
-		t.Fatalf("args %v, image %q, input %t", local.args, local.image, local.input)
+		local.repo != test.repo || local.input != slices.Contains(test.args, "-i") ||
+		len(local.allowPrivate) != 0 {
+		t.Fatalf(
+			"args %v, image %q, repo %q, input %t",
+			local.args,
+			local.image,
+			local.repo,
+			local.input,
+		)
 	}
 
 	if stdout.String() != test.output || stderr.String() != test.diagnostic {
 		t.Fatalf("stdout %q, stderr %q", stdout.String(), stderr.String())
 	}
+}
+
+func TestAllowPrivateCommand(t *testing.T) {
+	t.Parallel()
+
+	first, second := "10.0.0.5:5432", "192.168.1.10:6379"
+	both := []netip.AddrPort{netip.MustParseAddrPort(first), netip.MustParseAddrPort(second)}
+	prefix, allow := "workload create --local ", "--allow-private "
+
+	for _, test := range []struct {
+		args string
+		want []netip.AddrPort
+		code int
+	}{
+		{prefix + allow + first + " " + allow + second, both, 0},
+		{prefix + "--repo . " + allow + first, both[:1], 0},
+		{prefix + allow + "93.184.216.34:443", nil, 1},
+		{"workload run --local " + allow + first + " " + allow + second + " -- id", both, 0},
+		{"workload run --local " + allow + "10.0.0.5:0 -- id", nil, 125},
+	} {
+		var local localWorkloads
+
+		var stdout, stderr strings.Builder
+
+		var deps factory.Factory
+
+		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+		code := root.Execute(t.Context(), deps, strings.Fields(test.args))
+
+		if code != test.code || !slices.Equal(local.allowPrivate, test.want) {
+			t.Errorf("%s: status %d, got %v, want %v, stderr %q",
+				test.args, code, local.allowPrivate, test.want, stderr.String())
+		}
+	}
+}
+
+func TestWorkloadUnknownSubcommand(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	names := workloadChildNames(t)
+
+	// Positive control: a registered workload operation increments calls.
+	code, stdout, stderr, calls := runWorkload(ctx, "delete", localFlag, exampleID)
+	if code != 0 || calls != 1 || stdout != "" || stderr != "" {
+		t.Fatalf("positive control: exit %d, calls %d, stdout %q, stderr %q",
+			code, calls, stdout, stderr)
+	}
+
+	wantHelp := workloadHelpText(t)
+	code, stdout, stderr, calls = runWorkload(ctx)
+
+	if code != 0 || calls != 0 || stderr != "" || stdout != wantHelp ||
+		!strings.Contains(stdout, "Usage:") {
+		t.Fatalf("bare workload: exit %d, calls %d, stdout %q, stderr %q",
+			code, calls, stdout, stderr)
+	}
+
+	checkKnownUnknownWorkloads(ctx, t)
+
+	t.Run("generated", func(t *testing.T) {
+		t.Parallel()
+
+		checkGeneratedUnknownWorkloads(ctx, t, names)
+	})
+}
+
+func checkKnownUnknownWorkloads(ctx context.Context, t *testing.T) {
+	t.Helper()
+
+	const digestLength = 64
+
+	digest := "alpine@sha256:" + strings.Repeat("a", digestLength)
+
+	for _, test := range []struct {
+		word string
+		want string
+	}{
+		{"lst", fmt.Sprintf("error: usage: unknown command %q for \"afakt workload\"\n", "lst")},
+		{"nosuch", fmt.Sprintf("error: usage: unknown command %q for \"afakt workload\"\n", "nosuch")},
+		{"createe", fmt.Sprintf("error: usage: unknown command %q for \"afakt workload\"\n", "createe")},
+		{"a@b", "error: usage: " + hidden + "\n"},
+		{"a?b", "error: usage: " + hidden + "\n"},
+		{"a#b", "error: usage: " + hidden + "\n"},
+		{"postgres://u:pw@db", "error: usage: " + hidden + "\n"},
+		{"tok?secret=1", "error: usage: " + hidden + "\n"},
+		{"tok#frag", "error: usage: " + hidden + "\n"},
+		{digest, fmt.Sprintf("error: usage: unknown command %q for \"afakt workload\"\n", digest)},
+		{cobra.ShellCompRequestCmd, "error: usage: shell completion is unavailable\n"},
+		{cobra.ShellCompNoDescRequestCmd, "error: usage: shell completion is unavailable\n"},
+	} {
+		code, stdout, stderr, calls := runWorkload(ctx, test.word)
+		if code != 1 || calls != 0 || stdout != "" || stderr != test.want {
+			t.Errorf("%q: exit %d, calls %d, stdout %q, stderr %q, want %q",
+				test.word, code, calls, stdout, stderr, test.want)
+		}
+	}
+}
+
+func checkGeneratedUnknownWorkloads(ctx context.Context, t *testing.T, names map[string]bool) {
+	t.Helper()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		ordinary := rapid.OneOf(
+			rapid.StringMatching(`[a-z0-9._:/=!,;'"\\-]+`),
+			rapid.String(),
+		).Filter(func(word string) bool {
+			return !isExcludedWorkloadArg(word, names) && !strings.ContainsAny(word, "@?#")
+		}).Draw(trial, "ordinary")
+
+		code, stdout, stderr, calls := runWorkload(ctx, ordinary)
+		want := fmt.Sprintf("error: usage: unknown command %q for \"afakt workload\"\n", ordinary)
+
+		if code != 1 || calls != 0 || stdout != "" || stderr != want {
+			trial.Fatalf("ordinary %q: exit %d, calls %d, stdout %q, stderr %q, want %q",
+				ordinary, code, calls, stdout, stderr, want)
+		}
+
+		suspicious := rapid.Custom(func(gen *rapid.T) string {
+			prefix := rapid.StringMatching(`[a-z0-9._:/=!-]{0,8}`).Draw(gen, "prefix")
+			marker := rapid.SampledFrom([]string{"@", "?", "#"}).Draw(gen, "marker")
+			suffix := rapid.StringMatching(`[a-z0-9._:/=!-]{0,8}`).Draw(gen, "suffix")
+
+			return prefix + marker + suffix
+		}).Filter(func(word string) bool {
+			return !isExcludedWorkloadArg(word, names)
+		}).Draw(trial, "suspicious")
+
+		code, stdout, stderr, calls = runWorkload(ctx, suspicious)
+		wantHidden := "error: usage: " + hidden + "\n"
+
+		if code != 1 || calls != 0 || stdout != "" || stderr != wantHidden {
+			trial.Fatalf("suspicious %q: exit %d, calls %d, stdout %q, stderr %q, want %q",
+				suspicious, code, calls, stdout, stderr, wantHidden)
+		}
+	})
+}
+
+func isExcludedWorkloadArg(word string, names map[string]bool) bool {
+	return word == "" || strings.HasPrefix(word, "-") || strings.ContainsRune(word, '\x00') ||
+		names[word] || word == cobra.ShellCompRequestCmd || word == cobra.ShellCompNoDescRequestCmd
+}
+
+func workloadChildNames(t *testing.T) map[string]bool {
+	t.Helper()
+
+	var deps factory.Factory
+
+	cmd, _, err := root.NewCmdRoot(deps).Find([]string{workloadCommand})
+	if err != nil {
+		t.Fatalf("find workload command: %v", err)
+	}
+
+	names := make(map[string]bool)
+	for _, child := range cmd.Commands() {
+		names[child.Name()] = true
+		for _, alias := range child.Aliases {
+			names[alias] = true
+		}
+	}
+
+	return names
+}
+
+func workloadHelpText(t *testing.T) string {
+	t.Helper()
+
+	code, stdout, stderr, calls := runWorkload(t.Context(), help)
+	if code != 0 || calls != 0 || stderr != "" {
+		t.Fatalf("workload --help: exit %d, calls %d, stdout %q, stderr %q",
+			code, calls, stdout, stderr)
+	}
+
+	return stdout
+}
+
+func runWorkload(ctx context.Context, args ...string) (int, string, string, int) {
+	var local localWorkloads
+
+	var stdout, stderr strings.Builder
+
+	var deps factory.Factory
+
+	deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, &stdout, &stderr
+
+	code := root.Execute(ctx, deps, append([]string{workloadCommand}, args...))
+
+	return code, stdout.String(), stderr.String(), local.calls
 }
 
 func TestShellHelp(t *testing.T) {
@@ -424,8 +675,8 @@ func TestShellHelp(t *testing.T) {
 
 	deps.Stdout, deps.Stderr = &stdout, &stderr
 
-	args := []string{"workload", "shell", help}
-	code := root.Execute(t.Context(), root.NewCmdRoot(deps), args)
+	args := []string{workloadCommand, "shell", help}
+	code := root.Execute(t.Context(), deps, args)
 
 	for _, want := range []string{"afakt workload shell --local ID", "the shell's exit status"} {
 		if code != 0 || !strings.Contains(stdout.String(), want) {

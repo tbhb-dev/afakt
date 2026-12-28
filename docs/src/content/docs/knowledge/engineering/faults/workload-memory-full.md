@@ -15,17 +15,17 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/worker/boottest/vz_darwin_test.go#TestFullMemory"
+  - test: "internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go#TestFullMemory"
     shows: real-guest
-  - test: "internal/bootstrap/localworkload/killed_test.go#TestWhyKilledFallback"
+  - test: "internal/app/workload/killed_internal_test.go#TestWhyKilledFallback"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [main-process-ends-first.md, container-service-stops.md]
 x-afakt-code:
-  - file: internal/bootstrap/localworkload/killed.go
+  - file: internal/app/workload/killed.go
     names: [whyKilled, errMemory]
-  - file: internal/adapter/outbound/vmprovider/vz_darwin.go
+  - file: internal/adapter/outbound/vmprovider/serve.go
     names: [machine, defaultMemory]
   - file: internal/guest/runtime/container_linux.go
     names: [containerSpec]

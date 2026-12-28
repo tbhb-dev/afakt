@@ -15,11 +15,11 @@ go_library(
     deps = select({
         "@rules_go//go/platform:darwin": [
             "//internal/driver/service",
-            "//internal/support/files",
+            "//internal/support/atomicfile",
         ],
         "@rules_go//go/platform:ios": [
             "//internal/driver/service",
-            "//internal/support/files",
+            "//internal/support/atomicfile",
         ],
         "//conditions:default": [],
     }),

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-//go:build darwin || linux
-
 package vmprovider
 
 import (
@@ -85,10 +83,12 @@ func provision(ctx context.Context, dir string, plan boot, from source) error {
 }
 
 // fillCache fetches the images and makes the image's disk. No cleanup runs until
-// the workload's folder says what it uses.
+// the workload's folder says what it uses. A failure of one of the two is a
+// [workload.ErrImage], unless ctx has ended: then a worker stopped or somebody
+// canceled.
 func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	if plan.Cache != "" {
-		held, err := imagecache.Use(plan.Cache)
+		held, err := imagecache.Use(ctx, plan.Cache)
 		if err != nil {
 			return fmt.Errorf("image cache: %w", err)
 		}
@@ -96,13 +96,22 @@ func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	}
 
 	err := prepareAssets(ctx, dir, plan, from)
-	if err != nil {
-		return err
+	if err == nil {
+		// Report an incomplete folder or an unfit image here, before a VM boots.
+		err = plan.makeImage(ctx, dir)
 	}
 
-	// Report an incomplete folder or an unfit image here, before a VM boots.
-	return plan.makeImage(ctx, dir)
+	if err != nil && ctx.Err() == nil {
+		return imageError{err}
+	}
+
+	return err
 }
+
+// imageError reads as its cause, and is a [workload.ErrImage] too.
+type imageError struct{ error }
+
+func (e imageError) Unwrap() []error { return []error{e.error, workload.ErrImage} }
 
 // makeImage makes the disk of the workload's image, unless the cache has it, and
 // records it in the workload directory dir. A reference with a digest takes that
@@ -148,7 +157,10 @@ func (plan boot) makeImage(ctx context.Context, dir string) error {
 	return errors.Join(os.WriteFile(filepath.Join(dir, imageSettings), data, privateFile))
 }
 
-var errTtyNeedsStdin = errors.New("a terminal requires input")
+var (
+	errTtyNeedsStdin  = errors.New("a terminal requires input")
+	errNoImageCommand = errors.New("the image has no command of its own: give one after --")
+)
 
 func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) error {
 	create, err := containerCreate(image, spec)
@@ -167,7 +179,20 @@ func containerCreate(
 		return guestv1.ContainerCreateParams{}, errTtyNeedsStdin
 	}
 
-	params := image.Container(spec.Command)
+	// Without the person's words or ImageCommand, nothing from the image starts.
+	var command []string
+
+	switch {
+	case len(spec.Command) > 0:
+		command = image.Command(spec.Command)
+	case spec.ImageCommand:
+		command = image.Command(nil)
+		if len(command) == 0 {
+			return guestv1.ContainerCreateParams{}, errNoImageCommand
+		}
+	}
+
+	params := image.Container(command)
 	params.Stdin = spec.Streams.Input
 
 	if spec.Streams.Terminal != "" {
@@ -179,18 +204,19 @@ func containerCreate(
 	return params, nil
 }
 
-// checkImageConfig refuses image settings that the current guest can't apply,
-// so none is ignored silently.
+// checkImageConfig refuses an image whose user the current guest can't apply, so
+// none is changed silently. Root is the one exception: as in an image without a
+// user, its commands run as user 1000.
 func checkImageConfig(image imagedisk.Image) error {
-	if len(image.Entrypoint) > 0 {
-		return fmt.Errorf("ENTRYPOINT unsupported; omit --image: %w", workload.ErrUnsupported)
+	switch image.User {
+	case "", "1000", "1000:1000", "root", "0", "root:root", "0:0":
+		return nil
 	}
 
-	if image.User != "" && image.User != "1000" && image.User != "1000:1000" {
-		return fmt.Errorf("USER %q unsupported; use 1000: %w", image.User, workload.ErrUnsupported)
-	}
-
-	return nil
+	return fmt.Errorf(
+		"USER %q: afakt runs images only as user 1000 so far: %w",
+		image.User, workload.ErrUnsupported,
+	)
 }
 
 // recordUses says what the workload in dir uses of the cache: the VM image that
@@ -222,9 +248,9 @@ func keepRefs(dir string) error {
 	return nil
 }
 
-// supervisorEnv is the whole environment of a supervisor. It fetches nothing and
-// runs no program, so the caller's other variables, such as a registry token,
-// stay with the caller. The list is never nil: a nil one would inherit them all.
+// supervisorEnv is the whole environment of a supervisor. The caller keeps
+// variables such as registry tokens. On Linux the supervisor starts the
+// launcher with an empty environment. A nil list would inherit all variables.
 func supervisorEnv() []string {
 	return []string{"HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
 }

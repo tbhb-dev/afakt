@@ -60,12 +60,14 @@ To troubleshoot a problem, look for the error or the behavior that you see. Each
 | A command still runs after its terminal closed | [A running command loses its connection](../../knowledge/engineering/faults/client-disconnects.md) |
 | `I/O error` or `no space left on device` | [The system disk](../../knowledge/engineering/faults/system-disk-full.md) or [the workspace](../../knowledge/engineering/faults/workspace-full.md) is full |
 | `connection reset by peer` from a program that uses the network | [A workload can't reach a server](../../knowledge/engineering/faults/destination-unreachable.md) |
+| `certificate is not yet valid` or `certificate has expired` from a program that uses the network | [A guest's clock is wrong](../../knowledge/engineering/faults/guest-clock-wrong.md) |
 | The workload is `lost` | [Its supervisor crashed](../../knowledge/engineering/faults/supervisor-crash.md), or [the Mac restarted](../../knowledge/engineering/faults/mac-restarts.md) |
 
 ## An agent can't use its model
 
 | What you see | Go to |
 | --- | --- |
+| `sign-in-not-renewed` | [The server can't renew an agy sign-in](../../knowledge/engineering/faults/sign-in-not-renewed.md) |
 | `Failed to authenticate. API Error: 401` | [The model provider refuses a secret](../../knowledge/engineering/faults/provider-refuses-secret.md) |
 | `You've hit your 5-hour limit` | [An account reaches its usage limit](../../knowledge/engineering/faults/usage-limit-reached.md) |
 | `upstream-unreachable` | [The model provider doesn't answer](../../knowledge/engineering/faults/provider-unreachable.md) |

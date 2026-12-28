@@ -129,6 +129,7 @@ repo_files(
     exclude_subpackages = [
         "testdata",
         "astro/**",
+        "design/**",
         "diagrams/d2/**",
         "diagrams/structurizr/**",
         "e2e/**",
@@ -143,7 +144,7 @@ repo_files(
 
 copy_file(
     name = "stage_conclusion",
-    src = "@@//:.github/actions/ci-conclusion/action.yml",
+    src = "@@//.github:actions/ci-conclusion/action.yml",
     out = ".github/actions/ci-conclusion/action.yml",
     visibility = ["//repo/tests:__pkg__"],
 )
@@ -350,6 +351,7 @@ FORMAT_EXCLUDE = [
     "repo/baseline/seed/*",
     "*/testdata/*",
     "astro/*",
+    "design/*",
     "diagrams/d2/*",
     "diagrams/structurizr/*",
     "go/*",
@@ -382,7 +384,9 @@ repo_layout_test(
     name = "repo_layout_test",
     srcs = [":repo_files"],
     top_level_dirs = [
+        "agent_use",
         "astro",
+        "design",
         "diagrams",
         "docs",
         "e2e",
