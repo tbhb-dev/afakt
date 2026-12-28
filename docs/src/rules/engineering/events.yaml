@@ -47,7 +47,7 @@ x-afakt-rules:
     reason: Events can come twice or in the wrong order, and a false revision could hide every later change.
     verification:
       - method: inspection
-        shows: A test of the reader sends the same event twice, an older one after a newer one, and one with a revision that's far too high. The result is the same as without them.
+        shows: A test sends the reader an event twice, an older one after a newer one, and one with a revision that's far too high, and the result is the same as without them.
   events-007:
     level: must
     rule: Change the schema of an event, its sender, and all its readers in one pull request, without a version number and without code for the old form.
