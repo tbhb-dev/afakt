@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/approving-a-pull-request-with-required-reviews
+    title: Approving a pull request with required reviews
+x-afakt-id: 01mayhyv4effpavcdpcn16y96t
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: forbids an account to approve a pull request that it opened itself
+x-afakt-consequence: Suppose that afakt opens a pull with its account, and an agent of afakt approves it. GitHub refuses that approval from the same account. A branch that needs an approving review then never gets one from afakt.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to GitHub's rules for reviews
