@@ -3,7 +3,7 @@ type: Fault
 title: afaktup update needs an existing installation
 description: afaktup needs an existing installation before it can update it.
 x-afakt-id: 01maqqvqwyfp3bfw7xwe4d5ysm
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: codex/gpt-6.2-sol
   at: "2026-12-25T23:16:31Z"

@@ -9,7 +9,7 @@ import { RangeIndicator } from '../RangeIndicator/RangeIndicator'
 import { Sparkline } from '../Sparkline/Sparkline'
 import { AlarmBadge } from '../AlarmBadge/AlarmBadge'
 import { AlarmCounts } from '../AlarmCounts/AlarmCounts'
-import { AppShell } from '../AppShell/AppShell'
+import { DemoShell } from '@afakt/fixtures'
 import { Time } from '../Time/Time'
 import { SbC10PatternsRecords as records, SbC10PatternsObserved as observed, SbC10PatternsAt as at, SbC10PatternsHomes as homes } from '@afakt/fixtures'
 import '../Disabled/Disabled.css'
@@ -60,10 +60,7 @@ function EntryExample({
   ][layer]
   return (
     <div ref={root} className="arrival">
-      <a className="skip" href="#workspace">
-        Skip to content
-      </a>
-      <AppShell
+      <DemoShell
         defaultCollapsed
         showHeading={false}
         key={layer}
@@ -479,7 +476,7 @@ function EntryExample({
             </Sheet>
           )}
         </div>
-      </AppShell>
+      </DemoShell>
     </div>
   )
 }

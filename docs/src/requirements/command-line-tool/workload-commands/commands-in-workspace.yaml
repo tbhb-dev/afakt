@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstg5e0791v8cwpx49raw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: "`exec` or `shell` starts a command"
+  system: workload commands
+  shall: start the command in `/workspace`
+x-afakt-reason: The files of the work are there, so nobody has to change the folder first.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/easy-to-run.yaml"
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  exec:
+    method: test
+    level: whole
+    shows: "`exec` with `pwd` prints `/workspace`."
+  shell:
+    method: test
+    level: whole
+    shows: "`pwd` prints `/workspace` right after `shell` opens."

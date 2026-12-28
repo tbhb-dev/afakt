@@ -77,6 +77,21 @@ func New(tb testing.TB) *Site {
 	}
 }
 
+// Answer answers request as the site's servers do, without a connection, so that
+// a test can run on the clock of synctest.
+func (s *Site) Answer(request *http.Request) *http.Response {
+	answer := httptest.NewRecorder()
+
+	handler := http.Handler(s.Registry)
+	if request.URL.Host != s.Host() {
+		handler = http.FileServer(http.Dir(s.folder))
+	}
+
+	handler.ServeHTTP(answer, request)
+
+	return answer.Result()
+}
+
 // Next is the version that Publish lists next.
 func (s *Site) Next() string { return fmt.Sprintf("v0.1.0-dev.%d+%07x", s.last+1, s.last+1) }
 
