@@ -21,7 +21,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 	"go.tbhb.dev/afakt/internal/support/cow"
 )
@@ -233,7 +232,7 @@ func download(ctx context.Context, blob Blob, partial, entry string, source Sour
 		return errors.Join(err)
 	}
 
-	held, err := host.New().WaitLock(ctx, name, files.Exclusive)
+	held, err := files.WaitLock(ctx, name, files.Exclusive)
 	if err != nil {
 		return errors.Join(err)
 	}

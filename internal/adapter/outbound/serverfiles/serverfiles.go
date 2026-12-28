@@ -24,10 +24,7 @@ import (
 // Database is the name of the check in /readyz that watches the database and the lock on it.
 const Database = "database"
 
-// Socket is the one that watches the API's socket.
-const Socket = "socket"
-
-// ModelSocket is the one that watches the socket for model requests.
+// ModelSocket is the name of the check that watches the socket for model requests.
 const ModelSocket = "model_socket"
 
 // Tells the errortype analyzer that this error is a pointer.

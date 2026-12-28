@@ -14,7 +14,6 @@ import (
 
 	_ "embed"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -43,14 +42,14 @@ type Repository interface {
 type RepositoryTarget interface {
 	// Launch prepares the workload, calls before, and boots the workload if before
 	// returns no error. It returns the workload's ID and its guest.
-	Launch(ctx context.Context, before func() error) (string, port.Guest, error)
+	Launch(ctx context.Context, before func() error) (string, Guest, error)
 }
 
 // sendRepository checks out the bundle in a fresh workspace. The caller owns
 // the workload and its cleanup.
 func sendRepository(
 	ctx context.Context,
-	guest port.Guest,
+	guest Guest,
 	info workload.BundleInfo,
 	bundle io.Reader,
 ) error {
@@ -222,7 +221,7 @@ func CreateWithRepository(
 	return workloadID, nil
 }
 
-func killFailedCopy(ctx context.Context, guest port.Guest, workloadID string) error {
+func killFailedCopy(ctx context.Context, guest Guest, workloadID string) error {
 	err := guest.Kill(context.WithoutCancel(ctx))
 	if err == nil {
 		return nil

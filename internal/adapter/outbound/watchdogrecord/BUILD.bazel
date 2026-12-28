@@ -14,7 +14,6 @@ go_library(
     deps = [
         "//internal/domain/watchdog",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
     ],
 )
@@ -26,7 +25,6 @@ go_test(
         ":watchdogrecord",
         "//internal/domain/watchdog",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
     ],
 )

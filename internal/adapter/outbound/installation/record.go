@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 
 	"go.tbhb.dev/afakt/internal/domain/release"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
+	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -40,7 +40,7 @@ func (f RecordFile) Load(context.Context) release.Record {
 func (f RecordFile) Save(_ context.Context, record release.Record) error {
 	data, err := json.Marshal(record)
 	if err == nil {
-		err = host.New().MakePrivate(filepath.Dir(string(f)))
+		err = files.MakePrivate(filepath.Dir(string(f)))
 	}
 
 	if err == nil {

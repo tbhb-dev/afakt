@@ -19,7 +19,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/domain/agentrun"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -51,11 +50,9 @@ func (s *Store) SaveLaunch(launch agentrun.Launch) error {
 		return fmt.Errorf("marshal launch %s: %w", launch.ID, err)
 	}
 
-	driver := host.New()
-
 	err = errors.Join(
-		driver.MakePrivate(s.folder),
-		driver.MakePrivate(dir),
+		files.MakePrivate(s.folder),
+		files.MakePrivate(dir),
 		atomicfile.Create(filepath.Join(dir, lockName)),
 	)
 	if err != nil {
@@ -226,7 +223,7 @@ func (s *Store) Lock(ctx context.Context, id string) (func() error, error) {
 		return nil, err
 	}
 
-	held, err := host.New().WaitLock(ctx, filepath.Join(dir, lockName), files.Exclusive)
+	held, err := files.WaitLock(ctx, filepath.Join(dir, lockName), files.Exclusive)
 	if err != nil {
 		return nil, wrapErr("lock agent run", err)
 	}

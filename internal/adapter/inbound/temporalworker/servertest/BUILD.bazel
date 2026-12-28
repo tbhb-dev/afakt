@@ -25,7 +25,6 @@ go_test(
         "//internal/domain/typeid",
         "//internal/domain/workload",
         "//internal/driver/files",
-        "//internal/driver/files/host",
         "//internal/support/atomicfile",
         "//internal/support/idbytes",
         "//internal/workflow",

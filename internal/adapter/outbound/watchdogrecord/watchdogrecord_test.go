@@ -17,7 +17,6 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/domain/watchdog"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
@@ -186,7 +185,7 @@ func TestExactlyOneHourLeftover(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		lock, err := host.New().TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
+		lock, err := files.TryLock(filepath.Join(folder, "watchdog.json.lock"), files.Shared)
 		if err != nil {
 			t.Fatal(err)
 		}

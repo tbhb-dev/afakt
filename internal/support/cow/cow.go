@@ -15,7 +15,6 @@ import (
 	"os"
 
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/files/host"
 )
 
 const (
@@ -40,7 +39,7 @@ func Clone(ctx context.Context, source, dest string) error {
 // the file first and know that it copies the same one. A clone on macOS keeps the
 // mode of source. Every other copy is readable and writable by its owner only.
 func CloneFile(ctx context.Context, source *os.File, dest string) error {
-	err := host.New().CloneFile(source, dest)
+	err := files.CloneFile(source, dest)
 	if errors.Is(err, files.ErrNoClone) {
 		err = duplicate(ctx, source, dest)
 	}
@@ -67,7 +66,7 @@ func duplicate(ctx context.Context, source *os.File, dest string) (err error) {
 		return errors.Join(err)
 	}
 
-	err = host.New().MarkSparse(target)
+	err = files.MarkSparse(target)
 	if err != nil {
 		return errors.Join(err)
 	}
@@ -94,7 +93,7 @@ func copyData(ctx context.Context, source, target *os.File) error {
 	buffer := make([]byte, block)
 
 	for offset := int64(0); ; {
-		next, err := host.New().NextData(source, offset)
+		next, err := files.NextData(source, offset)
 		if errors.Is(err, io.EOF) {
 			return nil
 		}
@@ -128,7 +127,7 @@ func copyData(ctx context.Context, source, target *os.File) error {
 // Blank reports whether file reads as zeros. It doesn't read what lies before the
 // first data.
 func Blank(file *os.File) (bool, error) {
-	offset, err := host.New().NextData(file, 0)
+	offset, err := files.NextData(file, 0)
 	if errors.Is(err, io.EOF) {
 		return true, nil
 	}

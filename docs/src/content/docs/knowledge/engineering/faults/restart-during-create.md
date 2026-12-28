@@ -3,7 +3,7 @@ type: Fault
 title: The server restarts during a create
 description: The server's built-in Temporal forgets the job, and nobody finishes the workload's record.
 x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T08:56:03Z"
@@ -14,7 +14,7 @@ x-afakt-fault-response: none
 x-afakt-fault-severity: 3
 x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 6
-x-afakt-fault-evidence: reproduced
+x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
@@ -31,9 +31,11 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | None | 3 | 2 | 6, critical | Read in code | No |
 
-No server creates workloads as a job yet. The plan is in tbhb-dev/afakt#510. The server's built-in Temporal keeps its jobs in memory, but the database is a file. If the server restarts during such a create or its cleanup, it forgets the job, and the record stays.
+The server's built-in Temporal keeps its jobs in memory. If the server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays, unless the database is in memory too. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
+
+Agent launches are jobs in Temporal already, but have no such record. If the server restarts during one, [the built-in Temporal loses the result](agent-result-lost.md).
 
 ## Effect
 
@@ -41,7 +43,7 @@ The record says `provisioning` or `terminating` forever. If a virtual machine ha
 
 ## Cause
 
-Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). Reproduced with a stand-in guest and the real built-in Temporal, in a trial workflow that afakt no longer has. How often a restart hits a create is a guess.
+Any restart, update or [crash](server-crash.md) of the server during a create. A lost connection to PostgreSQL counts too, because [it stops the server](postgresql-down.md). This comes from reading the code. How often a restart hits a create is a guess.
 
 ## Prevention
 
@@ -59,8 +61,8 @@ Nothing.
 
 ### What to do
 
-Find the `afakt-workload` process and end it, then correct the record by hand.
+Nothing yet, because afakt doesn't write such records. If an `afakt-workload` process runs on after a restart, leave it alone. It can belong to a local workload or an agent launch, and ending it ends the work in there. After a restart during an agent launch, follow [the steps for a lost result](agent-result-lost.md#what-to-do).
 
 ### Not built yet
 
-Nobody has decided how the server finds and finishes such a create after a restart.
+The plan is that a crash of the server doesn't lose a create. Nobody has decided how the server finds and finishes one after a restart.

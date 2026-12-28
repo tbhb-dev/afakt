@@ -21,7 +21,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/terminaltool"
 	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -41,19 +40,19 @@ const (
 )
 
 // inside is an app.Local with one guest, whose main process goes on.
-type inside struct{ port.Guest }
+type inside struct{ app.Guest }
 
 //nolint:ireturn // It gives back the guest that the test put inside.
-func (i inside) Enter(context.Context, string, time.Duration) (port.Guest, error) {
+func (i inside) Enter(context.Context, string, time.Duration) (app.Guest, error) {
 	return i.Guest, nil
 }
 
 func (inside) Exited(context.Context, string) (int, bool, error) { return 0, false, nil }
 
 type shellGuest struct {
-	port.Guest
+	app.Guest
 
-	start func(context.Context, workload.Command, io.Writer) (port.Process, error)
+	start func(context.Context, workload.Command, io.Writer) (app.Process, error)
 }
 
 //nolint:ireturn // Guest.Start returns the process port.
@@ -61,12 +60,12 @@ func (g shellGuest) Start(
 	ctx context.Context,
 	cmd workload.Command,
 	stdout, _ io.Writer,
-) (port.Process, error) {
+) (app.Process, error) {
 	return g.start(ctx, cmd, stdout)
 }
 
 type shellProcess struct {
-	port.Process
+	app.Process
 
 	stdin    io.WriteCloser
 	wait     func() (workload.Exit, error)
@@ -99,7 +98,7 @@ const plainP, plainQ = "\x10", "\x11"
 
 // interact runs a shell in the guest on a real terminal.
 func interact(
-	ctx context.Context, guest port.Guest, stdin *os.File, stdout, stderr io.Writer,
+	ctx context.Context, guest app.Guest, stdin *os.File, stdout, stderr io.Writer,
 	signals <-chan os.Signal,
 ) (int, error) {
 	code, err := app.Shell(ctx, inside{guest}, terminaltool.Terminal{}, "", xterm,
@@ -138,7 +137,7 @@ func checkShell(t *testing.T, scenario string) {
 
 	guest := shellGuest{
 		Guest: nil,
-		start: func(ctx context.Context, cmd workload.Command, stdout io.Writer) (port.Process, error) {
+		start: func(ctx context.Context, cmd workload.Command, stdout io.Writer) (app.Process, error) {
 			checkShellCommand(t, terminalFD, before, cmd)
 
 			if scenario == "start error" {
@@ -269,7 +268,7 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 	signals, ended := make(chan os.Signal), make(chan struct{})
 	guest := shellGuest{
 		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (app.Process, error) {
 			defer close(ended)
 
 			signals <- os.Interrupt
@@ -323,7 +322,7 @@ func TestShellKilledWithoutTerminal(t *testing.T) {
 	sent := make(chan workload.Signal, 1)
 	guest := shellGuest{
 		Guest: nil,
-		start: func(context.Context, workload.Command, io.Writer) (port.Process, error) {
+		start: func(context.Context, workload.Command, io.Writer) (app.Process, error) {
 			var shell killedShell
 
 			shell.signal = func(sig workload.Signal) error {
@@ -358,7 +357,7 @@ func TestShellRestoresTerminalAfterPanic(t *testing.T) {
 
 	guest := shellGuest{
 		Guest: nil,
-		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (port.Process, error) {
+		start: func(_ context.Context, cmd workload.Command, _ io.Writer) (app.Process, error) {
 			checkShellCommand(t, terminalFD, before, cmd)
 
 			_, writer := io.Pipe()
@@ -441,7 +440,7 @@ func leaveShell(
 		t.Fatal(err)
 	}
 
-	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (app.Process, error) {
 		input := shellInput{ctx: ctx, entered: make(chan struct{}, 1), gate: nil, WriteCloser: nil}
 
 		return killedShell{
@@ -533,7 +532,7 @@ func TestShellLosesTerminal(t *testing.T) {
 	master, slave := openSized(t)
 	guest := shellGuest{
 		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (app.Process, error) {
 			return killedShell{
 				signal: func(sig workload.Signal) error {
 					t.Errorf("the shell got %v", sig)
@@ -637,7 +636,7 @@ func TestShellInput(t *testing.T) {
 	master, slave := openSized(t)
 	want := manyReads()
 
-	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (app.Process, error) {
 		input := shellInput{
 			ctx: ctx, entered: make(chan struct{}, 1), gate: make(chan struct{}),
 			got: make(chan []byte), WriteCloser: nil,

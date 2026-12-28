@@ -3,7 +3,7 @@ type: Fault
 title: Someone leaves a workload running
 description: Nobody uses a workload anymore, or its ID is lost, and it keeps its memory and disk.
 x-afakt-id: 01maff46vbexhrhfshxan2pd9j
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T03:25:38Z"
@@ -47,7 +47,7 @@ The manual page says to keep the ID. `run` prints the ID before launch unless th
 
 ## Detection
 
-None automatically. `afakt workload list --local` shows the state and age of the workloads that it lists, but only when someone runs it. A state of `running` doesn't say whether anyone still needs the workload.
+None automatically. `afakt workload list --local` shows the state and age of the workloads that it lists, but only when someone runs it. An `exited` one still uses disk space. A state of `running` doesn't say whether anyone still needs the workload.
 
 ## Handling
 
@@ -57,7 +57,10 @@ Nothing.
 
 ### What to do
 
-Find the ID with `afakt workload list --local`, then run `delete`.
+1. Find the ID with `afakt workload list --local`. Look at the `exited` workloads too. The list shows the newest 30. If a note says that there are more, pass its total to `--limit`, because the oldest are missing.
+2. Make sure that nobody needs the workload. `afakt workload view --local --show-command ID` shows its command, which can contain a password.
+3. Save the files that you want to keep. [Take them out](../../../manual/guides/workloads/take-work-out.md) of a `running` workload. From an `exited` or `lost` one, [copy its disk](main-process-ends-first.md#what-to-do).
+4. Deleting ends everything that runs in the workload and removes its files, including `/workspace`. It doesn't ask first, and you can't undo it. If that's fine, run `afakt workload delete --local ID`.
 
 ### Not built yet
 
