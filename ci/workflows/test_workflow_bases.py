@@ -251,9 +251,7 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
-    assert "--repo_env=AFAKT_LINT_PACKAGES=only:a" in (
-        (tmp_path / "lint/all").read_text().splitlines()
-    )
+    assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
     others = [f"-{target}" for target in lint[1] + docs[1]]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])

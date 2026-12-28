@@ -276,8 +276,8 @@ def _in_module(label, config, go_mod):
         return not label.package.startswith("vendor/")
     return label.package == go_mod.package or label.package.startswith(go_mod.package + "/")
 
-def _runs(lints, packages):
-    """Shares the targets of these packages among the runs, one for each build, so that no file gets checked twice.
+def _runs(lints):
+    """Shares the targets among the runs, one for each build, so that no file gets checked twice.
 
     golangci-lint itself checks a package with tests only together with them:
     a function that only tests use isn't unused. So a test takes its library's
@@ -290,7 +290,7 @@ def _runs(lints, packages):
     tested_anywhere = {f: True for l in lints if l.test for f in l.files}
     linted, runs = {}, {}
     for l in [l for l in lints if l.cgo] + [l for l in lints if not l.cgo]:
-        if l.skipped or not ("*" in packages or l.label.package in packages):
+        if l.skipped:
             continue
         run = runs.setdefault((l.build, l.cgo), struct(whole = [], rest = []))
 
@@ -369,7 +369,9 @@ def _golangci_lint_test_impl(ctx):
             fail("{} reaches no Go target of the main repository to lint".format(t.label))
         lints.update({(l.build, l.cgo, l.id): l for l in reached})
     lints = lints.values()
-    runs = _runs(lints, ctx.attr.packages)
+
+    # Choose first: a library whose test isn't chosen gets checked alone.
+    runs = _runs([l for l in lints if "*" in ctx.attr.packages or l.label.package in ctx.attr.packages])
     reports = [_lint(ctx, "{}.{}".format(ctx.label.name, i), run, len(lints) > _FEW_TARGETS) for i, run in enumerate(runs)]
 
     unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}

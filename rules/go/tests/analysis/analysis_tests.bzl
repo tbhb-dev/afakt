@@ -4,7 +4,7 @@
 """Analysis tests: the targets that golangci_lint_test lints, and the rules' validation."""
 
 load("@afakt_rules//quality:defs.bzl", "mutation_os_constraints")
-load("@rules_go//go:def.bzl", "go_binary")
+load("@rules_go//go:def.bzl", "go_binary", "go_test")
 load("@rules_testing//lib:analysis_test.bzl", "analysis_test", "test_suite")
 load("@rules_testing//lib:truth.bzl", "matching")
 load("@rules_testing//lib:unit_test.bzl", "unit_test")
@@ -12,7 +12,7 @@ load("@rules_testing//lib:util.bzl", "TestingAspectInfo", "util")
 load("//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_mod_scan_test", "go_mod_tidy_test", "gomutants_test")
 load("//private:golangci_lint.bzl", "main_repo_label")
 load("//private:gomutants.bzl", "default_flags")
-load("//tests/golangci:linters.bzl", "fixture_lint_test")
+load("//tests/golangci:linters.bzl", "fixture_lint_test", "outside_lint_test")
 load("//tests/siblings:linters.bzl", "app_lint_test")
 
 FIXTURE = "//tests/golangci/fixture"
@@ -27,11 +27,10 @@ def _written(target, extension):
         for line in action.content.splitlines()
     ]
 
-# With ` rest`, only the files of a target count that the build with the other
-# cgo setting leaves out.
-def _lints_test(name, srcs, lints, lint_test = fixture_lint_test, **kwargs):
-    """Expects these targets in golangci-lint's runs, by name."""
-    util.helper_target(lint_test, name = name + "_subject", srcs = srcs, testonly = True)
+# Expects these targets in golangci-lint's runs, by name. With ` rest`, only the
+# files of a target count that the build with the other cgo setting leaves out.
+def _lints_test(name, srcs, lints, lint_test = fixture_lint_test, packages = ["*"], **kwargs):
+    util.helper_target(lint_test, name = name + "_subject", srcs = srcs, packages = packages, testonly = True)
 
     def impl(env, target):
         roots = {}
@@ -46,15 +45,15 @@ def _test_library(name):
     _lints_test(name, [FIXTURE + "/clean"], ["clean"])
 
 def _test_library_linted_once(name):
-    """A library with a test, in builds with and without cgo, gets checked whole once."""
+    # A library with a test, in builds with and without cgo, gets checked whole once.
     _lints_test(name, [FIXTURE + "/builds:builds_test", FIXTURE + "/builds/pure"], ["builds rest", "builds_test", "pure"])
 
 def _test_untested_library_linted_once(name):
-    """Without a test, one of the two builds checks it whole."""
+    # Without a test, one of the two builds checks it whole.
     _lints_test(name, [FIXTURE + "/builds", FIXTURE + "/builds/pure"], ["builds", "builds rest", "pure"])
 
 def _test_library_tested_in_another_build(name):
-    """The test takes its library's files, also from another system's build."""
+    # The test takes its library's files, also from another system's build.
     util.helper_target(
         go_binary,
         name = name + "_windows",
@@ -65,6 +64,10 @@ def _test_library_tested_in_another_build(name):
         tags = ["manual"],
     )
     _lints_test(name, [FIXTURE + "/a:a_test", ":" + name + "_windows"], ["a_test"])
+
+def _test_library_chosen_without_its_test(name):
+    util.helper_target(go_test, name = name + "_test", srcs = ["//tests/gomod/tidy:main.go"], embed = [FIXTURE + "/a"])
+    _lints_test(name, [":" + name + "_test"], ["a"], outside_lint_test, [Label(FIXTURE + "/a").package])
 
 def _test_follows_deps_and_embed(name):
     _lints_test(name, [FIXTURE + "/b:b_test"], ["a", "b_test"])
@@ -425,6 +428,7 @@ def analysis_test_suite(name):
             _test_gomutants_mutation_oses,
             _test_mutation_oses_bad_name,
             _test_library,
+            _test_library_chosen_without_its_test,
             _test_library_linted_once,
             _test_library_tested_in_another_build,
             _test_lint_src_reaching_nothing,
