@@ -41,7 +41,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
-On a Mac, the server's database, its lock file, and its sockets are in one folder. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
+On a Mac, the server's database, its lock file, and its sockets are in one folder. With `AFAKT_STORAGE_ASSETS`, all but the API's socket are in another one. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
 ## Effect
 
@@ -77,7 +77,7 @@ It only reports the lost file, and goes on until someone stops it. It doesn't en
 
 ### What to do
 
-If you came here with `server-unreachable`, look for the server with `pgrep -x afakt-server`. If there's none, [the server has ended](server-crash.md#what-to-do). Otherwise, open `/readyz` at its network address. With `"socket":false`, the socket is missing, so go on here. With `"socket":true`, your command looks for it in another place, so compare [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in its configuration with the server's. Without that key, the place depends on `AFAKT_STORAGE_ASSETS`, so compare that variable too.
+If you came here with `server-unreachable`, look for the server with `pgrep -x afakt-server`. If there's none, [the server has ended](server-crash.md#what-to-do). Otherwise, open `/readyz` at its network address. With `"socket":false`, the socket is missing, so go on here. With `"socket":true`, your command looks for it in another place, so compare [`server.socket`](../../../manual/reference/commands/afakt/afakt.toml.5.md) in its configuration with the server's. Without that key, a Mac uses `Library/Application Support/dev.afakt/run/server.sock` below `HOME`, so compare `HOME` too. Linux has no socket without the key.
 
 Move the file back if you moved it. A copy doesn't help, because the server still has the first file open.
 
