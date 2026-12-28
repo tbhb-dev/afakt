@@ -124,11 +124,13 @@ GO
 # Nobody can tell from these errors what failed.
 file internal/adapter/outbound/copy/copy.go <<'GO'
 import (
+  "encoding/json"
   "fmt"
   "io"
   "io/fs"
   "os"
   "strconv"
+  "time"
 )
 
 func fill(w io.Writer, r io.Reader) error {
@@ -144,6 +146,12 @@ func number(text string) (int, error) { return strconv.Atoi(text) }
 func scan(text string, n *int) (int, error) { return fmt.Sscanf(text, "%d", n) }
 
 func find(files fs.FS, pattern string) ([]string, error) { return fs.Glob(files, pattern) }
+
+func walk(files fs.FS, visit fs.WalkDirFunc) error { return fs.WalkDir(files, ".", visit) }
+
+func limit(file *os.File) error { return file.SetReadDeadline(time.Time{}) }
+
+func show(value any) ([]byte, error) { return json.MarshalIndent(value, "", " ") }
 GO
 
 # Accepted.
@@ -162,6 +170,7 @@ file internal/support/inside/inside.go <<<$'import "os"\n\nfunc Open() (*os.File
 file internal/adapter/outbound/bare/bare.go <<'GO'
 import (
   "context"
+  "encoding/json"
   "fmt"
   "io"
   "io/fs"
@@ -178,6 +187,8 @@ func ended(ctx context.Context) error            { return ctx.Err() }
 func remove(root *os.Root, name string) error    { return root.Remove(name) }
 func load(f fs.FS, name string) ([]byte, error)  { return fs.ReadFile(f, name) }
 func say(w io.Writer, text string) (int, error)  { return fmt.Fprintln(w, text) }
+func write(f *os.File, b []byte) (int, error)    { return f.Write(b) }
+func encode(value any) ([]byte, error)           { return json.Marshal(value) }
 GO
 
 no_retry="import '$retry' is not allowed from list 'all files': use faults.Retry (fault-handling-005) (depguard)"
@@ -215,11 +226,14 @@ no_state="forbidden because \"Take it from the command's factory\" (forbidigo)"
   cat <<EXPECTED
 $registryhttp/retry.go:3: $no_retry
 $registryhttp/retry_test.go:3: $no_retry
-internal/adapter/outbound/copy/copy.go:14: $no_context io.Copy(dst io.Writer, src io.Reader) (written int64, err error) (wrapcheck)
-internal/adapter/outbound/copy/copy.go:17: $no_context os.Pipe() (r *os.File, w *os.File, err error) (wrapcheck)
-internal/adapter/outbound/copy/copy.go:19: $no_context strconv.Atoi(s string) (int, error) (wrapcheck)
-internal/adapter/outbound/copy/copy.go:21: $no_context fmt.Sscanf(str string, format string, a ...any) (n int, err error) (wrapcheck)
-internal/adapter/outbound/copy/copy.go:23: $no_context io/fs.Glob(fsys io/fs.FS, pattern string) (matches []string, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:16: $no_context io.Copy(dst io.Writer, src io.Reader) (written int64, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:19: $no_context os.Pipe() (r *os.File, w *os.File, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:21: $no_context strconv.Atoi(s string) (int, error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:23: $no_context fmt.Sscanf(str string, format string, a ...any) (n int, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:25: $no_context io/fs.Glob(fsys io/fs.FS, pattern string) (matches []string, err error) (wrapcheck)
+internal/adapter/outbound/copy/copy.go:27: $no_context io/fs.WalkDir(fsys io/fs.FS, root string, fn io/fs.WalkDirFunc) error (wrapcheck)
+internal/adapter/outbound/copy/copy.go:29: $no_context (*os.File).SetReadDeadline(t time.Time) error (wrapcheck)
+internal/adapter/outbound/copy/copy.go:31: $no_context encoding/json.MarshalIndent(v any, prefix string, indent string) ([]byte, error) (wrapcheck)
 internal/support/vmimagetest/client.go:5: $no_client
 $vmimagetest/other/client.go:5: $no_client
 internal/other/$vmimagetest/client.go:5: $no_client

@@ -216,7 +216,7 @@ func goFiles(repository fs.FS) ([]string, error) {
 		return nil
 	})
 
-	return names, err
+	return names, err //nolint:wrapcheck // It names the file.
 }
 
 func parse(repository fs.FS, name string) (source, error) {

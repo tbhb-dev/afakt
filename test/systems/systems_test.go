@@ -298,7 +298,7 @@ func read(repository fs.FS) (map[string][]source, error) {
 		return err
 	})
 
-	return packages, err
+	return packages, err //nolint:wrapcheck // Each error names its file.
 }
 
 func readFile(repository fs.FS, name string) (source, error) {
