@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -151,6 +152,28 @@ func TestKillGroupInvalidPID(t *testing.T) {
 			t.Errorf("KillGroup(%d) = %v; want os.ErrInvalid", pid, err)
 		}
 	}
+}
+
+// Nobody has collected this child yet, so its group still has a process that has ended.
+func TestKillGroupEnded(t *testing.T) {
+	t.Parallel()
+
+	if !host.Groups() {
+		t.Skip("this system can't end a process group")
+	}
+
+	child := exec.CommandContext(t.Context(), "/bin/sh", "-c", "exit 0")
+	host.Group(child)
+
+	output, err := child.StdoutPipe()
+	check(t, err)
+	check(t, child.Start())
+
+	_, err = io.ReadAll(output) // Until the child has closed it, at its end.
+	check(t, err)
+	check(t, host.KillGroup(t.Context(), child.Process.Pid))
+
+	_ = child.Wait()
 }
 
 func TestDetach(t *testing.T) {
