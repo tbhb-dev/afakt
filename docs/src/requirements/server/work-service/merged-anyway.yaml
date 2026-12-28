@@ -1,0 +1,21 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bpqfgkse88exmsmvsb6
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody merges a pull on the forge without the verdicts or checks that it needs
+  system: work service
+  shall: record what was missing, and tell the operator
+x-afakt-reason: Nobody can undo the merge, so somebody has to look at the code afterward.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../constraints/github-merge-without-approval.yaml"
+x-afakt-verification:
+  changes-requested:
+    method: test
+    level: part
+    shows: Somebody merges a pull on the forge, although a review has the verdict `changes-requested`. The merge in afakt names that verdict, and the operator gets a message about it.

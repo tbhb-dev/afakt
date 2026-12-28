@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/issues/tracking-your-work-with-issues/administering-issues/deleting-an-issue
+    title: Deleting an issue
+  - resource: https://docs.github.com/en/organizations/managing-organization-settings/allowing-people-to-delete-issues-in-your-organization
+    title: Allowing people to delete issues in your organization
+x-afakt-id: 01mayhyv9hfze9z9kcsp805q2d
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows the administrators of a repository to delete an issue permanently, in an organization only after an owner has turned that on
+x-afakt-consequence: GitHub then no longer shows the text or its author. afakt has only what it stored before.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to who may delete issues on GitHub

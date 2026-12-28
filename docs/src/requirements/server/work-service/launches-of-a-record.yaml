@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01mayemnaseesatm8z00jas27y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody looks at a work item, a criterion, a plan, a pull, a review, or a question
+  system: work service
+  shall: show the launches that made it, worked on it, or reviewed it, each with its kind of work and its result
+x-afakt-reason: Most launches work on something other than the work item itself, and a pull can have none.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  without-an-item:
+    method: test
+    level: part
+    shows: An agent reviews the pull of a bot, which has no work item. The pull and the review both show the launch and its verdict.
+  below-the-item:
+    method: test
+    level: part
+    shows: A work item has a launch for its plan, one for its build, and one that reviewed the head. It shows all three. Its plan shows only the first one, and its pull the other two.
+  failed:
+    method: test
+    level: part
+    shows: After a failed launch for a fix, the pull shows the failure, and still needs the fix.
