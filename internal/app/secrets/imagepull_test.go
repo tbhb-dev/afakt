@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // imageValues notes each read of a value, with the number of audit entries by then.
@@ -331,7 +332,7 @@ func (p *pulls) note(step string) {
 func TestPullRoute(t *testing.T) {
 	t.Parallel()
 
-	refused := &port.ImageError{Kind: port.ErrImageRefused, Reason: ""}
+	refused := &workload.ImageError{Kind: workload.ErrImageRefused, Reason: ""}
 	all := []string{
 		"1 use CACHE", "1 fetch latest to CACHE with [secret], " + madeUpValue + "a", "1 release",
 	}

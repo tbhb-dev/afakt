@@ -7,7 +7,6 @@ load("@afakt_rules//lint:defs.bzl", "ast_grep_lint", "cspell_test", "editorconfi
 load("@afakt_rules//lint/tests:gitleaks_allowlist_scenario.bzl", "gitleaks_allowlist_scenario_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files", "repo_layout_test")
 load("@afakt_rules_go//:defs.bzl", "go_arch_lint_test", "go_deadcode_test", "go_nogo_test")
-load("@afakt_rules_python//:defs.bzl", "python_tool")
 load("@aspect_gazelle_prebuilt//:def.bzl", "aspect_gazelle")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("@gazelle//:def.bzl", "gazelle")
@@ -20,11 +19,6 @@ load(":files.bzl", "stage_rules")
 load(":lint.bzl", "golangci_lint_test")
 
 npm_link_all_packages(name = "node_modules")
-
-python_tool(
-    name = "preflight",
-    main = "@afakt_rules//lint:preflight/preflight.py",
-)
 
 stage_rules(
     name = "rule_files",
@@ -307,6 +301,19 @@ format_test(
         "shfmt",
         "tombi",
     ]],
+)
+
+# What third_party/vendor.sh, Go and Gazelle read, besides vendor/.
+filegroup(
+    name = "vendor_inputs",
+    srcs = [
+        ".bazelignore",
+        "BUILD.bazel",
+        "REPO.bazel",
+        "third_party/vendor.sh",
+        ":go_files",
+    ],
+    visibility = ["//ci/run:__pkg__"],
 )
 
 # For the tests in ci, .afakt, .vale and test, which read these.

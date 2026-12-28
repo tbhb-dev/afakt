@@ -60,8 +60,6 @@ const (
 
 // resolver stands in for a system's driver.
 type resolver struct {
-	folders.Resolver
-
 	files    []string
 	err      error
 	relative bool
@@ -87,7 +85,7 @@ func (resolver) Local(
 }
 
 func loader(files []string, err error, relative bool) config.Loader {
-	return config.Loader{Folders: resolver{nil, files, err, relative}}
+	return config.Loader{Folders: resolver{files, err, relative}}
 }
 
 func TestLoadFlags(t *testing.T) {
