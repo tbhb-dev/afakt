@@ -161,6 +161,7 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 	dir, want := exitFolder(t, recorded)
 	machine, stopping := newEndingVM(), newHalt()
 	exit, over, began := newMainExit(), make(chan struct{}), time.Now()
+	kept := make(chan error, 1)
 
 	guest := guestThat(func(context.Context) error {
 		code, ended, err := readExit(dir)
@@ -174,7 +175,7 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 		return nil
 	})
 
-	go exit.keep(over, dir)
+	go func() { kept <- exit.keep(over, dir) }()
 	go stopAfterExit(exit.tried, over, outputUntil(runs, drain), stopping.stop)
 
 	time.AfterFunc(runs, func() { exit.report(7) })
@@ -185,6 +186,11 @@ func checkMainExit(t *testing.T, recorded bool, drain time.Duration) {
 	}
 
 	close(over)
+
+	err = <-kept
+	if errors.Is(err, errUnrecorded) == recorded {
+		t.Errorf("recorded %t: %v", recorded, err)
+	}
 }
 
 // exitFolder is where the supervisor records the status 7, and the status that it then

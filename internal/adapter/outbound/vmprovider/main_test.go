@@ -164,7 +164,7 @@ func TestAbandonedRun(t *testing.T) {
 					began := time.Now()
 					dir := t.TempDir()
 
-					go exit.keep(over, dir)
+					go func() { _ = exit.keep(over, dir) }()
 					go stopAfterExit(exit.tried, over, attached.gone, stopping.stop)
 
 					go attached.abandon(
@@ -247,17 +247,22 @@ func TestMainExit(t *testing.T) {
 		exit, over := newMainExit(), make(chan struct{})
 		exit.report(code)
 		close(over)
-		exit.keep(over, provider.Folder("one"))
+
+		keepErr := exit.keep(over, provider.Folder("one"))
 
 		got, ended, err := provider.Exited("one")
-		if got != code || !ended || err != nil {
-			t.Fatalf("exit code %d, %v: %v", got, ended, err)
+		if got != code || !ended || errors.Join(keepErr, err) != nil {
+			t.Fatalf("exit code %d, %v: %v, %v", got, ended, keepErr, err)
 		}
 	}
 
 	over := make(chan struct{})
 	close(over)
-	newMainExit().keep(over, "/nowhere") // It returns without a code.
+
+	err := newMainExit().keep(over, "/nowhere")
+	if err != nil {
+		t.Fatalf("without a code: %v", err)
+	}
 }
 
 // A status that can't be written is written once there's space again. If the
@@ -285,7 +290,9 @@ func TestKeepExit(t *testing.T) {
 
 				allow(0o500) // Stands for a Mac without space on its disk.
 
-				go func() { defer close(kept); keepExit(ended, dir, 3, tried) }()
+				var keepErr error
+
+				go func() { defer close(kept); keepErr = keepExit(ended, dir, 3, tried) }()
 
 				<-tried
 
@@ -293,6 +300,10 @@ func TestKeepExit(t *testing.T) {
 
 				<-kept
 				allow(privateDir) // For the cleanup too.
+
+				if (Status(keepErr) == unrecorded) != (name == machineEnds) {
+					t.Errorf("the record's error: %v", keepErr)
+				}
 
 				if name == machineEnds {
 					end()

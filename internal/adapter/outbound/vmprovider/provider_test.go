@@ -8,6 +8,7 @@ package vmprovider //nolint:testpackage // Exercise the private supervisor proto
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -386,7 +387,25 @@ func TestFailedStartReportsLeftovers(t *testing.T) {
 func TestShortCommand(t *testing.T) {
 	t.Parallel()
 
-	provider := standInProvider(t, newFixtureRegistry(t), "printf 7 >exited")
+	for name, test := range map[string]struct {
+		script   string
+		status   int
+		recorded bool
+	}{
+		"recorded": {"printf 7 >exited", 7, true},
+		"no space": {fmt.Sprint("exit ", Status(errUnrecorded)), 0, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			checkShortCommand(t, test.script, test.status, test.recorded)
+		})
+	}
+}
+
+func checkShortCommand(t *testing.T, script string, want int, recorded bool) {
+	t.Helper()
+
+	provider := standInProvider(t, newFixtureRegistry(t), "touch work; "+script)
 
 	var spec workload.WorkloadSpec
 
@@ -396,8 +415,10 @@ func TestShortCommand(t *testing.T) {
 	status, ended, exitErr := provider.Exited("short")
 	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
 
-	err = errors.Join(err, exitErr, globErr)
-	if err != nil || status != 7 || !ended || len(failed) != 0 {
+	_, workErr := os.Stat(filepath.Join(provider.Folder("short"), workDisk))
+
+	err = errors.Join(err, exitErr, globErr, workErr)
+	if err != nil || status != want || ended != recorded || len(failed) != 0 {
 		t.Fatalf("status %d, ended %t, logs of failed starts %q: %v", status, ended, failed, err)
 	}
 }

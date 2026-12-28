@@ -289,6 +289,10 @@ func (handle *guest) monitor(dir string) {
 func (handle *guest) reap(cmd *exec.Cmd, dir string, lock files.Lock, log *os.File) {
 	_ = cmd.Wait()
 
+	if cmd.ProcessState.ExitCode() == unrecorded { // The main process may have left work.
+		handle.keep.Store(true)
+	}
+
 	// The open file outlasts a supervisor that deletes its own log.
 	if log != nil {
 		handle.log, _ = io.ReadAll(io.NewSectionReader(log, 0, bootLog))

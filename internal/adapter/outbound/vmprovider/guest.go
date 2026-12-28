@@ -387,8 +387,7 @@ func (g *guest) ready(ctx context.Context, limit time.Duration) error {
 
 		select {
 		case <-g.done:
-			_, ended, _ := readExit(g.dir)
-			if ended {
+			if g.keepsFiles() {
 				return nil
 			}
 
