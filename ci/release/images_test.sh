@@ -28,7 +28,8 @@ git commit -qm initial
 mkdir assets bin pages
 export PATH="$dir/bin:$PATH"
 # gh logs the number of each page that a script asks for, and answers with
-# pages/<image>/N when present, falling back to pages/N.
+# pages/<image>/N when present, falling back to pages/N. The first GH_FAILS requests
+# get a 503.
 cat >bin/gh <<'STUB'
 #!/usr/bin/env bash
 set -eu
@@ -42,14 +43,27 @@ if [[ $rest == "$request" || $image == "$rest" || $page == "$rest" ]]; then
   exit 1
 fi
 echo "$page" >>requests
+asked=$(wc -l <requests)
+if ((asked <= ${GH_FAILS:-0})); then
+  echo "gh: No server is currently available to service your request. (HTTP 503)" >&2
+  exit 1
+fi
 file="pages/$image/$page"
 if [[ ! -e $file ]]; then
   file="pages/$page"
 fi
 cat "$file"
-! grep -q '"status"' "$file"
+if status=$(jq -er 'objects | .status' "$file"); then
+  echo "gh: Failed. (HTTP $status)" >&2
+  exit 1
+fi
 STUB
-chmod +x bin/gh
+cat >bin/sleep <<'STUB'
+#!/usr/bin/env bash
+echo "sleep $*" >>"$CALLS"
+STUB
+chmod +x bin/gh bin/sleep
+export CALLS="$dir/calls"
 write_pages() {
   local dest=$1 tags page=0
   shift
@@ -416,17 +430,13 @@ echo "cosign $*" >>"$CALLS"
 echo "Error: ${FAIL_ERROR:-failed}" >&2
 exit 1
 STUB
-cat >bin/sleep <<'STUB'
-#!/usr/bin/env bash
-echo "sleep $*" >>"$CALLS"
-STUB
 cat >bin/oras <<'STUB'
 #!/usr/bin/env bash
 echo "oras $*" >>"$CALLS"
 if [[ $1 == manifest ]]; then echo "$MANIFEST"; fi
 STUB
-chmod +x bin/cosign bin/oras bin/sleep
-export CALLS="$dir/calls" MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR IMAGE=base-alpine
+chmod +x bin/cosign bin/oras
+export MANIFEST FAIL_STEP FAIL_DIGEST FAIL_TIMES FAIL_ERROR IMAGE=base-alpine
 list_versions "latest v0.1.0-dev.9_abcdef0"
 index=sha256:$(printf '%064d' 1)
 amd64=sha256:$(printf '%064d' 2)
@@ -545,10 +555,20 @@ check_list skip keep "1" "latest v0.1.0-dev.11_$commit" "$other"
 check_list skip keep "1 2" "$other" "latest v0.1.0-dev.11_$commit" "$other"
 check_list publish move "1 2 3" "$other" "$other"
 check_list publish move "1" "latest"
-check_list failed failed "1 2" "$other" 500
+check_list failed failed "1 2 2 2 2 2" "$other" 500
 check_list failed failed "1 2" "$other" 404
-check_list failed failed "1" 500
+check_list failed failed "1 1 1 1 1" 500
 check_list publish failed "1" 404
+case_name="ask GitHub again after a 503"
+list_versions "latest v0.1.0-dev.11_$commit"
+: >requests
+: >"$CALLS"
+selected=$(GH_FAILS=2 select_image base-alpine)
+[[ -z $selected ]]
+requests=$(paste -sd ' ' requests)
+[[ $requests == "1 1 1" ]]
+waited=$(pauses)
+[[ $waited == "2 4 " ]]
 case_name="refuse to sign a tag"
 if sign_image latest; then exit 1; fi
 [[ ! -s calls ]]
