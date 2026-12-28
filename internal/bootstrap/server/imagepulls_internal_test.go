@@ -123,8 +123,8 @@ func TestImagePull(t *testing.T) {
 		service   = imageTokenService(t, log, secretstoretest.NewFake(0), token)
 	)
 
-	fetcher.Transport, fetcher.Reporter = site, faults.LogReporter{Log: log}
-	pull := privateImage(fetcher).Route(service, defaultProject, cache)
+	fetcher.Transport = site
+	pull := privateImage(log, fetcher).Route(service, defaultProject, cache)
 
 	answers := serveImagePulls(t, log, addresses, pull, "latest", "v9")
 	got := regexp.MustCompile(`(?m)^\d+|image-[a-z-]+`).FindAllString(answers, -1)
@@ -175,7 +175,7 @@ func TestImagePullStoreFails(t *testing.T) {
 
 	values.Fail(fmt.Errorf("%s %s from the vendor: %w", token, encoded, errors.ErrUnsupported))
 
-	pull := privateImage(fetcher).Route(service, defaultProject, t.TempDir())
+	pull := privateImage(log, fetcher).Route(service, defaultProject, t.TempDir())
 	answers := serveImagePulls(t, log, addresses, pull, "latest")
 
 	if !strings.HasPrefix(answers, "500 ") {
@@ -204,7 +204,9 @@ func TestImagePullWithoutTrustedRoot(t *testing.T) {
 	fetcher.Transport = site
 	token := port.NewSecretValue([]byte(vmimagetest.PrivateToken))
 
-	_, err := privateImage(fetcher).Images.Fetch(t.Context(), token, cache, "latest")
+	pull := privateImage(slog.New(slog.DiscardHandler), fetcher)
+
+	_, err := pull.Images.Fetch(t.Context(), token, cache, "latest")
 	if err == nil || err.Error() != "image-pull-failed: Sigstore's trusted root can't be loaded" {
 		t.Errorf("without a trusted root: %v", err)
 	}
