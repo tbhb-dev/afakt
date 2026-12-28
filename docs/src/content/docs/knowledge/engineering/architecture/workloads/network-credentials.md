@@ -214,7 +214,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
 | 403 `secret-missing` | The secret store doesn't have the secret's value |
 | 403 `secret-not-found` | Somebody deleted the secret |
-| 403 `sign-in-not-renewed` | afakt couldn't get a usable access token when it tried to renew an `agy` sign-in |
+| 403 `sign-in-not-renewed` | afakt couldn't get a usable access token when it tried to renew an `agy` or Codex sign-in |
 | 403 `model-not-allowed` | The model isn't on the harness's list (proposed) |
 | 404 `route-not-allowed` | The local token endpoint received a method or path other than `POST /token` |
 | 408 `head-timeout`, `upload-timeout` | The head or the body was too slow |
@@ -240,11 +240,11 @@ When an error comes from the provider, the gateway passes it on unchanged. That 
 
 A guest can provoke a `401` from a provider with a strange request. One refused request isn't enough to call a secret broken.
 
-The harness gets the provider's `401`. The LLM profile keeps its state, with the reason `secret-refused` until the provider accepts a request with the secret again or the profile gets another one. The server then [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches with the LLM profile fail, and an alarm tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person). For an API key without credit, the operator adds credit instead.
+The harness gets the provider's `401`. The LLM profile keeps its state, with the reason `secret-refused` until the provider accepts a request with the secret again or the profile gets another one. The server then [checks the stored value](../secrets/rotation.md#refused-requests). If the vendor refuses the value, the secret gets the state `needs-rotation`. New launches that need this account wait in the queue (proposed). One alarm for the account tells the operator, who has to [rotate the secret](../secrets/rotation.md#rotation-by-a-person) or sign in again. After that, the launches start. For an API key without credit, the operator adds credit instead.
 
 **During a renewal,** requests go on with the current version of the sign-in while it's valid. Otherwise, they wait for up to 60 seconds. [Rotation and versions](../secrets/rotation.md#sign-ins-that-change-in-use) describes how the server renews a sign-in, and what it does [after a crash](../secrets/rotation.md#after-a-crash).
 
-**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile fail until then, and so do those with another profile that uses the same secret. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
+**A usage limit isn't an error of the secret.** When a provider refuses a request for that reason, the gateway remembers the time of the reset. New launches with this LLM profile wait in the queue until then (proposed), and so do those with another profile that uses the same secret. A launch that may also use a second account starts with that one. A running launch can go on trying, because the provider decides. Only answers from the provider count here. The harness's own text about a limit doesn't, because an agent could write it.
 
 ## Spending
 

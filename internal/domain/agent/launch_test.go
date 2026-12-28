@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package workload_test
+package agent_test
 
 import (
 	"errors"
@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
 // Safety: a launch with any field outside its limit is refused, by the field's name.
-func TestAgentLaunchValidate(t *testing.T) {
+func TestLaunchValidate(t *testing.T) {
 	t.Parallel()
 
-	valid := workload.AgentLaunch{
+	valid := agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
 		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt: strings.Repeat("a", 4<<10),
@@ -62,7 +62,7 @@ func TestAgentLaunchValidate(t *testing.T) {
 			*check.value = value
 
 			got := changed.Validate()
-			if !errors.Is(got, workload.ErrInvalidLaunch) ||
+			if !errors.Is(got, agent.ErrInvalidLaunch) ||
 				!strings.HasSuffix(fmt.Sprint(got), ": "+field) {
 				t.Errorf("%s %.20q: %v", field, value, got)
 			}

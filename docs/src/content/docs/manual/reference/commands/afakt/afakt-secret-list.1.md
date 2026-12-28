@@ -75,7 +75,7 @@ $ afakt secret list
 NAME            TYPE                     STATE           EXPIRES      LAST USED
 anthropic-ci    anthropic-api-key        ready           2027-06-30   3h
 claude-primary  claude-code-oauth-token  ready           ~2027-01-14  2m
-codex-primary   codex-login              needs-rotation  -            1d
+codex-primary   codex-login              ready           -            1d
 warning: claude-primary expires in 22 days. Run: afakt secret rotate claude-primary
 ```
 

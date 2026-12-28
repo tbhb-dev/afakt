@@ -29,6 +29,7 @@ go_test(
         "copy_test.go",
         "git_internal_test.go",
         "head_internal_test.go",
+        "interrupt_test.go",
         "outcomes_internal_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

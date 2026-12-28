@@ -109,7 +109,7 @@ The server goes on without the socket. It checks `link.sock` at each request to 
 
 ### What to do
 
-First, look for the server's process with `pgrep -x afakt-server`. If there's none, [start the server](server-crash.md#what-to-do), and leave the socket alone.
+First, look for the server's process with `pgrep -x afakt-server` on the server's Mac. On the computer of a remote worker, it's normal that this finds none. If there's none on the server's Mac, [start the server](server-crash.md#what-to-do), and leave the socket alone.
 
 If it runs, look at the folder and the socket:
 
