@@ -37,8 +37,10 @@ func (*Tunnel) WriteTimeout() time.Duration { return stallTimeout }
 func (t *Tunnel) CloseWrite() error { return t.send.Close() }
 
 // Close closes both directions.
+//
+//nolint:wrapcheck // A connection passes its errors through.
 func (t *Tunnel) Close() error {
-	return cmp.Or(t.send.Close(), t.Conn.Close()) //nolint:wrapcheck // a Conn's own error
+	return cmp.Or(t.send.Close(), t.Conn.Close())
 }
 
 // SetDeadline sets both deadlines.
