@@ -43,11 +43,11 @@ x-afakt-rules:
         shows: The code that receives the message refuses a wrong signature before it decodes the message, and publishes to no other stream.
   events-006:
     level: must
-    rule: Read the record before you act on an event, and keep the revision from the record and not from the event. Ignore a change event whose revision you already have. An external event has no revision, so always read the record for it.
+    rule: Read the record before you act on an event, and keep the revision from the record and not from the event. Ignore a change event whose revision you already have. An external event has no revision, so always read the record for it, unless no project has its repository.
     reason: Events can come twice or in the wrong order, and a false revision could hide every later change.
     verification:
       - method: inspection
-        shows: A test sends the reader an event twice, an older one after a newer one, and a change event with a revision that's far too high, and the result is the same as without them.
+        shows: A test sends the reader an event twice, an older one after a newer one, one with a revision that's far too high before a real change, and a `deleted` for a record that still exists, and the reader ends up with the record as the server has it.
   events-007:
     level: must
     rule: Change the schema of an event, its sender, and all its readers in one pull request, without a version number and without code for the old form.
@@ -61,4 +61,4 @@ x-afakt-rules:
     reason: Right after an update, the stream can still have events in an old form, and one of them must not stop the others.
     verification:
       - method: inspection
-        shows: A test sends the reader an event with an unknown field, and then a good one, and the reader handles the good one.
+        shows: A test sends the reader an event with an unknown field, and then a good one, and the reader confirms and counts the first, reads its records again, and handles the good one.
