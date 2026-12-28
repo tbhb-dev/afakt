@@ -33,7 +33,8 @@ export function AppShell({ children }: {
   children?: React.ReactNode
 }) {
   const id = useId()
-  const narrow = useSyncExternalStore(watchWidth, isNarrow)
+  // Without a window, such as in a test that renders on the server, the page is wide.
+  const narrow = useSyncExternalStore(watchWidth, isNarrow, () => false)
   const [shown, show] = useState<Shown>({})
   const toggles = useRef<Partial<Record<Side, () => void>>>({})
   return (
