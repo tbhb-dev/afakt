@@ -280,7 +280,7 @@ func fakeProvider(t *testing.T) *agylogin.Provider {
 	testkit.WriteProgram(t, path, script)
 
 	vendor := agylogin.Agy("")
-	vendor.Folders, vendor.Requirement = []string{filepath.Dir(path)}, ""
+	vendor.Folders = []string{filepath.Dir(path)}
 
 	return agylogin.New(vendor)
 }

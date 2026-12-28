@@ -177,7 +177,7 @@ func fakeProvider(t *testing.T) *codexlogin.Provider {
 	}
 
 	vendor := codexlogin.Codex("")
-	vendor.Folders, vendor.Requirement = []string{dir}, ""
+	vendor.Folders = []string{dir}
 
 	return codexlogin.New(vendor)
 }

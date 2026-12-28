@@ -7,12 +7,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
 	"go.tbhb.dev/afakt/internal/domain/release"
-	"go.tbhb.dev/afakt/internal/driver/files"
 )
 
 func TestLoadRecord(t *testing.T) {
@@ -80,7 +80,7 @@ func TestSaveRecord(t *testing.T) {
 			continue
 		}
 		// The driver reports ownership where files have Unix permissions.
-		if _, known := files.Owner(info); known && info.Mode().Perm() != mode {
+		if runtime.GOOS != "windows" && info.Mode().Perm() != mode {
 			t.Errorf("%s has mode %o, want %o", name, info.Mode().Perm(), mode)
 		}
 	}

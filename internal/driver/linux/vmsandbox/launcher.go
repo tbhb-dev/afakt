@@ -46,7 +46,7 @@ var _ error = unix.Errno(0)
 var (
 	errSandboxPath   = errors.New("sandbox source must be an absolute, non-root path")
 	errSandboxSource = errors.New("sandbox source has the wrong file type")
-	errUntrusted     = errors.New("not a regular file that only root can write")
+	errNotRegular    = errors.New("not a regular file")
 )
 
 // HypervisorPaths identifies trusted, provisioned host paths for one hypervisor process.
@@ -134,7 +134,7 @@ func checkUserNamespace(ctx context.Context, path string) error {
 	return nil
 }
 
-// checkBubblewrap checks that only root can have written the program at path.
+// checkBubblewrap checks that the program at path is a regular file.
 func checkBubblewrap(path string) error {
 	const install = "install it with: sudo apt-get install --reinstall bubblewrap"
 
@@ -142,7 +142,7 @@ func checkBubblewrap(path string) error {
 
 	err := unix.Stat(path, &info)
 	if err == nil {
-		err = checkRootProgram(info.Mode, info.Uid)
+		err = checkProgram(info.Mode)
 	}
 
 	if err != nil {
@@ -152,11 +152,9 @@ func checkBubblewrap(path string) error {
 	return nil
 }
 
-func checkRootProgram(mode, owner uint32) error {
-	const othersWrite = 0o022
-
-	if mode&unix.S_IFMT != unix.S_IFREG || mode&othersWrite != 0 || owner != 0 {
-		return fmt.Errorf("owner %d, mode %#o: %w", owner, mode&^unix.S_IFMT, errUntrusted)
+func checkProgram(mode uint32) error {
+	if mode&unix.S_IFMT != unix.S_IFREG {
+		return fmt.Errorf("mode %#o: %w", mode, errNotRegular)
 	}
 
 	return nil

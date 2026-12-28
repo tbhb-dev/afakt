@@ -23,8 +23,7 @@ const (
 	signIns = "sign-ins"
 )
 
-// stateFolder returns a folder that doesn't exist yet, in a folder that only this user
-// can change, by a path without links.
+// stateFolder returns a folder that doesn't exist yet, by a path without links.
 func stateFolder(t *testing.T) string {
 	t.Helper()
 
@@ -53,32 +52,23 @@ type signInCase struct {
 func signInCases(root string) map[string]signInCase {
 	moved := filepath.Join(root, "moved")
 	open := func(folder string) error {
-		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
+		return os.Chmod(folder, 0o775) // #nosec G302 -- A group can write.
 	}
 
 	fine := func(string) error { return nil }
 
 	return map[string]signInCase{
 		"good": {fine, false, false, nil},
-		"link": {func(store string) error {
-			homes, target := filepath.Join(store, signIns), filepath.Join(root, "target")
-
-			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
-		}, false, false, secret.ErrSecretStoreUnavailable},
 		"open parent": {func(store string) error {
 			return open(filepath.Dir(store))
-		}, false, false, secrets.ErrOpenFolder},
+		}, false, false, nil},
 		"open parent of a link": {func(store string) error {
 			return errors.Join(
 				os.MkdirAll(moved, private), os.Rename(store, moved+"/run"),
 				os.Symlink("../moved/run", store), open(moved),
 			)
-		}, false, false, secrets.ErrOpenFolder},
-		"postgres": {fine, false, true, secrets.ErrPostgres},
-		// The reason for PostgreSQL comes first, and the folder stays as it is.
-		"postgres open parent": {func(store string) error {
-			return open(filepath.Dir(store))
-		}, false, true, secrets.ErrPostgres},
+		}, false, false, nil},
+		"postgres":           {fine, false, true, secrets.ErrPostgres},
 		"postgres no folder": {fine, true, true, secrets.ErrPostgres},
 		"memory":             {fine, true, false, secrets.ErrMemoryDatabase},
 	}
@@ -116,33 +106,62 @@ func checkSignIns(t *testing.T, name, store, left, root string, test signInCase)
 		t.Errorf("%s: got %v, %v, want %v", name, homes, err, test.wantErr)
 	}
 
-	if name == "link" && errors.Is(err, secrets.ErrOpenFolder) {
-		t.Errorf("%s: a link in the folder isn't another user's folder: %v", name, err)
-	}
-
 	if err != nil && strings.Contains(err.Error(), root) {
 		t.Errorf("%s: the error names a path: %v", name, err)
 	}
 
-	// A good folder and a PostgreSQL server's folder are swept, and the others stay as
-	// they are, because another user could reach them.
-	swept := name == "good" || name == "postgres"
-	checkLeft(t, name, left, store != "", swept, logs.String())
+	// Without a database on disk, there's no folder to sweep.
+	swept := store != ""
+	checkLeft(t, name, left, swept, logs.String())
 }
 
-func checkLeft(t *testing.T, name, left string, hasStore, swept bool, logs string) {
+func checkLeft(t *testing.T, name, left string, swept bool, logs string) {
 	t.Helper()
 
 	_, statErr := os.Stat(left)
 	_, linkErr := os.Stat(filepath.Join(filepath.Dir(left), "..", "link.sock"))
-	named := strings.Contains(logs, "hold a token") && strings.Contains(logs, filepath.Dir(left))
 
-	if errors.Is(statErr, fs.ErrNotExist) != swept || (hasStore && linkErr != nil) {
-		t.Errorf("%s: left %v, link %v", name, statErr, linkErr)
+	if errors.Is(statErr, fs.ErrNotExist) != swept || (swept && linkErr != nil) || logs != "" {
+		t.Errorf("%s: left %v, link %v, log %s", name, statErr, linkErr, logs)
 	}
+}
 
-	if named != (!swept && hasStore) || (swept && logs != "") {
-		t.Errorf("%s: only a folder that stays is in the log: %s", name, logs)
+// The sweep deletes what's in sign-ins, so it never follows a link to someone's folder.
+func TestSignInsLinkStays(t *testing.T) {
+	t.Parallel()
+
+	for postgres, want := range map[bool]error{
+		false: secret.ErrSecretStoreUnavailable, true: secrets.ErrPostgres,
+	} {
+		root := stateFolder(t)
+		store, target := filepath.Join(root, "run"), filepath.Join(root, "target")
+		folder, file := filepath.Join(target, "home-other"), filepath.Join(target, "file")
+
+		requireOK(t, errors.Join(
+			os.MkdirAll(store, private), os.MkdirAll(folder, private),
+			os.WriteFile(file, nil, 0o600),
+			os.Chmod(target, 0o750), // #nosec G302 -- It has to keep this mode.
+			os.Symlink(target, filepath.Join(store, signIns)),
+		))
+
+		var logs bytes.Buffer
+
+		log := slog.New(slog.NewTextHandler(&logs, nil))
+
+		homes, err := vendortool.PrepareSignIns(t.Context(), log, store, postgres)
+		if !errors.Is(err, want) || homes.Root != "" {
+			t.Errorf("postgres %t: got %v, %v, want %v", postgres, homes, err, want)
+		}
+
+		_, folderErr := os.Stat(folder)
+		_, fileErr := os.Stat(file)
+		info, err := os.Stat(target)
+		if err != nil || info.Mode().Perm() != 0o750 || errors.Join(folderErr, fileErr) != nil ||
+			!strings.Contains(logs.String(), "isn't a folder") ||
+			!strings.Contains(logs.String(), "hold a token") {
+			t.Errorf("postgres %t: %v, log %s", postgres,
+				errors.Join(err, folderErr, fileErr), &logs)
+		}
 	}
 }
 

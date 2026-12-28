@@ -171,10 +171,6 @@ var secretProblems = []struct {
 	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
 		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
 		"a folder of your own, and start it again"},
-	{secrets.ErrOpenFolder, unavailable, storeDown, "this server can't create " +
-		"secrets, because another user could change its data folder or one above it. The " +
-		"warning at the start of its log names that folder. Make it yours, take away the " +
-		"others' write permission with chmod go-w, and start the server again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
 	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +

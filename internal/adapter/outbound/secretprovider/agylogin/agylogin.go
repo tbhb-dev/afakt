@@ -32,9 +32,7 @@ const (
 	folderPerm, tokenPerm = 0o700, 0o600
 	// readTime is what's left of the call's time when agy has to end. A new sign-in that agy
 	// wrote before it hung is then still read.
-	readTime    = 2 * time.Second
-	requirement = `anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV" ` +
-		`and identifier "cli"`
+	readTime = 2 * time.Second
 )
 
 var versionRe = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)$`)
@@ -43,7 +41,7 @@ var versionRe = regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)$`)
 func Agy(personHome string) vendortool.Vendor {
 	return vendortool.Vendor{
 		Name: "agy", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
-		Oldest: "v1.6.4", Before: "v2.0.0", Requirement: requirement,
+		Oldest: "v1.6.4", Before: "v2.0.0",
 	}
 }
 
@@ -68,7 +66,6 @@ func (p *Provider) Refresh(
 	var none port.SecretResult
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	old, err := secret.ParseAgySignIn(raw)
 	if err != nil {
@@ -128,8 +125,6 @@ func renewed(old secret.AgySignIn, path string) (port.SecretResult, error) {
 		return port.SecretResult{}, failure(secret.ToolFailed, "agy didn't renew the sign-in")
 	}
 
-	defer clear(data)
-
 	return port.SecretResult{
 		Value:         port.NewSecretValue(data),
 		Account:       port.SecretAccount{Name: "", Expires: time.Time{}},
@@ -150,15 +145,11 @@ func readRenewed(path string, old secret.AgySignIn) ([]byte, time.Time, bool) {
 
 	data, err := io.ReadAll(io.LimitReader(file, signInLimit+1))
 	if err != nil || len(data) > signInLimit {
-		clear(data)
-
 		return nil, time.Time{}, false
 	}
 
 	next, err := secret.ParseAgySignIn(data)
 	if err != nil || next.AccessToken == old.AccessToken || !next.Expiry.After(old.Expiry) {
-		clear(data)
-
 		return nil, time.Time{}, false
 	}
 
@@ -174,7 +165,6 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	trimmed := bytes.TrimSpace(raw)
 

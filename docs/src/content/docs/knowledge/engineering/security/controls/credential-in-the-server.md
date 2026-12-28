@@ -114,7 +114,7 @@ A request goes to a fixed host for the profile's provider, whatever host it name
 
 Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
-When an `agy` or a Codex sign-in needs renewal, the server runs the installed `agy` or `codex` in a private temporary home. The tool gets the whole sign-in with its refresh token, and sets up its own connections, `agy` to Google and `codex` to OpenAI. On a Mac, the server requires Google's signature on `agy`, and OpenAI's on `codex`. On Linux, it checks no signature.
+When an `agy` or a Codex sign-in needs renewal, the server runs the installed `agy` or `codex` in a private temporary home. The tool gets the whole sign-in with its refresh token, and sets up its own connections, `agy` to Google and `codex` to OpenAI.
 
 `agy` gets at most 45 seconds, and `codex` at most five minutes, also after the request that waited has given up. The server removes the temporary home when the renewal ends. While it retries a save that failed, the home stays. The server admits only one renewal per secret while it holds the database lock, and after a failed one, it waits a minute. Workloads keep using the placeholder during renewal.
 

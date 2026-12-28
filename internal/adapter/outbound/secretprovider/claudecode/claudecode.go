@@ -23,8 +23,6 @@ const (
 	oauthPrefix   = tokenPrefix + "oat"
 	apiKeyPrefix  = tokenPrefix + "api"
 	tokenLifetime = 365 * 24 * time.Hour
-	requirement   = `anchor apple generic and certificate leaf[subject.OU] = "Q6L2SF6YDW" ` +
-		`and identifier "com.anthropic.claude-code"`
 )
 
 // The advice after a wrong paste. Each text is a constant, so it never has a part of the value.
@@ -46,7 +44,7 @@ var (
 func Claude(personHome string) vendortool.Vendor {
 	return vendortool.Vendor{
 		Name: "claude", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
-		Oldest: "v2.1.346", Before: "v2.2.0", Requirement: requirement,
+		Oldest: "v2.1.346", Before: "v2.2.0",
 	}
 }
 
@@ -73,8 +71,6 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
 	raw := value.Reveal()
-	defer clear(raw)
-
 	trimmed := bytes.TrimSpace(raw)
 
 	err := validateToken(trimmed)

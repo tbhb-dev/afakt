@@ -47,7 +47,7 @@ x-afakt-requirements:
         shows: stand-in
       - test: internal/driver/linux/vmsandbox/launcher_test.go#TestUserNamespaceRefused
         shows: stand-in
-      - test: internal/driver/linux/vmsandbox/launcher_test.go#TestUntrustedBubblewrap
+      - test: internal/driver/linux/vmsandbox/launcher_test.go#TestUnusableBubblewrap
         shows: stand-in
       - test: internal/driver/linux/vmsandbox/launcher_test.go#TestMinimumLandlockABI
         shows: stand-in
@@ -72,7 +72,7 @@ Each workload has its own supervisor, and each supervisor creates one virtual ma
 - **A `seccomp` filter** refuses internet sockets, `io_uring`, tracing, new links, new namespaces, and signals to other processes.
 - **Cloud Hypervisor** adds a Landlock layer of its own.
 
-afakt runs only the Bubblewrap at `/usr/bin/bwrap`, and only if nobody but root can change it. If a layer is missing, the virtual machine doesn't start.
+afakt runs only the Bubblewrap at `/usr/bin/bwrap`. If a layer is missing, the virtual machine doesn't start.
 
 ## Requirements
 
@@ -81,7 +81,7 @@ afakt runs only the Bubblewrap at `/usr/bin/bwrap`, and only if nobody but root 
 | Each workload has its own virtual machine. | None |
 | On a Mac, macOS runs each virtual machine in a sandboxed process. | None |
 | On Linux, a hypervisor that a guest took over can't use the network, start another program, or get to another workload's files and sockets. | `TestHostileHypervisor`, `TestSeccompPolicy` |
-| On Linux, a virtual machine doesn't start if the computer can't provide the sandbox. | `TestMissingFromHost`, `TestUserNamespaceRefused`, `TestUntrustedBubblewrap`, `TestMinimumLandlockABI` |
+| On Linux, a virtual machine doesn't start if the computer can't provide the sandbox. | `TestMissingFromHost`, `TestUserNamespaceRefused`, `TestUnusableBubblewrap`, `TestMinimumLandlockABI` |
 
 ## Limits
 

@@ -11,12 +11,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -93,9 +93,7 @@ func add(t *testing.T, inst installation.Installation) error {
 
 // hasMode also accepts any mode on a system without Unix permissions.
 func hasMode(info os.FileInfo, mode os.FileMode) bool {
-	_, known := files.Owner(info)
-
-	return !known || info.Mode() == mode
+	return runtime.GOOS == "windows" || info.Mode() == mode
 }
 
 // addWhole adds the bundle and compares the version with it.

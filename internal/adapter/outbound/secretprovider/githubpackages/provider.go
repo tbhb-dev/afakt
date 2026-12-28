@@ -85,7 +85,6 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 	var result port.SecretResult
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	token := bytes.TrimSpace(raw)
 	if !tokenFormat.Match(token) {
@@ -104,7 +103,6 @@ func (p *Provider) Check(
 	var none port.SecretAccount
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	if !tokenFormat.Match(raw) {
 		return none, invalidToken()

@@ -274,7 +274,6 @@ func TestSignIn(t *testing.T) {
 
 		for wrong, found := range map[string]bool{
 			"showed the token": has("oat01"),
-			"kept the token":   strings.Trim(string(person.typed), "\x00") != "",
 			"sent something else": person.sent != "" &&
 				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
 			"skipped a check":       strings.Contains(person.skips, "true"),
