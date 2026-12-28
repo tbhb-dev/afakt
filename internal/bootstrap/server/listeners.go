@@ -66,7 +66,7 @@ func prepareFolder(ctx context.Context, log *slog.Logger, use, path string) erro
 
 	err := config.PrepareDirectory(path)
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	after, _ := os.Lstat(path)

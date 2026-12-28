@@ -107,7 +107,7 @@ func (t tunnel) ReadFrame() (shared.Frame, error) {
 		frame.Data, err = json.Marshal(frame.Status)
 	}
 
-	//nolint:wrapcheck // as it is
+	//nolint:wrapcheck // Marshal can't fail for a status, and guestconn's error has its context.
 	return shared.Frame{Channel: frame.Channel, Payload: frame.Data}, err
 }
 

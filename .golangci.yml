@@ -188,17 +188,14 @@ linters:
         # The caller compares the error itself, such as fs.ErrNotExist or context.Canceled.
         - cmp
         - context
-        - io/fs
-        # A failed write to the output says it all.
-        - fmt
-        - text/tabwriter
       ignore-sig-regexps:
         # The caller compares the error itself, such as io.EOF or net.ErrClosed.
         - '\(io\.[A-Z][A-Za-z]*\)\.'
         - '\(\*io\.PipeWriter\)\.'
         - '\(net\.(Conn|Listener)\)\.'
         - 'net/http\.RoundTripper\)'
-        # A failed write to a client or an archive says it all.
+        # A failed write to the output, a client, or an archive says it all.
+        - ' fmt\.Fprint(f|ln)?\('
         - ' io\.WriteString\('
         - '\(net/http\.ResponseWriter\)\.'
         - 'net/http\.ResponseController\)\.'
@@ -207,6 +204,7 @@ linters:
         - '\(\*os\.(File|Root)\)\.'
         - ' os\.(Chmod|Chown|Chtimes|Create|CreateTemp|Link|Lstat|Mkdir|MkdirAll|MkdirTemp|Open|OpenFile|OpenRoot)\('
         - ' os\.(ReadDir|ReadFile|Readlink|Remove|RemoveAll|Rename|Stat|Symlink|Truncate|WriteFile)\('
+        - ' io/fs\.(ReadDir|ReadFile|Stat|WalkDir)\('
         - 'net\.ListenConfig\)\.Listen'
         # It names the type.
         - 'encoding/json\.Marshal'

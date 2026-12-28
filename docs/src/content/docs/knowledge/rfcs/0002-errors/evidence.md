@@ -110,9 +110,9 @@ Findings in production code, on a copy of main (`ea1060c36`) without the empty w
 
 **What's exempt in the proposal:**
 
-- **Calls whose errors contain the file or the address,** such as `os.Open` and `net.Listen`
+- **Calls whose errors contain the file or the address,** such as `os.Open` and `net.ListenConfig.Listen`
 - **Readers, writers, and connections,** because their callers compare the error itself, such as `io.EOF`
-- **`context`, `cmp.Or`, writes to a terminal, and `json.Marshal` of afakt's own types**
+- **`context`, `cmp.Or`, writes with `fmt.Fprint`, and `json.Marshal`,** whose error names the type
 
 Some `nolint:wrapcheck` comments stay, each with a reason. tbhb-dev/afakt#1810 has the criteria for this.
 

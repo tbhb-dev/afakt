@@ -264,7 +264,7 @@ func (r *inputReader) Read(data []byte) (int, error) {
 		r.err = err
 	}
 
-	return count, err
+	return count, err // io.Copy compares io.EOF itself.
 }
 
 // copy can outlive the command while it waits for more input.
