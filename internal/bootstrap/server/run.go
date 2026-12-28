@@ -62,22 +62,17 @@ func run(
 		return fmt.Errorf("%w", err)
 	}
 
-	direct := postgres.Direct{
-		DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
-		PasswordFile: cfg.PostgresPasswordFile, Log: log,
-	}
+	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
+	open := folder.Open
 
 	var database ownership.Acquire // The built-in one has the lock of the folder.
 
 	if cfg.PostgresURL != "" {
-		database = direct.Acquire
-	}
-
-	folder := sqlite.Folder{State: cfg.Folders.Store, Log: log}
-	open := folder.Open
-
-	if cfg.PostgresURL != "" {
-		open = direct.Open
+		direct := postgres.Direct{
+			DirectURL: cfg.PostgresDirectURL, URL: cfg.PostgresURL,
+			PasswordFile: cfg.PostgresPasswordFile, Log: log,
+		}
+		database, open = direct.Acquire, direct.Open
 	}
 
 	hold, release, err := ownership.Take(ctx, folder.Acquire, database)
