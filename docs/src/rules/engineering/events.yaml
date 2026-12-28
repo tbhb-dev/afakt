@@ -61,4 +61,4 @@ x-afakt-rules:
     reason: Right after an update, the stream can still have events in an old form, and one of them must not stop the others.
     verification:
       - method: inspection
-        shows: A test sends the reader an event with an unknown field, and then a good one, and the reader confirms and counts the first, reads its records again, and handles the good one.
+        shows: A test sends the reader an event with an unknown field, and then a good one, and the reader handles the good one, after it has confirmed and counted the first and read its records again.
