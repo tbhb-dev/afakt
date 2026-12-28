@@ -141,7 +141,7 @@ func (l *launches) ask(ctx context.Context, trial *rapid.T) {
 // gets says whether the launch still had a repository, which has to be the right one.
 func (l *launches) gets(ctx context.Context, trial *rapid.T, launchID, commit string) bool {
 	info, _, err := l.Repositories.Bundle(ctx, launchID)
-	if errors.Is(err, agent.ErrNoRepository) {
+	if errors.Is(err, domain.ErrNoRepository) {
 		return false
 	}
 

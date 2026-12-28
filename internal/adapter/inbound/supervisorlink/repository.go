@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -21,6 +21,8 @@ const (
 	bundleLimit   = 2 * time.Minute  // For Git, before the answer starts.
 	progressLimit = 30 * time.Second // For each part of the answer.
 )
+
+var errBrokeOff = errors.New("the bundle broke off")
 
 // Repositories has the repositories of the launches that wait for a worker.
 type Repositories interface {
@@ -34,9 +36,6 @@ type Repositories interface {
 // launch has one.
 func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
-		// Before anything else, because Git can take longer than the server's own limit.
-		_ = http.NewResponseController(writer).SetWriteDeadline(time.Time{})
-
 		// ServeMux would also send HEAD to a route for GET, and each call uses up the bundle.
 		if request.Method != http.MethodGet {
 			writer.Header().Set("Allow", http.MethodGet)
@@ -45,53 +44,61 @@ func repository(log *slog.Logger, repositories Repositories) http.HandlerFunc {
 			return
 		}
 
+		// Git can take longer than the server's own limit.
+		_ = http.NewResponseController(writer).SetWriteDeadline(time.Time{})
+
 		ctx, launchID := request.Context(), request.PathValue("launch")
 
-		info, bundle, err := makeBundle(ctx, repositories, launchID)
-		if errors.Is(err, agent.ErrNoRepository) {
-			http.Error(writer, "no repository", http.StatusNotFound)
-
-			return
-		}
-
+		err := answer(ctx, writer, repositories, launchID)
 		if err != nil {
-			// The error can name the person's folder, so the log gets only its kind.
-			log.WarnContext(ctx, "couldn't bundle the repository of a launch",
-				"launch", launchID, "timeout", errors.Is(err, context.DeadlineExceeded))
-			http.Error(writer, "no bundle", http.StatusInternalServerError)
-
-			return
-		}
-
-		defer func() { _ = bundle.Close() }()
-
-		header := writer.Header()
-		header.Set("Content-Type", "application/octet-stream")
-		header.Set("Cache-Control", "no-store")
-		header.Set("Content-Length", strconv.FormatInt(info.Size, 10))
-		header.Set("Afakt-Repository-Source", info.Source)
-		header.Set("Afakt-Repository-Commit", info.Commit)
-
-		// The worker knows the size, so it can't take a part for the whole.
-		err = send(ctx, writer, bundle)
-		if err != nil {
-			log.WarnContext(ctx, "the bundle of a launch broke off",
-				"launch", launchID, "error", err)
+			repositoryProblem(ctx, log, writer, launchID, err)
 		}
 	}
 }
 
-func makeBundle(
-	ctx context.Context, repositories Repositories, launchID string,
-) (workload.BundleInfo, io.ReadCloser, error) {
+func answer(
+	ctx context.Context, writer http.ResponseWriter, repositories Repositories, launchID string,
+) error {
 	if repositories == nil {
-		return workload.BundleInfo{}, nil, agent.ErrNoRepository
+		return agent.ErrNoRepository
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, bundleLimit)
+	making, cancel := context.WithTimeout(ctx, bundleLimit)
 	defer cancel()
 
-	return repositories.Bundle(ctx, launchID)
+	info, bundle, err := repositories.Bundle(making, launchID)
+	if err != nil {
+		return err
+	}
+
+	defer func() { _ = bundle.Close() }()
+
+	header := writer.Header()
+	header.Set("Content-Type", "application/octet-stream")
+	header.Set("Cache-Control", "no-store")
+	header.Set("Content-Length", strconv.FormatInt(info.Size, 10))
+	header.Set("Afakt-Repository-Source", info.Source)
+	header.Set("Afakt-Repository-Commit", info.Commit)
+
+	return send(ctx, writer, bundle)
+}
+
+// repositoryProblem logs an error, and answers it if the answer hasn't started.
+func repositoryProblem(
+	ctx context.Context, log *slog.Logger, writer http.ResponseWriter, launchID string, err error,
+) {
+	switch {
+	case errors.Is(err, errBrokeOff):
+		// The worker knows the size, so it can't take a part for the whole.
+		log.WarnContext(ctx, "no whole repository for a launch", "launch", launchID, "error", err)
+	case errors.Is(err, agent.ErrNoRepository):
+		http.Error(writer, "no repository", http.StatusNotFound)
+	default:
+		// The error can name the person's folder, so the log gets only its kind.
+		log.WarnContext(ctx, "couldn't bundle the repository of a launch",
+			"launch", launchID, "timeout", errors.Is(err, context.DeadlineExceeded))
+		http.Error(writer, "no bundle", http.StatusInternalServerError)
+	}
 }
 
 // send writes the bundle for as long as it gets ahead. The end of ctx also ends a write
@@ -119,16 +126,19 @@ func send(ctx context.Context, writer http.ResponseWriter, bundle io.Reader) err
 
 	// Without its other methods, the bundle can't write everything as one part.
 	_, err := io.Copy(parts{writer, extend}, struct{ io.Reader }{bundle})
-	if err != nil {
-		return fmt.Errorf("send the bundle: %w", err)
+	if err == nil {
+		err = extend()
 	}
 
-	err = extend()
-	if err != nil {
-		return err
+	if err == nil {
+		err = control.Flush()
 	}
 
-	return control.Flush()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errBrokeOff, err)
+	}
+
+	return nil
 }
 
 // parts gives each write its own time limit.

@@ -5,16 +5,13 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"io"
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
-
-// ErrNoRepository is for a launch that has no repository, or none anymore.
-var ErrNoRepository = errors.New("the launch has no repository")
 
 // repositoryLimit is how long a worker can ask for a repository: the hour in which a
 // launch can start, and some time for the start itself.
@@ -53,7 +50,7 @@ func (r *Repositories) Bundle(
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	found := r.take(launchID)
 	if found == nil {
-		return workload.BundleInfo{}, nil, ErrNoRepository
+		return workload.BundleInfo{}, nil, agent.ErrNoRepository
 	}
 
 	return r.git.Bundle(ctx, found.folder, found.commit)

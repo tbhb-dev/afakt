@@ -32,6 +32,8 @@ const (
 	ErrLaunchPending Error = "the launch is still running"
 	// ErrLaunchNotFound means that nothing knows such a launch.
 	ErrLaunchNotFound Error = "no such agent launch"
+	// ErrNoRepository means that a launch has no repository, or none anymore.
+	ErrNoRepository Error = "the launch has no repository"
 	// ErrLaunchUnavailable means that a read of a launch got no answer.
 	ErrLaunchUnavailable Error = "the agent launch can't be read now"
 	// ErrLaunchNotTaken means that a launch ended before a worker could have got it.

@@ -19,7 +19,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
-	"go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	domain "go.tbhb.dev/afakt/internal/domain/workload"
 )
 
