@@ -90,8 +90,11 @@ func TestTryProgram(t *testing.T) {
 func TestTryProgramThatCannotStart(t *testing.T) {
 	t.Parallel()
 
-	_, err := tryProgram(t.Context(), nil, filepath.Join(t.TempDir(), "missing"))
-	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "fork/exec ") {
+	path := filepath.Join(t.TempDir(), "missing")
+
+	// The reason after the path is different on Windows.
+	_, err := tryProgram(t.Context(), nil, path)
+	if err == nil || !strings.HasPrefix(err.Error(), "try "+path+": ") {
 		t.Errorf("a program that can't start: %v", err)
 	}
 }

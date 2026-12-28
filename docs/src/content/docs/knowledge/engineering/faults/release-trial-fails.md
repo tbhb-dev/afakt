@@ -84,7 +84,7 @@ The command fails with status 1. Standard error names `install` or `update to` w
 
 The reason is one of these:
 
-- **It can't start:** `fork/exec` with the path, then `no such file or directory` or `exec format error`.
+- **It can't start:** `fork/exec` with the path, then `no such file or directory` or `exec format error`. On Windows, a missing program gives `executable file not found in %PATH%`.
 - **It fails:** `exit status` and the number, then the first 200 bytes of its error output in quotes.
 - **It runs too long:** `context deadline exceeded (signal: killed)`.
 - **A process keeps its output open:** `exec: WaitDelay expired before I/O complete`.
