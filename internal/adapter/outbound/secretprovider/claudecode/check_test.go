@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 )
 
@@ -33,13 +34,13 @@ func failed(category, status string) string {
 //nolint:paralleltest // Captures slog default logger.
 func TestCheckAnswers(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
-	refused, undecided := port.SecretValueRefused, port.SecretCheckFailed
+	refused, undecided := secret.ValueRefused, secret.CheckFailed
 	other := `{"type":"assistant","error":"other"}` + "\n"
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		name, out string
 		status    int
-		code      port.SecretCode
+		code      secret.Code
 	}{
 		{"accepted", okLine, 0, ""},
 		{"null status", strings.Replace(okLine, "}", apiCode+"null}", 1), 0, ""},
@@ -87,13 +88,13 @@ func TestCheckStops(t *testing.T) {
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		file, content, token string
-		code                 port.SecretCode
+		code                 secret.Code
 	}{
-		{"unused", "", "bad-token", port.SecretValueInvalid},
-		{settings, "keep", token, port.SecretCheckFailed},
-		{"config/other", "keep", token, port.SecretCheckFailed},
-		{"version", "1.0.0 (Claude Code)", token, port.SecretToolUntested},
-		{"block-work", "1", token, port.SecretCheckFailed},
+		{"unused", "", "bad-token", secret.ValueInvalid},
+		{settings, "keep", token, secret.CheckFailed},
+		{"config/other", "keep", token, secret.CheckFailed},
+		{"version", "1.0.0 (Claude Code)", token, secret.ToolUntested},
+		{"block-work", "1", token, secret.CheckFailed},
 	} {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
@@ -103,7 +104,7 @@ func TestCheckStops(t *testing.T) {
 		_, err := os.Stat(filepath.Join(home, "work"))
 		if read(home, "ran") != "" || read(home, tc.file) != tc.content ||
 			tc.file != settings && read(home, settings) != "" ||
-			tc.code == port.SecretValueInvalid && err == nil {
+			tc.code == secret.ValueInvalid && err == nil {
 			t.Fatalf("%s: a tool ran, or files changed", tc.file)
 		}
 	}
@@ -111,20 +112,20 @@ func TestCheckStops(t *testing.T) {
 	missing := claudecode.Claude("")
 	missing.Folders = []string{t.TempDir()}
 	err := check(t.Context(), claudecode.New(missing), t.TempDir(), token)
-	requireCode(t, err, port.SecretToolMissing, token)
+	requireCode(t, err, secret.ToolMissing, token)
 }
 
 //nolint:paralleltest // Captures slog default logger.
 func TestCheckEnds(t *testing.T) {
 	provider, logs, token := fakeProvider(t), captureLogs(t), testToken()
 
-	for _, code := range []port.SecretCode{port.SecretCancelled, port.SecretTimeout} {
+	for _, code := range []secret.Code{secret.Cancelled, secret.Timeout} {
 		home := t.TempDir()
 		write(t, home, "sleep", "1")
 
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 
-		if code == port.SecretCancelled {
+		if code == secret.Cancelled {
 			go func() {
 				for ctx.Err() == nil && read(home, "ran") == "" {
 					time.Sleep(time.Millisecond)
@@ -188,7 +189,7 @@ func TestPrepare(t *testing.T) {
 	provider := claudecode.New(vendor)
 
 	tool, err := provider.Prepare(t.Context(), home)
-	requireCode(t, err, port.SecretToolMissing)
+	requireCode(t, err, secret.ToolMissing)
 
 	if tool != "" || !strings.Contains(err.Error(), folder) {
 		t.Fatalf("missing: %q, %v", tool, err)
@@ -210,7 +211,7 @@ func TestPrepare(t *testing.T) {
 
 	write(t, home, "version", "1.0.0 (Claude Code) private")
 	tool, err = provider.Prepare(t.Context(), home)
-	requireCode(t, err, port.SecretToolUntested, "private")
+	requireCode(t, err, secret.ToolUntested, "private")
 
 	if tool != "" {
 		t.Fatalf("refused, but got %q", tool)
