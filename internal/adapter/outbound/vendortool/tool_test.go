@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -48,8 +49,14 @@ func must(t *testing.T, err error) {
 	}
 }
 
+// script writes a program. Linux can't start one that another process has open for writing, and
+// a child that a parallel test starts would have it open for a moment.
 func script(t *testing.T, path, body string) {
 	t.Helper()
+
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
 	//nolint:gosec // This file is the test executable.
 	must(t, os.WriteFile(path, []byte("#!/bin/sh\n"+body), fixtureMode))
 }
