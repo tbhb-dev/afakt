@@ -40,6 +40,10 @@ var needsPostgres = regexp.MustCompile(
 	`(?m)^(\S+/internal/(?:adapter/outbound/store/postgres|bootstrap/server)/\S+ \d+) 0$`,
 )
 
+// testEvent finds a test's label, or its summary's status, in Bazel's events as
+// text. A string there, such as a test's log, has no line breaks to match.
+var testEvent = regexp.MustCompile(`(?m)^ *(?:label: "(.*)"|overall_status: (\w+))$`)
+
 var errEdits = errors.New("the checks also saw edits that aren't in the push")
 
 type result struct {
@@ -104,6 +108,52 @@ func (c *checker) read(ctx context.Context, name string, args ...string) (string
 func (c *checker) bazel(ctx context.Context, verb string, args ...string) error {
 	return c.run(ctx, c.stderr, c.stderr, "bazelisk",
 		slices.Concat([]string{verb}, c.cover, args)...)
+}
+
+// test runs bazelisk test, and returns the lines that name the tests that didn't
+// pass. It asks for the events as text: a caller may want them as JSON, and Bazel
+// writes only the last file that it's asked for in one form.
+func (c *checker) test(ctx context.Context, args ...string) (string, error) {
+	events, err := os.CreateTemp("", "bazel-events-*")
+	if err != nil {
+		return "", fmt.Errorf("create the events file: %w", err)
+	}
+
+	defer func() { _ = errors.Join(events.Close(), os.Remove(events.Name())) }()
+
+	err = c.bazel(ctx, "test",
+		append([]string{"--build_event_text_file=" + events.Name()}, args...)...)
+	if err == nil {
+		return "", nil
+	}
+
+	content, readErr := os.ReadFile(events.Name())
+
+	return unpassed(string(content)), errors.Join(err, readErr)
+}
+
+// unpassed names each test with a summary other than a pass.
+func unpassed(events string) string {
+	var out strings.Builder
+
+	label, slow := "", ""
+
+	for _, found := range testEvent.FindAllStringSubmatch(events, -1) {
+		switch status := found[2]; status {
+		case "": // A summary's status follows its own label.
+			label = found[1]
+		case "PASSED", "FLAKY":
+		case "TIMEOUT":
+			out.WriteString(label + " ran out of time\n")
+
+			slow = "The computer may be busy, so you can run the same command again.\n"
+		default:
+			out.WriteString(label + " " +
+				strings.ToLower(strings.ReplaceAll(status, "_", " ")) + "\n")
+		}
+	}
+
+	return out.String() + slow
 }
 
 // skip reports a push that the hook can't check, because the checks see only the
@@ -171,7 +221,8 @@ func (c *checker) check(ctx context.Context, ref string) error {
 		c.report.add("Go formatting", "", c.bazel(ctx, "run", slices.Concat(format, c.files)...))
 	}
 
-	c.report.add("linters and formatting", "", c.checkLint(ctx, base))
+	named, err := c.checkLint(ctx, base)
+	c.report.add("linters and formatting", named, err)
 
 	c.checkDocs(ctx, base)
 	c.checkBuildFiles(ctx)
@@ -190,8 +241,8 @@ func (c *checker) checkDocs(ctx context.Context, base string) {
 
 	pages, err := c.read(ctx, "git", docs...)
 	if err != nil || pages != "" {
-		err = errors.Join(err, c.bazel(ctx, "test", "//docs:kb_check_test", "//docs:records_test"))
-		c.report.add("knowledge base", "", err)
+		named, testErr := c.test(ctx, "//docs:kb_check_test", "//docs:records_test")
+		c.report.add("knowledge base", named, errors.Join(err, testErr))
 	}
 }
 
@@ -227,7 +278,7 @@ func (c *checker) checkSize(ctx context.Context, base string) {
 
 // checkLint runs the fault handling, architecture and format tests, and the Go linter
 // outside the hook.
-func (c *checker) checkLint(ctx context.Context, base string) error {
+func (c *checker) checkLint(ctx context.Context, base string) (string, error) {
 	args := []string{
 		"--keep_going", "--skip_incompatible_explicit_targets",
 		"//:fault_handling_test", "//:go_arch_lint_test", "//:format_test",
@@ -238,7 +289,7 @@ func (c *checker) checkLint(ctx context.Context, base string) error {
 			"//:golangci_lint_test")
 	}
 
-	return c.bazel(ctx, "test", args...)
+	return c.test(ctx, args...)
 }
 
 // packages lists the Bazel packages that hold a changed Go file, and keeps the
@@ -274,14 +325,15 @@ func (c *checker) checkTests(ctx context.Context, packages []string) []string {
 	out, err := c.read(ctx, "bazelisk", "query",
 		fmt.Sprintf(testsQuery, strings.Join(packages, " ")))
 	tests := strings.Fields(out)
+	named := ""
 
 	if err == nil && len(tests) > 0 {
-		err = c.bazel(ctx, "test", append([]string{
+		named, err = c.test(ctx, append([]string{
 			"--keep_going", "--skip_incompatible_explicit_targets", "--",
 		}, tests...)...)
 	}
 
-	c.report.add("tests", "", err)
+	c.report.add("tests", named, err)
 
 	return tests
 }

@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -33,9 +34,27 @@ const lintTests = "--keep_going --skip_incompatible_explicit_targets " +
 
 const goFile = "p/p.go\x00p/deleted.go\x00"
 
+// summary is what Bazel 9.3 writes about one test, cut down.
+func summary(label, status string) string {
+	return "event {\nid {\n  test_summary {\n    label: \"" + label + "\"\n  }\n}\n" +
+		"test_summary {\n  total_run_count: 1\n  overall_status: " + status + "\n}\n}\n"
+}
+
+// A test's log is in the events too, and a build error has a label and no summary.
+const otherEvents = `progress {
+  stderr: "    a_test.go:5: overall_status: TIMEOUT\n"
+}
+id {
+  target_completed {
+    label: "//p:broken_test"
+  }
+}
+`
+
 type scenario struct {
 	diff, fail, format  string   // The changed Go files, what fails, and the output mode.
 	pages               string   // The changed docs pages.
+	events              string   // What Bazel writes about the tests that fail.
 	args, want, without []string // The arguments, and what the log does and doesn't hold.
 	commits             string   // The pushed commit and HEAD.
 	stderr              io.Writer
@@ -44,6 +63,20 @@ type scenario struct {
 
 // call logs a program or a part that ran.
 func (s scenario) call(line string) error {
+	// A test call's events go to a file, whose random name the log leaves out.
+	before, flag, asked := strings.Cut(line, "--build_event_text_file=")
+	if asked {
+		file, rest, _ := strings.Cut(flag, " ")
+		line = before + rest
+
+		if strings.Contains(line, s.fail) {
+			err := os.WriteFile(file, []byte(s.events), 0o600)
+			if err != nil {
+				return fmt.Errorf("write events: %w", err)
+			}
+		}
+	}
+
 	s.log.WriteString(line + "\n")
 
 	if s.fail != "" && strings.Contains(line, s.fail) {
@@ -139,7 +172,11 @@ func TestCheck(t *testing.T) {
 		},
 		"wrong knowledge base": {
 			pages: "docs/src/content/docs/a.md\n", fail: "records_test", args: []string{hookFlag},
-			want: []string{"//docs:kb_check_test //docs:records_test\n", "FAIL knowledge base\n", "PASS JS"},
+			events: summary("//docs:kb_check_test", "TIMEOUT"),
+			want: []string{
+				"//docs:kb_check_test //docs:records_test\n", "PASS JS",
+				"FAIL knowledge base\n//docs:kb_check_test ran out of time\nThe computer may be busy",
+			},
 		},
 		"a Go change": {
 			diff: goFile, args: []string{"--base", "topic"},
@@ -152,6 +189,27 @@ func TestCheck(t *testing.T) {
 				"fmt --diff /", "/p/p.go\n", "PASS coverage\n",
 			},
 			without: []string{"deleted.go", "testdata", "knowledge base"},
+		},
+		"tests that didn't pass": {
+			diff: goFile, args: []string{hookFlag}, fail: "-- //p:p_test",
+			events: summary("//p:slow_test", "TIMEOUT") + otherEvents +
+				summary("//p:bad_test", "FAILED") + summary("//p:good_test", "PASSED") +
+				summary("//p:flaky_test", "FLAKY"),
+			want: []string{
+				"FAIL tests\n//p:slow_test ran out of time\n//p:bad_test failed\n" +
+					"The computer may be busy, so you can run the same command again.\nerror: fake failure\n",
+			},
+			without: []string{"good_test", "flaky_test", "broken_test"},
+		},
+		"a build error": {
+			diff: goFile, args: []string{hookFlag}, fail: "-- //p:p_test", events: otherEvents,
+			want:    []string{"FAIL tests\nerror: fake failure\n"},
+			without: []string{"broken_test", "busy"},
+		},
+		"a lint test failed": {
+			args: []string{hookFlag}, fail: "format_test", events: summary("//:format_test", "FAILED"),
+			want:    []string{"FAIL linters and formatting\n//:format_test failed\nerror: "},
+			without: []string{"busy"},
 		},
 		"too large":         {fail: sizePart, want: []string{"FAIL size\n", "set AFAKT_PR_BASE"}},
 		"stale BUILD files": {fail: "gazelle_go", want: []string{"FAIL BUILD files\n", "PASS JS"}},

@@ -44,6 +44,8 @@ For a stacked pull request, pass the branch below yours with `AFAKT_PR_BASE` or 
 
 The report goes to standard output, and the output of Bazel goes to standard error.
 
+When a check that runs `bazelisk test` fails, its report names each test that didn't pass, and says what happened to it, such as that it failed or ran out of time. A test that ran out of time also gets a note that the computer may be busy, so you can run the same command again. A test that didn't build isn't named. Find the build error in the output of Bazel.
+
 ## Options
 
 `--base REF`
@@ -99,7 +101,7 @@ CI runs more than this command does, including these checks.
 
 ## JSON output
 
-One object with `schema_version` (`v1`), `base`, `passed`, and `checks`. The `base` is the commit where the branch diverged. Each check has a `name`, `passed`, and `output`. The `output` of `size` and `coverage` holds their report, and a failed check's `output` holds its error.
+One object with `schema_version` (`v1`), `base`, `passed`, and `checks`. The `base` is the commit where the branch diverged. Each check has a `name`, `passed`, and `output`. The `output` of `size` and `coverage` holds their report, and a failed check's `output` holds its error. It also names the tests that didn't pass.
 
 ## Exit status
 
@@ -134,6 +136,15 @@ PASS Go formatting
 PASS linters and formatting
 PASS BUILD files
 PASS JS BUILD files
+```
+
+A test that ran out of time is named in its check.
+
+```text
+FAIL knowledge base
+//docs:kb_check_test ran out of time
+The computer may be busy, so you can run the same command again.
+error: bazelisk: exit status 3
 ```
 
 Check a branch that's stacked on another one, without the slow linters.
