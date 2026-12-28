@@ -33,6 +33,7 @@ go_library(
         "migrations/0016_validate_github_secret_type.up.sql",
         "migrations/0017_allow_image_pull_audit.up.sql",
         "migrations/0018_validate_image_pull_audit.up.sql",
+        "migrations/0019_drop_unused_tables.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],

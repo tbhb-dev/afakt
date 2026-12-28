@@ -3,16 +3,16 @@ type: Fault
 title: The server stops answering
 description: The server's process runs, but it doesn't answer any request.
 x-afakt-id: 01mamxr85dfvk9x91nmjp3apcj
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T04:36:00Z"
 x-afakt-fault-step: run
-x-afakt-fault-leads-to: service-down
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestSilentServer"
@@ -23,7 +23,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
-  - test: "internal/adapter/outbound/watchdogrecord/watchdogrecord_test.go#TestUnwritableFolder"
+  - test: "internal/app/watchdog/watchdog_test.go#TestUnsaved"
     shows: stand-in
   - test: "internal/app/watchdog/watchdog_test.go#TestRestartFails"
     shows: stand-in
@@ -33,7 +33,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "test/e2e/afakt-watchdog/afaktwatchdog_test.go#TestReaderHasGone"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestStopWaitsForSave"
+  - test: "internal/adapter/outbound/serverapi/client_internal_test.go#TestInterruptions"
     shows: stand-in
   - test: "internal/domain/watchdog/property_test.go#TestOneRestartAnHour"
     shows: stand-in
@@ -43,7 +43,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
-  can-cause: [server-port-taken.md, server-away-during-request.md]
+  can-cause: [server-port-taken.md, server-away-during-request.md, agent-result-lost.md]
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
@@ -67,19 +67,21 @@ x-afakt-code:
     names: [forward, answer]
   - file: internal/adapter/outbound/llmlink/local.go
     names: [Timeout]
+  - file: internal/adapter/outbound/serverapi/client.go
+    names: [do]
 ---
 
 # The server stops answering
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [afakt](../../../../../systems/afakt.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 This isn't a [crash](server-crash.md), which ends the process. The process is still there, and the service manager doesn't notice anything.
 
 ## Effect
 
-The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. Severity is 2.
+The API and model requests fail until the server resumes or someone restarts it. A new server can't start beside it, because the old one still has the database and the port. If a server with the built-in Temporal has to restart, it [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work.
 
 The harness can keep retrying before it shows the error. In one trial, Claude Code 2.1.352 took 8 minutes and 31 seconds to end its turn against a stand-in that returned a 504 every 30 seconds.
 
@@ -100,13 +102,13 @@ The HTTP API has a 5-second read and write limit, so a slow API client can't hol
 
 ## Detection
 
-The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout.
+When an agent's program gives up, it shows `server-hung: the afakt server isn't answering model requests`. `afakt llm profile create` fails after 10 seconds with `server-timeout: The afakt server took too long to answer`. `workload create` and `run` with `--llm-profile` fail this way after 45 seconds.
 
-The check can miss a stuck request handler when the server still answers HTTP/2 pings.
+The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout. The check can miss a stuck request handler when the server still answers HTTP/2 pings.
 
 `afakt server healthcheck` fails after 4 seconds without a reply. In the Docker deployment, the container becomes `unhealthy`.
 
-The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. For a process that a signal or debugger stopped, it logs `server-paused` instead.
+The program `afakt-watchdog` notices this, but it isn't in a release or a service yet, so a person has to start it. Each run asks `/healthz` once. After the third miss in a row, it logs `server-hung` with the name of the server's stack dump. Less than an hour after a restart, it logs only `server-hangs`. Checks more than 45 seconds apart don't count as in a row. If it can't restart the server, it reports `failure: restart the server` and the reason. For a process that a signal or debugger stopped, it logs `server-paused` instead.
 
 On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with the same `process.pid`, and `afakt.server.state` is `silent` or `hangs`, the server hangs. If the server started again after the disk filled up, the watchdog doesn't know the new process, and the state is `down`. If the log is a file on the same full disk, those entries are missing too.
 
@@ -123,20 +125,22 @@ If the caller can still read and the response head hasn't arrived, the superviso
 
 Docker doesn't restart an unhealthy container. The script that updates the Docker server installs a newer release if there is one.
 
-If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code, or if `--folder` isn't the folder of the server's database. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
+If a person runs `afakt-watchdog` again and again on a Mac, it has launchd [restart the service](../architecture/fdir/watchdog.md#restart-steps) `dev.afakt.server` at the third miss, at most once in an hour. At the second miss, it asks the server for [a stack dump](../architecture/fdir/watchdog.md#the-stack-dump), which says later why the server hung. There's none if the server can't run any code. If `--folder` isn't the folder of the server's database, the watchdog doesn't find the dump, and its log says `missing`. The restart comes anyway, and also if nobody reads the watchdog's log. On [a full disk](mac-disk-full.md), there's neither a dump nor a restart. afakt doesn't install that service yet. Without it, or with a server in a terminal, the check only fails with `restart the server` and the reason. The same happens before you sign in at the screen.
 
 ### What to do
 
-Restart the server by hand if it hangs on a full disk.
+**If the server uses the built-in Temporal, a restart loses all its agent launches and [their results](agent-result-lost.md).** Step 2 can save you the restart. Step 3 can already end the server.
 
-These steps are for a Mac or Linux:
+In the Docker deployment, restart the container with `sudo docker compose -f /etc/afakt/server/compose.yaml restart server`. It uses a separate Temporal service. The agent launches stay.
+
+These steps are for a server on a Mac or Linux outside the Docker deployment. Follow them on a full disk too, because the watchdog doesn't restart the server there.
 
 1. Find the server's process number. On a Mac, `lsof -t -sTCP:LISTEN -i TCP:8080` prints it. On Linux, `ss -ltnp 'sport = :8080'` shows it as `pid`. If your server has another port, use that one.
-2. Run `ps -o stat= -p PID`. If the answer starts with `T`, something stopped the process, and `kill -CONT PID` lets it go on. If the server answers again, you're done. A stopped process doesn't write a dump either, so don't skip this step.
-3. Ask it for a stack dump with `kill -QUIT PID`. A server that has a folder for its database writes the dump there and goes on running. On a Mac, that's `~/Library/Application Support/dev.afakt/run/`. Without such a folder, which is the default on Linux, the signal ends the server. Go then writes a dump to the log. Don't share that one, because it can have values from the server's memory. Go on with step 6.
-4. Look in the folder for a `server-dump-*.txt` from the last minute, and keep it for a bug report. It says what each part of the server is doing, without values from its memory. If there's none after 10 seconds, the server can't write one.
-5. End the server with `kill PID`, along with its jobs. It may still be saving a secret, so give it a minute before you use `kill -9 PID`.
-6. Start the server again.
+2. Run `ps -o stat= -p PID`. If the answer starts with `T`, something stopped the process, and `kill -CONT PID` lets it go on. A small `t` on Linux means that a debugger stopped it, so end the debugger instead. If the server answers again, you're done. A stopped process doesn't write a dump either, so don't skip this step.
+3. Ask it for a stack dump with `kill -QUIT PID`. A server that has a folder for its database writes the dump there and goes on running. On a Mac, that's by default `~/Library/Application Support/dev.afakt/run/`. Without such a folder, which is the default on Linux, the signal ends the server. Go then writes a dump to the log. Don't share that one, because it can have values from the server's memory. Go on with step 6.
+4. Look in the folder for a `server-dump-*.txt` that changed in the last minute and isn't empty, and keep it for a bug report. The time in its name is when the server started. It says what each part of the server is doing, without values from its memory. If there's none after 10 seconds, the server can't write one.
+5. End the server with `kill PID`. It can take a little over two minutes to renew and save a sign-in, so wait three minutes before you use `kill -9 PID`. If you cut that off, you may have to sign in again.
+6. Start the server again. If it uses the built-in Temporal, also [restart the workers and repeat the runs](agent-result-lost.md#what-to-do) that you still want.
 
 ### Not built yet
 
