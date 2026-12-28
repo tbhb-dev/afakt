@@ -18,7 +18,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
+	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/files/host"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -39,6 +41,8 @@ const (
 	private = 0o600
 )
 
+var _ error = syscall.Errno(0) // The errortype analyzer needs it.
+
 // Use keeps [Clean] away from the cache in dir until the lock ends. Hold it while fetching, and
 // until [Record] has named what the workload uses. It waits for a running cleanup until ctx ends.
 //
@@ -58,6 +62,24 @@ func Use(ctx context.Context, dir string) (files.Lock, error) {
 	}
 
 	return held, nil
+}
+
+// Cache is the image cache for a caller that needs no lock of a system.
+type Cache struct{}
+
+// Use is [Use]. Its error has no path, because a person can get it.
+func (Cache) Use(ctx context.Context, dir string) (func(), error) {
+	held, err := Use(ctx, dir)
+	if err == nil {
+		return func() { _ = held.Unlock() }, nil
+	}
+
+	reason := "the cache can't be used"
+	if errors.Is(err, syscall.ENOSPC) {
+		reason = "the disk is full"
+	}
+
+	return nil, &port.ImageError{Kind: port.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the

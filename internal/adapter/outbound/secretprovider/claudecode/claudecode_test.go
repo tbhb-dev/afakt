@@ -15,6 +15,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const testPrefix = "sk-ant-"
@@ -34,7 +35,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 	return &buf
 }
 
-func requireCode(t *testing.T, err error, code port.SecretCode, secrets ...string) {
+func requireCode(t *testing.T, err error, code secret.Code, secrets ...string) {
 	t.Helper()
 
 	if code == "" {
@@ -45,7 +46,7 @@ func requireCode(t *testing.T, err error, code port.SecretCode, secrets ...strin
 		return
 	}
 
-	got, ok := errors.AsType[*port.SecretError](err)
+	got, ok := errors.AsType[*secret.Error](err)
 	if !ok || got.Code != code {
 		t.Fatalf("want %q, got %v", code, err)
 	}
@@ -87,12 +88,12 @@ func TestClean(t *testing.T) {
 
 	for name, test := range map[string]struct {
 		given string
-		code  port.SecretCode
+		code  secret.Code
 	}{
 		"good":       {token, ""},
 		"whitespace": {" \t" + token + "\n ", ""},
-		"api key":    {apiKey, port.SecretValueInvalid},
-		"empty":      {"", port.SecretValueInvalid},
+		"api key":    {apiKey, secret.ValueInvalid},
+		"empty":      {"", secret.ValueInvalid},
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := time.Now().UTC()

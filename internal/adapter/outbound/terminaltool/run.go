@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/term"
 
-	processhost "go.tbhb.dev/afakt/internal/driver/process/host"
+	"go.tbhb.dev/afakt/internal/driver/process"
 	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
@@ -57,7 +57,7 @@ func Run(
 	cmd.Stdin = terminal
 	cmd.Stdout = out
 	cmd.Stderr = out
-	cmd.Cancel = func() error { return processhost.Terminate(ctx, cmd.Process) }
+	cmd.Cancel = func() error { return process.Terminate(ctx, cmd.Process) }
 	cmd.WaitDelay = terminationGrace
 
 	defer func() {

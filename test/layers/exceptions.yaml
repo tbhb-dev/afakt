@@ -4,15 +4,6 @@
 # What broke a rule of layers_test.go before that test. The list only gets shorter:
 # whoever fixes an entry deletes it here, and nobody adds one.
 ---
-- reason: Its use cases and adapters still have to move out.
-  files:
-    internal/bootstrap/localworkload/local.go: [
-      is one file too many, has the method imagePull.pull, has the method imagePull.fetch, uses os.MkdirTemp,
-      uses os.RemoveAll, uses syscall.Errno, uses io/fs.PathError, uses oras.land/oras-go/v2/errdef.ErrNotFound,
-      uses internal/support/faults.ErrSilent, uses syscall.ENOSPC]
-    internal/bootstrap/localworkload/local_other.go: [is one file too many]
-    internal/bootstrap/localworkload/local_other_test.go: [is one file too many]
-    internal/bootstrap/localworkload/local_test.go: [is one file too many]
 - reason: Gateway, sign-ins, sockets and files still have to move to their layers.
   files:
     internal/bootstrap/server/agy_internal_test.go: [is one file too many]
@@ -36,7 +27,6 @@
       uses net/http.ServeMux, uses os.File, uses os.Geteuid]
     internal/bootstrap/server/run_internal_test.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]
-    internal/bootstrap/server/secrets.go: [uses os.UserHomeDir, is one file too many]
     internal/bootstrap/server/secrets_internal_test.go: [is one file too many]
     internal/bootstrap/server/signin_internal_test.go: [is one file too many]
     internal/bootstrap/server/store.go: [uses os.Lstat, is one file too many, uses os.ErrInvalid]

@@ -22,6 +22,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/agylogin"
 	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -149,7 +150,7 @@ func verify(test fataler, left after, result port.SecretResult, err error) {
 	got := string(result.Value.Reveal())
 
 	if left.renewed.IsZero() {
-		requireCode(test, err, port.SecretToolFailed)
+		requireCode(test, err, secret.ToolFailed)
 
 		if got != "" || !result.AccessExpires.IsZero() {
 			test.Fatalf("%s: returned a sign-in", left.kind)
@@ -169,7 +170,7 @@ func TestRefreshRun(t *testing.T) {
 
 	home, old := t.TempDir(), signIn(oldToken, oldExpiry(), 0)
 	_, err := fakeProvider(t).Refresh(t.Context(), home, port.NewSecretValue([]byte(old)))
-	requireCode(t, err, port.SecretToolFailed)
+	requireCode(t, err, secret.ToolFailed)
 
 	var names []string
 
@@ -204,14 +205,14 @@ func TestRefreshRefuses(t *testing.T) {
 
 	for _, tc := range []struct { //nolint:varnamelen // Short table loop var.
 		file, content, value string
-		code                 port.SecretCode
+		code                 secret.Code
 	}{
-		{"unused", "", "{" + marker, port.SecretValueInvalid},
-		{"unused", "", strings.Replace(old, `"unified":true,`, "", 1), port.SecretValueInvalid},
-		{signInFile, "keep", old, port.SecretToolFailed},
-		{".gemini", "a file", old, port.SecretToolFailed},
-		{"version", "1.6.3", old, port.SecretToolUntested},
-		{"version", "2.0.0", old, port.SecretToolUntested},
+		{"unused", "", "{" + marker, secret.ValueInvalid},
+		{"unused", "", strings.Replace(old, `"unified":true,`, "", 1), secret.ValueInvalid},
+		{signInFile, "keep", old, secret.ToolFailed},
+		{".gemini", "a file", old, secret.ToolFailed},
+		{"version", "1.6.3", old, secret.ToolUntested},
+		{"version", "2.0.0", old, secret.ToolUntested},
 	} {
 		home := t.TempDir()
 		write(t, home, tc.file, tc.content)
@@ -304,10 +305,10 @@ func noLeak(t fataler, logs *bytes.Buffer, err error, result port.SecretResult) 
 	}
 }
 
-func requireCode(t fataler, err error, code port.SecretCode) {
+func requireCode(t fataler, err error, code secret.Code) {
 	t.Helper()
 
-	failed, ok := errors.AsType[*port.SecretError](err)
+	failed, ok := errors.AsType[*secret.Error](err)
 	if !ok || failed.Code != code || strings.Contains(err.Error(), marker) {
 		t.Fatalf("want %s, got %v", code, err)
 	}

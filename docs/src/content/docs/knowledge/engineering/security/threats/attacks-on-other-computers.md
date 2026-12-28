@@ -6,7 +6,7 @@ sidebar:
 description: "A program in a workload attacks other computers, from the user's own internet address."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01maq9krabe9zaf93nwxstmzg8
 x-afakt-label: R10
 x-afakt-threat-severity: medium
@@ -34,7 +34,7 @@ A program in the workload connects to other computers:
 - **In the user's own network.** It looks for routers, printers, and services that trust everybody in that network.
 - **On the internet.** It scans for open services or sends spam. It can also overload a server, and a program in a loop does that without an attacker.
 
-The connections come from the Mac's own address. To the other side, the user did this. A service that lets the user in because of that address lets the program in too.
+The connections come from the computer's own address. To the other side, the user did this. A service that lets the user in because of that address lets the program in too.
 
 ## Controls
 

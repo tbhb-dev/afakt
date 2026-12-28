@@ -6,7 +6,7 @@ sidebar:
 description: "What programs in a workload send to the model provider, and what comes back."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-26"
 x-afakt-id: 01manwjcm7fr39qvjbj38ncr91
 x-afakt-label: AF9
 x-afakt-asset-class: confidential
@@ -34,7 +34,7 @@ The memory of the supervisor and the server, while a request runs. afakt doesn't
 
 ## When it's destroyed
 
-On the Mac, with the end of each request.
+On the computer, with the end of each request.
 
 ## Controls
 

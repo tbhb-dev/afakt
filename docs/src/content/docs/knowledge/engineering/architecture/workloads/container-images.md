@@ -184,14 +184,14 @@ If the registry or `sigstore` doesn't answer, the fetch fails with that reason, 
 
 GitHub's registry refused a GitHub App token in a trial. The server can store a [classic GitHub token](../secrets/access.md#tokens-for-private-images) for the private image.
 
-On a Mac, the server has the route `POST /api/v1/image-pulls` and calls `PullImage` to download `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Its input is a token, the folder of the cache, and a tag or a digest:
+On a Mac, the server has the route `POST /api/v1/image-pulls` and downloads `ghcr.io/tbhb-dev/afakt-workload-agents`. No workload command calls the route yet. Each request has only a tag or a digest, because the stored token and the folder of the cache come from the server:
 
 1. Holding the cache's lock keeps the cleanup away during the download.
-2. After the sign-in as `tbhb-agent` with that token, `PullImage` [checks who signed the image](#signature-of-the-private-image).
+2. After the sign-in as `tbhb-agent` with that token, the server [checks who signed the image](#signature-of-the-private-image).
 3. Only parts for this CPU type that aren't in the cache yet get downloaded.
-4. `PullImage` returns the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+4. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
 
-Each failure has a name, and never quotes the registry, an address, or the token:
+The server's log says when the registry doesn't answer or a download is too slow, and what became of it. Each failure has a name, and never quotes the registry, an address, or the token:
 
 | Error | Meaning |
 | --- | --- |
