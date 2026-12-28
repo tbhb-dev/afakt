@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package diskspace asks how much room a disk has on macOS hosts.
+//go:build unix
+
 package diskspace
 
 import (
@@ -10,8 +11,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// Free returns the bytes that the current user can still write to the disk of folder.
-func Free(folder string) (uint64, error) {
+func free(folder string) (uint64, error) {
 	var disk unix.Statfs_t
 
 	err := unix.Statfs(folder, &disk)
@@ -19,5 +19,6 @@ func Free(folder string) (uint64, error) {
 		return 0, fmt.Errorf("statfs %q: %w", folder, err)
 	}
 
-	return disk.Bavail * uint64(disk.Bsize), nil
+	// The size of a block is signed on Linux.
+	return disk.Bavail * uint64(max(disk.Bsize, 0)), nil
 }
