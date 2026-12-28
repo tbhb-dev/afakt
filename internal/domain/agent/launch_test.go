@@ -12,6 +12,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
+// validLaunch returns a launch that has the longest prompt.
 func validLaunch() agent.Launch {
 	return agent.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
@@ -103,11 +104,7 @@ func TestLaunchValidate(t *testing.T) {
 func TestLaunchTimeLimit(t *testing.T) {
 	t.Parallel()
 
-	launch := agent.Launch{
-		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: "claude",
-		LLMProfile: "claude-code:primary", ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt: "a", TimeLimitSeconds: 0,
-	}
+	launch := validLaunch()
 
 	for seconds, valid := range map[int]bool{
 		-1: false, 0: false, 59: false, 60: true, 7200: true, 7201: false,
@@ -132,9 +129,8 @@ func TestLaunchValidateProvider(t *testing.T) {
 		for _, asked := range []string{agent.Claude, agent.Codex} {
 			err := agent.Launch{
 				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
-				Worker:   "alpha", Harness: asked, LLMProfile: profile,
+				Worker:   "alpha", Harness: asked, LLMProfile: profile, TimeLimitSeconds: 60,
 				ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go",
-				TimeLimitSeconds: 60,
 			}.Validate()
 
 			got, want := fmt.Sprint(err), "<nil>"
