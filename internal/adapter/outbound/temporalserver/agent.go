@@ -32,7 +32,17 @@ var (
 
 // Start waits for acknowledgement of one workflow ID, even if the SDK retries the RPC.
 func (s AgentStarter) Start(ctx context.Context, launch workload.AgentLaunch) error {
-	// A minute over the hour that AgentLauncher gives a launch to wait and run.
+	_, err := s.Client.ExecuteWorkflow(ctx, startOptions(launch), "AgentLauncher", launch)
+	if err != nil {
+		return fmt.Errorf("start agent workflow: %w", err)
+	}
+
+	return nil
+}
+
+// startOptions are for one launch: its own ID and its worker's queue, run once, and cut
+// off a minute after the hour that AgentLauncher gives a launch to wait and run.
+func startOptions(launch workload.AgentLaunch) client.StartWorkflowOptions {
 	const launchExecutionLimit = time.Hour + time.Minute
 
 	var opts client.StartWorkflowOptions
@@ -41,14 +51,9 @@ func (s AgentStarter) Start(ctx context.Context, launch workload.AgentLaunch) er
 	opts.WorkflowExecutionTimeout = launchExecutionLimit
 	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
 	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
+	// The nil RetryPolicy disables workflow retries.
 
-	// A nil RetryPolicy disables workflow retries.
-	_, err := s.Client.ExecuteWorkflow(ctx, opts, "AgentLauncher", launch)
-	if err != nil {
-		return fmt.Errorf("start agent workflow: %w", err)
-	}
-
-	return nil
+	return opts
 }
 
 func agentWorkflowID(launchID string) string { return "agent-launch/" + launchID }
