@@ -224,6 +224,14 @@ func (b *box) mainExit(late time.Duration, reportFirst, leaves bool) {
 	between("[7]")
 
 	if reportFirst {
+		select {
+		case <-b.guest.MainOutputDone():
+			if !leaves {
+				b.t.Error("the main output ended before attach had all of it")
+			}
+		default:
+		}
+
 		b.runs["main"] <- "TERM"
 	}
 

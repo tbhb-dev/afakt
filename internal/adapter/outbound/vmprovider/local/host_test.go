@@ -311,17 +311,19 @@ func TestEndedWorkload(t *testing.T) {
 		return fmt.Sprint(err)
 	}
 
-	var recordErr error
+	recorded := make(chan error, 1)
 
 	go func() {
 		conn, err := listener.Accept()
 		if err != nil {
+			recorded <- err
+
 			return
 		}
 
 		defer func() { _ = conn.Close() }()
 
-		recordErr = os.WriteFile(filepath.Join(dir, "exited"), []byte("7"), 0o600)
+		recorded <- os.WriteFile(filepath.Join(dir, "exited"), []byte("7"), 0o600)
 
 		ignore(t, listener, asked, end)
 	}()
@@ -329,9 +331,11 @@ func TestEndedWorkload(t *testing.T) {
 	const want = `workload "held": its main process has ended with status 7`
 
 	during, after := enter(), enter()
-	if recordErr != nil || !strings.HasPrefix(during, want) || during != after || len(asked) != 0 {
+
+	err := <-recorded
+	if err != nil || !strings.HasPrefix(during, want) || during != after || len(asked) != 0 {
 		t.Errorf("during %q, after %q, %d questions after the end: %v",
-			during, after, len(asked), recordErr)
+			during, after, len(asked), err)
 	}
 }
 
@@ -344,6 +348,7 @@ func TestDeleteEndingWorkload(t *testing.T) {
 		here, dir, listener, end := heldSocket(t)
 
 		go func() {
+			// Each round ends it a little later, up to about the time of a delete.
 			time.Sleep(time.Duration(round) * 10 * time.Microsecond)
 			end()
 

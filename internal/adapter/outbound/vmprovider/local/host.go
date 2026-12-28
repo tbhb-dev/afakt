@@ -88,6 +88,21 @@ func (h Host) Enter(
 		return nil, err
 	}
 
+	guest, enterErr := enter(ctx, provider, workloadID, wait)
+
+	// The main process can end meanwhile, and is then the reason why it failed.
+	err = checkExit(provider, workloadID)
+	if err != nil {
+		return nil, err
+	}
+
+	return guest, enterErr
+}
+
+//nolint:ireturn // The provider returns the Guest port.
+func enter(
+	ctx context.Context, provider vmprovider.Provider, workloadID string, wait time.Duration,
+) (port.Guest, error) {
 	guest, err := find(provider, workloadID) //nolint:contextcheck // Its watch outlives the caller.
 	if err != nil {
 		return nil, err
@@ -97,16 +112,9 @@ func (h Host) Enter(
 		return nil, fmt.Errorf("workload %q is %w", workloadID, errBooting)
 	}
 
-	waitErr := vmprovider.Await(ctx, guest, wait)
-
-	// The main process can end during the wait, and is then the reason why it failed.
-	err = checkExit(provider, workloadID)
+	err = vmprovider.Await(ctx, guest, wait)
 	if err != nil {
-		return nil, err
-	}
-
-	if waitErr != nil {
-		return nil, fmt.Errorf("workload %q: %w", workloadID, waitErr)
+		return nil, fmt.Errorf("workload %q: %w", workloadID, err)
 	}
 
 	return guest, nil
