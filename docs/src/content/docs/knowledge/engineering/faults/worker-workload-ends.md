@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests: []
 x-afakt-relations:
@@ -33,13 +33,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Fail | 3 | 2 | 6, critical | Read in code | No |
+| [Worker](../../../../../systems/worker.yaml) | Fail | 4 | 2 | 8, critical | Read in code | No |
 
 A named worker starts a virtual machine for each agent launch. That machine can end before the agent has finished.
 
 ## Effect
 
-The agent's run stops, and afakt deletes its files. The caller gets only the output that had already arrived. Severity is 3, because someone has to repeat the run and its model requests.
+The agent's run stops, and afakt deletes its files. The caller gets only the output that had already arrived. Severity is 4, because people lose the agent's work, and someone has to repeat the run.
 
 ## Cause
 

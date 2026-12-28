@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
@@ -35,13 +35,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | No |
 
 By default, Temporal, the message bus and the database all run inside the server's process. One of them can fail while the process goes on.
 
 ## Effect
 
-The server says that it's ready while it can't do its job, which hides the problem. After a failure of the built-in Temporal or a restart, the server [no longer has the agent launches and their results](agent-result-lost.md). Severity is 3 because someone has to repeat those runs. A failed message bus has no effect, because afakt doesn't send messages through it yet.
+The server says that it's ready while it can't do its job, which hides the problem. After a failure of the built-in Temporal or a restart, the server [no longer has the agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
 
 ## Cause
 

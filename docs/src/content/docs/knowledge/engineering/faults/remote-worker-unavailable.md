@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentWorker"
@@ -52,13 +52,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 An agent launch goes to one Temporal task queue, `agents/<name>`. A worker may stop polling that queue or stop sending heartbeats while a harness runs.
 
 ## Effect
 
-If the worker goes away during a run, the caller loses the agent's output and exit status. Severity is 3 because someone may have to repeat the run and its model requests. If no worker has started the launch, the caller loses only time.
+If the worker goes away during a run, the caller loses the agent's output and exit status. Severity is 4 because people lose the agent's work, and someone may have to repeat the run. If no worker has started the launch, the caller loses only time.
 
 ## Cause
 

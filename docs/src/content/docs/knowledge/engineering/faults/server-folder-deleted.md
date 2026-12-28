@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "test/e2e/afakt/files_test.go#TestServerMissesFiles"
@@ -39,7 +39,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 On a Mac, the server's database, its lock file, and its sockets are in one folder. People delete that folder to start again with an empty database. If they forget to stop the server first, it keeps running.
 
@@ -49,7 +49,7 @@ On a Mac, the server's database, its lock file, and its sockets are in one folde
 - **Without the lock file,** a second server on another port can start in the same folder, and the first one goes on beside it. On a Mac, that also needs a missing `server.sock`, or another `server.socket` for the second server. Only the first one reports the lost file.
 - **Without a socket,** commands and workloads can't reach the server.
 
-Severity is 3. If a cleanup tool deleted the database, a person has to create the secrets and LLM profiles again. The restart also loses the agent launches in the built-in Temporal, with [their results](agent-result-lost.md).
+The restart loses the agent launches in the built-in Temporal, with [their results](agent-result-lost.md). Severity is 4, because people lose that work. If a cleanup tool deleted the database, a person also has to create the secrets and LLM profiles again.
 
 ## Cause
 

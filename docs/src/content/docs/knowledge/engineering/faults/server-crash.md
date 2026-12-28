@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: panic
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
@@ -35,13 +35,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Panic | 3 | 2 | 6, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Panic | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 
 ## Effect
 
-No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its data only in memory. A crash [loses its agent launches and their results](agent-result-lost.md). Severity is 3 because someone has to repeat those runs. With a separate Temporal service, as in the Docker deployment, the launches stay.
+No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its data only in memory. A crash [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. With a separate Temporal service, as in the Docker deployment, the launches stay.
 
 Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) only on a Mac with a database on disk, and a profile needs a secret. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 

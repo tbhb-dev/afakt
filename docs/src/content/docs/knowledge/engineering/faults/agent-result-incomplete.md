@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/workload/agent_test.go#TestAgentCapture"
@@ -40,13 +40,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Fail | 3 | 2 | 6, critical | Reproduced | Real guest, Stand in |
+| [Worker](../../../../../systems/worker.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real guest, Stand in |
 
 A headless run starts an agent in a new workload. Its result can have partial output or a missing exit status.
 
 ## Effect
 
-After afakt removes the workload, its files and any missing output are gone. Without the exit status, the caller can't tell whether the agent finished. Severity is 3 because someone may have to repeat the run and its model requests.
+After afakt removes the workload, its files and any missing output are gone. Without the exit status, the caller can't tell whether the agent finished. Severity is 4 because people lose that work, and someone may have to repeat the run.
 
 ## Cause
 

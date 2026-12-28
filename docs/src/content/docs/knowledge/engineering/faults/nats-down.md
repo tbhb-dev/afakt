@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: retry
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
@@ -33,13 +33,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Retry | 3 | 2 | 6, critical | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Retry | 4 | 2 | 8, critical | Reproduced | No |
 
 The server can use a separate NATS server as its message bus. That server can stop, restart, or stop answering.
 
 ## Effect
 
-`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart loses [the agent launches and their results](agent-result-lost.md), and someone has to repeat those runs, so severity is 3.
+`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 In the Docker deployment, an update can make it worse. The updater also installs a newer release on a server that isn't healthy. If NATS is still away, neither the new version nor the old one [can start](service-down-at-start.md), and the server is down until NATS is back. This comes from reading the code.
 

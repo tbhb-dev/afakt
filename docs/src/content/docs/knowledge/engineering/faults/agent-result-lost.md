@@ -10,9 +10,9 @@ generated:
 x-afakt-fault-step: run
 x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 4
-x-afakt-fault-criticality: 12
+x-afakt-fault-criticality: 16
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/launch/launch_test.go#TestEnding"
@@ -34,13 +34,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 4 | 12, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 4 | 16, critical | Reproduced | Stand in |
 
 The server doesn't keep results itself. It reads each one from the history of the launch in Temporal, and Temporal can lose that history.
 
 ## Effect
 
-Nobody can read what the agent wrote or how it ended. afakt removes the run's workload after the run, so someone has to repeat the run and its model requests. Severity is 3 for that reason.
+Nobody can read what the agent wrote or how it ended. afakt removes the run's workload after the run, so the agent's work is gone, and severity is 4. Someone has to repeat the run and its model requests.
 
 ## Cause
 
