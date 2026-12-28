@@ -15,6 +15,21 @@ generated:
       at: "2026-12-24T22:50:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/supervisor/bounded-data-memory.yaml
+    - ../../../../../../requirements/supervisor/clock-after-sleep.yaml
+    - ../../../../../../requirements/supervisor/connection-comes-back.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/worker/files-of-this-launch.yaml
+    - ../../../../../../requirements/workload/lost-exit-status.yaml
+    - ../../../../../../constraints/http2-client-starts.yaml
+    - ../../security/controls/guest-message-limits.md
+    - ../../security/controls/one-connection-per-boot.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

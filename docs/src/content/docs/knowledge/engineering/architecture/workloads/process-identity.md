@@ -15,6 +15,9 @@ generated:
       at: "2026-12-23T06:34:53Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 22}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
