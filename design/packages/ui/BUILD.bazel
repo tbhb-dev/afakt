@@ -57,6 +57,7 @@ design_project(
         "//design/packages/ui/DiffViewer",
         "//design/packages/ui/Disabled:styles",
         "//design/packages/ui/Disclosure",
+        "//design/packages/ui/DisclosureList",
         "//design/packages/ui/DropdownMenu",
         "//design/packages/ui/EvidenceCard",
         "//design/packages/ui/FileTree",
