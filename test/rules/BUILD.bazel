@@ -108,6 +108,21 @@ sh_test(
     data = [":unlisted_rules_go_tests"],
 )
 
+genquery(
+    name = "smoke_mirror",
+    testonly = True,
+    expression = "kind('source file', deps(@rules_smoke_workspaces//:go_e2e_smoke))",
+    scope = ["@rules_smoke_workspaces//:go_e2e_smoke"],
+)
+
+sh_test(
+    name = "smoke_mirror_test",
+    size = "small",
+    srcs = ["smoke_mirror_test.sh"],
+    args = ["$(rootpath :smoke_mirror)"],
+    data = [":smoke_mirror"],
+)
+
 rules_smoke_tests(
     name = "rules_smoke",
     bazel_binaries = bazel_binaries,

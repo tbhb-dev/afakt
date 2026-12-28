@@ -15,6 +15,10 @@
 # push to main or in a merge queue run, the PR token on a pull request, and no
 # remote cache for anything else. A credential helper reads the token from a
 # mode-600 file, so it never appears in a flag or the build's logs.
+#
+# If a result in a cache could be wrong, delete GitHub's entries that start with
+# `bazel-disk-`, too. Main saves each new entry from the last one, so a wrong result
+# would stay in them.
 name: Use Bazel's caches
 description: Configure Bazel's disk cache and its remote cache.
 
@@ -219,6 +223,9 @@ runs:
             # A pull request only reads. Its results would help nobody but its
             # own next push, and each test waits until its result is sent.
             echo "common --remote_header=Bazel-Cache-Pull-Request=${GITHUB_REPOSITORY}/${PULL_REQUEST_HEADER}"
+            # The smoke tests of the rules start their own Bazel, whose preset
+            # turns uploads on.
+            echo "common:ci --noremote_upload_local_results"
           else
             # Undo the repository's .bazelrc, which turns uploads off for
             # --config=ci.
