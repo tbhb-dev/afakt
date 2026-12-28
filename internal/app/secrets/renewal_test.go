@@ -161,8 +161,8 @@ func TestRenewalLimit(t *testing.T) {
 			time.Sleep(10 * time.Minute)
 			synctest.Wait()
 
-			got := fix.database.records["due"].Version
-			if gaveUp == nil || got != test.version || running != 1 || fix.homes.active.Load() != 0 {
+			got, after := fix.database.records["due"].Version, fix.homes.active.Load()
+			if gaveUp == nil || got != test.version || running != 1 || after != 0 {
 				t.Errorf("%s after %s: version %d, %v", test.kind, test.answer, got, gaveUp)
 			}
 		})
@@ -199,6 +199,7 @@ func TestRenewalWarning(t *testing.T) {
 
 			for range 50 {
 				time.Sleep(59 * time.Second / 50)
+
 				_ = fix.cr.Refresh(t.Context(), "due", 1)
 			}
 
@@ -207,6 +208,7 @@ func TestRenewalWarning(t *testing.T) {
 			time.Sleep(2 * time.Second)
 
 			_ = fix.cr.Refresh(t.Context(), "due", 1)
+
 			if early != 1 || calls != 2 {
 				t.Errorf("%s: %d renewals in 59 s, %d after 61 s", test.code, early, calls)
 			}
