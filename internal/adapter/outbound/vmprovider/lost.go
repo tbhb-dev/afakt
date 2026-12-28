@@ -54,8 +54,8 @@ func (p Provider) WaitWorker(ctx context.Context, log func(string, ...any), name
 	lock, err := files.WaitLock(wait, path, files.Exclusive)
 	if err != nil {
 		// A stopped worker says nothing about the workload, which may be fine.
-		if stopped := ctx.Err(); stopped != nil {
-			return fmt.Errorf("wait for the slot: %w", stopped)
+		if ctx.Err() != nil {
+			return fmt.Errorf("wait for the slot: %w", ctx.Err())
 		}
 
 		return fmt.Errorf("clear slot with 'afakt workload delete --local %s': %w", workloadID, err)

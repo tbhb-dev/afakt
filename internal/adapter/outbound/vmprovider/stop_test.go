@@ -487,6 +487,27 @@ func TestSupervisorHoldsTheLock(t *testing.T) {
 	}
 }
 
+// busySlot returns a provider whose worker "alpha" has a slot that the supervisor
+// of the workload "first" holds.
+func busySlot(t *testing.T) Provider {
+	t.Helper()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	path := provider.workerLock("alpha")
+
+	lock := createExclusiveLock(t, path)
+	t.Cleanup(func() { _ = lock.Close() })
+
+	err := os.WriteFile(path, []byte("first"), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return provider
+}
+
 // Only a slot that stays busy for the whole wait gets the advice to delete its
 // workload. A worker that's stopped during the wait doesn't.
 func TestWaitWorkerBusySlot(t *testing.T) {
@@ -495,7 +516,7 @@ func TestWaitWorkerBusySlot(t *testing.T) {
 	for name, test := range map[string]struct {
 		stop, took time.Duration
 		want       error
-		advised    bool
+		advice     bool
 	}{
 		"worker stopped": {time.Second, time.Second, context.Canceled, false},
 		"wait ran out":   {time.Hour, workerWait, context.DeadlineExceeded, true},
@@ -503,22 +524,7 @@ func TestWaitWorkerBusySlot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			var provider Provider
-
-			provider.State = t.TempDir()
-			path := provider.workerLock("alpha")
-
-			lock := createExclusiveLock(t, path)
-			if lock == nil {
-				return // Unreachable after createExclusiveLock.
-			}
-
-			t.Cleanup(func() { _ = lock.Unlock() })
-
-			err := os.WriteFile(path, []byte("first"), privateFile)
-			if err != nil {
-				t.Fatal(err)
-			}
+			provider := busySlot(t)
 
 			synctest.Test(t, func(t *testing.T) {
 				ctx, cancel := context.WithCancel(t.Context())
@@ -534,11 +540,13 @@ func TestWaitWorkerBusySlot(t *testing.T) {
 					t.Fatalf("after %v: %v, want %v after %v", took, err, test.want, test.took)
 				}
 
-				const advice = "afakt workload delete --local first"
+				want := "afakt workload delete"
+				if test.advice {
+					want += " --local first"
+				}
 
-				if strings.Contains(err.Error(), advice) != test.advised ||
-					strings.Contains(err.Error(), "afakt workload delete") != test.advised {
-					t.Fatalf("advised %t: %v", test.advised, err)
+				if strings.Contains(err.Error(), want) != test.advice {
+					t.Fatalf("want advice %t: %v", test.advice, err)
 				}
 			})
 		})
