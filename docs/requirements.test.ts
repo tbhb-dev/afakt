@@ -13,10 +13,19 @@ import { matches, read, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
 import { target } from "./src/records/target.ts"
 import { text } from "./src/records/text.ts"
+import { how } from "./src/records/verification.ts"
 
 const examples = parse(readFileSync("docs/src/records/sentences.yaml", "utf8"))
 assert.ok(examples.length)
 for (const { parts, sentence } of examples) assert.equal(text("Requirement", { "x-afakt-ears": parts }), sentence)
+
+for (const [check, sentence] of [
+  [{ method: "test", level: "part", platforms: ["macOS", "Linux"] }, "Test of this part alone, on macOS and Linux"],
+  [{ method: "demonstration", level: "whole" }, "Demonstration of afakt as a whole"],
+  [{ method: "model-checking" }, "Model checking of the design"],
+  [{ method: "review-of-design" }, "Review of the design"],
+  [{ method: "proof" }, "Proof about the design"],
+] as const) assert.equal(how(check as Parameters<typeof how>[0]), sentence)
 
 const row = { text: "When a café closes, the delete command shall re-create it.", values: { from: ["Need", "Threat"], status: ["draft"], empty: [] } }
 for (const [q, chosen, want] of [

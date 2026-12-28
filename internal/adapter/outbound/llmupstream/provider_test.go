@@ -46,7 +46,7 @@ func (m *preparedModel) Read(data []byte) (int, error) {
 	time.Sleep(m.delay)
 	m.delay = 0
 
-	return m.Reader.Read(data) //nolint:wrapcheck // A reader's errors pass unchanged.
+	return m.Reader.Read(data)
 }
 
 type modelTrial struct {
@@ -98,7 +98,7 @@ func (c watchedModelConn) Close() error {
 	err := c.Conn.Close()
 	c.closed()
 
-	return err //nolint:wrapcheck // A connection's errors pass unchanged.
+	return err
 }
 
 func providerPipe(config *tls.Config, serve func(*tls.Conn)) net.Conn {
