@@ -37,54 +37,75 @@ func (r *Reader) Query(
 		return none, err
 	}
 
-	texts, err := readTexts(ctx, view, now.corpus)
+	place := r.places(ctx, kb.Paths{Root: root, Dir: dir, Names: nil, ResolveLinks: true},
+		func(name string) bool { return r.sources.HasFolder(root, name) })
+
+	query, err := newQuery(ctx, view, now, filters, place)
 	if err != nil {
 		return none, err
-	}
-
-	query, err := kbquery.NewQuery(kbquery.Input{
-		Corpus: now.corpus, Relations: now.relations, Texts: texts,
-	})
-	if err != nil {
-		return none, errors.Join(err)
-	}
-
-	for _, text := range filters {
-		filter, err := query.Parse(text)
-		if err != nil {
-			return none, errors.Join(err)
-		}
-
-		err = query.Add(filter, r.place(ctx, root, dir, filter))
-		if err != nil {
-			return none, errors.Join(err)
-		}
 	}
 
 	return query.Run(), nil
 }
 
-func (r *Reader) place(
-	ctx context.Context, root, dir string, filter kbquery.Filter,
-) kbquery.Place {
-	var place kbquery.Place
-	if filter.Path == "" {
-		return place
+// newQuery adds each filter to a query of the pages of a view. It reads one filter
+// only after it added the one before.
+func newQuery(
+	ctx context.Context, view View, pages loaded, filters []string,
+	place func(kbquery.Filter) kbquery.Place,
+) (*kbquery.Query, error) {
+	texts, err := readTexts(ctx, view, pages.corpus)
+	if err != nil {
+		return nil, err
 	}
 
-	names, err := r.sources.Relative(ctx, kb.Paths{
-		Root: root, Dir: dir, Names: []string{filter.Path}, ResolveLinks: true,
+	query, err := kbquery.NewQuery(kbquery.Input{
+		Corpus: pages.corpus, Relations: pages.relations, Texts: texts,
 	})
 	if err != nil {
-		place.Err = err
+		return nil, errors.Join(err)
+	}
+
+	for _, text := range filters {
+		filter, err := query.Parse(text)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		err = query.Add(filter, place(filter))
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+	}
+
+	return query, nil
+}
+
+// places says what the path of a filter means. A path starts at the folder of paths,
+// and hasFolder knows the folders of the repository.
+func (r *Reader) places(
+	ctx context.Context, paths kb.Paths, hasFolder func(name string) bool,
+) func(kbquery.Filter) kbquery.Place {
+	return func(filter kbquery.Filter) kbquery.Place {
+		var place kbquery.Place
+		if filter.Path == "" {
+			return place
+		}
+
+		paths.Names = []string{filter.Path}
+
+		names, err := r.sources.Relative(ctx, paths)
+		if err != nil {
+			place.Err = err
+
+			return place
+		}
+
+		place.Path = names[0]
+		place.Folder = hasFolder(place.Path)
 
 		return place
 	}
-
-	place.Path = names[0]
-	place.Folder = r.sources.HasFolder(root, place.Path)
-
-	return place
 }
 
 // readTexts reads the pieces of each type's text. Older commits don't have the
