@@ -40,7 +40,7 @@ A worker reports the result of a launch through Temporal. The workflow can also 
 
 ## Effect
 
-The caller doesn't learn what the agent did, and gets neither its output nor its exit status. The workload may still run. Severity is 4 because people lose the agent's work, and someone may have to repeat the run.
+The caller doesn't learn what the agent did, and gets neither its output nor its exit status. The workload may still run. Severity is 4 because people can lose the agent's work, and someone may have to repeat the run.
 
 ## Cause
 

@@ -40,7 +40,7 @@ A workload needs a valid access token from its saved sign-in.
 
 ## Effect
 
-An expired `agy` access token blocks model requests when renewal fails, also in other workloads that use the same secret. The agent's program can then end. In a workload that you kept, its files stay. After `run --rm` or an agent launch, afakt removes the workload with its files.
+An expired `agy` access token blocks model requests when renewal fails, also in other workloads that use the same secret. The agent's program can then end. In a workload that you kept, its files stay. After `run --rm`, afakt removes the workload with its files.
 
 Severity is 4, because people can lose that work. A person may also have to sign in again and replace the secret.
 

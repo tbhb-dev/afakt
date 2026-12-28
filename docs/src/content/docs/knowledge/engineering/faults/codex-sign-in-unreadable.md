@@ -8,11 +8,11 @@ generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-25T15:39:00Z"
 x-afakt-fault-step: load-secret
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 3
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 1
-x-afakt-fault-criticality: 3
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/llmgateway/codex_test.go#TestGatewayCodexRefusesTheFile"
@@ -32,13 +32,13 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 1 | 4, critical | Reproduced | Stand in |
 
 A `codex` LLM profile has a `codex-login` secret, whose value is Codex's file `auth.json`. The LLM gateway checks its format and takes `tokens.access_token` and `tokens.account_id` from it.
 
 ## Effect
 
-Each model request of the agent gets status 403, and none reaches ChatGPT. Severity is 3, because a person has to sign in to Codex again and replace the secret.
+Each model request of the agent gets status 403, and none reaches ChatGPT. An agent that's at work then stops, and after `run --rm`, afakt removes the workload with its files. Severity is 4, because people can lose that work. A person also has to sign in to Codex again and replace the secret.
 
 ## Cause
 
@@ -62,7 +62,7 @@ It refuses the request, and the state of the profile stays the same.
 
 ### What to do
 
-[Import a fresh Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Leave out the last command there. You already have the profile that it would create, so it fails with `profile-exists`. Then [point the profile to the new secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description).
+[Import a fresh Codex sign-in](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server) under a new name. Leave out the last command there. It would create a profile, and you already have one. Then [point the profile to the new secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description).
 
 ### Not built yet
 

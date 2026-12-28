@@ -8,11 +8,11 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:33:00Z"
 x-afakt-fault-step: load-secret
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/secretstore/keychain_darwin_test.go#TestKeychain"
@@ -45,13 +45,15 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 2 | 4 | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 On a Mac, the server keeps the values of secrets in the login keychain of its user. macOS opens that when the person logs in, and can lock it again while the server runs.
 
 ## Effect
 
-Nobody can create a secret, and the server can't load one that isn't in its memory. It also [can't renew an `agy` sign-in](sign-in-not-renewed.md). [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload. Severity is 2 for that reason.
+Nobody can create a secret, and the server can't load one that isn't in its memory. It also [can't renew an `agy` sign-in](sign-in-not-renewed.md). [`afakt llm profile create`](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) then creates a profile that isn't ready. Agents that need such a secret can't send model requests, and `afakt workload create --llm-profile` doesn't start a workload.
+
+If the keychain stays locked for a few minutes, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
 
 ## Cause
 

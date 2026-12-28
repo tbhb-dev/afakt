@@ -8,11 +8,11 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:39:00Z"
 x-afakt-fault-step: load-secret
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 1
-x-afakt-fault-criticality: 2
+x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: read-in-code
 x-afakt-tests:
   - test: "internal/adapter/outbound/secretstore/store_test.go#TestUnanswered"
@@ -32,13 +32,15 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 2 | 1 | 2 | Read in code | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 1 | 4, critical | Read in code | Stand in |
 
 The keychain gives a secret only to the program that stored it, and macOS recognizes that program by its signature. A program with another signature has to ask the person first.
 
 ## Effect
 
-Model requests that need the secret fail until someone at the Mac answers, and `afakt workload create` and `run` with `--llm-profile` don't start a workload. If nobody is there, such as at night, agents stop. The secret isn't lost. Severity is 2 for that reason.
+Model requests that need the secret fail until someone at the Mac answers, and `afakt workload create` and `run` with `--llm-profile` don't start a workload. The secret isn't lost.
+
+If nobody is there, such as at night, an agent that's at work stops. After `run --rm` or an agent launch, afakt removes the workload with the agent's files. Severity is 4, because people can lose that work.
 
 ## Cause
 
