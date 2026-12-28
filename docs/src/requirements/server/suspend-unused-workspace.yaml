@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mayhcxnaf3rscanqtdx759wp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the auto-suspend delay has passed since the last use of an `exited` workload of the type `agent` or `empty`
+  system: server
+  shall: suspend the workload's workspace
+x-afakt-reason: The disks of an unused workload take space on one host, and only that host can start it again.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  after-the-delay:
+    method: test
+    level: whole
+    shows: After the delay, the workspace is `suspended` and the workload `terminated`. The host has none of their disks anymore.
+  use-delays-it:
+    method: test
+    level: part
+    shows: A command from `exec` that runs past the delay keeps the workspace `attached` until it ends.

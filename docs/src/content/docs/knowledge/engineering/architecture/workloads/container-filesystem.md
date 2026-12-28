@@ -24,7 +24,7 @@ sidebar: {order: 14}
 
 A container sees one tree of files, but the files come from different places. Some come with the image. Others are the user's work, or exist only in memory. For each path, this page says what's behind it and who can write there.
 
-Every writable path belongs to a known disk. That way, it's clear what afakt saves when it [suspends](lifecycle.md#suspend-and-resume) the workspace. Tools keep their usual paths, without settings for afakt. The guest has a disk of its own that containers can't write to. A program that fills the disk under `/tmp` doesn't stop the workload.
+Every writable path belongs to a known disk. That way, it's clear what afakt saves when it [suspends](../workspaces/suspend-and-resume.md) the workspace. Tools keep their usual paths, without settings for afakt. The guest has a disk of its own that containers can't write to. A program that fills the disk under `/tmp` doesn't stop the workload.
 
 [Workload model](model.md) defines the volumes and the other terms. [VM disks](vm-disks.md) describes how the host makes and attaches the disks, and which folders they have in the guest.
 
@@ -70,7 +70,7 @@ After a `stop` and a `start`, all these disks are as before (proposed).
 - **`/.afakt` is one mount, and not one for each folder in it.** Otherwise, root in the container could move `/.afakt` away and put a folder of its own there. [Container processes](container-init.md#afakts-files-in-a-container) has the test. The logs of tasks aren't in there, and no other path of a container leads to them.
 - **Folders of the host aren't available.** Each path is on a disk of the workload, or in its memory.
 
-Paths in memory last until the container ends. After a restart, `/run` and `/dev/shm` are empty, and the guest agent writes its own files again. [Workload lifecycle](lifecycle.md#files) has a table of what each path keeps after a stop, a suspend, and a delete.
+Paths in memory last until the container ends. After a restart, `/run` and `/dev/shm` are empty, and the guest agent writes its own files again. [Files after a suspend](../workspaces/suspend-and-resume.md#files-after-a-suspend) has a table of what each path keeps after a stop, a suspend, and a delete.
 
 ### Input, context, and output
 
@@ -130,20 +130,7 @@ It's the home of the **run user**, at the path that the image's `/etc/passwd` ha
 
 ### First contents
 
-A new home disk is empty. Mounting it would hide what the image has in that folder, and a shell configuration or a version manager would be missing. To avoid that, the guest agent copies the image's home folder to each new disk:
-
-1. First, it adds up the size. If it's more than half the disk, `container.create` fails with `home_seed_too_large`, and the message has both sizes.
-2. The files go to `home.partial/` on the disk. The copy keeps permissions, numeric owners, links, and extended attributes. It doesn't follow symbolic links, and skips devices and sockets.
-3. Once all data is on the disk, the guest agent renames the folder to `home/`. Next to it, it writes `seed.json`, with the digest of the image and the path.
-4. afakt's own files for Git and the harness come after that, and replace the image's.
-
-- **The image is the one of the default container.** Other containers that mount the home folder see the same files. If their image has other ones there, the mount hides them, and `afakt workload view` says so.
-- **It happens once in the life of the disk.** If the disk has a `seed.json`, the guest agent skips the copy, even if the image is newer. After a crash halfway, only `home.partial/` exists. The next attempt deletes it and starts again.
-- **The user can't change the marker.** The disk's own root belongs to root, and only `home/` is in the container.
-- **If the files belong to another user,** the copy keeps that owner. `afakt workload view` shows a warning then.
-- **A [builder](model.md) has no home disk.** Its home folder is on scratch, with the same first contents.
-
-**Why a copy, and not an overlay?** An overlay would be faster to set up, but its writable layer only fits the exact image under it. A home disk has to work with the next image too.
+A new home disk starts as a copy of the home folder in the default container's image. [Workspace contents](../workspaces/contents.md#first-contents-of-the-home-folder) has the steps.
 
 ## Scratch volumes
 

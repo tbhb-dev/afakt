@@ -259,8 +259,8 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 | `blobs/` | Downloaded layers and other parts | Their digest | Unpacking |
 | `snapshots/` | Finished disks for images | The digest of all layers in order, with the CPU type | Virtual machines |
 | `toolchains/` | Toolchain snapshots | The toolchain, the project's lock file, the CPU type, and the C library | [Image volumes](container-filesystem.md#image-volumes) |
-| `workspaces/` | [Workspace images](vm-disks.md#workspace-images) | The digest | Virtual machines |
-| `workspace-disks/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
+| `workspaces/` | [Workspace images](../workspaces/contents.md#workspace-images) | The digest | Virtual machines |
+| `workspace-disks/` | [Saved disks](../workspaces/suspend-and-resume.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
 - **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
