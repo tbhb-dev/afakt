@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a person gives the `--local` flag
   system: workload commands
-  shall: work without a server, a worker, Temporal, or a database, except that a start from the private image `ghcr.io/tbhb-dev/afakt-workload-agents` needs the server
+  shall: work without a server, a worker, Temporal, or a database, except that a workload with an LLM profile needs the server, and so does each start from the private image `ghcr.io/tbhb-dev/afakt-workload-agents`
 x-afakt-reason: People use local workloads to try something out, and to test afakt itself. Neither works if a server has to run first.
 x-afakt-relations:
   derived-from:

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maksqyt2eaf9dfnttcrwspjv
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: a program in a workload connects to a destination that the network policy doesn't permit or the built-in deny list has
+  if: a workload connects to a destination that the network policy doesn't permit, or that's on the built-in deny list without an `--allow-private` for it
   system: supervisor
   shall: refuse the connection
 x-afakt-reason: An agent that follows a planted instruction could otherwise send files anywhere, or reach the private network.
@@ -25,3 +25,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A connection to a permitted destination fails if there's a `forbid` row for it too, or if the built-in deny list has it.
+  opened-private-address:
+    method: test
+    level: part
+    shows: After `create --local --allow-private` with a private address and one of its ports, a program reaches that port. The supervisor refuses another port of the same address, and every other private address.
