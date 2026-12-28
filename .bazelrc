@@ -25,6 +25,9 @@ test --test_timeout=60,180,300,900
 # Only test targets reconfigure, and the analysis cache stays.
 run --test_sharding_strategy=disabled
 common --downloader_config=third_party/zig-downloader.cfg
+# Gazelle uses Go for downloads. The pipe retries any proxy error. Keep the
+# trailing slash so Go does not reuse a cached metadata error.
+common --repo_env=GOPROXY=https://proxy.golang.org|https://proxy.golang.org/,direct
 # Match the pure Go binaries so lint uses the non-cgo Prometheus collector.
 test:macos --@rules_go//go/config:pure
 # `af pr check` starts with bazelisk run and then tests, so both need one

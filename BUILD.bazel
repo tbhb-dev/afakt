@@ -67,6 +67,7 @@ filegroup(
     ],
     visibility = [
         "//ci/run:__pkg__",
+        "//ci/workflows:__pkg__",
         "//docs:__pkg__",
         "//test/lint:__pkg__",
     ],
