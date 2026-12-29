@@ -31,13 +31,13 @@ A launcher is code that runs workloads for a purpose of its own. The agents laye
 run, err := StartWorkload(ctx, "test", spec, OnHold())
 // run.WorkloadID and run.StartID
 err = run.Release(ctx)
-err = run.WaitRunning(ctx)
+running, err := run.WaitRunning(ctx) // false: it ended before the main process started
 end, err := run.Wait(ctx)
 ```
 
 1. **`StartWorkload`** first runs an activity that checks the spec. In one transaction, it stores the workload with its ID and the [row of its start](scheduling.md#the-states-of-a-start), which is on hold if the launcher asked for that. Then it starts the [workload dispatcher](scheduling.md#who-starts-each-workflow) of that start as a child workflow, and waits until Temporal confirms it. Both IDs come back at once, even if the workload waits for hours afterwards. They also come back if [the server has already started](scheduling.md#who-starts-each-workflow) that dispatcher. The hold stays in every case.
 2. **`Release`** is only necessary after a start on hold. The scheduler skips the workload until then.
-3. **`WaitRunning`** returns once the main process has started, also if it's over by now. If the start ends without it, the call returns that end instead.
+3. **`WaitRunning`** returns once the main process has started, also if it's over by now. If the start ends without it, the call says so, and `Wait` has the reason.
 4. **`Wait`** returns when the start has ended, even if that takes days.
 
 **`StartAgain` is the same call for a workload that has ended.** It takes the workload's ID instead of a spec. A caller can change the command with its input and files for this start, and also the deadline. Everything else is [final since the creation](model.md#rules). The result is a new start with an ID of its own. A repeated call finds the same start, because each call has a key. The server looks for the key before it checks the spec, and returns the IDs also if that start has already ended. Callers can pass one. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
