@@ -14,6 +14,12 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
+const (
+	oldTag = "old"
+	newTag = "new"
+	read   = "read studio" // The first request of each command.
+)
+
 // server has one worker, whose tag each change needs. Any method that isn't here panics.
 type server struct {
 	factory.Server
@@ -71,19 +77,19 @@ func TestUncordon(t *testing.T) {
 		{
 			"error: worker-not-found: Somebody else has removed the worker studio (worker_a)" +
 				" meanwhile, so this command changed nothing.\n", 1, "",
-			[]string{"old"},
-			[]string{"read studio", "uncordon worker_a old"},
+			[]string{oldTag},
+			[]string{read, "uncordon worker_a old"},
 		},
 		{
-			"Uncordoned the worker studio (worker_a).\n", 0, "new",
-			[]string{"old", "new"},
-			[]string{"read studio", "uncordon worker_a old", "read worker_a", "uncordon worker_a new"},
+			"Uncordoned the worker studio (worker_a).\n", 0, newTag,
+			[]string{oldTag, newTag},
+			[]string{read, "uncordon worker_a old", "read worker_a", "uncordon worker_a new"},
 		},
 		{
-			"error: revision-mismatch: the worker changed\n", 1, "new",
-			[]string{"old", "older"},
+			"error: revision-mismatch: the worker changed\n", 1, newTag,
+			[]string{oldTag, "older"},
 			[]string{
-				"read studio", "uncordon worker_a old", "read worker_a", "uncordon worker_a older",
+				read, "uncordon worker_a old", "read worker_a", "uncordon worker_a older",
 			},
 		},
 	} {
