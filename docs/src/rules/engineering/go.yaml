@@ -75,6 +75,9 @@ x-afakt-rules:
         program: //:golangci_lint_test
         shows: With every linter on that `.golangci.yml` doesn't turn off, the targets in the test's `srcs` have no finding, in the changed packages of a pull request and in every package on `main`.
       - method: test
+        program: //:golangci_lint_linux_arm64_test
+        shows: On `main`, under the same configuration, the files that Linux on Arm compiles and Linux on amd64 with cgo leaves out have no finding, in the builds that the test's `srcs` reach.
+      - method: test
         program: "@afakt_rules_go//tests/self:golangci_lint_test"
         shows: Under the same configuration, each Go file in `rules/go` outside the fixtures is in a target that the linter reads, and has no finding apart from the exception.
       - method: test

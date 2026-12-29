@@ -81,7 +81,7 @@ func createProfile(
 	checker *wirecheck.Checker, projectID string, service LLMProfileService,
 ) secretHandler {
 	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -194,7 +194,7 @@ func updateProfile(projectID string, service LLMProfileService) secretHandler {
 			return 0, nil, err
 		}
 
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}

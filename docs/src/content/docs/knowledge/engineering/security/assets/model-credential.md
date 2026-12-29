@@ -6,7 +6,7 @@ sidebar:
 description: "The user's credential for a model provider, which an LLM profile names."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-25"
+updated: "2026-12-28"
 x-afakt-id: 01manwjcm3ee2byv497g52stk5
 x-afakt-label: AF8
 x-afakt-asset-class: restricted
@@ -15,7 +15,6 @@ x-afakt-relations:
     - ../boundaries/server-to-model-provider.md
   protected-by:
     - ../controls/credential-in-the-server.md
-    - ../controls/private-model-socket.md
 x-afakt-values:
   - text: 45 seconds
     file: internal/app/secrets/secrets.go
@@ -47,4 +46,4 @@ After the server makes the replacement current, it deletes the old keychain item
 
 ## Controls
 
-The server sends it only to the provider ([C12](../controls/credential-in-the-server.md)). For a renewal, it also gives the sign-in to the provider's own tool. Model requests never have the refresh token. From a Codex sign-in, the server sends the access token and the account ID, and from an `agy` sign-in only the access token. The refresh token goes to the provider through `agy` or `codex`, during a renewal. Only the user's own programs can use it through the server ([C13](../controls/private-model-socket.md)).
+The server sends it only to the provider ([C12](../controls/credential-in-the-server.md)). For a renewal, it also gives the sign-in to the provider's own tool. Model requests never have the refresh token. From a Codex sign-in, the server sends the access token and the account ID, and from an `agy` sign-in only the access token. The refresh token goes to the provider through `agy` or `codex`, during a renewal.

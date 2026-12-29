@@ -20,13 +20,12 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/server.yaml
-    - ../../../../../../requirements/server/unchecked-sign-in.yaml
-    - ../../../../../../requirements/server/refused-new-sign-in.yaml
-    - ../../../../../../requirements/server/cannot-save-sign-in.yaml
-    - ../../../../../../requirements/server/renew-sign-in.yaml
     - ../../../../../../requirements/command-line-tool/hidden-sign-in.yaml
-    - ../../../../../../requirements/command-line-tool/interrupted-sign-in.yaml
-    - ../../../../../../requirements/command-line-tool/nobody-to-sign-in.yaml
+    - ../../../../../../requirements/server/cannot-save-sign-in.yaml
+    - ../../../../../../requirements/server/refused-new-sign-in.yaml
+    - ../../../../../../requirements/server/renew-sign-in.yaml
+    - ../../../../../../requirements/server/unchecked-sign-in.yaml
+    - ../../security/controls/packages-token-stays-with-github.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -43,19 +42,19 @@ Each provider is a Go package with the methods of `Provider` in `internal/app/se
 ```go
 // Provider cleans and checks secrets of one type.
 type Provider interface {
-	Clean(value port.SecretValue) (port.SecretResult, error)
-	Check(ctx context.Context, home string, value port.SecretValue) (port.SecretAccount, error)
+	Clean(value secret.Bytes) (secret.Result, error)
+	Check(ctx context.Context, home string, value secret.Bytes) (secret.Account, error)
 }
 
 // Refresher is a Provider whose values change in use.
 type Refresher interface {
-	Refresh(ctx context.Context, home string, value port.SecretValue) (port.SecretResult, error)
+	Refresh(ctx context.Context, home string, value secret.Bytes) (secret.Result, error)
 }
 ```
 
 - **`Clean`** takes the space around a value that the person already has, and refuses one that can't be of this type. It doesn't connect to anything or run a tool. For Codex, it keeps every byte of the file, and `Check` decides whether afakt can use it. Nobody can skip that check. A provider never talks to a person: they sign in with the vendor's tool in their own terminal, and the command sends the value through the [API](access.md#api).
 - **`home`** is the [temporary folder](#vendors-tools) for the vendor's tool. The caller removes it after saving a renewed sign-in.
-- **`port.SecretResult`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
+- **`secret.Result`** has the value, which prints as `[secret]`, the account, and when the value and its access token end. The server stores it, because a provider doesn't use the store or the database.
 - **`Refresh`** has the vendor's tool replace a value that's about to end, in an empty folder. The server calls it only for an `agy` or Codex sign-in that's due. It returns an error if the tool didn't replace it.
 - **An error has a code,** and never a part of the value.
 

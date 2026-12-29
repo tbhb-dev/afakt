@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"strings"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -19,13 +20,14 @@ const (
 	maxStderr = 16 << 10
 )
 
-// RunMain runs argv as the main process of a new workload, copies its output, and
-// removes the workload. It writes serially to each stream and finishes writing
+// RunMain runs argv as the main process of a new workload, copies its input and output,
+// and removes the workload. It writes serially to each stream and finishes writing
 // before returning. The exit status is -1 if unknown. With a known status, an
 // error means removal is unconfirmed. Without a status, [workload.ErrNotStarted]
 // says the process certainly did not run.
 type RunMain func(
-	ctx context.Context, opts workload.LocalOptions, argv []string, stdout, stderr io.Writer,
+	ctx context.Context, opts workload.LocalOptions, argv []string,
+	stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error)
 
 // Runner runs coding agents in workloads.
@@ -44,28 +46,25 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 		Reason: "", WorkloadID: "", ExitCode: nil, Stdout: "", Stderr: "",
 	}
 
-	// Keep one extra byte from each stream to detect overflow.
-	stdout := make(output, 0, maxStdout+1)
-	stderr := make(output, 0, maxStderr+1)
+	harness := harnessOf(launch.Harness)
 	workloadID, code, err := r.Run(ctx,
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		// End option parsing so words such as doctor are prompts.
-		[]string{"claude", "-p", "--", launch.Prompt}, &stdout, &stderr)
+		harness.argv, strings.NewReader(launch.Prompt), harness.stdout, harness.stderr)
 
 	result.WorkloadID = workloadID
-	result.Stdout = string(stdout[:min(len(stdout), maxStdout)])
-	result.Stderr = string(stderr[:min(len(stderr), maxStderr)])
+	said := harness.read()
+	result.Stdout = said.stdout
+	result.Stderr = said.stderr
 
 	if code >= 0 {
 		result.ExitCode = &code
 	}
 
-	truncated := len(stdout) > maxStdout || len(stderr) > maxStderr
-	result.Outcome, result.Reason = conclude(ctx, code, err, truncated)
+	result.Outcome, result.Reason = conclude(ctx, code, err, said)
 
 	// The result holds only a stable word, so this log has why the start failed.
 	if errors.Is(err, workload.ErrNotStarted) {
@@ -74,6 +73,29 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 	}
 
 	return result
+}
+
+// harness is one run of a coding agent: its command, and where its output goes.
+type harness struct {
+	argv           []string
+	stdout, stderr io.Writer
+	read           func() report // Call it after the run.
+}
+
+// report is what the output of a harness says.
+type report struct {
+	stdout, stderr string // The result's, within its limits.
+	truncated      bool   // The output was over a limit that fails the launch.
+	unfinished     bool   // The harness didn't say that it finished its work.
+}
+
+// harnessOf returns a run of the harness that a validated launch names.
+func harnessOf(name string) harness {
+	if name == agent.Codex {
+		return codex()
+	}
+
+	return claude()
 }
 
 // output fills a fixed-size buffer, then drains without calling another writer.
@@ -86,7 +108,7 @@ func (o *output) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-func conclude(ctx context.Context, code int, err error, truncated bool) (agent.Outcome, string) {
+func conclude(ctx context.Context, code int, err error, said report) (agent.Outcome, string) {
 	switch {
 	case code < 0 && errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return agent.TimedOut, "time-limit"
@@ -94,11 +116,11 @@ func conclude(ctx context.Context, code int, err error, truncated bool) (agent.O
 		return agent.Failed, "workload-not-started"
 	case code < 0:
 		return agent.Lost, "exit-unknown"
-	case truncated:
+	case said.truncated:
 		return agent.Failed, "output-too-large"
 	case err != nil:
 		return agent.Failed, "workload-not-removed"
-	case code != 0:
+	case code != 0, said.unfinished:
 		return agent.Failed, "harness-failed"
 	default:
 		return agent.Succeeded, ""

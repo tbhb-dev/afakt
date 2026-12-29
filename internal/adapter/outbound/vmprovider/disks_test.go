@@ -205,7 +205,7 @@ func TestCommandLinePrintable(t *testing.T) {
 	disk := filepath.Join(plan.Templates, workspaceDisk)
 
 	rapid.Check(t, func(draw *rapid.T) {
-		size := rapid.Int64Range(diskSize, scratchSize)
+		size := rapid.Int64Range(diskSize, workload.MaxDiskSize)
 		scratch, work := size.Draw(draw, "scratch"), size.Draw(draw, "work")
 
 		var resources workload.Resources

@@ -137,8 +137,9 @@ var secretProblems = []struct {
 		"before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
-	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
+	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
 	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
 	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
@@ -177,7 +178,7 @@ var secretProblems = []struct {
 		"others' write permission with chmod go-w, and start the server again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
-	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
+	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
 		"the previous record still exists."},

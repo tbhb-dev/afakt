@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:20:00Z"
 x-afakt-fault-step: schedule-update
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: recover
 x-afakt-fault-severity: 1
@@ -39,7 +38,7 @@ The job doesn't run until the user signs in at the screen. Until then, afakt can
 
 ## Cause
 
-Someone turns the job on over SSH or for an account that isn't at the screen, or the Mac restarts and waits at its login screen. It always happens on a Mac without a session at the screen, so probability is 4. Reproduced at `8837496ed` on a Mac with macOS 27.2.1, with another user at the screen. No afakt command creates a job yet.
+Someone turns the job on over SSH or for an account that isn't at the screen, or the Mac restarts and waits at its login screen. It always happens on a Mac without a session at the screen, so probability is 4. Reproduced at `8837496ed` on a Mac with macOS 27.2.1, with another user at the screen. `afaktup service enable updater` creates such a job.
 
 ## Prevention
 
@@ -47,7 +46,9 @@ None.
 
 ## Detection
 
-`launchctl` ends with status 125. Turning the job on then succeeds with the note `starts when you next sign in at the screen`. Asking for its state fails with `you aren't signed in at the screen, so your jobs don't run`.
+`afaktup service enable updater` ends with status 0, and standard error has the note `updater starts when you next sign in at the screen`.
+
+The rest happens only in the code: `launchctl` ends with status 125, and a request for the job's state fails with `you aren't signed in at the screen, so your jobs don't run`. No command shows the state yet.
 
 The program `afakt-watchdog` asks macOS for the server's process when [the server hangs](server-hangs.md). Without a session at the screen, it fails with `restart the server: you aren't signed in at the screen, so your jobs don't run`.
 
@@ -59,7 +60,7 @@ It writes the definition into `~/Library/LaunchAgents`. macOS loads the definiti
 
 ### What to do
 
-Sign in at the screen of the Mac as the user who turned the job on.
+Sign in at the screen of the Mac as the user who ran `afaktup service enable updater`. To drop the job instead, run `afaktup service disable updater`, which also works without that session.
 
 If the message comes from `afakt-watchdog`, the server hangs, and signing in doesn't restart it. Follow [the steps for a server that stops answering](server-hangs.md#what-to-do) instead.
 

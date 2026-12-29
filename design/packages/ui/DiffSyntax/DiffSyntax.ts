@@ -64,8 +64,9 @@ function paint(line: Element, tokens: ThemedToken[]) {
   for (const node of nodes) {
     const fragment = document.createDocumentFragment()
     let remaining = node.textContent!.length
-    while (remaining && index < tokens.length) {
-      const { content, color } = tokens[index]
+    let token: ThemedToken | undefined
+    while (remaining && (token = tokens[index])) {
+      const { content, color } = token
       const part = content.slice(used, used + remaining)
       if (color && color !== 'var(--afakt-color-fg-default)') {
         const span = document.createElement('span')
@@ -88,7 +89,7 @@ export async function highlight(target: HTMLElement, path: string, signal: Abort
   const name = path.split('/').pop()!
   const lang = /^(BUILD|WORKSPACE|MODULE)(\.bazel)?$/.test(name) ? 'starlark'
     : /^Dockerfile(\.|$)/i.test(name) ? 'docker'
-    : extensions.get(name.match(/\.([^.]+)$/)?.[1].toLowerCase() ?? '')
+    : extensions.get(name.match(/\.([^.]+)$/)?.[1]?.toLowerCase() ?? '')
   if (!lang) return
   const highlighter = await (syntax ??= createSyntax())
   if (!loading.has(lang)) loading.set(lang, highlighter.loadLanguage(grammars[lang]()))

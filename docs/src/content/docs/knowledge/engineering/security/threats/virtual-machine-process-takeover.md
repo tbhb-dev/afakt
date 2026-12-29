@@ -35,6 +35,7 @@ Guest root exploits the hypervisor or one of the emulated devices, and runs code
 - That process runs in a sandbox, and each workload has its own ([C1](../controls/one-machine-per-workload.md)).
 - A short device list leaves less to attack ([C2](../controls/short-device-list.md)).
 - The process gets the disks of its own workload, and the system disk and image disk are read-only ([C3](../controls/separate-disks.md)).
+- It can't give orders to a supervisor without the workload's key ([C7](../controls/control-key.md)).
 
 ## Residual
 
