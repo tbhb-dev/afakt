@@ -8,7 +8,7 @@ x-afakt-ears:
   while:
     - an incident has a temporary step without an end, no summary, or neither a problem nor an approved defect for its cause
   system: work service
-  shall: keep it from closing, and show what's missing
+  shall: show what's missing, and keep it from closing unless the operator closes it with a reason
 x-afakt-reason: Once users have what they need again, it's easy to forget the rest.
 x-afakt-relations:
   derived-from:
@@ -30,3 +30,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: An incident that's always `now` has all three, and the time to watch is over. It stays `restored` until the operator closes it.
+  operator-closes:
+    method: test
+    level: part
+    shows: In one case for each of the three, that one is missing, and the operator closes the incident with a reason. It's `closed`, with the reason and what was missing on its record. A temporary step without an end has a work item.
