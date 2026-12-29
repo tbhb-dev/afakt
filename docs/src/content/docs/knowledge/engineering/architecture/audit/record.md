@@ -133,19 +133,19 @@ When the connection closes, a second record follows. These are the fields that s
 | The record's own ID | `metadata.uid` |
 | Its place in the [chain](integrity.md#the-chain) of its writer | `metadata.sequence`, and in `attestation_list` the chain's ID and the hash of the record before |
 | The time on the writer's clock, in milliseconds. The number says the order. The database also has the time when the server got the record | `time` |
-| What it's about, from the [list of events](events.md). In a refusal, the missing permission | `metadata.event_code`. The [class and the activity](events.md#classes) say the same in the terms of OCSF |
+| What it's about, from the [list of actions](actions.md). In a refusal, the missing permission | `metadata.event_code`. The [class and the activity](actions.md#classes) say the same in the terms of OCSF |
 | How it ended. See [Intent and outcome](#intent-and-outcome) | `status_id`, `status`, and a code in `status_code` |
 | In an outcome: the intent that it belongs to | `metadata.correlation_uid` |
 | [Who](#the-actor) | `ai_agent`, `actor`, and `afakt.proof` |
 | The workload | `src_endpoint.uid`, or `device.uid` for a command in it |
 | What somebody acts on | `resources`, `dst_endpoint`, `query`, or `process`, by class. The first one is the main object. A push also has its commits in `resources` |
 | The bytes of a connection, as the supervisor counts them at its own end. The `bytes_in` and `bytes_out` of OCSF include the headers of packets, which it doesn't see | `traffic.data_bytes_in`, `traffic.data_bytes_out` |
-| How long something took, in milliseconds. The `duration` at the top of a record is only for [more than one event](events.md#refusals) in OCSF | `traffic.timespan.duration` for a connection, `afakt.event_data.duration` for anything else |
+| How long something took, in milliseconds. The `duration` at the top of a record is only for [more than one event](actions.md#refusals) in OCSF | `traffic.timespan.duration` for a connection, `afakt.event_data.duration` for anything else |
 | [Allowed or denied](#the-decision), and by which rule | `action_id`, and `authorizations` |
-| In a refusal that [stands for more than one](events.md#refusals): the count, and from when until when | `count`, `start_time`, `end_time` |
+| In a refusal that [stands for more than one](actions.md#refusals): the count, and from when until when | `count`, `start_time`, `end_time` |
 | The [trace](../observability/index.md) of the request | `trace.uid` |
 
-**An event has the name of the action that the policy decides about.** The permission for running a command is `workloads.exec`, and so is the event. That way, nobody has to learn two lists. The supervisor's actions in Cedar's namespace [`Net`](../workloads/network-policies.md#actions-and-resources) become `network.connect`, `network.resolve`, and so on.
+**An audited action has the name of the action that the policy decides about.** The permission for running a command is `workloads.exec`, and so is the audited action. That way, nobody has to learn two lists. The supervisor's actions in Cedar's namespace [`Net`](../workloads/network-policies.md#actions-and-resources) become `network.connect`, `network.resolve`, and so on.
 
 **A name says what somebody wanted, and not what happened.** `network.connect` with a denied action is a connection that never opened.
 
@@ -159,14 +159,14 @@ OCSF lets others [add fields to it](https://github.com/ocsf/ocsf-docs/blob/f9c89
 | `grant_uid` | The [grant of a credential](#the-grant-of-a-credential) that this action uses | `delegation` is the authority of the agent. A record has only one, and such a grant doesn't give an agent any right |
 | `cause_uid` | The record that led to this one, if the actor didn't start it alone | `correlation_uid` already leads from an outcome to its intent |
 | `approval_uid` | The record of a person's approval, if the action needed one | There's no field for it |
-| `event_data` | More fields, which the event defines | They're different for each event |
+| `event_data` | More fields, which the action defines | They're different for each action |
 | `claims` | What a guest or a command says, and [who checked it and how](claims.md#in-the-record) | The fields for programs in OCSF say what the reporter knows |
 
 The extension also allows the OCSF profile `trace` in every class. Without that, API Activity would be the only one of afakt's classes with a trace.
 
 - **It doesn't add a class.** Any tool that knows OCSF can sort afakt's records. It shows the extension's fields, or skips them.
 - **It doesn't have a registered number.** The compiler needs one, so the files have 900, which only counts inside afakt. OCSF keeps a [public list](https://github.com/ocsf/ocsf-schema/blob/2d209039d9c476ab76e83fb58b6f99374d40a994/extensions.md) of numbers, so that two extensions don't collide. A number becomes part of the ID of each class that an extension adds, and afakt doesn't add any. In a record, it's [only recommended](https://schema.ocsf.io/1.10.0/objects/extension), so records have the name and the version. To load the extension into a tool next to others, somebody may have to register it first. The records stay the same.
-- **The definition is part of the repository** (proposed), in `api/audit/v1/ocsf/`, as files in the form that OCSF uses. The OCSF compiler joins them with the pinned version, and [a test](adding-an-event.md#tests) checks an example of each event against the result.
+- **The definition is part of the repository** (proposed), in `api/audit/v1/ocsf/`, as files in the form that OCSF uses. The OCSF compiler joins them with the pinned version, and [a test](adding-an-action.md#tests) checks an example of each action against the result.
 
 ## The actor
 
@@ -233,7 +233,7 @@ Here a launch sends its first request to a model:
 
 1. The server makes an ID for the grant, such as `grant_01kd2y7d…`. It writes the record with this ID, the secret, its version, the purpose `model-requests`, and the launch.
 2. The gateway gets the value. If another launch has used the same version, that's in memory already. Otherwise, the server loads it from the store. **Loading isn't a grant of its own.**
-3. From then on, each request of the launch has the grant's ID in the [gateway's table](events.md#what-gets-in-and-what-doesnt).
+3. From then on, each request of the launch has the grant's ID in the [gateway's table](actions.md#what-gets-in-and-what-doesnt).
 
 | What happens | The grant |
 | --- | --- |
@@ -273,7 +273,7 @@ A command's own version and the variables of agents are claims too. The bytes, t
 | The text of an error from a vendor | The error's code |
 
 - **afakt never fills these fields of OCSF,** even where OCSF recommends them: `raw_data`, `unmapped`, `process.cmd_line`, `api.request.data`, `api.response.data`, `http_request`, and `http_response`.
-- **Each event has a Go type,** and code can't write a field that isn't in it.
+- **Each action has a Go type,** and code can't write a field that isn't in it.
 - **Each text has a limit on its length.** IDs have a fixed form, and a whole record has at most 8 KiB.
 - **A guest can still put a secret or any other text into a name that it chooses,** such as a site that it looks up or the path of a program. Nobody can tell that from a real name. Only the limit on its length applies then. It's always [marked as a claim](claims.md#in-the-record) or as what the guest asked for.
 - **Names of sites, paths, and rules can be private too.** The log needs them for its answers, so they're only in [its copies](index.md#copies-of-the-log). A fault report or an alarm has the ID of a record, and never its contents.

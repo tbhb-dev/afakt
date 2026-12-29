@@ -43,7 +43,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
-	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -236,8 +236,10 @@ func runServer(
 	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server,
 ) error {
+	log = log.With("service", "server", "source", cfg.Source)
+
 	srv, err := temporalserver.Open(
-		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
+		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version, cfg.Folders.Store, log,
 	)
 	if err != nil {
 		return err
@@ -251,7 +253,6 @@ func runServer(
 
 	defer bus.Stop()
 
-	log = log.With("service", "server", "source", cfg.Source)
 	log = log.With("temporal", srv.Address(), "namespace", srv.Namespace())
 
 	api.Checks.Enable("temporal", cfg.TemporalAddress != "", srv.Healthy)
@@ -288,7 +289,7 @@ func modelOptions(
 	return supervisorlink.Options{
 		Enabled: cfg.ModelsEnabled(), Path: cfg.Folders.Link, API: cfg.Server.Socket,
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
-		Own: sockets.New().SameUser, Listen: sockets.New().Listen,
+		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
 		Repositories: repositories,
 	}

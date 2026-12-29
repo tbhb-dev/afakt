@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build unix
+
 package sockets
 
 import (
@@ -25,24 +27,19 @@ const (
 	probeTimeout = time.Second
 )
 
-var (
-	// ErrInUse reports a program that answers on the socket.
-	ErrInUse = errors.New("server-already-running: a program answers on this socket")
-	// ErrNotSocket reports another file, or a link, at the socket's path.
-	ErrNotSocket = errors.New("the file isn't a socket, so afakt keeps it")
-	// ErrKept reports a socket without a program, where another user could have put
-	// something else in its place.
-	ErrKept = errors.New("nothing answers on this socket, but afakt deletes only yours, " +
-		"in a folder of yours with mode 0700: check that no server uses it, then delete it")
-)
+// A refused connection shows that nobody has the socket open, on Linux and macOS.
+func listen(ctx context.Context, path string) (net.Listener, error) {
+	return listenOwned(ctx, path, owned)
+}
 
-// Listen opens a Unix socket at path for this user alone, on a system where a refused
-// connection shows that nobody has the socket open. owned reports whether a file belongs to this process's user.
-//
-// It deletes a file only if that's a socket that refuses a connection, and is still
-// the same one afterward, with this user as the owner, in a folder of this user with
-// mode 0700. The caller adds the path to an error.
-func Listen(
+// owned reports whether a file belongs to this process's user.
+func owned(info fs.FileInfo) bool {
+	stat, ok := info.Sys().(*syscall.Stat_t)
+
+	return ok && int(stat.Uid) == os.Geteuid()
+}
+
+func listenOwned(
 	ctx context.Context, path string, owned func(fs.FileInfo) bool,
 ) (net.Listener, error) {
 	err := clearPath(ctx, path, owned)
@@ -75,7 +72,7 @@ func secure(listener net.Listener, path string) error {
 	return nil
 }
 
-//nolint:forbidigo // A probe with a limit of 1 second, for a server that still runs.
+//nolint:forbidigo // The dial is local, and probeTimeout limits it.
 func clearPath(ctx context.Context, path string, owned func(fs.FileInfo) bool) error {
 	found, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -100,9 +97,9 @@ func clearPath(ctx context.Context, path string, owned func(fs.FileInfo) bool) e
 		return ErrInUse
 	}
 
-	// Any other error, such as a timeout, doesn't show that the server is gone.
+	// Any other error, such as a timeout, doesn't show that the program is gone.
 	if !errors.Is(err, syscall.ECONNREFUSED) {
-		return fmt.Errorf("check for a running server: %w", err)
+		return fmt.Errorf("check if a program answers: %w", err)
 	}
 
 	return remove(path, found, owned)

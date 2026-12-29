@@ -50,7 +50,7 @@ For each writer, a time is in one of four states:
 An operator asks about a workload whose computer lost its network at 02:14:
 
 ```text
-$ afakt audit list --workload api-fix --event network.connect --since 02:00
+$ afakt audit list --workload api-fix --action network.connect --since 02:00
 Known until 02:14:03 UTC. 1 of 2 writers hasn't reported since then:
   workload api-fix  pending
 
@@ -60,7 +60,7 @@ No matching records until 02:14:03.
 Later, the network is back:
 
 ```text
-$ afakt audit list --workload api-fix --event network.connect --since 02:00 --until 02:30
+$ afakt audit list --workload api-fix --action network.connect --since 02:00 --until 02:30
 Known for the whole time, from 2 writers.
 
 02:16:40  allowed  files.example.com:443  120 kB sent  launch agent_launch_01kd2y…
@@ -93,23 +93,23 @@ With `--json`, the answer is one object, so a script can't take the records with
 | Which launch pushed this commit, who asked for it, and with which credential? | `afakt audit list --object commit:COMMIT`, then `afakt audit view RECORD` |
 | Which workload made a claim that can't be true? | `afakt audit list --claims contradicts` |
 | What did this launch do? | `afakt audit list --launch LAUNCH` |
-| Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --event secrets.grant --since 2026-05-01` |
+| Which launches could use this secret since May, and which did? | `afakt audit list --object secret:codex-primary --action secrets.grant --since 2026-05-01` |
 | Why was this refused? | `afakt audit list --launch LAUNCH --refused`, then `afakt audit view RECORD` |
 | Which workloads connected to this site? | `afakt audit list --object endpoint:files.example.com:443` |
-| What left this workload last night? | `afakt audit list --workload WORKLOAD --event 'network.*' --since 2026-12-24T20:00 --until 2026-12-25T08:00 --sum` |
-| Who changed the rules last week? | `afakt audit list --event policies.update --since 7d` |
-| Which version of afakt ran then? | `afakt audit list --event afakt.start --until 2026-12-01` |
+| What left this workload last night? | `afakt audit list --workload WORKLOAD --action 'network.*' --since 2026-12-24T20:00 --until 2026-12-25T08:00 --sum` |
+| Who changed the rules last week? | `afakt audit list --action policies.update --since 7d` |
+| Which version of afakt ran then? | `afakt audit list --action afakt.start --until 2026-12-01` |
 | Is anything missing or changed? | `afakt audit verify` |
 
 - **`list` shows one line for each action,** with its outcome in the same line.
 - **`view` shows one action with everything around it.** That includes its outcome, the text of the rule, and the grant. It also has who asked for the launch, up to a person.
 - **An action without an outcome is `open`** while its writer runs. It's `unknown` once the writer has ended, or if a [gap](writing.md#gaps) covers the time.
 - **An action belongs to a time if any part of it does.** If a connection opens before midnight and closes after it, the answers for both days have it, each with all its bytes.
-- **A name counts from its first lookup until the launch ends,** or without one, until the next launch or the workload's stop. The answer for one night then has every name that the workload [may have asked for](events.md#network), with the time of the first lookup.
-- **A push of more than 50 commits only names the [latest 50](events.md#github).** If a search for a commit finds nothing, the answer lists each such push of that time, so that nobody takes it for a no.
+- **A name counts from its first lookup until the launch ends,** or without one, until the next launch or the workload's stop. The answer for one night then has every name that the workload [may have asked for](actions.md#network), with the time of the first lookup.
+- **A push of more than 50 commits only names the [latest 50](actions.md#github).** If a search for a commit finds nothing, the answer lists each such push of that time, so that nobody takes it for a no.
 - **`--sum` adds up connections and bytes for each destination.** It also lists UDP and the names. The bytes of an open connection aren't known before it closes, so a line has the number of those.
 - **A name can belong to more than one object over time,** such as a secret that somebody deleted and created again. The command then lists them with their IDs and dates, and asks for one.
-- **A grant says who could use a secret.** What's known about its use stands beside it: the number of requests in the [gateways' tables](events.md#what-gets-in-and-what-doesnt), or `none`. For an older grant, the time before their 30 days is `expired`. For a push or a fetch, the record itself has the grant.
+- **A grant says who could use a secret.** What's known about its use stands beside it: the number of requests in the [gateways' tables](actions.md#what-gets-in-and-what-doesnt), or `none`. For an older grant, the time before their 30 days is `expired`. For a push or a fetch, the record itself has the grant.
 
 An example:
 

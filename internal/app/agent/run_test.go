@@ -38,8 +38,37 @@ func launch(prompt string) domain.Launch {
 	}
 }
 
+// wantCommand is the command of a harness for a launch with this model and effort.
+func wantCommand(harness, model, effort string) ([]string, domain.Outcome) {
+	argv := []string{
+		"env", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+		claude, "-p", "--dangerously-skip-permissions",
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+	}
+	option, last, outcome := "--model", []string{}, domain.Succeeded
+
+	if harness == domain.Codex {
+		argv = []string{
+			"codex", "exec", "--json", "--skip-git-repo-check", "--ignore-user-config",
+			"--dangerously-bypass-approvals-and-sandbox",
+		}
+		// The run below writes no event, so Codex didn't finish its turn.
+		option, last, outcome = "-m", []string{"-"}, domain.Failed
+	}
+
+	if model != "" {
+		argv = append(argv, option, model)
+	}
+
+	if effort != "" {
+		argv = append(argv, "--effort", effort)
+	}
+
+	return append(argv, last...), outcome
+}
+
 // Safety: a valid launch starts one main process, which gets the prompt as its input and
-// nothing from the launch in its command.
+// nothing from the launch in its command but its model and effort.
 func TestRunnerArguments(t *testing.T) {
 	t.Parallel()
 
@@ -49,6 +78,9 @@ func TestRunnerArguments(t *testing.T) {
 				Filter(func(prompt string) bool { return launch(prompt).Validate() == nil }).
 				Draw(trial, "prompt"), rapid.IntRange(1, 2000).Draw(trial, "repeats"),
 		))
+		request.Harness = rapid.SampledFrom([]string{claude, domain.Codex}).Draw(trial, "harness")
+		request.Model = rapid.SampledFrom([]string{"", "opus[1m]", "gpt-5.4"}).Draw(trial, "model")
+		request.Effort = rapid.SampledFrom([]string{"", "low", "max"}).Draw(trial, "effort")
 		wantOpts := workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + request.ImageDigest,
 			LLMProfile: request.LLMProfile,
@@ -73,11 +105,7 @@ func TestRunnerArguments(t *testing.T) {
 		}}
 		result := runner.Launch(context.Background(), request)
 
-		wantArgs := []string{
-			"env", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
-			claude, "-p", "--dangerously-skip-permissions",
-			"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
-		}
+		wantArgs, wantOutcome := wantCommand(request.Harness, request.Model, request.Effort)
 		if len(calls) != 1 || !slices.Equal(calls[0], wantArgs) {
 			trial.Fatalf("calls %q, want one with %q", calls, wantArgs)
 		}
@@ -87,7 +115,7 @@ func TestRunnerArguments(t *testing.T) {
 				request.LaunchID,
 				request.Worker,
 				"id",
-			} || result.Outcome != domain.Succeeded {
+			} || result.Outcome != wantOutcome {
 			trial.Fatalf("result: %+v", result)
 		}
 	})

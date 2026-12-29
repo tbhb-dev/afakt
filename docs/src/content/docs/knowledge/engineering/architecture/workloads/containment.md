@@ -45,7 +45,7 @@ A workload can go wrong by accident, like a build that fills the memory or a loo
 | Egress block | Policy, an operator, or a breaker that opens again and again | The network is off. Commands still work | When an operator lifts it |
 | Quarantine | An operator, policy, or a guest that breaks the protocol three times in 10 minutes | All connections end, in both directions | With the workload, or when an operator lifts it |
 
-Each time a block or a quarantine starts or ends, afakt writes an [audit record](../audit/events.md#life-of-a-workload) with the workload and the launch. An alarm about it comes from a [fault report](../fdir/reports.md), while telemetry gets only the count. If a circuit breaker opens, there's no such record, because nobody decided anything. The record of each connection that it refuses says so.
+Each time a block or a quarantine starts or ends, afakt writes an [audit record](../audit/actions.md#life-of-a-workload) with the workload and the launch. An alarm about it comes from a [fault report](../fdir/reports.md), while telemetry gets only the count. If a circuit breaker opens, there's no such record, because nobody decided anything. The record of each connection that it refuses says so.
 
 ## Resource limits
 
@@ -129,7 +129,7 @@ Quarantine assumes the worst: an attacker controls the guest, root included. The
 7. **Destroy** the virtual machine, or keep it paused. After a destroy, the workload is `lost`, with the reason `quarantined`.
 
 - **The server disables all published ports of the workload** as soon as it knows about the quarantine, even if it can't save that yet. It closes their connections and ends the preview sessions, without waiting for the host. See [Network ingress](network-ingress.md#quarantine).
-- **It never waits for a record.** The [audit record](../audit/events.md#life-of-a-workload) comes after the workload has lost its connections, and says which steps worked. If the disk is full, the steps still happen.
+- **It never waits for a record.** The [audit record](../audit/actions.md#life-of-a-workload) comes after the workload has lost its connections, and says which steps worked. If the disk is full, the steps still happen.
 - **A full disk never delays the pause,** even when the supervisor can't write the flag.
 - **It never uses `shutdown`,** because that asks the guest.
 - **It works without the server.** The supervisor can start it, and tells the server afterwards.

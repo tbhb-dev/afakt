@@ -4,6 +4,7 @@
 package temporalserver
 
 import (
+	"log/slog"
 	"testing"
 
 	"go.temporal.io/sdk/client"
@@ -20,7 +21,7 @@ func StartOptions(launch agent.Launch) client.StartWorkflowOptions {
 func StartInMemory(t *testing.T, version string) *Server {
 	t.Helper()
 
-	server, err := Start(t.Context(), version)
+	server, err := Start(t.Context(), version, "", slog.New(slog.DiscardHandler))
 	if err != nil || server == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}
