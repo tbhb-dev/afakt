@@ -27,6 +27,10 @@ func (r registry) ListWorkers(context.Context) ([]worker.Record, error) {
 	return slices.Clone(r.records), r.err
 }
 
+func (r registry) HeldWorkloads(context.Context, string) (worker.Held, error) {
+	return worker.Held{}, nil
+}
+
 func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, error) {
 	for _, found := range r.records {
 		if found.Name == ref || found.ID == ref {

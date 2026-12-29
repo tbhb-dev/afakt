@@ -30,6 +30,7 @@ func Lifecycle(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	checkAnswers(t, fixture)
 	checkLost(t, fixture)
 	checkLateOutput(t, fixture)
+	checkRemoval(t, fixture)
 }
 
 // lifecycle is a database with workers and their claimed starts.

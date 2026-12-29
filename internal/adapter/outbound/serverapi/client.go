@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
@@ -240,6 +241,8 @@ func (c *Client) decode(
 	var problem struct {
 		Code, Detail string
 		Errors       []struct{ Field string }
+		// Workloads is what a refused removal of a worker adds.
+		Workloads *serverv1.WorkerWorkloads
 	}
 
 	failed := status < http.StatusOK || status >= http.StatusMultipleChoices
@@ -275,6 +278,10 @@ func (c *Client) decode(
 
 	if versions := c.versions(ctx, path, problem.Code, status, raw); versions != "" {
 		message += ". " + versions
+	}
+
+	if problem.Code == "worker-has-workloads" && problem.Workloads != nil {
+		return fmt.Errorf("%w: %w", coded(problem.Code, message), hasWorkloads(*problem.Workloads))
 	}
 
 	return coded(problem.Code, message)

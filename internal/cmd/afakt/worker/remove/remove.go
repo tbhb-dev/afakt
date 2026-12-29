@@ -5,15 +5,18 @@
 package remove
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 // anew says what a removal means for a worker that isn't gone after all.
@@ -64,10 +67,9 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 	which := fmt.Sprintf("the worker %s (%s, last report %s)", name,
 		cmdutil.Escape(found.Id), cmdutil.Escape(found.Status.ReportedAt))
 
+	held := heldBy(found)
 	if opts.DryRun {
-		_, err = fmt.Fprintf(opts.Out, "Would remove %s. %s\n", which, anew)
-
-		return errors.Join(err)
+		return errors.Join(preview(opts, which, held))
 	}
 
 	err = server.DeleteWorker(ctx, found.Id, tag)
@@ -80,11 +82,84 @@ func Run(ctx context.Context, server factory.ServerWorkers, opts Options) error 
 			" meanwhile, so this command removed nothing."))
 	}
 
+	if refused, has := errors.AsType[*worker.HasWorkloadsError](err); has {
+		err = list(opts.Out, refused.Held)
+		if err != nil {
+			return errors.Join(err)
+		}
+
+		return errors.Join(cmdutil.NewCodeError("worker-has-workloads", "The server still has "+
+			"workloads on "+which+", so this command removed nothing. Their disks are on "+
+			"that computer."))
+	}
+
 	if err != nil {
 		return errors.Join(err)
 	}
 
 	_, err = fmt.Fprintf(opts.Out, "Removed %s. %s\n", which, anew)
+
+	return errors.Join(err)
+}
+
+// heldBy is what the view of a worker says that the server has on it.
+func heldBy(found factory.Worker) worker.Held {
+	var held worker.Held
+
+	if found.Workloads == nil {
+		return held
+	}
+
+	held.Total = found.Workloads.Total
+
+	for _, item := range found.Workloads.Items {
+		one := worker.HeldWorkload{ID: item.Id, Name: "", State: string(item.State)}
+		if item.Name != nil {
+			one.Name = *item.Name
+		}
+
+		held.Workloads = append(held.Workloads, one)
+	}
+
+	return held
+}
+
+// preview says what a removal would do, and changes nothing.
+func preview(opts Options, which string, held worker.Held) error {
+	if held.Total == 0 {
+		_, err := fmt.Fprintf(opts.Out, "Would remove %s. %s\n", which, anew)
+
+		return errors.Join(err)
+	}
+
+	err := list(opts.Out, held)
+	if err != nil {
+		return err
+	}
+
+	_, err = fmt.Fprintf(opts.Out, "Would not remove %s, because the server still has these "+
+		"workloads on it.\n", which)
+
+	return errors.Join(err)
+}
+
+// list writes the workloads that the server has on a worker. Their names come
+// from people, and no text reaches the terminal as it is.
+func list(out io.Writer, held worker.Held) error {
+	var text strings.Builder
+
+	fmt.Fprintf(&text, "Workloads on the worker (%d):\n", held.Total)
+
+	for _, one := range held.Workloads {
+		fmt.Fprintf(&text, "  %s  %s  %s\n", cmdutil.Escape(one.ID),
+			cmdutil.Escape(cmp.Or(one.Name, "-")), cmdutil.Escape(one.State))
+	}
+
+	if more := held.Total - len(held.Workloads); more > 0 {
+		fmt.Fprintf(&text, "  and %d more\n", more)
+	}
+
+	_, err := io.WriteString(out, text.String())
 
 	return errors.Join(err)
 }

@@ -21,7 +21,10 @@ type Registry interface {
 	ReadWorker(ctx context.Context, ref string) (worker.Record, error)
 	// RemoveWorker fails with worker.ErrStale unless the worker with this ID is at
 	// this revision and not removed.
+	// It also fails with a [worker.HasWorkloadsError] while the worker has workloads.
 	RemoveWorker(ctx context.Context, id string, revision uint64) error
+	// HeldWorkloads returns what the server has on the worker with this ID.
+	HeldWorkloads(ctx context.Context, id string) (worker.Held, error)
 }
 
 // Directory answers what people ask about workers, on the server that holds the
@@ -43,6 +46,8 @@ type Worker struct {
 	worker.Record
 
 	Ready worker.Condition // No column has it. Each read works it out.
+	// Held is what the server has on the worker. Only [Directory.Get] reads it.
+	Held worker.Held
 }
 
 // List returns the workers by name.
@@ -59,7 +64,9 @@ func (d *Directory) List(ctx context.Context) ([]Worker, error) {
 	found := make([]Worker, 0, len(records))
 
 	for _, record := range records {
-		found = append(found, Worker{record, record.ConditionAt(now, d.version)})
+		found = append(found, Worker{
+			Record: record, Ready: record.ConditionAt(now, d.version), Held: worker.Held{},
+		})
 	}
 
 	return found, nil
@@ -72,7 +79,14 @@ func (d *Directory) Get(ctx context.Context, ref string) (Worker, error) {
 		return Worker{}, fmt.Errorf("get worker: %w", err)
 	}
 
-	return Worker{record, record.ConditionAt(time.Now(), d.version)}, nil
+	held, err := d.registry.HeldWorkloads(ctx, record.ID)
+	if err != nil {
+		return Worker{}, fmt.Errorf("get worker: %w", err)
+	}
+
+	return Worker{
+		Record: record, Ready: record.ConditionAt(time.Now(), d.version), Held: held,
+	}, nil
 }
 
 // Remove removes the worker that ref names, if it still has this ID and revision, and

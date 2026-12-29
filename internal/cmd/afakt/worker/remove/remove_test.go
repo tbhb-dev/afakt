@@ -5,6 +5,7 @@ package remove_test
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -15,12 +16,15 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/remove"
 	"go.tbhb.dev/afakt/internal/cmdutil"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 // held is one worker of the server.
 type held struct {
 	id, name string
 	revision int
+	// workloads are what the server has on the worker.
+	workloads []worker.HeldWorkload
 }
 
 // server answers as the real one does: a name or an ID finds a worker, and only its
@@ -51,6 +55,7 @@ func (s *server) Worker(_ context.Context, ref string) (factory.Worker, string, 
 
 	one := s.workers[index]
 	found.Id, found.Name, found.Status.ReportedAt = one.id, one.name, "2026-12-29T17:00:00Z"
+	found.Workloads = listed(one.workloads)
 
 	return found, one.tag(), nil
 }
@@ -69,6 +74,8 @@ func (s *server) DeleteWorker(_ context.Context, identifier, tag string) error {
 		return missing()
 	case s.workers[index].tag() != tag:
 		return cmdutil.NewCodeError("revision-mismatch", "the worker changed")
+	case len(s.workers[index].workloads) > 0:
+		return refusal(s.workers[index].workloads)
 	}
 
 	s.workers = slices.Delete(s.workers, index, index+1)
@@ -119,14 +126,14 @@ const (
 	which = "the worker studio (worker_a, last report 2026-12-29T17:00:00Z). "
 )
 
-func studio() *held { return &held{"worker_a", name, 1} }
+func studio() *held { return &held{"worker_a", name, 1, nil} }
 
 func changed(s *server) { s.workers[0].revision++ }
 
 func gone(s *server) { s.workers = s.workers[1:] }
 
 // replaced is a new worker that takes the name of a removed one.
-func replaced(s *server) { s.workers[0] = &held{"worker_b", name, 1} }
+func replaced(s *server) { s.workers[0] = &held{"worker_b", name, 1, nil} }
 
 func TestRemove(t *testing.T) {
 	t.Parallel()
@@ -178,7 +185,7 @@ func others() map[string]func(*server) {
 				changed(s)
 			}
 		},
-		"replace": func(s *server) { s.workers = []*held{{"worker_b", name, 1}} },
+		"replace": func(s *server) { s.workers = []*held{{"worker_b", name, 1, nil}} },
 		"none":    func(*server) {},
 	}
 }
@@ -242,4 +249,57 @@ func TestKeepsToTheID(t *testing.T) {
 				stand.names(), stand.reads)
 		}
 	})
+}
+
+// listed is the view's list of workloads, as the API's type, which this test
+// can't name.
+func listed(workloads []worker.HeldWorkload) *factory.WorkerWorkloads {
+	list := &factory.WorkerWorkloads{Total: len(workloads), Items: nil}
+
+	for _, one := range workloads {
+		var item factory.WorkerWorkload
+
+		item.Id, item.State = one.ID, "exited"
+		if one.Name != "" {
+			item.Name = &one.Name
+		}
+
+		list.Items = append(list.Items, item)
+	}
+
+	return list
+}
+
+func refusal(workloads []worker.HeldWorkload) error {
+	held := worker.Held{Workloads: workloads, Total: len(workloads) + 2}
+
+	return fmt.Errorf("%w: %w", cmdutil.NewCodeError("worker-has-workloads", "refused"),
+		&worker.HasWorkloadsError{Held: held})
+}
+
+// A worker with workloads stays. The command lists them, also with --dry-run,
+// and no name reaches the terminal as it is.
+func TestRemoveWithWorkloads(t *testing.T) {
+	t.Parallel()
+
+	workloads := []worker.HeldWorkload{
+		{ID: "workload_1", Name: "bu\x1bild", State: "exited"},
+		{ID: "workload_2", Name: "", State: "exited"},
+	}
+	stand := serving(&held{"worker_a", name, 1, workloads})
+
+	status, output := execute(t, stand, name)
+	if status != 1 || !strings.Contains(output, "Workloads on the worker (4):\n") ||
+		!strings.Contains(output, "  workload_2  -  exited\n  and 2 more\n") ||
+		!strings.Contains(output, "error: worker-has-workloads: The server still has") ||
+		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 1 {
+		t.Errorf("got %d %q", status, output)
+	}
+
+	status, output = execute(t, stand, name, "--dry-run")
+	if status != 0 || !strings.Contains(output, "Workloads on the worker (2):\n") ||
+		!strings.Contains(output, "Would not remove the worker studio") ||
+		strings.ContainsRune(output, '\x1b') || len(stand.names()) != 1 {
+		t.Errorf("a dry run got %d %q", status, output)
+	}
 }

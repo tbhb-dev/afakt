@@ -76,7 +76,10 @@ func viewWorker(service WorkerService) secretHandler {
 
 		writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
 
-		return http.StatusOK, workerBody(found), nil
+		body := workerBody(found)
+		body.Workloads = new(heldBody(found.Held))
+
+		return http.StatusOK, body, nil
 	}
 }
 
@@ -103,6 +106,18 @@ func removeWorker(service WorkerService) secretHandler {
 
 		return http.StatusNoContent, nil, err
 	}
+}
+
+// heldBody lists the workloads that the server has on a worker.
+func heldBody(held worker.Held) serverv1.WorkerWorkloads {
+	items := make([]serverv1.WorkerWorkload, 0, len(held.Workloads))
+	for _, one := range held.Workloads {
+		items = append(items, serverv1.WorkerWorkload{
+			Id: one.ID, Name: optional(one.Name), State: serverv1.WorkerWorkloadState(one.State),
+		})
+	}
+
+	return serverv1.WorkerWorkloads{Total: held.Total, Items: items}
 }
 
 // workerBody turns a worker into the answer of every route that shows one.

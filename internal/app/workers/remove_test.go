@@ -55,6 +55,10 @@ func (t *table) RemoveWorker(_ context.Context, id string, revision uint64) erro
 	return nil
 }
 
+func (t *table) HeldWorkloads(context.Context, string) (worker.Held, error) {
+	return worker.Held{}, nil
+}
+
 func oneWorker() *table {
 	rows := new(table)
 	rows.row.ID, rows.row.Name, rows.row.Revision = "a", studio, 1

@@ -259,3 +259,33 @@ func TestWorkerRemoval(t *testing.T) {
 		}
 	}
 }
+
+// A removal that the server refuses names the workloads and how many there are.
+func TestWorkerRemovalWithWorkloads(t *testing.T) {
+	t.Parallel()
+
+	refused := &worker.HasWorkloadsError{Held: worker.Held{
+		Workloads: []worker.HeldWorkload{{ID: "workload_1", Name: "build", State: "exited"}},
+		Total:     3,
+	}}
+	mux := http.NewServeMux()
+	own := os.Geteuid()
+	RegisterWorkers(mux, slog.New(slog.DiscardHandler), workerFixture{refused}, own)
+
+	ctx := context.WithValue(t.Context(), callerKey{}, own)
+	request := httptest.NewRequestWithContext(ctx, http.MethodDelete,
+		"/api/v1/workers/"+fixtureName, nil)
+	request.Header.Set("If-Match", `"`+fixtureWorker+`:1"`)
+
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, request)
+
+	body := recorder.Body.String()
+	if recorder.Code != http.StatusConflict ||
+		recorder.Header().Get("Content-Type") != "application/problem+json" ||
+		!strings.Contains(body, `"code":"worker-has-workloads"`) ||
+		!strings.Contains(body, `"workloads":{"items":[{"id":"workload_1","name":"build",`+
+			`"state":"exited"}],"total":3}`) {
+		t.Errorf("got %d %s", recorder.Code, body)
+	}
+}

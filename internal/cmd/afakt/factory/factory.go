@@ -69,6 +69,12 @@ type Worker = serverv1.Worker
 // WorkerCondition says whether a worker is ready.
 type WorkerCondition = serverv1.WorkerCondition
 
+// WorkerWorkloads are the workloads that the view of a worker lists.
+type (
+	WorkerWorkloads = serverv1.WorkerWorkloads
+	WorkerWorkload  = serverv1.WorkerWorkload
+)
+
 // ServerWorkers shows and removes the workers that the running server knows.
 type ServerWorkers interface {
 	// Workers returns the workers that nobody has removed, by name.

@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "answer.go",
         "record.go",
+        "removal.go",
         "result.go",
         "size.go",
         "start.go",

@@ -21,6 +21,7 @@ go_library(
         "output.go",
         "output_read.go",
         "output_status.go",
+        "removal.go",
         "report_starts.go",
         "secret.go",
         "start_status.go",
