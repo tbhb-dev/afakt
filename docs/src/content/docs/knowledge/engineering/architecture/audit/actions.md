@@ -106,7 +106,7 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 | `agents.create` | A caller creates an [agent](../agents/execution.md), and the server its first launch. The launch's history has its end | `change` | Agent, launch, LLM profile, repository |
 | `agents.message` | Somebody gives the agent [more work](../agents/execution.md#more-work-for-an-agent). A launch starts if none is open | `change` | Agent, launch, and the message's ID, but not its text |
 | `agents.stop` | Somebody stops the agent | `after` | Agent, its open launch, and the reason |
-| `agents.delete` (proposed) | Somebody [deletes the agent](../agents/execution.md#launches-in-the-servers-database) | `change` | Agent, the IDs of its launches and sessions, and its workspace |
+| `agents.delete` (proposed) | Somebody [deletes the agent](../agents/execution.md#launches-in-the-servers-database) | `change` | Agent, the IDs of its launches and sessions, and its workspace. A long list has more than one part |
 | `workloads.create`, `workloads.start`, `workloads.unpause` | A workload begins or goes on | `act` | Image digest, [security level](../workloads/security-presets.md), agent |
 | `workloads.stop`, `workloads.kill`, `workloads.pause`, `workloads.delete` | It ends or stands still | `after` | The reason |
 | `workloads.violate-protocol` | The guest [breaks the rules of its connection](../workloads/vm-control-api.md#mistakes-and-attacks). Written by the supervisor | `after` | Kind of violation, and the count |
@@ -116,7 +116,15 @@ What an agent runs inside its own workload isn't here. afakt can't see it reliab
 
 If the supervisor starts a quarantine by itself, it writes the record. The server writes one more when it closes the ports and revokes the launch, with the supervisor's as its cause. That one stays for a year.
 
-**`agents.delete` is a `change`, and not an `after` like `workloads.delete`** (proposed). It destroys the record of what the agent did, so it must not happen without an audit record. Later, IDs in other records lead nowhere, and this record explains why. The agent's stored content goes after the transaction has committed.
+**`agents.delete` is a `change`, and not an `after` like `workloads.delete`** (proposed). It destroys the record of what the agent did, so it must not happen without an audit record. Later, IDs in other records lead nowhere, and the record of the deletion explains why. The agent's stored content goes after the transaction has committed.
+
+**A long list of IDs needs more than one record** (proposed), as in [`audit.expire`](storage.md#expiry). The IDs of 1,000 launches alone take 39 KB, and one record has [at most 8 KiB](writing.md#limits). Without parts, nobody could ever delete such an agent.
+
+- **All parts and the deletion are in one transaction.** If the server can't write one part, the agent stays.
+- **Each part has the agent's ID, its own number, and the number of all parts.** That way, a reader notices a missing one. A short list has one part.
+- **Each launch ID and each session ID is in one part, and in no other.** The workspace is in the first one.
+- **The IDs are objects of their part,** like the commits of a [push](#github). A search for a launch or a session then finds its deletion.
+- **A test deletes an agent with 1,000 launches.** Afterward, the database no longer has the agent, and each of its launch and session IDs is in one part and in no other.
 
 ### Policy, configuration, and updates
 
