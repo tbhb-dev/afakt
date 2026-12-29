@@ -20,6 +20,8 @@ sidebar: {label: Types and providers, order: 1}
 
 Each type has one file, `api/secret/v1/TYPE.json`. Its first definition describes `data`. If the server can generate the value, a second one describes the generator's options. The code generator that reads `api/` today makes the Go and TypeScript types from both.
 
+The name of a type, such as `ssh-key`, is also the name of its file and its command, so it stays in lowercase with dashes (proposed).
+
 `data` is flat. A field is a string, a whole number, or a list of strings. That's enough for every type below, and it lets the command and the web UI make their inputs from the schema.
 
 This is the main part of the one for `ssh-key`:
@@ -33,14 +35,14 @@ This is the main part of the one for `ssh-key`:
     "properties": {
       "privateKey": {"type": "string", "maxLength": 16384},
       "publicKey": {"type": "string", "maxLength": 4096, "readOnly": true, "x-afakt-public": true},
-      "use": {"type": "string", "enum": ["git-signing"], "default": "git-signing", "x-afakt-public": true}
+      "use": {"type": "string", "enum": ["GitSigning"], "default": "GitSigning", "x-afakt-public": true}
     }
   },
   "SshKeyOptions": {
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "algorithm": {"type": "string", "enum": ["ed25519", "ecdsa", "rsa"], "default": "ed25519"}
+      "algorithm": {"type": "string", "enum": ["Ed25519", "ECDSA", "RSA"], "default": "Ed25519"}
     }
   }
 }
@@ -52,7 +54,7 @@ This is the main part of the one for `ssh-key`:
 
 - **Public fields go into the secret's record in the database.** The API, `afakt secret view`, and the web UI show them to whoever may see the record.
 - **Public doesn't mean logged.** No log and no audit record gets any field of `data`.
-- **The whole `data` goes into the [secret store](../../engineering/architecture/secrets/stores.md), public fields too.** The database has a copy. After a crash, the server can make the record again from the stored item.
+- **The whole `data` goes into the [secret store](../../engineering/architecture/secrets/stores.md), public fields too.** The database has a copy. After a crash, the server can make that copy again from the stored item.
 - **The copy changes with the version,** in the same transaction. Otherwise, a rotation could leave the old public key on the screen.
 
 JSON Schema has `writeOnly` for a value that a server accepts and never returns. It lost, because a secret field without it would be public.
@@ -84,7 +86,7 @@ The test for the files in `api/` allows only keywords that it knows. It learns `
 | `agy-login` | `signIn`, the whole file `antigravity-oauth-token-unified` | None | In the terminal |
 | `anthropic-api-key`, `openai-api-key`, `gemini-api-key` | `apiKey` | None | None |
 | `github-packages-token`, `github-token` | `token` | None | None |
-| `github-app` | `privateKey` | `appId` | None |
+| `github-app` | `privateKey` | `appID` | None |
 | `http-basic` | `password` | `hosts`, `username` | None |
 | `http-token` | `token` | `hosts` | None |
 | `ssh-key` | `privateKey` | `publicKey`, computed, and `use` | In the server |
@@ -129,10 +131,11 @@ type Refresher interface {
 }
 ```
 
+- **The provider's facts also say which fields a user of the type gets.** The model gateway gets the token or key of a model type, and the part that pulls images gets a packages token. Each use still needs its grant, and the audit records it as today.
 - **A provider has only what its type needs.** Beside `Provider`, each interface is optional. `Preparer`, which looks for a vendor's tool before a sign-in, doesn't change.
 - **The server checks `data` against the schema first.** A provider gets only the fields that its type has. Then `Complete` checks what a schema can't, such as whether a key has a passphrase.
 - **`secret.Data` prints as `[secret]`,** as the value does today. Only the provider and the one function that copies public fields can open it. That function reads the marker from the schema, and a provider can't change what's public.
-- **An error contains a field and a rule,** such as `privateKey` and `too-long`. It never has text from the program that checks the schema, because that can quote the value.
+- **An error contains a field and a rule,** such as `privateKey` and `TooLong`. It never has text from the program that checks the schema, because that can quote the value.
 
 ## Generators
 
@@ -145,5 +148,5 @@ A **generator** makes the value of a new secret. It isn't the part that requests
 
 - **A sign-in needs the person's browser and terminal.** The server may run on another computer, and has neither.
 - **A generated private key never leaves the server.** The answer has the public fields only.
-- **The one for `ssh-key` makes an Ed25519 key unless the caller asks for another.** `ecdsa` means the curve P-256, and `rsa` a key of 4,096 bits.
+- **The one for `ssh-key` makes an Ed25519 key unless the caller asks for another.** `ECDSA` means the curve P-256, and `RSA` a key of 4,096 bits.
 - **The server checks generated `data` like any other,** with the schema and `Complete`.

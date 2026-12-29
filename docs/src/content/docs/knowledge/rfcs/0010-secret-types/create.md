@@ -31,7 +31,7 @@ Each type is a command of its own, so `afakt secret create ssh-key --help` shows
 | Public, a list | The same without the last `s`, once for each entry | `--host npm.example.com --host npm.example.org` |
 | Secret | One with the path of a file, or `-` for standard input | `--private-key-file widgets.pem` |
 | Computed | None | |
-| An option of the generator | One with its value | `--algorithm rsa` |
+| An option of the generator | One with its value | `--algorithm RSA` |
 
 **No option takes a secret value itself.** Other programs on the computer can see the arguments of a command, and the shell saves them in its history. `--token-file -` replaces today's `--stdin`. Only one option of a call can read standard input.
 
@@ -46,6 +46,8 @@ One line break at the end of a file or of standard input doesn't count, except f
 
 An option of the generator beside a secret field is an error, because the two contradict each other.
 
+`--dry-run` starts no generator. For a type whose generator would run, it only checks the name and that the secret store answers.
+
 ### Sign-ins for models
 
 | Type | What the command runs | What it sends |
@@ -53,6 +55,8 @@ An option of the generator beside a secret field is an error, because the two co
 | `claude-code-oauth-token` | `claude setup-token` | The token that the person pastes at the hidden prompt |
 | `codex-login` | `codex login`, with a new folder as its home | The file `auth.json` from that folder |
 | `agy-login` | `agy login`, with a new folder as its home | The file `antigravity-oauth-token-unified` from that folder |
+
+**`claude setup-token` prints the token on the screen,** and afakt can't change that, because it runs the vendor's program unmodified. The command says so before it starts. The hidden prompt keeps the token off the screen a second time.
 
 The command deletes the folder once the server has saved the secret, or if anything fails. The person's everyday sign-in doesn't change. Today, the manual has a script for Codex that does the same by hand.
 
@@ -67,14 +71,14 @@ ssh -t build.example.com afakt secret create claude-code-oauth-token primary --t
 `POST /api/v1/secrets` takes a name, a type, and either `data` or `generate`:
 
 ```json
-{"name": "widgets-reader", "type": "github-app", "data": {"appId": 123456, "privateKey": "-----BEGIN RSA PRIVATE KEY-----\n…"}}
+{"name": "widgets-reader", "type": "github-app", "data": {"appID": 123456, "privateKey": "-----BEGIN RSA PRIVATE KEY-----\n…"}}
 ```
 
 ```json
-{"name": "github-bot", "type": "ssh-key", "generate": {"algorithm": "ed25519"}}
+{"name": "github-bot", "type": "ssh-key", "generate": {"algorithm": "Ed25519"}}
 ```
 
-- **A request has one of the two, and never both.** `generate` for a type without a generator in the server gets `generator-unavailable`.
+- **A request has one of the two, and never both.** `generate` for a type without a generator in the server gets `GeneratorUnavailable`.
 - **With `generate`, the fixed public fields go into `publicData`,** such as `use` of an `ssh-key`.
 - **The answer is the record, with `publicData`.** It has the public fields of the current version. No answer has a secret field, except the one to a [`reveal`](../../engineering/architecture/secrets/access.md#reveal).
 - **The server writes fixed defaults into `data` once,** at creation, so a later version of afakt doesn't change an existing secret.

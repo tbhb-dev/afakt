@@ -24,8 +24,8 @@
         "use": {
           "description": "What the server may do with the key.",
           "type": "string",
-          "enum": ["git-signing"],
-          "default": "git-signing",
+          "enum": ["GitSigning"],
+          "default": "GitSigning",
           "x-afakt-public": true
         }
       }
@@ -38,8 +38,8 @@
         "algorithm": {
           "description": "The type of the key.",
           "type": "string",
-          "enum": ["ed25519", "ecdsa", "rsa"],
-          "default": "ed25519"
+          "enum": ["Ed25519", "ECDSA", "RSA"],
+          "default": "Ed25519"
         }
       }
     }

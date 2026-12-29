@@ -7,9 +7,9 @@
       "description": "The data of a secret of the type github-app.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["appId", "privateKey"],
+      "required": ["appID", "privateKey"],
       "properties": {
-        "appId": {
+        "appID": {
           "description": "The App's ID on GitHub.",
           "type": "integer",
           "minimum": 1,

@@ -35,6 +35,7 @@ The operator decided these points:
 - A type can have a generator, and generators aren't limited to the command line. Those for model sign-ins are.
 - A person can create an `ssh-key` with `afakt secret create`, and also in the web UI.
 - Secret types have one good provider interface.
+- Names follow [the conventions of the Kubernetes API](https://github.com/kubernetes/community/blob/master/contributors/devel/sig-architecture/api-conventions.md), such as `appID` for a field and `GitSigning` for a value.
 
 **Everything else in these pages is a proposal.** afakt hasn't built any of it.
 
@@ -67,4 +68,4 @@ The folder of this RFC in the repository also has three complete schemas: `schem
 
 ## Saved sign-ins
 
-**After the update, a person signs in again once.** The sign-ins that a server has already saved have a `value` and no `data`. afakt doesn't convert them.
+**After the update, a person signs in again once,** as the operator decided. The sign-ins that a server has already saved have a `value` and no `data`. afakt doesn't convert them.
