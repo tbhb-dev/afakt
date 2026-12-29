@@ -91,7 +91,7 @@ x-afakt-requirements:
   - id: patch-limits
     text: The host takes at most 8 MiB and 1 minute for a patch.
     evidence:
-      - test: internal/adapter/inbound/guestconn/diff_test.go#TestDiffCaller
+      - test: internal/adapter/inbound/guestconn/diff_test.go#TestDiffMaxPatch
         shows: stand-in
       - test: internal/adapter/inbound/guestconn/diff_test.go#TestDiffTimeLimit
         shows: stand-in
@@ -135,7 +135,7 @@ A patch that's too large or too late fails only its call, and the session goes o
 | The guest can have 144 streams open at a time. | None |
 | A message that doesn't fit its schema ends the session. | `TestBadMessages` |
 | An answer that the host didn't ask for ends the session. | `TestUnknownAnswersEndSession`, `TestAbandonedLimit`, `TestLateAndUnknownAnswers` |
-| The host takes at most 8 MiB and 1 minute for a patch. | `TestDiffCaller`, `TestDiffTimeLimit` |
+| The host takes at most 8 MiB and 1 minute for a patch. | `TestDiffMaxPatch`, `TestDiffTimeLimit` |
 | A patch that broke off, or whose size or digest differs from the guest's, fails the call. | `TestDiffWhole` |
 
 ## Limits

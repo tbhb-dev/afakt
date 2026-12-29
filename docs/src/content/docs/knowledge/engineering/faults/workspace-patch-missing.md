@@ -20,7 +20,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/diff_test.go#TestDiffTimeLimit"
     shows: stand-in
-  - test: "internal/adapter/inbound/guestconn/diff_test.go#TestDiffCaller"
+  - test: "internal/adapter/inbound/guestconn/diff_test.go#TestDiffMaxPatch"
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/diff_linux_test.go#TestDiffRefused"
     shows: stand-in
