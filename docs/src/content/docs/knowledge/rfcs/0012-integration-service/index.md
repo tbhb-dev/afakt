@@ -27,34 +27,36 @@ sidebar: {label: Overview, order: 0}
 The [integration service](../../engineering/architecture/project-management/integrations.md) keeps afakt's records and a forge in step. The pages on [its workflows](../../engineering/architecture/project-management/workflows/index.md) say how it reads, compares, and writes. This RFC proposes the parts around them.
 
 1. **One reader takes in the events.** It confirms an event only after the database has the entry for the read.
-2. **One gate for each installation sets when a call may go out.** Every caller passes it, whichever workflow it's in. It counts REST and GraphQL apart.
+2. **One limiter for each installation sets when a call may go out.** Every caller passes it, whichever workflow it's in. It counts REST and GraphQL apart.
 3. **The port records a refusal of the credentials next to the credential.** A refused key of the App goes on the forge connection, and a refused or suspended installation on the installation.
-4. **Each integration keeps one workflow of each kind.** The gate, not the workflow, keeps the calls of two projects apart.
+4. **Each integration keeps one workflow of each kind.** The limiter, not the workflow, keeps the calls of two projects apart.
 5. **The first use is to follow a pull request.** afakt records its head and checks, with its entry in the merge queue and the checks that its target branch requires.
 
 None of this exists yet. The receiver of webhooks is a separate piece of work, which [Receiving](../../engineering/architecture/github-webhooks/receiving.md) describes.
 
 ## The parts
 
-![The receiver publishes an external event to NATS. Intake, in the integration service, reads it and adds an entry to the list to read in the database. The Read, Comparison, and Write workflows, and the workflows of work and change management, call the forge only through the forge port. In the port, a gate for each installation makes calls wait when they have to. The work service changes the records.](./parts.d2)
+![The receiver publishes an external event to NATS. Intake, in the integration service, reads it and adds an entry to the list to read in the database. The Read, Comparison, and Write workflows, and the workflows of work and change management, call the forge only through the forge port. In the port, a limiter for each installation makes calls wait when they have to. The work service changes the records.](./parts.d2)
 
 | Part | What it does | Page |
 | --- | --- | --- |
 | Intake | Turns an external event into an entry on the list to read | [Intake](intake.md) |
 | Lists and cursors | Keep what's still to read or to send, and how far each comparison got | [Intake](intake.md#the-services-own-tables) |
 | Forge port | The one way to a forge, with an adapter for GitHub and a stand-in for tests | [Calls](calls.md) |
-| Gate | Holds back a call that the limits or a refusal don't allow | [Calls](calls.md#the-gate) |
+| Limiter | Holds back a call that the limits or a refusal don't allow | [Calls](calls.md#the-limiter) |
 | Workflows | Read, compare, and write | [Workflows of project management](../../engineering/architecture/project-management/workflows/index.md) |
 
 The records that say where to call, and with what, come from the model of [project management](../../engineering/architecture/project-management/integrations.md):
 
 | Record | What it has | Who it belongs to |
 | --- | --- | --- |
-| Forge connection | The kind and address of the forge, the GitHub App's ID, and the name of the secret with its key | The server |
+| Forge connection | The kind and address of the forge, the GitHub App's ID, and the names of the secrets with its key and its webhook secret | The server |
 | Installation | The installation's ID, its account, and its limits for calls | A forge connection |
 | Integration | One installation, and a list of repositories | A project |
 
 A repository belongs to one integration. An event from it then has one project, and one installation makes every call about it.
+
+**The events come from a webhook of the organization,** not from the webhook of the App, which stays off. GitHub offers [each event that afakt reads](../../engineering/architecture/github-webhooks/translation.md) [there too](https://docs.github.com/en/webhooks/webhook-events-and-payloads). The App is for the calls.
 
 ## Needs and systems
 
@@ -94,7 +96,7 @@ Alarms tell the operator about problems that nobody would see in time. One is fo
 ## Pages
 
 - [Intake](intake.md) follows an event to the list, and names the service's tables and what it may write.
-- [Calls](calls.md) covers the port, the gate, the credentials, the errors, and the facts about GitHub behind them.
+- [Calls](calls.md) covers the port, the limiter, the credentials, the errors, and the facts about GitHub behind them.
 - [Order of work](steps.md) lists the pull requests with their tests, and what's left for later.
 - [What changes elsewhere](changes.md) lists the sentences on other pages that this replaces.
 
@@ -104,8 +106,8 @@ Each one has a recommendation. The operator hasn't answered any yet.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | Where do the limits, the one call at a time, and the breaker live? Projects can share an installation, and workflows of other areas call the forge too | In a [gate for each installation](calls.md#the-gate), inside the port. The other way, one workflow for each installation that makes all calls, would send the work of every area through one queue |
-| 2 | Does the gate keep its state in memory, or in the database? | In memory, because the server runs once for each database. Refusals are in the database. After a restart, the gate reads the limits again from the first answer |
+| 1 | Where do the limits, the one call at a time, and the breaker live? Projects can share an installation, and workflows of other areas call the forge too | In a [limiter for each installation](calls.md#the-limiter), inside the port. The other way, one workflow for each installation that makes all calls, would send the work of every area through one queue |
+| 2 | Does the limiter keep its state in memory, or in the database? | In memory, because the server runs once for each database. Refusals are in the database. After a restart, the limiter reads the limits again from the first answer |
 | 3 | Does afakt learn of a changed branch rule from an event, or by reading? | By reading, with each comparison. The events for rules need read access to the administration of repositories, which afakt otherwise doesn't need |
 | 4 | Does the adapter use GitHub's GraphQL API? | Yes, for the merge queue. GitHub's REST API doesn't list it |
 | 5 | May a server have two GitHub Apps on the same address? | Yes, each with its own connection, because [two organizations need two private Apps](../../engineering/architecture/github-webhooks/index.md#app-and-secret). A repository is then unique by the forge's address and its ID, not by its connection, and an event still points to one |

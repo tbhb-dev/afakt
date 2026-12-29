@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Calls to the forge
-description: The forge port, the gate that holds calls back, the credentials and their refusals, and the facts about GitHub that they rest on.
+description: The forge port, the limiter that holds calls back, the credentials and their refusals, and the facts about GitHub that they rest on.
 x-afakt-id: 01mb1wabrrf2vahzd89f7fe9g1
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -16,7 +16,7 @@ sidebar: {label: Calls, order: 2}
 
 # Calls to the forge
 
-All calls to a forge use [one port](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge). The adapter for GitHub alone knows GitHub's terms and limits. A stand-in takes its place in tests, and answers as GitHub does, also when GitHub refuses. The calls run in the server (proposed), where one gate sees them.
+All calls to a forge use [one port](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge). The adapter for GitHub alone knows GitHub's terms and limits. A stand-in takes its place in tests, and answers as GitHub does, also when GitHub refuses. The calls run in the server (proposed), where one limiter sees them.
 
 ## The port's reads
 
@@ -33,9 +33,9 @@ The port grows with its callers. Following a pull request takes these reads firs
 
 Each method takes the installation, and returns either a result or one of the [errors below](#errors). Rate numbers and tokens stay inside.
 
-## The gate
+## The limiter
 
-A gate inside the port serves one installation. Before a request to GitHub, the adapter gets either “go” or “not before” a time from it.
+A limiter inside the port serves one installation. Before a request to GitHub, the adapter gets either “go” or “not before” a time from it.
 
 It holds these:
 
@@ -51,19 +51,21 @@ It holds these:
 2. The comparison, and the reads for what it found. It's what finds everything that an event missed. Those reads stop when less than a tenth of the hour's calls remains, because events that intake dropped can come back through them.
 3. Reads after events. Their share is at most half of the calls of an hour and 300 a minute, as [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) proposes. They also stop when less than a quarter of the hour's calls remains. An entry that waits for this share doesn't hold up the others.
 
-**A caller waits for its turn, but never for a limit.** With another request still open, the gate holds the next caller for up to five seconds. If a limit, the breaker, or a refusal is in the way, it answers at once with the time, and the [workflow keeps that time](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge).
+**A caller waits for its turn, but never for a limit.** With another request still open, the limiter holds the next caller for up to five seconds. If a limit, the breaker, or a refusal is in the way, it answers at once with the time, and the [workflow keeps that time](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge).
 
-**After a restart,** the gate doesn't know the limits until the first answer. The count of reads after events starts at zero, so a flood right after a restart can use more than half. The floor of a quarter still keeps calls for merges. The gate assumes [one server](../0004-server-on-kubernetes/index.md). More than one would need it in the database, which this RFC doesn't design.
+**After a restart,** the limiter doesn't know the limits until the first answer. The count of reads after events starts at zero, so a flood right after a restart can use more than half. The floor of a quarter still keeps calls for merges. The limiter assumes [one server](../0004-server-on-kubernetes/index.md). More than one would need it in the database, which this RFC doesn't design.
 
 ## Credentials
 
 | Credential | Belongs to | Kept in |
 | --- | --- | --- |
-| The private key of the GitHub App | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md), with the type `forge-github-app` (proposed) |
-| The webhook secret | Forge connection | The server's settings at first, later the store for secrets |
+| The private key of the GitHub App | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md), with the type [`github-app`](../0010-secret-types/types.md#fields-of-each-type) |
+| The webhook secret | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md), with the new type `github-webhook-secret` |
 | An installation token, which [works for one hour](../../../../../constraints/github-token-one-hour.yaml) | Installation | The server's memory. Never in a record, a log, or a workflow's history |
 
-**The App's key has a type that only the integration service can use** (proposed). If a workload's spec uses a `forge-github-app` secret, afakt refuses the spec. With the plain type `github-app`, a [`gitPush` entry](../0009-credential-brokering/signing.md#gitpush) could get write access from the same key. When the webhook secret moves to the store, it also gets its own type. A connection's record has the names of its secrets, and never their values. Its address and App ID never change. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
+**Both secrets are in the store from the start.** The type `github-app` of [RFC-0010](../0010-secret-types/index.md) has the App's ID, which can't change, and its key. The webhook secret gets a new type, `github-webhook-secret`, with one field, `secret`, of at least 32 characters, as [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) requires. The folder of this RFC in the repository has its schema, `schema/github-webhook-secret.json`. No entry of a workload takes that type. The receiver and the port get each value from the secrets service with a [grant](../../engineering/architecture/secrets/access.md#grants) (proposed). A rotation [deletes the version before](../../engineering/architecture/secrets/rotation.md#versions), so the receiver keeps the old webhook secret in memory for the day in which it still accepts it, and a restart ends that early (proposed).
+
+**A workload can't use a secret that a forge connection names** (proposed). Without this rule, a [`gitPush` entry](../0009-credential-brokering/signing.md#gitpush) could get write access from the App's key. A connection's record has the names of its secrets, and never their values. Its address and App ID never change, and it refuses a secret with another App ID. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
 
 **A token of the port never leaves the server.** [Credential brokering](../0009-credential-brokering/index.md) requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only, and Write requests its own when it comes.
 
@@ -78,7 +80,7 @@ The adapter tells the cases apart by the status, the headers, and the message of
 | Refuses the new token too, or has suspended or removed the installation | Marks the installation | Refused |
 | Refuses, because the App lacks a permission | Nothing more | Not allowed, with the permission's name if GitHub says it |
 | Says that there's no such record | Nothing more | Not found, and Read then [checks the repository](../../engineering/architecture/project-management/workflows/read/index.md#moves) |
-| Allows no more calls for now | Closes the gate until the time in the answer. Without one, for a minute, and longer after each further refusal | Not before that time |
+| Allows no more calls for now | Stops calls until the time in the answer. Without one, for a minute, and longer after each further refusal | Not before that time |
 | Doesn't answer, or fails on its side | Counts toward the breaker | Not before a time |
 
 **The port tries a refused key or installation again every ten minutes,** and removes the mark once it works. A new key clears it. If somebody restores an installation on GitHub, it comes back without a step in afakt, and the calls that waited for it go on. When a mark goes, the integration service wakes the workflows of each integration that used it, and they leave `locked-out` (proposed). GitHub also refuses a good key when the server's clock is wrong, because the signed statement has times in it. If the `Date` header of the answer is more than a minute off, the refusal says so. A missing permission isn't a refusal of the credentials: the other calls go on, and the integration shows what's missing.

@@ -23,13 +23,15 @@ The first goal is that afakt follows a pull request on GitHub. Its record change
 | # | What it adds | Needs | Proof |
 | --- | --- | --- | --- |
 | 1 | The port, the reads of the [table](calls.md#the-ports-reads), tokens, errors, and the stand-in | A test App on GitHub, to record its answers | The stand-in's answers match recorded ones, and one run reads a real pull request |
-| 2 | The gate | 1 | Properties: an installation never has two requests at once or a call before its time, and calls for merges stay while events flood |
+| 2 | The limiter | 1 | Properties: an installation never has two requests at once or a call before its time, and calls for merges stay while events flood |
 | 3 | Intake and the list to read | The tables of connections, installations, integrations, and repositories | A server that ends at each point still reads every entry once it's back |
 | 4 | Read of pulls and checks | 3, and the tables of pulls and checks | With the stand-in, the records show a pushed commit and a finished check |
 | 5 | Comparison, for pulls | 4 | The test drops each event, also those of a pull that opens and merges between two comparisons, and the records still match within 15 minutes |
 | 6 | Queue entries, merges, and required checks | 5 | A pull that merges through a queue has its tested commit, and the branch has its required checks |
 
 Each one also adds the fault pages for its code, and points the alarms to them.
+
+The receiver reads its secret from a file at first. Before [its way in from the internet](../../engineering/architecture/github-webhooks/index.md#the-way-in-from-the-internet) opens, one more pull request moves it to the store, with the type `github-webhook-secret`, and removes the file setting. It builds on the secret types of [RFC-0010](../0010-secret-types/index.md).
 
 Pull requests 1 and 2 don't need the model's tables, which lets them start right away. Each one is small enough for one review.
 
