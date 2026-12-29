@@ -15,7 +15,7 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 3
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/workloads_internal_test.go#TestWorkloadAfterRestart"
+  - test: "internal/bootstrap/server/server_internal_test.go#TestWorkloadAfterRestart"
     shows: real-service
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]

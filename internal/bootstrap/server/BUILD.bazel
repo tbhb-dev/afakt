@@ -68,7 +68,6 @@ go_test(
         "secrets_internal_test.go",
         "server_internal_test.go",
         "signin_internal_test.go",
-        "workloads_internal_test.go",
     ],
     # A failure then prints its seed, and no file.
     args = ["-rapid.nofailfile"],
