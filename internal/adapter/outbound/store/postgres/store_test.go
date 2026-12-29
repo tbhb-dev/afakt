@@ -102,6 +102,7 @@ func TestStore(t *testing.T) {
 	storetest.Workers(t, database, storetest.PostgresWorkerColumns)
 	storetest.Workloads(t, store, database, true)
 	storetest.StartStatus(t, store, database, true)
+	storetest.Content(t, store, database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)

@@ -137,6 +137,7 @@ components:
   app_workerreport: {in: internal/app/workerreport}
   app_workers: {in: internal/app/workers}
   app_workload: {in: internal/app/workload}
+  app_content: {in: internal/app/workload/content}
   workflow: {in: internal/workflow}
   activities: {in: internal/workflow/activities}
   config: {in: internal/config}
@@ -446,6 +447,7 @@ deps:
   app_workerreport: {mayDependOn: [domain_worker, s_faults], canUse: [rapid]}
   app_workers: {mayDependOn: [app_workers, domain_worker], canUse: [rapid]}
   app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
+  app_content: {mayDependOn: [app_content, domain_typeid, domain_workload, s_idbytes], canUse: [rapid]}
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agent, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders], canUse: [toml]}
@@ -466,6 +468,7 @@ deps:
   in_httpapi:
     mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
+                  app_content,
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
@@ -502,10 +505,10 @@ deps:
     canUse: [pgx]
   out_records: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid, domain_worker, domain_workload]}
   out_storetest:
-    mayDependOn: [app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership, domain_secret,
-                  domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
+    mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership,
+                  domain_secret, domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
     canUse: [rapid]
-  out_nats: {mayDependOn: [out_nats, s_faults], canUse: [nats]}
+  out_nats: {mayDependOn: [app_content, domain_workload, out_nats, s_faults], canUse: [nats, rapid]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}
@@ -777,7 +780,7 @@ deps:
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
-                  app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
+                  app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,

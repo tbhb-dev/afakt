@@ -12,11 +12,13 @@ go_library(
         "bus.go",
         "content.go",
         "doc.go",
+        "objects.go",
         "streams.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/nats",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/workload",
         "//internal/support/faults",
         "//vendor/github.com/nats-io/nats.go:nats_go",
         "//vendor/github.com/nats-io/nats.go/jetstream",

@@ -10,6 +10,7 @@ go_library(
     name = "workload",
     srcs = [
         "command.go",
+        "content.go",
         "disks.go",
         "images.go",
         "local.go",

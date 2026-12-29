@@ -17,6 +17,7 @@ import (
 	"time"
 
 	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/app/workload/content"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
@@ -40,8 +41,8 @@ type Files interface {
 	Watch(service context.Context, interval time.Duration)
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, Pull, OpenPart, and the
-// web UI's two fields can be empty.
+// Server is the API with everything behind it. Only Socket, Runtime, Pull, OpenPart,
+// Content, and the web UI's two fields can be empty.
 type Server struct {
 	Version, Project string
 
@@ -61,6 +62,9 @@ type Server struct {
 	Pull         func(ctx context.Context, reference string) (digest string, err error)
 	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
 	OpenPart func(digest string) (workload.ImagePart, error)
+
+	// Content stores the inputs and outputs of workloads.
+	Content *content.Service
 
 	ReadWorkload interface {
 		Record(ctx context.Context, projectID, id string) (workload.Record, error)

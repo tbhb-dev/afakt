@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package content
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// Run sweeps the stored content at once and then after each interval, until ctx
+// ends. One sweep follows another, so they never overlap. It logs a failure once
+// for each change, and the next sweep tries again.
+func (s *Service) Run(ctx context.Context, log *slog.Logger, interval time.Duration) {
+	var failure string
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for ctx.Err() == nil {
+		err := s.Sweep(ctx)
+
+		switch {
+		case ctx.Err() != nil:
+			return
+		case err != nil && err.Error() != failure:
+			failure = err.Error()
+			log.WarnContext(ctx, "couldn't clean up workload content, and tries again",
+				"error", err)
+		case err == nil && failure != "":
+			failure = ""
+
+			log.InfoContext(ctx, "cleaned up workload content again")
+		}
+
+		select {
+		case <-ctx.Done():
+		case <-ticker.C:
+		}
+	}
+}
+
+// Sweep deletes content that was never completed in time, and content that
+// nothing has referred to for [workload.UnreferencedContentAge]. It first marks
+// the record, then removes the object, and deletes the record last, so the next
+// sweep goes on after a crash at any of these points.
+//
+// Content of a workload that exists stays, because the rows of its starts and
+// parts refer to it.
+func (s *Service) Sweep(ctx context.Context) error {
+	return errors.Join(s.mark(ctx), s.remove(ctx))
+}
+
+func (s *Service) mark(ctx context.Context) error {
+	var (
+		after    string
+		failures []error
+	)
+
+	now := s.now()
+	before := now.Add(-workload.UnreferencedContentAge)
+
+	for {
+		page, err := s.records.ExpiredContent(ctx, now, before, after)
+		if err != nil || len(page) == 0 {
+			return errors.Join(append(failures, err)...)
+		}
+
+		for _, id := range page {
+			err = s.records.MarkContent(ctx, id, now, before)
+			if err != nil {
+				failures = append(failures, fmt.Errorf("mark %s: %w", id, err))
+			}
+		}
+
+		after = page[len(page)-1]
+	}
+}
+
+func (s *Service) remove(ctx context.Context) error {
+	var (
+		after    string
+		failures []error
+	)
+
+	for {
+		page, err := s.records.DeletingContent(ctx, after)
+		if err != nil || len(page) == 0 {
+			return errors.Join(append(failures, err)...)
+		}
+
+		for _, content := range page {
+			err = s.objects.Remove(ctx, content.ObjectName, content.ObjectNUID)
+			if err == nil {
+				err = s.records.RemoveContent(ctx, content.ID)
+			}
+
+			if err != nil {
+				failures = append(failures, fmt.Errorf("delete %s: %w", content.ID, err))
+			}
+		}
+
+		after = page[len(page)-1].ID
+	}
+}

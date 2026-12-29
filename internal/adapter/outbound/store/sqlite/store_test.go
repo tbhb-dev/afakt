@@ -39,6 +39,7 @@ func TestStore(t *testing.T) {
 	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
 	storetest.Workloads(t, store, database, false)
 	storetest.StartStatus(t, store, database, false)
+	storetest.Content(t, store, database, false)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))

@@ -28,6 +28,7 @@ go_library(
         "//api/server/v1",
         "//internal/app/agent",
         "//internal/app/secrets",
+        "//internal/app/workload/content",
         "//internal/domain/agent",
         "//internal/domain/llmprofile",
         "//internal/domain/ownership",
