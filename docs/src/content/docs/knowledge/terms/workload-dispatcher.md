@@ -13,4 +13,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-afakt plans to start one each time a [workload](workload.md) starts, whether an agent runs in it or not. It asks for the [placement](placement.md) and then starts the [workload runner](workload-runner.md) on the chosen [worker](worker.md). It doesn't know agents. The code doesn't have this workflow yet. [Scheduling](../engineering/architecture/workloads/scheduling.md#from-the-reservation-to-the-start) has its steps.
+afakt plans to start one each time a [workload](workload.md) starts, whether an agent runs in it or not. It asks for the [placement](placement.md) and then starts the [workload runner](workload-runner.md) on the chosen [worker](worker.md). It doesn't know agents: the [agent dispatcher](agent-dispatcher.md) does, and starts this one for each launch. The code doesn't have this workflow yet. [Scheduling](../engineering/architecture/workloads/scheduling.md#from-the-reservation-to-the-start) has its steps.

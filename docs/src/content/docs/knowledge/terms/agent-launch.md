@@ -6,7 +6,7 @@ description: One run of an agent's harness, as the main process of one workload.
 x-afakt-term-status: approved
 tags: [agents, workloads]
 x-afakt-relations:
-  distinct-from: [agent-session.md, agent.md]
+  distinct-from: [agent-session.md]
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T14:40:00Z"
