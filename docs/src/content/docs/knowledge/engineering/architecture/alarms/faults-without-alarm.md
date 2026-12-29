@@ -101,6 +101,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
+A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. The worker doesn't send reports yet.
+
 ## An alarm can't help
 
 If [the shell hook can't log a refusal](../../faults/command-refusal-log-unavailable.md), only the hook sees the failed write. The harness gets the decision directly.
