@@ -12,6 +12,7 @@ go_test(
     srcs = [
         "agent_test.go",
         "limits_test.go",
+        "unknown_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [

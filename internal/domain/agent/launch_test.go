@@ -4,10 +4,17 @@
 package agent_test
 
 import (
+	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"reflect"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
+
+	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
 )
@@ -42,8 +49,7 @@ func TestLaunchValidate(t *testing.T) {
 
 	valid := validLaunch()
 
-	// Ordinary prompts such as Markdown lists may start with a hyphen.
-	for _, prompt := range []string{"-p", "- first item"} {
+	for _, prompt := range []string{"-p", "- first item"} { // A Markdown list starts with a hyphen.
 		dashed := valid
 		dashed.Prompt = prompt
 
@@ -82,6 +88,8 @@ func TestLaunchValidate(t *testing.T) {
 			&changed.RepositoryCommit,
 			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
+		"model":  {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
+		"effort": {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
 		"prompt": {
 			&changed.Prompt,
 			[]string{"", " \n\t", "a\x00b", "\xff"},
@@ -97,6 +105,118 @@ func TestLaunchValidate(t *testing.T) {
 				t.Errorf("%s %.20q: %v", field, value, got)
 			}
 		}
+	}
+}
+
+// A launch can name a model and an effort, or leave either to the harness.
+func TestLaunchModel(t *testing.T) {
+	t.Parallel()
+
+	for _, model := range []string{
+		"", "a", "opus[1m]", "us.anthropic/claude:v1_0", strings.Repeat("a", 64),
+	} {
+		for _, effort := range []string{"", "low", "medium", "high", "xhigh", "max"} {
+			named := validLaunch()
+			named.Model, named.Effort = model, effort
+
+			err := named.Validate()
+			if err != nil {
+				t.Errorf("%q with %q: %v", model, effort, err)
+			}
+		}
+	}
+}
+
+// Safety: a decoded launch knows every field that an encoded one has.
+func TestLaunchFields(t *testing.T) {
+	t.Parallel()
+
+	names := 0
+
+	for field := range reflect.TypeFor[agent.Launch]().Fields() {
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
+		if name == "" {
+			continue
+		}
+
+		var decoded agent.Launch
+
+		err := json.Unmarshal([]byte(`{"`+name+`":null}`), &decoded)
+		if got := fmt.Sprint(decoded.Validate()); err != nil || strings.Contains(got, "unknown") {
+			t.Errorf("%s: %v, %s", name, err, got)
+		}
+
+		names++
+	}
+
+	if names < 10 {
+		t.Fatalf("found %d fields", names)
+	}
+}
+
+// Safety: whatever a launch's unknown fields are called, and whatever else is bad in it,
+// Validate names the first one, the same each time, in a short line of printable ASCII.
+func TestLaunchUnknownField(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		long := rapid.Map(rapid.IntRange(1, 1<<16), func(n int) string {
+			return strings.Repeat("é\x00", n)
+		})
+		odd := rapid.SampledFrom([]string{"", "allowed_commands", "Model", "a\x1b[2J", "a\nb"})
+		names := rapid.SliceOfN(rapid.OneOf(odd, long, rapid.String()), 1, 4).
+			Filter(func(names []string) bool { return !slices.Contains(names, "worker") }).
+			Draw(trial, "names")
+
+		var stored strings.Builder
+
+		stored.WriteString(`{"worker":"Not valid"`)
+
+		for _, name := range names {
+			quoted, err := jsontext.AppendQuote(nil, name)
+			if err != nil {
+				trial.Skip(err)
+			}
+
+			stored.WriteString("," + string(quoted) + `:{"model":[1]}`)
+		}
+
+		stored.WriteString("}")
+
+		var said [2]string
+
+		for read := range said {
+			var launch agent.Launch
+
+			err := json.Unmarshal([]byte(stored.String()), &launch)
+			invalid := launch.Validate()
+
+			refused := errors.Is(invalid, agent.ErrInvalidLaunch)
+			if err != nil || !refused || launch.Worker != "Not valid" {
+				trial.Fatalf("decoded %+v: %v, %v", launch, err, invalid)
+			}
+
+			said[read] = invalid.Error()
+		}
+
+		first := names[0][:min(len(names[0]), 64)]
+		want := "invalid agent launch: unknown field " + strconv.QuoteToASCII(first)
+
+		if said != [2]string{want, want} || len(want) > 500 {
+			trial.Fatalf("said %q, want %q", said, want)
+		}
+	})
+}
+
+// Other JSON than an object is no launch.
+func TestLaunchDecode(t *testing.T) {
+	t.Parallel()
+
+	var launch agent.Launch
+
+	err := json.Unmarshal([]byte("[]"), &launch)
+	if err == nil {
+		t.Error("a list became a launch")
 	}
 }
 

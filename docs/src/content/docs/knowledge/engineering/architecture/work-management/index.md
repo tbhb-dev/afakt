@@ -73,7 +73,7 @@ A big change goes through these steps, and somebody checks each result before th
 | Judge a goal | The intent, and the result in use | A validation |
 | Finish | The verifications, the children, the pulls, the blockers, and the validation of a goal | The state `done` |
 
-At any step, an agent that can't go on writes a question. That also happens when something needs a fix for the third time, whether because of a verdict, a check, or a merge.
+Planned [workflows](workflows/index.md) take the work from step to step. At any step, an agent that can't go on writes a question. That also happens when something needs a fix for the third time, whether because of a verdict, a check, or a merge.
 
 ## Parts of every record
 

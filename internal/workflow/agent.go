@@ -21,8 +21,12 @@ func WorkerQueue(name string) string { return "agents/" + name }
 func AgentLauncher(
 	ctx workflow.Context, launch agent.Launch,
 ) (agent.Result, error) {
-	if errors.Is(launch.Validate(), agent.ErrInvalidLaunch) {
-		return unscheduled(launch, agent.Failed, "invalid-launch"), nil
+	err := launch.Validate()
+	if err != nil && errors.Is(err, agent.ErrInvalidLaunch) {
+		result := unscheduled(launch, agent.Failed, "invalid-launch")
+		result.Stderr = err.Error()
+
+		return result, nil
 	}
 
 	limits := launch.Limits(workflow.Now(ctx).Sub(workflow.GetInfo(ctx).WorkflowStartTime))
