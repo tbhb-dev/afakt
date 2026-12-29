@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T16:14:34Z"
 status: draft
-updated: "2026-12-24"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Context and scope
 type: Architecture Overview
@@ -52,7 +52,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 
 A guest has no network device and no listener. It dials its own supervisor, and nothing dials into it. Inside a guest, the reserved names `llm.afakt.internal` and `mcp.afakt.internal` reach the gateways through the workload proxy's endpoints, and `dns.afakt.internal` answers locally.
 
-For a direct agent launch, the server checks the caller's Unix credentials and the LLM profile before starting `AgentLauncher` on `agents/<worker>`. Temporal records the prompt, the profile name, and the run's result in its history, and the same user reads the result from the server on its Unix socket. The worker uses the launch's image digest and passes the prompt to `claude -p` on its standard input. Model requests take the supervisor link to the server's gateway, where the profile supplies the credential.
+Today, for a direct agent launch, the server checks the caller's Unix credentials and the LLM profile before starting `AgentLauncher` on `agents/<worker>`. Temporal records the prompt, the profile name, and the run's result in its history, and the same user reads the result from the server on its Unix socket. The worker uses the launch's image digest and passes the prompt to `claude -p` on its standard input. Model requests take the supervisor link to the server's gateway, where the profile supplies the credential.
 
 ## Out of scope
 
