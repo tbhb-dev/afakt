@@ -84,7 +84,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | --- | --- |
 | `failure-reported` | There's a `failure` file. This one counts before the others |
 | `output-missing` | The spec has `required`, and the folder or a required `results.json` is missing or empty |
-| `output-invalid` | `results.json` is too large, isn't a JSON object, or doesn't fit the schema |
+| `output-invalid` | `results.json` is over 64 KiB, has more than 256 fields at the top level, isn't a JSON object, or doesn't fit the schema |
 | `output-too-large` | The files are larger than the disk, which holes in a file make possible |
 | `output-lost` | The worker lost the files before the server had them |
 
@@ -104,7 +104,7 @@ afakt collects the output once the main containers have ended, also after an err
 
 **`Wait` and `ExecuteWorkload` return once the output isn't `pending` anymore.** Without `output` in the spec, they return as they do today.
 
-**After a crash,** the next instance of a conversation collects what's there before it does anything else. A one-off workload has no next instance. Its worker starts a small virtual machine without a network, which gets that one disk and sends the files the same way. No other machine ever mounts an output disk.
+**After a crash,** the worker starts a small virtual machine without a network. It gets only the output disk, and sends the files the same way. That happens at once, because the next instance of a conversation may only come days later, with the next message. A workflow that waits for the interrupted turn gets its output without one. A new instance of the same workload waits for that. No other machine ever mounts an output disk.
 
 **Before each turn, the guest deletes `results.json` and `failure`.** Otherwise, a turn that does nothing would pass with the results of the one before. The other files stay, so an agent can revise an earlier draft.
 
@@ -123,7 +123,7 @@ afakt deletes the image [after a time of its own](storage.md#deletion-by-age), a
 | Field | Meaning |
 | --- | --- |
 | `enabled` | Adds the disk and the folder |
-| `parameters` | A JSON object of up to 64 KiB |
+| `parameters` | A JSON object with the same limits as `results.json` |
 | `workloads` | Up to 16 other workloads whose output this one gets |
 
 An entry in `workloads` has the ID of the `workload`, and can have a `name` for the folder. Without one, the folder has the ID as its name. The server adds the `digest` of the newest output at the creation. A second try then gets the same files. A caller can give the `digest` of an earlier one.

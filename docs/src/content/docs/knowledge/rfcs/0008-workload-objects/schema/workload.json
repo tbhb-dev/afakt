@@ -616,7 +616,7 @@
       }
     },
     "WorkloadSnapshot": {
-      "description": "A copy of all lasting disks of a workload at one moment. It never changes, and workloads can start from it.",
+      "description": "A copy of the lasting disks of a workload at one moment, without its output. It never changes, and workloads can start from it.",
       "type": "object",
       "additionalProperties": false,
       "required": ["spec"],

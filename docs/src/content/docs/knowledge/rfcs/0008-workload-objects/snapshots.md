@@ -16,13 +16,13 @@ sidebar: {order: 4}
 
 # Snapshots
 
-Often, the next step of a workflow needs its own workload with the files of the step before. For that, it starts from a **snapshot**: a copy of all lasting disks of one workload at one moment, which never changes.
+Often, the next step of a workflow needs its own workload with the files of the step before. For that, it starts from a **snapshot**: a copy of the lasting disks of one workload at one moment, without its [output](input-output.md). It never changes.
 
 The operator decided that later steps start from a snapshot, and that a workspace is something else. The rest of this page is a proposal.
 
 | | Workspace | Snapshot |
 | --- | --- | --- |
-| Covers | One disk with the project's files | Every lasting disk of a workload, with root filesystems, home folder, and volumes |
+| Covers | One disk with the project's files | Every lasting disk of a workload except its output, with root filesystems, home folder, and volumes |
 | Made | Ahead of time, before the work | From a workload that has done some work |
 | Changes | While a workload holds it | Never |
 | Used by | One workload at a time | Any number of new workloads, each with a copy |
@@ -94,11 +94,11 @@ The operator decided on these stages. Signing and the limited push are in the RF
 | The push, with `--no-verify` | One-off, from the same snapshot | A push of this one commit |
 | The pull request | None. The workflow calls the forge | |
 
-1. The maker writes the ID of its last commit and the results of its tests to [`results.json`](input-output.md#output). If the file is missing or doesn't fit the schema, the maker gets the reason as its next message. After three failed repairs in a row, a person has to look (proposed).
-2. The workflow takes a snapshot, and uses this commit's ID for the whole attempt.
+1. The maker writes the ID of its last commit and the results of its tests to [`results.json`](input-output.md#output). If the [output failed](input-output.md#output), the maker gets the reason as its next message, also when a `failure` file is there beside valid results. After three failed repairs in a row, a person has to look (proposed).
+2. Once the output has succeeded, the workflow takes a snapshot, and uses this commit's ID for the whole attempt.
 3. The hooks' workload checks first that `HEAD` is that commit, and that no file differs from it. Otherwise the hooks would see other files than the push sends.
 4. Before any hook, the checks run that afakt makes today before it commits: secrets, restricted paths, and the size of the patch. They run in a container of their own, with an image from afakt and not the maker's root filesystem. The check for secrets reads each commit since the start commit. Otherwise, a secret that one commit adds and a later one removes would still go out.
-5. The workload then moves the branch back to the start commit without changing a file. A `pre-commit` hook reads the staged changes, and now those include the maker's whole work, also from more than one commit. For `pre-push`, the branch goes forward again, and the hook gets the same input as from a real push.
+5. The workload then moves the branch back to the start commit without changing a file. A `pre-commit` hook reads the staged changes, and now those include the maker's whole work, also from more than one commit. A `commit-msg` hook gets the message of each new commit (proposed). For `pre-push`, the branch goes forward again, and the hook gets the same input as from a real push.
 6. If a check or a hook fails, or a hook changes a file, the maker gets the output as the next message. It goes on with the same files and session, and the next attempt has a new snapshot.
 7. After the push, the workflow deletes the snapshot.
 
