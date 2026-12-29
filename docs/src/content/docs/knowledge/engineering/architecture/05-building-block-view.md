@@ -41,7 +41,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Updater | `afaktup` installs and updates releases on supported hosts, including worker hosts. Server deployment is separate. See [afaktup](https://github.com/tbhb-dev/afakt/issues/571). |
 | Inference server | (Proposed) Runs local models on GPU or CPU machines behind the server's model APIs. The design is open. |
 | Temporal | Workflow histories and task queues. |
-| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server starts an embedded NATS or connects to one outside. It checks the connection and sets up the stream for external events and the `CONTENT` bucket for workloads. afakt doesn't write to either yet. |
+| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server starts an embedded NATS or connects to one outside. It checks the connection and sets up the stream for external events and the `AFAKT_CONTENT` bucket for workloads. afakt doesn't write to either yet. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
 | Secret store | The system keychain or, on Linux servers, encrypted files (proposed). See [Secret stores](secrets/stores.md). |
 
@@ -126,7 +126,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
 | `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
-| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code or Codex, headless. |
+| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code, Codex, or Antigravity, headless. |
 | `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch, which also identifies its agent, and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).

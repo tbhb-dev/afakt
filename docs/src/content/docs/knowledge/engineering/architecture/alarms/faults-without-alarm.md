@@ -108,6 +108,7 @@ A [worker that can't read or save its ID](../../faults/worker-identity-unavailab
 
 If [the shell hook can't log a refusal](../../faults/command-refusal-log-unavailable.md), only the hook sees the failed write. The harness gets the decision directly.
 
+- [The agent gets only part of its prompt](../../faults/agent-prompt-cut.md): afakt doesn't see a cut under the limit that it enforces. Only whoever reads the answer can tell.
 - [The guest can't save its disks at the end](../../faults/last-save-fails.md): by the time of an alarm, nobody can save the work anymore. Whoever uses the files has to hear about it, and today only the supervisor's log says it.
 - [The collector doesn't take telemetry](../../faults/telemetry-lost.md): afakt doesn't notice. Only the collector can tell that something is missing.
 - [With a configuration file that never ends](../../faults/config-file-never-ends.md), a command waits before it does anything, and whoever started it notices that. A server that doesn't start because of it has [an alarm](definitions.md).

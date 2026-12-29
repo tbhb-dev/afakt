@@ -25,6 +25,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/agent/codex_test.go#TestRunnerCodexEvents"
     shows: stand-in
+  - test: "internal/app/agent/agy_test.go#TestRunnerAgyEvents"
+    shows: stand-in
   - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/localworkload_test.go#TestRunMain"
@@ -33,11 +35,13 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/app/agent/run.go
-    names: [Launch, conclude, checkRemoval]
+    names: [Launch, conclude, checkRemoval, lines, eventReport]
   - file: internal/app/agent/claude.go
     names: [claude]
   - file: internal/app/agent/codex.go
     names: [codex, codexEvents]
+  - file: internal/app/agent/agy.go
+    names: [agy, agyEvents]
   - file: internal/app/workload/attend.go
     names: [AttendHeadless]
   - file: internal/app/workload/start.go
@@ -64,6 +68,7 @@ After afakt removes the workload, its files and any missing output are gone. Wit
 
 - A stand-in for Claude Code wrote more than 256 KiB to standard output and more than 16 KiB to standard error. Only excess standard output failed the run. Once standard error fills up, the result has no room for further command refusals.
 - **Codex's answer is over 256 KiB.** For Codex, the limit of standard output counts its last answer alone, not its events. The result keeps the first 16 KiB of standard error, and more than that doesn't make it incomplete. afakt skips a line of events over 2 MiB, so an answer on such a line is missing from the result.
+- **The answer of `agy` is over 256 KiB.** It counts and skips lines as for Codex. An answer on a skipped line is missing, and without an earlier result, the run ends with `harness-failed`.
 - **The caller cancels the run or its time limit passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
 - **The output stream ends without an exit status,** for example because [it breaks](main-output-stream-breaks.md) or [the workload ends](workload-ends-during-command.md).
 
@@ -75,7 +80,7 @@ The agent starts after the reader connects. The capture writers keep a fixed amo
 
 ## Detection
 
-If the exit status arrives, and the answer of either harness exceeds 256 KiB, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. If the workload never started, the result has only `workload-not-started`, and the worker's log has the reason under the launch ID.
+If the exit status arrives, and the answer of a harness exceeds 256 KiB, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. If the workload never started, the result has only `workload-not-started`, and the worker's log has the reason under the launch ID.
 
 ## Handling
 

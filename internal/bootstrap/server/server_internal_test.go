@@ -203,10 +203,17 @@ func TestServerStartsWithoutContent(t *testing.T) {
 
 	state := stateFolder(t)
 	serverStorage(t.Context(), t, state, "seal")
-	checkStreamFault(t, state, "content-store-unavailable")
+
+	logs := checkStreamFault(t, state, "content-store-unavailable")
+	for _, want := range []string{"check the AFAKT_CONTENT bucket", "AFAKT_CONTENT is sealed"} {
+		if !strings.Contains(logs, want) {
+			t.Error("the log doesn't say", want, logs)
+		}
+	}
 }
 
-func checkStreamFault(t *testing.T, state, fault string) {
+// checkStreamFault starts the server, expects one report of fault, and returns its log.
+func checkStreamFault(t *testing.T, state, fault string) string {
 	t.Helper()
 
 	var logs bytes.Buffer
@@ -243,6 +250,8 @@ func checkStreamFault(t *testing.T, state, fault string) {
 			strings.Count(logs.String(), "fault=content-store-unavailable") != 1 {
 		t.Error("expected one report of", fault, logs.String())
 	}
+
+	return logs.String()
 }
 
 // Run adds the Temporal coordinates to the log before it starts the listeners.

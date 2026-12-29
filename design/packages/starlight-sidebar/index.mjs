@@ -29,7 +29,8 @@ export function buildSidebar(root) {
           const link = `/${relativePath(root, path)}/`
           // These stay with their folder's entry, so they follow its link however the siblings sort.
           const pages = Object.entries(settings.pages ?? {}).map(([part, label]) => ({ label, link: `${link}${part}/` }))
-          return [{ name: entry.name, order, item: { label, link }, pages }]
+          // Starlight gives the name of a group this class, so a list of records looks like a section.
+          return [{ name: entry.name, order, item: { label, link, attrs: { class: "large" } }, pages }]
         }
         const children = entries(path)
         if (!children.length) return []

@@ -115,25 +115,25 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
 
 `harness`
-: `claude` for Claude Code, or `codex` for Codex.
+: `claude` for Claude Code, `codex` for Codex, or `agy` for Antigravity, which runs the Gemini models.
 
 `llm_profile`
-: A ready profile of the harness's provider: `claude-code:NAME` for `claude`, or `codex:NAME` for `codex`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
+: A ready profile of the harness's provider: `claude-code:NAME` for `claude`, `codex:NAME` for `codex`, or `agy:NAME` for `agy`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
 
 `model`
-: Optional: the model that the harness uses, which Claude Code gets as `--model` and Codex as `-m`. It has 1 to 64 letters, digits, and `. _ : / [ ] -`, and starts with a letter or digit. The server checks only this form. Only the provider knows which models it has. Without `model`, the harness uses its default.
+: Optional: the model that the harness uses, which Claude Code and `agy` get as `--model`, and Codex as `-m`. It has 1 to 64 letters, digits, and `. _ : / [ ] -`, and starts with a letter or digit. The server checks only this form. Only the provider knows which models it has. For `agy`, use a name from the first column of `agy models`, such as `gemini-4-neon-high`, because the names in its second column don't have this form. Without `model`, the harness uses its default.
 
 `effort`
-: Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which both harnesses get as `--effort`. Without it, the harness uses its default.
+: Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which every harness gets as `--effort`. Without it, the harness uses its default.
 
 `harness_settings`
-: An optional object with one optional field, `allowed_commands`. Without a list, the harness can run any shell command. An empty list (`[]`) allows none. For example, `{"allowed_commands":[{"command":"git diff","refused_options":["--output"]},{"command":"cat"}]}` allows `git diff` without `--output`, and `cat`. Each command can appear once. The list that [the hook](../af/af-agent-check-command.1.md) gets as JSON can take up to 8 KiB. A refusal tells the model why, and the run goes on. The list helps prevent mistakes. An allowed program can start other programs, and the agent can still edit files.
+: An optional object with one optional field, `allowed_commands`. Without a list, the harness can run any shell command. An empty list (`[]`) allows none. For example, `{"allowed_commands":[{"command":"git diff","refused_options":["--output"]},{"command":"cat"}]}` allows `git diff` without `--output`, and `cat`. Each command can appear once. The list that [the hook](../af/af-agent-check-command.1.md) gets as JSON can take up to 8 KiB. A refusal tells the model why, and the run goes on. The list helps prevent mistakes. An allowed program can start other programs, and the agent can still edit files. `agy` takes no list, because nothing enforces one in it. With `agy`, a list, even `[]`, gets status 400 with `harness_settings.allowed_commands` in `errors[].field`.
 
 `image_digest`
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
 
 `prompt`
-: At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input.
+: At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input. For `agy`, the limit is 184 KiB (188,416 bytes), because `agy` cuts a longer message and still reports success. `agy` gets the prompt as one line of JSON.
 
 `time_limit_seconds`
 : The longest that the run may take, as a whole number from 60 to 7200. Without it, the server puts in 1800, which is 30 minutes. The time counts from the moment when the worker takes the launch, so it includes the start of the workload. A run that reaches the limit has the outcome `timed-out` and the reason `time-limit`, and time spent [waiting for the worker](afakt-worker-start.1.md#how-long-a-launch-can-wait) doesn't count toward it.
@@ -145,7 +145,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 Update the workers first, then the server. To go back, change the server first, then the workers. An [older worker](../../../../knowledge/engineering/faults/worker-older-than-server.md) can miss a restriction.
 
-The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user.
+The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user. With `agy`, it runs without a sandbox of its own, reads the settings in that home folder, and can start MCP servers that a repository names.
 
 A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. For most bad values, `errors[].field` in the response has the field's name, such as `model`. It doesn't for a field that's missing, unknown, repeated, `null`, or of the wrong type, for a `time_limit_seconds` or `commit` outside its limit, or for a text far over its length. Without a name, check each field against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
@@ -166,13 +166,13 @@ While the launch waits or runs, the response has status 202, the `launch_id`, an
 : The worker that ran it, and its workload. Either is empty if nobody knows it.
 
 `outcome`
-: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its answer fit within 256 KiB, and the worker removed its workload. A `codex` run also has to complete its last turn, because Codex can end with status 0 without that.
+: `succeeded`, `failed`, `timed-out`, or `lost`. A run has `succeeded` only if the agent's exit status was 0, its answer fit within 256 KiB, and the worker removed its workload. A `codex` run also has to complete its last turn, because Codex can end with status 0 without that. An `agy` run also has to end with a result whose status is `SUCCESS` and whose response isn't blank.
 
 `exit_code`
 : The agent's exit status, or `null` if nobody knows it.
 
 `stdout`, `stderr`
-: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. Both harnesses can write more than 16 KiB to standard error without failing the launch. Each field is empty if nobody knows it. For `codex`, `stdout` has only the last answer of the last turn, without Codex's events and without an added line break. `stderr` has Codex's own standard error. After a failed turn, it starts with Codex's message about the failure, such as a reached usage limit, and both together keep within 16 KiB.
+: What the agent wrote. `stdout` keeps the first 256 KiB, and `stderr` the first 16 KiB. A harness can write more than 16 KiB to standard error without failing the launch. Each field is empty if nobody knows it. For `codex`, `stdout` has only the last answer of the last turn, without Codex's events and without an added line break. `stderr` has Codex's own standard error. After a failed turn, it starts with Codex's message about the failure, such as a reached usage limit, and both together keep within 16 KiB. For `agy`, `stdout` has only the response of its last result, as `agy` wrote it, and not its events. If that result has an error, `stderr` starts with it, within the same 16 KiB.
 
 `reason`
 : Why the launch didn't succeed. It's empty after `succeeded`.
@@ -180,7 +180,7 @@ While the launch waits or runs, the response has status 202, the `launch_id`, an
 The worker gives these reasons:
 
 `harness-failed`
-: The agent ended with another exit status than 0. For `codex`, also: it ended with status 0, but its last turn failed or didn't complete.
+: The agent ended with another exit status than 0. For `codex`, also: it ended with status 0, but its last turn failed or didn't complete. For `agy`, also: it ended with status 0 without a last result that has the status `SUCCESS` and a response.
 
 `output-too-large`
 : The answer went over 256 KiB. Excess standard error never causes this failure.
@@ -230,7 +230,7 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 : Take the server's lock over this address, which reaches the database of `--postgres-url` without a pooler. The server refuses to start if this address leads through a pooler. It has no effect without `--postgres-url`. `afakt` rejects a URL that contains a password.
 
 `--nats-url URL`
-: Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `CONTENT`. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
+: Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `AFAKT_CONTENT`. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
 
 `--no-user-config`
 : Skip the system and user configuration files.
@@ -377,7 +377,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 The server keeps `server.db.lock`, `sign-ins` and its stack dumps beside the database. If it can't find a folder for the database, it refuses to start. Set `HOME` on Linux or macOS, or set `AFAKT_STORAGE_ASSETS` on any system. Use an absolute path. With `--postgres-url`, the server can run without a folder.
 
 `~/Library/Application Support/dev.afakt/run/nats/`
-: The streams of the built-in NATS. It syncs each message to disk before it confirms it. A server with a folder for data keeps the streams there, also on Linux and Windows, and with `--postgres-url`. The stream `AFAKT_EXTERNAL_EVENTS` is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. The `CONTENT` bucket holds up to 512 MiB for workloads. Objects never expire. A full bucket refuses new writes. afakt doesn't write to either yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. Deleting `nats/` erases both the events and the bucket.
+: The streams of the built-in NATS. It syncs each message to disk before it confirms it. A server with a folder for data keeps the streams there, also on Linux and Windows, and with `--postgres-url`. The stream `AFAKT_EXTERNAL_EVENTS` is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. The `AFAKT_CONTENT` bucket holds up to 512 MiB for workloads. Objects never expire. A full bucket refuses new writes. afakt doesn't write to either yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. Stop the server before you delete `nats/`. Deleting it erases both the events and the bucket.
 
 `builtin-temporal.db` and `builtin-temporal.port`, in the server's folder for data, where `server.db` is
 : The history of the built-in Temporal, with prompts and answers in readable form, and the port that it listens on. A server without such a folder keeps the history in memory and has neither file.

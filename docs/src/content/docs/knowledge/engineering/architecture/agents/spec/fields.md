@@ -54,7 +54,7 @@ Files for `/input` or `/context` and a work key aren't part of the first build. 
 | `repository` | `{"folder": …, "commit": …}`: an absolute path on the server's computer, and a whole commit ID | An empty workspace |
 | `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
 
-Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload model](../../workloads/model.md#fields-of-the-workload).
+Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload spec](../../workloads/spec/fields.md#fields-of-the-workload).
 
 **The workspace has the commit without its history.** A `git show` there prints every file as new. Put the change itself into the prompt of a review, with the IDs of both commits. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
 
@@ -76,7 +76,7 @@ These are the sign-ins with a subscription. Providers with an API key come later
 
 ## One launch for each agent
 
-In the first build, creating an agent also creates its only launch. For another try or more work, a caller creates another agent. After its launch, an agent is idle, until somebody deletes it or its retention time has passed (proposed).
+In the first build, creating an agent also creates its only launch. For another try or more work, a caller creates another agent. After its launch, an agent is idle, until somebody deletes it (proposed). A retention time may come later.
 
 [Later launches](later-launches.md) has the design for more: messages, further profiles, and what a launch keeps from the one before.
 
@@ -120,6 +120,6 @@ The server checks the whole spec before it stores anything. For a bad value, it 
 
 ## Files that afakt writes
 
-To give the harness its settings, the workloads layer needs one general operation: [`files`](../../workloads/model.md#files-of-a-launcher). Each has a path, an owner, and a reference to its content, and the guest writes it before the main process starts. Every launcher can use it.
+To give the harness its settings, the workloads layer needs one general operation: [`files`](../../workloads/spec/volumes.md#files-of-a-launcher). Each has a path, an owner, and a reference to its content, and the guest writes it before the main process starts. Every launcher can use it.
 
 The harness runs as the run user. It can't change or replace a file of `root` if every folder on its path belongs to `root` too. **afakt puts restrictions only into such a file or into the harness's arguments.** What's in the home folder only expresses a wish, because that folder belongs to the run user.

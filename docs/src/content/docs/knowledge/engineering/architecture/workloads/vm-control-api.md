@@ -966,9 +966,9 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 - **The guest only links the standard library** for its messages. An architecture test keeps `wirecheck` out of it.
 - **The library for the check links nothing else,** which matters in a process that reads hostile data. In a test it beat two other libraries, with 2.5 ms for the worst message against 10 and 269 ms.
 - **Names of types are unique in the folder.** A type that only one method uses is in the method's file. One that two use is in `conventions.json`.
-- **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds, an array without `maxItems`, an object that allows unknown fields, and a field without a description. Its rules are in `api/lint.json`.
+- **Each value has a limit.** The generator refuses a string without `maxLength` or `enum`, an integer without both bounds or `enum`, and an array without `maxItems`. An object lists its fields and refuses others, unless it's a [map of strings](#maps-of-strings) or has `maxProperties` and leaves the check of its fields to another schema. Each definition needs a `description`, and each field a `description` or a `$ref`. The rules are in `api/lint.json`.
 - **Each enum constant in Go starts with its type's name,** such as `ErrorCodeInternal` and `SignalNameINT`. A later enum with the same value renames nothing.
-- **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object does.
+- **The body in the envelope allows unknown fields,** because the schema of the method checks it. No other object in a guest message does.
 - **The schemas are in the binary.** A `$ref` can't reach a file or the network.
 - **A length counts characters, and not bytes.** The 64 KiB of the message limit the bytes.
 - **Not tried yet:** the same schemas on the supervisor connection.
@@ -976,10 +976,20 @@ The paths and the base of each `$id`, `https://schemas.afakt.dev/guest/v1/` are 
 **The generator only knows these keywords:**
 
 - For structure: `$schema`, `$id`, `$comment`, `$defs`, `$ref`, `title`, `description`, `type`, `properties`, `required`, `additionalProperties`, `items`, `default`, `examples`
-- For limits: `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`
-- For the Go types only: `x-go-type`, `x-go-type-import`, `x-go-name`, `x-enum-varnames`
+- For limits: `enum`, `minimum`, `maximum`, `minLength`, `maxLength`, `pattern`, `minItems`, `maxItems`, `uniqueItems`, `minProperties`, `maxProperties`, `propertyNames`
+- For the names of constants in Go: `x-enum-varnames`, on an integer
 
 `oneOf`, `if`, and `format` aren't on the list. What needs them becomes a rule in Go, with a test for each.
+
+### Maps of strings
+
+A map of strings is an object with free keys, such as labels. It's a `map[string]string` in Go. Guest messages have none. In other schemas, the generator takes one only with all three limits:
+
+- `maxProperties` caps the number of entries, at 10,000 or less.
+- `propertyNames` takes only a `pattern` for the keys. The pattern starts with `^`. A key's length has a limit only if the pattern sets one.
+- `additionalProperties` takes only a `type` of `string` and a `maxLength` for the values.
+
+A map has no `properties`, `required`, or `minProperties`. The published schema keeps `propertyNames`. The OpenAPI document leaves it out, because OpenAPI 3.0 doesn't have it.
 
 ### Shared types
 
@@ -1160,7 +1170,7 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 
 ## Open questions
 
-- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload model](model.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
+- **Do main processes need streams of their own?** Their output goes over the guest connection too, and the table in [Streams](#streams) counts none for them. Since a launch is also a main process, a workload with a large number of containers could use up the streams for tasks and cause `exec` to fail. Recommendation: a row of 32 streams for main processes. Give one to each main container and sidecar. A spec with more is invalid, so the 128 containers that the [workload spec](spec/rules.md#limits) allows become fewer. The total becomes 176 streams, and the window of the connection 11 MiB (proposed).
 - **How does a guest agent keep its key when it restarts?** Until that's decided, and so in the first version, a crash of the guest agent [ends the workload](vm-init.md#guest-agent-crashes). [Workload identity](identity.md) has the choices. Recommendation: a file in memory that only root can read.
 - **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. In an earlier measurement before the host tracked abandoned call IDs, dropped messages at a high rate slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed, and a burst below 200 would have ended it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.

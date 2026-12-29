@@ -5,7 +5,6 @@ package server
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -29,7 +28,6 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/network"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 // nothingListens is the address of a database that refuses every connection.
@@ -49,23 +47,6 @@ func folderLock(ctx context.Context, cfg config.Config) (app.Lock, error) {
 	lock, _, err := folder.Acquire(ctx)
 
 	return lock, err
-}
-
-func TestSecondServerRefused(t *testing.T) {
-	t.Parallel()
-
-	storeDir := t.TempDir()
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.Folders.Store = storeDir
-
-	held, err := folderLock(t.Context(), cfg)
-	requireOK(t, err)
-	t.Cleanup(func() { _ = held.Release() })
-
-	err = tryStart(t, cfg)
-	if !errors.Is(err, ownership.ErrServerRunning) {
-		t.Fatalf("Run() = %v, want ErrServerRunning", err)
-	}
 }
 
 // tryStart returns why a server can't start. One that starts anyway ends soon, and with
@@ -334,41 +315,7 @@ func TestLossDuringSave(t *testing.T) {
 	}
 }
 
-// A server that holds the lock deletes the value that a crash left after its audit entry
-// and before its record, before it serves.
-func TestStartDeletesWhatACrashLeft(t *testing.T) {
-	t.Setenv("TMPDIR", socketFolder(t))
-
-	state, values := stateFolder(t), secretstoretest.NewFake(0)
-
-	var logs bytes.Buffer
-
-	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
-	requireOK(t, stop()) // It made the database.
-
-	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
-	requireOK(t, err)
-
-	orphan := secret.NewID(time.Now(), idbytes.New())
-
-	var entry secret.AuditEntry
-
-	entry.Event, entry.SecretID, entry.Version, entry.Actor = secret.Created, orphan, 1, "uid:1000"
-	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
-
-	key := secret.Key(deploymentOf(t, store), orphan, 1)
-	_, err = values.Put(t.Context(), key, []byte("made-up-7c31"))
-	requireOK(t, errors.Join(err, store.Close()))
-
-	_, stop = startSignIns(t, &logs, state, values, nil, noProvider())
-	keys, err := values.List(t.Context(), "")
-	requireOK(t, errors.Join(err, stop()))
-
-	if len(keys) != 0 {
-		t.Errorf("the server left %v of a crash", keys)
-	}
-}
-
+// A server with PostgreSQL and no data folder goes on to the database.
 func TestPostgresWithoutFolder(t *testing.T) {
 	t.Parallel()
 

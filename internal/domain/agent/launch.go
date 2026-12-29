@@ -27,8 +27,8 @@ func (e Error) Error() string { return string(e) }
 const (
 	// ErrInvalidLaunch is a launch with a field outside its limit.
 	ErrInvalidLaunch Error = "invalid agent launch"
-	// ErrPromptTooLarge is a launch with a prompt over 256 KiB.
-	ErrPromptTooLarge Error = "the prompt is over 256 KiB"
+	// ErrPromptTooLarge is a launch with a prompt over its harness's limit.
+	ErrPromptTooLarge Error = "the prompt is over 256 KiB, or 184 KiB for agy"
 	// ErrUnsupportedRepository means that the server can't read the launch's commit.
 	ErrUnsupportedRepository Error = "can't use the repository"
 	// ErrLaunchUnacknowledged means that a launch may have started, but nothing confirmed it.
@@ -62,6 +62,8 @@ func (e *FieldError) Unwrap() error { return ErrInvalidLaunch }
 
 const (
 	maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can make 6 of one.
+	// agy cuts a longer message at about 191,500 bytes, and still reports success.
+	maxAgyPrompt = 184 << 10
 	// maxFieldName is how many bytes of an unknown field's name an error repeats.
 	maxFieldName = 64
 )
@@ -84,6 +86,7 @@ const AllowedCommandsField = "harness_settings.allowed_commands"
 const (
 	Claude = "claude"
 	Codex  = "codex"
+	Agy    = "agy"
 )
 
 // Launch asks a worker to run a coding agent once, in a new workload.
@@ -246,16 +249,28 @@ func (l Launch) Validate() error {
 		}
 	}
 
-	if len(l.Prompt) > maxPrompt {
+	if len(l.Prompt) > l.promptLimit() {
 		return ErrPromptTooLarge
 	}
 
 	return nil
 }
 
+func (l Launch) promptLimit() int {
+	if l.Harness == Agy {
+		return maxAgyPrompt
+	}
+
+	return maxPrompt
+}
+
 func (l Launch) validCommands() bool {
 	if l.HarnessSettings.AllowedCommands == nil {
 		return true
+	}
+
+	if l.Harness == Agy {
+		return false // Nothing enforces a list in agy.
 	}
 
 	_, err := ParseAllowedCommands(l.CommandList())
@@ -271,6 +286,8 @@ func providerOf(harness string) llmprofile.Provider {
 		return llmprofile.ClaudeCode
 	case Codex:
 		return llmprofile.Codex
+	case Agy:
+		return llmprofile.Agy
 	default:
 		return ""
 	}

@@ -16,7 +16,7 @@ x-afakt-verification:
   own-work:
     method: test
     level: part
-    shows: The launch that made a head approves it. The service refuses the approval, and the pull still waits for a review.
+    shows: The agent that made a head approves it. The service refuses the approval, and the pull still waits for a review.
   same-agent:
     method: test
     level: part
@@ -28,7 +28,7 @@ x-afakt-verification:
   own-verification:
     method: test
     level: part
-    shows: The session that made a change also verifies a criterion with it. The service refuses the result, and says why.
+    shows: The agent that made a change also verifies a criterion with it. The service refuses the result, and says why.
   own-explanation:
     method: test
     level: part
