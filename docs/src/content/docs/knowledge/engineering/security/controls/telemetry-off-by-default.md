@@ -1,14 +1,14 @@
 ---
 type: Security Control
-title: "Telemetry off by default (C19)"
+title: "Telemetry off by default (C13)"
 sidebar:
-  order: 19
+  order: 13
 description: "afakt sends telemetry only to an address that the user sets, in a fixed set of fields."
 tags: [afakt, security, controls]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 x-afakt-id: 01map30h9ye54a93r7j3cnhb8j
-x-afakt-label: C19
+x-afakt-label: C13
 x-afakt-tested: partial
 x-afakt-relations:
   mitigates:
@@ -39,11 +39,11 @@ x-afakt-requirements:
     evidence: []
 ---
 
-# Telemetry off by default (C19)
+# Telemetry off by default (C13)
 
 | Satisfies | Mitigates | Tested |
 | --- | --- | --- |
-| None | [R13](../threats/telemetry-read-by-others.md) | In part |
+| None | [R5](../threats/telemetry-read-by-others.md) | In part |
 
 ## How it works
 

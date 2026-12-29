@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  elsewhere: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+item: Work item {
+  class: elsewhere
+}
+pull: Pull {
+  class: elsewhere
+}
+release: Release {
+  class: elsewhere
+}
+review: Review {
+  class: elsewhere
+}
+question: "Question to\nthe operator" {
+  class: elsewhere
+}
+change: Change {
+  style.bold: true
+}
+procedure: Procedure
+version: Steps
+attempt: Attempt
+actor: "Program, agent,\nor person"
+target: Target
+environment: Environment
+deployment: Deployment
+hold: Hold
+
+item <-> change: "any number,\nboth ways"
+pull -> change: "a merge\ncan start"
+release -> change: can start
+change -> version: "one version\nat a time"
+change -> attempt: has
+procedure -> version: can supply
+review -> version: asks about
+question -> version: "asks about,\nif reserved"
+attempt -> version: carries out
+actor -> attempt: works on
+attempt -> target: alters
+hold -> target: "keeps new\nattempts away"
+environment -> target: is a
+deployment -> environment: runs in
+change -> deployment: can lead to
+deployment -> release: of one

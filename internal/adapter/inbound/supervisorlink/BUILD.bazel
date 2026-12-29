@@ -9,13 +9,16 @@ repo_files()
 go_library(
     name = "supervisorlink",
     srcs = [
+        "repository.go",
         "serve.go",
         "start.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/agent",
         "//internal/domain/network",
+        "//internal/domain/workload",
         "//internal/driver/folders",
     ],
 )
@@ -24,9 +27,14 @@ go_test(
     name = "supervisorlink_test",
     srcs = [
         "export_test.go",
+        "repository_test.go",
         "serve_test.go",
         "start_test.go",
     ],
     embed = [":supervisorlink"],
     visibility = ["//:__pkg__"],
+    deps = [
+        "//internal/domain/agent",
+        "//internal/domain/workload",
+    ],
 )

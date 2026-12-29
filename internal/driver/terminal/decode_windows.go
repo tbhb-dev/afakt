@@ -53,8 +53,6 @@ func decode(from queue, wait time.Duration, buf []byte) (int, error) {
 	}
 
 	if err != nil {
-		clear(text.out) // It can hold a secret.
-
 		return 0, err
 	}
 

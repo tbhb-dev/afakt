@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/safego"
 	"go.tbhb.dev/afakt/internal/support/testkit"
@@ -186,7 +185,7 @@ func TestPrepare(t *testing.T) {
 
 	home, folder := t.TempDir(), t.TempDir()
 	vendor := claudecode.Claude("")
-	vendor.Folders, vendor.Requirement = []string{folder}, ""
+	vendor.Folders = []string{folder}
 	provider := claudecode.New(vendor)
 
 	tool, err := provider.Prepare(t.Context(), home)
@@ -225,7 +224,7 @@ func fakeProvider(t *testing.T) *claudecode.Provider {
 	t.Helper()
 
 	vendor := claudecode.Claude("")
-	vendor.Folders, vendor.Requirement = []string{filepath.Dir(copyScript(t, t.TempDir()))}, ""
+	vendor.Folders = []string{filepath.Dir(copyScript(t, t.TempDir()))}
 
 	return claudecode.New(vendor)
 }
@@ -249,8 +248,8 @@ func copyScript(t *testing.T, folder string) string {
 func check(ctx context.Context, provider *claudecode.Provider, home, token string) error {
 	// Run waits for Check, also when ctx ends.
 	free := context.WithoutCancel(ctx)
-	_, err := safego.Run(free, func(context.Context) (port.SecretAccount, error) {
-		return provider.Check(ctx, home, port.NewSecretValue([]byte(token)))
+	_, err := safego.Run(free, func(context.Context) (secret.Account, error) {
+		return provider.Check(ctx, home, secret.NewBytes([]byte(token)))
 	})
 
 	return err

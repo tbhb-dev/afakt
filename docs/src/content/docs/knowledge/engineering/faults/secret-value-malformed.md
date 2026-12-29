@@ -97,7 +97,7 @@ To tell whether the value or the server is wrong after a check fails, look at th
 
 | Code | What's wrong | What to do |
 | --- | --- | --- |
-| `value-invalid` | The value has the wrong form, or a Codex sign-in has expired. A request that skips the check gets this too, even as a dry run, if the type needs one | Copy it again, or [sign in to Codex again](provider-refuses-secret.md#detection). Don't skip the check |
+| `value-invalid` | The value has the wrong form. A request that skips the check gets this too, even as a dry run, if the type needs one | Copy it again. For Codex, [send the whole file](../../../manual/reference/commands/afakt/afakt-secret-create.1.md#store-a-codex-sign-in-through-the-server). Don't skip the check |
 | `value-refused` | The vendor refused the value, or a GitHub token has the wrong account, scope, or end date | Copy it again, and then make a new token. If the message is only `Claude refused the token`, a new one doesn't help. Claude has put the account on hold, or the organization doesn't allow it |
 | `check-failed` | Nobody knows. The check didn't finish with an answer, so the value may be right. afakt can't check an `agy` sign-in at all yet | [Check the server's network](provider-unreachable.md), or [GitHub's side](github-token-check-unavailable.md), and [the folder of the vendor's tool](vendor-tool-home-unusable.md) |
 | `timeout` | The check took over 2 minutes, such as when [the vendor's program hangs](vendor-tool-hangs.md) | Try again |

@@ -94,7 +94,7 @@ func Start(ctx context.Context, log *slog.Logger, opts Options, gateway Gateway)
 	go func() {
 		defer close(done)
 
-		err := Serve(ctx, log, listener, opts.Own, counted{gateway, opts.Count})
+		err := Serve(ctx, log, listener, opts.Own, counted{gateway, opts.Count}, nil)
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)
