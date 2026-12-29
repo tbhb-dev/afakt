@@ -64,6 +64,7 @@ func (s *Server) registerWorkloads(mux *http.ServeMux, log *slog.Logger, uid int
 func (s *Server) getWorkloadStart(checker *wirecheck.Checker) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
 		parent, parentErr := typeid.Parse("workload", request.PathValue("id"))
+
 		identifier, err := typeid.Parse("workload_start", request.PathValue("start"))
 		if parentErr != nil || err != nil {
 			return 0, nil, errInvalidRequest

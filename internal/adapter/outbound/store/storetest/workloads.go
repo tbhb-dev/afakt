@@ -259,7 +259,7 @@ func checkOpenStarts(t *testing.T, database *sql.DB, second func() error) {
 	)
 
 	for column, value := range map[string]any{
-		"revision": 0, "command": "{}", "active_deadline": 0, "exclusive_text": "busy",
+		"command": "{}", "active_deadline": 0, "exclusive_text": "busy",
 		"request_key": strings.Repeat("a", keyLimit+1), "request_digest": strings.ToUpper(digest),
 	} {
 		query := strings.Replace(update, "@column", column, 1)
@@ -267,9 +267,12 @@ func checkOpenStarts(t *testing.T, database *sql.DB, second func() error) {
 		checkRefusal(t, err, "workload_starts_"+column+"_check")
 	}
 
+	_, err := database.ExecContext(t.Context(), "UPDATE workload_starts SET revision=0")
+	checkRefusal(t, err, "workload_starts_revision_check")
+
 	const long = "UPDATE workload_starts SET is_exclusive=true, exclusive_text=$1"
 
-	_, err := database.ExecContext(t.Context(), long, strings.Repeat("x", textLimit+1))
+	_, err = database.ExecContext(t.Context(), long, strings.Repeat("x", textLimit+1))
 	checkRefusal(t, err, "workload_starts_exclusive_text_check")
 
 	for _, state := range []string{"idle", "ended"} {
