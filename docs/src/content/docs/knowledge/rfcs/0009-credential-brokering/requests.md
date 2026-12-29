@@ -18,12 +18,14 @@ sidebar: {label: Requests, order: 2}
 
 ## Matching a path
 
+These rules are for the kind `http`. The kinds for Git and GitHub compare whole addresses, and treat an unusual path the same way.
+
 **afakt compares the path as it sends it on.** It never decodes or cleans it, because the site might read the cleaned path differently.
 
 - **The path ends before the first `?`.** The query takes no part in the match and goes on unchanged.
 - **Uppercase and lowercase differ.** Only the two hex digits of an escape count in either case, so `%2f` and `%2F` are the same.
-- **An exact path covers that path alone,** while a prefix covers each path that starts with it.
-- **The method has to be in the same entry.**
+- **`Exact` covers that path alone.** [`Prefix`](rules.md#http) also covers everything below it, by whole segments.
+- **The method has to be in the same entry of `paths`.**
 
 **A path with anything unusual doesn't match,** so it goes without a credential. That covers each of these:
 
@@ -36,17 +38,17 @@ sidebar: {label: Requests, order: 2}
 | An encoded slash, backslash, dot, percent sign, or control byte, unless it's a `%2f` that the entry's path has at the same place | `%2f`, `%5c`, `%252e`, `%00` |
 | Escapes that don't decode to valid UTF-8 | `%c0%af` |
 
-**The entry `/` is the exception.** It covers the whole host, so a path can't lead outside it, and every path matches.
+**The prefix `/` is the exception.** It covers the whole host, so a path can't lead outside it, and every path matches.
 
 A request with a space, a control character, a broken escape, or a whole URL in place of a path doesn't get as far as matching. The proxy refuses it.
 
 ### Git's two addresses
 
-A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OWNER/REPO.git/git-upload-pack`. A trial of both with Git 2.53.0 and GitHub used only these. The query of the first one has `service=git-upload-pack`, and afakt doesn't need to read it. The same address serves a push, with `service=git-receive-pack`, but it only lists the references, which a reader may see anyway.
+A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OWNER/REPO.git/git-upload-pack`. A trial of both with Git 2.53.0 and GitHub used only these. The query of the first one has `service=git-upload-pack`, and afakt doesn't read it. The same address serves a push, with `service=git-receive-pack`, but it only lists the references, which a reader may see anyway.
 
 - **A renamed repository.** GitHub [says](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository) that the old address keeps working after a rename, and the entry has only the old paths. If GitHub answers with a redirect, Git asks at the new path without a credential, and a private repository fails. Somebody then changes the address in the spec, which needs a new instance.
-- **A name without `.git`.** In a trial, GitHub answered `/OWNER/REPO/info/refs` too, and also other capital letters. An entry with `.git` covers only that form, so a remote that a program adds in such a form doesn't get the credential.
-- **A push** can't get a credential either, even if an entry covers it. For this one test, afakt decodes every escape and drops slashes at the end, without regard to the case of letters. A path that then ends with `/git-receive-pack` goes without a credential. The entry `/` needs this, because it matches every spelling. Pushing is [later](changes.md#work-left-out).
+- **A name without `.git`.** In a trial, GitHub answered `/OWNER/REPO/info/refs` too, and also other capital letters. The kinds for Git cover both names. An `http` entry covers what its paths say.
+- **A push** can't get a credential either, even if an entry covers it. For this one test, afakt decodes every escape and drops slashes at the end, without regard to the case of letters. A path that then ends with `/git-receive-pack` goes without a credential. Without this check, a prefix would cover a push too. Pushing is [later](changes.md#work-left-out).
 
 ## A request that doesn't match
 
@@ -56,7 +58,7 @@ A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OW
 
 **It gets the credential, whatever the program sent in that header.** afakt adds it only in a header, and only on an encrypted connection. The server removes these headers first, and then writes the credential and `Host` itself:
 
-- `Authorization` and `Proxy-Authorization`, and the header that the secret's type uses,
+- `Authorization` and `Proxy-Authorization`, and the header that the entry names,
 - `Cookie`, so that the request can't act in a session of somebody else,
 - `X-HTTP-Method-Override`, `X-HTTP-Method`, `X-Method-Override`, `X-Original-URL`, and `X-Rewrite-URL`, because some sites take another method or path from them.
 
@@ -93,7 +95,7 @@ One workload can't yet have both an entry for a host and a program there that fa
 - **The answer streams** to the program as it arrives, byte for byte, apart from the changes in this list.
 - **afakt removes `Set-Cookie`** from the answer to a matching request. A session cookie would be a second credential, and the guest would have it.
 - **afakt refuses a head that repeats the token or the header with it,** with `502` and the reason `secret-in-answer`. It doesn't search bodies. Compression hides a value from a search, and the site has the credential already. An entry mustn't cover an address that returns the request's headers in its body.
-- **A `401` goes to the program,** and the server records `secret-refused` on the secret until a request with it succeeds. afakt doesn't have a way to check a `host-token` without such a request.
+- **A `401` goes to the program,** and the server records `secret-refused` on the secret until a request with it succeeds. For an `http-basic` or `http-token`, afakt has no other way to check the value.
 
 ## Changes to a running instance
 
@@ -101,6 +103,7 @@ A new entry, or a wider one, needs a new instance, and that covers another host,
 
 | Change | Result in the running instance |
 | --- | --- |
+| The workload suspends, and resumes from memory | It keeps its entries. The server checks each right again, and requests new tokens from a GitHub App |
 | A new or wider entry | None yet. The workload shows that it needs a restart |
 | Somebody removes an entry or a path | The server stops adding the credential for it, and ends its requests that run. The proxy's list doesn't change, so later requests still reach the server, which sends them without the credential |
 | Somebody takes the right to use the secret away, or deletes the secret | The same |
@@ -122,6 +125,6 @@ When somebody deletes a [secret that a model profile uses](../../engineering/arc
 
 ## Records
 
-**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value leaves the store for that instance, and refuses the request if it can't. A new version of the secret, or a restart of the server, makes a new grant. A token that a `github-app` requests counts as a refresh. The record has the instance, entry, host, secret, and version.
+**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value leaves the store for that instance, and refuses the request if it can't. A new version of the secret, or a restart of the server, makes a new grant. Each token that the server requests with a `github-app` counts as a refresh. The record has the instance, entry, host, secret, and version.
 
 **The ordinary log has one line for each matching request** with these fields: time, instance, entry, grant ID, method, host, path, status or reason, bytes in each direction, and duration. It leaves out the query, the headers, and the body, and a request that doesn't match appears only in the supervisor's line for its connection.

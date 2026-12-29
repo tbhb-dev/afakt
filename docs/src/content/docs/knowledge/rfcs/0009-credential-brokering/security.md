@@ -24,6 +24,7 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 | --- | --- |
 | Another path, such as a push, another repository, or the site's API | The entry doesn't cover it. The request goes without a credential |
 | Dot segments, encoded slashes, or other capitals | [Unusual paths and other cases don't match](requests.md#matching-a-path), and afakt never cleans a path |
+| Another repository that a wildcard doesn't mean, such as `acme/../other/x` | An owner and a repository are one whole segment each, and the path is unusual |
 | Another action through the query or a header | The query picks nothing. afakt removes the headers that override a method or path |
 | Another host behind the same address | The name in `CONNECT` decides. The handshake and `Host` have to agree with it. The server connects to the entry's host and writes `Host` itself |
 | `Host` and `:authority` that differ in one HTTP/2 request | The proxy speaks HTTP/1.1 only, and the server writes `Host` itself |
@@ -42,7 +43,9 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 ## Limits of the protection
 
 - **With a read-only credential,** an agent can read that one repository with all branches and its history, and send it anywhere that the network allows. The operator accepts this.
-- **With an entry for an API,** it can do whatever the site does with those paths and methods. A path doesn't limit a GraphQL query or a request's body.
+- **With an `http` entry,** it can do whatever the site does with those paths and methods. A path doesn't limit a GraphQL query or a request's body. A prefix covers everything below it. On `github.com`, that includes uploads to Git Large File Storage (LFS), which leave the branches alone.
+- **An answer can have a short-lived credential of its own.** GitHub's API [redirects to one](https://docs.github.com/en/rest/repos/contents#download-a-repository-archive-tar) for the archive of a private repository, and an LFS answer can have one in its body. The workload gets these. They cover what the entry already allows.
+- **The right to use a secret goes with the workload.** Every program in it can use the entry, for as long as the instance runs.
 - **It can use up the site's limit on requests for the token.**
 
 ## A token with more rights
@@ -57,11 +60,12 @@ Suppose that a `git` volume has a token that can write to every repository of it
 | `POST /acme/widgets.git/git-receive-pac%6b` | No. Unusual, and the same ending once decoded |
 | `GET /acme/other.git/info/refs` | No. Another path |
 | `GET /acme/widgets.git/../other.git/info/refs` | No. Unusual |
-| `GET /ACME/widgets.git/info/refs` | No. Another case |
+| `GET /acme/widgets/info/refs` | Yes. The same repository without `.git` |
+| `GET /ACME/widgets.git/info/refs` | Yes on GitHub, where it's the same repository. No for another forge |
 | `POST /acme/widgets.git/info/lfs/objects/batch` | No. Another path |
 | `DELETE https://api.github.com/repos/acme/widgets` | No. That host doesn't have an entry |
 
-This holds as long as the site chooses what to do by the path. A fine-grained token for one repository is still the better choice.
+This holds as long as the site chooses what to do by the path. An `http` entry with a prefix is wider, though afakt refuses a push there too. A token that can only read one repository is still the better choice, and a GitHub App gives one for each instance.
 
 ## The server's parser
 

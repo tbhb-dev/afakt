@@ -21,11 +21,12 @@ sidebar: {label: Overview, order: 0}
 
 Workloads need secrets. A common one is a token that an agent's program uses to clone a private repository from a site such as GitHub. **Brokering** means that a process outside the virtual machine adds that secret to the request. The programs inside never have it.
 
-1. **The workload spec gets a list, `credentials`.** Each entry has a secret, a host, and the paths and methods that may get it.
-2. **One proxy does this for every service.** Git doesn't get a proxy of its own.
-3. **Only a matching request gets the credential.** Other requests go on without it, so public repositories still work. A push doesn't get a token from afakt.
-4. **The server adds the credential and calls the site.** The token never reaches the host of the workload.
-5. **The proxy decrypts only the hosts in the list.** It passes other connections through unread, as today.
+1. **The workload spec gets a list, `credentials`.** Each entry has one kind. The first is `http`, with a host and the paths that may get the credential. It also says which header gets which secret.
+2. **GitHub gets two short kinds** (proposed): `githubPersonalAccessToken` and `githubAppInstallationToken`. Both name repositories, and only read them with Git.
+3. **One proxy does this for every service.** Git doesn't get a proxy of its own.
+4. **Only a matching request gets the credential.** Other requests go on without it, so public repositories still work. A push doesn't get a token from afakt.
+5. **The server adds the credential and calls the site.** The token never reaches the host of the workload.
+6. **The proxy decrypts only the hosts in the list.** It passes other connections through unread, as today.
 
 The operator decided these points:
 
@@ -34,7 +35,7 @@ The operator decided these points:
 - Git works over HTTPS only.
 - A `git` volume has a secret of its own. It gets a read-only credential for as long as its virtual machine runs, and only for the two addresses that Git uses to read that repository.
 - A secret never enters the virtual machine, as a file, a variable, or in any other way.
-- The spec's section for this is `credentials`.
+- The spec's section for this is `credentials`. An entry has one field for its kind, and `http` is the first kind.
 - Open egress comes first and a filter for addresses second, so brokering must not need the policy language.
 
 **Everything else in these pages is a proposal.** afakt hasn't built any of it.
@@ -57,7 +58,7 @@ A workload has a `git` volume of a private repository, with a secret that can re
 
 ```yaml
 volumes:
-  - {name: widgets, git: {url: "https://github.com/acme/widgets.git", secret: widgets-read}}
+  - {name: widgets, git: {repository: "https://github.com/acme/widgets.git", secret: widgets-read}}
 ```
 
 The server makes one entry of `credentials` from it, and the instance's resolved spec shows it:
@@ -65,24 +66,21 @@ The server makes one entry of `credentials` from it, and the instance's resolved
 ```yaml
 credentials:
   - name: widgets
-    secret: widgets-read
-    host: github.com
-    port: 443
-    paths:
-      - {path: /acme/widgets.git/info/refs, methods: [GET]}
-      - {path: /acme/widgets.git/git-upload-pack, methods: [POST]}
-    volume: widgets
+    git:
+      volume: widgets
+      repository: https://github.com/acme/widgets.git
+      secretName: widgets-read
 ```
 
 The guest's `init` then clones as user 1000, and the agent can later run `git fetch`. Both requests match. `git push` asks for `git-receive-pack`, which doesn't match, so GitHub doesn't get the token and refuses the push.
 
-The design of volumes defines the fields of a `git` volume. Only `secret` and the address matter here. An **instance** is one boot of a workload, as the draft of RFC-0008 has it.
+The design of volumes defines the fields of a `git` volume. Only the secret and the address matter here. An **instance** is one boot of a workload, as the draft of RFC-0008 has it.
 
 ## Pages
 
 | Page | Covers |
 | --- | --- |
-| [The entry](rules.md) | The fields, limits of each secret type, three examples, `git` volumes, and other products |
+| [The entry](rules.md) | The kinds and their fields, tokens from a GitHub App, secret types, examples, `git` volumes, and other products |
 | [Requests](requests.md) | Matching a path, decryption, the credential, answers, changes to a running instance, and records |
 | [The proxy](proxy.md) | The process that adds the credential, code shared with the LLM gateway, the first build, and alternatives |
 | [Security](security.md) | Attempts by a hostile guest, the server's parser, and the link to the server |
@@ -95,6 +93,5 @@ The design of volumes defines the fields of a `git` volume. Only `secret` and th
 | --- | --- | --- |
 | 1 | Is it acceptable that each private clone passes through the server? | Yes, because then the host of a workload doesn't get a token. [Measure it](trials.md) before building for workers. If it's too slow, give the supervisor a [token that lasts an hour for one repository](proxy.md#alternatives) |
 | 2 | May an entry allow a write, such as a `POST` to GitHub's API? | Yes. Only a person with the right to use the secret can write an entry, and an agent doesn't have that right. A push over Git remains refused until it has a design |
-| 3 | Does the first version need a GitHub App that makes short-lived tokens? | No. Start with a token that a person stores, and add the [App's type](rules.md#secret-types) later |
-| 4 | When afakt can't load a secret, should a matching request fail, or go out without the credential? | Fail, with the reason. Without it, the site's error would look like a wrong token. A request goes out without it only when the workload [loses the right](requests.md#changes-to-a-running-instance) |
-| 5 | Should the server stop believing the workload's ID in the headers of a model request? | Yes. Brokered and model requests both get [a key for each boot](security.md#the-link-to-the-server) |
+| 3 | Do the two kinds for GitHub cover its API too? | No, only [reading with Git](rules.md#kinds-for-github). For one address of the API, an `http` entry works. Agents work on issues with tools |
+| 4 | Does a secret for `http` have a fixed list of hosts? | Yes. Otherwise, whoever may use a secret in a workload could [send its value to a server of their own](rules.md#limits-of-each-part). The price is one more option when a person stores the secret |

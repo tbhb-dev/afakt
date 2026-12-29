@@ -29,7 +29,7 @@ The price is that each private clone and package passes through the server, whic
 
 ## One proxy with the LLM gateway
 
-**All brokered traffic uses one listener with one certificate authority, and one link to the server.** The LLM gateway remains a handler of its own in the server, because it does [more than add a credential](rules.md#model-accounts-and-llm_profile).
+**All brokered traffic uses one listener with one certificate authority, and one link to the server.** The LLM gateway remains a handler of its own in the server, because it does [more than add a credential](rules.md#model-accounts-and-llmprofile).
 
 | Today | Then |
 | --- | --- |
@@ -51,10 +51,11 @@ Start with what runs today, a local workload with the server on the same compute
 | Step | Content |
 | --- | --- |
 | 1 | Matching, as a package with tests for each row of the [table of unusual paths](requests.md#matching-a-path) |
-| 2 | In the server, a record of each instance's entries with a key for its boot, the brokered route, and the types `host-token` and `github-token`. Today the gateway doesn't record a launch, so the record is new work |
+| 2 | In the server, a record of each instance's entries with a key for its boot, the brokered route, and the types `http-basic`, `http-token`, and `github-token`. Today the gateway doesn't record a launch, so the record is new work |
 | 3 | In the proxy, a table of hosts in place of the fixed model host, and a certificate authority with the names of the entries |
-| 4 | The field in the spec and its checks |
+| 4 | The field in the spec with its checks, and the kinds `http` and `githubPersonalAccessToken` |
 | 5 | Entries from `git` volumes, once volumes exist |
+| 6 | The kind `githubAppInstallationToken`, with the type `github-app` |
 
 Workers on other hosts follow with their certificates, and only after the [measurement](trials.md).
 
