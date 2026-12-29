@@ -83,6 +83,7 @@ func hookExit(err error, stderr io.Writer, output cmdutil.OutputMode) int {
 
 	go func() {
 		_, _ = io.WriteString(stderr, diagnostic.String())
+
 		close(done)
 	}()
 

@@ -135,8 +135,7 @@ func gitCall(args []string, viaXargs bool) []string {
 
 			args = args[2:]
 		default:
-			if args[0] == "" || strings.HasPrefix(args[0], "-") ||
-				strings.Contains(args[0], Unfixed) {
+			if program(args) == nil {
 				return nil
 			}
 
@@ -152,7 +151,8 @@ func gitCall(args []string, viaXargs bool) []string {
 }
 
 func program(args []string) []string {
-	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
+	if len(args) == 0 || args[0] == "" || strings.HasPrefix(args[0], "-") ||
+		strings.Contains(args[0], Unfixed) {
 		return nil
 	}
 
