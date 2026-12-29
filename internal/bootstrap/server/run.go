@@ -175,7 +175,7 @@ func runLocked(
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
 
 	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
-	enableChecks(ctx, api, cfg.PostgresURL != "", store, files, path)
+	connectDatabase(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -202,11 +202,12 @@ func enablePull(api *httpapi.Server, signed *secrets.SignedImages) {
 	}
 }
 
-// enableChecks adds the checks of the database that the server uses.
-func enableChecks(
+// connectDatabase connects the API to its records and checks the database.
+func connectDatabase(
 	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
 	files *serverfiles.Files, path string,
 ) {
+	api.ReadWorkload = store.ReadWorkload
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
 		return files.Present(ctx, serverfiles.Database)

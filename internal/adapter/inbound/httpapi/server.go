@@ -62,6 +62,8 @@ type Server struct {
 	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
 	OpenPart func(digest string) (workload.ImagePart, error)
 
+	ReadWorkload func(ctx context.Context, projectID, id string) (workload.Record, error)
+
 	Requests *Requests
 	Checks   Checks
 	Files    Files
@@ -117,6 +119,7 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	err := errors.Join(
 		RegisterNewSecret(ctx, mux, log, s.Creator, s.Project, uid),
 		RegisterLLMProfiles(ctx, mux, log, s.Project, s.Profiles, uid),
+		s.registerWorkloads(mux, log, uid),
 		RegisterAgentLaunches(mux, log, s.Launches, uid),
 	)
 	if s.Pull != nil {
