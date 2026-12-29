@@ -148,7 +148,9 @@ For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../
 - **afakt doesn't try again by itself.** Whoever wants another try gives the agent its work again, which makes a new launch of the same agent.
 - **An agent has no end of its own** (proposed). After a launch, it's idle until somebody deletes it. A retention time may come later.
 - **Only a request deletes an agent** (proposed). Its launches go with it. That includes their prompts, answers, stored output, and sessions, and the idempotency key that created the agent. afakt refuses the request during an open launch. Nobody can delete one launch alone.
-- **Audit entries, events, and alarm occurrences stay after that** (proposed). They name the agent and its launches only by ID, and have their own retention. An ID there may lead nowhere.
+- **Audit entries, events, and alarm occurrences stay after that** (proposed). They name the agent and its launches only by ID, and have their own retention. An ID there may lead nowhere, and the audit record of the [deletion](../audit/actions.md#life-of-a-workload) explains why.
+- **The workspace of a deleted agent stays** (proposed), until somebody deletes the workspace.
+- **An agent can't delete an agent** (proposed), neither itself nor another. Otherwise, it could remove the evidence of its own work.
 
 afakt doesn't have any of this yet, and the first build of the agent routes leaves the deletion out.
 
