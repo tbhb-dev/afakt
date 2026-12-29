@@ -15,6 +15,8 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how afakt runs workloads: the planned design, and how the code on `main` works today. They're for people and agents who change that code. If you only want to use workloads, start with [How local workloads work](../../../../manual/explanation/workloads/index.md).
 
+The planned [workflows](workflows/index.md) that place and run a workload on the server's workers have pages of their own.
+
 ## How far along a page is
 
 Each design page shows its status at the top:

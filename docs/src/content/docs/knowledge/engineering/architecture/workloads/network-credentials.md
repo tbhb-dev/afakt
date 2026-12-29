@@ -79,7 +79,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
 | 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
 | 5 | Send one `POST /v1/llm/requests` over the supervisor connection, with the harness's request as its body | Proxy |
-| 6 | Find the workload, its running launch, and the launch's [LLM profile](#profiles) | Gateway |
+| 6 | Find the workload, its open launch, and the launch's [LLM profile](#profiles) | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |
 | 8 | Check the state of the secret and the spending limit, if the request has the placeholder | Gateway |
 | 9 | Read the whole body, up to 32 MiB | Gateway |
@@ -207,7 +207,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | --- | --- |
 | 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
-| 403 `launch-not-running` | The workload doesn't have a running launch |
+| 403 `launch-not-running` | The workload has no launch that's still open |
 | 403 `profile-invalid`, `profile-not-found` | The LLM profile's name has a wrong format, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |

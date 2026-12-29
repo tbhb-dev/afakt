@@ -35,6 +35,7 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
+	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))

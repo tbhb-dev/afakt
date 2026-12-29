@@ -76,7 +76,7 @@ On shutdown, the server stops retrying saves of renewed `agy` and Codex sign-ins
 
 A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`. For `link.sock`, it logs a warning instead of exiting.
 
-You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
+You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, and the events in the built-in message bus too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
 
 The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable, also to LLM profiles: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
@@ -208,7 +208,7 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 : Take the server's lock over this address, which reaches the database of `--postgres-url` without a pooler. The server refuses to start if this address leads through a pooler. It has no effect without `--postgres-url`. `afakt` rejects a URL that contains a password.
 
 `--nats-url URL`
-: Use this NATS server. `afakt` rejects a URL that contains credentials.
+: Use this NATS server. At its start, the server creates the stream `AFAKT_EXTERNAL_EVENTS` there, or updates its settings, so it needs JetStream and the rights for that. Without them, the server logs an error and [runs without the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md). `afakt` rejects a URL that contains credentials.
 
 `--no-user-config`
 : Skip the system and user configuration files.
@@ -336,15 +336,18 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : The path to a protected file containing the secret that signs GitHub webhooks sent to `/webhooks/github`. The server reads the file at startup and removes one trailing line break (LF or CRLF). Without a secret, the server rejects every webhook with status 401.
 
 `AFAKT_STORAGE_ASSETS`
-: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`, in place of any other location.
+: An absolute path to a folder. The server keeps its built-in database there, in `run/server.db`, and the streams of its built-in NATS in `run/nats/`, in place of any other location.
 
 `STATE_DIRECTORY`
-: On Linux, the server uses the first directory that systemd supplies here for `server.db` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`.
+: On Linux, the server uses the first directory that systemd supplies here for `server.db` and `nats/` unless you set `AFAKT_STORAGE_ASSETS` or `storage.assets`.
 
 ## Files
 
 `~/Library/Application Support/dev.afakt/run/server.db`
 : The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
+
+`~/Library/Application Support/dev.afakt/run/nats/`
+: The streams of the built-in NATS. A server with a folder for data keeps it there, also on Linux and Windows, and with `--postgres-url`. The one stream, `AFAKT_EXTERNAL_EVENTS`, is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. afakt doesn't publish to it yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. To erase the events, stop the server and delete `nats/`.
 
 `builtin-temporal.db` and `builtin-temporal.port`, in the server's folder for data, where `server.db` is
 : The history of the built-in Temporal, with prompts and answers in readable form, and the port that it listens on. A server without such a folder keeps the history in memory and has neither file.
@@ -366,7 +369,7 @@ On both systems, the server opens `link.sock` only with `unix` in `unauthenticat
 `~/Library/Application Support/dev.afakt/run/server-dump-TIME.txt`
 : The stack dump of the server that started at `TIME`, from the last `SIGQUIT`. The file is empty until then. At its start, a server deletes the empty ones and all but the newest four others. With `--postgres-url`, the dumps are here too. If the server can't create the file, it logs a warning and runs without it.
 
-Only `AFAKT_STORAGE_ASSETS` moves the database, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own. If one of the two uses `--postgres-url`, give the other folder to that one, because its records aren't in the folder.
+Only `AFAKT_STORAGE_ASSETS` moves the database, `nats/`, `link.sock`, `sign-ins`, and the stack dumps on a Mac, to `run/` in the folder that it names. A `storage.assets` in a configuration file doesn't. Because each folder has its own database, the server doesn't show the records from the previous folder after you change the variable. `server.sock` doesn't move. To run a second server beside the first, give it another folder, another port, and a `socket` of its own. If one of the two uses `--postgres-url`, give the other folder to that one, because its records aren't in the folder.
 
 On Linux and macOS, the server refuses a folder for `server.db` that's a symbolic link or belongs to another user. It sets the folder's permissions to `0700` and warns if it changes them. This also applies with `--postgres-url`, because the server locks that folder too.
 

@@ -26,9 +26,9 @@ func IsRecord(name string) bool {
 
 	folder, _, nested := strings.Cut(relative, "/")
 
-	return nested && slices.Contains(
-		[]string{"alarms", "constraints", "needs", "requirements", "rules", "systems"}, folder,
-	)
+	return nested && slices.Contains([]string{
+		"alarms", "constraints", "needs", "objects", "requirements", "rules", "systems",
+	}, folder)
 }
 
 // IsCandidate reports whether a normalized repository-relative path belongs to

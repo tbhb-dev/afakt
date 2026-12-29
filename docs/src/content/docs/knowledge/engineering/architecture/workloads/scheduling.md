@@ -104,7 +104,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
     "capacity": {"cpus": 12, "memory": "64GiB", "workloads": 1},
     "allocatable": {"cpus": 12, "memory": "56GiB", "workloads": 1},
     "workload_overhead": {"memory": "512MiB"},
-    "conditions": [{"type": "Ready", "status": "true", "since": "2026-12-28T20:00:00Z"}],
+    "conditions": [{"type": "Ready", "status": "true"}],
     "version": "0.9.0",
     "reported_at": "2026-12-28T21:14:10Z"
   }
@@ -119,7 +119,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.capacity` | The worker | What the computer has. `workloads` is the largest number at a time, like `pods` of a node |
 | `status.allocatable` | The worker | The capacity less a reserve for the computer's owner. The reserve is in the worker's configuration |
 | `status.workload_overhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
-| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report |
+| `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. The server works it out at each read. The time of the last change can come later, when a screen needs it |
 
 ### Reports
 
@@ -128,7 +128,8 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 The report has the worker's part of the object. It also has an entry for each start on this worker, from its preparation until the server has confirmed its end.
 
 - **Reports have an order.** Each has a number for the current run of the worker's program, which goes up at every start, and a number within that run. The server ignores a report that's older than the last one it took.
-- **A worker only gets work with a matching version.** `Ready` is `false` if the version isn't the server's or the one before. A worker also needs at least the first version whose runner claims before it boots. Otherwise, an older one could boot a workload that has meanwhile gone to another computer.
+- **A worker only gets work with the server's own version.** With another one, `Ready` is `false` with the reason `VersionMismatch`. After an update of the server, new starts wait until a worker has the update too. Running workloads go on. A [later step](#order-of-work) also accepts the version before. Such a worker then needs at least the first version whose runner claims before it boots. Otherwise, it could boot a workload that has meanwhile gone to another computer.
+- **Only the server that holds the lock of the database takes reports.** Otherwise, two servers could disagree about a worker. Behind a connection pooler, a server only gets the lock if it also has the direct address of the database. Without that address, it has no workers. On `main`, it already refuses model requests then.
 - **An unknown workload blocks new ones.** If a report has a workload without a current reservation, the answer tells the worker to stop it. The server places nothing on that worker until it's gone. A workload whose end the server has confirmed doesn't count here.
 - **Each entry says how far its start is:** `preparing` with the progress, `starting` after the claim, `running` once the main process has started, or `ending`. Once the main process has started, each later entry and the message with the end also have the time of that. The supervisor keeps it in the workload's folder, so a restarted worker still knows it. The server writes the time into the row with whatever arrives first, and `WaitRunning` waits for that.
 - **A newer report replaces the open one.** If something changes on the worker, it doesn't wait for the answer. The older report then gets an empty answer.
@@ -334,10 +335,11 @@ The server can also run with everything in memory, for example to try it out. Th
 | 4. More than one workload on a worker | A higher number of `workloads`, and [what that needs](#more-than-one-workload-on-a-worker) | 3 |
 | 5. Launches from workflows | [A workflow starts an agent](../agents/execution.md#agents-in-a-workflow) and uses its result | 3, and also the prepared workspace, the patch, the export of drafts, and stored results |
 | 6. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | 3, and a trial of how to measure it on macOS, Linux, and Windows |
+| 7. Workers of the version before | The server also gives work to workers that are one release behind, so an update doesn't hold up new starts. It's open how the server knows that release. Either the build of the release sets it, or the server remembers which version it ran before | 2, and a trial of both ways |
 
 **The old path ends with step 2,** and its code goes. There's no migration for open launches of the old kind. Because their workloads have no reservation, each worker learns from an answer to stop them. Anybody with an older Temporal file starts with a new one.
 
-Steps 4 and 5 don't depend on each other.
+Steps 4 and 5 don't depend on each other. Nor does 7.
 
 **Only step 6 completes an approved requirement.** [`worker-that-fits`](../../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory is full because of other programs. Until then, the scheduler knows only what workloads have reserved, and a full disk shows at the worker's check.
 
@@ -385,7 +387,7 @@ On a computer that somebody also works on, the number can stay at 1 until step 6
 - **A stop at each point** between the reservation and the end: nothing of the workload runs afterwards, even if the worker misses an answer.
 - **Somebody terminates a dispatcher:** the caller still gets the result of the same start.
 - **An unreachable workload that a person ends:** after its return, the worker destroys only this virtual machine. Its ID and labels are still the same.
-- **A worker of the version before the claim** doesn't get a workload.
+- **A worker with another version than the server** doesn't get a workload, and gets one after its update.
 - **A removed worker comes back** while its virtual machine still runs: the worker destroys the machine but keeps its disks, and registers anew.
 - **A second scheduler on the same database:** the same room never goes to two workloads, and no workload goes to two workers.
 - **A restart of the worker** at each point between the claim and the end: the main process starts at most once, and its outcome arrives. Its room is free afterwards.
@@ -408,7 +410,7 @@ afakt departs from them on purpose here:
 
 - **afakt refuses what no worker could ever run.** In Kubernetes, such a pod waits.
 - **afakt never stops a workload to make room,** because that would lose the work in it.
-- **afakt never starts a second copy because a worker is silent.** The first may still be working.
+- **afakt doesn't start a second copy because a worker is silent.** The first may still be working. An automatic second copy can come once the server can prove that the first has lost its access.
 
 ## Options set aside
 

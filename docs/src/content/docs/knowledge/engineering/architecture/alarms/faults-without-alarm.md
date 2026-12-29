@@ -95,6 +95,10 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [The server is away during a model request](../../faults/server-away-during-request.md) follows from a server that's down, and that has an alarm of its own.
 
+## Without effect until a later part
+
+[NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): afakt doesn't publish to this stream yet, so nobody loses anything. When the webhook receiver publishes to it, the fault needs an alarm, because afakt would then lose GitHub's events and nobody would notice.
+
 ## An alarm can't help
 
 If [the shell hook can't log a refusal](../../faults/command-refusal-log-unavailable.md), only the hook sees the failed write. The harness gets the decision directly.

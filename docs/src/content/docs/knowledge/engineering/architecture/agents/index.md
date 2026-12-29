@@ -15,6 +15,8 @@ sidebar: {label: Overview, order: 0}
 
 The agents layer runs coding agents in workloads. Callers create an agent, and the agent has launches, one after another. For each launch, the layer writes the spec of a workload. The harness runs as the workload's main process. Afterwards, the layer keeps the result, and it attributes each request from the workload to the launch.
 
+[One workflow](workflows/index.md) takes each launch from its start to its result (planned).
+
 Workloads below it run any program. They never know that a program is an agent.
 
 | Page | Covers |
@@ -93,7 +95,7 @@ These places mix agents with workloads. Each row says which side the thing belon
 
 ### Neutral parts of a workload
 
-**Nothing, in the recommended design** (proposed). The server joins the proven workload and boot of a stream to the running launch in its own records. A workload only has to number its boots, and to refuse streams from an older boot.
+**Nothing, in the recommended design** (proposed). The server knows the workload and boot of a stream, and finds the open launch for them in its own records. A workload only has to number its boots, and to refuse streams from an older boot.
 
 | Option | What the workload knows | Against it |
 | --- | --- | --- |
