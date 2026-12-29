@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-29"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -80,7 +80,7 @@ Each log entry is a JSON object on standard error.
 
 A worker on another Mac reaches the server's built-in Temporal and model socket over two OpenSSH reverse forwards. A worker on the server's own Mac doesn't need a forward.
 
-1. Read the server's log for `temporal` (the frontend address) and `namespace`. Both change at each start of a server with the built-in Temporal, so the forwards and workers have to restart after the server does.
+1. Read the server's log for `temporal` (the frontend address) and `namespace`. With the built-in Temporal, the namespace is `afakt`, and the address changes at each start of the server, so the forwards and workers have to restart after the server does.
 2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. If the worker's Mac doesn't have it yet, create it with mode `0700`. Delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
 3. On the server's computer, as the server's user, run the forwards with a login as the worker's user:
 
