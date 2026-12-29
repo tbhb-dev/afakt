@@ -98,4 +98,4 @@ A calling workflow with a long history has to wait for its open launches before 
 
 ## Why not one long activity
 
-An activity could send the request to the API and wait for the end. But the dispatcher already follows the launch. The activity would only be a second observer, with a heartbeat, a time limit, and its own way to pass on a cancellation. If it timed out, the agent could still be running, and a second try could start another one.
+An activity could send the request to the API and wait for the end. But the dispatcher already follows the launch. The activity would only be a second observer, and it needs a heartbeat and a time limit for that. A cancellation also doesn't reach the launch without code of its own. If it timed out, the agent could still be running, and a second try could start another one.
