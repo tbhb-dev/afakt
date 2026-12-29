@@ -56,7 +56,7 @@ const (
 	Codex  = "codex"
 )
 
-// Launch asks a worker to run a coding agent once, in an empty workload.
+// Launch asks a worker to run a coding agent once, in a new workload.
 //
 //nolint:tagliatelle // afakt's formats use snake_case (naming-004).
 type Launch struct {
@@ -68,6 +68,10 @@ type Launch struct {
 	Prompt      string `json:"prompt"`
 	// TimeLimitSeconds is the longest that the run may take.
 	TimeLimitSeconds int `json:"time_limit_seconds"`
+
+	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
+	//exhaustruct:optional
+	RepositoryCommit string `json:"repository_commit,omitempty"`
 }
 
 // Result is how a [Launch] ended.
@@ -100,6 +104,10 @@ func (l Launch) Validate() error {
 		{provider != "", "harness"},
 		{profileErr == nil && profile.Provider == provider, "llm_profile"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
+		{
+			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
+			"repository_commit",
+		},
 		{
 			utf8.ValidString(l.Prompt) && strings.TrimSpace(l.Prompt) != "" &&
 				!strings.ContainsRune(l.Prompt, 0),
