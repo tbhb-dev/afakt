@@ -35,7 +35,7 @@ This page lists what the [release workflow](index.md) calls, what it waits for, 
 | `OpenPublication` | Writes the publication of one destination as `waiting`, before its workflow starts | It finds the publication |
 | `DropRelease` | Sets `dropped` with the reason, if [no destination can have the release](channels.md#drop-or-withdraw). In the same transaction, it writes the `defect` and opens the next release, if the move and the [start of the product](../index.md#who-opens-a-release) call for that | The release is `dropped` already |
 | `OpenDefects` | Writes the items after a [withdrawal](channels.md#a-withdrawal) | It finds the item for each product |
-| `WarnUsers` | Adds the reason of the withdrawal to the notes | It's there already |
+| `WarnUsers` | Adds the reason of the withdrawal to the notes, while the release is `withdrawn` | It's there already |
 
 ## Signals and waits
 
@@ -44,7 +44,7 @@ This page lists what the [release workflow](index.md) calls, what it waits for, 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A check of a commit | A wake after its result | 1 hour |
-| A repair | A wake after its merge | None, because its `defect` has limits of its own |
+| A repair | A wake after its merge, and another once its `defect` is `done` or waits only for a release or an environment | None, because its `defect` has limits of its own |
 | The build | A wake from the integration | 1 hour |
 | The agent for `notes` | The launch's result | The launch's own time limit |
 | A verdict on the release | The end of the review workflow | 1 hour, or 1 day for a person |

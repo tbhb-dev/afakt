@@ -43,7 +43,7 @@ Programs come first: a part of the product [repairs itself](../fdir/recovery.md)
 | [Stop, revoke, or isolate](../change-management/permission.md#containment) something | The responder, at once |
 | [Withdraw a release](../release-management/publishing.md#withdrawals) | The responder, at once. Nobody deletes anything |
 | Go back to an earlier release, or start something again | The responder, if this is a [routine change](../change-management/permission.md#routine-procedures). If not, another agent reviews it first |
-| Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews |
+| Repair the code | Nobody alone. That's a [work item](../work-management/work-items.md) and a [pull](../work-management/pulls.md) with its reviews. If the [risk](../work-management/origins.md#rights-of-each-origin) is `high`, the operator has to agree too |
 | Something that nobody can undo, or that costs money or alters somebody's rights | The operator |
 
 An incident changes only the order. Its launches, reviews, and changes go first. While it's open, it puts a hold on other changes to the same environments.

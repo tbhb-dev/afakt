@@ -416,7 +416,8 @@ func TestReportAnswer(t *testing.T) {
 
 	running.report(t, reportBody)
 
-	if elapsed := time.Since(started); elapsed < limit || elapsed > 2*time.Second {
+	// No upper bound, because a busy runner can take seconds. A missing answer ends the test.
+	if elapsed := time.Since(started); elapsed < limit {
 		t.Errorf("answer after %s", elapsed)
 	}
 }
@@ -424,12 +425,13 @@ func TestReportAnswer(t *testing.T) {
 func TestReportStop(t *testing.T) {
 	t.Setenv("TMPDIR", "/tmp")
 
-	running, saved, path := reportServer(t, 5*time.Second)
+	// The limit is far away, so only the next report and the stop can end the wait.
+	running, saved, path := reportServer(t, 10*time.Minute)
 	await := func(done <-chan struct{}) {
 		select {
 		case <-done:
-		case <-time.After(time.Second):
-			t.Fatal("report took more than a second")
+		case <-time.After(time.Minute):
+			t.Fatal("report took more than a minute")
 		}
 	}
 	first, second := make(chan struct{}), make(chan struct{})

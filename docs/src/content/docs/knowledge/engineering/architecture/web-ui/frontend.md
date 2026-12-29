@@ -2,6 +2,12 @@
 type: Architecture
 title: The web UI's frontend
 description: The folders of the web UI's code, what each one may import, how data gets onto a screen, and which test refuses a mistake.
+x-afakt-paths:
+  - web/
+x-afakt-relations:
+  describes:
+    - "../../../../../../systems/server.yaml"
+    - "../../../../../../requirements/server/web-server-state.yaml"
 x-afakt-id: 01mayjw9p0e0mrgj3qwcmqbbja
 x-afakt-architecture-status: draft
 generated:
