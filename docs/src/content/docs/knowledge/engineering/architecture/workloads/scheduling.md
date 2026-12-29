@@ -46,7 +46,7 @@ None of this is on `main` yet. There, a launch has to name its worker, and it wa
 | Starts | Server's database | Has one row for each start of a workload. It says what the start waits for, and later how it ended. The reservation is in it too |
 | Scheduler | Server | Chooses a worker for each start that waits |
 | [Workload dispatcher](../../../terms/workload-dispatcher.md) | Workflow in the server | Follows one start from the waiting list to its end |
-| [Workload runner](../../../terms/workload-runner.md) | Workflow on the worker | Claims the reservation and boots the workload. After the end, it cleans up |
+| [Workload runner](../../../terms/workload-runner.md) | Workflow on the worker | Claims the reservation, and follows the workload until its end. The worker's program boots it and cleans up |
 
 The dispatcher and the runner are workflows in different programs. `afakt-server` has a Temporal worker of its own, for the workload dispatcher and every other workflow that doesn't run a workload itself. An [`afakt-worker`](../../../terms/afakt-worker.md) only serves the workload runner, on a task queue that belongs to its computer. Waiting always happens in the server, because there's no worker until the scheduler has chosen one.
 
@@ -85,7 +85,7 @@ On the command line, the options are `--worker-selector NAME=VALUE` and `--prior
 
 A virtual machine takes more memory from its computer than its guest sees, for example for the hypervisor and the supervisor. The spec has only the size of the guest, and the server adds the rest, as [KubeVirt does](https://kubevirt.io/user-guide/compute/resources_requests_and_limits/):
 
-- **Memory:** a workload reserves its `memory` and the worker's `workload_overhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GB.
+- **Memory:** a workload reserves its `memory` and the worker's `workload_overhead`. The worker reports that amount, because it depends on the hypervisor. It needs a measurement. With 28 GiB for workloads and an overhead of 512 MiB, the largest possible guest has 27.5 GiB.
 - **Processors:** each virtual CPU reserves one processor of the worker. Builds that share processors slow each other down. Agents often only wait for a model, so this is stricter than necessary, and a measurement can show how much sharing works.
 - **Disk space:** nothing reserves it. The worker checks it before the claim.
 - **One number instead of two.** Kubernetes and KubeVirt have a request and a limit, so a pod can use more than it reserved. A virtual machine in afakt has a [fixed size](../../../../../../requirements/supervisor/workload-fixed-size.yaml), so what it reserves is also the most that it can use.
@@ -123,15 +123,16 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 
 ### Reports
 
-**A worker registers itself with its first report,** which it sends when it can take work. The server answers after 10 seconds at the latest, and the worker then sends the next one. If there's something to stop, the answer comes at once. An idle worker sends one small request every 10 seconds.
+**A worker registers itself with its first report,** which it sends when it can take work. The server answers after 10 seconds at the latest, and the worker then sends the next one. If there's a new start to stop, the answer comes at once. An idle worker sends one small request every 10 seconds.
 
 The report has the worker's part of the object. It also has an entry for each start on this worker, from its preparation until the server has confirmed its end.
 
 - **Reports have an order.** Each has a number for the current run of the worker's program, which goes up at every start, and a number within that run. The server ignores a report that's older than the last one it took.
 - **A worker only gets work with a matching version.** `Ready` is `false` if the version isn't the server's or the one before. A worker also needs at least the first version whose runner claims before it boots. Otherwise, an older one could boot a workload that has meanwhile gone to another computer.
-- **An unknown workload blocks new ones.** If a report has a workload without a current reservation, the answer tells the worker to stop it. The server places nothing on that worker until it's gone.
+- **An unknown workload blocks new ones.** If a report has a workload without a current reservation, the answer tells the worker to stop it. The server places nothing on that worker until it's gone. A workload whose end the server has confirmed doesn't count here.
+- **Each entry says how far its start is:** `preparing` with the progress, `starting` after the claim, `running` once the main process has started, or `ending`. The server writes the time of `running` into the row, and `WaitRunning` waits for that.
 - **A newer report replaces the open one.** If something changes on the worker, it doesn't wait for the answer. The older report then gets an empty answer.
-- **Each answer lists every start that the worker has to stop,** until the worker has reported its end. That way, the next answer makes up for a lost one.
+- **Each answer lists every start that the worker has to stop,** until the worker has reported its end. That way, the next answer makes up for a lost one. The server only answers at once if the worker doesn't know of a stop yet. For that, it numbers the claims and stops of each worker in one sequence. An answer has the newest number, and the worker's next report repeats it.
 
 **The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. Today, only a server on a Mac with the LLM gateway opens it. When the [worker link](../../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the ID in the report, as it believes a workload's ID today.
 
@@ -187,7 +188,7 @@ One transaction makes each change, and it checks the state before it writes:
 | From | To | Who | Only if | Who learns of it |
 | --- | --- | --- | --- | --- |
 | Nothing | `held` or `waiting` | Server, with the workload's ID and its spec | The workload has no other start that hasn't ended. A repeated call finds the row that's there | Workload dispatcher, which starts now |
-| `held` | `waiting` | Launcher | It isn't stopped | Scheduler |
+| `held` | `waiting` | Launcher, with the release of its last [hold](launchers.md#a-hold) | It isn't stopped | Scheduler |
 | `waiting` | `held` | Launcher | It isn't stopped | Scheduler |
 | `waiting` | `reserved` | Scheduler | It isn't stopped, and the worker still has the room. The reservation's number is one higher than the last of this workload | `AwaitPlacement` |
 | `reserved` | `withdrawn` | Server, the worker that can't take it, or a launcher through a hold | The number is the current one | `AwaitClaim`, and the worker through the next answer |
@@ -231,11 +232,11 @@ A start that doesn't fit now stays on the list with the reason. The pass goes on
 
 **After a withdrawal, the dispatcher first makes sure that the runner has ended.** It terminates it, which Temporal does without the worker. A runner that never started, or that has already ended, is fine too. Only then does it change the row back to `waiting`, or to `held` if a launcher has set a hold. The caller only sees that the workload still waits, because the dispatcher handles the second try by itself.
 
-**After a claim, the runner no longer decides anything about the workload.** The dispatcher starts it with the parent close policy `ABANDON`. If the runner or the dispatcher fails, the workload goes on. The worker's program cleans up and sends the end, from the folders of its workloads, and the runner waits for that. Without a runner, it works the same way. To end the workload before that, somebody has to stop it, which the worker learns from the answer to a report.
+**After a claim, the runner no longer decides anything about the workload.** That's up to the worker's program, from the boot to the cleanup. The dispatcher starts it with the parent close policy `ABANDON`. If the runner or the dispatcher fails, the workload goes on. The program also sends the end, and the runner only waits for that. Because it works from the folders of its workloads, it doesn't need a runner. To end the workload before that, somebody has to stop it, which the worker learns from the answer to a report.
 
 ### Restart of a worker
 
-**The main process starts at most once for each start.** Right before a workload becomes `created`, its supervisor writes a marker with the number into the workload's folder. From then on, a command may have run. After a restart, the worker goes through the folders of all workloads before it sends a report:
+**The main process starts at most once for each start.** Right before a workload becomes `created`, its supervisor writes a marker with the number into the workload's folder. From then on, a command may have run. After a restart, the worker goes through the folders of all workloads before it sends a report. It adopts running supervisors right away. Anything slow, such as preparing a workload again, comes after the first report:
 
 | What the worker finds for a number | What it does |
 | --- | --- |
@@ -290,7 +291,7 @@ In these cases, the server frees the room by itself and writes an end:
 | A report no longer has the start, although the worker has claimed it | `lost`, unless the outcome came before |
 | A person removes the worker with its workloads, or ends one that's unreachable | `lost`, with the reason `unconfirmed`. Its virtual machine may still run until the worker comes back, and `view` says so |
 
-For the first case, the server has to know that the report is newer than the claim. It numbers the claims that it accepts from a worker, and each answer to a report has the newest number. The worker's next report repeats it. That report counts for all claims up to this number. A start is in the report from its preparation until the server has confirmed its end, whether it has a supervisor or not. A report can overtake the message with the end, but it still has the start then.
+For the first case, the server has to know that the report is newer than the claim. The [number that the report repeats](#reports) tells it: the report counts for all claims up to this one. A start is in the report from its preparation until the server has confirmed its end, whether it has a supervisor or not. A report can overtake the message with the end, but it still has the start then.
 
 ## Failures
 
@@ -327,16 +328,16 @@ The server can also run with everything in memory, for example to try it out. Th
 
 | Step | Contents | Needs |
 | --- | --- | --- |
-| 1. Workers | The table of workers, their reports on `link.sock`, and the commands of `afakt worker`. The server opens the socket on Linux too, and without the LLM gateway. A worker on Linux reports, but gets its first work in step 2 | Nothing |
+| 1. Workers | The table of workers, their reports on `link.sock`, and the commands of `afakt worker`. The server opens the socket on Linux too, and without the LLM gateway. A worker on Linux reports too, but isn't `Ready` until step 2. The entries for starts, and with them the stops, also come in step 2 | Nothing |
 | 2. Split | [New workflows](#the-split) for workloads and agents replace the one of `main` | 1 |
 | 3. Placement | The waiting list, the scheduler, and the exclusion of a worker. The field for the worker goes from the request | 1 and 2 |
 | 4. More than one workload on a worker | A higher number of `workloads`, and [what that needs](#more-than-one-workload-on-a-worker) | 3 |
 | 5. Launches from workflows | [A workflow starts an agent](../agents/execution.md#agents-in-a-workflow) and uses its result | 3, and also the prepared workspace, the patch, the export of drafts, and stored results |
 | 6. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | 3, and a trial of how to measure it on macOS, Linux, and Windows |
 
-**The old path ends with step 2.** When that version of the server starts for the first time, some workflows of the old kind may still be open. It terminates them and records their launches as `lost`. Because their workloads have no reservation, each worker learns from its next answer to stop them.
+**The old path ends with step 2,** and its code goes. There's no migration for open launches of the old kind. Because their workloads have no reservation, each worker learns from an answer to stop them. Anybody with an older Temporal file starts with a new one.
 
-Steps 4 and 5 don't depend on each other. Because the claim is part of step 2, every worker of step 3 already has it.
+Steps 4 and 5 don't depend on each other.
 
 **Only step 6 completes an approved requirement.** [`worker-that-fits`](../../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory is full because of other programs. Until then, the scheduler knows only what workloads have reserved, and a full disk shows at the worker's check.
 
