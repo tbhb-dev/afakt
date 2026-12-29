@@ -52,7 +52,7 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 | Git over SSH | No | The operator decided on HTTPS, and SSH needs another proxy |
 | Git Large File Storage in the kinds for Git | Later | It needs one more path, `POST /OWNER/REPO.git/info/lfs/objects/batch`, and its files come from another host. The [answer](https://github.com/git-lfs/git-lfs/blob/70ab27b7190ed1ff46675cee08bcac90390f5072/docs/api/batch.md) gives the program that address. It can also give headers, which may have a short-lived credential. That needs its own review |
 | GitHub's API in the two kinds for GitHub | Later | Commands such as `gh issue list` use GraphQL, which paths can't limit |
-| Other permissions for a token from a GitHub App | Later | `contents: read` is enough for Git |
+| Other permissions for a token from a GitHub App | Later | `contents: read` is enough for reading with Git. Only [`gitPush`](signing.md#gitpush) requests more |
 | Submodules in other repositories | Later | A `git` volume makes an entry only for its own repository. A person can write one for each other repository |
 | Protocols other than HTTP and the one for SSH agents | Later | Each one gets a kind and a parser of its own |
 | Secrets as files or variables | No | The operator decided that secrets stay outside the virtual machine |

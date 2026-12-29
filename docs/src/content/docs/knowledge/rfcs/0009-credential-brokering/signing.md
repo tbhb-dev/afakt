@@ -24,15 +24,18 @@ An agent changes files and commits. The repository's hooks run on that commit, a
 | --- | --- | --- | --- |
 | The agent's | The repository | `gitSigning`, and what the agent needs | Commits. Each commit gets a signature |
 | For the hooks | A snapshot of the agent's workload | None | Runs the `pre-commit` and `pre-push` hooks on everything since the start commit |
-| For the push | The same snapshot | `gitPush` for this one commit | Runs `git push --no-verify` |
+| For the push | The same snapshot | `gitPush` for this one commit | Runs `git push --no-verify ADDRESS NEW_COMMIT:refs/heads/BRANCH` |
 
-A **snapshot** is the state of a whole workload's disks at its end. It isn't a workspace, which prepares one disk ahead of time.
+A **snapshot** is a copy of all lasting disks of a workload at one moment. It isn't a workspace, which prepares one disk ahead of time.
 
 - **A failed hook sends the work back to the agent.** The push waits for a commit whose hooks pass, and each new commit gets two new workloads.
 - **The workflow reads the commit's ID once,** from the agent's workload, and gives the same one to both others. An agent can make more than one commit, and this is the last.
 - **Nothing from the second workload goes on.** A hook that rewrites a file has failed, because the commit doesn't have that change.
+- **The command has the address, the commit, and the branch in it,** as in its entry. Without them, Git refuses to push a new branch, because the branch doesn't follow one on the forge yet.
 - **The push doesn't repeat the hooks.** With `--no-verify`, Git skips `pre-push`, which has run already. The agent's workload wrote these disks, including Git's settings, so its programs can still run here. The entry lets them push only one commit, and the workflow fixed that one before the hooks ran.
-- **For the hooks, afakt runs their installation again** (proposed), with a command from the project's settings. The ones in the snapshot's `.git` folder come from the agent's workload, which could have changed or removed them.
+- **For the hooks, afakt runs their installation again** (proposed), with a command from the project's settings. The ones in the snapshot's `.git` folder come from the agent's workload, which could have changed or removed them. In the agent's workload, afakt installs none.
+- **`pre-push` gets what a real push gives it:** the remote as arguments, and the change of the branch as input.
+- **Today's [checks before the commit](../../engineering/architecture/work-management/workflows/build/maker.md#before-the-commit) stay,** and run before the hooks. The one for secrets then has to read each commit since the start, and not only the patch. Otherwise a secret that one commit adds and a later one removes would go out with the push.
 
 At the end, the workflow opens the pull request with the forge's API, outside any workload.
 
@@ -87,7 +90,7 @@ The package accepts a message of 16 MiB. The server reads the length first, and 
 An `ssh-key` holds one Ed25519 key. **The server creates the key and shows only its public half** (proposed), so the private one is never on a screen or in a file. A person adds the public half to the GitHub account once, as a signing key.
 
 - **Its record says what the key is for.** Today that's only `git-signing`, and nobody can change it later. Otherwise, a later use of SSH keys for logins would give each signing key another right.
-- **A rotation has two steps.** The new key signs only after a person has added its public half to the account. GitHub [keeps a commit verified](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) after somebody removes the old one.
+- **A rotation has two steps.** The new key signs only after a person has added its public half to the account. An instance that already runs keeps signing with the old one until it ends (proposed), because its variables name that key. Deleting the old key stops this at once. GitHub [keeps a commit verified](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) after somebody removes the old one.
 
 ## `gitPush`
 
@@ -109,6 +112,7 @@ credentials:
 | `oldCommit` | The full ID of the commit that the branch has now | The branch must not exist yet |
 | `newCommit` | The full ID of the commit that the branch gets | Required |
 | `secretName` | A `github-token`, a `github-app`, or an `http-basic` for another forge | Required |
+| `workflows` | Whether the commit may change files in `.github/workflows`. Only a `github-app` uses it | `false` |
 
 **An entry allows one change of one branch.** The caller sets it when creating the workload. A program there can't choose another commit. The workload that makes a commit can't push it either, because nobody knows the commit's ID before.
 
@@ -129,16 +133,16 @@ Git's request begins with a list of the changes, and the files come after it. Th
 - then one change, with the entry's old commit, new commit, and branch. For a new branch, the old commit is all zeros,
 - or an empty list of four bytes, `0000`. Git sends that first when a push is large.
 
-It refuses everything else with `403`. That covers a second change, a tag, a deletion, options for the push, a signed push, a compressed body, and a list of more than 64 KiB. After that, it passes the files on without reading them or holding them in memory. The limit is 1 GiB, and an hour in total (proposed).
+It refuses everything else with `403`. That covers a second change, a tag, a deletion, options for the push, a signed push, a compressed body, and a list of more than 64 KiB. Then come the files, which it passes on without reading them or holding them in memory. The limit is 1 GiB, and an hour in total (proposed).
 
 **The forge checks the old commit too.** If the branch has moved meanwhile, it refuses the push. For the same reason, nobody can use the entry a second time, unless somebody sets the branch back.
 
-A `github-app` requests a token with `contents: write` for this one repository. Whether that's enough for a commit that changes a file in `.github/workflows` is [unknown](trials.md#unknowns).
+A `github-app` requests a token with `contents: write` for this one repository. For files in `.github/workflows`, GitHub's documentation [asks for the Workflows permission too](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/choosing-permissions-for-a-github-app). An entry with `workflows: true` requests it (proposed). The caller decides that for each push.
 
 ### Gaps of the limit
 
 - **The result of the hooks can be wrong.** They run code from the commit, so a hostile commit can make them pass. It can't push itself, because that workload doesn't have a credential. CI and a review guard the main branch, as they do today.
-- **The server doesn't check the author, or the files.** The commit's ID fixes both, but nobody has looked at them.
+- **The server doesn't check the author, or the files.** The commit's ID fixes both, but the checks before the push see only what a workload shows them. A hostile one can show other files.
 - **The pushed files can have objects that the commit doesn't need.** No branch points to them.
 
 ## Logins with SSH

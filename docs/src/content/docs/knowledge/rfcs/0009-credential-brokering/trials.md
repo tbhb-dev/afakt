@@ -59,4 +59,4 @@ These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. 
 | Whether programs and hooks in both base images find the socket and Git's options, and whether the images have `ssh-keygen` | `gitSigning` |
 | A push to the real GitHub through the server, also of a new branch, from a shallow clone, and with large files | `gitPush` |
 | Running a `pre-commit` hook on a finished commit. It reads the staged files, so the branch has to go back to the start commit first, with the files unchanged | The workload for the hooks |
-| Whether a GitHub App's token needs another permission for a commit that changes a file in `.github/workflows` | `gitPush` with a `github-app` |
+| What GitHub answers when a commit changes a file in `.github/workflows` and the App's token doesn't have the Workflows permission | `gitPush` with a `github-app` |
