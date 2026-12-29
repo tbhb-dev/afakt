@@ -24,4 +24,4 @@ x-afakt-verification:
   delete-all:
     method: test
     level: part
-    shows: With `artifacts` set to `delete`, neither the agent nor its artifacts exist anymore, and both addresses answer with the status 410.
+    shows: With `artifacts` set to `delete`, neither the agent nor its artifacts exist anymore. At both addresses, the viewer's question gets the status 410.

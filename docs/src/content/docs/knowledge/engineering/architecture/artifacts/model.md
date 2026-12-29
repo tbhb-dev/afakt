@@ -122,9 +122,9 @@ The server counts the bytes while they arrive, and stops at the limit. It doesn'
 | An artifact of an agent | As long as the agent, unless somebody [promotes it](access.md#promotion) or deletes it earlier |
 | A promoted artifact | Until a person deletes it |
 | The newest 50 versions of an artifact | As long as the artifact |
-| Older versions | Their files go. The version's record stays, with its maker and its digests, and its address answers `410` |
+| Older versions | Their files go. The version's record stays, with its maker and its digests, and the viewer gets `410` for it |
 | Files that no version has | [7 more days](storage.md#removing-unused-files) |
-| The ID of a deleted artifact | Forever, so that the address answers `410` and not somebody else's page |
+| The ID of a deleted artifact | Forever, so that the viewer gets `410` and not somebody else's page |
 
 An agent has no end of its own, so an artifact doesn't go because of its age. The size of a project is the limit instead.
 

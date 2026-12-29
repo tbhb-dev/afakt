@@ -106,7 +106,7 @@ The end of a launch, a workload, or a workspace doesn't matter here. A version t
 
 ## Deletion
 
-- **It's final for everyone.** From then on, the address answers `410`, and the operations answer `not-found`. The server closes the sessions of open pages.
+- **It's final for everyone.** From then on, the viewer's question gets `410`, and the operations answer `not-found`. The server closes the sessions of open pages.
 - **The files stay for [7 days](storage.md#removing-unused-files),** for the backup, and in case of a mistake. In that time, an operator can still get them from the store by their digests. The database keeps the list of files for as long.
 - **`--purge` removes them at once.** Only a person has it.
 - **Whoever has the page open can read it** until they close it.

@@ -17,6 +17,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: The viewer asks with only the cookie, then with only the key, and then with a session that has ended or is for another artifact. Each time, the server refuses without a detail of the artifact. Files need a valid grant.
+  port-of-another:
+    method: test
+    level: part
+    shows: A test starts the server without the port from launchd. `afakt artifact open` then fails and gives the reason, and the server doesn't create a one-time code.
   used-code:
     method: test
     level: part

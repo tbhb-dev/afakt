@@ -38,7 +38,7 @@ A person opens an artifact in the browser that they use for everything else. An 
 
 | Server | Address |
 | --- | --- |
-| On the same computer | `http://ID.artifacts.localhost:8083` |
+| On the same computer | `http://ID.artifacts.localhost:8083`, which leads on to [a second name](#a-port-that-nobody-else-had) |
 | On a host | `https://ID.artifacts.example.com` |
 
 `ID` is the part of the artifact's ID after `artifact_`. It isn't a secret, because the server checks each request.
@@ -133,6 +133,17 @@ What the viewer does with an entry file depends on its [media type](model.md#med
 2. The browser posts it to `/_afakt/enter`. That keeps it out of addresses and the browser's history.
 3. The server sets a cookie for this host only. Its answer is a small page of afakt that puts a key into the browser's storage. Then it leads on to the page that the person wanted.
 
+### A port that nobody else had
+
+On the same computer, another program could have had port 8083 before, while the server was down. A page from it could have left a [service worker](../web-ui/auth.md#a-fixed-name-and-an-old-page) at an artifact's name, and that could later take the one-time code. **For that reason, the rules of the web UI apply here too:**
+
+- **launchd holds port 8083** on both loopback addresses, also while the server is down. If the server didn't get both from launchd, it refuses to create codes and sessions.
+- **People sign in only at a second name,** such as `ID.k3f9.artifacts.localhost`. afakt picks the middle part when launchd starts to hold the port, and again after each time that it let go. The web UI and artifacts have the same one.
+- **`ID.artifacts.localhost` leads on to it,** and never gets a code, a cookie, or a detail of the artifact. That's the address for a bookmark or a chat, because it stays the same.
+- **`afakt artifact open` and the web UI go to the second name directly.**
+
+Until launchd holds the port, and on a computer without launchd, artifacts have no pages. `afakt artifact download` works everywhere. On a host, nobody else can answer under the name, because it has a certificate.
+
 ### Halves of a session
 
 **A cookie alone opens nothing,** as [in the web UI](../web-ui/auth.md#the-halves-of-a-session). [A program on another port can get it](../../../../../../constraints/cookies-shared-by-ports.yaml), if a page sends the browser to the artifact's name there. That program doesn't get the key, which belongs to the name and the port.
@@ -156,7 +167,7 @@ The listener has a router and a port of its own, with nothing of the API on it. 
 
 | Check | Refuses |
 | --- | --- |
-| `Host` is the name of an artifact below the domain in the settings | A page that points its own name at the server |
+| `Host` is the name of an artifact below the domain in the settings, on the same computer with the current middle part. The first name only leads on | A page that points its own name at the server |
 | The viewer's questions need the cookie and the key. `Sec-Fetch-Site` is `same-origin` or `none`, except for a link that opens a whole page with `GET` | Requests from another artifact's page, or from a program on another port that has the cookie |
 | A file and a download need a valid `GRANT` of this artifact. A file's page only opens in a frame (`Sec-Fetch-Dest`) | A file as a page of its own, outside the frame |
 | `POST` only to `/_afakt/enter` | Everything that would change something |
@@ -242,7 +253,7 @@ Each would be off, and a person would allow it for one artifact:
 | Setting `artifacts_origin` | `http://artifacts.localhost:8083`, the default | `https://artifacts.example.com` |
 | Names | None. Browsers send each name below `localhost` to the computer itself | An entry for `*.artifacts.example.com` in DNS, to the ingress gateway |
 | Certificate | None | One for `*.artifacts.example.com`. The free ones [need a check in DNS](https://letsencrypt.org/docs/challenge-types/#dns-01-challenge), which means that the gateway needs access to the zone |
-| Listener | `127.0.0.1` and `::1`, port 8083 | The server's own address on the gateway's network |
+| Listener | `127.0.0.1` and `::1`, port 8083, [both from launchd](#a-port-that-nobody-else-had) | The server's own address on the gateway's network |
 
 - **On a private network, the names lead to its address there.** The entry in the public DNS can have an address that only that network can use. Tailscale offers certificates for [a computer's own name](https://tailscale.com/docs/how-to/set-up-https-certificates). Nobody has tried yet whether it can cover names below that. If it can't, a host on a tailnet needs a domain of its own.
 - **The web UI, previews, and artifacts each need a domain that isn't below another one's.** With `afakt.example.com`, `preview.example.com`, and `artifacts.example.com`, a browser keeps their cookies apart. A page can still set a cookie for the whole of `example.com`. The frame prevents that for artifacts, but nothing does for previews. Once more than one person uses a server, artifacts should have a registered domain of their own, like [previews](../workloads/network-ingress.md#separation-in-the-browser).
@@ -255,6 +266,7 @@ Each would be off, and a person would allow it for one artifact:
 - A page of one artifact requests another one's files. It gets `403`, also with that artifact's cookie, or with its own `GRANT`.
 - A file's address opens as a whole page, and leads to the viewer.
 - The one-time code works once, not after 30 seconds, and not for another artifact.
+- Another program had the port, and its page left a service worker at the artifact's first name. In all three browsers, the code doesn't get to the worker, and the page opens under the second name.
 - An artifact goes while its page is open. The next question of the viewer gets `410`, and so does each file.
 - An HTML file whose name ends in `.txt` opens as text.
 - The download address of an HTML file saves the file, and no page opens.

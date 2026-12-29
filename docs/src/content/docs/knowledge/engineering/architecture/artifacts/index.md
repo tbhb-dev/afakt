@@ -81,7 +81,7 @@ Each row is one pull request, and the aim is at most 400 added lines with tests.
 | --- | --- | --- |
 | 1 | The tables, the folder store with its [contract tests](storage.md#one-interface), and `afakt artifact create`, `list`, `view`, and `download` for a person, over the server's Unix socket. **It's useful by itself:** somebody who takes a report out of a workload can keep it there, and find it again by its ID | Nothing |
 | 2 | `upload` with `--base`, `edit`, and `delete` | 1 |
-| 3 | The artifact listener with the viewer, and `afakt artifact open`. From here on, a person reads a page in the browser, on the same computer. A [trial in Safari](serving.md#trials-in-browsers) comes first | 1 |
+| 3 | The artifact listener with the viewer, and `afakt artifact open`. From here on, a person reads a page in the browser, on the same computer. A [trial in Safari](serving.md#trials-in-browsers) comes first | 1, and [the port from launchd](serving.md#a-port-that-nobody-else-had) |
 | 4 | The removal of unused files, the check for missing ones, and the limits for a whole project | 2 |
 | 5 | `af artifact` in a workload, with the agent as the owner and the rights from its profile | 2, and an API that knows the [launch behind a request](../agents/identity.md#who-is-calling) |
 | 6 | Promotion, `restore`, and the question about artifacts when somebody deletes an agent | 5, and the deletion of agents |

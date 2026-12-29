@@ -86,7 +86,7 @@ The store and the database [can't change together](../../../../../../constraints
 2. **Receive.** Each file goes to a temporary file on the server's disk. On the way, the server calculates its digest and counts the bytes.
 3. **Announce.** In the database, a transaction adds a row in `artifact_contents` for each new digest, as `storing`. If there's a row already, its `unused_since` changes to now.
 4. **Store.** `Put` sends each content that isn't `stored` yet.
-5. **Commit.** Another transaction checks the base version and the rights again. It adds the version with its files, and raises `newest_version`. From then on, the contents are `stored`. If a [purge](#removing-unused-files) has removed one of them meanwhile, or set it to `deleting`, the server goes back to step 3. The audit record and the event belong to the same transaction.
+5. **Commit.** Another transaction checks the base version and the rights again. It adds the version with its files, and raises `newest_version`. From then on, the contents are `stored`. If a [purge](#removing-unused-files) has removed one of them meanwhile, or set it to `deleting`, or if another upload is storing it again, the server goes back to step 3. The audit record and the event belong to the same transaction.
 
 After step 5, the caller gets the version's number. [Nobody sees a version before that](../../../../../../requirements/server/artifact-version-whole.yaml).
 
