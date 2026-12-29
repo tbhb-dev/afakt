@@ -29,7 +29,7 @@ x-afakt-rules:
         shows: In `.go-arch-lint.yml`, the `mayDependOn` list of a command leaf has only itself, its domain package, `cmdutil`, and its binary's factory, the list of a domain package has only domain packages, and no adapter's list has a `boot_` component.
   go-boundaries-003:
     level: must
-    rule: Forbid domain packages from importing `context`, `crypto/rand`, `database/sql`, `flag`, `net`, `net/http`, `os`, `os/exec`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm). `net/netip` and `net/url` only hold values, so they stay allowed. For the clock and timers of `time`, see [`time-005`](../time.yaml#time-005).
+    rule: Forbid domain packages from importing `context`, `crypto/rand`, `database/sql`, `flag`, `net`, `net/http`, `os`, `os/exec`, command-line tool frameworks (Cobra, `pflag`), configuration loaders (`koanf`), or UI libraries (Charm). `net/netip` and `net/url` only hold values, so they stay allowed.
     reason: Keeping I/O and framework imports out of domain packages preserves pure, testable logic.
     verification:
       - method: test
