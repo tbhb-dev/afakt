@@ -59,7 +59,7 @@ Only a verdict lets work go on. If an agent's launch ends without one, the revie
 
 **Nobody edits a verdict.** Another one takes a new review of the same version.
 
-**After `changes-requested`, either a new version comes or an answer to each finding.** Sometimes a finding is wrong. Then whoever did the work says why, and afakt opens a new review of the same version with these answers. The reviewer gets the findings and the answers. An approval there has to say for each finding why it no longer stands. It never comes from the agent that wrote the findings, because [each review gets a new one](workflows/index.md#who-gets-the-work). If a person wrote them, only that person or the operator can approve.
+**After `changes-requested`, either a new version comes or an answer to each finding.** Sometimes a finding is wrong. Then whoever did the work says why, and afakt opens a new review of the same version with these answers. The reviewer gets the findings and the answers. An approval there has to say for each finding why it no longer stands. It never comes from the agent that wrote the findings, because [each review gets a new one](workflows/agents.md#who-gets-the-work). If a person wrote them, only that person or the operator can approve.
 
 **An approval isn't enough while a finding that blocks is still open.** Only a reviewer closes a finding, and never whoever did the work.
 

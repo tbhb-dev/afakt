@@ -93,7 +93,7 @@ Suppose that a hosted service releases after each merge. Its command line progra
 
 Until then, users of that registry have an older program, and the service has to work with it.
 
-After a refusal, trying again doesn't help. A program [writes a work item](workflows/index.md#work-items-from-these-workflows) with the reason. The agent that completes the item finds out whether the code needs a repair, or whether [a person has to do something](../work-management/workflows/work-item.md#a-persons-action).
+After a refusal, trying again doesn't help. A program [writes a work item](workflows/index.md#work-items-from-these-workflows) with the reason. The agent that completes the item finds out whether the code needs a repair, or whether [a person has to do something](../work-management/workflows/work-item/verification.md#a-persons-action).
 
 ## Withdrawals
 

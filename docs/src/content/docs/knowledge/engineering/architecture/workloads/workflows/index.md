@@ -17,8 +17,8 @@ To place and run a workload, afakt uses Temporal. A workflow waits in the server
 
 | Workflow | One run takes care of | It ends when |
 | --- | --- | --- |
-| [Workload dispatcher](workload-dispatcher.md) | One start of a workload | The start has ended |
-| [Workload runner](workload-runner.md) | One reservation on one worker | The server has the end, or the reason why there was no claim |
+| [Workload dispatcher](workload-dispatcher/index.md) | One start of a workload | The start has ended |
+| [Workload runner](workload-runner/index.md) | One reservation on one worker | The server has the end, or the reason why there was no claim |
 
 [Workload scheduling](../scheduling.md) says how the server chooses a worker, and [what workloads offer to launchers](../launchers.md) has the calls for a calling workflow.
 

@@ -119,7 +119,7 @@ Dropping is different, because there's no result to judge. It takes a reason, an
 
 ## Plan
 
-A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item.md#pulls-of-a-plan) and the [changes](workflows/work-item.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
+A plan describes how to do one work item. It covers the code that exists already, the place for new code, the steps, and a test for each criterion. It lists the [pulls](workflows/work-item/plans.md#pulls-of-a-plan) and the [changes](workflows/work-item/plans.md#changes-of-a-plan) that the item needs. A fix inside one package doesn't need a plan. A new package, dependency, or interface does. A change outside a repository needs one as well.
 
 The plan is a record of its own with versions, because it changes separately from the item. Each version says which version of the item it's for, and a [verdict](reviews.md#verdicts) counts for one version only.
 
