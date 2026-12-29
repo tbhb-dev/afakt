@@ -11,7 +11,10 @@ go_library(
     srcs = ["hostresources.go"],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/hostresources",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/driver/diskspace"],
+    deps = [
+        "//internal/driver/diskspace",
+        "//internal/driver/memory",
+    ],
 )
 
 go_test(

@@ -12,6 +12,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/workeridentity"
 	"go.tbhb.dev/afakt/internal/app/agent"
@@ -64,7 +65,7 @@ func run(
 
 				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
-					Open: open, Sender: link(ctx, lookup),
+					Open: open, Host: hostresources.Host{}, Sender: link(ctx, lookup),
 				}
 
 				return serve(ctx, own, reporter, health)

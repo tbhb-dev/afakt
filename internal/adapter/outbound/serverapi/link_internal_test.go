@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"reflect"
@@ -18,6 +19,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -208,8 +211,8 @@ func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request, re
 
 	const body = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"v1.2.3",
 		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
-		"capacity":{"cpus":0,"memory":"0B","workloads":0},
-		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"0B"},
+		"capacity":{"cpus":8,"memory":"32GiB","workloads":1},
+		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"512MiB"},
 		"conditions":[%s]}`
 
 	var want serverv1.WorkerReport
@@ -232,6 +235,8 @@ func TestReport(t *testing.T) {
 	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
 	report.OS, report.Architecture, report.Hypervisor = "macos", "arm64", "vz"
 	report.Run, report.Sequence = 3, 1
+	report.Capacity = worker.Resources{CPUs: 8, MemoryBytes: 32 << 30, Workloads: 1}
+	report.OverheadMemoryBytes = 512 << 20
 
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
@@ -413,5 +418,107 @@ func TestReportCloses(t *testing.T) {
 
 		close(listener.conns)
 		requireOK(t, server.Close())
+	})
+}
+
+// reportBodies returns a client, and the body of each report that it sends.
+func reportBodies(t *testing.T) (*Client, <-chan []byte) {
+	t.Helper()
+
+	bodies := make(chan []byte, 1)
+	listener := pipe{conns: make(chan net.Conn, 1)}
+	client := NewLink(nil)
+	client.open = func(context.Context) (net.Conn, error) {
+		near, far := net.Pipe()
+		listener.conns <- far
+
+		return near, nil
+	}
+
+	var server http.Server
+
+	server.Protocols = client.protocols
+	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		body, read := io.ReadAll(req.Body)
+		if read != nil {
+			t.Error(read)
+		}
+
+		_, _ = io.WriteString(writer, "{}")
+
+		bodies <- body
+	})
+
+	go func() { _ = server.Serve(listener) }()
+
+	t.Cleanup(func() {
+		close(listener.conns)
+
+		_ = server.Close()
+	})
+
+	return client, bodies
+}
+
+// drawReport draws a report with sizes of any value that the wire can hold.
+func drawReport(trial *rapid.T) worker.Report {
+	size := func(name string) worker.Resources {
+		shift := rapid.IntRange(0, 40).Draw(trial, name+" unit")
+
+		return worker.Resources{
+			CPUs:        rapid.IntRange(0, 65535).Draw(trial, name+" cpus"),
+			MemoryBytes: rapid.Int64Range(0, math.MaxInt64>>shift).Draw(trial, name) << shift,
+			Workloads:   rapid.IntRange(0, 65535).Draw(trial, name+" workloads"),
+		}
+	}
+
+	var report worker.Report
+
+	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
+	report.OS, report.Architecture, report.Run, report.Sequence = "linux", "amd64", 1, 1
+	report.Capacity, report.Allocatable = size("capacity"), size("allocatable")
+	report.OverheadMemoryBytes = size("overhead").MemoryBytes
+
+	return report
+}
+
+// wireSize reads a size as the server does.
+func wireSize(trial *rapid.T, size serverv1.WorkerResources) worker.Resources {
+	memory, err := worker.ParseBytes(size.Memory)
+	if err != nil {
+		trial.Fatal(err)
+	}
+
+	return worker.Resources{CPUs: size.Cpus, MemoryBytes: memory, Workloads: size.Workloads}
+}
+
+// Safety: every size arrives with the number of bytes that the worker measured.
+func TestReportSizes(t *testing.T) {
+	t.Parallel()
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	client, bodies := reportBodies(t)
+
+	rapid.Check(t, func(trial *rapid.T) {
+		report := drawReport(trial)
+
+		err := client.Report(context.Background(), report)
+		if err != nil {
+			trial.Fatal(err)
+		}
+
+		got, invalid := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", <-bodies)
+		if invalid != nil {
+			trial.Fatal(invalid)
+		}
+
+		overhead, parse := worker.ParseBytes(got.WorkloadOverhead.Memory)
+		if parse != nil || overhead != report.OverheadMemoryBytes ||
+			wireSize(trial, got.Capacity) != report.Capacity ||
+			wireSize(trial, got.Allocatable) != report.Allocatable {
+			trial.Fatalf("sent %+v, arrived %+v", report, got)
+		}
 	})
 }

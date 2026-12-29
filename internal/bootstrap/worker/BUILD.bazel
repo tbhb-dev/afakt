@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/serverapi",
         "//internal/adapter/outbound/workeridentity",
         "//internal/app/agent",
@@ -37,6 +38,7 @@ go_test(
     tags = ["no-remote-cache-upload"],
     deps = [
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/temporalserver",
         "//internal/app/workerreport",
         "//internal/config",

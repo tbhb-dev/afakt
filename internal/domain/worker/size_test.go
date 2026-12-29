@@ -37,6 +37,31 @@ func TestParseBytes(t *testing.T) {
 	})
 }
 
+// Safety: a size keeps its number of bytes on the wire.
+func TestFormatBytes(t *testing.T) {
+	t.Parallel()
+
+	for count, want := range map[int64]string{
+		0: "0B", 1023: "1023B", 1024: "1KiB", 512 << 20: "512MiB", 8 << 30: "8GiB",
+		1 << 50: "1024TiB", math.MaxInt64: "9223372036854775807B",
+	} {
+		if got := worker.FormatBytes(count); got != want {
+			t.Errorf("%d: got %s, want %s", count, got, want)
+		}
+	}
+
+	rapid.Check(t, func(run *rapid.T) {
+		shift := rapid.IntRange(0, 50).Draw(run, "shift")
+		count := rapid.Int64Range(0, math.MaxInt64>>shift).Draw(run, "count") << shift
+		text := worker.FormatBytes(count)
+
+		got, err := worker.ParseBytes(text)
+		if err != nil || got != count || len(text) > 24 {
+			run.Fatalf("%d became %s, then %d, %v", count, text, got, err)
+		}
+	})
+}
+
 func FuzzParseBytes(f *testing.F) {
 	f.Fuzz(func(t *testing.T, value string) {
 		n, err := worker.ParseBytes(value)

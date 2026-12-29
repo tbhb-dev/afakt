@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/hostresources"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/app/workerreport"
 	"go.tbhb.dev/afakt/internal/config"
@@ -974,7 +976,11 @@ func TestRunLinux(t *testing.T) {
 	default:
 	}
 
-	_, ended = startOn(t.Context(), "windows_amd64", cfg, settings(folder))
+	// Its own limit, so that a worker that runs on fails the test and doesn't hang it.
+	refusing, stop := context.WithTimeout(t.Context(), 10*time.Second)
+	defer stop()
+
+	_, ended = startOn(refusing, "windows_amd64", cfg, settings(folder))
 
 	err = <-ended
 	if err == nil || !strings.Contains(err.Error(), "doesn't support a named worker") {
@@ -982,20 +988,27 @@ func TestRunLinux(t *testing.T) {
 	}
 }
 
-// checkNotReady wants the report of a worker on Linux.
+// checkNotReady wants the report of a worker on Linux, with this computer's size.
 func checkNotReady(t *testing.T, body []byte) {
 	t.Helper()
 
 	var got struct {
 		Labels     map[string]string   `json:"labels"`
 		Conditions []map[string]string `json:"conditions"`
+		Capacity   struct {
+			Cpus      int    `json:"cpus"`
+			Memory    string `json:"memory"`
+			Workloads int    `json:"workloads"`
+		} `json:"capacity"`
 	}
 
 	err := json.Unmarshal(body, &got)
 	want := map[string]string{"type": "Ready", "status": "false", "reason": "TakesNoLaunchesYet"}
+	size := got.Capacity
 
 	if err != nil || got.Labels["os"] != "linux" || len(got.Conditions) != 1 ||
-		!maps.Equal(got.Conditions[0], want) {
+		!maps.Equal(got.Conditions[0], want) || size.Cpus != runtime.NumCPU() ||
+		size.Workloads != 1 || size.Memory == "0B" {
 		t.Errorf("reported %s, %v", body, err)
 	}
 }
@@ -1033,6 +1046,7 @@ func TestServeFailure(t *testing.T) {
 		reporter.Open = func(context.Context) (*workerreport.Identity, error) {
 			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
 		}
+		reporter.Host = hostresources.Host{}
 		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
 			close(sending)
 			<-ctx.Done()

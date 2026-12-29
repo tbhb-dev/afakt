@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -59,6 +60,7 @@ type server struct {
 	shared *held // Nil if no other worker has this ID.
 	start  time.Time
 
+	broken  int // The reports for which the memory can't be read.
 	reports []worker.Report
 	began   []time.Duration
 	open    int
@@ -103,10 +105,23 @@ func serving(script ...answer) *server {
 
 const workerID = "mine"
 
+const memory = 16 << 30
+
+// TotalMemory is the computer of the worker. It fails as often as broken says.
+func (s *server) TotalMemory() (uint64, error) {
+	if s.broken > 0 {
+		s.broken--
+
+		return 0, errors.ErrUnsupported
+	}
+
+	return memory, nil
+}
+
 // reporter is a worker that has its identity at once, and reports to s.
 func (s *server) reporter() Reporter {
 	return Reporter{
-		Name: "alpha", Version: "dev", Platform: "darwin_arm64", Sender: s,
+		Name: "alpha", Version: "dev", Platform: "darwin_arm64", Host: s, Sender: s,
 		Open: func(context.Context) (*Identity, error) {
 			return &Identity{ID: workerID, Run: 7, Close: func() error {
 				s.closed = append(s.closed, s.open)
@@ -186,6 +201,8 @@ func TestDescribe(t *testing.T) {
 		want.ID, want.Name, want.Version = workerID, "alpha", "dev"
 		want.Run = rapid.IntRange(1, 1<<53-1).Draw(trial, "run")
 		identity := &Identity{ID: want.ID, Run: want.Run, Close: nil}
+		want.Capacity.CPUs, want.Capacity.Workloads = runtime.NumCPU(), 1
+		want.OverheadMemoryBytes = 512 << 20
 
 		const later = "TakesNoLaunchesYet"
 
@@ -199,7 +216,7 @@ func TestDescribe(t *testing.T) {
 			want.NotReadyReason = test.reason
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
-				Open: nil, Sender: nil,
+				Open: nil, Host: nil, Sender: nil,
 			}
 
 			if got := reporter.describe(identity); got != want {
@@ -288,6 +305,41 @@ func TestLines(t *testing.T) {
 			if !strings.HasSuffix(line, want[i]) {
 				t.Errorf("line %d: %s, want %s", i, line, want[i])
 			}
+		}
+	})
+}
+
+// Safety and liveness: while the memory can't be read, the worker sends nothing
+// and logs that once. It tries again every ten seconds, and then reports what it
+// measured.
+func TestMeasure(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		broken := rapid.IntRange(1, 6).Draw(trial, "broken")
+
+		var (
+			stand = serving(answer{0, nil})
+			text  string
+		)
+
+		stand.broken = broken
+
+		synctest.Test(t, func(t *testing.T) {
+			text = reportFor(t, stand, time.Duration(broken)*10*time.Second+time.Second)
+		})
+
+		lines := strings.Split(strings.TrimSuffix(text, "\n"), "\n")
+		want := []time.Duration{time.Duration(broken) * 10 * time.Second}
+
+		if !slices.Equal(stand.began, want) || len(lines) != 2 ||
+			!strings.Contains(lines[0], `error="read the total memory: unsupported operation"`) ||
+			!strings.Contains(lines[1], "server acknowledged worker report") {
+			trial.Fatalf("reports at %v, want %v: %s", stand.began, want, text)
+		}
+
+		if got := stand.reports[0]; got.Sequence != 1 || got.Capacity.MemoryBytes != memory {
+			trial.Fatalf("reported %+v", got)
 		}
 	})
 }

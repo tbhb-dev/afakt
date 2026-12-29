@@ -7,7 +7,10 @@ package workerreport
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"math"
+	"runtime"
 	"strings"
 	"time"
 
@@ -21,6 +24,10 @@ const interval = 10 * time.Second
 
 // takesNoLaunches is why a worker on Linux isn't ready.
 const takesNoLaunches = "TakesNoLaunchesYet"
+
+// overhead is what each workload takes besides its guest's memory. It's the
+// placeholder of the scheduling design, and nobody has measured it.
+const overhead = 512 << 20
 
 // Identity belongs to this run until the worker calls Close.
 type Identity struct {
@@ -37,10 +44,17 @@ type Sender interface {
 	Report(ctx context.Context, report worker.Report) error
 }
 
+// Host measures the computer that the worker runs on.
+type Host interface {
+	// TotalMemory returns the computer's memory in bytes.
+	TotalMemory() (uint64, error)
+}
+
 // Reporter describes a named worker that reports to its server.
 type Reporter struct {
 	Name, Version, Platform string
 	Open                    Open
+	Host                    Host
 	Sender                  Sender
 }
 
@@ -103,6 +117,8 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 
 	report.ID, report.Run = identity.ID, identity.Run
 	report.Name, report.Version = r.Name, r.Version
+	report.Capacity.CPUs, report.Capacity.Workloads = runtime.NumCPU(), 1
+	report.OverheadMemoryBytes = overhead
 	report.OS, report.Architecture, _ = strings.Cut(r.Platform, "_")
 
 	switch report.OS {
@@ -126,11 +142,8 @@ func (r Reporter) send(ctx context.Context, log *slog.Logger, report worker.Repo
 	var said *string // The error of the last line, or "" for an accepted report.
 
 	for ctx.Err() == nil {
-		// Also after an error, because the server may have saved the report.
-		report.Sequence++
-
 		next := time.Now().Add(interval)
-		err := r.Sender.Report(ctx, report)
+		err := r.attempt(ctx, &report)
 
 		if ctx.Err() != nil {
 			return
@@ -152,6 +165,23 @@ func (r Reporter) send(ctx context.Context, log *slog.Logger, report worker.Repo
 		case <-time.After(time.Until(next)):
 		}
 	}
+}
+
+// attempt measures the computer and sends the next report. Without a
+// measurement, it sends none, so that the server never gets invented room.
+func (r Reporter) attempt(ctx context.Context, report *worker.Report) error {
+	total, err := r.Host.TotalMemory()
+	if err != nil {
+		return fmt.Errorf("read the total memory: %w", err)
+	}
+
+	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
+	// Also after an error, because the server may have saved the report.
+	report.Sequence++
+
+	err = r.Sender.Report(ctx, *report)
+
+	return errors.Join(err)
 }
 
 // note logs the outcome of a report.

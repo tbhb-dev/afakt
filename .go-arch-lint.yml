@@ -199,6 +199,7 @@ components:
   driver_sockets: {in: internal/driver/sockets}
   driver_signals: {in: internal/driver/signals}
   driver_diskspace: {in: internal/driver/diskspace}
+  driver_memory: {in: internal/driver/memory}
   driver_terminal: {in: internal/driver/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_linux_service: {in: internal/driver/linux/service}
@@ -556,6 +557,7 @@ deps:
   driver_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_signals: {mayDependOn: [domain_workload, driver_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
+  driver_memory: {mayDependOn: [driver_memory], canUse: [xsys]}
   driver_terminal: {mayDependOn: [driver_terminal], canUse: [charm_windows, xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, s_atomicfile], canUse: [rapid]}
@@ -609,7 +611,7 @@ deps:
                   supervisor, s_faults, s_faultstest, app_workload, domain_workload, drv_files,
                   drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
-  out_hostresources: {mayDependOn: [out_hostresources, driver_diskspace]}
+  out_hostresources: {mayDependOn: [out_hostresources, driver_diskspace, driver_memory]}
   out_vmprovider_local:
     mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_workload, drv_files,
                   drv_folders, driver_programs_host, s_faults, s_program]
@@ -808,4 +810,4 @@ deps:
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
                   boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
-                  out_temporalserver, app_workerreport, out_workeridentity, s_testkit]
+                  out_temporalserver, app_workerreport, out_workeridentity, out_hostresources, s_testkit]
