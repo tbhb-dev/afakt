@@ -14,6 +14,10 @@ x-afakt-object:
       to: ../content/docs/knowledge/terms/llm-profile.md
       count: many
       says: The server keeps them.
+    Secrets:
+      to: ../content/docs/knowledge/terms/secret.md
+      count: many
+      says: The server keeps them.
   calls-to-action:
     Restart when idle:
       who: operator

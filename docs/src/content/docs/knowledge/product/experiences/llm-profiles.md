@@ -32,14 +32,14 @@ generated:
 | --- | --- |
 | [LLM profile](../../../../../objects/llm-profile.yaml) | One row each |
 
-A profile's [secret](../../terms/secret.md) is an object too. This screen shows only its name, and never its value.
+A profile's [secret](../../../../../objects/secret.yaml) is an object too. This screen shows only its name, and never its value.
 
 ## Relationships
 
 | From a profile to | How a person gets there |
 | --- | --- |
 | Its [server](server.md) | The navigation, on every screen |
-| Its secret | The secret's name is in the open row, or in the command of the profile's box. Secrets have no screen |
+| Its secret | The secret's name is in the open row, or in the command of the profile's box. A link from the name to [Secrets](secrets.md) comes later, once that screen exists |
 | Its workloads | Later, when workloads have an experience |
 | Its project | Later, when a server can have more than one project. Until then, the screen shows none |
 | The agents that list it | Later, when agents have a screen. [Their design proposes](../../engineering/architecture/agents/identity.md) that an agent only uses the profiles on its list |
