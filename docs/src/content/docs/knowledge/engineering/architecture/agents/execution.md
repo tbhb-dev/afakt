@@ -126,7 +126,7 @@ These steps come in this order. In each one, the agents layer uses the APIs of w
 For the start of a launch, [Temporal doesn't acknowledge an agent launch](../../faults/agent-launch-unacknowledged.md) and [A remote worker is unavailable](../../faults/remote-worker-unavailable.md) are the fault pages. For its end, they're [An agent run's result is incomplete](../../faults/agent-result-incomplete.md) and [Temporal loses an agent launch's result](../../faults/agent-result-lost.md).
 
 - **`list`, `get`, and `kill`** follow later. They work for both modes. Whether `get` or `view` shows one launch is still open, because the workload commands use `view`.
-- **A launch doesn't push, open pull requests, or post reviews,** and doesn't get credentials for a forge. The workflow around it does those steps. The agent may commit checkpoints for the workflow to squash. Its drafts go to `/output`.
+- **An agent doesn't push, open pull requests, or post reviews,** and doesn't get credentials for a forge. The workflow around it does those steps. The agent may commit checkpoints for the workflow to squash. Its drafts go to `/output`.
 - **A workload command can take a launch's ID.** `afakt` asks the agents API for the launch's workload, and then calls the workload API with that workload's ID. The workload API never accepts a launch's ID.
 
 ### Launches in the server's database
@@ -356,7 +356,7 @@ These steps are the same for an agent that works on one task alone, and for one 
 
 #### The run's folders
 
-A launch gets material in two folders and leaves drafts in a third. Their names and their number come from the operator's ruling, which is open again for this design. This design keeps all three. `/input` holds what the task works on, and `/context` only explains the task, so one folder for both would lose that difference. With fewer folders, nothing gets simpler, because the workload mounts all three with the same mechanism.
+An agent gets material in two folders and leaves drafts in a third. Their names and their number come from the operator's ruling, which is open again for this design. This design keeps all three. `/input` holds what the task works on, and `/context` only explains the task, so one folder for both would lose that difference. With fewer folders, nothing gets simpler, because the workload mounts all three with the same mechanism.
 
 | | `/input` | `/context` | `/output` |
 | --- | --- | --- | --- |
@@ -408,7 +408,7 @@ The program that runs an agent is its harness. The image contains that program. 
 - **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
 - **The base is `buildpack-deps` for Ubuntu 26.04,** pinned by digest. It has certificates, curl, and Git. The image adds [`mise`](https://mise.jdx.dev/) and `af`. It doesn't have a repository's other tools: `mise` installs them from the lock of the commit that's checked out.
 - **The run user is Ubuntu's own `ubuntu`,** with ID 1000 and the home folder `/home/ubuntu`.
-- **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
+- **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether an agent can use the image, and the record of each launch has the digests of the image and of each toolchain snapshot.
 - **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
 - **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
 - **Claude Code starts without questions.** `/home/ubuntu/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
@@ -447,7 +447,7 @@ Rulings settle these points, and the rest waits for its own design:
 
 The planned steps of a session:
 
-1. `afakt agent start` queues an Agent Client Protocol (ACP) launch, which opens a session. Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the hop, `afakt-workload`, and the supervisor link.
+1. `afakt agent start` creates an agent, whose first launch opens a session over the Agent Client Protocol (ACP). Bytes of the ACP adapter's standard input and output go to the session owner through the guest agent, the hop, `afakt-workload`, and the supervisor link.
 2. The session owner is the one ACP client, and it appends each accepted update to the session's capped JetStream stream, fenced by its owner epoch and the stream's expected last sequence.
 3. A client attaches over one WebSocket and replays from its cursor, then follows live. One client at a time has the writer lease, and every writer action includes the writer epoch.
 4. `afakt agent send` stores a [message](#more-work-for-an-agent), and the session owner passes the stored ones on in order.
@@ -489,9 +489,9 @@ If nothing was running, only the program ends, and the launch ends as `succeeded
 An agent has one profile, fixed at its creation. It gives the defaults and the limits for the harness, the models, the user, the variables, and the network rules of its launches:
 
 - **It limits the containers.** No container can have a higher security level than the profile's `max`. A profile can also refuse images that aren't on its list (proposed).
-- **It gives the list of LLM profiles** that a launch may pick. The list then belongs to the agent's rights, as [Providers](identity.md#providers) says.
+- **It gives the list of LLM profiles** that the agent may use. The list then belongs to the agent's rights, as [Providers](identity.md#providers) says.
 
-**A workload doesn't refer to a profile.** The agents layer turns the profile into the spec of the workload that it creates, with the user, the Landlock rules, the ports, the security level, and the image. The server's policy checks that spec as it checks anyone's. Whoever starts a launch may pick its security level, up to the profile's `max`. With `run_as: root`, the `max` has to be `standard` or higher. [Security presets](../workloads/security-presets.md) has the levels.
+**A workload doesn't refer to a profile.** The agents layer turns the profile into the spec of the workload that it creates, with the user, the Landlock rules, the ports, the security level, and the image. The server's policy checks that spec as it checks anyone's. Whoever creates an agent may pick its security level, up to the profile's `max`. With `run_as: root`, the `max` has to be `standard` or higher. [Security presets](../workloads/security-presets.md) has the levels.
 
 ### Agents that a provider runs
 
