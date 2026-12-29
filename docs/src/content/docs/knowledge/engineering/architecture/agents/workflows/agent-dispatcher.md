@@ -21,7 +21,7 @@ The [agent dispatcher](../../../../terms/agent-dispatcher.md) takes one launch o
 | | |
 | --- | --- |
 | Started by | The API server, or `CreateAgent` in a calling workflow, as a child with `ABANDON`. A [message for an agent](../execution.md#more-work-for-an-agent) without an open launch starts one too. The server also starts a missing one |
-| ID | `agent-launch/LAUNCH`, with the ID of the launch. At most one is open |
+| ID | `agent-launch/LAUNCH`, with the ID of the launch. At most one is open. The reuse policy is `ALLOW_DUPLICATE_FAILED_ONLY` (proposed) |
 | Task queue | The one of the server's own Temporal worker |
 | Input | The ID of the launch (proposed). The prompt and the files are [references](../../workloads/launchers.md#content-stays-out-of-workflows) |
 | Result | The IDs of the agent and the launch, the outcome with its reason, and references to the patch and the drafts |
@@ -40,12 +40,12 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | `checking` | `queued` | A live launch has the same work key | finished | Stores `refused` with the reason `twin` |
 | `checking` or `preparing` | `queued` | The [account is at its limit](../execution.md#an-account-at-its-limit) | `account-wait` | Waits for the reset |
 | `account-wait` | `queued` | The limit has reset | `checking` | Checks again |
-| `preparing` | `queued` | The workspace and the spec are ready | `binding` | Gets a workspace, and writes the spec |
+| `preparing` | `queued` | The workspace and the spec are ready | `binding` | Gets a workspace, and writes the spec. In [the split](../../workloads/scheduling.md#the-split), the spec has the folder and the commit of the repository instead |
 | `binding` | `queued` | The launch is bound and released | `queued` | Writes the binding number, starts the workload on hold, binds, and releases |
 | `queued` | `queued` | The harness runs | `running` | Marks the launch as `running`. A launch over the Agent Client Protocol (ACP) gets its session owner |
-| `queued` | `queued` | The account reaches its limit, and another one on the list is free | `binding` | Stops the waiting workload. Then it raises the binding number and starts another |
-| `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Puts the workload on hold, and releases it after the reset |
-| `queued` | `queued` | The start ends before the harness runs, as for an image that doesn't exist | `collecting` | Takes the outcome from the start's end: `failed`, `refused`, `cancelled`, or `lost` (proposed) |
+| `queued` | `queued` | The account reaches its limit, and another one on the list is free | `binding` | `AwaitAccount` says so. After stopping the waiting workload, it raises the binding number and starts another |
+| `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
+| `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | Gets the end from `WaitRunning`. The launch is never `running`, and ends with that reason |
 | `running` | `running` | The workload ends, also after a stop | `collecting` | Waits |
 | `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome |
 | Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `cancelled` or `refused` |
@@ -59,13 +59,13 @@ A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `re
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
 | `CheckLaunch` (proposed) | Looks for a twin and an account at its limit | It only reads |
-| `AwaitAccount` (proposed) | Waits for the reset of the account's limit | It reads the account again |
+| `AwaitAccount` (proposed) | Waits for a change of the launch's account: a reset, or a limit while another account is free | It reads the account again |
 | `PrepareWorkspace` (proposed) | Gets the workspace for the commit | It finds the one that an earlier try made |
 | `WriteBindingNumber` (proposed) | Writes the number before the creation | It finds the number |
-| `StartWorkload` | Creates the workload on hold, and starts the workload dispatcher as a child | The launch ID and the number are the key, so it finds the same start |
+| `StartWorkload` | Creates the workload on hold, and starts the workload dispatcher as a child | The launch ID and the number are the key, so it finds the same start. It also returns the IDs if the server has already started the dispatcher |
 | `BindLaunch` (proposed) | Writes the workload and the start in one transaction, unless a stop is there | It finds the binding |
 | `Release` | Lifts the hold | An old release can't lift a newer hold |
-| `WaitRunning` | Returns when the main process runs, or the start has ended without it | It reads the state again |
+| `WaitRunning` | Returns that the main process has started, or the end without it | It reads the state again |
 | `MarkRunning` (proposed) | Changes the launch to `running`, and sends the event | The guarded update fails |
 | `Wait` | Returns the end of the start | It reads the end again |
 | `CollectResult` (proposed) | Runs the harness's adapter on the stored output, and checks drafts | The same input gives the same result |
@@ -78,10 +78,10 @@ Every number in this table is a proposal.
 | Database only | 10 seconds | None | 1 minute in all |
 | `PrepareWorkspace` | 30 minutes | Every 10 seconds, timeout 1 minute | 3 |
 | `CollectResult` | 10 minutes | Every 10 seconds, timeout 1 minute | 3 |
-| `StoreResult` | 30 seconds | None | No limit, as for work [that has to finish](../../fdir/workflows.md#after-the-last-try) |
+| `StoreResult` | 30 seconds | None | 1 minute in all, then one try at a time, as for work [that has to finish](../../fdir/workflows.md#after-the-last-try) |
 | `AwaitAccount`, `WaitRunning`, `Wait` | 24 hours, after which the next try goes on | Every 10 seconds, timeout 1 minute | No limit |
 
-**The waits have no limit on their tries or their total time** (proposed). That departs from the [rule for workflows](../../fdir/workflows.md#the-rules-in-a-workflow). The launch's `time_limit` counts only from the claim, as the workload's `active_deadline`.
+**The waits have no limit on their tries or their total time** (proposed), as the [exception for waits](../../fdir/workflows.md#the-rules-in-a-workflow) allows. The launch's `time_limit` counts only from the claim, as the workload's `active_deadline`.
 
 When an activity has used up its tries, the launch ends as `failed` with the fault's name (proposed). Whoever waits for the launch then gets an answer.
 
@@ -101,6 +101,12 @@ When an activity has used up its tries, the launch ends as `failed` with the fau
 | An update of the server | The update ends the open ones, and the server starts them again. Each step first looks for what an earlier try stored (proposed) |
 
 **An agent dispatcher that starts again reads the launch's row** and goes on from there. With a binding number and no binding, it creates under that key. With a binding, it releases or waits.
+
+## Waiting in a calling workflow
+
+`agent.Wait` gets the result from the child that `CreateAgent` started. A failure or an update can replace that child. `Wait` then falls back to an activity, `AwaitLaunch`, which waits on the launch's row and returns the stored result (proposed). It's a wait without a limit on its tries, like the others.
+
+If an update also has to end the calling workflow, this fallback doesn't help. That question is [still open](../../workloads/workflows/workload-dispatcher.md#open-questions).
 
 ## Faults
 
@@ -130,9 +136,3 @@ These are proposals, apart from the requirements that they name.
 - An account that reaches its limit at each point before the claim. The launch waits or switches, and keeps its age.
 - A silent worker never leads to a second agent.
 - Somebody terminates the agent dispatcher, and a new one brings the launch to its end.
-
-## Open questions
-
-1. **How does a calling workflow wait after a new run replaces its child?** `agent.Wait` gets its result from the child, and a failure or an update takes that child away. The proposal is that `Wait` falls back to an activity that reads the launch's row, as `AwaitEnd` does for a workload.
-2. **Who puts a launch on hold at a limit?** The design says that the agents layer goes through the launches. The proposal is that the server does it, and the agent dispatcher only reads the result.
-3. **Which reuse policy does `agent-launch/LAUNCH` have?** The proposal is the one of the workload dispatcher, `ALLOW_DUPLICATE_FAILED_ONLY`.

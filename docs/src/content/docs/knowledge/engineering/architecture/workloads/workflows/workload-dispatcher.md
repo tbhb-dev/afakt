@@ -30,20 +30,24 @@ It runs on the server, because there's no worker until the [scheduler](../schedu
 
 ## States
 
-![The workload dispatcher starts in placing, and goes to claiming after a reservation. A claim leads on to watching. If somebody withdraws the reservation instead, the way leads through withdrawing and back to placing, where the next reservation can come from another worker. Placing, claiming, and watching lead to finished when the start ends.](./workload-dispatcher.d2)
+![The workload dispatcher starts in placing, and goes to claiming after a reservation. A claim leads on to watching, while a withdrawal goes through withdrawing and back to placing, where the next reservation can come from another worker. Placing, claiming, and watching lead to finished when the start ends.](./workload-dispatcher.d2)
 
 A state here is a step of the workflow. The [state of the start](../scheduling.md#the-states-of-a-start) is in the row, and the server changes it in one transaction each time.
 
 | State | State of the start | When | To | What the workload dispatcher does |
 | --- | --- | --- | --- | --- |
 | `placing` | `held` or `waiting` | The scheduler reserves a worker | `claiming` | Waits in `AwaitPlacement`, and then starts the runner on that worker's queue |
+| `placing` | `withdrawn` | A hold or a withdrawal is faster than the runner's start | `withdrawing` | Gets `withdrawn` from `AwaitPlacement`, and doesn't start a runner |
 | `claiming` | `reserved` | The worker claims | `watching` | Waits in `AwaitClaim` |
-| `claiming` | `withdrawn` | The server, the worker, or a hold withdraws | `withdrawing` | Terminates the runner |
-| `withdrawing` | `withdrawn` | The runner is terminated | `placing` | Puts the start back to `waiting`, or to `held` if there's a hold |
+| `claiming` | `withdrawn` | The server, the worker, or a hold withdraws | `withdrawing` | Makes sure that the runner has ended |
+| `claiming` | `ended` | The worker sends a reason that no worker can get past | finished | Returns the end |
+| `withdrawing` | `withdrawn` | This number has no runner that's still open, also if none ever started | `placing` | Puts the start back to `waiting`, or to `held` if there's a hold |
 | `watching` | `claimed` | The start ends | finished | Waits in `AwaitEnd` |
 | Any | `ended` | Somebody stopped it, or no registered worker fits | finished | Terminates a runner if no worker claimed the start, and returns the end |
 
-**A new workload dispatcher for the same start reads the row first,** and goes on from the matching state. If the row is `reserved` and the runner's ID already exists, it goes on to `AwaitClaim` (proposed).
+**Until the server has a scheduler, `AwaitPlacement` makes the reservation itself.** That's so in [the split](../scheduling.md#the-split), the step before placement. The caller names the worker.
+
+**A new workload dispatcher for the same start reads the row first,** and goes on from the matching state. If the row is `reserved` and a runner with the reservation's number already exists, it waits in `AwaitClaim` (proposed).
 
 **After 100 withdrawals,** it starts over with `ContinueAsNew`, at a moment without an open child.
 
@@ -51,10 +55,10 @@ A state here is a step of the workflow. The [state of the start](../scheduling.m
 
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
-| `AwaitPlacement` | Waits for a reservation, and returns the worker and the number | It reads the row again |
+| `AwaitPlacement` | Waits for a reservation, and returns the worker and the number. It can also return `withdrawn` or `ended` | It reads the row again |
 | `AwaitClaim` | Waits for `claimed`, `withdrawn`, or `ended` | The same |
 | `AwaitEnd` | Waits for the end of the start | Also reads the row again |
-| `StopRunner` (proposed) | Terminates the runner through the Temporal client, without the worker's help | The runner has already ended |
+| `StopRunner` (proposed) | Makes sure that no runner for the number is open. It terminates one through the Temporal client, without the worker's help | A runner that never started or has ended is fine |
 | `ReturnToList` (proposed) | Changes `withdrawn` to `waiting` or `held`, unless somebody stopped the start | The change no longer applies |
 
 According to the design, the waiting activities send heartbeats. It doesn't give times. Every number below is a proposal.
@@ -64,7 +68,7 @@ According to the design, the waiting activities send heartbeats. It doesn't give
 | `AwaitPlacement`, `AwaitClaim`, `AwaitEnd` | 24 hours, after which the next try goes on | Every 10 seconds, timeout 1 minute | No limit |
 | `StopRunner`, `ReturnToList` | 10 seconds | None | 1 minute in all, then [one try at a time](../../fdir/workflows.md#after-the-last-try) |
 
-**A wait has no limit on its tries or its total time,** which departs from the [rule for workflows](../../fdir/workflows.md#the-rules-in-a-workflow) (proposed). A start can wait for days for a free worker. The server's [alarm for a stuck queue](../scheduling.md#failures) and the deadline of the workload are the limits.
+**A wait has no limit on its tries or its total time,** as the [exception for waits](../../fdir/workflows.md#the-rules-in-a-workflow) allows (proposed). A start can wait for days for a free worker. The server's [alarm for a stuck queue](../scheduling.md#failures) and the deadline of the workload are the limits.
 
 Neither heartbeats nor these retries add to the history, so a day of waiting leaves only the start and the end of an activity there.
 
@@ -73,13 +77,15 @@ Neither heartbeats nor these retries add to the history, so a day of waiting lea
 | What happens | What the workload dispatcher does |
 | --- | --- |
 | A stop of the start | The stop is a mark in the row. A start that isn't claimed ends at once. A claimed one ends when the worker reports it |
-| Somebody cancels a calling workflow | Its [call](../launchers.md#start-a-workload-and-wait-for-it) marks the start as stopped and waits for the end. The call also has to start the child in a context that the cancellation doesn't affect. `ABANDON` covers only the end of a parent (proposed) |
-| Somebody cancels or terminates it | The workload goes on. Within a minute, the server starts a successor. A caller goes on with `AwaitEnd` for the same start |
+| Somebody cancels a calling workflow | Its [call](../launchers.md#start-a-workload-and-wait-for-it) marks the start as stopped and waits for the end. It starts the child in a context that the cancellation doesn't affect |
+| Somebody cancels or terminates it | The workload goes on. Within a minute, the server starts a successor |
 | The server restarts | The row and the history are still there. The activities read the row again |
 | A worker restarts | The workload dispatcher goes on waiting. The server withdraws a start that doesn't get a claim, as under [Failures](../scheduling.md#failures) |
 | A new version of the server | It terminates the open workload dispatchers and starts new ones, which go on from the row |
 
-For the last row, afakt doesn't need version checks, because the workload dispatcher doesn't keep state of its own. A workflow that started the workload loses that child. It goes on with `AwaitEnd`, as after a failure.
+For the last row, afakt doesn't need version checks, because the workload dispatcher doesn't keep state of its own.
+
+**A caller depends on the row, and not on its child.** If the server's check has already started the dispatcher, `StartWorkload` still returns the same IDs. A hold stays, and the caller goes on to `Release`. Only `Wait` waits for the end. It uses `AwaitEnd` if the child belongs to somebody else, or has failed and got a successor.
 
 ## Faults
 
@@ -98,6 +104,8 @@ The linked fault page still describes `main`, where a person chooses the worker 
 
 - The states of a start, with random orders, repetitions, and losses of every message. No order starts a main process twice or loses a reported outcome.
 - Somebody terminates a workload dispatcher, and the caller still gets the result of the same start.
+- The server's check starts a dispatcher before the caller does. The caller still gets the IDs, the hold stays, and `Release` works.
+- A hold arrives before the runner starts. The start goes back to `held`, also without any runner.
 - A restart of the server while workloads wait. They start in the same order as without it.
 - A stop at each point between the reservation and the end. Nothing of the workload runs afterwards.
 - A worker loses only its connection to Temporal. The start moves to another worker after one missed claim.
@@ -109,5 +117,4 @@ The linked fault page still describes `main`, where a person chooses the worker 
 
 ## Open questions
 
-1. **What ends the open runs of calling workflows at an update?** The design has the server terminate its workload dispatchers. It also proposes that the update ends the open runs of workflows that start workloads, because CI may find that their histories don't replay. A calling workflow that's ended this way can't go on with `AwaitEnd`.
-2. **What does a successor do with a runner that's already there?** See [States](#states).
+**What ends the open runs of calling workflows at an update?** The server terminates its workload dispatchers. [The design proposes](../scheduling.md#updates) that the update also ends the open runs of workflows that start workloads, because their histories may not replay. It's not settled how. [Step 5](../scheduling.md#order-of-work) has to answer this before a workflow starts agents.

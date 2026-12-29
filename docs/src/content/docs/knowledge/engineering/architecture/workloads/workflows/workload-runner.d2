@@ -16,9 +16,7 @@ start -> preparing: a reservation
 preparing -> claiming: "disk and images\nare there"
 preparing -> refusing: it fails
 claiming -> running: claim accepted
-claiming -> cleaning: claim refused
-running -> cleaning: the workload ends
-cleaning -> reporting: after a claim
-reporting -> finished: "the server\nconfirms"
-cleaning -> finished: no claim
+claiming -> finished: claim refused
+running -> ending: the workload ends
+ending -> finished: "the server\nconfirms"
 refusing -> finished
