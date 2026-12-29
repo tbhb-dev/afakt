@@ -27,7 +27,7 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | A lower limit for `/output` in an agent's profile | Replaced by `maxSizeBytes` in the template of the workload | One limit for agents and all other workloads |
 | The mark `incomplete` on files that afakt read after a crash | Dropped | The turn is `interrupted`, or the instance is `lost`, and both already say it |
 | `input` of a container | Renamed to `stdinContent` | It's what the main process reads from its standard input, and the workload now has an `input` |
-| `carry_over` for each launch | Replaced by [`continuationPolicy`](agents.md#continuation-policy) of a conversation | It only matters when a change restarts the harness, and then brings the state of every earlier harness |
+| `carry_over` for each launch | Replaced by [`continuationPolicy`](agents.md#continuation-policy) of a task or conversation | It matters after an interruption of a task, and after a change that restarts a conversation's harness |
 | A new home folder for each launch | Dropped. afakt replaces [its own files](security.md#files-that-a-boot-takes-fresh) at each boot | The home folder is one of the volumes that come back, and the virtual machine is the boundary |
 | Saving the harness's files after each turn | Dropped. The disks keep them, and the server has the transcript | One way to bring a conversation back |
 | `other_llm_profiles` | Dropped | Somebody changes a conversation's profile instead, and a task needs only one |

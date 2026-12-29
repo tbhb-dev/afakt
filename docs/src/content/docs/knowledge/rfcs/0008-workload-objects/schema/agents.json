@@ -144,6 +144,11 @@
           "minimum": 0,
           "maximum": 10
         },
+        "continuationPolicy": {
+          "description": "What a launch after a crash, a provider's limit, or an outage gets from the launches before it. session by default.",
+          "type": "string",
+          "enum": ["none", "memory", "session"]
+        },
         "workload": {
           "description": "Where the agent works.",
           "type": "object",

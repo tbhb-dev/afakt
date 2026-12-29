@@ -12,6 +12,7 @@
     "prompt": "Review the commit in /workspace.",
     "timeLimit": "30m",
     "interruptionLimit": 1,
+    "continuationPolicy": "session",
     "workload": {
       "template": {
         "spec": {

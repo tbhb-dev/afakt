@@ -84,7 +84,7 @@ A workload template must fit within its profile. A level above `max` gets `400`,
 | `worker`, on `main` | Dropped. The scheduler picks a worker, and `workerSelector` narrows the choice | The same |
 | `image_digest`, `workload.containers` | `spec.workload.template.spec.containers` | The same |
 | `repository` | `spec.workload.template.spec.workspace` | The same |
-| `carry_over` | None, because its profile never changes | [`spec.continuationPolicy`](#continuation-policy) |
+| `carry_over` | [`spec.continuationPolicy`](#continuation-policy), for a launch after an interruption | The same field, for a launch after a change that restarts the harness |
 | `other_llm_profiles`, choices of a message | [Dropped](replaced.md) | [Dropped](replaced.md) |
 | New: a limit of continuations | `spec.interruptionLimit`, 1 by default | None |
 | New: an idle delay | None | `spec.idleTimeout`, `5m` by default |
@@ -129,7 +129,7 @@ Tasks and conversations differ here on purpose, since nobody may be watching a t
 
 **A conversation waits.** Its running turn becomes `interrupted`, and afakt never sends that message again. With the next message, or one already in the queue, the server starts an instance. The prompt that the harness gets says that the last turn stopped.
 
-**A task continues by itself,** `interruptionLimit` times, once by default. The new instance loads the conversation and gets a prompt like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `failed` with the reason `interrupted`.
+**A task continues by itself,** `interruptionLimit` times, once by default. With the default [continuation policy](#continuation-policy), the new instance loads the conversation. Its prompt is like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `failed` with the reason `interrupted`.
 
 A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
 
@@ -152,9 +152,10 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 
 ## Continuation policy
 
-What does the new launch know after such a change? `spec.continuationPolicy` decides that, and a caller can change it together with the profile.
+What does a new launch know about the ones before it? `spec.continuationPolicy` decides that. Tasks and conversations both have it, and `session` is the default for both.
 
-**It never matters after a break or a crash.** The same harness then loads its own conversation again.
+- **For a task,** it applies after a crash, a provider's limit, or an outage. Nobody can change it after the creation.
+- **For a conversation,** it applies after a change that restarts the harness, and a caller can change it together with the profile. It never matters after a break or a crash, because the same harness then loads its own conversation again.
 
 | `continuationPolicy` | The new launch gets |
 | --- | --- |
@@ -163,6 +164,8 @@ What does the new launch know after such a change? `spec.continuationPolicy` dec
 | `none` | A new conversation. afakt first removes the conversations and notes of every harness from the home folder |
 
 **The state adds up over all harnesses that the conversation has ever had,** and not only the last one. Each harness keeps its files in its own folder of the home folder, which stays with the workload. The repository's files and installed packages stay at every level.
+
+With `none` or `memory`, an interrupted task starts over with its own prompt, among the files that it had already changed. It also does the lost work again, so neither is the default. `none` suits a review that shouldn't build on a half-finished one.
 
 No harness can load another one's conversation. **For that case, afakt writes a file with the part that the new harness hasn't seen,** from its own transcript on the server. The first prompt has the path of that file, and of the folders with the other harnesses' notes (proposed).
 

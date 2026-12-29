@@ -59,7 +59,7 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `server/delete-workspace-key`, `server/keep-workspace-images` | The key of the disk, and images of free and held workspaces |
 | `server/request-without-launch`, `launch-of-a-stream` | The boot is an instance, and the case of `start --hold` goes |
 | `server/stop-all-work` | Ends instances |
-| `server/agent-goes-on`, `retried-launch` | A continuation is a new launch of the task |
+| `server/agent-goes-on`, `retried-launch` | A continuation is a new launch of the task. It has the same conversation, unless the caller chose another `continuationPolicy` |
 | `worker/fresh-harness-files` | Replaced: afakt's own files for the harness are new at each boot, and the rest of the home folder stays |
 | `worker/resume-with-files`, `disks-until-saved`, `check-stored-copy`, `encrypt-before-leaving` | The workload's disks, each with its key, and the set |
 | `worker/ended-workload-is-lost` | The instance is `lost` |
@@ -83,6 +83,7 @@ afakt needs new requirements for these:
 - A conversation goes on from saved memory, or from its disks if that fails.
 - Saved memory works once, and never with disks that changed since.
 - afakt deletes files by age, and never those that a workload still needs.
+- An interrupted task goes on with its conversation, or starts over, as `continuationPolicy` says.
 - A changed harness gets what every harness before it left behind, as `continuationPolicy` says.
 - A removed credential stops working under the running instance.
 - A task continues once after a crash, and a conversation waits.
@@ -105,5 +106,5 @@ afakt needs new requirements for these:
 | `launch-binding`, `fencing-token` | Instances |
 | `workspace-suspension`, `workspace-resume`, `auto-suspend-delay`, `hydration` | The workload's storage and an idle conversation |
 | `warm-pool`, `workload-runner`, `workload-dispatcher` | One instance |
-| `carry-over` | Becomes `continuation policy`, for a conversation whose harness restarts |
+| `carry-over` | Becomes `continuation policy`, for an interrupted task and for a conversation whose harness restarts |
 | New | `workload instance`, `workload template`, `agent task`, `agent conversation`, `disks version`, `saved memory`, `retention`, `workload snapshot`, `workload input`, `workload output` |
