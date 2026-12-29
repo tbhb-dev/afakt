@@ -139,7 +139,7 @@ A **published port** makes one port of one workload available, and says for whom
 
 A deleted preview answers `410`, forever.
 
-**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Workload lifecycle](lifecycle.md#launches) has that rule.
+**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Agent execution](../agents/execution.md#launches-that-follow-each-other) has that rule.
 
 ### A new program on the port
 
@@ -392,7 +392,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
 - **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload because of the time (proposed).
 - **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
-- **A launch doesn't stop it.** The editor isn't a launch, so the workload isn't `busy` because of it. During a launch, its traffic counts as the launch's, like that of every program in the workload.
+- **A launch doesn't stop it.** The editor isn't the main process, so it never keeps a launch open. During a launch, its traffic counts as the launch's, like that of every program in the workload.
 
 ## Sharing
 

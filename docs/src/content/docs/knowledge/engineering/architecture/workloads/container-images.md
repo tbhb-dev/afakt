@@ -75,7 +75,7 @@ Images don't need a shell, an init program, or anything from afakt. afakt puts t
 
 ## Base images
 
-Others build on the images from afakt. Their source is in `images/base-ubuntu` and `images/base-alpine`, and the ones without agents are public today on GitHub's registry, `ghcr.io`. A workload of type `agent` gets the private image by default, and all others the public one (proposed). Each has layers, and a project only takes the ones that it needs:
+Others build on the images from afakt. Their source is in `images/base-ubuntu` and `images/base-alpine`, and the ones without agents are public today on GitHub's registry, `ghcr.io`. The agents layer takes the private image by default, and every other workload gets the public one (proposed). Each has layers, and a project only takes the ones that it needs:
 
 | Layer | Contents |
 | --- | --- |
@@ -339,7 +339,7 @@ The guest agent sets these variables for each task:
 
 ## Open questions
 
-- **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
+- **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. The agents layer takes the private one by default, and every other workload gets the public one (proposed).
 - **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.
 - **Which images does `debug --image` accept?** The recommendation is any image that a container could use, with a message that it takes longer. A list of finished ones would be faster, and too strict for an emergency.

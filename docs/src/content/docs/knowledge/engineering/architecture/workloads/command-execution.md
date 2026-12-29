@@ -49,7 +49,6 @@ People and scripts run commands in a workload while it does its own work. A pers
 | `afakt workload shell W` | Opens a shell. Short for `exec -it W -- $SHELL -l` |
 | `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](model.md#fields-of-a-container) |
 | `afakt workload attach W --exec ID` | Connects to a command that runs already |
-| `afakt workload attach W --launch ID` | Shows the output of a running launch, without input |
 | `afakt workload logs W` | Shows the output of the main process. `--exec ID` and `--debug ID` show the one of a command |
 | `afakt workload kill W --exec ID` | Sends a signal to a command |
 | `afakt workload debug W` | Opens a shell as root in a container of its own, next to the workload's |
@@ -69,7 +68,7 @@ Options of `exec`:
 | `-t` | Give the command a terminal |
 | `-d` | Print the ID and return at once |
 | `-e K=V`, `-w DIR` | Set a variable, or the working folder |
-| `--allow-busy` | Run it while an agent's launch is running |
+| `--allow-busy` | Run it while a launcher [uses the workload alone](launchers.md#exclusive-use) |
 | `--detach-keys KEYS` | Change the keys for leaving a command. The default is `ctrl-p ctrl-q` |
 
 Options of `attach` and `logs`:
@@ -106,7 +105,7 @@ Options of `attach` and `logs`:
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
 - **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`. A container that doesn't mount `/workspace` has its own working folder as the start (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
-- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the [audit record](#audit) has the ID of the launch.
+- **While a launcher [uses the workload alone](launchers.md#exclusive-use), `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. An agent launch is such a use. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the main process ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the [audit record](#audit) says that somebody used it.
 
 ## Path of a command
 
@@ -138,7 +137,7 @@ The paths continue `/api/v1/workloads/{id}`:
 | Containers in `view` | `GET /containers`, `GET /containers/{name}` | `workloads.containers.list`, `workloads.containers.get` |
 | `debug` | `POST /debug-containers`, then `GET /debug-containers/{debug_id}/stream` | `workloads.debug` |
 
-- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`) or a debug container (`debug_container_…`). A main process's ID works too (proposed). `view` shows these IDs. A launch only allows readers.
+- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a debug container (`debug_container_…`) or of a main process (proposed). `view` shows these IDs. If a launcher keeps the input of the main process to itself, everybody else only reads.
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
 - **Each event of `logs`** has the [position](#position-and-replay) after its output as its ID. Its data has the stream and the output in Base64. A client that comes back continues with the last ID as its `offset`.
 
@@ -324,8 +323,8 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | End | It ends with its shell, and at the latest with the container that it looks into. The guest agent deletes it then |
 
 - **It's the only command that gives a person root.** `workloads.debug` is a permission of its own, and by default only the owner of the workload has it. The permission makes the use visible, but it isn't a boundary. In a container with the [Docker add-on](add-ons.md), any command can become root through Docker's socket.
-- **During a launch, it needs `--allow-busy`.** Its main use is an agent that hangs. Root can change everything that the agent does. The launch gets the mark `debugged`, which its result shows. The workload has the condition `Debugged` from then on.
-- **The record comes first.** It has the image's digest and the launch too, and later the end and the exit code. Without a record, the container doesn't start.
+- **While a launcher uses the workload alone, it needs `--allow-busy`.** Its main use is an agent that hangs. Root can change everything that the agent does. The workload has the condition `Debugged` from then on, and the agents layer shows that in the launch's result.
+- **The record comes first.** It has the image's digest too, and later the end and the exit code. Without a record, the container doesn't start.
 - **It shares the process IDs of the target,** so it ends when process 1 there ends. A main process that crashes at once is hard to look into that way. `start --hold` helps then, because it boots the workload without the command.
 
 ## Resource use
@@ -351,7 +350,7 @@ Errors of a start:
 
 | Error | Cause |
 | --- | --- |
-| `workload-busy` | A launch is running, and `--allow-busy` is missing |
+| `workload-busy` | A launcher uses the workload alone, and `--allow-busy` is missing |
 | `workload-exited` | The workload has ended. It needs a `start` first (proposed) |
 | `container-not-running` | This container has stopped, and another one runs |
 | `container-paused` | Someone paused the container |

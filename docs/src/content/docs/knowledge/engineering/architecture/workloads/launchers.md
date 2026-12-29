@@ -1,0 +1,94 @@
+---
+type: Architecture
+title: What workloads offer to launchers
+description: The operations with which code on top of workloads, such as the agents layer, starts, follows, and stops a workload. Covers the calls for workflows, content that's too large for a workflow, and the hold.
+x-afakt-id: 01mazybem1eyg87kxj2grt1xnz
+x-afakt-architecture-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-29T04:10:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-29T04:10:00Z"
+tags: [afakt, workloads, architecture]
+sidebar: {order: 2.6}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# What workloads offer to launchers
+
+A launcher is code that runs workloads for a purpose of its own. The agents layer is one, because each agent launch runs a workload. A workflow that runs tests every night would be another. The workloads layer offers every operation that a launcher needs, and doesn't know who uses it.
+
+**If a launcher needs something that's missing here, the workloads layer gets a general operation for it.** That operation is open to every launcher, without special cases for one of them. In return, launchers don't talk to a worker or a virtual machine directly.
+
+## Start a workload and wait for it
+
+```go
+run, err := StartWorkload(ctx, "test", spec, OnHold())
+// run.ID is the workload's ID.
+err = run.Release(ctx)
+end, err := run.Wait(ctx)
+```
+
+1. **`StartWorkload`** first runs an activity that checks the spec. In one transaction, it stores the workload with its ID and the [row of its start](scheduling.md#the-states-of-a-start), which is on hold if the launcher asked for that. Then it starts the workload dispatcher as a child workflow with that ID, and waits until Temporal confirms the start of the child. It returns the ID at once, even if the workload waits for hours afterwards.
+2. **`Release`** is only necessary after a start on hold. The scheduler skips the workload until then.
+3. **`Wait`** returns when the start has ended, even if that takes days.
+
+**A repeated call finds the same workload.** Its key comes from the calling workflow, the run of that workflow, and the name of the step. If Temporal repeats the activity, it finds the workload that's already there.
+
+`ExecuteWorkload` starts without a hold and waits, for a workflow that doesn't need the ID meanwhile. Outside a workflow, `POST /workloads` does the same as `StartWorkload`. With the ID, a launcher can use every operation in the table while the workload waits or runs.
+
+**The workload goes on if the calling workflow ends.** `StartWorkload` sets the parent close policy `ABANDON`. If somebody cancels the calling workflow, its code still stops the workload and waits for its end.
+
+## Content stays out of workflows
+
+Inputs, files, and outputs never go through a workflow. Temporal keeps everything that a workflow gets or passes on in its history, and it limits the size, so a prompt would stay there as long as the history does and nobody could delete it alone. The server's store gets the content first. The workflow passes on a reference with its ID, size, and digest.
+
+- **Whoever has the content stores it first.** For a request through the API, that's the API server. In a workflow, it's the activity that makes the content.
+- **Stored content never changes.** The worker compares the digest before it passes the content on.
+- **Outputs work the same way.** The worker sends them to the server while the process runs, and the end of the start refers to them.
+
+**A lost part of an output is never silent.** The stored output says up to which position it's complete. It also says whether something is missing, for example because the output was larger than the workload's limit. A launcher that looks for a result can then tell whether there was none or whether it's gone.
+
+## Operations
+
+| Task of a launcher | Operation of the workloads layer | State |
+| --- | --- | --- |
+| Run something, and say what it needs | The [workload spec](model.md#the-specification), with image, command, user, variables, network rules, and size | Local workloads on `main` have a part of it |
+| Find out before the start that no worker can run it | The [check](scheduling.md#a-spec-that-fits-nowhere) against all registered workers | New |
+| Decide when it may start | `priority`, and a [hold](#a-hold) that the launcher sets and releases | New |
+| Give it files | `run_files` with their paths, which are there before the main process starts. The spec only refers to them | Designed |
+| Give its main process an input that's complete before the start | A reference in the spec. The worker passes the content to the process and closes the input | New. On `main`, the prompt goes to the worker through Temporal |
+| Talk to its main process | A stream with input and output, [`attach`](command-execution.md). It can close the input, and continue after a lost connection. A lost connection never closes the input by itself. A launcher can also keep the input to itself, and then everybody else only reads. A new owner of the input shuts out the one before | Designed. On `main`, only the worker has it |
+| Read the output later | The stored output of the main process, also after the end | Designed |
+| Follow it, for example until the main process runs | State and [conditions](model.md#status), such as `Placed` with its reason | Designed, the reason is new |
+| Limit its time | `active_deadline`, from the claim on. The supervisor enforces it, and a restart of the worker doesn't change it | Designed |
+| Stop it | `stop`, or a cancellation of the call. Both end only when nothing of the workload runs anymore | Designed |
+| Learn how it ended | The [end of the start](scheduling.md#the-end-of-a-start), with the exit code or the reason why there's none | Local workloads on `main` have the exit code |
+| Keep others out while it works | [Exclusive use](#exclusive-use), set at the start | New |
+| Continue with the same files | `start` of an ended workload, with a new command if necessary | Designed, the new command is new |
+| Give it access to models | An LLM profile, fixed at the creation | On `main` |
+| Know which workload sent a request | The proof of the workload and its boot on each stream to the server | Designed |
+| See it in a trace of its own | A trace context at the creation | Designed |
+
+The workspace, its patch, and the files in `/output` come from the workspaces layer. It doesn't depend on agents either.
+
+## A hold
+
+A launcher can start a workload on hold, or set a hold later while it still waits. The scheduler skips the workload, which keeps its age. Once it has a reservation, setting a hold fails with `already-placed`, and `stop` is the way out. Both the scheduler and the hold change the same row in the database, so only one of them succeeds.
+
+**Starting on hold is for launchers with records of their own.** With the workload's ID, they write their records, and only then release the hold. That way, the records exist before the workload runs. For example, a model request could otherwise arrive before the agents layer knows which agent sent it.
+
+People can get a text with the hold. The workload shows it as the reason why it waits, and the workloads layer does nothing else with it.
+
+## Exclusive use
+
+A launcher can start a workload for its use alone. Until that start has ended, `exec`, `shell`, `debug`, `stop`, and `restart` from anybody else fail with `workload-busy`. With `--allow-busy`, they work anyway, and the record of the command says so. Everybody can still read, with `attach` without input, `logs`, and `view`.
+
+The agents layer uses this for every launch, because a command from a person would change the same files as the agent, and its network traffic would count as the agent's. The workloads layer only knows that somebody uses the workload alone, and shows the launcher's text about it.
+
+**This protects against mistakes.** It isn't a security boundary. Policy decides who may use `--allow-busy`. Terminating a workload always works, so nobody can keep one alive this way.

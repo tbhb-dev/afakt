@@ -20,7 +20,11 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, `PrepareWorkspace` and `ProvisionWorkload` get the workspace and the workload for it from the layers below, as in [Workspace preparation](#workspace-preparation).
+[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
+
+1. The [agent dispatcher](../../terms/agent-dispatcher.md) in the server checks the launch and writes the spec of its workload. At the end, it makes the result.
+2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
+3. The [workload runner](../../terms/workload-runner.md) on that worker claims the workload and boots it. After its end, the runner cleans up.
 
 ## Model request
 
@@ -48,8 +52,8 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Workspace preparation
 
-1. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
-2. `ProvisionWorkload` claims a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
+1. Before the server creates the workload, it resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). An empty workspace skips the image.
+2. After its claim, the worker pulls the image into its cache and makes the two blank writable disks. Then it takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
 3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
 
 [Filling](workspaces/contents.md#filling) has the details.
@@ -65,7 +69,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Restarts
 
-- **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
+- **Worker or server restart.** Workload supervisors keep running. The workload runner goes on from its history. It adopts the guest, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
 - **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 

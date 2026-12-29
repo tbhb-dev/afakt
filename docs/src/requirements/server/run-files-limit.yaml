@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maynsgzte58btjcm14nhk8pb
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: a launch request has more than 32 files, or more than 8 MiB, for `/input` or for `/context`
+  if: the spec of a new agent has more than 32 files, or more than 8 MiB, for `/input` or for `/context`
   system: server
   shall: refuse the request before a workload starts, and say which limit it went over
 x-afakt-reason: Material of that size doesn't belong in a task, and a refusal at the start doesn't use up a slot.

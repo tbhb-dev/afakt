@@ -418,9 +418,9 @@ The host works out everything that depends on policy or on the image's configura
 | `disk` | Up to 14 characters | The name of the attached disk that holds the image |
 | `digest` | `sha256:` and 64 hex digits | The image. Its disk has to be there already |
 | `hold` | Boolean | Runs without a command. `catatonit` is process 1 and holds the container open |
-| `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd`. In an `agent` workload, the one of the launch |
+| `args` | 1 to 4,096 strings of 65,536 | The whole command, already merged with the image's `Entrypoint` and `Cmd` |
 | `working_dir` | Absolute path | For the main process |
-| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec and the launch. `env` wins. If a list has a name twice, the last value counts |
+| `image_env`, `env` | Up to 256 each, `NAME=value`, 32,768 characters | The variables of the image, and those of the spec. `env` wins. If a list has a name twice, the last value counts |
 | `user` | Up to 128, `USER` or `USER:GROUP` | Names or numbers, and only digits mean a number. The guest looks names up in the image |
 | `tty`, `stdin` | Boolean | A terminal, and open input, for the main process. Without `stdin`, it reads from `/dev/null` |
 | `shm_bytes` | From 1 MiB | The size of `/dev/shm`. The limit for all numbers of bytes is 2^53 - 1 |

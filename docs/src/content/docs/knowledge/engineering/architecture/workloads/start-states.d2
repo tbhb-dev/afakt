@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: right
+
+new: "" {shape: circle; width: 20}
+held
+waiting
+reserved
+withdrawn
+claimed
+ended
+
+new -> held: start on hold
+new -> waiting: start
+held -> waiting: release
+waiting -> held: hold
+waiting -> reserved: scheduler
+reserved -> claimed: worker claims
+reserved -> withdrawn: no claim, or refused
+withdrawn -> waiting: runner is gone
+claimed -> ended: end reported
+waiting -> ended: stopped, or fits nowhere
