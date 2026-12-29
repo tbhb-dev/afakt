@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -201,19 +202,20 @@ func TestLaunchRepositoryTime(t *testing.T) {
 
 const nameConflict = `{"code":"name-in-use"}`
 
-func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request) {
+// checkReport wants the report of TestReport on the wire, with this condition.
+func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request, ready string) {
 	t.Helper()
 
 	const body = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"v1.2.3",
 		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
 		"capacity":{"cpus":0,"memory":"0B","workloads":0},
 		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"0B"},
-		"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+		"conditions":[%s]}`
 
 	var want serverv1.WorkerReport
 
 	raw, read := io.ReadAll(req.Body)
-	err := errors.Join(read, json.Unmarshal([]byte(body), &want))
+	err := errors.Join(read, json.Unmarshal(fmt.Appendf(nil, body, ready), &want))
 	got, invalid := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", raw)
 
 	if req.Method != http.MethodPost || req.RequestURI != "/v1/worker-reports" ||
@@ -234,16 +236,24 @@ func TestReport(t *testing.T) {
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
 
+	const ready = `{"type":"Ready","status":"true","reason":""}`
+
 	for _, test := range []struct {
-		status       int
-		answer, code string
+		status            int
+		answer, code      string
+		reason, condition string
 	}{
-		{200, "{}", ""},
-		{409, nameConflict, "conflict"},
-		{409, `{"code":"other"}`, "other"},
-		{503, nameConflict, "name-in-use"},
-		{503, `{"code":"workers-unavailable"}`, "workers-unavailable"},
+		{200, "{}", "", "", ready},
+		{
+			200, "{}", "", "TakesNoLaunchesYet",
+			`{"type":"Ready","status":"false","reason":"TakesNoLaunchesYet"}`,
+		},
+		{409, nameConflict, "conflict", "", ready},
+		{409, `{"code":"other"}`, "other", "", ready},
+		{503, nameConflict, "name-in-use", "", ready},
+		{503, `{"code":"workers-unavailable"}`, "workers-unavailable", "", ready},
 	} {
+		report.NotReadyReason = test.reason
 		listener := listen(t)
 		client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
 
@@ -251,7 +261,7 @@ func TestReport(t *testing.T) {
 
 		server.Protocols = client.protocols
 		server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-			checkReport(t, checker, req)
+			checkReport(t, checker, req, test.condition)
 			writer.WriteHeader(test.status)
 			_, _ = io.WriteString(writer, test.answer)
 		})

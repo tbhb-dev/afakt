@@ -13,6 +13,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -41,6 +42,13 @@ const source, name, mac = "test", "alpha", "darwin_arm64"
 func start(
 	ctx context.Context, cfg config.Config, lookup func(string) (string, bool),
 ) (<-chan string, <-chan error) {
+	return startOn(ctx, mac, cfg, lookup)
+}
+
+// startOn is start on any platform.
+func startOn(
+	ctx context.Context, platform string, cfg config.Config, lookup func(string) (string, bool),
+) (<-chan string, <-chan error) {
 	lines, ended := make(chan string, 64), make(chan error, 1)
 	reader, writer := io.Pipe()
 
@@ -53,7 +61,7 @@ func start(
 	}()
 
 	go func() {
-		err := run(lookup, mac)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
+		err := run(lookup, platform)(ctx, slog.New(slog.NewTextHandler(writer, nil)), cfg)
 		ended <- errors.Join(err, writer.Close())
 	}()
 
@@ -863,24 +871,9 @@ func firstReport(t *testing.T, lines <-chan string) (string, string) {
 func serveReports(t *testing.T, folder string) <-chan int {
 	t.Helper()
 
-	err := os.MkdirAll(filepath.Join(folder, "run"), 0o700)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{
-		Name: filepath.Join(folder, "run", "link.sock"), Net: "unix",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	var server http.Server
-
 	sequences := make(chan int, 16)
-	server.Protocols = new(http.Protocols)
-	server.Protocols.SetUnencryptedHTTP2(true)
-	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+
+	listenLink(t, folder, func(writer http.ResponseWriter, req *http.Request) {
 		var got struct {
 			ID       string `json:"id"`
 			Run      int    `json:"run"`
@@ -909,11 +902,122 @@ func serveReports(t *testing.T, folder string) <-chan int {
 		}
 	})
 
+	return sequences
+}
+
+// listenLink serves handler on the link.sock of the server with this folder.
+func listenLink(t *testing.T, folder string, handler http.HandlerFunc) {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Join(folder, "run"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: filepath.Join(folder, "run", "link.sock"), Net: "unix",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var server http.Server
+
+	server.Handler = handler
+	server.Protocols = new(http.Protocols)
+	server.Protocols.SetUnencryptedHTTP2(true)
+
 	go func() { _ = server.Serve(listener) }()
 
 	t.Cleanup(func() { _ = server.Close() })
+}
 
-	return sequences
+// Safety and liveness: a named worker on Linux reports that it takes no launches,
+// and never dials Temporal. Windows has no named worker.
+func TestRunLinux(t *testing.T) {
+	t.Parallel()
+
+	if strings.HasPrefix(programs.Driver{}.Platform(), "windows") {
+		t.Skip("link.sock needs a Unix socket")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	var cfg config.Config
+
+	address, dialed := standIn(ctx, t)
+	cfg.Source, cfg.WorkerName, cfg.Version = source, name, "dev"
+	cfg.TemporalAddress, cfg.TemporalNamespace = address, "ns"
+
+	folder, _ := killFolder(t)
+	bodies := make(chan []byte, 1)
+	serveBodies(t, folder, bodies)
+
+	lines, ended := startOn(ctx, "linux_amd64", cfg, settings(folder))
+
+	const own = ` service=worker source=test worker=alpha`
+
+	await(t, lines, `msg="server acknowledged worker report"`+own)
+
+	checkNotReady(t, <-bodies)
+	cancel()
+
+	err := <-ended
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-dialed:
+		t.Error("the worker dialed Temporal")
+	default:
+	}
+
+	_, ended = startOn(t.Context(), "windows_amd64", cfg, settings(folder))
+
+	err = <-ended
+	if err == nil || !strings.Contains(err.Error(), "doesn't support a named worker") {
+		t.Errorf("on Windows: %v", err)
+	}
+}
+
+// checkNotReady wants the report of a worker on Linux.
+func checkNotReady(t *testing.T, body []byte) {
+	t.Helper()
+
+	var got struct {
+		Labels     map[string]string   `json:"labels"`
+		Conditions []map[string]string `json:"conditions"`
+	}
+
+	err := json.Unmarshal(body, &got)
+	want := map[string]string{"type": "Ready", "status": "false", "reason": "TakesNoLaunchesYet"}
+
+	if err != nil || got.Labels["os"] != "linux" || len(got.Conditions) != 1 ||
+		!maps.Equal(got.Conditions[0], want) {
+		t.Errorf("reported %s, %v", body, err)
+	}
+}
+
+// serveBodies stands in for the server on link.sock, and passes on the first
+// report as it came.
+func serveBodies(t *testing.T, folder string, bodies chan<- []byte) {
+	t.Helper()
+
+	listenLink(t, folder, func(writer http.ResponseWriter, req *http.Request) {
+		body, err := io.ReadAll(req.Body)
+		if err != nil {
+			t.Error(err)
+		}
+
+		_, _ = io.WriteString(writer, "{}")
+
+		select {
+		case bodies <- body:
+		default:
+		}
+	})
 }
 
 func TestServeFailure(t *testing.T) {

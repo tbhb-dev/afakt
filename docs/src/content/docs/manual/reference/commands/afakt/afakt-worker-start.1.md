@@ -37,11 +37,13 @@ afakt worker start [--port PORT] [--name NAME] [--temporal-address ADDRESS]
 
 Starts the worker and runs it in the foreground until you interrupt it or it gets a termination signal. It serves its health checks on port 8081 unless you choose another.
 
-An unnamed worker only answers health checks. With `--name`, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. Named execution requires macOS. PostgreSQL and NATS settings have no effect on the worker.
+An unnamed worker only answers health checks. With `--name` on macOS, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. PostgreSQL and NATS settings have no effect on the worker.
 
-After it starts polling and saves [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
+On Linux, a named worker takes no launches yet. It logs the warning `the worker takes no launches` once, never connects to Temporal, and only answers health checks and reports to the server. A launch that names it stays in its queue. It still needs both Temporal options. Windows has no named worker.
 
-Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. The report says `Ready` is true. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
+Once it has saved [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
+
+Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. On macOS, the report says `Ready` is true. On Linux, it says `Ready` is false, with the reason `TakesNoLaunchesYet`. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
 
 The server answers after ten seconds at the latest, and the worker waits up to 20 seconds. It keeps taking launches meanwhile.
 
@@ -49,7 +51,7 @@ After an error, the worker waits ten seconds and tries again. It never gives up.
 
 The worker logs `server acknowledged worker report` for the first accepted report, and again when reports get through after an error. A warning, `worker report failed`, gives the reason. The worker logs it once, and again only when the reason changes. If another worker has the name, the warning is `another worker has this name. Restart with a different --name`. The worker keeps trying, although stopping the other worker doesn't free its name. When you stop a worker, it logs nothing about its reports.
 
-A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
+On macOS, a named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 
 `afakt worker start` starts `afakt-worker` from the same release directory as `afakt`. The worker reads the configuration and takes the same options when you run it directly.
 

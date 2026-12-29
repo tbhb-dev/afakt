@@ -16,12 +16,20 @@ import (
 
 const reportsPath = "/v1/worker-reports"
 
-// Report sends one report of a named worker on link.sock. The worker can take
-// launches, but hasn't measured its room yet.
+// Report sends one report of a named worker on link.sock. The worker is ready
+// unless the report has a reason. It hasn't measured its room yet.
 func (c *Client) Report(ctx context.Context, report worker.Report) error {
 	const limit = 20 * time.Second
 
 	zero := serverv1.WorkerResources{Cpus: 0, Memory: "0B", Workloads: 0}
+
+	ready := serverv1.WorkerReportCondition{
+		Type:   serverv1.WorkerReportConditionTypeReady,
+		Status: serverv1.WorkerReportConditionStatusTrue, Reason: report.NotReadyReason,
+	}
+	if ready.Reason != "" {
+		ready.Status = serverv1.WorkerReportConditionStatusFalse
+	}
 
 	body, err := json.Marshal(serverv1.WorkerReport{
 		Id: report.ID, Name: report.Name, Version: report.Version,
@@ -31,10 +39,7 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 		},
 		Capacity: zero, Allocatable: zero,
 		WorkloadOverhead: serverv1.WorkerOverhead{Memory: "0B"},
-		Conditions: []serverv1.WorkerReportCondition{{
-			Type:   serverv1.WorkerReportConditionTypeReady,
-			Status: serverv1.WorkerReportConditionStatusTrue, Reason: "",
-		}},
+		Conditions:       []serverv1.WorkerReportCondition{ready},
 	})
 	if err != nil {
 		return errors.Join(err)

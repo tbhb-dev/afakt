@@ -187,13 +187,16 @@ func TestDescribe(t *testing.T) {
 		want.Run = rapid.IntRange(1, 1<<53-1).Draw(trial, "run")
 		identity := &Identity{ID: want.ID, Run: want.Run, Close: nil}
 
-		for _, test := range []struct{ platform, system, arch, hypervisor string }{
-			{"darwin_arm64", "macos", "arm64", "vz"},
-			{"darwin_amd64", "macos", amd64, "vz"},
-			{"linux_amd64", "linux", amd64, "cloud-hypervisor"},
-			{"linux_arm64", "linux", "arm64", ""},
+		const later = "TakesNoLaunchesYet"
+
+		for _, test := range []struct{ platform, system, arch, hypervisor, reason string }{
+			{"darwin_arm64", "macos", "arm64", "vz", ""},
+			{"darwin_amd64", "macos", amd64, "vz", ""},
+			{"linux_amd64", "linux", amd64, "cloud-hypervisor", later},
+			{"linux_arm64", "linux", "arm64", "", later},
 		} {
 			want.OS, want.Architecture, want.Hypervisor = test.system, test.arch, test.hypervisor
+			want.NotReadyReason = test.reason
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
 				Open: nil, Sender: nil,

@@ -130,7 +130,7 @@ The HTTP API has a 5-second read and write limit, so a slow API client can't hol
 
 When an agent's program gives up, it shows `server-hung: the afakt server isn't answering model requests`. `afakt llm profile create` fails after 10 seconds with `server-timeout: The afakt server took too long to answer`. `workload create` and `run` with `--llm-profile` fail this way after 45 seconds.
 
-A named worker waits 20 seconds for the answer to a report, and then logs `worker report failed` with `The afakt server took too long to answer`. It keeps polling and tries again ten seconds after each failure. Once the server goes on, the next report gets through.
+A named worker waits 20 seconds for the answer to a report, and then logs `worker report failed` with `The afakt server took too long to answer`. It goes on running and tries again ten seconds after each failure. Once the server goes on, the next report gets through.
 
 The supervisor writes an unresolved `server-hangs` fault for each request that fails because its connection timed out, up to the [connection log's size limit](../../../manual/reference/commands/afakt/afakt-workload.1.md#files). A connection times out after about 30 seconds without incoming bytes or after a write stalls for 30 seconds. Pending requests on that connection fail together, including uploads that had yet to start. A later attempt can open a new connection and has its own timeout. The check can miss a stuck request handler when the server still answers HTTP/2 pings.
 

@@ -19,6 +19,9 @@ import (
 // for the identity.
 const interval = 10 * time.Second
 
+// takesNoLaunches is why a worker on Linux isn't ready.
+const takesNoLaunches = "TakesNoLaunchesYet"
+
 // Identity belongs to this run until the worker calls Close.
 type Identity struct {
 	ID    string
@@ -102,11 +105,15 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 	report.Name, report.Version = r.Name, r.Version
 	report.OS, report.Architecture, _ = strings.Cut(r.Platform, "_")
 
-	switch {
-	case report.OS == "darwin":
+	switch report.OS {
+	case "darwin":
 		report.OS, report.Hypervisor = "macos", "vz"
-	case r.Platform == "linux_amd64":
-		report.Hypervisor = "cloud-hypervisor"
+	case "linux":
+		report.NotReadyReason = takesNoLaunches
+
+		if report.Architecture == "amd64" {
+			report.Hypervisor = "cloud-hypervisor"
+		}
 	}
 
 	return report

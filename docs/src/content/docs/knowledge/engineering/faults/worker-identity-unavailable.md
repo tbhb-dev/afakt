@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A worker can't read or save its ID
-description: A named worker keeps taking launches while it waits to save its ID and run number.
+description: A named worker keeps running while it waits to save its ID and run number.
 x-afakt-id: 01mb0rktb4eb6stfy6vzxskv13
 x-afakt-fault-status: draft
 generated:
@@ -36,7 +36,7 @@ A named worker keeps its ID and run number in [its state folder](../../../manual
 
 ## Effect
 
-The worker can't report to the server until it saves the ID and run number. It still answers health checks and takes launches. Severity is 3 because someone may have to repair the file.
+The worker can't report to the server until it saves the ID and run number. It still answers health checks, and on a Mac it takes launches. Severity is 3 because someone may have to repair the file.
 
 ## Cause
 

@@ -13,6 +13,6 @@ generated:
 updated: "2026-12-29"
 ---
 
-The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. A named worker on a Mac registers with the [server](afakt-server.md) with its first report, which has its labels and a `Ready` condition. It then reports again after each answer, at most once in ten seconds, for as long as it runs. It hasn't measured its room for [workloads](workload.md) yet, so it gives zero.
+The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. A named worker on a Mac or Linux registers with the [server](afakt-server.md) with its first report, which has its labels and a `Ready` condition. It then reports again after each answer, at most once in ten seconds, for as long as it runs. Only a worker on a Mac takes launches. One on Linux says that it isn't ready. For now, each report says zero for the room for [workloads](workload.md), because afakt doesn't measure it yet.
 
 afakt plans for each worker to enroll, even on the server's own machine, and to keep the server up to date on how much room it has.
