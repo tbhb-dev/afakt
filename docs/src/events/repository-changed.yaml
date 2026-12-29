@@ -1,10 +1,10 @@
 ---
 type: Event
-title: A repository changed
+title: A record of a repository changed
 description: A repository is new or has changed, for example because it has another name.
 tags:
   - work
-x-afakt-id: 01mb1sagw4xcsxsh69psvtnv89
+x-afakt-id: 01mb1svaw8efqbpjd7kdahndnc
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.repository.changed
 x-afakt-event-stream: AFAKT_EVENTS

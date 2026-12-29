@@ -4,7 +4,7 @@ title: An answer changed
 description: An answer to a question is new, or its record has changed.
 tags:
   - work
-x-afakt-id: 01mb1sagw4jmpkazqgyvq1mepb
+x-afakt-id: 01mb1svaw6fnjb1mfmb6yv1519
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.answer.changed
 x-afakt-event-stream: AFAKT_EVENTS

@@ -4,7 +4,7 @@ title: A branch changed
 description: A branch is new or has changed, for example because it has a newer commit.
 tags:
   - work
-x-afakt-id: 01mb1sagw4jpa62ffnkhhw206x
+x-afakt-id: 01mb1svaw7fy9tz63a1pz32rnk
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.branch.changed
 x-afakt-event-stream: AFAKT_EVENTS

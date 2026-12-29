@@ -1,10 +1,10 @@
 ---
 type: Event
-title: A verification changed
+title: A record of a verification changed
 description: A verification is new, or its record has changed.
 tags:
   - work
-x-afakt-id: 01mb1sagw4sr17c8btq8e8ms46
+x-afakt-id: 01mb1svaw1fp5v1w7jvhajyhzg
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.verification.changed
 x-afakt-event-stream: AFAKT_EVENTS

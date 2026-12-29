@@ -4,7 +4,7 @@ title: A verdict changed
 description: A verdict is new or has changed. A change to one of its findings counts too.
 tags:
   - work
-x-afakt-id: 01mb1sagw4srf016sbsr7w7bxx
+x-afakt-id: 01mb1svaw8f80bpw02pay0zbeg
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.verdict.changed
 x-afakt-event-stream: AFAKT_EVENTS

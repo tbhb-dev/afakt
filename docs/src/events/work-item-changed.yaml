@@ -1,11 +1,10 @@
 ---
 type: Event
 title: A work item changed
-description: A work item is new or has changed. A change to its intent, its criteria, its blockers, or its
-  pauses counts too.
+description: A work item is new or has changed, for example because somebody paused it.
 tags:
   - work
-x-afakt-id: 01mb1sagw3f73gyg57wv68tp5c
+x-afakt-id: 01mb1svaw3fp7bqsx555w31w8k
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.work-item.changed
 x-afakt-event-stream: AFAKT_EVENTS

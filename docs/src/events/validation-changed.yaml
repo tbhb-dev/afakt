@@ -1,10 +1,10 @@
 ---
 type: Event
-title: A validation changed
+title: A record of a validation changed
 description: A validation is new, or its record has changed.
 tags:
   - work
-x-afakt-id: 01mb1sagw4qaex6vq9q8mww6d1
+x-afakt-id: 01mb1svaw6fsptdwnq7gng15qd
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.validation.changed
 x-afakt-event-stream: AFAKT_EVENTS

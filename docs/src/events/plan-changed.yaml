@@ -4,7 +4,7 @@ title: A plan changed
 description: A plan is new or has changed, for example because it has a new version.
 tags:
   - work
-x-afakt-id: 01mb1sagw3fyf0feetevbfxpy2
+x-afakt-id: 01mb1svavzf379ezqdq7sc69rf
 x-afakt-event-status: draft
 x-afakt-event-type: dev.afakt.plan.changed
 x-afakt-event-stream: AFAKT_EVENTS
