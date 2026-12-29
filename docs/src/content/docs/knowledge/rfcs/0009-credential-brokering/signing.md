@@ -89,10 +89,12 @@ The package accepts a message of 16 MiB. The server reads the length first, and 
 
 An `ssh-key` contains one private key, of the type Ed25519, ECDSA, or RSA. GitHub [supports these types](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/checking-for-existing-ssh-keys), but another site may not. Azure DevOps, for example, [supports RSA for logins with SSH](https://learn.microsoft.com/en-us/azure/devops/repos/git/use-ssh-keys-to-authenticate).
 
-Either the server or a person supplies it (proposed):
+`afakt secret create` can make one in either way, and so can the web UI later:
 
-- **The server creates the key and shows only its public half.** The private one is then never on a screen or in a file. A person can choose the type, and gets Ed25519 without a choice.
+- **afakt generates the key and shows only its public half.** The private one is then never on a screen or in a file. A person can choose the type, and gets Ed25519 without a choice (proposed).
 - **A person stores a key that they already have,** without a passphrase.
+
+Another RFC covers how a secret's type defines its fields, which of them afakt may show, and how the command takes them.
 
 A person adds the public half to the GitHub account once, as a signing key. These rules apply to it:
 
