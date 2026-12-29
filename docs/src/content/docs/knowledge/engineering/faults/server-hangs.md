@@ -61,6 +61,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/inbound/httpapi/health.go
     names: [ServeListener]
+  - file: internal/adapter/inbound/health/health.go
+    names: [Handler, Run]
   - file: internal/app/watchdog/watchdog.go
     names: [Run, requestDump, restart, look, recall]
   - file: internal/adapter/outbound/watchdogrecord/watchdogrecord.go

@@ -22,7 +22,9 @@ x-afakt-code:
   - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
-    names: [RegisterAPI, Health, Enable]
+    names: [RegisterAPI]
+  - file: internal/adapter/inbound/health/health.go
+    names: [Health, Enable]
   - file: internal/adapter/inbound/httpapi/secrets.go
     names: [secretProblem]
   - file: internal/app/llmgateway/gateway.go

@@ -23,7 +23,7 @@ x-afakt-code:
     names: [Connect, Connected]
   - file: internal/bootstrap/server/server.go
     names: [runServer]
-  - file: internal/adapter/inbound/httpapi/health.go
+  - file: internal/adapter/inbound/health/health.go
     names: [Enable]
   - file: deploy/compose/server/compose.yaml
   - file: deploy/compose/server/update.py

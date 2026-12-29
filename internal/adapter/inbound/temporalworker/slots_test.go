@@ -6,139 +6,62 @@ package temporalworker_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
-	"testing/synctest"
-
-	"go.temporal.io/sdk/worker"
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 )
 
-const modeCancel, modeFail = "cancel", "fail"
+var errRefused = errors.New("no permit")
 
-var errSlotStuck = errors.New("slot stuck")
+// calledGate records what the slot supplier asks of the gate.
+type calledGate struct {
+	temporalworker.Gate
 
-// Safety and liveness: after a used slot is released, ReserveSlot blocks until
-// wait succeeds; unused releases never call wait; a live wait failure triggers
-// onFatal once without retrying; canceling ctx stops wait without calling onFatal.
-func TestWorkerSlotSupplier(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(trial *rapid.T) {
-		mode := rapid.SampledFrom([]string{"ok", modeFail, modeCancel}).Draw(trial, "mode")
-		unused := rapid.IntRange(0, 3).Draw(trial, "unused")
-
-		synctest.Test(t, func(t *testing.T) { checkSlotSupplier(t, mode, unused) })
-	})
+	calls  []string
+	refuse error
 }
 
-func newTestSlotSupplier(
-	t *testing.T, mode string, fatalCh chan<- error, cancel context.CancelFunc,
-) (worker.Options, <-chan struct{}, chan<- struct{}, *int) {
-	t.Helper()
+func (g *calledGate) Acquire(context.Context) error {
+	g.calls = append(g.calls, "acquire")
 
-	entered, release := make(chan struct{}), make(chan struct{})
-	waits := 0
+	return g.refuse
+}
 
-	wait := func(wctx context.Context) error {
-		waits++
+func (g *calledGate) Run()     { g.calls = append(g.calls, "run") }
+func (g *calledGate) Release() { g.calls = append(g.calls, "release") }
 
-		close(entered)
+// Safety: the one activity slot comes only from the gate, which hears of each launch and
+// each release. Nothing else gives a permit.
+func TestSlotSupplier(t *testing.T) {
+	t.Parallel()
 
-		select {
-		case <-release:
-			if mode == modeFail {
-				return errSlotStuck
-			}
+	var gate calledGate
 
-			return nil
-		case <-wctx.Done():
-			return errors.Join(wctx.Err())
-		}
-	}
-
-	opts, err := temporalworker.AgentWorkerOptions(fatalCh, cancel, wait)
+	opts, err := temporalworker.PollOptions(&gate, func(error) { t.Error("a fatal error") })
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return opts, entered, release, &waits
-}
-
-func checkSlotSupplier(t *testing.T, mode string, unused int) {
-	t.Helper()
-
-	fatalCh := make(chan error, 1)
-
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-
-	opts, entered, release, waits := newTestSlotSupplier(t, mode, fatalCh, cancel)
 	slot := opts.Tuner.GetActivityTaskSlotSupplier()
 
-	for range unused {
-		permit, rerr := slot.ReserveSlot(ctx, nil)
-		if rerr != nil || permit == nil {
-			t.Fatalf("unused reserve: %v, %v", permit, rerr)
-		}
-
-		slot.ReleaseSlot(nil)
-	}
-
-	if *waits != 0 {
-		t.Fatalf("unused releases waited %d times", *waits)
-	}
-
-	permit, err := slot.ReserveSlot(ctx, nil)
-	if err != nil || permit == nil || slot.TryReserveSlot(nil) != nil {
-		t.Fatalf("first reserve: %v, %v", permit, err)
+	permit, err := slot.ReserveSlot(t.Context(), nil)
+	if err != nil || permit == nil || slot.TryReserveSlot(nil) != nil || slot.MaxSlots() != 1 {
+		t.Fatalf("permit %v, %v", permit, err)
 	}
 
 	slot.MarkSlotUsed(nil)
 	slot.ReleaseSlot(nil)
 
-	done := make(chan error, 1)
+	gate.refuse = errRefused
 
-	go func() {
-		_, rerr := slot.ReserveSlot(ctx, nil)
-		done <- rerr
-	}()
-
-	<-entered
-	synctest.Wait()
-
-	if len(done) != 0 {
-		t.Fatal("ReserveSlot returned while wait was blocked")
+	permit, err = slot.ReserveSlot(t.Context(), nil)
+	if !errors.Is(err, errRefused) || permit != nil {
+		t.Fatalf("without a permit of the gate: %v, %v", permit, err)
 	}
 
-	if mode == modeCancel {
-		cancel()
-	} else {
-		close(release)
-	}
-
-	assertSlotOutcome(ctx, t, mode, <-done, *waits, fatalCh, slot)
-}
-
-func assertSlotOutcome(
-	ctx context.Context, t *testing.T, mode string, rerr error, waits int,
-	fatalCh <-chan error, slot worker.SlotSupplier,
-) {
-	t.Helper()
-
-	wantErr := map[string]error{
-		"ok": nil, modeCancel: context.Canceled, modeFail: context.Canceled,
-	}[mode]
-	if waits != 1 || !errors.Is(rerr, wantErr) || (mode != modeFail && len(fatalCh) != 0) {
-		t.Fatalf("%s: waits=%d err=%v fatal=%d", mode, waits, rerr, len(fatalCh))
-	}
-
-	if mode == modeFail {
-		_, again := slot.ReserveSlot(context.WithoutCancel(ctx), nil)
-		if !errors.Is(<-fatalCh, errSlotStuck) ||
-			!errors.Is(again, context.Canceled) || ctx.Err() == nil {
-			t.Fatalf("fail: again=%v ctx=%v", again, ctx.Err())
-		}
+	want := []string{"acquire", "run", "release", "acquire"}
+	if !slices.Equal(gate.calls, want) {
+		t.Errorf("asked %q, want %q", gate.calls, want)
 	}
 }

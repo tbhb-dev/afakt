@@ -69,6 +69,14 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 ## Restarts
 
+On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends with its worker. A named worker on a Mac that starts while an old supervisor still runs does this:
+
+1. It tries the lock of every `.worker-NAME` file in its folder, also those of earlier names, without waiting.
+2. Its health check and its reports begin. While a lock is held, a report says that the worker isn't ready, with `LegacyWorkloadBusy`.
+3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
+
+The design goes further:
+
 - **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
 - **What doesn't survive.** If the worker can't adopt a guest, the workload is `lost`, and a launch in it ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.

@@ -486,7 +486,7 @@ deps:
   in_temporalworker_agents:
     mayDependOn: [in_temporalworker_agents, in_temporalworker, workflow, activities]
   in_temporalworker_server:
-    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent,
+    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent, app_workload,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}

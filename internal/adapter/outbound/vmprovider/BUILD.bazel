@@ -22,6 +22,7 @@ go_library(
         "provider.go",
         "run.go",
         "serve.go",
+        "slot.go",
         "socket.go",
         "stop.go",
         "unsupported.go",

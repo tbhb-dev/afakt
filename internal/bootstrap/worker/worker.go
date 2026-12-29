@@ -61,9 +61,9 @@ func run(
 			return workeridentity.Open(ctx, own, paths.State)
 		}
 
-		opts, _ := connect(ctx, lookup, platform, cfg, own)
+		opts, gate, _ := connect(ctx, lookup, platform, cfg, own)
 
-		return temporalworker.Run(ctx, log, opts,
+		return temporalworker.Run(ctx, opts,
 			func(ctx context.Context) error {
 				probes := func() error { return health.Serve(ctx, own, cfg.Port) }
 
@@ -73,7 +73,7 @@ func run(
 				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
 					Reserve: reserve, Open: open,
-					Host: hostresources.Host{}, Sender: link(ctx, lookup),
+					Host: hostresources.Host{}, Sender: link(ctx, lookup), Busy: gate.Busy,
 				}
 
 				return serve(ctx, own, reporter, probes)
@@ -102,14 +102,15 @@ func serve(
 }
 
 // connect joins the parts of a worker that runs its launches as local workloads. It
-// also returns the harness, whose run a test replaces.
+// also returns the gate of the worker's slot, which the reports ask too, and the harness,
+// whose run a test replaces.
 func connect(
 	ctx context.Context,
 	lookup func(string) (string, bool),
 	platform string,
 	cfg config.Config,
 	log *slog.Logger,
-) (temporalworker.Options, *activities.AgentHarness) {
+) (temporalworker.Options, *app.Gate, *activities.AgentHarness) {
 	workloads, here := localworkload.New(lookup, nil, nil)
 	client := link(ctx, lookup)
 	runner := agent.Runner{
@@ -117,13 +118,13 @@ func connect(
 	}
 
 	harness := &activities.AgentHarness{Worker: cfg.WorkerName, Run: runner.Launch, Beat: 0}
+	gate := app.NewGate(here, platform, log)
 
 	return temporalworker.Options{
 		Name: cfg.WorkerName, Version: cfg.Version,
 		Address: cfg.TemporalAddress, Namespace: cfg.TemporalNamespace,
-		Slot: app.WorkerSlot{Slot: here, Platform: platform},
-		Log:  log, Work: agentlaunches.Work(harness),
-	}, harness
+		Gate: gate, Log: log, Work: agentlaunches.Work(harness),
+	}, gate, harness
 }
 
 func link(ctx context.Context, lookup func(string) (string, bool)) *serverapi.Client {

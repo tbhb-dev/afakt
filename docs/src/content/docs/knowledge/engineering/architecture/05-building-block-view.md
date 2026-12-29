@@ -96,6 +96,8 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 On `main`, the life of a poller is generic: it dials Temporal, polls, and stops. The composition root says what to register. `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today there's one registration, `AgentLauncher` with its activities, in `temporalworker/agentlaunches`. It's the one exception in `.go-arch-lint.yml`, until the workload runner replaces it. The server's API and the worker serve `/healthz` and `/readyz` through `internal/adapter/inbound/health`, which puts only the program's state into an answer.
 
+A named worker has one slot, and the gate in `internal/app/workload` guards it. The gate gives the one permit to poll only when no other is out and no supervisor holds the lock of any name that the worker had. The health check and the reports run while it waits, and each report asks the gate, so a busy worker says that it isn't ready. Nothing but agent launches takes the slot today.
+
 ## Workload supervisor components (level 2)
 
 ![Workload supervisor components](diagrams/structurizr-supervisor.svg)

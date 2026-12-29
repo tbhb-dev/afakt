@@ -22,8 +22,15 @@ import (
 // for the identity.
 const interval = 10 * time.Second
 
-// takesNoLaunches is why a worker on Linux isn't ready.
-const takesNoLaunches = "TakesNoLaunchesYet"
+// Why a worker isn't ready: on Linux, it takes no launches, and on a Mac, a workload has
+// its slot.
+const (
+	takesNoLaunches    = "TakesNoLaunchesYet"
+	legacyWorkloadBusy = "LegacyWorkloadBusy"
+)
+
+// macOS is how a report names the one system whose workers take launches.
+const macOS = "macos"
 
 // overhead is what each workload takes besides its guest's memory. It's the
 // placeholder of the scheduling design, and nobody has measured it.
@@ -57,6 +64,8 @@ type Reporter struct {
 	Open                    Open
 	Host                    Host
 	Sender                  Sender
+	// Busy says, at each report of a worker on a Mac, whether a workload has its slot.
+	Busy func(context.Context) bool
 }
 
 // Run gets the worker's identity, reports until ctx ends, and then closes the
@@ -124,7 +133,7 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 
 	switch report.OS {
 	case "darwin":
-		report.OS, report.Hypervisor = "macos", "vz"
+		report.OS, report.Hypervisor = macOS, "vz"
 	case "linux":
 		report.NotReadyReason = takesNoLaunches
 
@@ -174,6 +183,14 @@ func (r Reporter) attempt(ctx context.Context, report *worker.Report) error {
 	total, err := r.Host.TotalMemory()
 	if err != nil {
 		return fmt.Errorf("read the total memory: %w", err)
+	}
+
+	// A worker on Linux takes no launches, busy or not.
+	if report.OS == macOS {
+		report.NotReadyReason = ""
+		if r.Busy(ctx) {
+			report.NotReadyReason = legacyWorkloadBusy
+		}
 	}
 
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))

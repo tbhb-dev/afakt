@@ -56,14 +56,18 @@ func (h Host) Open(ctx context.Context) (app.Boot, string, error) {
 	return &boot{provider: provider}, provider.Link, nil
 }
 
-// Wait waits for the last supervisor of this named worker.
-func (h Host) Wait(ctx context.Context, log func(string, ...any), name string) error {
+// Held tries the lock of each slot of a named worker on this computer once.
+func (h Host) Held(ctx context.Context) (app.Locks, error) {
 	provider, err := h.open(ctx)
 	if err != nil {
-		return err
+		var none app.Locks
+
+		return none, err
 	}
 
-	return errors.Join(provider.WaitWorker(ctx, log, name))
+	held, unread := provider.HeldSlots()
+
+	return app.Locks{Held: held, Unread: unread}, nil
 }
 
 // Enter finds a live workload whose main process hasn't ended. It gives a silent

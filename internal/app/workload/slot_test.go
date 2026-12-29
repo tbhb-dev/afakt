@@ -4,44 +4,322 @@
 package workload_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"maps"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
+	"time"
+
+	"pgregory.net/rapid"
 
 	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-var errWaited = errors.New("waited")
+const (
+	mac = "darwin_arm64"
+	// soon is how long a free slot may stay unnoticed.
+	soon = 5 * time.Second
+)
 
-// waitedSlot counts how often something waits for it.
-type waitedSlot struct{ waits int }
+var errUnread, errNoFolder = errors.New("unreadable lock"), errors.New("no folder")
 
-func (s *waitedSlot) Wait(context.Context, func(string, ...any), string) error {
-	s.waits++
-
-	return errWaited
+// fakeSlot stands in for the locks in the state folder.
+type fakeSlot struct {
+	mu     sync.Mutex
+	held   map[string]bool
+	unread error
+	err    error
+	looks  int
 }
 
-// Safety: a platform whose workers take no launches is refused before anything
-// waits for a slot.
-func TestWorkerSlot(t *testing.T) {
+func (s *fakeSlot) Held(context.Context) (app.Locks, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	s.looks++
+
+	return app.Locks{Held: slices.Sorted(maps.Keys(s.held)), Unread: s.unread}, s.err
+}
+
+func (s *fakeSlot) set(change func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	change()
+}
+
+func (s *fakeSlot) free() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return len(s.held) == 0 && s.unread == nil && s.err == nil
+}
+
+func newSlot(held ...string) *fakeSlot {
+	var slot fakeSlot
+
+	slot.held = map[string]bool{}
+	for _, name := range held {
+		slot.held[name] = true
+	}
+
+	return &slot
+}
+
+// A platform whose workers take no launches is refused before the gate looks at a lock.
+func TestGatePlatform(t *testing.T) {
 	t.Parallel()
 
 	for platform, want := range map[string]struct {
 		err   error
-		waits int
+		looks int
 	}{
-		"darwin_arm64":  {errWaited, 1},
+		mac:             {nil, 1},
 		"linux_amd64":   {workload.ErrWorkerNoLaunches, 0},
 		"windows_amd64": {workload.ErrWorkerPlatform, 0},
 	} {
-		var slot waitedSlot
+		slot := newSlot("old")
 
-		err := app.WorkerSlot{Slot: &slot, Platform: platform}.Wait(t.Context(), t.Logf, "alpha")
-		if !errors.Is(err, want.err) || slot.waits != want.waits {
-			t.Errorf("%s: got %v after %d waits, want %v after %d",
-				platform, err, slot.waits, want.err, want.waits)
+		err := app.NewGate(slot, platform, slog.New(slog.DiscardHandler)).Open(t.Context())
+		if !errors.Is(err, want.err) || slot.looks != want.looks {
+			t.Errorf("%s: got %v after %d looks, want %v after %d",
+				platform, err, slot.looks, want.err, want.looks)
 		}
 	}
+
+	slot := newSlot()
+	slot.err = errNoFolder
+
+	err := app.NewGate(slot, mac, slog.New(slog.DiscardHandler)).Open(t.Context())
+	if !errors.Is(err, errNoFolder) {
+		t.Errorf("without a folder: %v", err)
+	}
+}
+
+// Liveness: a lock that's held for hours ends nothing, and the permit comes within seconds
+// after the lock is free.
+func TestGateLongHold(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		slot := newSlot("old")
+		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		granted := make(chan error, 1)
+
+		go func() { granted <- gate.Acquire(t.Context()) }()
+
+		time.Sleep(3 * time.Hour)
+
+		if len(granted) != 0 || !gate.Busy(t.Context()) {
+			t.Fatalf("after three hours: %d permits, busy %t", len(granted), gate.Busy(t.Context()))
+		}
+
+		slot.set(func() { delete(slot.held, "old") })
+
+		freed := time.Now()
+
+		err := <-granted
+		if err != nil || time.Since(freed) > soon || gate.Busy(t.Context()) {
+			t.Fatalf("%v after %s, busy %t", err, time.Since(freed), gate.Busy(t.Context()))
+		}
+
+		gate.Release()
+	})
+}
+
+// Liveness: the end of the context ends a wait at once, and leaves the permit free.
+func TestGateStop(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		slot := newSlot("old")
+		gate := app.NewGate(slot, mac, slog.New(slog.DiscardHandler))
+		ctx, cancel := context.WithCancel(t.Context())
+		ended := make(chan error, 2)
+
+		go func() { ended <- gate.Wait(ctx) }()
+		go func() { ended <- gate.Acquire(ctx) }()
+
+		synctest.Wait()
+
+		stopped := time.Now()
+
+		cancel()
+
+		for range 2 {
+			err := <-ended
+			if !errors.Is(err, context.Canceled) || time.Since(stopped) != 0 {
+				t.Fatalf("%v after %s", err, time.Since(stopped))
+			}
+		}
+
+		err := gate.Acquire(ctx)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("after the end: %v", err)
+		}
+
+		slot.set(func() { clear(slot.held) })
+
+		err = gate.Acquire(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+// The log has one line for each change of the locks, with the workload or the error.
+func TestGateLog(t *testing.T) {
+	t.Parallel()
+
+	var text bytes.Buffer
+
+	slot := newSlot()
+	gate := app.NewGate(slot, mac, slog.New(slog.NewTextHandler(&text, nil)))
+
+	for _, change := range []func(){
+		func() {},
+		func() { slot.held["first"] = true },
+		func() {},
+		func() { slot.unread = errUnread },
+		func() { slot.unread = nil; clear(slot.held) },
+		func() {},
+	} {
+		slot.set(change)
+		gate.Busy(t.Context())
+	}
+
+	lines := strings.Split(strings.TrimSpace(text.String()), "\n")
+	for i, want := range []string{
+		`level=INFO msg="worker slot check" workload=first`,
+		`level=WARN msg="worker slot check" workload=first error="unreadable lock"`,
+		`level=INFO msg="worker slot free"`,
+	} {
+		if len(lines) != 3 || !strings.HasSuffix(lines[i], want) {
+			t.Fatalf("logged %q", lines)
+		}
+	}
+}
+
+// gateRun is one order of polls, launches, ends and locks against a gate.
+type gateRun struct {
+	slot    *fakeSlot
+	gate    *app.Gate
+	granted chan bool // Each permit, with whether the locks were free when it came.
+	waiting int
+	out     bool
+	running bool
+}
+
+func (r *gateRun) poll(ctx context.Context) {
+	if r.waiting == 2 {
+		return
+	}
+
+	r.waiting++
+
+	go func() {
+		if r.gate.Acquire(ctx) == nil {
+			r.granted <- r.slot.free()
+		}
+	}()
+}
+
+func (r *gateRun) release() {
+	if r.out {
+		r.gate.Release()
+		r.out, r.running = false, false
+	}
+}
+
+func (r *gateRun) step(ctx context.Context, draw *rapid.T) {
+	name := rapid.SampledFrom([]string{"old", "own"}).Draw(draw, "lock")
+
+	switch rapid.SampledFrom([]string{
+		"hold", "free", "break", "mend", "poll", "launch", "end", "pass",
+	}).Draw(draw, "event") {
+	case "hold":
+		r.slot.set(func() { r.slot.held[name] = true })
+	case "free":
+		r.slot.set(func() { delete(r.slot.held, name) })
+	case "break":
+		r.slot.set(func() { r.slot.unread = errUnread })
+	case "mend":
+		r.slot.set(func() { r.slot.unread = nil })
+	case "poll":
+		r.poll(ctx)
+	case "launch":
+		if r.out {
+			r.gate.Run()
+			r.running = true
+		}
+	case "end":
+		r.release()
+	default:
+		time.Sleep(soon)
+	}
+}
+
+// check is the safety of one moment: at most one permit, none while a lock was held, and
+// busy exactly while a launch runs or a lock is held.
+func (r *gateRun) check(ctx context.Context, draw *rapid.T) {
+	synctest.Wait()
+
+	for len(r.granted) > 0 {
+		if free := <-r.granted; r.out || !free {
+			draw.Fatalf("a permit while one was out: %t, with free locks: %t", r.out, free)
+		}
+
+		r.out = true
+		r.waiting--
+	}
+
+	if busy := r.gate.Busy(ctx); busy != (r.running || !r.slot.free()) {
+		draw.Fatalf("busy %t with a launch: %t, and free locks: %t", busy, r.running, r.slot.free())
+	}
+}
+
+// Safety: over any order of polls, launches, ends and held locks, there are never two
+// permits, and the worker never counts as ready while a lock is held or a launch runs.
+// Liveness: it's ready again once the last one has ended, and a waiting poll then gets
+// its permit.
+func TestGateOrders(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(draw *rapid.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+
+			slot := newSlot()
+			run := gateRun{
+				slot: slot, gate: app.NewGate(slot, mac, slog.New(slog.DiscardHandler)),
+				granted: make(chan bool, 2), waiting: 0, out: false, running: false,
+			}
+
+			for range rapid.IntRange(1, 30).Draw(draw, "events") {
+				run.step(ctx, draw)
+				run.check(ctx, draw)
+			}
+
+			run.release()
+			slot.set(func() { clear(slot.held); slot.unread = nil })
+			run.check(ctx, draw)
+
+			waiting := run.waiting
+
+			time.Sleep(soon)
+			run.check(ctx, draw)
+
+			if waiting > 0 && !run.out {
+				draw.Fatal("a waiting poll got no permit")
+			}
+		})
+	})
 }

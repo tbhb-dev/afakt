@@ -22,12 +22,15 @@ import (
 )
 
 const (
-	testWorker, caseWaitFail = "alpha", "wait-fail"
-	caseDialFail, fullSeq    = "dial-fail", "wait checksum dial wf act start serve stop close"
+	caseOpenFail, caseDialFail = "open-fail", "dial-fail"
+	caseCancel, caseFatal      = "cancel", "fatal-sdk"
+	caseServeFail              = "serve-fail"
+	// The events of a worker that polled, from its start to its end.
+	fullSeq = "open checksum wait dial wf act start stop close"
 )
 
 var (
-	errFakeWait, errFakeDial   = errors.New("wait failed"), errors.New("dial failed")
+	errFakeOpen, errFakeDial   = errors.New("open failed"), errors.New("dial failed")
 	errFakeStart, errFakeFatal = errors.New("start failed"), errors.New("fatal temporal error")
 	errFakeServe, errFakeLate  = errors.New("serve failed"), errors.New("fatal while stopping")
 )
@@ -37,6 +40,7 @@ type fakePoller struct {
 
 	events   chan<- string
 	startErr error
+	started  chan struct{}
 	wf, act  any
 	onFatal  func(error)
 }
@@ -50,6 +54,10 @@ func (w *fakePoller) Stop() { w.events <- "stop"; w.onFatal(errFakeLate) }
 
 func (w *fakePoller) Start() error {
 	w.events <- "start"
+
+	if w.startErr == nil {
+		close(w.started)
+	}
 
 	return w.startErr
 }
@@ -69,35 +77,64 @@ type stopCase struct {
 
 func stopCases() []stopCase {
 	return []stopCase{
-		{caseWaitFail, "wait", errFakeWait},
-		{caseDialFail, "wait checksum dial", errFakeDial},
-		{"start-fail", "wait checksum dial wf act start close", errFakeStart},
-		{"idle-cancel", fullSeq, nil},
-		{"active-cancel", fullSeq, nil},
-		{"fatal-sdk", fullSeq, errFakeFatal},
-		{"serve-fail", fullSeq, errFakeServe},
+		{caseOpenFail, "open", errFakeOpen},
+		{"held-cancel", "open checksum wait", nil},
+		{"held-serve-fail", "open checksum wait", errFakeServe},
+		{caseDialFail, "open checksum wait dial", errFakeDial},
+		{"start-fail", "open checksum wait dial wf act start close", errFakeStart},
+		{caseCancel, fullSeq, nil},
+		{caseFatal, fullSeq, errFakeFatal},
+		{caseServeFail, fullSeq, errFakeServe},
 	}
 }
 
+// stopProbe stands in for the gate and for Temporal's library.
 type stopProbe struct {
+	Gate
+
 	events     chan string
+	name       string
 	gotOpts    worker.Options
 	queue, sum string
-	waitErr    error
+	openErr    error
+	waiting    chan struct{} // Closes once the worker waits for the slot.
 	dial       client.Options
 	poller     *fakePoller
 }
 
-// Wait stands in for the slot. Only the first wait happens, because no launch ends.
-func (p *stopProbe) Wait(_ context.Context, log func(string, ...any), name string) error {
-	p.events <- "wait"
+func newProbe(name string) *stopProbe {
+	var probe stopProbe
 
-	log("waited", "for", name)
+	probe.events, probe.name = make(chan string, 16), name
+	probe.waiting = make(chan struct{})
+	probe.poller = new(fakePoller)
+	probe.poller.events, probe.poller.started = probe.events, make(chan struct{})
 
-	return p.waitErr
+	return &probe
 }
 
-func (p *stopProbe) sdk(name string) sdk {
+func (p *stopProbe) Open(context.Context) error {
+	p.events <- "open"
+
+	return p.openErr
+}
+
+// Wait finds the slot held until the worker stops, in the cases that are about that.
+func (p *stopProbe) Wait(ctx context.Context) error {
+	p.events <- "wait"
+
+	close(p.waiting)
+
+	if strings.HasPrefix(p.name, "held") {
+		<-ctx.Done()
+
+		return errors.Join(ctx.Err())
+	}
+
+	return nil
+}
+
+func (p *stopProbe) sdk() sdk {
 	return sdk{
 		checksum: func(sum string) { p.sum = sum; p.events <- "checksum" },
 		dial: func(_ context.Context, opts client.Options) (client.Client, error) {
@@ -108,11 +145,7 @@ func (p *stopProbe) sdk(name string) sdk {
 				opts.Logger.Info("dialed")
 			}
 
-			p.poller = &fakePoller{
-				Client: nil, events: p.events, startErr: nil, wf: nil, act: nil, onFatal: nil,
-			}
-
-			if name == caseDialFail {
+			if p.name == caseDialFail {
 				return nil, errFakeDial
 			}
 
@@ -122,7 +155,7 @@ func (p *stopProbe) sdk(name string) sdk {
 			p.queue, p.gotOpts = queue, opts
 			p.poller.onFatal = opts.OnFatalError
 
-			if name == "start-fail" {
+			if p.name == "start-fail" {
 				p.poller.startErr = errFakeStart
 			}
 
@@ -131,28 +164,38 @@ func (p *stopProbe) sdk(name string) sdk {
 	}
 }
 
-func (p *stopProbe) serve(
-	serveCtx context.Context, name string, cancel context.CancelFunc,
-) error {
-	p.events <- "serve"
+// serve is the health check and the reports, which run beside the wait and the poller.
+func (p *stopProbe) serve(serveCtx context.Context, cancel context.CancelFunc) error {
+	switch p.name {
+	case "held-cancel":
+		<-p.waiting
+		cancel()
+	case "held-serve-fail":
+		<-p.waiting
 
-	switch name {
-	case "serve-fail":
 		return errFakeServe
-	case "fatal-sdk":
+	case caseCancel, caseFatal, caseServeFail:
+		<-p.poller.started
+	}
+
+	switch p.name {
+	case caseServeFail:
+		return errFakeServe
+	case caseFatal:
 		p.gotOpts.OnFatalError(errFakeFatal)
-	default:
+	case caseCancel:
 		cancel()
 	}
 
-	<-serveCtx.Done()
+	<-serveCtx.Done() // A failed dial or start ends it too.
 
 	return nil
 }
 
-// Safety and liveness: polling starts before readiness, the worker stops before
-// the client closes, and every failure mode returns without leaking the client. An error
-// while the worker stops doesn't become its result.
+// Safety and liveness: serve runs while the worker waits for its slot, a stop ends that
+// wait at once, polling starts only after it, the worker stops before the client closes,
+// and every failure mode returns without leaking the client. An error while the worker
+// stops doesn't become its result.
 func TestWorkerStop(t *testing.T) {
 	t.Parallel()
 
@@ -160,38 +203,24 @@ func TestWorkerStop(t *testing.T) {
 		scenario := rapid.SampledFrom(stopCases()).Draw(trial, "case")
 		ver := rapid.SampledFrom([]string{"", "v1.2.3"}).Draw(trial, "version")
 
-		var probe stopProbe
-
-		probe.events = make(chan string, 16)
-		if scenario.name == caseWaitFail {
-			probe.waitErr = errFakeWait
+		probe := newProbe(scenario.name)
+		if scenario.name == caseOpenFail {
+			probe.openErr = errFakeOpen
 		}
 
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
-		var first, later bytes.Buffer
+		var lines bytes.Buffer
 
 		opts := Options{
-			Name:      testWorker,
-			Version:   ver,
-			Address:   "127.0.0.1:7233",
-			Namespace: "ns",
-			Slot:      &probe,
-			Work:      testWork(),
-			Log:       slog.New(slog.NewTextHandler(&later, nil)),
-		}
-		serve := func(serveCtx context.Context) error {
-			return probe.serve(serveCtx, scenario.name, cancel)
+			Name: "alpha", Version: ver, Address: "127.0.0.1:7233", Namespace: "ns",
+			Gate: probe, Work: testWork(), Log: slog.New(slog.NewTextHandler(&lines, nil)),
 		}
 
-		err := run(
-			ctx,
-			slog.New(slog.NewTextHandler(&first, nil)),
-			opts,
-			serve,
-			probe.sdk(scenario.name),
-		)
+		err := run(ctx, opts, func(serveCtx context.Context) error {
+			return probe.serve(serveCtx, cancel)
+		}, probe.sdk())
 		close(probe.events)
 
 		var got []string
@@ -205,46 +234,43 @@ func TestWorkerStop(t *testing.T) {
 				scenario.name, err, scenario.err, got, want)
 		}
 
-		assertLogs(trial, first.String(), later.String(), got)
-		assertPollerState(trial, scenario.name, ver, &probe)
+		assertLog(trial, lines.String(), got)
+		assertPollerState(trial, ver, probe)
 	})
 }
 
-// assertLogs wants only the first wait in the first log. The later one gets the lines of
-// Temporal's library and the queue.
-func assertLogs(trial *rapid.T, first, later string, events []string) {
-	if strings.Count(first, "\n") != 1 || !strings.Contains(first, "waited for=alpha") ||
-		strings.Contains(later, "waited") ||
-		strings.Contains(later, "msg=dialed") != slices.Contains(events, "dial") ||
-		strings.Contains(later, "task_queue=agents/alpha") != slices.Contains(events, "serve") {
-		trial.Fatalf("first log %q, later log %q", first, later)
+// assertLog wants the lines of Temporal's library, and the queue once it polls.
+func assertLog(trial *rapid.T, lines string, events []string) {
+	if strings.Contains(lines, "msg=dialed") != slices.Contains(events, "dial") ||
+		strings.Contains(lines, "task_queue=agents/alpha") != slices.Contains(events, "stop") {
+		trial.Fatalf("log %q after %v", lines, events)
 	}
 }
 
-func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
-	if name == caseWaitFail {
+func assertPollerState(trial *rapid.T, ver string, probe *stopProbe) {
+	if probe.name == caseOpenFail {
 		return
 	}
 
-	if probe.sum != cmp.Or(ver, "dev") || probe.dial.HostPort != "127.0.0.1:7233" ||
-		probe.dial.Namespace != "ns" {
-		trial.Fatalf("%s: sum=%q dial=%+v", name, probe.sum, probe.dial)
+	if probe.sum != cmp.Or(ver, "dev") {
+		trial.Fatalf("%s: sum=%q", probe.name, probe.sum)
 	}
 
-	if name != caseDialFail {
-		assertPollerRegistered(trial, name, probe)
+	if probe.name != caseDialFail && !strings.HasPrefix(probe.name, "held") {
+		assertPollerRegistered(trial, probe)
 	}
 }
 
-func assertPollerRegistered(trial *rapid.T, name string, probe *stopProbe) {
+func assertPollerRegistered(trial *rapid.T, probe *stopProbe) {
 	actSlots := probe.gotOpts.Tuner.GetActivityTaskSlotSupplier()
 
-	if probe.queue != "agents/alpha" ||
+	if probe.dial.HostPort != "127.0.0.1:7233" || probe.dial.Namespace != "ns" ||
+		probe.queue != "agents/alpha" ||
 		probe.gotOpts.MaxHeartbeatThrottleInterval != 10*time.Second ||
 		!probe.gotOpts.DisableEagerActivities ||
 		actSlots.MaxSlots() != 1 || actSlots.TryReserveSlot(nil) != nil ||
 		probe.poller.wf != "workflow" || probe.poller.act != "activity" {
-		trial.Fatalf("%s: queue=%q throttle=%v", name, probe.queue,
+		trial.Fatalf("%s: queue=%q throttle=%v", probe.name, probe.queue,
 			probe.gotOpts.MaxHeartbeatThrottleInterval)
 	}
 }
@@ -260,25 +286,22 @@ func TestNoLaunches(t *testing.T) {
 			want = errFakeServe
 		}
 
-		var (
-			probe stopProbe
-			lines bytes.Buffer
-		)
+		var lines bytes.Buffer
 
-		probe.events = make(chan string, 16)
-		probe.waitErr = errors.Join(workload.ErrWorkerNoLaunches)
+		probe := newProbe("")
+		probe.openErr = errors.Join(workload.ErrWorkerNoLaunches)
 
 		var opts Options
 
-		opts.Name, opts.Slot = testWorker, &probe
+		opts.Name, opts.Gate = "alpha", probe
 		opts.Log = slog.New(slog.NewTextHandler(&lines, nil))
 		served := 0
-		err := run(t.Context(), slog.New(slog.DiscardHandler), opts,
+		err := run(t.Context(), opts,
 			func(context.Context) error {
 				served++
 
 				return want
-			}, probe.sdk(""))
+			}, probe.sdk())
 
 		close(probe.events)
 
@@ -288,7 +311,7 @@ func TestNoLaunches(t *testing.T) {
 		}
 
 		text := lines.String()
-		if !errors.Is(err, want) || served != 1 || !slices.Equal(events, []string{"wait"}) ||
+		if !errors.Is(err, want) || served != 1 || !slices.Equal(events, []string{"open"}) ||
 			strings.Count(text, "\n") != 1 || !strings.Contains(text, "level=WARN") {
 			trial.Fatalf("%v after %d calls and %v: %s", err, served, events, text)
 		}
