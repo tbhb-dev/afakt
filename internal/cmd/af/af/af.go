@@ -46,6 +46,7 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		Changed:  reader.Changed,
 		Query:    reader.Query,
 		Assemble: reader.Assemble,
+		Export:   reader.Export,
 		Run:      bootpr.Run(),
 		RunTests: bootpr.Tests(),
 	})

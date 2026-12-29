@@ -11,7 +11,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite" // Register the database/sql driver.
+	"modernc.org/sqlite"
+
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 )
@@ -21,14 +23,29 @@ type Store = records.Store
 
 // Open opens the database and applies its migrations.
 func Open(ctx context.Context, path string) (Store, error) {
-	store, err := records.Open(ctx, "sqlite", address(path), func(database *sql.DB) error {
+	migrate := func(database *sql.DB) error {
 		return records.Migrate(ctx, database, migrations, records.Dialect{Lock: ""})
-	})
+	}
+
+	store, err := records.Open(ctx, "sqlite", address(path), workerConflict, migrate)
 	if err != nil {
 		return Store{}, fmt.Errorf("open sqlite: %w", err)
 	}
 
 	return store, nil
+}
+
+var _ error = (*sqlite.Error)(nil)
+
+// An immediate transaction excludes a competing insert of the same ID.
+// The live name is the only other unique key on workers.
+func workerConflict(err error) string {
+	failure, ok := errors.AsType[*sqlite.Error](err)
+	if ok && failure.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		return "workers_name_key"
+	}
+
+	return ""
 }
 
 var errNoFolder = errors.New(

@@ -114,13 +114,12 @@ func NewQuery(input Input) (*Query, error) {
 // one with such a name is a mistake in the schemas.
 func (input Input) kinds() (map[string]kind, error) {
 	known := map[string]kind{
-		"id":     {once: true, quiet: false, place: never, parse: id},
-		"type":   field((*kb.Page).Type),
-		"status": field((*kb.Page).Status),
-		"tag":    {once: false, quiet: false, place: never, parse: tag},
-		"folder": {once: false, quiet: false, place: always, parse: folder},
-		"code":   {once: false, quiet: false, place: always, parse: code},
-		// Without a match, every file has the key, and that's no typing mistake.
+		"id":      {once: true, quiet: false, place: never, parse: id},
+		"type":    field((*kb.Page).Type),
+		"status":  field((*kb.Page).Status),
+		"tag":     {once: false, quiet: false, place: never, parse: tag},
+		"folder":  {once: false, quiet: false, place: always, parse: folder},
+		"code":    {once: false, quiet: false, place: always, parse: code},
 		"without": {once: false, quiet: true, place: never, parse: input.without},
 	}
 
@@ -375,6 +374,11 @@ func (q *Query) Run() Answer {
 	}
 
 	if len(pages) == 0 {
+		// Without a match, every file has the key of a quiet filter, and that's no typing mistake.
+		for i, filter := range q.filters {
+			found[i] = found[i] || filter.quiet
+		}
+
 		answer.Unmatched = unmatched(q.filters, found)
 	}
 
@@ -435,7 +439,7 @@ func unmatched(filters []filter, found []bool) []string {
 	var texts []string
 
 	for i, filter := range filters {
-		if !filter.quiet && !found[i] && !slices.Contains(texts, filter.text) {
+		if !found[i] && !slices.Contains(texts, filter.text) {
 			texts = append(texts, filter.text)
 		}
 	}

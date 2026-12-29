@@ -39,7 +39,7 @@ func (r *Reader) Query(
 
 	paths := kb.Paths{Root: root, Dir: dir, Names: nil, ResolveLinks: true}
 
-	query, err := r.newQuery(ctx, view, now, paths, filters)
+	query, err := r.newQuery(ctx, view, now, paths, r.sources, filters)
 	if err != nil {
 		return none, err
 	}
@@ -47,10 +47,13 @@ func (r *Reader) Query(
 	return query.Run(), nil
 }
 
+// folders says whether the files that a query reads have a folder.
+type folders interface{ HasFolder(root, name string) bool }
+
 // newQuery adds each filter to a query of the pages of a view. It reads one filter
 // only after it added the one before. A path in a filter starts at the folder of paths.
 func (r *Reader) newQuery(
-	ctx context.Context, view View, pages loaded, paths kb.Paths, filters []string,
+	ctx context.Context, view View, pages loaded, paths kb.Paths, tree folders, filters []string,
 ) (*kbquery.Query, error) {
 	texts, err := readTexts(ctx, view, pages.corpus)
 	if err != nil {
@@ -70,7 +73,7 @@ func (r *Reader) newQuery(
 			return nil, errors.Join(err)
 		}
 
-		err = query.Add(filter, r.place(ctx, paths, filter))
+		err = query.Add(filter, r.place(ctx, paths, tree, filter))
 		if err != nil {
 			return nil, errors.Join(err)
 		}
@@ -80,7 +83,9 @@ func (r *Reader) newQuery(
 }
 
 // place says what the path of a filter means.
-func (r *Reader) place(ctx context.Context, paths kb.Paths, filter kbquery.Filter) kbquery.Place {
+func (r *Reader) place(
+	ctx context.Context, paths kb.Paths, tree folders, filter kbquery.Filter,
+) kbquery.Place {
 	var place kbquery.Place
 	if filter.Path == "" {
 		return place
@@ -96,7 +101,7 @@ func (r *Reader) place(ctx context.Context, paths kb.Paths, filter kbquery.Filte
 	}
 
 	place.Path = names[0]
-	place.Folder = r.sources.HasFolder(paths.Root, place.Path)
+	place.Folder = tree.HasFolder(paths.Root, place.Path)
 
 	return place
 }

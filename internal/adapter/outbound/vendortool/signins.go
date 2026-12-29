@@ -12,26 +12,22 @@ import (
 	"os"
 	"path/filepath"
 
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
 const signInFolder = "sign-ins" // Beside the database.
 
+var errNoFolder = errors.New("the server has no folder")
+
 // PrepareSignIns returns the folders for vendors' tools beside a server's database in
 // store, after it has deleted what a crash left there. The homes are in the path of store
-// without its symbolic links, so a link that someone moves later leads nowhere new. If
-// this server can't create secrets, it returns the reason instead: it uses PostgreSQL,
-// or the folder failed for a reason that the log names. The caller holds the lock
-// of store, so whatever is left there belongs to a dead server.
-func PrepareSignIns(
-	ctx context.Context, log *slog.Logger, store string, postgres bool,
-) (Homes, error) {
+// without its symbolic links, so a link that someone moves later leads nowhere new. The
+// caller holds the lock of store, so whatever is left there belongs to a dead server.
+func PrepareSignIns(ctx context.Context, log *slog.Logger, store string) (Homes, error) {
 	var none Homes
 
 	if store == "" {
-		return none, secrets.ErrPostgres
+		return none, errNoFolder
 	}
 
 	resolved, err := filepath.EvalSymlinks(store)
@@ -45,25 +41,16 @@ func PrepareSignIns(
 		err = folders.PrepareDirectory(homes.Root)
 	}
 
-	// ast-grep-ignore: fault-handling-002 -- The server starts, and refuses to create secrets.
 	if err != nil {
 		log.WarnContext(ctx, "the server can't create secrets", "error", err)
 		warnLeft(ctx, log, store)
 
-		if postgres {
-			return none, secrets.ErrPostgres
-		}
-
-		return none, secret.ErrSecretStoreUnavailable
+		return none, err
 	}
 
 	err = homes.Sweep(ctx)
 	if err != nil {
 		log.WarnContext(ctx, "cleanup of old sign-ins incomplete", "error", err)
-	}
-
-	if postgres {
-		return none, secrets.ErrPostgres
 	}
 
 	return homes, nil

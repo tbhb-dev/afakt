@@ -59,6 +59,7 @@ type Page struct {
 	Kind       Kind
 	Path       string
 	Source     []byte
+	Body       []byte // The Markdown after the front matter. A record has none.
 	Data       map[string]any
 	Fields     map[string]Span
 	Outline    Outline

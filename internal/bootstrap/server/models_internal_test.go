@@ -160,22 +160,34 @@ func finish(t *testing.T, next chan<- struct{}, answers ...io.Reader) {
 func createProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
-	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(t.Context())
+	saveProfile(t.Context(), t, folder, values)
+}
+
+func saveProfile(
+	ctx context.Context, t *testing.T, folder string, values secrets.ValueStore,
+) string {
+	t.Helper()
+
+	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(ctx)
 	requireOK(t, err)
 
-	deployment := deploymentOf(t, store)
+	deployment, err := store.DeploymentID(ctx)
+	requireOK(t, err)
+
 	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
 
 	var record secret.Secret
 
 	record.ProjectID, record.Name = defaultProject, "model"
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
-	record, err = service.Create(t.Context(), "tester", record, []byte(routeValue))
+	record, err = service.Create(ctx, "tester", record, []byte(routeValue))
 	requireOK(t, err)
 
-	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
+	view, err := llmprofiles.New(store, store, service).Create(ctx, defaultProject,
 		"claude-code", "try", record.ID)
 	requireOK(t, errors.Join(err, store.Close()))
+
+	return view.Record.Profile.ID
 }
 
 // The whole way, from a supervisor's request to the provider, and a stop during a save.
@@ -289,8 +301,14 @@ func checkReports(t *testing.T, link string, database *sql.DB) {
 
 	requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
 	checkReport(t, link, full, 200, "{}")
-	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 409, "name-in-use")
-	checkReport(t, link, strings.Replace(reportBody, "8GiB", "9GiB", 1), 200, "{}")
+
+	other := strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody)
+	checkReport(t, link, other, 200, "{}")
+
+	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	checkReport(t, link, strings.Replace(next, "studio", "other", 1), 409, "name-in-use")
+	checkReport(t, link, strings.Replace(next, "8GiB", "9GiB", 1), 200, "{}")
+	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 200, "{}")
 
 	const saved = "SELECT 1 FROM workers WHERE name='studio' AND capacity_memory_bytes=9663676416"
 	requireOK(t, database.QueryRowContext(t.Context(), saved).Scan(new(int)))
@@ -411,7 +429,8 @@ func TestFailureDuringSave(t *testing.T) {
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
-	homes, refusal := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store, cfg.PostgresURL != "")
+	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 

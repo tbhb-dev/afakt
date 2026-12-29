@@ -6,10 +6,15 @@ package storetest
 import (
 	"database/sql"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
+	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
@@ -138,44 +143,185 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 	must(t, err)
 }
 
-// WorkerReports races two connections, then checks the saved row after both close.
+const workerPrefix = "worker_01kc000000e00800000000000"
+
+// WorkerReports checks two independent writers and the row left after both close.
 func WorkerReports(t *testing.T, first, second records.Store, driver, path string) {
 	t.Helper()
 
 	var report worker.Report
 
-	report.ID, report.Name = "worker_01kc000000e008000000000001", "studio"
+	report.ID, report.Name = workerPrefix+"1", "studio"
 	report.OS, report.Architecture = "macos", "arm64"
-	report.Version, report.Run, report.Sequence = "old", 1, 1
-	ctx, done := t.Context(), make(chan error, 1)
-
-	go func() { done <- first.SaveWorkerReport(ctx, report) }()
-
-	must(t, second.SaveWorkerReport(ctx, report))
-
-	must(t, <-done)
-
+	report.Version, report.Run, report.Sequence = "old", 1, 9
 	database := OpenSQL(t, driver, path)
+
+	t.Run("first reports", func(t *testing.T) { firstReports(t, first, second, database, report) })
+	t.Run("sequences", func(t *testing.T) { reportSequences(t, first, database, driver, report) })
+
+	ctx := t.Context()
+	execute(t, database, "DELETE FROM workers")
+	must(t, first.SaveWorkerReport(ctx, report))
 	execute(t, database, `UPDATE workers SET revision=3,is_unschedulable=true,user_labels='{"a":1}'
 		WHERE name='studio' AND version='old'`)
 
-	report.Version, report.Sequence = "new", 2
-	must(t, first.SaveWorkerReport(ctx, report))
+	old := report
+	report.Name, report.Version, report.Run, report.Sequence = "renamed", "new", 2, 2
+	must(t, second.SaveWorkerReport(ctx, report))
 
-	other := report
-	other.Name = "renamed"
-	wantError(t, first.SaveWorkerReport(ctx, other), worker.ErrNameInUse)
-	other.ID, other.Name = "worker_01kc000000e008000000000002", report.Name
-	wantError(t, second.SaveWorkerReport(ctx, other), worker.ErrNameInUse)
+	other := old
+	other.ID = workerPrefix + "2"
+	must(t, first.SaveWorkerReport(ctx, other))
 
-	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='studio'")
+	// Neither a stale report nor a refused rename can refresh either timestamp.
+	const stamp = "2001-01-01T00:00:00Z"
 
-	report.Version = "removed"
+	_, err := database.ExecContext(ctx, "UPDATE workers SET updated_at=$1,reported_at=$1", stamp)
+	must(t, err)
+
+	must(t, first.SaveWorkerReport(ctx, old))
+	old.Run, old.Sequence = 2, 1
+	must(t, second.SaveWorkerReport(ctx, old))
+	old.Sequence++
+	must(t, first.SaveWorkerReport(ctx, old))
+	old.Sequence++
+	wantError(t, second.SaveWorkerReport(ctx, old), worker.ErrNameInUse)
+
+	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='renamed'")
 	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrNameInUse)
 	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
 
-	const saved = `SELECT 1 FROM workers WHERE name='studio' AND version='new'
-		AND revision=3 AND is_unschedulable AND user_labels='{"a":1}' AND report_sequence=2
-		AND updated_at=reported_at AND removed_at IS NOT NULL`
-	must(t, OpenSQL(t, driver, path).QueryRowContext(ctx, saved).Scan(new(int)))
+	const saved = `SELECT count(*) FROM workers WHERE updated_at=$1 AND reported_at=$1 AND
+		((name='renamed' AND version='new' AND revision=3 AND is_unschedulable AND user_labels='{"a":1}'
+		AND report_run=2 AND report_sequence=2 AND removed_at IS NOT NULL) OR
+		(name='studio' AND version='old' AND report_run=1 AND report_sequence=9 AND removed_at IS NULL))
+		HAVING count(*)=2`
+
+	must(t, OpenSQL(t, driver, path).QueryRowContext(ctx, saved, stamp).Scan(new(int)))
+}
+
+func firstReports(t *testing.T, first, second records.Store, database *sql.DB, old worker.Report) {
+	t.Helper()
+
+	ctx := t.Context()
+	race := func(a, b worker.Report) (error, error) {
+		done := make(chan error, 1)
+
+		go func() { done <- first.SaveWorkerReport(ctx, a) }()
+
+		err := second.SaveWorkerReport(ctx, b)
+
+		return <-done, err
+	}
+
+	next := old
+	next.Run, next.Sequence, next.Name = 2, 1, "next"
+
+	for _, pair := range [][2]worker.Report{{old, next}, {next, old}} {
+		execute(t, database, "DELETE FROM workers")
+
+		a, b := race(pair[0], pair[1])
+		must(t, errors.Join(a, b))
+
+		const newest = "SELECT 1 FROM workers WHERE name='next' AND report_run=2 AND report_sequence=1"
+		must(t, database.QueryRowContext(ctx, newest).Scan(new(int)))
+	}
+
+	execute(t, database, "DELETE FROM workers")
+
+	next.ID, next.Name = workerPrefix+"2", old.Name
+
+	left, right := race(old, next)
+	if left == nil {
+		wantError(t, right, worker.ErrNameInUse)
+	} else {
+		must(t, right)
+		wantError(t, left, worker.ErrNameInUse)
+	}
+
+	const one = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE name='studio')=1"
+	must(t, database.QueryRowContext(ctx, one).Scan(new(int)))
+}
+
+type savedReport struct {
+	name string
+	pair [2]int
+}
+
+func reportSequences(
+	t *testing.T, store records.Store, database *sql.DB, driver string, report worker.Report,
+) {
+	t.Helper()
+
+	rapid.Check(t, func(run *rapid.T) {
+		_, err := database.ExecContext(run.Context(), "DELETE FROM workers")
+		expect(run, "clear", err, nil)
+
+		const runs, sequences = 3, 4
+
+		want := map[string]savedReport{}
+
+		run.Repeat(actions{"report": func(run *rapid.T) {
+			report.ID = workerPrefix + rapid.SampledFrom([]string{"1", "2", "3"}).Draw(run, "id")
+			report.Name = rapid.SampledFrom([]string{"a", "b", "c"}).Draw(run, "name")
+			report.Run = rapid.IntRange(1, runs).Draw(run, "run")
+			report.Sequence = rapid.IntRange(1, sequences).Draw(run, "sequence")
+
+			conflict := modelReport(want, report)
+			expect(run, "save", store.SaveWorkerReport(run.Context(), report), conflict)
+			got := readReports(run, database, driver)
+			expectSame(run, "workers", maps.Equal(got, want), got, want)
+		}})
+	})
+}
+
+func readReports(run *rapid.T, database *sql.DB, driver string) map[string]savedReport {
+	const query = "SELECT id,name,report_run,report_sequence FROM workers WHERE removed_at IS NULL"
+
+	rows, err := database.QueryContext(run.Context(), query)
+	expect(run, "read", err, nil)
+
+	defer func() { expect(run, "close", rows.Close(), nil) }()
+
+	got := map[string]savedReport{}
+
+	for rows.Next() {
+		var (
+			identifier string
+			saved      savedReport
+		)
+
+		err = rows.Scan(&identifier, &saved.name, &saved.pair[0], &saved.pair[1])
+		expect(run, "scan", err, nil)
+
+		if driver == "pgx" {
+			identifier, err = typeid.FromUUID("worker", identifier)
+			expect(run, "id", err, nil)
+		}
+
+		got[identifier] = saved
+	}
+
+	expect(run, "rows", rows.Err(), nil)
+
+	return got
+}
+
+func modelReport(want map[string]savedReport, report worker.Report) error {
+	before := want[report.ID]
+	next := savedReport{name: report.Name, pair: [2]int{report.Run, report.Sequence}}
+
+	if slices.Compare(next.pair[:], before.pair[:]) <= 0 {
+		return nil
+	}
+
+	for id, saved := range want {
+		if id != report.ID && saved.name == next.name {
+			return worker.ErrNameInUse
+		}
+	}
+
+	want[report.ID] = next
+
+	return nil
 }

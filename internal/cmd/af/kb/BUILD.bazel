@@ -15,6 +15,7 @@ go_library(
         "//internal/cmd/af/factory",
         "//internal/cmd/af/kb/assemble",
         "//internal/cmd/af/kb/check",
+        "//internal/cmd/af/kb/export",
         "//internal/cmd/af/kb/generate-id",
         "//internal/cmd/af/kb/query",
         "//internal/cmdutil",
