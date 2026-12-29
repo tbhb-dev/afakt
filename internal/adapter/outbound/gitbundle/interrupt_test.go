@@ -131,7 +131,7 @@ func TestSendRepositoryEndsWhenInterrupted(t *testing.T) {
 		ctx, cancel := context.WithTimeout(run.Context(), 30*time.Second)
 		defer cancel()
 
-		err := copyInto(ctx, madeBundle{info: info, data: input}, "",
+		err := copyInto(ctx, madeBundle{info: info, data: input}, madeFolder,
 			endingGuest(endAfter))
 
 		switch {

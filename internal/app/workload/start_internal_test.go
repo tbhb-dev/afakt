@@ -39,6 +39,7 @@ type starter struct {
 	free     uint64
 	start    Start
 	attached Attached
+	guest    Guest  // What a launch returns.
 	booting  func() // Called in the middle of the boot of a run, and of a copy.
 }
 
@@ -72,7 +73,7 @@ func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 func (s *starter) Launch(_ context.Context, start Start) (Guest, error) {
 	s.start = start
 
-	return nil, s.pass("launch")
+	return s.guest, s.pass("launch")
 }
 
 //nolint:ireturn // As the interface says.

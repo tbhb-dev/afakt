@@ -47,13 +47,6 @@ type Repository interface {
 	Bundle(ctx context.Context, folder, commit string) (workload.BundleInfo, io.ReadCloser, error)
 }
 
-// RepositoryTarget is the new workload that a repository is copied into.
-type RepositoryTarget interface {
-	// Launch prepares the workload, calls before, and boots the workload if before
-	// returns no error. It returns the workload's ID and its guest.
-	Launch(ctx context.Context, before func() error) (string, Guest, error)
-}
-
 // sendRepository checks out the bundle in a fresh workspace. The caller owns
 // the workload and its cleanup.
 func sendRepository(
@@ -249,19 +242,20 @@ func DeletionAdvice(workloadID string, err error) error {
 	return errors.Join(err)
 }
 
-// CreateWithRepository bundles path, reports what will be copied, launches the
-// workload, and unpacks the bundle in /workspace. On any failed or canceled
-// copy it kills the workload with an uncanceled context.
-func CreateWithRepository(
-	ctx context.Context,
-	path string,
-	stderr io.Writer,
-	repository Repository,
-	target RepositoryTarget,
+// createWithRepository creates a workload with a copy of opts.Repository in its
+// workspace. It makes the bundle before the boot, so a bundle that fails leaves no
+// workload. It deletes the workload after a failed or canceled copy, and a closed
+// terminal cancels it.
+func (s Service) createWithRepository(
+	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
+	ctx, stop, _ := s.Signals.Hangup(ctx)
+	defer stop()
+
 	var (
 		info   workload.BundleInfo
 		bundle io.ReadCloser
+		guest  Guest
 	)
 
 	defer func() {
@@ -270,28 +264,30 @@ func CreateWithRepository(
 		}
 	}()
 
-	workloadID, guest, err := target.Launch(ctx, func() error {
-		made, file, bundleErr := repository.Bundle(ctx, path, "")
-		if bundleErr != nil {
-			return errors.Join(bundleErr)
+	workloadID, err := s.create(ctx, opts, command, func(boot Boot, start Start) error {
+		var err error
+
+		info, bundle, err = s.Repository.Bundle(ctx, opts.Repository, "")
+		if err != nil {
+			return errors.Join(err)
 		}
 
-		info, bundle = made, file
+		err = writeRepositoryMessage(stderr, info)
+		if err != nil {
+			return err
+		}
 
-		return writeRepositoryMessage(stderr, info)
+		guest, err = boot.Launch(ctx, start)
+
+		return errors.Join(err)
 	})
-	if err != nil {
+	if err != nil || guest == nil { // The linter can't tell that launch sets it.
 		return "", errors.Join(err)
 	}
 
 	err = sendRepository(ctx, guest, info, bundle)
 	if err != nil {
-		killErr := killFailedCopy(ctx, guest, workloadID)
-		if killErr != nil {
-			return "", errors.Join(err, killErr)
-		}
-
-		return "", err
+		return "", errors.Join(err, killFailedCopy(ctx, guest, workloadID))
 	}
 
 	return workloadID, nil
