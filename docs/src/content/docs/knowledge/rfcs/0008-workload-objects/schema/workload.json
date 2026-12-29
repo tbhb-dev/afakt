@@ -146,6 +146,8 @@
           "pattern": "^workload_snapshot_[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
         "workspace": {"$ref": "#/$defs/WorkspaceRef"},
+        "input": {"$ref": "#/$defs/WorkloadInput"},
+        "output": {"$ref": "#/$defs/WorkloadOutput"},
         "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "security": {
           "description": "The security setting of every container, as security presets have it today.",
@@ -189,6 +191,123 @@
           "type": "array",
           "maxItems": 128,
           "items": {"$ref": "#/$defs/Container"}
+        }
+      }
+    },
+    "WorkloadInput": {
+      "description": "What the workload gets at /mnt/workload/input, on a disk of its own. Nobody can change it later.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"description": "Add the disk and the folder.", "type": "boolean"},
+        "parameters": {
+          "description": "The contents of parameters.json, up to 64 KiB. No secrets.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 256
+        },
+        "workloads": {
+          "description": "Workloads whose output this one gets.",
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "description": "One workload and its folder.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["workload"],
+            "properties": {
+              "workload": {
+                "description": "The ID of the workload.",
+                "type": "string",
+                "maxLength": 35,
+                "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+              },
+              "name": {
+                "description": "The name of the folder below workloads. The ID without one.",
+                "type": "string",
+                "maxLength": 63,
+                "pattern": "^[a-z0-9-]+$"
+              },
+              "digest": {
+                "description": "The output to use. The server fills in the newest one at the creation.",
+                "type": "string",
+                "maxLength": 71,
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "WorkloadOutput": {
+      "description": "What the workload hands back from /mnt/workload/output, on a disk of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {"description": "Add the disk and the folder.", "type": "boolean"},
+        "required": {
+          "description": "Count an empty folder as a failure, and with a resultsSchema also a missing results.json.",
+          "type": "boolean"
+        },
+        "maxSizeBytes": {
+          "description": "The size of the disk, 1 GiB by default.",
+          "type": "integer",
+          "minimum": 1048576,
+          "maximum": 1099511627776
+        },
+        "resultsSchema": {
+          "description": "The JSON Schema that results.json has to fit, up to 64 KiB. It can't refer to an address.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 256
+        }
+      }
+    },
+    "OutputStatus": {
+      "description": "One collected output. A guest wrote its message, results, and files.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phase"],
+      "properties": {
+        "phase": {
+          "description": "Pending until the server has the output.",
+          "type": "string",
+          "enum": ["pending", "succeeded", "failed"]
+        },
+        "reason": {
+          "description": "Why it failed.",
+          "type": "string",
+          "enum": ["failure-reported", "output-missing", "output-invalid", "output-too-large", "output-lost"]
+        },
+        "message": {"description": "The first 1024 bytes of the file failure.", "type": "string", "maxLength": 1024},
+        "results": {
+          "description": "The object from results.json.",
+          "type": "object",
+          "additionalProperties": true,
+          "maxProperties": 256
+        },
+        "image": {
+          "description": "The stored files, as an OCI image.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sizeBytes", "digest"],
+          "properties": {
+            "sizeBytes": {"description": "The size of the archive.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+            "digest": {
+              "description": "The digest of the image's manifest.",
+              "type": "string",
+              "maxLength": 71,
+              "pattern": "^sha256:[0-9a-f]{64}$"
+            }
+          }
+        },
+        "skippedFiles": {
+          "description": "How many links, devices, and other special files afakt left out.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
         }
       }
     },
@@ -248,8 +367,8 @@
         "workingDir": {"description": "The folder to start in.", "type": "string", "maxLength": 4096},
         "tty": {"description": "Give the main process a terminal.", "type": "boolean"},
         "stdin": {"description": "Keep the input of the main process open.", "type": "boolean"},
-        "input": {
-          "description": "Stored content that the main process gets as its whole input, as today.",
+        "stdinContent": {
+          "description": "Stored content that the main process gets as its whole standard input, as today.",
           "type": "object",
           "additionalProperties": true,
           "maxProperties": 8
@@ -338,6 +457,7 @@
           "maxItems": 64,
           "items": {"description": "The path of a field.", "type": "string", "maxLength": 255}
         },
+        "output": {"$ref": "#/$defs/OutputStatus"},
         "expiresAt": {
           "description": "When afakt deletes the disks, in UTC. Missing while the workload is in use, and with retention forever.",
           "type": "string",

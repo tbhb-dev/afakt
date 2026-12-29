@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents, workspaces]
-sidebar: {order: 9}
+sidebar: {order: 10}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -46,4 +46,7 @@ This RFC promises none of these. Each needs a trial first.
 | Attach a kept root filesystem to a warm machine after its boot | A warm machine for the next instance |
 | Freeze a running guest, copy all its disks, and let it go on. Start two machines from the copy, on each hypervisor, and measure from the end of the turn to the first command | Snapshots on that hypervisor |
 | Run a whole build once, with two signed commits by the maker, the hooks in a second workload, and the push from a third. Let one hook fail first, so that the maker has to repair its work | The [stages](snapshots.md#the-build-workflow) of the build workflow |
+| Let Claude Code, Codex, and `agy` write `results.json` for a schema, 20 times each, over the Agent Client Protocol | Whether a build can rely on [results](input-output.md), or needs a repair most of the time |
+| Collect outputs of 1 MB and 1 GB, and measure from the end of the program to the start of the next workload with that input | How large an output may be by default |
+| Kill a virtual machine while it writes to its output, and collect the files with a second one | The output of a one-off workload after a crash |
 | Upload a snapshot while its workloads run | Whether the upload slows them |

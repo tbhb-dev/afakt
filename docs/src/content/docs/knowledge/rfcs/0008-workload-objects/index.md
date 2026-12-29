@@ -28,7 +28,7 @@ sidebar: {label: Overview, order: 0}
 7. **afakt deletes by age** what nobody uses anymore. This RFC designs it as a whole, and the builds come in steps.
 8. **The virtual machine is the boundary.** Everything in it counts as hostile, so afakt doesn't protect files in it from the workload.
 9. **A task, conversation, or later type exposes the whole template** of its workload, and sets defaults. Partial specs with a name go.
-10. **A workload treats every folder alike.** `/input`, `/context`, and `/output` leave its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
+10. **A workload is the unit of execution** for whatever afakt runs without trusting it. It can take [parameters and files](input-output.md) and hand back results and files, with a disk for each side. The fixed folders `/input`, `/context`, and `/output` go.
 11. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
 12. **The next step of a workflow starts from a snapshot** of the workload before it. A workspace is something else, and prepares one disk ahead of time.
 
@@ -59,7 +59,7 @@ A resume from memory continues the same instance, as if there had been no break.
 | What | Resume from memory | Next instance: long break, change, or crash | New image | Host lost | Workload deleted |
 | --- | --- | --- | --- | --- | --- |
 | Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | The same | New from the image | As in the last stored copy | Gone |
-| Volumes on a disk, such as the home folder and `/workspace` | The same | The same | The same | As in the last stored copy | Gone. A workspace can stay |
+| Volumes on a disk, such as the home folder, `/workspace`, and `/mnt/workload/output` | The same | The same | The same | As in the last stored copy | Gone. A workspace can stay |
 | Data of an add-on, such as Docker's images | The same | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
 | Volumes in memory: `/run`, `/dev/shm` | The same | Empty | Empty | Empty | Gone |
 | Processes and memory | The same | Gone | Gone | Gone | Gone |
@@ -77,6 +77,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 | [Tasks and conversations](agents.md) | Both types, the agent behind them, the profile, routes, crashes, profile changes, and `carryOver` |
 | [Storage](storage.md) | Which disk belongs to whom, stored copies, deletion by age, the workspace, and what changes in the workspace designs and their first builds |
 | [Snapshots](snapshots.md) | A copy of all disks of a workload, how a step starts from it, the build workflow's stages, and how the server and workflows get at files |
+| [Input and output](input-output.md) | Parameters, results, and files of a workload, when afakt collects them, and how the next workload gets them |
 | [Security](security.md) | What's enforced outside the virtual machine, files that a boot takes fresh, saved memory, and rights that a change adds |
 | [Schemas](schemas.md) | The JSON Schema files and an example of each object |
 | [Dropped and replaced](replaced.md) | Each part of today's design that this removes or moves to later |
@@ -85,7 +86,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 
 Short of time? Read the questions first.
 
-This RFC says which storage survives and who owns it. A second RFC defines the fields for disks, volumes, mounts, and config maps. Until then, they stay as the designs have them today. It also says what agents get in place of `/input`, `/context`, and `/output`. Another RFC defines the entries of `credentials`, and how the proxy uses them.
+This RFC says which storage survives and who owns it. A second RFC defines the fields for disks, volumes, mounts, and config maps. Until then, they stay as the designs have them today. It also says what agents get in place of `/context`. Another RFC defines the entries of `credentials`, and how the proxy uses them.
 
 `Job` and `ScheduledJob` come later, and this RFC doesn't design them. Both fit these objects, because each creates workloads from a `WorkloadTemplate` and is their owner.
 

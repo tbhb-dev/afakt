@@ -25,6 +25,7 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 | Root filesystem of each container, with `/tmp` and `/var/tmp` | Workload | Only as a copy, in a [snapshot](snapshots.md) |
 | Home folder | Workload | The same |
 | Other volumes on a disk, and data of add-ons | Workload | The same |
+| [Input and output](input-output.md) | Workload | The files of the output, as a stored image. A snapshot has neither disk |
 | The project's files in `/workspace` | A workspace | With the workspace |
 | Volumes in memory, and [saved memory](workloads.md#idle-conversations) | The instance | With the instance |
 
@@ -64,6 +65,7 @@ Disks fill up when nobody deletes old work. The operator wants afakt to delete b
 | Disks of an idle conversation | The end of its last turn | 30 days | `retention.conversationDisks` |
 | A free workspace | The moment that it became free, or its last use | 30 days | `retention.workspaces` |
 | A snapshot | Its creation, or the last start from it | 7 days. A workflow deletes its own earlier | `retention.snapshots` |
+| The image of a workload's [output](input-output.md#stored-as-an-image) | Its creation, or its last use as input | 30 days | `retention.outputImages` |
 | Output of a container | The end of its instance | 30 days | `retention.output` |
 | Results, patches, transcripts, and the records of all objects | | Until somebody deletes the task, conversation, or workload | None |
 
@@ -83,7 +85,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 
 | Statement today | With this RFC |
 | --- | --- |
-| A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk, with `/workspace`. The home folder stays with the workload, and `/output` is [no longer part of this layer](replaced.md) |
+| A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk, with `/workspace`. The home folder stays with the workload, and the [output](input-output.md) has a disk of the workload |
 | A workload has a workspace attached for a while, and a later one continues with it | The same workload keeps it across instances. Another workload takes it once it's free |
 | A workload knows its disks, and the workspace knows their contents, generation, key, and copies | The workload saves and stores. The disk has its version, key, and copy |
 | The states `preparing`, `attached`, `suspending`, `suspended`, `resuming`, `deleted`, and `lost` | `preparing`, `held`, `free`, `deleted`, and `lost` |
@@ -106,7 +108,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | A suspend drops changes to the root filesystem, `/tmp`, scratch volumes, and Docker's data | Everything on a disk comes back |
 | Caches that a resume has to keep go in the workspace | Volumes on a disk come back. To keep caches out of copies, the second RFC needs a field |
 | The patch compares with the workspace's start commit | Unchanged |
-| `/output` stays on the workspace disk, and its files leave as an archive at the end | Dropped. The second RFC collects files from paths that the spec names (proposed) |
+| `/output` stays on the workspace disk, and its files leave as an archive at the end | The [output](input-output.md) has its own disk. Its files leave as an archive after each turn or at the end |
 | Workspace images, their build, and the rules for trust | Unchanged. A suspended workspace becomes a free or idle one |
 | Without a server, `delete` removes all files | Unchanged |
 

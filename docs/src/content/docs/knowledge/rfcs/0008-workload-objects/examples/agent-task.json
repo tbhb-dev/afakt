@@ -26,6 +26,11 @@
           "priority": "normal",
           "restartPolicy": "never",
           "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
+          "output": {
+            "enabled": true,
+            "required": true,
+            "resultsSchema": {"type": "object", "required": ["verdict", "findings"]}
+          },
           "containers": [
             {
               "name": "main",
@@ -48,6 +53,15 @@
       "observedGeneration": 1
     },
     "interruptions": 0,
-    "result": {"answer": "No findings.", "exitCode": 0}
+    "result": {
+      "answer": "No findings.",
+      "exitCode": 0,
+      "output": {
+        "phase": "succeeded",
+        "results": {"verdict": "approve", "findings": 0},
+        "image": {"sizeBytes": 10240, "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"},
+        "skippedFiles": 0
+      }
+    }
   }
 }

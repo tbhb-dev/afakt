@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents, workspaces]
-sidebar: {label: After approval, order: 8}
+sidebar: {label: After approval, order: 9}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -27,10 +27,11 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `lost` for instances. Workload types and `start` for people go away, and `stop` stays for one-off workloads |
 | `workloads/spec/index.md`, `fields.md`, `rules.md`, `templates.md` | `WorkloadSpec` without `type`, and what a change of each field does. `templates.md` goes |
 | `workloads/spec/volumes.md`, `resources.md`, `container-filesystem.md`, `vm-disks.md` | Disks and root filesystems come back, and the home folder belongs to the workload |
-| `workloads/container-filesystem.md`, `container-init.md`, `command-execution.md`, and `agents/spec/` | `/input`, `/context`, and `/output` go, with their variables. The second RFC says how files leave a workload |
+| `workloads/container-filesystem.md`, `container-init.md`, `command-execution.md`, and `agents/spec/` | [`input` and `output`](input-output.md) replace the fixed folders `/input` and `/output` and their variables, and `/context` goes. An agent has no declared drafts anymore |
 | `workloads/spec/fields.md`, `network-credentials.md` | The field `credentials`, once its RFC is there |
 | `workloads/container-hardening.md`, `container-init.md`, `container-images.md`, `security-presets.md` | [The files that a boot takes fresh](security.md#files-that-a-boot-takes-fresh) |
 | `workloads/linux-vmm.md`, `macos-vmm.md`, `windows-vmm.md`, `supervision.md`, `vm-control-api.md` | Saving and restoring memory, and freezing the guest's file systems |
+| `workloads/launchers.md` | What `Wait` returns has the output, and `run_files` goes |
 | `workloads/scheduling.md`, `launchers.md`, `workflows/` | An instance replaces the start row, and `StartAgain` and exclusive use change |
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
 | `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#changes-to-the-workspace-designs) |
@@ -41,7 +42,7 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `work-management/workflows/build/`, `work-management/pulls.md` | The [stages](snapshots.md#the-build-workflow) in place of `committing` and `pushing`, and no more open question about checks before the push |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
-Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, and a refused push. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
+Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, a refused push, an output that failed or got lost, and an input that a guest refuses. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
 
 ## Requirements
 
@@ -64,7 +65,7 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `worker/second-start` | A new instance. Empty disks only for new disks |
 | `workload/not-root` | Root for one launch gives a new instance. `max` can rise in a conversation |
 | `ended-workload-files` | No `start`. A finished workload keeps its files until their time runs out, and a conversation's next instance has them |
-| `server/run-files-limit`, `server/drafts-in-result`, `workload/run-files-read-only`, `worker/files-of-this-launch` | Volumes of the agents layer in place of `/input`, `/context`, and `/output`, as the second RFC has them |
+| `server/run-files-limit`, `server/drafts-in-result`, `workload/run-files-read-only`, `worker/files-of-this-launch` | The [new folders, limits, and results](input-output.md) in place of `/input`, `/output`, and declared drafts. The second RFC has the part about `/context` |
 | `supervisor/time-limit` | The time counts for each instance, without the time that it's suspended. The disks stay |
 | `supervisor/patch-at-end`, `files-at-end`, `no-part-of-a-patch`, `no-part-of-the-files` | The end of an instance |
 | `command-line-tool/workload-commands/start-command/start-keeps-files` | Removed with `start` |
@@ -86,6 +87,11 @@ afakt needs new requirements for these:
 - A task continues once after a crash, and a conversation waits.
 - A snapshot never changes, and has the files of one moment on every disk.
 - A workload for an agent gets only `/workspace` from a snapshot.
+- A turn never passes with the results of the turn before.
+- The worker keeps an output until the server has confirmed it.
+- Results that don't fit their schema fail the output, and the caller learns why.
+- An input has the files of one digest, also after a second try.
+- The host never unpacks the files of an output, and never mounts their disk.
 - Only the operator or the creator changes a conversation's profile, and grants no more than they have.
 
 ## Terms
@@ -98,4 +104,4 @@ afakt needs new requirements for these:
 | `workspace-suspension`, `workspace-resume`, `auto-suspend-delay`, `hydration` | The workload's storage and an idle conversation |
 | `warm-pool`, `workload-runner`, `workload-dispatcher` | One instance |
 | `carry-over` | For a conversation whose harness restarts |
-| New | `workload instance`, `workload template`, `agent task`, `agent conversation`, `disks version`, `saved memory`, `retention`, `workload snapshot` |
+| New | `workload instance`, `workload template`, `agent task`, `agent conversation`, `disks version`, `saved memory`, `retention`, `workload snapshot`, `workload input`, `workload output` |

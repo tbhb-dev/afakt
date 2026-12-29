@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents]
-sidebar: {label: Dropped and replaced, order: 7}
+sidebar: {label: Dropped and replaced, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -20,7 +20,10 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 
 | Part of today's design | What happens | Reason |
 | --- | --- | --- |
-| `/input`, `/context`, and `/output` as fixed folders of each workload, with their mounts, variables, Landlock paths, and `run_files` | Dropped. The agents layer can mount ordinary volumes instead, and the second RFC says which | The operator decided that these folders are no special cases for workloads |
+| `/input` and `/output` as fixed folders of each workload, with their variables and `run_files` | Replaced by [`input` and `output`](input-output.md) in the spec, below `/mnt/workload` | The operator wants them as options, each with its own disk |
+| `/context` as a fixed folder | Dropped. The second RFC says what agents get instead | The operator decided that it's no special case for workloads |
+| Declared drafts of an agent, where each has a schema and a digest | Replaced by `resultsSchema` and the image of the output | One check for agents and all other workloads |
+| `input` of a container | Renamed to `stdinContent` | It's what the main process reads from its standard input, and the workload now has an `input` |
 | `carry_over` for each launch | Replaced by [`carryOver`](agents.md#carry-over) of a conversation | It only matters when a change restarts the harness, and then brings the state of every earlier harness |
 | A new home folder for each launch | Dropped. afakt replaces [its own files](security.md#files-that-a-boot-takes-fresh) at each boot | The home folder is one of the volumes that come back, and the virtual machine is the boundary |
 | Saving the harness's files after each turn | Dropped. The disks keep them, and the server has the transcript | One way to bring a conversation back |

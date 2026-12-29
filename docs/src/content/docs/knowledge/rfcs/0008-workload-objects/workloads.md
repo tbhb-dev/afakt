@@ -152,6 +152,8 @@ An ended command can't start again. The existing [design of the first process](.
 
 ## Output
 
+This section is about what the containers print. [Input and output](input-output.md) covers files and results.
+
 For each instance, the server keeps the output of its containers apart, with the same limit as for a workload today. `logs` shows the newest instance, and `--instance NUMBER` an earlier one (proposed).
 
 The server keeps the output of an ended instance for [a time of its own](storage.md#deletion-by-age), also after a delete of the workload.
@@ -188,11 +190,13 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `workerSelector` | New instance. Refused if it would change the CPU architecture, because programs on the disks only run on the same one |
 | `priority` | In place |
 | `lease`, `activeDeadline`, `terminationGrace`, `restartPolicy` | In place |
-| `workspace`, `fromSnapshot` | Refused. Other files to start from mean another workload |
+| `workspace`, `fromSnapshot`, `input` | Refused. Other files to start from mean another workload |
 | `llmProfile` | New instance, also for another provider |
 | `security` and `addons` of the workload | New instance |
 | `defaultContainer` | In place |
 | `volumes` | Refused, until the second RFC |
+| `output.enabled`, `output.maxSizeBytes` | Refused, because each comes with a disk |
+| `output.required`, `output.resultsSchema` | In place, from the next turn |
 | `retention` | In place |
 | `files` | New instance, because afakt writes them before the main process starts |
 | `credentials`: a new entry, or more rights for one | New instance (proposed). A program that already runs never gains access |
@@ -201,7 +205,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 | A removed container | New root, which drops that container's root filesystem and keeps volumes |
 | A renamed container | Refused. The name identifies its root filesystem |
 | `image` of a container | New root. A tag that resolves to the same digest is no change |
-| `command`, `args`, `hold`, `env`, `workingDir`, `tty`, `stdin`, `input` | New instance |
+| `command`, `args`, `hold`, `env`, `workingDir`, `tty`, `stdin`, `stdinContent` | New instance |
 | `user`, `mounts`, `ports`, and a container's `security` and `addons` | New instance |
 | `restartPolicy`, `resources`, and probes of a container | In place |
 
