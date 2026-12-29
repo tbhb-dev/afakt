@@ -20,7 +20,7 @@ sidebar: {label: Types and providers, order: 1}
 
 Each type has one file, `api/secret/v1/TYPE.json`. Its first definition describes `data`. If the server can generate the value, a second one describes the generator's options. The code generator that reads `api/` today makes the Go and TypeScript types from both.
 
-The name of a type, such as `ssh-key`, is also the name of its file and its command, so it stays in lowercase with dashes (proposed).
+The name of a type, such as `ssh-key`, is also the name of its file and its command, so it stays in lowercase with dashes.
 
 `data` is flat. A field is a string, a whole number, or a list of strings. That's enough for every type below, and it lets the command and the web UI make their inputs from the schema.
 

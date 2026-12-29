@@ -4,7 +4,7 @@ title: Secret types with a schema and a generator
 description: Proposes structured data for each secret, a JSON Schema for each type in api/, generators, a rework of the provider interface, and one command for every type.
 x-afakt-id: 01mb1vj55mew2b09ca51xaj90e
 x-afakt-label: RFC-0010
-x-afakt-rfc-status: draft
+x-afakt-rfc-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T21:34:53Z"
@@ -37,7 +37,7 @@ The operator decided these points:
 - Secret types have one good provider interface.
 - Names follow [the conventions of the Kubernetes API](https://github.com/kubernetes/community/blob/48e09ee386966b817f332c6299ff524be475b277/contributors/devel/sig-architecture/api-conventions.md), such as `appID` for a field and `GitSigning` for a value.
 
-**Everything else in these pages is a proposal.** afakt hasn't built any of it.
+The operator approved the rest with this RFC. **afakt hasn't built any of it.**
 
 ## Two examples
 
