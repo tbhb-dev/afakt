@@ -15,9 +15,12 @@ type Folders struct {
 	SystemConfig, UserConfig            string
 	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
-	Store                               string // The server's database folder.
-	Link                                string // The socket for supervisors. Empty means none.
-	Socket                              string // The server's default socket. Empty means none.
+	// Managed and ManagedLogs are for the workloads from the server, as State and
+	// Logs are for local ones. Only [Resolver.Local] sets them.
+	Managed, ManagedLogs string
+	Store                string // The server's database folder.
+	Link                 string // The socket for supervisors. Empty means none.
+	Socket               string // The server's default socket. Empty means none.
 }
 
 // Own returns the operator's own folder for the assets, with the database in
@@ -30,6 +33,23 @@ func Own(assets Assets) Folders {
 	}
 
 	return folders
+}
+
+// managedFolder is the name of the folder of the workloads from the server, for
+// their state and for their logs.
+const managedFolder = "managed"
+
+// besideLocal puts the state of the workloads from the server beside that of local
+// ones, and their logs in a folder of their own. Without a folder for logs, each
+// workload's state has its log.
+func (f *Folders) besideLocal() {
+	if f.State != "" {
+		f.Managed = filepath.Join(filepath.Dir(f.State), managedFolder)
+	}
+
+	if f.Logs != "" {
+		f.ManagedLogs = filepath.Join(f.Logs, managedFolder)
+	}
 }
 
 // workloads resolves the folders for local workloads, as far as all systems agree.

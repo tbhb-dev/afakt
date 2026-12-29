@@ -171,7 +171,7 @@ func TestReportRemoved(t *testing.T) {
 
 		var report worker.Report
 
-		err := stand.serve(t).Report(t.Context(), report)
+		_, err := stand.serve(t).Report(t.Context(), report)
 		if !errors.Is(err, want) {
 			t.Errorf("%s: %v, want %v", body, err, want)
 		}

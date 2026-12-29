@@ -97,7 +97,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 On `main`, the life of each poller is generic: it dials Temporal, polls, and stops. What it registers comes from the composition root, so `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today's one registration, `AgentLauncher` with its activities, is in `temporalworker/agentlaunches`, the one exception in `.go-arch-lint.yml` until the workload runner replaces it. For `/healthz` and `/readyz`, the server's API and the worker share `internal/support/health`, which puts only the program's state into an answer.
 
-A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Only agent launches take the slot today.
+A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Agent launches take the slot, and also each start from the server whose virtual machine may still run. `internal/adapter/outbound/vmprovider` reads and writes the folders of these starts. `internal/app/workerreport` puts what they say into the reports.
 
 ## Workload supervisor components (level 2)
 

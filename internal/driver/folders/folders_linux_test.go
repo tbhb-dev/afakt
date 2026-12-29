@@ -48,6 +48,7 @@ func TestResolve(t *testing.T) {
 
 	want := folders.Folders{
 		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
+		Managed: "", ManagedLogs: "", // Only Local sets these.
 		Assets: "/home/user/.local/share/afakt/workloads",
 		State:  homeState, Logs: homeState,
 		Cache: "/home/user/.cache/afakt", Store: homeState, Socket: "",
@@ -142,6 +143,22 @@ func TestLocal(t *testing.T) {
 }
 
 func checkLocalState(trial *rapid.T, got folders.Folders, own string) {
+	logs := ""
+	if got.Logs != "" {
+		logs = filepath.Join(got.Logs, "managed")
+	}
+
+	// The workloads from the server have folders of their own.
+	if got.Managed != filepath.Join(filepath.Dir(got.State), "managed") ||
+		got.ManagedLogs != logs || got.Managed == got.State {
+		trial.Errorf(
+			"managed state %q and logs %q beside %q",
+			got.Managed,
+			got.ManagedLogs,
+			got.State,
+		)
+	}
+
 	if own == "" && got.State != filepath.Join(filepath.Dir(got.Assets), "local") {
 		trial.Errorf("state %q is not beside assets %q", got.State, got.Assets)
 	}

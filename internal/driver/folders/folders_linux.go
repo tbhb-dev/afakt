@@ -29,6 +29,8 @@ func local(
 		paths.State = filepath.Join(filepath.Dir(paths.Assets), "local")
 	}
 
+	paths.besideLocal()
+
 	needed := []string{paths.Assets, paths.State, paths.Cache, paths.Runtime}
 	if slices.Contains(needed, "") {
 		err = fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)

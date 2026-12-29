@@ -77,7 +77,7 @@ func (h Host) Held(ctx context.Context) (workload.Locks, error) {
 func (h Host) Enter(
 	ctx context.Context, workloadID string, wait time.Duration,
 ) (app.Guest, error) {
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return nil, err
 	}
@@ -125,7 +125,7 @@ func await(
 
 // Exited returns the status of the workload's main process, if that has ended.
 func (h Host) Exited(ctx context.Context, workloadID string) (int, bool, error) {
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return 0, false, err
 	}
@@ -139,7 +139,7 @@ func (h Host) Exited(ctx context.Context, workloadID string) (int, bool, error) 
 func (h Host) View(ctx context.Context, workloadID string) (workload.LocalView, error) {
 	var view workload.LocalView
 
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return view, err
 	}
@@ -170,7 +170,7 @@ func (h Host) List(ctx context.Context) ([]workload.Local, error) {
 // Delete stops a local workload whose supervisor runs, or discards one without.
 // Either way, its folder and disks are removed.
 func (h Host) Delete(ctx context.Context, workloadID string) error {
-	provider, err := h.open(ctx)
+	provider, err := h.openFor(ctx, workloadID)
 	if err != nil {
 		return err
 	}
@@ -216,17 +216,43 @@ func stop(ctx context.Context, provider vmprovider.Provider, workloadID string) 
 
 // open returns the provider of the workloads in the folders of this moment.
 func (h Host) open(ctx context.Context) (vmprovider.Provider, error) {
-	var provider vmprovider.Provider
+	paths, err := h.Folders(ctx)
+	if err != nil {
+		var none vmprovider.Provider
+
+		return none, errors.Join(err)
+	}
+
+	return local(paths), nil
+}
+
+// openFor is open for a command about one workload, which has to be a local one.
+func (h Host) openFor(ctx context.Context, workloadID string) (vmprovider.Provider, error) {
+	var none vmprovider.Provider
 
 	paths, err := h.Folders(ctx)
 	if err != nil {
-		return provider, errors.Join(err)
+		return none, errors.Join(err)
 	}
+
+	if paths.Managed != "" {
+		_, err = os.Lstat(managed(paths).Folder(workloadID))
+		if err == nil {
+			return none, fmt.Errorf("workload %q: %w", workloadID, workload.ErrManaged)
+		}
+	}
+
+	return local(paths), nil
+}
+
+// local is the provider of the local workloads in paths.
+func local(paths folders.Folders) vmprovider.Provider {
+	var provider vmprovider.Provider
 
 	provider.Assets, provider.State, provider.Logs = paths.Assets, paths.State, paths.Logs
 	provider.Cache, provider.Sockets, provider.Link = paths.Cache, paths.Runtime, paths.Link
 
-	return provider, nil
+	return provider
 }
 
 // find returns the guest of a workload whose supervisor runs.

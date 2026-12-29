@@ -10,11 +10,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,6 +56,14 @@ type Provider struct {
 	Telemetry *faults.Telemetry //exhaustruct:optional
 	images    source            // Set only by tests.
 
+	// Managed says that the folders are for workloads from the server.
+	//exhaustruct:optional
+	Managed bool
+	//exhaustruct:optional
+	managedStart *ManagedStart // Set for the launch of such a workload.
+	//exhaustruct:optional
+	records atomicfile.Writer // Fails only in tests.
+
 	// PullImage has the server download afakt's private image into Cache, and
 	// returns the digest whose signature it checked. Without it, only a named worker
 	// starts that image, from its cache.
@@ -94,6 +100,7 @@ type guest struct {
 	dialed    func()      // Set only by tests, to delay a request.
 	keep      atomic.Bool // Only a kill deletes the folder.
 	remove    bool        // An attached run asked to delete the folder on exit.
+	managed   bool        // It's from the server, so its folder always stays.
 	left      error       // Why files stayed. Set before done closes.
 }
 
@@ -101,6 +108,10 @@ type guest struct {
 //
 //nolint:ireturn // VMProvider returns the Guest port.
 func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.Guest, error) {
+	if p.Managed != (p.managedStart != nil) {
+		return nil, errStartKind
+	}
+
 	err := os.MkdirAll(p.State, privateDir)
 	if err != nil {
 		return nil, errors.Join(err)
@@ -112,7 +123,7 @@ func (p Provider) Launch(ctx context.Context, spec workload.WorkloadSpec) (app.G
 	handle.dir = dir
 	handle.logPath, handle.failedLog = p.supervisorLog(dir), p.failedLog(dir)
 	handle.done = make(chan struct{})
-	handle.remove = p.removes()
+	handle.remove, handle.managed = p.removes(), p.Managed
 
 	err = os.Mkdir(dir, privateDir)
 	if err != nil { // A folder that exists may hold the only copy of someone's work.
@@ -159,7 +170,7 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 		Assets: p.Assets, Templates: "", Cache: p.Cache,
 		Socket: handle.socket, Log: handle.logPath, Spec: spec, Key: nil,
 	}
-	plan.Client = p.client
+	plan.Client, plan.Managed = p.client, p.Managed
 
 	if p.Profile != "" {
 		plan.Model = &Model{Profile: p.Profile, Socket: p.Link, Log: p.modelLog(dir)}
@@ -172,6 +183,13 @@ func (p Provider) start(ctx context.Context, handle *guest, spec workload.Worklo
 	err := atomicfile.Create(path)
 	if err == nil {
 		lock, err = files.TryLock(path, files.Exclusive)
+	}
+
+	if err == nil {
+		err = p.recordStart(dir)
+		if err != nil {
+			_ = lock.Unlock()
+		}
 	}
 
 	if err != nil {
@@ -217,6 +235,10 @@ func (handle *guest) removeFiles(dir string) {
 }
 
 func (handle *guest) keepsFiles() bool {
+	if handle.managed {
+		return true
+	}
+
 	if handle.kills.Load() > 0 || handle.remove {
 		return false
 	}
@@ -248,29 +270,6 @@ func (handle *guest) reap(cmd *exec.Cmd, dir string, lock *files.Lock, log *os.F
 	_ = lock.Unlock() // First, as in watch.
 
 	close(handle.done)
-}
-
-// endReason finds at the end of a supervisor's log why the workload ended. It
-// returns nil if someone asked for the end, or if there's no log or no reason.
-func endReason(log *os.File) error {
-	info, err := log.Stat()
-	if err != nil {
-		return nil //nolint:nilerr // A log that nobody can read has no reason.
-	}
-
-	start := max(0, info.Size()-reasonLog)
-	data, _ := io.ReadAll(io.NewSectionReader(log, start, reasonLog))
-
-	var reason error
-
-	for line := range strings.Lines(string(data)) {
-		_, why, found := strings.Cut(line, errEnded.Error()+": ")
-		if found {
-			reason = fmt.Errorf("%w: %s", errEnded, strings.TrimSpace(why))
-		}
-	}
-
-	return reason
 }
 
 // explain replaces the error of a broken connection to a local workload with the
@@ -335,7 +334,10 @@ func (p Provider) spawn(ctx context.Context, handle *guest, lock *files.Lock, pl
 	err = p.startSupervisor(cmd, lock, plan.Spec.Labels[idLabel])
 	if err != nil {
 		_ = output.Close()
-		_ = os.RemoveAll(dir)
+
+		if !handle.managed { // No process has started there.
+			_ = os.RemoveAll(dir)
+		}
 
 		return errors.Join(err)
 	}
@@ -367,37 +369,4 @@ func (handle *guest) stageBoot(ctx context.Context, dir string, plan boot, image
 	images.fetcher.Reporter = launchLog{handle}
 
 	return provision(ctx, dir, plan, images)
-}
-
-// launchLog gets the faults of a launch, before there's a supervisor.
-type launchLog struct{ handle *guest }
-
-// Report writes to the log that the supervisor of a local workload goes on with.
-func (l launchLog) Report(ctx context.Context, report faults.Report) {
-	// The supervisor needs the same file, so the launch fails if it doesn't open.
-	file, err := l.handle.openSupervisorLog()
-	if err != nil {
-		return
-	}
-
-	defer func() { _ = file.Close() }()
-
-	faults.LogReporter{Log: slog.New(slog.NewJSONHandler(file, nil))}.Report(ctx, report)
-}
-
-// A local supervisor outlives the invoking CLI and its output pipes.
-func (handle *guest) openSupervisorLog() (*os.File, error) {
-	// A root refuses a link that leads out of it.
-	folder, err := os.OpenRoot(filepath.Dir(handle.logPath))
-	if err != nil {
-		return nil, errors.Join(err)
-	}
-
-	defer func() { _ = folder.Close() }()
-
-	output, err := folder.OpenFile(
-		filepath.Base(handle.logPath), os.O_CREATE|os.O_RDWR|os.O_APPEND, privateFile,
-	)
-
-	return output, errors.Join(err)
 }

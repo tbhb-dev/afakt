@@ -629,13 +629,13 @@ deps:
     canUse: [oci_registry, rapid]
   out_vmprovider:
     mayDependOn: [out_vmprovider, s_cow, out_imagecache, out_imagedisk, out_vmimage, out_vmimagetest, control,
-                  supervisor, s_faults, s_faultstest, app_workload, domain_workload, drv_files,
-                  drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
+                  supervisor, s_faults, s_faultstest, app_workload, domain_worker, domain_workload,
+                  drv_files, drv_hypervisor, s_errs, s_guestconn, api_guest, driver_process, s_atomicfile]
     canUse: [oci_registry, xsys, rapid]
   out_hostresources: {mayDependOn: [out_hostresources, driver_diskspace, driver_memory]}
   out_vmprovider_local:
-    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_workload, drv_files,
-                  drv_folders, driver_programs_host, s_faults, s_program]
+    mayDependOn: [out_vmprovider_local, out_vmprovider, app_workload, domain_worker, domain_workload,
+                  drv_files, drv_folders, driver_programs_host, s_faults, s_program]
   out_vmprovider_boot: {mayDependOn: [out_vmprovider, out_vmprovidertest, app_workload, domain_workload]}
   out_vmprovider_dial: {mayDependOn: [], canUse: [vsock]}
   drv_hypervisor: {mayDependOn: [drv_hypervisor, domain_workload]}

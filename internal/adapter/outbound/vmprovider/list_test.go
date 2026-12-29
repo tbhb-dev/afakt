@@ -175,7 +175,7 @@ func checkDamagedProfile(trial *rapid.T, provider Provider, peerProfile string) 
 	view, err := provider.View(profileOwner)
 
 	if err != nil || view.LLMProfile != "" || len(view.Damaged) == 0 ||
-		view.Damaged[0].Record != "spec" {
+		view.Damaged[0].Record != bootRecord {
 		trial.Fatalf("damaged view: %+v, %v", view, err)
 	}
 }

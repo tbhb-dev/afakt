@@ -30,6 +30,8 @@ func local(
 		return paths, fmt.Errorf("no absolute HOME: %w", os.ErrInvalid)
 	}
 
+	paths.besideLocal()
+
 	// getconf calls confstr even when the shell overrides TMPDIR.
 	temp, err := exec.CommandContext(ctx, "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
 	if err != nil {

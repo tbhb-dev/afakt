@@ -12,6 +12,7 @@ import (
 	"math"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -51,7 +52,7 @@ type Open func(context.Context) (*Identity, error)
 
 // Sender sends one report to the server. It returns soon after ctx ends.
 type Sender interface {
-	Report(ctx context.Context, report worker.Report) error
+	Report(ctx context.Context, report worker.Report) (worker.Answer, error)
 }
 
 // Host measures the computer that the worker runs on.
@@ -67,6 +68,7 @@ type Reporter struct {
 	Open                    Open
 	Host                    Host
 	Sender                  Sender
+	Folders                 Folders
 	// Busy says, at each report of a worker on a Mac, whether a workload has its slot.
 	Busy func(context.Context) bool
 }
@@ -82,7 +84,15 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	// The last report has returned by then. Close only gives up the lock.
 	defer func() { _ = identity.Close() }()
 
-	r.send(ctx, log, identity)
+	// Slow work on the folders waits for the first report.
+	reported := make(chan struct{})
+
+	var group sync.WaitGroup
+
+	group.Go(func() { r.tidy(ctx, log, reported) })
+
+	r.send(ctx, log, identity, sync.OnceFunc(func() { close(reported) }))
+	group.Wait()
 }
 
 // acquire checks for recovery every ten seconds, independently of launches.
@@ -138,8 +148,6 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 	case "darwin":
 		report.OS, report.Hypervisor = macOS, "vz"
 	case "linux":
-		report.NotReadyReason = takesNoLaunches
-
 		if report.Architecture == "amd64" {
 			report.Hypervisor = "cloud-hypervisor"
 		}
@@ -150,14 +158,22 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 
 // send has one report open at a time. A removed worker gets a new ID, and reports it
 // as [answers.next] says.
-func (r Reporter) send(ctx context.Context, log *slog.Logger, identity *Identity) {
-	var last answers
+func (r Reporter) send(
+	ctx context.Context, log *slog.Logger, identity *Identity, reported func(),
+) {
+	var (
+		last   answers
+		unread string
+	)
 
 	report := r.describe(identity)
 
 	for ctx.Err() == nil {
 		began := time.Now()
-		err := r.attempt(ctx, &report)
+		missed, err := r.attempt(ctx, &report)
+
+		sayUnread(ctx, log, &unread, missed)
+		reported()
 
 		if ctx.Err() != nil {
 			return
@@ -235,30 +251,45 @@ func renew(ctx context.Context, log *slog.Logger, identity *Identity) bool {
 	}) != nil
 }
 
-// attempt measures the computer and sends the next report. Without a
-// measurement, it sends none, so that the server never gets invented room.
-func (r Reporter) attempt(ctx context.Context, report *worker.Report) error {
+// attempt measures the computer, reads the folders and sends the next report.
+// Without a measurement, it sends none, so that the server never gets invented
+// room. It returns why the list of starts isn't complete. The control number of
+// the answer stays in report, stored before the folders are read for the next one.
+func (r Reporter) attempt(ctx context.Context, report *worker.Report) ([]error, error) {
 	total, err := r.Host.TotalMemory()
 	if err != nil {
-		return fmt.Errorf("read the total memory: %w", err)
+		return nil, fmt.Errorf("read the total memory: %w", err)
 	}
 
-	// A worker on Linux takes no launches, busy or not.
-	if report.OS == macOS {
-		report.NotReadyReason = ""
-		if r.Busy(ctx) {
-			report.NotReadyReason = legacyWorkloadBusy
-		}
-	}
-
+	found := r.Folders.Scan(ctx)
+	report.Starts, report.Complete = entries(found)
+	report.NotReadyReason = r.notReady(ctx, report.OS, report.Complete)
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
 	report.Allocatable = report.Capacity.Less(r.Reserve)
 	// Also after an error, because the server may have saved the report.
 	report.Sequence++
 
-	err = r.Sender.Report(ctx, *report)
+	answer, err := r.Sender.Report(ctx, *report)
+	// A report that a newer one replaced has an answer without a number.
+	if err == nil && answer.Control > 0 {
+		report.Control = &answer.Control
+	}
 
-	return errors.Join(err)
+	return found.Unread, errors.Join(err)
+}
+
+// notReady says why a worker on system takes no start now, or nothing.
+func (r Reporter) notReady(ctx context.Context, system string, complete bool) string {
+	switch {
+	case !complete:
+		return foldersUnread
+	case system == "linux":
+		return takesNoLaunches // A worker on Linux takes no launches, busy or not.
+	case system == macOS && r.Busy(ctx):
+		return legacyWorkloadBusy
+	default:
+		return ""
+	}
 }
 
 // note logs the outcome of a report.

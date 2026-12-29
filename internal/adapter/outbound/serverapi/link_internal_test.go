@@ -203,6 +203,8 @@ func TestLaunchRepositoryTime(t *testing.T) {
 	}
 }
 
+const workerName = "studio"
+
 const nameConflict = `{"code":"name-in-use"}`
 
 // checkReport wants the report of TestReport on the wire, with this condition.
@@ -213,7 +215,7 @@ func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request, re
 		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
 		"capacity":{"cpus":8,"memory":"32GiB","workloads":1},
 		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"512MiB"},
-		"conditions":[%s]}`
+		"conditions":[%s],"starts":[],"complete":false}`
 
 	var want serverv1.WorkerReport
 
@@ -232,7 +234,7 @@ func TestReport(t *testing.T) {
 
 	var report worker.Report
 
-	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
+	report.ID, report.Name, report.Version = workerID, workerName, "v1.2.3"
 	report.OS, report.Architecture, report.Hypervisor = "macos", "arm64", "vz"
 	report.Run, report.Sequence = 3, 1
 	report.Capacity = worker.Resources{CPUs: 8, MemoryBytes: 32 << 30, Workloads: 1}
@@ -273,7 +275,7 @@ func TestReport(t *testing.T) {
 
 		go func() { _ = server.Serve(listener) }()
 
-		err = client.Report(t.Context(), report)
+		err = sendReport(t.Context(), client, report)
 
 		switch test.code {
 		case "":
@@ -298,7 +300,7 @@ func TestReportConnection(t *testing.T) {
 
 	listener.SetUnlinkOnClose(false)
 	requireOK(t, listener.Close())
-	requireCode(t, client.Report(t.Context(), report), unreached, "")
+	requireCode(t, sendReport(t.Context(), client, report), unreached, "")
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -306,7 +308,7 @@ func TestReportConnection(t *testing.T) {
 	_, path := serve(t, func(net.Conn) { cancel() })
 	client = NewLink(func() (string, error) { return path, nil })
 
-	err := client.Report(ctx, report)
+	err := sendReport(ctx, client, report)
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("canceled: %v", err)
 	}
@@ -327,7 +329,7 @@ func TestReportLimit(t *testing.T) {
 
 		start := time.Now()
 
-		requireCode(t, client.Report(t.Context(), report), "server-timeout:", "")
+		requireCode(t, sendReport(t.Context(), client, report), "server-timeout:", "")
 
 		if took := time.Since(start); took != 20*time.Second {
 			t.Errorf("report took %s", took)
@@ -403,7 +405,7 @@ func TestReportCloses(t *testing.T) {
 		go func() { _ = server.Serve(listener) }()
 
 		for _, does = range []string{accepts, "refuses", "garbles", "breaks", "hangs"} {
-			err := client.Report(t.Context(), report)
+			err := sendReport(t.Context(), client, report)
 			if (err == nil) != (does == accepts) {
 				t.Errorf("a server that %s: %v", does, err)
 			}
@@ -474,7 +476,7 @@ func drawReport(trial *rapid.T) worker.Report {
 
 	var report worker.Report
 
-	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
+	report.ID, report.Name, report.Version = workerID, workerName, "v1.2.3"
 	report.OS, report.Architecture, report.Run, report.Sequence = "linux", "amd64", 1, 1
 	report.Capacity, report.Allocatable = size("capacity"), size("allocatable")
 	report.OverheadMemoryBytes = size("overhead").MemoryBytes
@@ -504,7 +506,7 @@ func TestReportSizes(t *testing.T) {
 	rapid.Check(t, func(trial *rapid.T) {
 		report := drawReport(trial)
 
-		err := client.Report(context.Background(), report)
+		err := sendReport(context.Background(), client, report)
 		if err != nil {
 			trial.Fatal(err)
 		}
@@ -521,4 +523,102 @@ func TestReportSizes(t *testing.T) {
 			trial.Fatalf("sent %+v, arrived %+v", report, got)
 		}
 	})
+}
+
+// sendReport sends a report, and drops what the answer says.
+func sendReport(ctx context.Context, client *Client, report worker.Report) error {
+	_, err := client.Report(ctx, report)
+
+	return err
+}
+
+// Each start of a report arrives with its reservation, phase and time, and the
+// control number of the answer comes back.
+func TestReportStarts(t *testing.T) {
+	t.Parallel()
+
+	const startID = "workload_start_01kc000000e008000000000001"
+
+	var report worker.Report
+
+	report.ID, report.Name, report.Version = workerID, workerName, "v1"
+	report.Run, report.Sequence, report.Complete = 1, 1, true
+	report.OS, report.Architecture = "linux", "amd64"
+	report.Control = new(int64(4))
+	report.Starts = []worker.StartReport{
+		{ID: startID, Reservation: 2, Phase: worker.Preparing, StartedAt: time.Time{}},
+		{
+			ID: startID, Reservation: 3, Phase: worker.Ending,
+			StartedAt: time.Date(2026, 12, 29, 1, 2, 3, 4, time.UTC),
+		},
+	}
+
+	answer, got := sendOnce(t, report, `{"control":7}`)
+
+	if answer.Control != 7 || got.Starts == nil || got.Control == nil || *got.Control != 4 ||
+		got.Complete == nil || !*got.Complete {
+		t.Fatalf("answer %+v, sent %+v", answer, got)
+	}
+
+	checkStarts(t, *got.Starts, startID)
+}
+
+// checkStarts wants the two entries of TestReportStarts.
+func checkStarts(t *testing.T, sent []serverv1.WorkerReportStart, startID string) {
+	t.Helper()
+
+	if len(sent) != 2 || sent[0].Id != startID || sent[0].Reservation != 2 ||
+		sent[0].Phase != "preparing" || sent[0].StartedAt != nil {
+		t.Fatalf("starts %+v", sent)
+	}
+
+	if sent[1].Phase != "ending" || sent[1].StartedAt == nil ||
+		*sent[1].StartedAt != "2026-12-29T01:02:03.000000004Z" {
+		t.Errorf("the second start %+v", sent[1])
+	}
+}
+
+// sendOnce sends one report to a server that answers with answer, and returns
+// what the answer says and what arrived.
+func sendOnce(
+	t *testing.T, report worker.Report, answer string,
+) (worker.Answer, serverv1.WorkerReport) {
+	t.Helper()
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	client, bodies := answeringLink(t, answer)
+
+	got, err := client.Report(t.Context(), report)
+	requireOK(t, err)
+
+	sent, err := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", <-bodies)
+	requireOK(t, err)
+
+	return got, sent
+}
+
+// answeringLink is a client of a server that gives each request this answer. It
+// also returns what the requests had.
+func answeringLink(t *testing.T, answer string) (*Client, <-chan []byte) {
+	t.Helper()
+
+	bodies := make(chan []byte, 1)
+	listener := listen(t)
+	client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
+
+	var server http.Server
+
+	server.Protocols = client.protocols
+	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		raw, _ := io.ReadAll(req.Body)
+		bodies <- raw
+
+		_, _ = io.WriteString(writer, answer)
+	})
+
+	go func() { _ = server.Serve(listener) }()
+
+	return client, bodies
 }

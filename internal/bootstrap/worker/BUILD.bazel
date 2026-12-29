@@ -43,6 +43,7 @@ go_test(
         "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/temporalserver",
         "//internal/app/workerreport",
+        "//internal/bootstrap/localworkload",
         "//internal/config",
         "//internal/domain/agent",
         "//internal/domain/worker",

@@ -132,6 +132,14 @@ On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends 
 2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
 3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
 
+A named worker also keeps the workloads that come from the server, in folders of their own beside those of local ones. After a restart, and before each report:
+
+1. It stores the control number of the last answer.
+2. It reads each of these folders: the lock first, then the records. A folder or a record that it can't read, or that contradicts another, is no evidence. The report then says that its list isn't complete, and the worker isn't ready, with `WorkloadFoldersUnread`.
+3. It sends an entry for each start, until the server has had its last word and the virtual machine is gone. A virtual machine that isn't proven gone takes the worker's slot.
+
+Slow work on the folders, such as deleting the boot files of a dead supervisor, starts after the first report. `--local` commands refuse these workloads. The folders of local ones are none of the worker's business, apart from their locks of its slot.
+
 The design goes further:
 
 - **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.

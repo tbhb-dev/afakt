@@ -150,7 +150,7 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 		// The command may be gone, so the supervisor deletes the folder of a
 		// --rm workload, and of one whose main process never started.
 		dir, dirErr := os.Getwd()
-		if dirErr == nil {
+		if dirErr == nil && !plan.Managed {
 			defer discardLocal(discard, dir, plan.Log, plan.Socket)
 		}
 	}
