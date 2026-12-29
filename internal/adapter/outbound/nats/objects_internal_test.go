@@ -474,3 +474,27 @@ func TestObjectsFail(t *testing.T) {
 		t.Errorf("without a bucket: got %v", err)
 	}
 }
+
+// Metadata that doesn't parse names bytes that nobody knows, so nothing goes.
+func TestLeftoversStayBesideUnreadMetadata(t *testing.T) {
+	t.Parallel()
+
+	store := newSwept(t)
+	store.interrupt(t, "named", 1)
+
+	use(t, store.bus, func(ctx context.Context, client jetstream.JetStream) {
+		_, err := client.Publish(ctx, metaSubject("unread"), []byte("{"))
+		requireOK(t, err)
+	})
+
+	store.ahead = workload.LeftoverAge + time.Minute
+
+	err := store.service.Sweep(limit(t))
+	if !errors.Is(err, errMetadata) {
+		t.Errorf("got %v", err)
+	}
+
+	if chunks, _ := store.messages(t); chunks != 1 {
+		t.Errorf("got %d chunks, want 1", chunks)
+	}
+}

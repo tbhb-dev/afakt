@@ -22,7 +22,10 @@ const (
 	walkIdle = time.Minute
 )
 
-var errWalk = errors.New("NATS delivered only part of the messages")
+var (
+	errWalk     = errors.New("NATS delivered only part of the messages of " + contentStream)
+	errMetadata = errors.New("a metadata message of " + contentStream + " doesn't parse")
+)
 
 // WalkMetadata reads the metadata of the objects after a sequence.
 func (o Objects) WalkMetadata(
@@ -32,7 +35,9 @@ func (o Objects) WalkMetadata(
 
 	cfg.FilterSubject = metaSubjects + ">"
 
-	return o.walk(ctx, cfg, after, func(messages []delivered) {
+	var unread error
+
+	err := o.walk(ctx, cfg, after, func(messages []delivered) {
 		found := make([]content.Metadata, 0, len(messages))
 
 		for _, message := range messages {
@@ -42,10 +47,12 @@ func (o Objects) WalkMetadata(
 				Deleted bool   `json:"deleted"`
 			}
 
-			// A message that doesn't parse isn't one of the object store's, so
-			// it names nothing and nothing removes it.
+			// Which bytes such a message names stays unknown, so the walk
+			// fails and nothing gets removed for want of a name.
 			if json.Unmarshal(message.data, &meta) != nil {
-				meta.Name = ""
+				unread = errMetadata
+
+				return
 			}
 
 			found = append(found, content.Metadata{
@@ -55,6 +62,8 @@ func (o Objects) WalkMetadata(
 
 		page(found)
 	})
+
+	return errors.Join(err, unread)
 }
 
 // WalkChunks reads where every chunk is, without its bytes.
@@ -124,7 +133,7 @@ func (o Objects) walk(
 	}
 
 	if info.NumPending > 0 {
-		return contentError("read "+contentStream, errWalk)
+		return errWalk
 	}
 
 	return nil
