@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  option: {
+    grid-rows: 1
+    grid-gap: 16
+  }
+  new: {
+    style.stroke-width: 4
+  }
+}
+
+grid-columns: 1
+grid-gap: 20
+
+none: "1. No new area (recommended)" {
+  class: option
+  work: "Work management\n\nchecks"
+  release: "Release management\n\nbuilds, releases,\npublications"
+  change: "Change management\n\nchanges, holds,\nenvironments,\ndeployments"
+}
+
+area: "2. An area for deployments" {
+  class: option
+  work: "Work management\n\nchecks"
+  release: "Release management\n\nbuilds, releases,\npublications"
+  deployment: "New: deployment\nmanagement\n\nenvironments,\ndeployments" {
+    class: new
+  }
+  change: "Change management\n\nchanges, holds"
+}
+
+pipeline: "3. An area for the whole pipeline" {
+  class: option
+  work: "Work management\n\npulls"
+  release: "Release management\n\nversions, channels"
+  delivery: "New: delivery\nmanagement\n\nchecks, builds,\npublishing,\ndeploying" {
+    class: new
+  }
+  change: "Change management\n\nother changes,\nholds"
+}

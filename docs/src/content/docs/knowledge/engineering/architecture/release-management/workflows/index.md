@@ -175,7 +175,7 @@ The workflows need more than the [release model](../index.md) has today. Each is
 
 ## Not on these pages
 
-- **How a release gets into an environment,** in which order environments follow, how long afakt watches a new deployment, and when it goes back. That's part of [change management](../../change-management/environments.md) today, and may get a design of its own.
+- **How a release gets into an environment,** in which order environments follow, how long afakt watches a new deployment, and when it goes back. That's part of [change management](../../change-management/environments.md), and [RFC 0007](../../../../rfcs/0007-deployments/index.md) proposes that it stays there.
 - **How the build system works.** For these workflows, it takes commits and returns artifacts with their evidence. Where checks and builds run is an open decision.
 - **The merge.** That's the last step of the [pull workflow](../../work-management/workflows/pull.md).
 - **Renewals at a destination,** such as a signed list that [expires](../publishing.md#destinations). A schedule does that, and no release changes.

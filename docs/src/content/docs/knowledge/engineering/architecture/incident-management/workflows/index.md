@@ -166,7 +166,7 @@ The [incident model](../index.md) lacks some parts that the workflow needs. Each
 
 ## Not on these pages
 
-- **CI, and how a release gets onto the computers of an environment.** Nobody has decided yet whether deployments get an area of their own. For an incident, a deployment is a change like any other.
+- **CI, and how a release gets onto the computers of an environment.** For an incident, a deployment is a change like any other. [RFC 0007](../../../../rfcs/0007-deployments/index.md) proposes that CI and deployments don't get an area of their own.
 - **Objectives for service levels.** They [raise alarms](../../service-levels/budgets.md#incidents), and an incident sees only those.
 
 ## Open questions
