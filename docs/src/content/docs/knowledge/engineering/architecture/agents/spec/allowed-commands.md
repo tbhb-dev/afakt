@@ -28,8 +28,8 @@ The list prevents mistakes and isn't a security boundary: the workload is that.
 
 | Part | Meaning |
 | --- | --- |
-| `command` | The program, and the words that must follow it. `git` alone allows every Git command |
-| `refused_options` | Options that the command may not have. An empty list is the same as none |
+| `command` | The program, and the words that must follow it. `git` alone allows every Git command. One space stands between two words |
+| `refused_options` | Options that the command may not have. Each starts with a dash and has a name after it. An empty list is the same as none |
 
 - Without a list, afakt doesn't add the hook, and the harness runs every command. With `[]`, the hook refuses every call of a program.
 - Each string isn't empty, is valid UTF-8, and has no NUL or control characters. The encoded list is at most 8 KiB.
@@ -40,13 +40,13 @@ The list prevents mistakes and isn't a security boundary: the workload is that.
 
 `af` parses the text as Bash and looks for every call of a program in it, also in loops, functions, pipelines, substitutions, and here-documents that expand. A quoted here-document is data. **One refused call refuses the whole text,** before any of it starts.
 
-A *fixed word* has its whole value in the text. Quotes are fine, and the check compares what's left without them. A word with a variable, `$(...)`, backticks, `$((...))`, `<(...)`, or braces such as `{a,b}` isn't fixed.
+A *fixed word* has its whole value in the text. Quotes are fine, and the check compares what's left without them. A word with a variable, `$(...)`, backticks, `$((...))`, `<(...)`, `>(...)`, or braces such as `{a,b}` isn't fixed.
 
 ### Which entry decides
 
 | Rule | Detail |
 | --- | --- |
-| What needs an entry | Each call of a program, a shell command, or a function. Assignments alone, `[[ ... ]]`, `(( ... ))`, redirections, `!`, `time`, and `coproc` need none, but calls inside them do |
+| What needs an entry | Each call of a program, a shell command, or a function. Assignments alone, also with `export`, `local`, `declare`, `readonly`, or `typeset`, `[[ ... ]]`, `(( ... ))`, redirections, `!`, `time`, and `coproc` need none, but calls inside them do |
 | Program and words | They match only as fixed words, and the entry's words follow the program directly. `gh -R x/y pr view` doesn't match `gh pr view` |
 | Paths | `/usr/bin/git` doesn't match `git`. It needs an entry of its own |
 | Before a Git subcommand | Only `-C DIR` with a fixed `DIR`, `--no-pager`, `-P`, `-p`, `--paginate`, `--no-optional-locks`, and `--literal-pathspecs` may stand there. The check refuses any other option, such as `-c`, `--config-env`, or `--git-dir`, and a subcommand that isn't a fixed word. That holds also if the entry is only `git` |
@@ -59,7 +59,7 @@ These rules hold for a call whose entry has `refused_options`. **They look at ev
 | Rule | Detail |
 | --- | --- |
 | Long options | `--output` matches `--output` and `--output=x`. An option in the list can't have a `=` |
-| Short options | An option of one letter, such as `-i`, matches every word that starts with one dash and has that letter anywhere: `-ni`, `-i.bak`, and also `-eprint` |
+| Short options | An option of one letter, such as `-i`, matches every word that starts with exactly one dash and has that letter anywhere: `-ni`, `-i.bak`, and also `-eprint` |
 | Longer options with one dash | `-exec` matches only the whole word |
 | Words that aren't fixed | The check refuses the call, because such a word could be one of the options |
 | Calls through `xargs` | The check refuses them, because the input could have one of the options |
@@ -73,7 +73,7 @@ The check looks through these to the call inside, which needs an entry. They nee
 | `env` | `-i`, `-u NAME`, and `NAME=value` |
 | `command` | Nothing |
 | `sh`, `bash` | The options `-e`, `-u`, `-x`, `-l`, and `-o pipefail`, alone or in one group, and then `-c`, also in the group. The text after it has to be a fixed word, and the check parses it the same way. Words after the text are its arguments |
-| `xargs` | `-0`, `--null`, `-r`, `--no-run-if-empty`, `-t`, and with a value `-n`, `-I`, `-P`, `-L`, `-d`. The value can also follow directly, as in `-n1`. The placeholder of `-I` isn't a fixed word |
+| `xargs` | `-0`, `--null`, `-r`, `--no-run-if-empty`, `-t`, and with a value `-n`, `-I`, `-P`, `-L`, `-d`. The value can also follow directly, as in `-n1`. Options without a value can share a group, such as `-0r`. A word that contains the placeholder of `-I` isn't fixed |
 
 - **The check refuses everything else in them,** such as another option, or none of the calls that it could look at. For example, `bash file.sh`, `env`, and `xargs` alone need entries of their own.
 - **After `xargs`, the text has to name the program,** and with `git` also the subcommand. `xargs sh -c` needs the text.
