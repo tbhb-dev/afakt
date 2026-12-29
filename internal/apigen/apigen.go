@@ -231,6 +231,8 @@ func walk(node any, prefix string, visit func(name string) error) error {
 			schema["type"], schema["nullable"] = "integer", true
 		}
 
+		// OpenAPI 3.0 has no propertyNames. The published schema keeps the key pattern.
+		delete(schema, "propertyNames")
 		goType(schema)
 	}
 

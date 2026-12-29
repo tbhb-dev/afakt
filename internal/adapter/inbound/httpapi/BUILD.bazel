@@ -52,6 +52,7 @@ go_test(
         "secrets_test.go",
         "server_internal_test.go",
         "server_test.go",
+        "worker_report_test.go",
     ],
     args = ["-rapid.nofailfile"],
     data = glob(["testdata/**"]) + ["//api/server/v1:gen/openapi.json"],
