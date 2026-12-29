@@ -716,7 +716,7 @@ func TestModelSettings(t *testing.T) {
 
 	for path, want := range map[string]string{
 		fits:           "",
-		"":             "an LLM profile needs an absolute AFAKT_STORAGE_ASSETS",
+		"":             "link.sock needs an absolute path for AFAKT_STORAGE_ASSETS",
 		fits + "12345": "set AFAKT_STORAGE_ASSETS to a shorter absolute path, or use a shorter HOME",
 	} {
 		err := config.CheckModelSocket(path)

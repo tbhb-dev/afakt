@@ -86,7 +86,7 @@ func (p pipes) Addr() net.Addr { return new(net.UnixAddr) }
 
 // link is a server in memory, and the client of a worker.
 type link struct {
-	client http.Transport
+	client *http.Transport
 	logs   bytes.Buffer
 	stop   func() error // Returns what Serve returned.
 }
@@ -102,6 +102,7 @@ func startLink(t *testing.T, from supervisorlink.Repositories) *link {
 		done <- supervisorlink.Serve(ctx, log, listener, anyone, gateway(echo), from)
 	}()
 
+	server.client = new(http.Transport)
 	server.client.Protocols = new(http.Protocols)
 	server.client.Protocols.SetUnencryptedHTTP2(true)
 	server.client.DialContext = func(context.Context, string, string) (net.Conn, error) {
