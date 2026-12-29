@@ -9,12 +9,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 )
 
 // SyncFolder writes the names in a folder to the disk, so that a new or renamed
 // file is still there after the computer loses power.
 func SyncFolder(path string) error {
-	folder, err := os.Open(path) //nolint:gosec // The caller chose its own folder.
+	folder, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return fmt.Errorf("sync the folder: %w", err)
 	}

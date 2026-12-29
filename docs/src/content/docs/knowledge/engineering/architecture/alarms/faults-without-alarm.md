@@ -110,6 +110,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 
+[A worker can't read a workload's folder](../../faults/worker-workload-folder-unread.md): only a test can make a workload from the server yet. Once a person can, the fault needs an alarm, because the worker then takes no work and nobody who started work sees why.
+
 ## An alarm can't help
 
 If [the shell hook can't log a refusal](../../faults/command-refusal-log-unavailable.md), only the hook sees the failed write. The harness gets the decision directly.
