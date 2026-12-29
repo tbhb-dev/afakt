@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/label"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/list"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/remove"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/start"
@@ -20,6 +21,7 @@ func NewCmdWorker(deps factory.Factory) *cobra.Command {
 	cmd.AddCommand(start.NewCmdStart(deps.StartWorker))
 	cmd.AddCommand(list.NewCmdList(deps, list.Run))
 	cmd.AddCommand(remove.NewCmdRemove(deps, remove.Run))
+	cmd.AddCommand(label.NewCmdLabel(deps, label.Run))
 
 	return cmd
 }
