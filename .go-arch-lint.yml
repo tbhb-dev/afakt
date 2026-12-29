@@ -762,7 +762,7 @@ deps:
   afakt_worker_cordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_cordon], canUse: [cobra, rapid]}
   afakt_worker_uncordon:
     mayDependOn: [afakt_factory, cmdutil, afakt_worker_cordon, afakt_worker_uncordon]
-    canUse: [cobra, rapid]
+    canUse: [cobra]
   afakt_worker_label:
     mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
     canUse: [cobra, rapid]

@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"pgregory.net/rapid"
+
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/cordon"
 	"go.tbhb.dev/afakt/internal/cmdutil"
@@ -20,6 +22,9 @@ const (
 	firstID = "worker_a"
 	which   = "the worker studio (worker_a)"
 	done    = "Cordoned " + which + ".\n"
+
+	// What somebody else does.
+	changes, closes, replaces, removes = "change", "close", "replace", "remove"
 )
 
 // held is one worker of the server.
@@ -125,6 +130,12 @@ func changed(s *server) { s.workers[0].revision++ }
 
 func gone(s *server) { s.workers = nil }
 
+// closedToo is somebody who closes the worker first.
+func closedToo(s *server) {
+	changed(s)
+	s.workers[0].closed = true
+}
+
 // replaced is a new worker that takes the name of a removed one.
 func replaced(s *server) { s.workers = []*held{{"worker_b", name, 1, false}} }
 
@@ -151,6 +162,7 @@ func TestCordon(t *testing.T) {
 		{"by ID", firstID, done, closed, 0, nil},
 		{"unknown", "attic", "error: worker-not-found: no such worker\n", open, 1, nil},
 		{"changed", name, done, closed, 0, []func(*server){changed}},
+		{"closed by somebody else", name, done, closed, 0, []func(*server){closedToo}},
 		{"changes twice", name, twice, open, 1, []func(*server){changed, changed}},
 		{"gone", name, lost, "", 1, []func(*server){gone}},
 		{"name taken", name, lost, other, 1, []func(*server){replaced}},
@@ -184,4 +196,61 @@ func TestCordonAgain(t *testing.T) {
 	if status != 0 || output != done || stand.workers[0].revision != 1 {
 		t.Errorf("%d %q at %d", status, output, stand.workers[0].revision)
 	}
+}
+
+// others are what somebody else can do between a read and a change.
+func others() map[string]func(*server) {
+	alive := func(change func(*server)) func(*server) {
+		return func(s *server) {
+			if len(s.workers) > 0 {
+				change(s)
+			}
+		}
+	}
+
+	return map[string]func(*server){
+		changes: alive(changed), closes: alive(closedToo), replaces: replaced, removes: gone,
+	}
+}
+
+// Safety and liveness: over any changes by others, the command looks up the name once,
+// never changes another worker, and succeeds only if its own is closed then. One change
+// by somebody else doesn't stop it, unless the worker is gone.
+func TestKeepsToTheID(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		first := &held{firstID, name, 1, false}
+		stand := &server{nil, []*held{first}, nil, nil}
+		steps := rapid.SliceOfN(rapid.SampledFrom([]string{changes, closes, replaces, removes}),
+			0, 3).Draw(run, "others")
+
+		for _, step := range steps {
+			stand.before = append(stand.before, others()[step])
+		}
+
+		status, output := execute(t, stand, name)
+		if wrong := check(stand, first, steps, status); wrong != "" {
+			run.Fatalf("%s: %v: %d %q, read %q", wrong, steps, status, output, stand.reads)
+		}
+	})
+}
+
+// check returns what's wrong after the command, or "".
+func check(stand *server, first *held, steps []string, status int) string {
+	stays := len(steps) < 2 && !slices.Contains(steps, replaces) &&
+		!slices.Contains(steps, removes)
+
+	switch {
+	case slices.Contains(stand.reads[1:], name):
+		return "looked up the name again"
+	case slices.Contains(stand.state(), "worker_b true"):
+		return "closed the new worker"
+	case status == 0 && !first.closed:
+		return "succeeded with an open worker"
+	case stays && status != 0:
+		return "gave up without a reason"
+	}
+
+	return ""
 }

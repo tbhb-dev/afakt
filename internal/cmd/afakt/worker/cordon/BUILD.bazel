@@ -25,5 +25,6 @@ go_test(
         ":cordon",
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
+        "//vendor/pgregory.net/rapid",
     ],
 )
