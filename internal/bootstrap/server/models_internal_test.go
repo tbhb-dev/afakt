@@ -161,22 +161,34 @@ func finish(t *testing.T, next chan<- struct{}, answers ...io.Reader) {
 func createProfile(t *testing.T, folder string, values secrets.ValueStore) {
 	t.Helper()
 
-	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(t.Context())
+	saveProfile(t.Context(), t, folder, values)
+}
+
+func saveProfile(
+	ctx context.Context, t *testing.T, folder string, values secrets.ValueStore,
+) string {
+	t.Helper()
+
+	store, _, err := sqlite.Folder{State: folder, Log: nil}.Open(ctx)
 	requireOK(t, err)
 
-	deployment := deploymentOf(t, store)
+	deployment, err := store.DeploymentID(ctx)
+	requireOK(t, err)
+
 	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
 
 	var record secret.Secret
 
 	record.ProjectID, record.Name = defaultProject, "model"
 	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
-	record, err = service.Create(t.Context(), "tester", record, []byte(routeValue))
+	record, err = service.Create(ctx, "tester", record, []byte(routeValue))
 	requireOK(t, err)
 
-	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
+	view, err := llmprofiles.New(store, store, service).Create(ctx, defaultProject,
 		"claude-code", "try", record.ID)
 	requireOK(t, errors.Join(err, store.Close()))
+
+	return view.Record.Profile.ID
 }
 
 // The whole way, from a supervisor's request to the provider, and a stop during a save.
