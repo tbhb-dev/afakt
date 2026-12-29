@@ -147,6 +147,12 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 
 const workerPrefix = "worker_01kc000000e00800000000000"
 
+// The platform of the reports that come from a Mac.
+const (
+	macOS   = "macos"
+	macArch = "arm64"
+)
+
 // How long BlockedReport waits for the save, and how long one look for it takes.
 const (
 	blockedWait = 3 * time.Second
@@ -161,7 +167,7 @@ func BlockedReport(t *testing.T, store records.Store, driver, path string) {
 	var report worker.Report
 
 	report.ID, report.Name = workerPrefix+"9", "blocked"
-	report.OS, report.Architecture, report.Version = "macos", "arm64", "new"
+	report.OS, report.Architecture, report.Version = macOS, macArch, "new"
 	report.Sequence = 1
 	must(t, store.SaveWorkerReport(t.Context(), report))
 
@@ -234,7 +240,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	var report worker.Report
 
 	report.ID, report.Name = workerPrefix+"1", "studio"
-	report.OS, report.Architecture = "macos", "arm64"
+	report.OS, report.Architecture = macOS, macArch
 	report.Version, report.Run, report.Sequence = "old", 1, 9
 	database := OpenSQL(t, driver, path)
 
