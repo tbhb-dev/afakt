@@ -34,7 +34,7 @@ type workspace struct {
 func newWorkspace(tb testing.TB, prepare ...func(workspace)) workspace {
 	tb.Helper()
 
-	source := patch.Source{Git: "git", Workspace: tb.TempDir(), Scratch: tb.TempDir()}
+	source := patch.Source{Workspace: tb.TempDir(), Scratch: tb.TempDir()}
 	repo := workspace{tb, source, ""}
 	repo.git("init", "-q")
 	repo.write("a", "one\n")
@@ -62,11 +62,12 @@ func must(tb testing.TB, err error) {
 func run(tb testing.TB, folder string, args ...string) (string, error) {
 	tb.Helper()
 
-	//nolint:gosec // Git, with the test's own arguments.
-	command := exec.CommandContext(tb.Context(), "git", append([]string{
-		"-c", "user.name=a", "-c", "user.email=a@example.invalid",
-	}, args...)...)
+	command := exec.CommandContext(tb.Context(), "git")
+	command.Args = append(command.Args, args...)
 	command.Dir = folder
+	command.Env = append(command.Environ(),
+		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@example.invalid",
+		"GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@example.invalid")
 	out, err := command.Output()
 
 	return string(out), err
@@ -100,7 +101,6 @@ func (w workspace) write(name, content string) {
 
 	must(w.t, os.RemoveAll(path))
 	must(w.t, os.WriteFile(path, []byte(content), 0o600))
-	must(w.t, os.Chmod(path, 0o700)) //nolint:gosec // The patch has to keep this mode.
 }
 
 func (w workspace) commit() {
@@ -115,24 +115,27 @@ func (w workspace) state() string {
 
 	var state strings.Builder
 
-	must(w.t, filepath.WalkDir(w.source.Workspace, func(
-		path string, entry fs.DirEntry, err error,
-	) error {
+	root, err := os.OpenRoot(w.source.Workspace)
+	must(w.t, err)
+
+	defer func() { _ = root.Close() }()
+
+	must(w.t, fs.WalkDir(root.FS(), ".", func(path string, entry fs.DirEntry, err error) error {
 		must(w.t, err)
 
 		info, err := entry.Info()
 		must(w.t, err)
 
-		content, _ := os.Readlink(path)
+		content, _ := root.Readlink(path)
 		if info.Mode().IsRegular() {
-			data, err := os.ReadFile(path) //nolint:gosec // Inside the test directory.
+			data, err := root.ReadFile(path)
 			must(w.t, err)
 
 			content = string(data)
 		}
 
 		changed := info.ModTime()
-		if strings.Contains(path, "/.git/objects") {
+		if strings.HasPrefix(path, ".git/objects") {
 			changed = time.Time{}
 		}
 
@@ -214,7 +217,7 @@ func TestRoundTrip(t *testing.T) {
 			case "delete":
 				_ = os.RemoveAll(path) // Also where a link or a file is in the way.
 			case "mode":
-				repo.chmod(path, rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode"))
+				chmod(t, path, rapid.SampledFrom([]os.FileMode{0o600, 0o700}).Draw(check, "mode"))
 			case "link":
 				repo.write(file, "")
 				must(t, os.Remove(path))
@@ -239,10 +242,12 @@ func TestRoundTrip(t *testing.T) {
 }
 
 // chmod sets the mode of a regular file, if path is one.
-func (w workspace) chmod(path string, mode os.FileMode) {
+func chmod(tb testing.TB, path string, mode os.FileMode) {
+	tb.Helper()
+
 	info, err := os.Lstat(path)
 	if err == nil && info.Mode().IsRegular() {
-		must(w.t, os.Chmod(path, mode))
+		must(tb, os.Chmod(path, mode))
 	}
 }
 
@@ -254,7 +259,7 @@ func planted(tb testing.TB) (string, func() bool) {
 	program, mark := filepath.Join(folder, "program"), filepath.Join(folder, "mark")
 	script := "#!/bin/sh\ntouch " + mark + "\nexec cat \"$@\" 2>/dev/null\n"
 	must(tb, os.WriteFile(program, []byte(script), 0o600))
-	must(tb, os.Chmod(program, 0o700)) //nolint:gosec // A program has to be executable.
+	chmod(tb, program, 0o700) // A hook has to be executable.
 
 	return program, func() bool {
 		_, err := os.Stat(mark)
@@ -263,12 +268,18 @@ func planted(tb testing.TB) (string, func() bool) {
 	}
 }
 
+// A plant makes the agent's Git run program, and returns the variables of the
+// environment that it takes.
+type plant func(w workspace, program string) map[string]string
+
 // plants has a way for each place where Git reads which program to run.
-func plants() map[string]func(workspace, string) {
-	config := func(key string, attributes ...string) func(workspace, string) {
-		return func(w workspace, program string) {
+func plants() map[string]plant {
+	config := func(key string, attributes ...string) plant {
+		return func(w workspace, program string) map[string]string {
 			w.git("config", key, program)
 			w.write(".gitattributes", strings.Join(attributes, "\n"))
+
+			return nil
 		}
 	}
 	file := func(w workspace, content string) string {
@@ -278,10 +289,12 @@ func plants() map[string]func(workspace, string) {
 		return path
 	}
 
-	return map[string]func(workspace, string){
-		"hook": func(w workspace, program string) {
+	return map[string]plant{
+		"hook": func(w workspace, program string) map[string]string {
 			must(w.t, os.Symlink(program,
 				filepath.Join(w.source.Workspace, ".git/hooks/post-index-change")))
+
+			return nil
 		},
 		"fsmonitor":      config("core.fsmonitor"),
 		"clean filter":   config("filter.x.clean", "* filter=x"),
@@ -289,41 +302,51 @@ func plants() map[string]func(workspace, string) {
 		"textconv":       config("diff.x.textconv", "* diff=x"),
 		"diff driver":    config("diff.x.command", "* diff=x"),
 		"external diff":  config("diff.external"),
-		"included settings": func(w workspace, program string) {
+		"included settings": func(w workspace, program string) map[string]string {
 			w.git("config", "include.path", file(w, "[core]\nfsmonitor="+program))
+
+			return nil
 		},
-		"home folder": func(w workspace, program string) {
+		"home folder": func(w workspace, program string) map[string]string {
 			settings := file(w, "[filter \"x\"]\nclean="+program)
 			must(w.t, os.Rename(settings, filepath.Join(filepath.Dir(settings), ".gitconfig")))
-			w.t.Setenv("HOME", filepath.Dir(settings))
 			w.write(".gitattributes", "* filter=x")
+
+			return map[string]string{"HOME": filepath.Dir(settings)}
 		},
-		"global settings": func(w workspace, program string) {
-			w.t.Setenv("GIT_CONFIG_GLOBAL", file(w, "[filter \"x\"]\nclean="+program))
+		"global settings": func(w workspace, program string) map[string]string {
 			w.write(".gitattributes", "* filter=x")
+
+			return map[string]string{
+				"GIT_CONFIG_GLOBAL": file(w, "[filter \"x\"]\nclean="+program),
+			}
 		},
-		"setting in the environment": func(w workspace, program string) {
-			w.t.Setenv("GIT_CONFIG_COUNT", "1")
-			w.t.Setenv("GIT_CONFIG_KEY_0", "filter.x.clean")
-			w.t.Setenv("GIT_CONFIG_VALUE_0", program)
+		"setting in the environment": func(w workspace, program string) map[string]string {
 			w.write(".gitattributes", "* filter=x")
+
+			return map[string]string{
+				"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "filter.x.clean",
+				"GIT_CONFIG_VALUE_0": program,
+			}
 		},
-		"diff in the environment": func(w workspace, program string) {
-			w.t.Setenv("GIT_EXTERNAL_DIFF", program)
+		"diff in the environment": func(_ workspace, program string) map[string]string {
+			return map[string]string{"GIT_EXTERNAL_DIFF": program}
 		},
 	}
 }
 
 // Property: nothing of the agent's Git folder, home folder, attributes, or
 // environment runs a program. The agent's own Git shows that each one would.
-//
-//nolint:paralleltest // Some plants set variables of the environment.
 func TestNothingRuns(t *testing.T) {
 	for name, plant := range plants() {
 		t.Run(name, func(t *testing.T) {
 			repo := newWorkspace(t)
 			program, ran := planted(t)
-			plant(repo, program)
+
+			for key, value := range plant(repo, program) {
+				t.Setenv(key, value)
+			}
+
 			repo.write("a", "changed\n")
 			repo.patch()
 

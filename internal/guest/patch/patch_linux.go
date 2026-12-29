@@ -26,6 +26,8 @@ const (
 	errorBytes = 256             // of Git's error text
 	gitlink    = "160000 "       // the mode of a repository in an index
 	borrowed   = "/proc/self/fd/3/"
+	// The temporary Git folder is root's alone.
+	folderMode, fileMode = 0o700, 0o600
 )
 
 // ErrBadFrom is a from that isn't the full ID of a commit in the workspace's
@@ -34,9 +36,9 @@ var ErrBadFrom = errors.New("not a commit of the workspace")
 
 var fullID = regexp.MustCompile(`^([0-9a-f]{40}|[0-9a-f]{64})$`)
 
-// Source is a workspace to make patches of.
+// Source is a workspace to make patches of. Git is the one on the PATH of the
+// caller, which in the guest is the guest's own and never one of the image.
 type Source struct {
-	Git       string // The guest's own Git, never one of the image.
 	Workspace string // The folder with the agent's files and .git.
 	Scratch   string // Where the temporary Git folder goes.
 }
@@ -133,7 +135,7 @@ func (r repository) borrow(ctx context.Context, idLength int) error {
 	}
 
 	store := filepath.Join(r.folder, "borrowed")
-	err = os.Mkdir(store, 0o700) //nolint:mnd // Only root.
+	err = os.Mkdir(store, folderMode)
 
 	for _, entry := range entries {
 		if err == nil && entry.IsDir() && entry.Name() != "info" {
@@ -143,7 +145,7 @@ func (r repository) borrow(ctx context.Context, idLength int) error {
 
 	if err == nil {
 		err = os.WriteFile(filepath.Join(r.folder, "objects", "info", "alternates"),
-			[]byte(store+"\n"), 0o600) //nolint:mnd // Only root.
+			[]byte(store+"\n"), fileMode)
 	}
 
 	if err != nil {
@@ -291,10 +293,10 @@ func (r repository) run(
 ) error {
 	var stderr bytes.Buffer
 
-	//nolint:gosec // The guest's Git, with separate arguments.
-	command := exec.CommandContext(ctx, r.Git,
-		append([]string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", name},
-			args...)...)
+	// Each argument goes to Git as it is, without a shell.
+	command := exec.CommandContext(ctx, "git",
+		"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false")
+	command.Args = append(append(command.Args, name), args...)
 	command.Dir = r.Workspace
 	command.Env = []string{
 		"GIT_DIR=" + r.folder, "GIT_WORK_TREE=" + r.Workspace, "HOME=" + r.folder,
