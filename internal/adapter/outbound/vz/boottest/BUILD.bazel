@@ -11,10 +11,7 @@ repo_files()
 go_test(
     name = "boottest_test",
     size = "medium",
-    srcs = [
-        "boot_test.go",
-        "guest_test.go",
-    ],
+    srcs = ["boot_test.go"],
     # keep
     pure = "off",
     # no-go-lint: the linter can't type-check the vz driver.
@@ -28,11 +25,10 @@ go_test(
     # keep
     deps = [
         "//api/guest/v1",
-        "//internal/adapter/control",
         "//internal/adapter/outbound/imagedisk",
         "//internal/adapter/supervisor",
+        "//internal/adapter/supervisor/boottest",
         "//internal/domain/workload",
-        "//internal/driver/hypervisor",
         "//internal/driver/macos/vz",
         "//internal/support/guestconn",
         "//vendor/golang.org/x/sys/unix",
