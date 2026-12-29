@@ -257,7 +257,7 @@
           "maxLength": 32,
           "pattern": "^([0-9]+(ms|s|m|h))+$"
         },
-        "carryOver": {
+        "continuationPolicy": {
           "description": "What a changed harness, provider, model, or effort gets from the launches before it. session by default.",
           "type": "string",
           "enum": ["none", "memory", "session"]

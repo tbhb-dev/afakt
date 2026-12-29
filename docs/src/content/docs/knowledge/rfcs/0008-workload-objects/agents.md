@@ -84,7 +84,7 @@ A workload template must fit within its profile. A level above `max` gets `400`,
 | `worker`, on `main` | Dropped. The scheduler picks a worker, and `workerSelector` narrows the choice | The same |
 | `image_digest`, `workload.containers` | `spec.workload.template.spec.containers` | The same |
 | `repository` | `spec.workload.template.spec.workspace` | The same |
-| `carry_over` | None, because its profile never changes | [`spec.carryOver`](#carry-over) |
+| `carry_over` | None, because its profile never changes | [`spec.continuationPolicy`](#continuation-policy) |
 | `other_llm_profiles`, choices of a message | [Dropped](replaced.md) | [Dropped](replaced.md) |
 | New: a limit of continuations | `spec.interruptionLimit`, 1 by default | None |
 | New: an idle delay | None | `spec.idleTimeout`, `5m` by default |
@@ -150,13 +150,13 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 
 **Nobody can change a task's profile.** A change of a policy, or a revocation, still narrows what the task may do, as for [rights today](../../engineering/architecture/agents/identity.md#rights-fixed-at-creation).
 
-## Carry-over
+## Continuation policy
 
-What does the new launch know after such a change? `spec.carryOver` decides that, and a caller can change it together with the profile.
+What does the new launch know after such a change? `spec.continuationPolicy` decides that, and a caller can change it together with the profile.
 
 **It never matters after a break or a crash.** The same harness then loads its own conversation again.
 
-| `carryOver` | The new launch gets |
+| `continuationPolicy` | The new launch gets |
 | --- | --- |
 | `session`, the default | Everything that the harnesses before it left behind, and the conversation so far |
 | `memory` | What those harnesses noted for themselves, in a new conversation |

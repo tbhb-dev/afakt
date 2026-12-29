@@ -76,7 +76,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 | Page | Covers |
 | --- | --- |
 | [Workloads and instances](workloads.md) | Both objects, the template, who may change what, an idle conversation's stages, phases, counters, the effect of each field's change, and a comparison with KubeVirt |
-| [Tasks and conversations](agents.md) | Both types, the agent behind them, the profile, routes, crashes, profile changes, and `carryOver` |
+| [Tasks and conversations](agents.md) | Both types, the agent behind them, the profile, routes, crashes, profile changes, and `continuationPolicy` |
 | [Storage](storage.md) | Which disk belongs to whom, stored copies, deletion by age, the workspace, and what changes in the workspace designs and their first builds |
 | [Snapshots](snapshots.md) | A copy of all disks of a workload, how a step starts from it, the build workflow's stages, and how the server and workflows get at files |
 | [Input and output](input-output.md) | Parameters, results, and files of a workload, when afakt collects them, and how the next workload gets them |

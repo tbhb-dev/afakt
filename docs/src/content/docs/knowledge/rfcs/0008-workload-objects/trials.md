@@ -38,7 +38,7 @@ This RFC promises none of these. Each needs a trial first.
 | Freeze the file systems, save the memory, throw it away, and start a new machine from the disks | A conversation whose saved memory has expired |
 | Restore after an update of the hypervisor | Whether the worker has to delete saved memory at each update |
 | Move stored disks between Cloud Hypervisor and each other hypervisor | An instance on another hypervisor than the one before |
-| Change a conversation from Claude Code to Codex and back, with the file of the turns that each one missed | [`carryOver`](agents.md#carry-over) between harnesses |
+| Change a conversation from Claude Code to Codex and back, with the file of the turns that each one missed | [`continuationPolicy`](agents.md#continuation-policy) between harnesses |
 | Crash a machine with more than one disk while it writes, and check that the disks fit together | The statement that a crash leaves them usable, and each saved set |
 | Start containerd in a new machine on a disk with its data and the changes to the root file tree | Kept root filesystems on any hypervisor |
 | Start Docker on kept data in a new machine | Docker's data coming back |
