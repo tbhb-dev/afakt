@@ -147,7 +147,10 @@ func TestReportSaveError(t *testing.T) {
 
 	writer := httptest.NewRecorder()
 	log := slog.New(slog.NewTextHandler(&logs, nil))
-	answerReport(t.Context(), log, writer, "worker", io.ErrClosedPipe)
+
+	var nothing worker.Answer
+
+	answerReport(t.Context(), log, writer, "worker", nothing, io.ErrClosedPipe)
 
 	if writer.Code != http.StatusServiceUnavailable ||
 		!strings.Contains(logs.String(), io.ErrClosedPipe.Error()) ||

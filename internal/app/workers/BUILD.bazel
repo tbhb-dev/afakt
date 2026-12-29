@@ -16,7 +16,10 @@ go_library(
 
 go_test(
     name = "workers_test",
-    srcs = ["report_test.go"],
+    srcs = [
+        "report_test.go",
+        "stops_test.go",
+    ],
     deps = [
         ":workers",
         "//internal/domain/worker",

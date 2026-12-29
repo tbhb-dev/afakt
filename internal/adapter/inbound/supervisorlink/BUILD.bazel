@@ -41,6 +41,7 @@ go_test(
         "result_internal_test.go",
         "serve_test.go",
         "start_test.go",
+        "stops_test.go",
     ],
     embed = [":supervisorlink"],
     visibility = ["//:__pkg__"],

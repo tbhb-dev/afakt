@@ -10,6 +10,7 @@ go_library(
     name = "storetest",
     testonly = True,
     srcs = [
+        "answers.go",
         "content.go",
         "deployment.go",
         "doc.go",

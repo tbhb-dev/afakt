@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "records",
     srcs = [
+        "answer.go",
         "audit.go",
         "content.go",
         "deployment.go",

@@ -49,7 +49,7 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 
 	ask := call{http.MethodPost, reportsPath, body, limit, maxAnswer, true}
 
-	return c.do(ctx, ask, &serverv1.WorkerReportAnswer{})
+	return c.do(ctx, ask, &serverv1.WorkerReportAnswer{Control: nil, Stops: nil})
 }
 
 // resources puts a size of the worker into its form on the wire.

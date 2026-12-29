@@ -12,10 +12,12 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -25,21 +27,50 @@ import (
 const (
 	reportLimit      = 64 << 10
 	reportWriteLimit = 15 * time.Second
+	// answerReadLimit is what the write limit leaves after the wait.
+	answerReadLimit = 4 * time.Second
 )
+
+// saveGuard keeps calls into the database apart from the end of the listener.
+type saveGuard struct {
+	sync.RWMutex
+
+	accepting bool
+}
+
+// close waits for the calls that hold the guard, and lets no other one start.
+func (g *saveGuard) close() {
+	g.Lock()
+	g.accepting = false
+	g.Unlock()
+}
+
+// answer reads what to say to a saved report after its wait. The wait can use up
+// the request's own time, so the read has a limit of its own. A listener that
+// stops reads no more, and answers with nothing.
+func (g *saveGuard) answer(
+	request context.Context, service *workers.Service, report worker.Report,
+) (worker.Answer, error) {
+	ctx, cancel := context.WithTimeout(request, answerReadLimit)
+	defer cancel()
+
+	g.RLock()
+	defer g.RUnlock()
+
+	if !g.accepting || request.Err() != nil {
+		var nothing worker.Answer
+
+		return nothing, nil
+	}
+
+	return service.Answer(ctx, report)
+}
 
 // reports returns the route and a stop that waits even for a database call
 // that outlasts HTTP shutdown. No handler can start another save after stop.
 func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.HandlerFunc, func()) {
-	var saves sync.RWMutex
-
 	checker, setup := wirecheck.New(serverv1.Schemas)
-	accepting := setup == nil
-
-	stop := func() {
-		saves.Lock()
-		accepting = false
-		saves.Unlock()
-	}
+	saves := &saveGuard{RWMutex: sync.RWMutex{}, accepting: setup == nil}
 
 	return func(writer http.ResponseWriter, req *http.Request) {
 		ctx, cancel := context.WithTimeout(req.Context(), timeout)
@@ -59,7 +90,7 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 		saves.RLock()
 
-		if !accepting || !opts.AdmitReport() {
+		if !saves.accepting || !opts.AdmitReport() {
 			saves.RUnlock()
 
 			refuse(ctx, log, writer, "", http.StatusServiceUnavailable,
@@ -84,16 +115,20 @@ func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.Handle
 
 		saves.RUnlock()
 
+		var answer worker.Answer
+
 		if err == nil {
 			wait()
+
+			answer, err = saves.answer(req.Context(), opts.Reports, report)
 		}
 
-		answerReport(ctx, log, writer, report.ID, err)
-	}, stop
+		answerReport(ctx, log, writer, report.ID, answer, err)
+	}, saves.close
 }
 
 func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
-	identifier string, err error,
+	identifier string, answer worker.Answer, err error,
 ) {
 	switch {
 	case errors.Is(err, worker.ErrNameInUse):
@@ -105,7 +140,7 @@ func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWri
 	default:
 		writer.Header().Set("Content-Type", "application/json")
 
-		if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
+		if json.MarshalWrite(writer, encodeAnswer(answer)) != nil {
 			log.DebugContext(ctx, "worker disconnected")
 		}
 	}
@@ -203,4 +238,32 @@ func decodeTime(text *string) (time.Time, error) {
 	instant, err := time.Parse(time.RFC3339Nano, *text)
 
 	return instant, errors.Join(err)
+}
+
+// encodeAnswer leaves out what the answer doesn't have, so that an answer with
+// nothing to say is empty.
+func encodeAnswer(answer worker.Answer) serverv1.WorkerReportAnswer {
+	var msg serverv1.WorkerReportAnswer
+
+	if answer.Control > 0 {
+		msg.Control = new(int(answer.Control))
+	}
+
+	if len(answer.Stops) == 0 {
+		return msg
+	}
+
+	stops := make([]serverv1.WorkerStop, 0, len(answer.Stops))
+	for _, stop := range answer.Stops {
+		stops = append(stops, serverv1.WorkerStop{
+			Start: stop.StartID, Reservation: int(min(stop.Reservation, maxNumber)),
+			Reason:           stop.Reason,
+			TerminationGrace: strconv.FormatInt(int64(stop.Grace/time.Second), 10) + "s",
+			Unknown:          stop.Unknown,
+		})
+	}
+
+	msg.Stops = &stops
+
+	return msg
 }
