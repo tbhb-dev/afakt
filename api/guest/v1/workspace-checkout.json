@@ -12,7 +12,7 @@
         "_meta": {"$ref": "conventions.json#/$defs/Meta"},
         "id": {"$ref": "conventions.json#/$defs/TaskId"},
         "format": {"$ref": "#/$defs/ObjectFormat"},
-        "commit": {"$ref": "#/$defs/ObjectId"},
+        "commit": {"$ref": "conventions.json#/$defs/ObjectId"},
         "size": {
           "description": "The size of the bundle in bytes. The guest refuses a stream with fewer or more.",
           "type": "integer",
@@ -27,18 +27,12 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["commit"],
-      "properties": {"commit": {"$ref": "#/$defs/ObjectId"}}
+      "properties": {"commit": {"$ref": "conventions.json#/$defs/ObjectId"}}
     },
     "ObjectFormat": {
       "description": "The format of a repository's object IDs.",
       "type": "string",
       "enum": ["sha1", "sha256"]
-    },
-    "ObjectId": {
-      "description": "A whole object ID: 40 hexadecimal digits for sha1, and 64 for sha256.",
-      "type": "string",
-      "maxLength": 64,
-      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
     }
   }
 }

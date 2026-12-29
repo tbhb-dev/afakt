@@ -104,6 +104,8 @@ The state is a column of the workload's record. Each change is an update that al
 
 **Each start also has a row of its own,** which says whether it waits, runs, or has ended. A workload has at most one that hasn't ended. If two callers `start` an `exited` workload at once, the second gets `workload-busy`. [The states of a start](scheduling.md#the-states-of-a-start) has the details.
 
+The row also has the request key of the start, so that a repeated request can find it. Keys belong to a project and to one of two namespaces: `api` for those that a caller sends, and `internal` for those that the server makes up. One key in both gives two starts, and neither namespace can reach the other's. No route creates a start yet.
+
 A transaction that touches a workload and its start updates the workload first. With the same order everywhere, two of them can't block each other.
 
 ## Commands
@@ -428,7 +430,7 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - **`delete` kills the virtual machine** without a shutdown, and deletes its folder. A record doesn't stay.
 - **The lease has no limits.** A held workload can run until a `delete` or a restart of the computer.
 - **Pausing, suspending, and launches** come later.
-- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet.
+- **A local workload is** `running`, `exited`, `lost`, or `unknown`. The server has a table for its own workloads and can show one by ID, but it can't create one yet. For a start, it takes a stop from the owner and the outcome and end from a worker, which no worker sends yet.
 
 ## Open questions
 

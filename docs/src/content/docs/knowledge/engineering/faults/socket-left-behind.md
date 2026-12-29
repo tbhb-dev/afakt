@@ -19,7 +19,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/driver/sockets/listen_internal_unix_test.go#TestSocketKept"
     shows: stand-in
-  - test: "internal/bootstrap/server/listeners_internal_test.go#TestServerStatus"
+  - test: "internal/adapter/inbound/httpapi/server_test.go#TestServerStatus"
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]

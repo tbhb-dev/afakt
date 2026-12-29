@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: Server
+x-afakt-id: 01mb1s9yc1erxrcfsv1sfhnetb
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/afakt-server.md
+  count: one
+  says: The worker reports to it.

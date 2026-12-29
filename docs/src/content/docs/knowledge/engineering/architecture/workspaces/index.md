@@ -142,7 +142,7 @@ In afakt's first design, workspaces had workflows of their own. These pages keep
 | Part | State | When, and what it waits for |
 | --- | --- | --- |
 | A local workload's disk for `/workspace`. It starts empty or with a copied commit | On main | The first part builds on it |
-| The patch at the end of a workload | Planned | [First part](#the-first-part) |
+| The patch at the end of a workload | [`workspaceDiff`](../workloads/vm-control-api.md#workspacediff) is on main, and nothing calls it yet | [First part](#the-first-part) |
 | Workspaces without a repository, and the archive of their files | Planned | Next, [after the first part](#after-the-first-part). It waits for the way that the patch takes to the server |
 | A folder or an archive as the source of a workspace | [Not at first](contents.md#other-sources) | Later. It waits for work that a copy into the workspace doesn't cover |
 | The `/output` archive, `workspaceStatus`, launch trees, commits as patches, and a command that lists [what changed](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml) | Planned | Later. The archive waits for declared drafts of the agent design, and launch trees for a second launch |

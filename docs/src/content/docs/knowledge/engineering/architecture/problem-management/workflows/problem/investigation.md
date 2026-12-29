@@ -102,4 +102,4 @@ A case can arrive in any state. While there's an approved explanation, a program
 
 ### Duplicates
 
-Only an approved explanation makes a problem a duplicate, because two failures that look alike can have different causes. The workflow of the newer problem then ends it. In one transaction, everything moves to the older one: cases, workarounds, and open fixes. The newer one keeps a link. For the older one, that's the same as a new case, so a `solved` one can open again.
+Only an approved explanation makes a problem a duplicate, because two failures that look alike can have different causes. The workflow of the newer problem then ends it. In one transaction, everything moves to the older one: cases, workarounds, and open fixes. The newer one keeps a link. For the older one, that's the same as a new case, so a `solved` one can open again. An `accepted` one doesn't open [because of a fix that moved](fixes.md#open-fixes).

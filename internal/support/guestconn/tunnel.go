@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"slices"
 	"unicode/utf8"
 )
 
@@ -56,8 +57,18 @@ func ReadInput(reader io.Reader) (Frame, error) {
 // channels that only a host may send, and a status that isn't UTF-8. Its
 // errors are those of ReadMessage.
 func ReadOutput(reader io.Reader) (Frame, error) {
+	return readFromGuest(reader, Output, ErrorOutput, Status)
+}
+
+// ReadTransfer is ReadOutput for the tunnel of a transfer, where a guest sends
+// only Output and Status.
+func ReadTransfer(reader io.Reader) (Frame, error) {
+	return readFromGuest(reader, Output, Status)
+}
+
+func readFromGuest(reader io.Reader, allowed ...Channel) (Frame, error) {
 	frame, err := readFrame(reader, func(channel Channel) bool {
-		return channel == Output || channel == ErrorOutput || channel == Status
+		return slices.Contains(allowed, channel)
 	})
 	if err == nil && frame.Channel == Status && !utf8.Valid(frame.Payload) {
 		return Frame{}, fmt.Errorf("%w: status isn't UTF-8", ErrMalformed)

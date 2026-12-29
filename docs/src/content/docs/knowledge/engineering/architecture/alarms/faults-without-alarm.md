@@ -102,9 +102,11 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
-[A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm.
+[A worker's name is in use](../../faults/worker-name-in-use.md): the server refuses its reports, and nothing places a workload by those reports yet. Once the server picks the worker, the fault needs an alarm. Workers don't claim starts yet either. When they do, [a claimed start that its worker no longer has](../../faults/workload-start-lost.md) needs one too, because someone loses their work.
 
 [The guest can't check a repository out](../../faults/guest-checkout-fails.md): no host sends `workspace.checkout` yet. Once one does, whoever started the workload gets the error.
+
+[The guest can't send the patch of a workspace](../../faults/workspace-patch-missing.md): so far, nothing requests one with `workspaceDiff`. Once the supervisor does, the result of the workload says why the patch is missing.
 
 A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 

@@ -22,11 +22,11 @@ This page is a proposal.
 
 ## Order of steps
 
-Programs come first: a part of the product [repairs itself](../fdir/recovery.md), or a deployment that fails its check undoes itself. If that isn't enough, the responder goes on:
+Programs come first: a part of the product [repairs itself](../fdir/recovery.md), or a deployment that fails its check undoes itself. If that isn't enough, the responder goes on. The server does the first step for it:
 
-1. **Save what a restart would delete,** such as logs. That may take a minute (proposed), and not longer while users wait.
+1. **Save what a restart would delete,** such as logs. The server does that [before every step](workflows/incident/steps.md#evidence-before-a-step) that would delete some. It may take a minute (proposed), and not longer while users wait.
 2. **Stop the damage** if it grows. That can mean to cut something off, or to withdraw a release.
-3. **Bring back what worked.** The newest change before the beginning is the first suspect, and afakt has the list. Going back is faster and safer than a repair. The responder also gets the workarounds of known problems. With nothing to go back to, the incident lasts until the repair is out.
+3. **Bring back what worked.** The newest change before the beginning is the first suspect, and afakt has the list. Going back is faster and safer than a repair. The responder also gets the workarounds of the problem with the [same key](../problem-management/workflows/gaps.md#gaps-in-the-model). With nothing to go back to, the incident lasts until the repair is out.
 4. **Wait for the checks.** They decide whether the step helped.
 5. **Leave the rest to others.** That's [the cause, the repair, and the temporary steps](#afterward).
 

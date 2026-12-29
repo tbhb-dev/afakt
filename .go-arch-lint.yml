@@ -70,9 +70,12 @@ components:
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
+  afakt_worker_cordon: {in: internal/cmd/afakt/worker/cordon}
+  afakt_worker_label: {in: internal/cmd/afakt/worker/label}
   afakt_worker_list: {in: internal/cmd/afakt/worker/list}
   afakt_worker_remove: {in: internal/cmd/afakt/worker/remove}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
+  afakt_worker_uncordon: {in: internal/cmd/afakt/worker/uncordon}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
   cmd_afakt_server: {in: cmd/afakt-server}
@@ -156,6 +159,7 @@ components:
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
   in_supervisorlink: {in: internal/adapter/inbound/supervisorlink}
   in_temporalworker: {in: internal/adapter/inbound/temporalworker}
+  in_temporalworker_agents: {in: internal/adapter/inbound/temporalworker/agentlaunches}
   in_temporalworker_server: {in: internal/adapter/inbound/temporalworker/servertest}
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
@@ -254,6 +258,7 @@ components:
   s_telemetry: {in: internal/support/telemetry}
   s_guestconn: {in: internal/support/guestconn}
   s_idbytes: {in: internal/support/idbytes}
+  s_health: {in: internal/support/health}
   s_httphead: {in: internal/support/httphead}
   s_testkit: {in: internal/support/testkit}
   s_wire: {in: internal/support/wire}
@@ -266,6 +271,7 @@ components:
   guest_dns: {in: internal/guest/dns}
   guest_hostconn: {in: internal/guest/hostconn}
   guest_launch: {in: internal/guest/launch}
+  guest_patch: {in: internal/guest/patch}
   guest_pid1: {in: internal/guest/pid1}
   guest_proxy: {in: internal/guest/proxy}
   guest_runtime: {in: internal/guest/runtime}
@@ -473,7 +479,7 @@ deps:
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
+    mayDependOn: [in_httpapi, s_health, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
                   app_agent, app_secrets, app_workers, domain_worker, api_server]
@@ -483,11 +489,18 @@ deps:
     mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders, domain_worker,
                   domain_typeid, app_workers, api_server, s_wirecheck]
     canUse: [rapid]
+  # The worker's generic part, like the code for workloads, never imports code for agents: its
+  # list has no domain_agent, app_agent, workflow or activities. in_temporalworker_agents is
+  # the one exception.
   in_temporalworker:
-    mayDependOn: [in_temporalworker, domain_agent, domain_workload, workflow, activities]
+    mayDependOn: [in_temporalworker, domain_workload]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
+  # The named exception: what a worker registers for launches of agents. Part 5 of the split
+  # of workloads from agents removes it.
+  in_temporalworker_agents:
+    mayDependOn: [in_temporalworker_agents, in_temporalworker, workflow, activities]
   in_temporalworker_server:
-    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent,
+    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent, app_workload,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
@@ -667,13 +680,14 @@ deps:
   s_wire: {mayDependOn: [api_guest, s_guestconn, s_wire]}
   s_wirecheck: {mayDependOn: [api_guest, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_guestrules: {mayDependOn: [api_guest, s_wire, s_guestrules]}
+  s_health: {mayDependOn: [s_health]}
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:
     mayDependOn: [drv_files, s_program, s_atomicfile]
 
   guest_agent:
-    mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_runtime, api_guest, s_guestconn]
+    mayDependOn: [guest_capture, guest_dns, guest_hostconn, guest_patch, guest_runtime, api_guest, s_guestconn]
     canUse: [xsys]
   guest_capture: {mayDependOn: [guest_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
   guest_dns: {mayDependOn: [guest_dns], canUse: [dns, rapid]}  # Only a test can use rapid.
@@ -681,6 +695,7 @@ deps:
     mayDependOn: [guest_hostconn, guest_tasklog, api_guest, s_guestconn, s_safego, s_wire, s_guestrules]
     canUse: [rapid]  # Only a test can use rapid.
   guest_launch: {mayDependOn: [guest_launch], canUse: [xsys, pty, rapid]}  # Only a test can use rapid.
+  guest_patch: {mayDependOn: [guest_patch, s_capture], canUse: [xsys, rapid]}  # Only a test can use rapid.
   guest_pid1: {mayDependOn: [guest_agent, guest_launch, guest_runtime, s_guestconn], canUse: [xsys, vsock]}
   guest_proxy: {mayDependOn: [guest_proxy]}
   guest_runtime:
@@ -725,7 +740,8 @@ deps:
                   afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory:
-    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret]
+    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret,
+                  domain_worker]
     canUse: [cobra, term]
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
@@ -750,8 +766,14 @@ deps:
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view: {mayDependOn: [afakt_factory, cmdutil, domain_workload, afakt_workload_view], canUse: [cobra]}
   afakt_worker:
-    mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_remove, afakt_worker_start]
+    mayDependOn: [afakt_factory, afakt_worker_cordon, afakt_worker_label, afakt_worker_list,
+                  afakt_worker_remove, afakt_worker_start, afakt_worker_uncordon]
     canUse: [cobra]
+  afakt_worker_cordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_cordon], canUse: [cobra, rapid]}
+  afakt_worker_uncordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_uncordon], canUse: [cobra]}
+  afakt_worker_label:
+    mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
+    canUse: [cobra, rapid]
   afakt_worker_remove:
     mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
     canUse: [cobra, rapid]
@@ -795,10 +817,10 @@ deps:
   boot_server:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
-                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
+                  domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, app_content, config, s_idbytes,
-                  in_httpapi, in_web, in_webhook,
+                  s_health, in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
@@ -826,6 +848,7 @@ deps:
                   driver_signals, out_gitbundle, out_hostresources, out_llmlink, out_terminaltool, out_vmprovider,
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
-    mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
-                  boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
-                  out_temporalserver, app_workerreport, out_workeridentity, out_hostresources, s_testkit]
+    mayDependOn: [config, s_health, in_temporalworker, in_temporalworker_agents, app_agent, app_workload,
+                  activities, boot_localworkload, boot_worker, domain_agent, domain_worker, drv_files,
+                  driver_programs_host, out_serverapi, out_temporalserver, app_workerreport,
+                  out_workeridentity, out_hostresources, s_testkit]

@@ -7,32 +7,36 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
-	"encoding/json/jsontext"
+	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"go.temporal.io/sdk/client"
 
-	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
-	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage/vmimagetest"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
@@ -40,6 +44,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -282,7 +288,7 @@ func withServer(ctx context.Context, t *testing.T, cfg config.Config, use func(c
 	t.Helper()
 
 	cfg.TemporalAddress, cfg.TemporalNamespace = "", ""
-	addresses, done := make(chan string, 1), make(chan error, 1)
+	addresses, done := make(chan string, 2), make(chan error, 1) // TCP, and a socket.
 
 	var opts client.Options
 
@@ -360,13 +366,14 @@ func restartContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// A clean restart with the same folder keeps the profile, waiting workflow,
-// external event and workload input. This covers the stop in records-after-restart.
+// A clean restart with the same folder keeps the profile, waiting workflow, external event
+// and workload input, and the API reads workloads from that database. This covers the stop in
+// records-after-restart.
 func TestServerRestart(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	ctx := restartContext(t)
-	cfg := listenerConfig("127.0.0.1", "")
+	cfg := listenerConfig("127.0.0.1", filepath.Join(socketFolder(t), "s"))
 	cfg.Folders.Store = stateFolder(t)
 
 	var runID, profileID string
@@ -391,8 +398,35 @@ func TestServerRestart(t *testing.T) {
 		if err != nil {
 			t.Error("workflow after restart:", err)
 		}
+
+		checkNoWorkload(ctx, t, cfg.Server.Socket)
 	})
 	serverStorage(ctx, t, cfg.Folders.Store, "read")
+}
+
+// checkNoWorkload asks the server's API for a workload that its database doesn't have.
+func checkNoWorkload(ctx context.Context, t *testing.T, socket string) {
+	t.Helper()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
+		"http://localhost/api/v1/workloads/workload_01kc000000e008000000000009", nil)
+	requireOK(t, err)
+
+	resp, err := clientTransport(t, unixNetwork, socket).RoundTrip(req)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = resp.Body.Close() }()
+
+	answer, err := io.ReadAll(resp.Body)
+	requireOK(t, err)
+
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(answer), `"not-found"`) {
+		t.Errorf("a workload that the database doesn't have: %d %s", resp.StatusCode, answer)
+	}
 }
 
 const (
@@ -484,284 +518,53 @@ func temporaryNATS(t *testing.T) string {
 	return folders[0]
 }
 
-func TestWorkloadAfterRestart(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-
-	const (
-		prefix  = "workload_01kc000000e00800000000000"
-		project = "INSERT INTO projects (id, name) VALUES ($1, 'other')"
-		other   = "project_01kc000000e008000000000002"
-		get     = "GET /api/v1/workloads/" + prefix
-		spec    = `{"type":"job","resources":{"vcpus":4,"memory":"8GiB"},"containers":[{
-			"name":"main","command":["echo","hi"],
-			"image":"example@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}]}`
-	)
-
-	var logs bytes.Buffer
-
-	ctx, state, values := t.Context(), stateFolder(t), secretstoretest.NewFake(0)
-	_, stop := startSignIns(t, &logs, state, values, nil, noProvider())
-	database := storetest.OpenSQL(t, "sqlite", filepath.Join(state, "server.db"))
-	_, err := database.ExecContext(ctx, project, other)
-	requireOK(t, err)
-	requireOK(t, storetest.InsertWorkload(ctx, database, prefix+"1", defaultProject, "build", spec))
-	requireOK(t, storetest.InsertWorkload(ctx, database, prefix+"2", other, "", spec))
-
-	broken := strings.Replace(spec, `"type"`, `"private-field":1,"type"`, 1)
-	requireOK(t, storetest.InsertWorkload(ctx, database, prefix+"3", defaultProject, "", broken))
-	requireOK(t, database.Close())
-	requireOK(t, stop())
-
-	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
-	status, body := send(get+"1", "")
-	want := `{"id":"` + prefix + `1","name":"build","state":"waiting","spec":` + spec + `}`
-	gotJSON, wantJSON := jsontext.Value(body), jsontext.Value(want)
-	requireOK(t, gotJSON.Canonicalize())
-	requireOK(t, wantJSON.Canonicalize())
-
-	if status != http.StatusOK || !bytes.Equal(gotJSON, wantJSON) {
-		t.Errorf("after restart: %d %s", status, body)
-	}
-
-	checkMissingWorkload(t, send, get)
-
-	status, body = send(get+"3", "")
-
-	requireOK(t, stop())
-
-	logged := logs.String()
-	if status != http.StatusInternalServerError || !strings.Contains(body, "internal-error") ||
-		!strings.Contains(logged, prefix+"3") || strings.Contains(logged+body, "private-field") {
-		t.Errorf("invalid spec: %d %s, logs %s", status, body, logged)
-	}
-}
-
-func checkMissingWorkload(t *testing.T, send func(string, string) (int, string), get string) {
-	t.Helper()
-
-	trace := regexp.MustCompile(`"trace_id":"[0-9a-f]+"`)
-
-	missing := func(number string) string {
-		code, answer := send(get+number, "")
-		if code != http.StatusNotFound || !strings.Contains(answer, `"code":"not-found"`) {
-			t.Errorf("missing: %d %s", code, answer)
-		}
-
-		return trace.ReplaceAllString(answer, "")
-	}
-	if missing("2") != missing("9") {
-		t.Error("another project's workload gave a different answer")
-	}
-}
-
 type reportSave func(context.Context, worker.Report) error
 
 func (save reportSave) SaveWorkerReport(ctx context.Context, report worker.Report) error {
 	return save(ctx, report)
 }
 
-const reportRoute = "POST /v1/worker-reports"
-
-// Each worker starts its next report while the other's is still open. Removing
-// the socket after the first report leaves only the original HTTP/2 connection.
-func TestReportDrain(t *testing.T) {
-	t.Parallel()
-
-	var requests httpapi.Requests
-
-	ctx := t.Context()
-	store, path, err := sqlite.Folder{State: stateFolder(t), Log: nil}.Open(ctx)
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, store.Close()) })
-
-	saved := make(chan struct{}, 2)
-	save := reportSave(func(ctx context.Context, report worker.Report) error {
-		defer func() { saved <- struct{}{} }()
-
-		return store.SaveWorkerReport(ctx, report)
-	})
-	next, upstream := standIn(t)
-	link, stop := serveModels(t, upstream, &requests, workers.New(save))
-	answer := supervisor(t, link)(http.StatusOK, "one ")
-	send := caller(t, unixNetwork, link)
-	first, second := make(chan struct{}, 2), make(chan struct{}, 2)
-	post := func(body string, done chan<- struct{}) {
-		status, _ := send(reportRoute, body)
-		if status != http.StatusOK {
-			t.Errorf("report returned %d", status)
-		}
-
-		done <- struct{}{}
-	}
-
-	other := strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody)
-	go post(reportBody, first)
-
-	waitForReport(t, saved)
-	requireOK(t, os.Remove(link))
-
-	go post(other, first)
-
-	waitForReport(t, saved)
-
-	drained := make(chan struct{})
-
-	requests.Drain(func() { close(drained) })
-
-	for _, body := range []string{reportBody, other} {
-		go post(strings.Replace(body, `"sequence":1`, `"sequence":2`, 1), second)
-
-		waitForReport(t, saved)
-		waitForReport(t, first)
-	}
-
-	if running := requests.Running(); running != 1 {
-		t.Errorf("one model and two reports count as %d requests", running)
-	}
-
-	finish(t, next, answer)
-	waitForReport(t, drained)
-	checkRefusedReport(t, send, path, second, stop)
-}
-
-func waitForReport(t *testing.T, done <-chan struct{}) {
-	t.Helper()
-
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("worker report or server stop took more than five seconds")
-	}
-}
-
-func checkRefusedReport(
-	t *testing.T,
-	send func(string, string) (int, string),
-	path string, second <-chan struct{}, stop func(),
-) {
-	t.Helper()
-
-	latest := strings.Replace(reportBody, `"sequence":1`, `"sequence":3`, 1)
-	status, body := send(reportRoute, latest)
-
-	if status != http.StatusServiceUnavailable || !strings.Contains(body, "workers-unavailable") {
-		t.Errorf("after drain: %d %s", status, body)
-	}
-
-	db := storetest.OpenSQL(t, "sqlite", path)
-
-	const unchanged = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE report_sequence=2)=2"
-	requireOK(t, db.QueryRowContext(t.Context(), unchanged).Scan(new(int)))
-
-	if len(second) != 0 {
-		t.Fatal("a second report returned before stop")
-	}
-
-	go stop()
-
-	waitForReport(t, second)
-	waitForReport(t, second)
-}
-
-// Block a real save until shutdown cancels it, leaving the other connection
-// locked throughout. The server tests have their own PostgreSQL database in CI.
+// The server doesn't end while it still saves a worker's report, however long the database
+// takes. What cancels the save is the link's, and the store's.
 func TestStopDuringReport(t *testing.T) {
 	t.Parallel()
 
-	t.Run("SQLite", func(t *testing.T) {
-		t.Parallel()
-
-		store, path, err := sqlite.Folder{State: stateFolder(t), Log: nil}.Open(t.Context())
-		requireOK(t, err)
-		stopDuringReport(t, store, "sqlite", path)
-	})
-	t.Run("PostgreSQL", func(t *testing.T) {
-		t.Parallel()
-
-		path := os.Getenv("AFAKT_TEST_SERVER_POSTGRES")
-		if path == "" {
-			t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
-		}
-
-		store, err := postgres.Open(t.Context(), path)
-		requireOK(t, err)
-		stopDuringReport(t, store, "pgx", path)
-	})
-}
-
-func stopDuringReport(t *testing.T, store records.Store, driver, path string) {
-	t.Helper()
-
-	ctx, state := t.Context(), stateFolder(t)
-	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "api.sock"))
-	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+	cfg.Folders.Link = filepath.Join(cfg.Folders.Store, "link.sock")
 	files := serverfiles.New(nil)
 	api, err := newAPI(cfg, files)
 	requireOK(t, err)
 
-	barrier := failTracking{files, make(chan struct{}), make(chan struct{})}
-	api.Files = barrier
-	resume, saved := make(chan struct{}), make(chan error, 1)
-	save := reportSave(func(ctx context.Context, report worker.Report) error {
-		err := store.SaveWorkerReport(ctx, report)
-		if report.Sequence == 2 {
-			saved <- err
+	saving, resume := make(chan struct{}), make(chan struct{})
+	reports := workers.New(reportSave(func(context.Context, worker.Report) error {
+		close(saving)
 
-			<-resume // Hold the save past the end of HTTP shutdown.
-		}
+		<-resume
 
-		return err
-	})
-	done := make(chan error, 1)
+		return nil
+	}))
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+	ctx, stop := context.WithCancel(t.Context())
+
+	defer stop()
 
 	go func() {
 		creator := secrets.NewCreator(nil, nil, nil, nil)
-		done <- runServer(ctx, slog.Default(), cfg, secret.Bytes{}, creator, nil, files, api,
-			workers.New(save))
+		done <- runServer(ctx, log, cfg, secret.Bytes{}, creator, nil, files, api, reports)
 	}()
 
-	waitForReport(t, barrier.listening)
-	db := storetest.OpenSQL(t, driver, path)
-	checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
-
-	lock, err := db.BeginTx(ctx, nil)
-	requireOK(t, err)
-
-	defer func() { requireOK(t, lock.Rollback()) }()
-
-	_, err = lock.ExecContext(ctx, "UPDATE workers SET name=name WHERE name='studio'")
-	requireOK(t, err)
+	select {
+	case <-addresses:
+	case err := <-done:
+		t.Fatal(err)
+	}
 
 	answered := postReport(t, cfg.Folders.Link)
-	waitForBlockedReport(t, store, driver, lock)
 
-	close(barrier.fail)
-	checkReportStop(t, cfg.Folders.Link, answered, saved, done, resume)
-	requireOK(t, store.Close())
-}
-
-func checkReportStop(t *testing.T, link string, answered <-chan struct{}, saved, done <-chan error,
-	resume chan struct{},
-) {
-	t.Helper()
-
-	// Only a real connection shows that a save outlives HTTP shutdown.
-	deadline := time.After(5 * time.Second)
-	select {
-	case err := <-saved:
-		if !errors.Is(err, context.Canceled) {
-			t.Errorf("blocked save: %v, want cancellation", err)
-		}
-	case <-deadline:
-		t.Fatal("the API failure didn't cancel the blocked save")
-	}
-
-	waitForReport(t, answered)
-
-	_, err := os.Stat(link)
-	if !os.IsNotExist(err) {
-		t.Errorf("the socket stayed open during the save: %v", err)
-	}
+	<-saving
+	stop()
 
 	select {
 	case err := <-done:
@@ -770,55 +573,16 @@ func checkReportStop(t *testing.T, link string, answered <-chan struct{}, saved,
 		close(resume)
 	}
 
-	select {
-	case err := <-done:
-		if !errors.Is(err, io.ErrClosedPipe) {
-			t.Errorf("API failure: %v", err)
-		}
-	case <-deadline:
-		t.Fatal("stop took more than five seconds")
-	}
-}
-
-func waitForBlockedReport(t *testing.T, store records.Store, driver string, lock *sql.Tx) {
-	t.Helper()
-
-	// SQLite has one connection, which the blocked writer holds. PostgreSQL
-	// can tell us directly when another transaction waits for this one.
-	wait, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-
-	if driver == "pgx" {
-		const blocked = `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-			WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`
-
-		var waiting bool
-		for !waiting {
-			requireOK(t, lock.QueryRowContext(wait, blocked).Scan(&waiting))
-		}
-	} else {
-		for wait.Err() == nil {
-			probe, end := context.WithTimeout(wait, 20*time.Millisecond)
-			busy := !store.Connected(probe)
-
-			end()
-
-			if busy {
-				break
-			}
-		}
-
-		requireOK(t, wait.Err())
-	}
+	requireOK(t, <-done)
+	<-answered
 }
 
 // A stop can close the real connection before there's an answer.
 func postReport(t *testing.T, link string) <-chan struct{} {
 	t.Helper()
 
-	body := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
-		"http://localhost/v1/worker-reports", strings.NewReader(body))
+		"http://localhost/v1/worker-reports", strings.NewReader(reportBody))
 	requireOK(t, err)
 	client := clientTransport(t, unixNetwork, link)
 	done := make(chan struct{})
@@ -835,19 +599,180 @@ func postReport(t *testing.T, link string) <-chan struct{} {
 	return done
 }
 
-// Fail startup when the API tries to track its socket, with a report already
-// saving on link.sock and the parent context still live.
-type failTracking struct {
-	httpapi.Files
+// The server's pull of the private image checks the signature with Sigstore, says so when that
+// check can't start, and reports a registry that fails to its log. Only the registry is a
+// stand-in. No part of a refused image arrives, and nothing shows the token.
+func TestImagePull(t *testing.T) {
+	t.Parallel()
 
-	listening, fail chan struct{}
+	site := vmimagetest.PrivateSite(t, runtime.GOARCH)
+
+	var outage sync.Once
+
+	site.Fail = func(*http.Request) int {
+		status := 0
+
+		outage.Do(func() { status = http.StatusBadGateway })
+
+		return status
+	}
+
+	var (
+		logs    bytes.Buffer
+		fetcher vmimage.Fetcher
+	)
+
+	fetcher.Transport = site
+	pull := privateImage(slog.New(slog.NewTextHandler(&logs, nil)), fetcher)
+	cache, token := t.TempDir(), secret.NewBytes([]byte(vmimagetest.PrivateToken))
+
+	_, unsigned := pull.Images.Fetch(t.Context(), token, cache, "latest")
+	parts, err := filepath.Glob(filepath.Join(cache, "[bp]*", "*")) // blobs, partial
+	requireOK(t, err)
+
+	// A signature to check, and a file where Sigstore's trusted root belongs.
+	site.Registry.Sign(t, site.Registry.Tagged(vmimagetest.PrivateRepo, "latest"), []byte("x"))
+	requireOK(t, os.WriteFile(filepath.Join(cache, "sigstore"), nil, 0o600))
+
+	_, unchecked := pull.Images.Fetch(t.Context(), token, cache, "latest")
+
+	const noRoot = "image-pull-failed: Sigstore's trusted root can't be loaded"
+
+	_, cached := pull.Cache.(imagecache.Cache)
+	// The pull drops an image's parts only for this error.
+	if !errors.Is(unsigned, workload.ErrImageUnsigned) ||
+		fmt.Sprint(unsigned) != "image-not-signed" || fmt.Sprint(unchecked) != noRoot ||
+		len(parts) != 0 || !cached || pull.Unsupported != nil {
+		t.Errorf("unsigned %v, unchecked %v, parts %v, %+v", unsigned, unchecked, parts, pull)
+	}
+
+	said := fmt.Sprint(unsigned, unchecked) + logs.String()
+	if !strings.Contains(said, "fault="+faults.ImageRegistryUnreachable.String()) {
+		t.Errorf("the log lacks the registry's fault: %s", &logs)
+	}
+
+	for _, needle := range []string{
+		vmimagetest.PrivateToken,
+		base64.StdEncoding.EncodeToString([]byte(vmimagetest.PrivateToken)),
+		base64.StdEncoding.EncodeToString([]byte(site.SignIn)), "signature=", "session",
+	} {
+		if strings.Contains(said, needle) {
+			t.Errorf("%q is in %s", needle, said)
+		}
+	}
 }
 
-func (f failTracking) Add(string, string) error {
-	close(f.listening)
-	<-f.fail
+const routeValue = "made-up-value-5e02"
 
-	return io.ErrClosedPipe
+func clientTransport(t *testing.T, network, address string) *http.Transport {
+	t.Helper()
+
+	var (
+		dialer    net.Dialer
+		transport http.Transport
+	)
+
+	if strings.HasSuffix(address, "/link.sock") {
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetUnencryptedHTTP2(true)
+	}
+
+	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dialer.DialContext(ctx, network, address)
+	}
+	t.Cleanup(transport.CloseIdleConnections)
+
+	return &transport
+}
+
+// caller sends a body to a method and a path over one network and address, and returns
+// the status and the answer.
+func caller(t *testing.T, network, address string) func(target, sent string) (int, string) {
+	t.Helper()
+
+	transport := clientTransport(t, network, address)
+
+	return func(target, sent string) (int, string) {
+		t.Helper()
+
+		method, path, _ := strings.Cut(target, " ")
+		req, err := http.NewRequestWithContext(
+			t.Context(), method, "http://localhost"+path, strings.NewReader(sent),
+		)
+		requireOK(t, err)
+
+		resp, err := transport.RoundTrip(req)
+		if err != nil {
+			t.Fatal(err)
+
+			return 0, ""
+		}
+
+		defer func() { _ = resp.Body.Close() }()
+
+		body, err := io.ReadAll(resp.Body)
+		requireOK(t, err)
+
+		return resp.StatusCode, string(body)
+	}
+}
+
+// The launch that the route accepts is in Temporal's history, without the provider's
+// credential, and its execution timeout cuts no limit of AgentLauncher.
+func TestLaunchHistory(t *testing.T) {
+	t.Parallel()
+
+	var logs bytes.Buffer
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
+
+	launch := `{"worker":"beta","harness":"claude","llm_profile":"claude-code:try",` +
+		`"image_digest":"sha256:` + strings.Repeat("a", 64) + `","prompt":"- Reply with READY"}`
+	status, body := send("POST /api/v1/agent-launch-requests", launch)
+
+	requireOK(t, stop())
+
+	// The server has stopped, but Temporal still holds its history.
+
+	accepted := regexp.MustCompile(`temporal=(\S+) namespace=(\S+) launch_id=(\w+) worker=beta`)
+	fields := accepted.FindStringSubmatch(logs.String())
+
+	if status != http.StatusAccepted || len(fields) == 0 {
+		t.Fatal("no accepted launch with Temporal coordinates:", status, body)
+	}
+
+	var opts client.Options
+
+	opts.HostPort, opts.Namespace = fields[1], fields[2]
+
+	conn, err := client.DialContext(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer conn.Close()
+
+	events := conn.GetWorkflowHistory(t.Context(), "agent-launch/"+fields[3], "", false, 0)
+	if !events.HasNext() {
+		t.Fatal("the accepted workflow has no history")
+	}
+
+	event, err := events.Next()
+	requireOK(t, err)
+
+	start := event.GetWorkflowExecutionStartedEventAttributes()
+	if start.GetTaskQueue().GetName() != "agents/beta" ||
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil {
+		t.Fatal("Temporal recorded different start options")
+	}
+
+	if strings.Contains(event.String()+logs.String(), routeValue) {
+		t.Error("the provider credential left the gateway")
+	}
 }
 
 const workersRoute = "GET /api/v1/workers"
@@ -998,7 +923,10 @@ func checkVersions(t *testing.T, cfg config.Config, driver, path string) {
 	stop()
 }
 
-const removedAnswer = `{"removed":true}`
+const (
+	reportRoute   = "POST /v1/worker-reports"
+	removedAnswer = `{"removed":true}`
+)
 
 // Liveness: a removal through the API ends the worker's open report at once with
 // removed, and every later report of that ID gets the same.
@@ -1025,7 +953,7 @@ func TestRemovedWorkerReport(t *testing.T) {
 
 	// The first report has registered the worker once the API has it.
 	tag := awaitTag(ctx, t, api, route)
-	_, status := workerExchange(ctx, t, api, http.MethodDelete, route, tag)
+	_, status := workerExchange(ctx, t, api, http.MethodDelete, route, tag, "")
 
 	select {
 	case body := <-answered:
@@ -1090,7 +1018,7 @@ func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path str
 
 	var tag string
 	for tag == "" && ctx.Err() == nil {
-		tag, _ = workerExchange(ctx, t, api, http.MethodGet, path, "")
+		tag, _ = workerExchange(ctx, t, api, http.MethodGet, path, "", "")
 	}
 
 	return tag

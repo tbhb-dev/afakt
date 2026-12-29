@@ -70,7 +70,7 @@ mcpProfiles:
 
 - **The profile can have the limits itself.** A spec can then leave them out, or take some of them away. If a server needs limits and neither has them, the answer is `400`.
 - **Everything adds up.** An agent gets the tools of all its MCP profiles, and those in `mcpServers` and `afaktTools`. If two of them list the same tool, a call has to fit the limits of one. When one of them loses the tool, the other still gives it.
-- **afakt writes the profile out** when it creates the agent, as it does with groups. The agent's rights also have the profile's ID and version.
+- **afakt writes the profile out into the agent's rights** at its creation, as it does with groups. The spec stays as it is, and the rights also have the profile's ID and version.
 - **A change can only take something away from existing agents.** If the operator removes a tool or a limit's entry, the next call fails. A tool that joins is only for new agents. After a deletion, the profile gives nobody a right.
 - **Only the operator creates, changes, or deletes one,** as with [servers](servers.md#the-stored-server). Each change goes into the audit log.
 - **A profile doesn't name other profiles.** One look at it shows everything that it gives.
@@ -125,9 +125,9 @@ For such a server, the operator lists arguments in `limitBy`, such as `owner` an
 
 - **Each spec needs `limits` for the server,** and each entry has a value for every argument in `limitBy`. Otherwise, the answer is `400`. An agent profile can have the entries, and a spec can only take some away.
 - **Upper and lower case count.** GitHub also accepts `Shop` for `shop`, and the gateway refuses it.
-- **A call without one of these arguments fails,** also where the tool would allow that.
+- **A call without one of these arguments fails,** also where the tool would allow that. The exceptions are the tools in `withoutLimits`, described next.
 - **A tool that lacks one of these arguments in its schema can't be in a spec,** such as a search in all repositories. To allow one, the operator lists it in the server's `withoutLimits`. An agent then gets it only from an MCP profile or its agent profile, and with it everything that the credential allows.
-- **The operator sees every other argument before they accept a tool.** An ID such as `sub_issue_id` can lead to another repository, and so can the text of a search. The gateway can't see that. A tool with a new argument needs a new acceptance.
+- **The operator sees every other argument before they accept a tool.** An ID such as `sub_issue_id` can lead to another repository, and so can the text of a search. The gateway can't see that. If the server later adds an argument to a tool, a call that has it fails until the operator accepts the new list.
 - **These settings count at each call,** also for agents from before a change. If an agent's rights have no value for a new argument in `limitBy`, its calls fail.
 
 **For GitHub, afakt's guide lists the tools that passed a trial.** The trial calls each one with IDs from a second repository. Whether GitHub's server checks those against `owner` and `repo` isn't known yet, and until then only tools that passed belong in the accepted list.

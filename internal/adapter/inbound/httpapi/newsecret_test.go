@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 const tcpNetwork, unixNetwork = "tcp", "unix"
@@ -118,7 +119,7 @@ func serve(t *testing.T, network string, register registerFunc) *server {
 	requireOK(t, register(ctx, mux, log))
 
 	// A request that runs the checks panics.
-	checks := httpapi.Checks{"down": nil}
+	checks := health.Checks{"down": nil}
 
 	go func() { done <- httpapi.ServeListener(ctx, log, listener, mux, checks) }()
 

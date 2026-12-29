@@ -49,6 +49,38 @@ A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them t
 
 For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
 
+## A claimed start
+
+### Entries in a report
+
+In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
+
+The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet. No route claims a start yet.
+
+### Outcome and end
+
+Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
+
+Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/end`. Beside what an outcome message has, it says whether a marker for the creation of the machine existed. In one transaction, the server closes both output streams and ends the start, which gives the room back. An outcome that's already stored stays. Otherwise, the end brings it. The server also compares each stream's stored bytes with the expected size. If some didn't arrive, the stream is `missing`, whatever the worker says.
+
+A late or repeated end doesn't change anything, so a newer start of the same workload keeps its room.
+
+### Stop
+
+To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `termination_grace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+
+### Stops in the answer
+
+After ten seconds at the latest, each report gets its answer, with every pending stop of that worker. For each stop, it gives the start and the reservation number, and also why and with which `termination_grace`. It also has the latest control number. The worker stores that number and repeats it in its next report. Until the server has the end, each answer has the stop again, so a lost answer doesn't lose a stop.
+
+Entries for a start that the server doesn't know get a stop as well, and so do entries for an ended start or another reservation. Each of these stops has the mark `unknown`. For one of them, the worker removes only the virtual machine of that start and reservation.
+
+A new stop ends the wait of the open report at once. It doesn't if the report already repeats the stop's number, or has no number, so server and worker never go round in a quick loop. A replaced report gets an empty answer.
+
+### A lost start
+
+A report ends a claimed start as `lost` if it leaves the start out, but only under three conditions. Its list says that it's complete, it's the newest report of the worker's current run, and its control number is at least the one of the claim. In that case, an outcome that's already known stays, and each output stream that's still open becomes `missing`. To find out what the command did, somebody can still look at the files on the worker, because the server doesn't delete any. Silence isn't enough.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)
@@ -79,6 +111,8 @@ Ending the launch cuts every stream within a second of the commit, and later req
 2. The worker pulls the image into its cache, if there is one, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the two disks with write access, and the image without it, then calls `workspace.hydrate`.
 3. With a repository, the guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Without one, the guest mounts the disks and answers. Whether a hydration may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
 
+On `main`, nothing claims a workload yet. A start checks the free disk space first, and then fetches the images and checks each part by its digest, before the supervisor runs.
+
 [Hydration](workspaces/contents.md#hydration) has the details.
 
 ## Suspend and resume
@@ -91,6 +125,14 @@ Ending the launch cuts every stream within a second of the commit, and later req
 [Suspend and resume](workspaces/suspend-and-resume.md) has the details.
 
 ## Restarts
+
+On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends with its worker. A named worker on a Mac that starts while an old supervisor still runs does this:
+
+1. It tries the lock of every `.worker-NAME` file in its folder, also those of earlier names, without waiting.
+2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
+3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
+
+The design goes further:
 
 - **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
 - **What doesn't survive.** If the worker can't adopt a guest, the workload is `lost`, and a launch in it ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.

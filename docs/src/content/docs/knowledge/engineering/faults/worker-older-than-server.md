@@ -50,7 +50,7 @@ A test with the built-in Temporal and a stand-in for the workload reproduced the
 
 ## Prevention
 
-None. The server doesn't ask a worker for its version. Update the workers before the server. To go back, change the server first.
+None. The server doesn't check a worker's version when it takes a launch. Update the workers before the server. To go back, change the server first.
 
 ## Detection
 
@@ -68,4 +68,4 @@ Update the worker to the server's version, and send the request again.
 
 ### Not built yet
 
-The server doesn't compare its version with a worker's.
+The server compares its version with each worker's in [the list of workers](../../../manual/reference/commands/afakt/afakt-worker-list.1.md), but it doesn't refuse a launch because of a difference.

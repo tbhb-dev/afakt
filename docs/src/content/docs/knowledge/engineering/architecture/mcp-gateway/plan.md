@@ -58,7 +58,7 @@ Approvals follow later, once the web UI has a place for the answer.
 
 ## Changes to other designs
 
-These pages change once the operator approves the design:
+The operator has approved the design, so these pages change next:
 
 | Page | Change |
 | --- | --- |
@@ -67,7 +67,7 @@ These pages change once the operator approves the design:
 | [Fields of the agent spec](../agents/spec/fields.md), its [overview](../agents/spec/index.md), and [rendering](../agents/spec/rendering.md#tools-from-the-gateway) | `mcpServers` moves out of `harnessSettings` and gets tools. `afaktTools` is new. Trial 5 may give `agy` a switch |
 | [Agent identity](../agents/identity.md#rights-fixed-at-creation), [agent profile](../agents/execution.md#the-agent-profile), and [later launches](../agents/spec/later-launches.md#choices-of-a-message) | Rights include tools and permissions in the API. A conversation's profile can add some. Without a launch, a request for a tool doesn't get `403` |
 | The requirement on a [request without a launch](../../../../../../requirements/server/request-without-launch.yaml) | The same exception from `403` |
-| [Secret types](../secrets/types.md#types), [providers](../secrets/providers.md#each-provider), [access](../secrets/access.md#grants), and [rotation](../secrets/rotation.md#sign-ins-that-change-in-use) | `mcp-token` and `mcp-login`, which only the gateway can use, the purposes `tool-calls` and `tool-list`, and a renewal without a vendor's tool |
+| [Secret types](../secrets/types.md#types), [providers](../secrets/providers.md#each-provider), [access](../secrets/access.md#grants), and [rotation](../secrets/rotation.md#sign-ins-that-change-in-use) | `mcp-token`, `mcp-login`, and `mcp-github-app`, which only the gateway can use, the purposes `tool-calls` and `tool-list`, and a renewal without a vendor's tool |
 | [Failures](../secrets/failures.md) and [exposure](../secrets/exposure.md) of secrets | The gateway's errors, and what a stolen token opens |
 | [Audited actions](../audit/actions.md) | `mcp-servers.create`, `mcp-servers.update`, `mcp-servers.delete`, and refused calls |
 | [Network policies](../workloads/network-policies.md#open-questions) | An answer to the question about Cedar, and the types of `Mcp` |
@@ -77,9 +77,11 @@ These pages change once the operator approves the design:
 | The terms [MCP gateway](../../../terms/mcp-gateway.md), [tool table](../../../terms/tool-table.md), [tool approval](../../../terms/tool-approval.md), and [agent profile](../../../terms/agent-profile.md) | The table has the accepted tools. Approvals come later, and from the operator |
 | [Threats](../../security/threats/index.md), [boundaries](../../security/boundaries/index.md), and [assets](../../security/assets/index.md) | The [additions](trust.md#changes-to-the-threat-model), each with its build |
 
+**RFC 0008 changes the model of workloads,** and the rights of an agent refer to it. Once that model moves into the architecture pages, the fields, names, and parents in [grants and records](calls.md) follow it. Builds 5, 7, and 8 wait for that. The others don't depend on it.
+
 ## Draft records
 
-**Requirements** for the server: a call [outside the agent's rights](../../../../../../requirements/server/tool-outside-rights.yaml) or [its limits](../../../../../../requirements/server/tool-argument-limits.yaml) fails, and each one has [a record first](../../../../../../requirements/server/tool-call-record.yaml). Agents get [the accepted tools](../../../../../../requirements/server/accepted-tools.yaml). A credential goes to [its own address](../../../../../../requirements/server/tool-credential-one-address.yaml), and [only through the gateway](../../../../../../requirements/server/tool-credential-only-gateway.yaml). The gateway answers [in time](../../../../../../requirements/server/tool-call-time-limit.yaml), and sends a call [once](../../../../../../requirements/server/tool-call-once.yaml). afakt's own tools [act as the agent](../../../../../../requirements/server/tool-acts-as-agent.yaml).
+**Requirements** for the server: a call [outside the agent's rights](../../../../../../requirements/server/tool-outside-rights.yaml) or [its limits](../../../../../../requirements/server/tool-argument-limits.yaml) fails, a tool that leaves [an MCP profile](../../../../../../requirements/server/mcp-profile-change.yaml) stops working at once, and each one has [a record first](../../../../../../requirements/server/tool-call-record.yaml). Agents get [the accepted tools](../../../../../../requirements/server/accepted-tools.yaml). A credential goes to [its own address](../../../../../../requirements/server/tool-credential-one-address.yaml), and [only through the gateway](../../../../../../requirements/server/tool-credential-only-gateway.yaml). The gateway answers [in time](../../../../../../requirements/server/tool-call-time-limit.yaml), and sends a call [once](../../../../../../requirements/server/tool-call-once.yaml). afakt's own tools [act as the agent](../../../../../../requirements/server/tool-acts-as-agent.yaml).
 
 **Constraints:** [names of tools in `agy`](../../../../../../constraints/agy-tool-names.yaml), and [Codex's version of MCP](../../../../../../constraints/codex-mcp-session.yaml). Also the [time limits of the harnesses](../../../../../../constraints/harness-tool-time-limits.yaml).
 

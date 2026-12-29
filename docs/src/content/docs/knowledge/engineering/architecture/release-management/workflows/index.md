@@ -64,7 +64,7 @@ Once the build is over, that same setting says when the next release opens:
 
 | Start | The next release opens |
 | --- | --- |
-| `merge` | At once, if something has merged that no release contains yet |
+| `merge` | At once, if a merge has changed one of the product's artifacts, and no release contains it yet |
 | `schedule` | At the next set time, if there's something new. If a set time has passed during the build, it opens at once |
 | `request` | Only if somebody has requested one. Another merge isn't enough |
 
@@ -91,7 +91,7 @@ A release counts as settled when nothing more has to happen for it. afakt works 
 | State of the release | It counts as settled |
 | --- | --- |
 | `open` | Never |
-| `released` | Once it's in each channel that still takes it, at each destination there |
+| `released` | Once it's in each channel that still takes it, at each destination there. After an undone withdrawal, that includes [taking off the mark](publication/attempts.md#the-writes-of-an-attempt) |
 | `withdrawn` | Once no destination offers it any more, unless the operator has left it there. Each product with the bad code has its `defect`, even if that still waits for a yes |
 | `dropped` | Always |
 

@@ -49,7 +49,7 @@ This page is a proposal. An agent can only use servers that the operator has add
 3. Once a day, afakt lists the tools again and compares them with the list that it saw last. A tool that the operator left out then doesn't count as new each day. `afakt mcp server check NAME` does it at once.
 4. After a change, `list` and `view` say so. `afakt mcp server update NAME --accept-tools` shows the difference and stores a new list.
 
-Until then, agents don't see a new tool. For a changed one, they see the old description, and a call that no longer fits gets the server's own error. **If a tool does something else under the same description, afakt can't notice.**
+Until then, agents don't see a new tool. For a changed one, they see the old description, and a call that no longer fits gets the server's own error. On a server with `limitBy`, the gateway itself refuses a call with an argument that the accepted list doesn't have. **If a tool does something else under the same description, afakt can't notice.**
 
 When afakt binds a launch, it notes the number of each server's list. Until its end, [the launch's list](calls.md#the-tools-of-a-launch) then never grows and keeps its texts, also after a restart of the server.
 
@@ -81,6 +81,7 @@ A credential is an ordinary [secret](../secrets/index.md) of one of these new ty
 - **The gateway needs a [grant](../secrets/access.md#grants) for the value.** Its purpose is `tool-calls` for the calls of a launch through one server, and `tool-list` for listing the tools.
 - **These secrets work only through the gateway.** A list `credentials` is going to join the workload spec, for secrets that afakt's proxy adds to a workload's requests. The server [refuses](../../../../../../requirements/server/tool-credential-only-gateway.yaml) all secrets from this table there. Otherwise, a workload could use one past its grants and records.
 - **An App for tools is an App of its own.** Reading and pushing with Git need fewer rights, and the credentials for them have the type `github-app` of RFC 0009. If both shared a type, a workload's spec could use the App for tools past the gateway.
+- **The tokens of an App end with its key.** They're only in the server's memory. When the operator rotates or deletes the secret, or deletes the MCP server, the server revokes its token at GitHub. If GitHub doesn't answer, the token ends by itself within an hour.
 - **A GitHub App needs `--limit-by`.** Without it, `afakt mcp server create` fails. An operator who wants no limits says so with `--no-limits`.
 - **To check a new credential,** its provider lists the server's tools with it. The same deny list as for calls applies, and the check follows no redirect.
 - **All agents share the credential.** The other server sees one account, and only afakt's records tell which agent called. A credential can have more rights than each single agent, as on GitHub. The gateway then [limits the tools and their arguments](calls.md#limits-on-arguments).

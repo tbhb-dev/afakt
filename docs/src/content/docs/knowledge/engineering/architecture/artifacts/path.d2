@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+agent: "Agent in a workload,\nwith its files"
+publish: "afakt-server\nchecks rights, limits,\nand the base version"
+files: "Artifact store:\na folder, or S3" {
+  shape: cylinder
+}
+database: "Database:\nversions and\nlists of files" {
+  shape: cylinder
+}
+listener: "Artifact listener\nof afakt-server"
+browser: "Person's browser:\na page in a closed frame" {
+  shape: person
+}
+
+agent -> publish: "a command, or a second\nworkload with the output"
+publish -> files: 1. files
+publish -> database: 2. version
+files -> listener
+database -> listener
+listener -> browser: "ID.artifacts.localhost, or\nID.artifacts.example.com"

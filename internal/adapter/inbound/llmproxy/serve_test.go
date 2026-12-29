@@ -8,8 +8,10 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -144,6 +146,50 @@ func TestRequest(t *testing.T) {
 			t.Errorf("32 MiB: %d bytes", len(got))
 		}
 	})
+}
+
+// headed is a link whose answer has headers of its own.
+type headed map[string][]string
+
+func (h headed) Send(
+	_ context.Context, _ string, message io.Reader,
+) (llm.ModelResponse, io.ReadCloser, error) {
+	_, err := io.Copy(io.Discard, message)
+
+	return llm.ModelResponse{Status: http.StatusOK, Header: h},
+		io.NopCloser(strings.NewReader("theirs")), err
+}
+
+// An answer keeps every header and value of the server's answer, and gets no other one.
+func TestAnswerHeaders(t *testing.T) {
+	t.Parallel()
+
+	near, far := net.Pipe()
+	sent := headed{"Content-Length": {"6"}, "Set-Cookie": {"c=d", "a=b"}}
+
+	go llmproxy.Serve(context.Background(), far, sent)
+
+	t.Cleanup(func() { _ = near.Close() })
+
+	client := agent{Conn: near, answers: bufio.NewReader(near)}
+	client.send(plain)
+
+	response, err := http.ReadResponse(client.answers, nil)
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer func() { _ = response.Body.Close() }()
+
+	body, err := io.ReadAll(response.Body)
+	want := http.Header{"Content-Length": {"6"}, "Set-Cookie": {"c=d", "a=b"}}
+
+	if err != nil || string(body) != "theirs" ||
+		!maps.EqualFunc(response.Header, want, slices.Equal) {
+		t.Errorf("got %v %q, %v", response.Header, body, err)
+	}
 }
 
 func TestStream(t *testing.T) {

@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 The **MCP gateway** is the part of `afakt server` that gives agents their tools. The tools belong to servers that speak the Model Context Protocol, such as GitHub's or [afakt's own](../mcp/index.md). To an agent, they look like one server with the tools that it may use. For each call, the gateway first decides. Then it writes a record, and adds the credential on the way out.
 
-**Everything on these pages is a proposal, and none of it exists yet.** The [questions](#questions-for-the-operator) are the choices to look at first.
+**These pages are a proposal, and nobody has built any of this.** The operator has approved the design, with these [decisions](#decisions-of-the-operator).
 
 | Page | Covers |
 | --- | --- |
@@ -103,16 +103,18 @@ The first version leaves these out:
 | Limits on spending | A server that costs money for each call |
 | Prompts, resources, and tasks of MCP | Harnesses that use them. `agy` ignores resources, and only Claude Code uses prompts |
 
-## Questions for the operator
+## Decisions of the operator
 
-| Question | Recommendation | With the other answer |
+The operator approved each of these recommendations:
+
+| Question | Decision | With the other answer |
 | --- | --- | --- |
 | Is afakt's MCP server an ordinary server behind the gateway? | Yes | It needs grants and records of its own |
 | Does a server belong to a project or to the whole installation? | To a project, like the [secret](../secrets/types.md#record-and-value) that it uses | All projects share one list, and a rule says which may use what |
 | Does the operator accept a server's tools, and again after a change? | Yes. Agents keep the accepted text meanwhile | There's less to do, and a server can change what every agent reads |
 | Do `mcpServers` and `afaktTools` go to the top of the agent spec? | Yes, because they're rights. Today's plan has `mcpServers` among the harness's settings | A right stands among wishes for the harness |
 | Does a tool of afakt's own also give the permission in the API? | Yes, in both fields of the spec | The operator has to set both |
-| Which credential does GitHub's server get? | **Decided by the operator:** a privileged one, because the gateway authorizes each tool. The gateway also [limits the repositories](calls.md#limits-on-arguments). It's a GitHub App's, and not a person's token. Pushes and merges are still [steps of afakt](../audit/actions.md#github) | With a weak token for each purpose, GitHub limits an agent a second time. The operator then has a token and a server entry for each set of rights |
+| Which credential does GitHub's server get? | A privileged one, because the gateway authorizes each tool. The gateway also [limits the repositories](calls.md#limits-on-arguments). It's a GitHub App's, and not a person's token. Pushes and merges are still [steps of afakt](../audit/actions.md#github) | With a weak token for each purpose, GitHub limits an agent a second time. The operator then has a token and a server entry for each set of rights |
 | Can a spec use a reusable set of tools? | Yes, with optional [MCP profiles](calls.md#mcp-profiles). The operator proposed them. A spec can still list tools itself, and adds its own repositories | Each spec repeats its tools and limits |
 | Does a call without a rule fail? In the approved requirement on [standing answers](../../../../../../requirements/server/standing-answer.yaml), the case `no-rule` expects a question | Yes, for tools behind the gateway, and only that case changes. Nobody can answer a question yet, and silence must not become a yes | The gateway needs approvals first |
 | Does the first version have approvals? | No. The server refuses a spec with one | The first useful version comes later |

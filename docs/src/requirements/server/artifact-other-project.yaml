@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvwvf9aaq9bry4v3q7wv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an agent requests an artifact of another project
+  system: server
+  shall: answer as if the artifact didn't exist
+x-afakt-reason: Projects are the border of what an agent may know, and even a refusal would tell it that the artifact exists.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-operation:
+    method: test
+    level: part
+    shows: Each operation with the ID and with the address gets `not-found`, the same as for an ID that never existed.
+  lists:
+    method: test
+    level: part
+    shows: A list with every filter has no artifact of another project.
