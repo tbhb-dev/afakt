@@ -26,8 +26,8 @@ Each row is one pull request of at most 400 added lines of code. Nobody has meas
 | --- | --- | --- |
 | 1 | `afakt mcp server check --url URL`. It lists the tools at an address that doesn't need a credential, how much text each adds, and their full names. afakt doesn't store them | Nothing |
 | 2 | Servers and accepted tools in the database, their routes, and the commands `create`, `list`, `view`, `update`, and `delete` | 1 |
-| 3 | Secrets of the type `mcp-token`, which only the gateway can use, and only for their address | 2, and trial 3 |
-| 4 | The decision with Cedar, as a package of its own | Trial 4 |
+| 3 | Secrets of the types `mcp-token` and `github-app`. For tool calls, only the gateway can use them, and only for their address | 2, and trial 3 |
+| 4 | The decision with Cedar and [limits on arguments](calls.md#limits-on-arguments), as a package of its own | Trial 4 |
 | 5 | The gateway in both versions of the protocol. It finds the launch and lists its tools | 2, 4, trial 1, and [step 4 of the agents](../agents/spec/steps.md#steps), which puts launches into the database |
 | 6 | Calls, with their rows, grants, and limits | 3 and 5 |
 | 7 | `mcp.afakt.internal` in the workload's proxy | 5 |
@@ -38,6 +38,7 @@ Each row is one pull request of at most 400 added lines of code. Nobody has meas
 | 12 | Sign-ins of the type `mcp-login` | 3 |
 | 13 | Their renewal | 6 and 12 |
 | 14 | The gateway over the Agent Client Protocol (ACP) | 8, trial 2, and step 8 of the agents |
+| 15 | The routes and commands for [MCP profiles](calls.md#mcp-profiles) | 8 |
 
 Approvals follow later, once the web UI has a place for the answer.
 
@@ -51,7 +52,7 @@ Approvals follow later, once the web UI has a place for the answer.
 | --- | --- | --- |
 | 1 | Each harness of afakt's image, against a gateway that doesn't announce changes and answers Codex's `GET` with 405 | Whether the gateway works without open connections. If not, it keeps one for each launch. Earlier trials showed that this works |
 | 2 | Codex and `agy` over ACP. The server is in their file, with the time limit in one run and without it in another | How long a call can take there |
-| 3 | GitHub's server, and a token that can only read selected repositories | Which version of the protocol it speaks, and whether `issue_read` works. Earlier trials used a server of afakt's own |
+| 3 | GitHub's server, with the token of a GitHub App for a test organization | Whether it accepts such a token, which nobody has tried. Otherwise, a machine account's token takes its place. Also which version of the protocol it speaks, and which of its tools take a repository in a second place |
 | 4 | The [rules for calls](calls.md#the-decision) in Cedar for Go. One call lacks an argument, and another has one of the wrong type | The types, and whether each error refuses |
 | 5 | A list of allowed servers for `agy` in `/etc/antigravity/admin_settings.json`, and a server in the repository | Whether `agy` has a switch after all. Google documents this one, and nobody has tried it here |
 
@@ -78,7 +79,7 @@ These pages change once the operator approves the design:
 
 ## Draft records
 
-**Requirements** for the server: a call [outside the agent's rights](../../../../../../requirements/server/tool-outside-rights.yaml) fails, and each one has [a record first](../../../../../../requirements/server/tool-call-record.yaml). Agents get [the accepted tools](../../../../../../requirements/server/accepted-tools.yaml). A credential goes to [its own address](../../../../../../requirements/server/tool-credential-one-address.yaml), and [only through the gateway](../../../../../../requirements/server/tool-credential-only-gateway.yaml). The gateway answers [in time](../../../../../../requirements/server/tool-call-time-limit.yaml), and sends a call [once](../../../../../../requirements/server/tool-call-once.yaml). afakt's own tools [act as the agent](../../../../../../requirements/server/tool-acts-as-agent.yaml).
+**Requirements** for the server: a call [outside the agent's rights](../../../../../../requirements/server/tool-outside-rights.yaml) or [its limits](../../../../../../requirements/server/tool-argument-limits.yaml) fails, and each one has [a record first](../../../../../../requirements/server/tool-call-record.yaml). Agents get [the accepted tools](../../../../../../requirements/server/accepted-tools.yaml). A credential goes to [its own address](../../../../../../requirements/server/tool-credential-one-address.yaml), and [only through the gateway](../../../../../../requirements/server/tool-credential-only-gateway.yaml). The gateway answers [in time](../../../../../../requirements/server/tool-call-time-limit.yaml), and sends a call [once](../../../../../../requirements/server/tool-call-once.yaml). afakt's own tools [act as the agent](../../../../../../requirements/server/tool-acts-as-agent.yaml).
 
 **Constraints:** [names of tools in `agy`](../../../../../../constraints/agy-tool-names.yaml), and [Codex's version of MCP](../../../../../../constraints/codex-mcp-session.yaml). Also the [time limits of the harnesses](../../../../../../constraints/harness-tool-time-limits.yaml).
 

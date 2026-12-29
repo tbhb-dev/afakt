@@ -38,14 +38,16 @@ The **MCP gateway** is the part of `afakt server` that gives agents their tools.
 
 ## An example
 
-Two agents, one with Claude Code and one with Codex, each read an issue on GitHub and publish a page. The operator prepares that once. At a hidden prompt, they paste a token that can only read `example/shop`:
+Two agents, one with Claude Code and one with Codex, each read an issue on GitHub and publish a page. For that, the operator first stores the key of a GitHub App, which can read and write in all repositories of `example`. Then they add GitHub's server:
 
 ```sh
-afakt secret create mcp-token github-read --url https://api.githubcopilot.com/mcp/readonly
-afakt mcp server create github --url https://api.githubcopilot.com/mcp/readonly --secret github-read
+afakt secret create github-app github-tools --url https://api.githubcopilot.com/mcp/
+afakt mcp server create github --url https://api.githubcopilot.com/mcp/ --secret github-tools --limit-by owner,repo
 ```
 
-The second command shows the server's tools, and the operator accepts them. Then each agent gets a spec. For the other agent, only `harness` and `llmProfile` differ:
+The second command shows the server's tools, and the operator accepts some of them. Because of `--limit-by`, a spec has to say [which repositories](calls.md#limits-on-arguments) its tools may use.
+
+Now each agent gets a spec. For the other agent, only `harness` and `llmProfile` differ:
 
 ```yaml
 harness: claude
@@ -54,6 +56,7 @@ prompt: Read issue 12 of example/shop, and publish a page that explains it.
 mcpServers:
   - name: github
     tools: [issue_read, list_issues]
+    limits: [{owner: example, repo: shop}]
 afaktTools: [artifacts]
 ```
 
@@ -63,11 +66,12 @@ afaktTools: [artifacts]
 mcpServers:
   - name: github
     tools: [issue_read, list_issues]
+    limits: [{owner: example, repo: shop}]
   - name: afakt
     tools: [artifacts_list, artifacts_edit]
 ```
 
-The agent then sees four tools, such as `github__issue_read` and `afakt__artifacts_list`. What if it calls `github__issue_write`? The gateway refuses, and GitHub doesn't hear of it. Afterward, `afakt mcp call list --agent ID` shows every call, the refused one too.
+The agent then sees four tools, such as `github__issue_read` and `afakt__artifacts_list`. What if it calls `github__issue_write`, or reads an issue of `example/payroll`? The credential could do both. The gateway refuses, and GitHub doesn't hear of it. Afterward, `afakt mcp call list --agent ID` shows every call, the refused one too.
 
 ## The place of afakt's own server
 
@@ -108,7 +112,8 @@ The first version leaves these out:
 | Does the operator accept a server's tools, and again after a change? | Yes. Agents keep the accepted text meanwhile | There's less to do, and a server can change what every agent reads |
 | Do `mcpServers` and `afaktTools` go to the top of the agent spec? | Yes, because they're rights. Today's plan has `mcpServers` among the harness's settings | A right stands among wishes for the harness |
 | Does a tool of afakt's own also give the permission in the API? | Yes, in both fields of the spec | The operator has to set both |
-| Which token does GitHub's server get? | One that can only read, and only [selected repositories](trust.md#changes-to-the-threat-model). Pushes and pull requests are still [steps of afakt](../audit/actions.md#github) | A stranger's issue can get private code out, or agents write in the operator's name |
+| Which credential does GitHub's server get? | **Decided by the operator:** a privileged one, because the gateway authorizes each tool. The gateway also [limits the repositories](calls.md#limits-on-arguments). It's a GitHub App's, and not a person's token. Pushes and merges are still [steps of afakt](../audit/actions.md#github) | With a weak token for each purpose, GitHub limits an agent a second time. The operator then has a token and a server entry for each set of rights |
+| Can a spec use a reusable set of tools? | Yes, with optional [MCP profiles](calls.md#mcp-profiles). The operator proposed them. A spec can still list tools itself, and adds its own repositories | Each spec repeats its tools and limits |
 | Does a call without a rule fail? In the approved requirement on [standing answers](../../../../../../requirements/server/standing-answer.yaml), the case `no-rule` expects a question | Yes, for tools behind the gateway, and only that case changes. Nobody can answer a question yet, and silence must not become a yes | The gateway needs approvals first |
 | Does the first version have approvals? | No. The server refuses a spec with one | The first useful version comes later |
 | May the operator's own Claude Code, outside a workload, use afakt's tools? | [Not at first](../mcp/index.md#clients-outside-a-workload) | The API needs a sign-in before that |

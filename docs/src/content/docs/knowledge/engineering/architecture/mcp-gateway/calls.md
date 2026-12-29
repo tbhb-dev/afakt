@@ -12,6 +12,8 @@ sidebar: {label: Grants and records, order: 2}
 x-afakt-relations:
   describes:
     - ../../../../../../requirements/server/tool-outside-rights.yaml
+    - ../../../../../../requirements/server/tool-argument-limits.yaml
+    - ../../../../../../requirements/server/mcp-profile-change.yaml
     - ../../../../../../requirements/server/tool-call-record.yaml
     - ../../../../../../requirements/server/standing-answer.yaml
 ---
@@ -32,8 +34,10 @@ These fields join the [agent spec](../agents/spec/fields.md). `mcpServers` moves
 | `mcpServers` | A list with one entry for each server, at most 16 | The profile's list, or none |
 | `mcpServers[].name` | A server of the project, or `afakt` | Refused |
 | `mcpServers[].tools` | 1 to 128 tools by their original names. No sign stands for every tool | Refused |
+| `mcpServers[].limits` | A list of allowed combinations of [arguments](#limits-on-arguments), at most 32 | Any argument is fine, unless the server has `limitBy`. Then the spec gets `400` |
 | `mcpServers[].approve` | Those of the tools that need an [approval](#approvals-later). Until approvals exist, a list with names gets `400` | None |
 | `afaktTools` | [Groups](../mcp/index.md#groups) of afakt's own tools | The profile's list, or none |
+| `mcpProfiles` | A list of [MCP profiles](#mcp-profiles), at most 8. Each entry has a `name`, and `limits` for its servers if they need some | The agent profile's list, or none |
 
 - **The server checks both fields at the agent's creation.** For an unknown server or group, or a tool that nobody accepted, the answer is `400` with the field, and afakt doesn't create the agent.
 - **An entry `afakt` in `mcpServers` replaces the profile's groups.** With `artifacts_list` alone there, the agent gets that one tool. The groups come along only if `afaktTools` names them too.
@@ -42,6 +46,36 @@ These fields join the [agent spec](../agents/spec/fields.md). `mcpServers` moves
 - **A tool of afakt's own also gives the permission that it needs in the API,** from a group or by its name under `afakt`. Tools of other servers never do.
 - **An agent profile has the same fields,** once [profiles](../agents/execution.md#the-agent-profile) exist. They're the default for its agents, and also the limit. A spec with more gets `400`.
 - **A launch gets the tools of the profile in force,** also with another harness. A task's profile never changes. A conversation's can, and may add tools for later launches.
+
+## MCP profiles
+
+An **MCP profile** is a named set of tools for more than one agent. It's optional, because a spec can also list its tools itself. The operator creates one from a file:
+
+```yaml
+name: issue-reader
+mcpServers:
+  - name: github
+    tools: [issue_read, list_issues]
+afaktTools: [artifacts]
+```
+
+A spec then needs only the name, and the repositories that this agent may use:
+
+```yaml
+mcpProfiles:
+  - name: issue-reader
+    limits:
+      github: [{owner: example, repo: shop}]
+```
+
+- **The profile can have the limits itself.** A spec can then leave them out, or take some of them away. If a server needs limits and neither has them, the answer is `400`.
+- **Everything adds up.** An agent gets the tools of all its MCP profiles, and those in `mcpServers` and `afaktTools`. If two of them name the same tool, a call has to fit the limits of one.
+- **afakt writes the profile out** when it creates the agent, as it does with groups. The agent's rights also have the profile's ID and version.
+- **A change can only take something away from existing agents.** If the operator removes a tool or a limit's entry, the next call fails. A tool that joins is only for new agents. After a deletion, the profile gives nobody a right.
+- **Only the operator creates, changes, or deletes one,** as with [servers](servers.md#the-stored-server). Each change goes into the audit log.
+- **A profile doesn't name other profiles.** One look at it shows everything that it gives.
+
+An [agent profile](../agents/execution.md#the-agent-profile) is something else: it has the defaults and limits for a whole agent. It can list MCP profiles, and its agents then can't use another one.
 
 ## The tools of a launch
 
@@ -76,11 +110,26 @@ unless { context.arguments has owner && context.arguments.owner == "example" };
 ```
 
 - **The profile's current list also counts for each call.** If somebody takes a tool out of the profile, the next call of a running launch fails, even with the tool in the agent's spec.
+- **Each entry of `limits` becomes a condition of the `permit`.** A call has to fit one entry in full.
 - **An error refuses the call,** as in [network policies](../workloads/network-policies.md#context).
 - **The gateway sends on the arguments that it decided about.** It refuses a call with the same key twice, or with `Owner` where the tool has `owner`. Some servers take those for the same key, and a rule doesn't.
 - **A rule about an argument that no accepted tool has doesn't load.** Cedar can't find that mistake by itself, because each tool has other arguments.
 - **What a server says about its tools never decides.** A tool can call itself read-only and still write.
 - **Without a launch, a workload has no tools.** That includes each one with `--local`.
+
+## Limits on arguments
+
+A credential often allows more than one agent should do. The operator gives GitHub's server a privileged one on purpose, so **only the gateway stands between an agent and everything that the credential can do.** The name of a tool isn't enough for that, because `issue_read` can read every repository.
+
+For such a server, the operator lists arguments in `limitBy`, such as `owner` and `repo`. Then these rules apply:
+
+- **Each spec needs `limits` for the server,** and each entry has a value for every argument in `limitBy`. Otherwise, the answer is `400`. An agent profile can have the entries, and a spec can only take some away.
+- **Upper and lower case count.** GitHub also accepts `Shop` for `shop`, and the gateway refuses it.
+- **A call without one of these arguments fails,** also where the tool would allow that.
+- **A tool that lacks one of these arguments in its schema can't be in a spec,** such as a search in all repositories. To allow one, the operator names it in the server's `withoutLimits`. It then reaches everything that the credential does.
+- **The operator leaves out a tool that takes a repository in a second place,** such as in the text of a search. The gateway can't read that. The list at `create` marks each tool that has more arguments of the type text.
+
+On GitHub, the operator also leaves out the tools that push, merge, or change settings. afakt does the first two itself, [after its checks](../audit/actions.md#github).
 
 ## Records
 
