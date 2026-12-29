@@ -34,4 +34,4 @@ The history of the built-in service ends with the server at the latest. Another 
 
 ## Controls
 
-None. Anyone who can connect to the service can read the history ([R14](../threats/agent-runs-through-temporal.md)).
+None. Anyone who can connect to the service can read the history, and the model trusts them ([A1](../assumptions/trusted-computers.md)).

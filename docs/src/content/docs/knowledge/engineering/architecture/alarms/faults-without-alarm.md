@@ -57,6 +57,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [The database and the keychain don't match](../../faults/secrets-database-mismatch.md)
 - [A command refuses the server's socket](../../faults/server-not-trusted.md)
 - [The server uses another cache](../../faults/server-uses-another-cache.md)
+- [The service manager refuses the updater job](../../faults/service-definition-refused.md)
 - [A workload's supervisor crashes](../../faults/supervisor-crash.md)
 - [A workload's supervisor stops answering](../../faults/supervisor-hangs.md)
 - [A workload's system disk fills up](../../faults/system-disk-full.md)

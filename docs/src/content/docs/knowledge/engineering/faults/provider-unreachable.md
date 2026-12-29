@@ -107,7 +107,7 @@ From the request's arrival at the gateway, the provider has 4 minutes and 45 sec
 
 Earlier connection failures, refused addresses or certificates, and unusable response heads give a 502. Provider errors and redirects go straight to the agent. afakt never follows a redirect or replays a request. Five minutes without progress after the response head cuts the answer.
 
-In an agent launch, the agent's run ends after 5 minutes at the latest. Its result then has the outcome `timed-out` and the reason `time-limit`. If the agent gave up first with an exit status other than 0, it has `failed` and `harness-failed`.
+In an agent launch, the agent's run ends at the latest when the launch's time limit passes, after 30 minutes unless its request names another. Its result then has the outcome `timed-out` and the reason `time-limit`. If the agent gave up first with an exit status other than 0, it has `failed` and `harness-failed`.
 
 ### What to do
 

@@ -32,7 +32,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Parent](#parents-and-children) | The bigger item that this one is part of | 0 or 1 |
 | [Products](../project-management/products.md) | What it's about. None if the work is only for the project itself | Any |
 | [Systems](requirements.md#systems) | The parts of the product that it's about | Any |
-| Blockers | Items that have to be `done` first. They can't form a circle | Any |
+| Blockers | Items that have to be over before [work on this one](#blockers) starts | Any |
 | [Plan](#plan) | How to do it | 0 or 1 |
 | [Pulls](pulls.md) | The changes to code | Any, and none for a goal |
 | [Launches](launches.md#the-work-items-of-a-launch) | The agent runs that worked on it, or on something that belongs to it | Any |
@@ -69,13 +69,17 @@ A reviewer needs the intent. It lets them ask whether the result is what the per
 
 Intent is a part of the work item, without a record of its own. Some intents take more than one piece of work. Then the item at the top has the intent, and its children are the pieces.
 
+**Repairs have a standing intent:** what worked before has to work again. The operator gave it once, for every product. It covers a `defect` from an incident, a problem, or a failed check on a target branch, a patch of a dependency, and a security fix. Another agent still has to approve the item. Anything new needs an intent of its own, and so does a major update.
+
 ## Criteria
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
 
-**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the newest one counts.
+**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts, and for the same commit, the one that began last.
 
 **A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
+
+**Nobody changes an item that's over.** Its intent, description, and criteria stay as they were. Whoever wants something else opens it again first.
 
 A criterion can also [refer to a requirement](requirements.md#criteria-that-refer-to-a-requirement). Then it needs every verification that the requirement expects.
 
@@ -87,9 +91,15 @@ A parent has criteria of its own, so finished children alone don't finish it.
 
 **An item that's over has no open work below it.** That leads to three rules:
 
-- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it.
-- When an item opens again, those above it open too, because their result is in doubt.
-- The same happens when an item that's over gets a new child.
+- Before an item becomes `done` or `dropped`, somebody finishes each open child, or decides to drop or move it. Its open pulls have to merge or close first, or move to another item.
+- When an item opens again, those above it open too, because their result is in doubt. If one of them is `dropped`, somebody first opens that one or moves the item.
+- The same happens when an item that's over gets a new child or an open pull.
+
+## Blockers
+
+A blocker holds back the plan and the builds of an item, and also its end. It doesn't hold back a pull that exists already, because the item and its blocker can share one. **A dropped blocker doesn't hold anything back,** but if another item replaces it, that one becomes the blocker.
+
+**Nothing can wait for itself.** A goal waits for its children, an item for its pulls and blockers, and a pull for other pulls. Harmless links can still form a circle together. For example, a child could wait for an item that itself waits for the goal above the child. afakt refuses the link that would close it. Moving an item is no exception.
 
 ## Conditions for done
 
@@ -97,8 +107,9 @@ afakt makes a [ready](#progress) item `done` as soon as it meets these condition
 
 1. Each criterion [holds](#criteria).
 2. Its children are all `done` or `dropped`.
-3. Its blockers are all `done`.
-4. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
+3. Its pulls are all `merged` or `closed`.
+4. Its blockers are all over.
+5. If it's a goal, its newest [validation](requirements.md#validations) is a yes.
 
 A merged pull isn't on the list, and neither is a launch that ended well.
 
@@ -114,7 +125,7 @@ The plan is a record of its own with versions, because it changes separately fro
 
 ## Progress
 
-A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. The item stores only what isn't recorded anywhere else:
+A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
 
 | State | Meaning |
 | --- | --- |
@@ -124,13 +135,9 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 
 **Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then. After a change to one of these, even a small one, the item needs another approval before anything new starts.
 
-**Paused isn't one either.** Somebody can pause an open item, with a reason. That [holds back its launches](launches.md#the-work-items-of-a-launch), unless they run already.
+**Paused isn't one either.** A [pause](waiting.md#pauses) holds back the work on an item, which is still `open`.
 
-## Who has to act
-
-For each open work item and each open pull, afakt answers one question: who or what does it wait for, why, and since when? There can be two answers at once, and it shows both. Sometimes that's a person who has to decide something, or a reviewer. It can also be a running check or another work item. An issue from a stranger waits until somebody accepts it. If it's nobody, the next step can start.
-
-The server works this out in one place, and screens, commands, and notifications all show its answer. Each kind of wait has a limit. After that, afakt tells somebody, because work that waits is easy to forget. Other activity doesn't restart the clock.
+**What an item [waits for](waiting.md) follows from the records too.** One answer covers people, reviews, checks, launches, and other work.
 
 ## Open questions
 

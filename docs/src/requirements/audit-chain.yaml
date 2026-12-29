@@ -11,7 +11,7 @@ x-afakt-ears:
 x-afakt-reason: A record that somebody changes or deletes later then leaves a trace.
 x-afakt-relations:
   derived-from:
-    - ../content/docs/knowledge/engineering/security/threats/control-from-another-account.md
+    - ../needs/see-whats-going-on.yaml
 x-afakt-verification:
   changed-record:
     method: test

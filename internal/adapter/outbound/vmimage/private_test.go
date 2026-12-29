@@ -100,10 +100,10 @@ func TestPrivate(t *testing.T) {
 	} {
 		checked = nil
 
-		digest, err := images.Fetch(t.Context(), token, cache, reference)
+		image, err := images.Fetch(t.Context(), token, cache, reference)
 		if err != nil || !slices.Equal(checked, []string{want}) ||
-			digest != strings.Fields(want)[0] {
-			t.Errorf("%s: %s, checked %q, %v", reference, digest, checked, err)
+			image.Digest != strings.Fields(want)[0] {
+			t.Errorf("%s: %s, checked %q, %v", reference, image.Digest, checked, err)
 		}
 	}
 
@@ -146,9 +146,9 @@ func (f failingPull) check(
 	images.Fetcher.Reporter = faults.LogReporter{Log: log}
 	token := secret.NewBytes([]byte(cmp.Or(f.token, vmimagetest.PrivateToken)))
 
-	digest, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
-	if err == nil || err.Error() != f.want || digest != "" {
-		t.Errorf("%s: %q, %v, want %s", title, digest, err, f.want)
+	image, err := images.Fetch(t.Context(), token, cache, cmp.Or(f.reference, "latest"))
+	if err == nil || err.Error() != f.want || image.Digest != "" {
+		t.Errorf("%s: %q, %v, want %s", title, image.Digest, err, f.want)
 	}
 }
 
