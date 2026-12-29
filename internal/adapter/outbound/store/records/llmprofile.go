@@ -147,7 +147,6 @@ func (s Store) UpdateLLMProfileSecret(
 		return fmt.Errorf("prepare LLM profile: %w", err)
 	}
 
-	// #nosec G202 -- Only fixed SQL fragments are joined.
 	query := "UPDATE llm_profiles SET secret_id=$1, revision=revision+1, updated_at=" + s.now() +
 		" WHERE id=$2 AND revision=$3 RETURNING id"
 

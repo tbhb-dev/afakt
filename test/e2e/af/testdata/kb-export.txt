@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+exec git init -q --template=
+exec git add docs rules
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base
+exec git rev-parse HEAD
+capture COMMIT
+exec git rev-parse --show-toplevel
+capture TOP
+
+# An agent gets JSON without a flag, with every page and record.
+env AI_AGENT=1
+af kb export
+cmpenv stdout all.json
+! stderr .
+cp stdout first.json
+env AI_AGENT=
+
+# Anybody else has to ask for it.
+! af kb export
+! stdout .
+stderr '^error: usage: an export is always JSON, so use --json$'
+af kb export --json
+cmp stdout first.json
+env AFAKT_OUTPUT=plain
+! af kb export
+! stdout .
+stderr '^error: usage: an export is always JSON, so use --json$'
+af kb export --json
+cmp stdout first.json
+env AFAKT_OUTPUT=
+
+# Filters narrow by type, status and any field. A relation names a page that the
+# export leaves out, a web address and a missing file.
+af kb export --json type:Design
+cmpenv stdout design.json
+! stderr .
+af kb export --json status:approved
+stdout '"pages_total":1,"pages":\[\{"id":"","path":"docs/src/content/docs/manual/guide\.md"'
+af kb export --json field.x-afakt-code.file:cmd/main.go
+stdout '"pages_total":1,"pages":\[\{"id":"req-1",'
+stdout '"relations":\{"derived-from":\["docs/src/needs/need\.yaml"\]\}'
+
+# The ID of a rule gives its whole file, and no rule of its own.
+af kb export --json id:layout-002
+stdout '"pages_total":1,"pages":\[\{"id":"rules-1",'
+stdout '"layout-001":\{.*"layout-002":\{'
+! stdout '"rule":\{'
+
+# A filter that matches nothing is a warning, and its text isn't in the result.
+# A page keeps the text of its own filter.
+af kb export --json code:$TOP/nothing.go
+cmpenv stdout none.json
+stderr '^warning: no file has code:'$TOP'/nothing\.go$'
+! stdout nothing
+af kb export --json without:type
+cmpenv stdout none.json
+cmp stderr without.txt
+af kb export --json tag:nope type:Need tag:nope
+cmpenv stdout none.json
+cmp stderr nope.txt
+af kb export --json type:Need status:approved
+cmpenv stdout none.json
+! stderr .
+af kb export --json tag:guide
+stdout '"body":"Select this page with tag:guide\.\\n"'
+! stderr .
+
+# The same folder from two places.
+af kb export --json folder:docs
+cp stdout docs.json
+cd docs
+af kb export --json folder:.
+cmp stdout ../docs.json
+cd ..
+
+# The commit gives the same bytes, whatever the index and the disk have.
+cp staged.txt docs/src/content/docs/manual/guide.md
+exec git add docs/src/content/docs/manual/guide.md
+rm docs/src/needs/need.yaml
+cp staged.txt docs/src/content/docs/manual/new.md
+af kb export --json
+cmp stdout first.json
+
+! af kb export --json typ:Requirement
+! stdout .
+stderr '"code":"usage","exit_code":1,"hint":"af kb export --help","message":"unknown filter \\"typ\\"'
+! af kb export --json --at=
+! stdout .
+stderr '"code":"usage",.*"message":"--at requires a commit"'
+! af kb export --json --at nope
+! stdout .
+stderr '"code":"failure","exit_code":1,"hint":"git fetch","message":"export pages: read repository revision: resolve commit \\"nope\\" '
+mkdir docs/src/content/docs/extra
+! af kb export --json folder:docs/src/content/docs/extra
+! stdout .
+stderr '"code":"usage",.*"message":"folder: no folder has the path docs/src/content/docs/extra"'
+
+# A new commit changes the default, and the old one stays as it was.
+exec git add -A docs
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm changed
+af kb export --json
+! cmp stdout first.json
+af kb export --json --at HEAD~1
+cmp stdout first.json
+
+# An unreadable file stops every export, although the disk has it fixed.
+cp open.txt docs/src/content/docs/manual/open.md
+cp bare.txt docs/src/content/docs/manual/bare.md
+exec git add docs
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm broken
+exec git rev-parse HEAD
+capture BROKEN
+cp staged.txt docs/src/content/docs/manual/open.md
+cp staged.txt docs/src/content/docs/manual/bare.md
+! af kb export --json
+! stdout .
+cmpenv stderr unreadable.json
+! af kb export --json field.only-broken:yes
+! stdout .
+cmpenv stderr unreadable.json
+! af kb export --json typ:Requirement
+! stdout .
+cmpenv stderr unreadable.json
+
+# Empty front matter and no relations aren't null.
+exec git rm -qf docs/src/content/docs/manual/open.md docs/src/content/docs/manual/bare.md
+cp blank.txt docs/src/content/docs/manual/blank.md
+exec git add docs
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm blank
+af kb export --json without:type
+stdout '"path":"docs/src/content/docs/manual/blank\.md",.*"front_matter":\{\},"relations":\{\},"body":""\}\]\}$'
+
+# A commit without a knowledge base isn't an empty export.
+exec git init -q --template= empty
+cd empty
+exec git -c user.name=Test -c user.email=test@example.invalid -c commit.gpgsign=false commit -qm base --allow-empty
+! af kb export --json
+! stdout .
+stderr '"code":"failure","exit_code":1,"hint":"","message":"export pages: no knowledge base pages or records"'
+
+-- without.txt --
+warning: no file has without:type
+-- nope.txt --
+warning: no file has tag:nope
+-- unreadable.json --
+{"code":"failure","exit_code":1,"hint":"","message":"export pages: commit $BROKEN has unreadable files: docs/src/content/docs/manual/bare.md (Frontmatter must begin on the first line.), docs/src/content/docs/manual/open.md (Frontmatter has no closing delimiter.)","schema_version":"v1"}
+-- open.txt --
+---
+only-broken: yes
+-- blank.txt --
+---
+---
+-- bare.txt --
+Text.
+-- staged.txt --
+---
+type: Guide
+title: Changed
+---
+-- docs/cue/schema.cue --
+package docs
+
+#Common: {}
+#Record: {}
+generic: frontmatter: {status?: string, ...}
+pages: Index: {}
+records: {}
+relations: {}
+-- rules/docs/schemas/docs.cue --
+package docs
+-- rules/docs/schemas/frontmatter.schema.json --
+{"properties": {"type": {"enum": ["Guide"]}}}
+-- docs/src/content/docs/knowledge/design.mdx --
+---
+type: Design
+title: Design
+x-afakt-weight: 6.15
+x-afakt-relations:
+  see-also:
+    - ../manual/guide.md
+    - ../../../requirements/requirement.yaml
+    - https://example.invalid/a
+    - gone.md
+---
+
+<Card title="Kept" />
+[Guide](../manual/guide.md)
+-- docs/src/content/docs/manual/guide.md --
+---
+type: Guide
+title: Guide
+status: approved
+tags: [guide]
+---
+Select this page with tag:guide.
+-- docs/src/constraints/constraint.yaml --
+type: Constraint
+x-afakt-id: con-1
+-- docs/src/needs/need.yaml --
+type: Need
+x-afakt-id: need-1
+title: Fast answers
+-- docs/src/requirements/requirement.yaml --
+type: Requirement
+x-afakt-id: req-1
+x-afakt-code:
+  - file: cmd/main.go
+x-afakt-relations:
+  derived-from: [../needs/need.yaml]
+-- docs/src/rules/layout.yaml --
+type: Rules
+x-afakt-id: rules-1
+title: Layout
+x-afakt-rules:
+  layout-001:
+    level: must
+    rule: Keep it small.
+  layout-002:
+    level: should
+    rule: Name it well.
+-- docs/src/systems/system.yaml --
+type: System
+x-afakt-id: sys-1
+title: afakt
+-- all.json --
+{"schema_version":"v1","commit":"$COMMIT","files_read":7,"pages_total":7,"pages":[{"id":"con-1","path":"docs/src/constraints/constraint.yaml","type":"Constraint","status":"","title":"docs/src/constraints/constraint.yaml","description":"","front_matter":{"type":"Constraint","x-afakt-id":"con-1"},"relations":{},"body":""},{"id":"","path":"docs/src/content/docs/knowledge/design.mdx","type":"Design","status":"","title":"Design","description":"","front_matter":{"title":"Design","type":"Design","x-afakt-relations":{"see-also":["../manual/guide.md","../../../requirements/requirement.yaml","https://example.invalid/a","gone.md"]},"x-afakt-weight":6.15},"relations":{"see-also":["docs/src/content/docs/manual/guide.md","docs/src/requirements/requirement.yaml","https://example.invalid/a","docs/src/content/docs/knowledge/gone.md"]},"body":"\n\u003cCard title=\"Kept\" /\u003e\n[Guide](../manual/guide.md)\n"},{"id":"","path":"docs/src/content/docs/manual/guide.md","type":"Guide","status":"approved","title":"Guide","description":"","front_matter":{"status":"approved","tags":["guide"],"title":"Guide","type":"Guide"},"relations":{},"body":"Select this page with tag:guide.\n"},{"id":"need-1","path":"docs/src/needs/need.yaml","type":"Need","status":"","title":"Fast answers","description":"","front_matter":{"title":"Fast answers","type":"Need","x-afakt-id":"need-1"},"relations":{},"body":""},{"id":"req-1","path":"docs/src/requirements/requirement.yaml","type":"Requirement","status":"","title":"docs/src/requirements/requirement.yaml","description":"","front_matter":{"type":"Requirement","x-afakt-code":[{"file":"cmd/main.go"}],"x-afakt-id":"req-1","x-afakt-relations":{"derived-from":["../needs/need.yaml"]}},"relations":{"derived-from":["docs/src/needs/need.yaml"]},"body":""},{"id":"rules-1","path":"docs/src/rules/layout.yaml","type":"Rules","status":"","title":"Layout","description":"","front_matter":{"title":"Layout","type":"Rules","x-afakt-id":"rules-1","x-afakt-rules":{"layout-001":{"level":"must","rule":"Keep it small."},"layout-002":{"level":"should","rule":"Name it well."}}},"relations":{},"body":""},{"id":"sys-1","path":"docs/src/systems/system.yaml","type":"System","status":"","title":"afakt","description":"","front_matter":{"title":"afakt","type":"System","x-afakt-id":"sys-1"},"relations":{},"body":""}]}
+-- design.json --
+{"schema_version":"v1","commit":"$COMMIT","files_read":7,"pages_total":1,"pages":[{"id":"","path":"docs/src/content/docs/knowledge/design.mdx","type":"Design","status":"","title":"Design","description":"","front_matter":{"title":"Design","type":"Design","x-afakt-relations":{"see-also":["../manual/guide.md","../../../requirements/requirement.yaml","https://example.invalid/a","gone.md"]},"x-afakt-weight":6.15},"relations":{"see-also":["docs/src/content/docs/manual/guide.md","docs/src/requirements/requirement.yaml","https://example.invalid/a","docs/src/content/docs/knowledge/gone.md"]},"body":"\n\u003cCard title=\"Kept\" /\u003e\n[Guide](../manual/guide.md)\n"}]}
+-- none.json --
+{"schema_version":"v1","commit":"$COMMIT","files_read":7,"pages_total":0,"pages":[]}

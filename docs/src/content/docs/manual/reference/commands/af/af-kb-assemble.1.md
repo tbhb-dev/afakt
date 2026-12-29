@@ -26,7 +26,7 @@ af kb assemble [--at COMMIT] [--file PATH] [--id ID]
 
 ## Description
 
-Run this command before writing a plan or brief. Each item appears once, with the first reason that led to it at the selected Git commit.
+Run this command before writing a plan or brief. Each item appears once, with the first reason that led to it at the selected Git commit. To write pages that match filters whole, use [`af kb export`](af-kb-export.1.md).
 
 Supply the paths the change affects or the permanent IDs of records it concerns. From the matches, assembly follows `describes` and `superseded-by` forward until it has visited every page those relations lead to. Requirements, constraints, security controls, and rule files found so far bind unless retired or deprecated. The starting matches and binding records also contribute their neighbors, one relation in either direction. Those neighbors go into the index.
 
