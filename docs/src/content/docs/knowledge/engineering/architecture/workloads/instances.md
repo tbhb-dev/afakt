@@ -29,7 +29,7 @@ sidebar: {order: 1.5}
 | `WorkloadTemplate` | Metadata and a `WorkloadSpec`, from which the server creates a workload | Part of another object's spec | With that object |
 | `WorkloadSnapshot` | A copy of the lasting disks of a workload at one moment, without its output | A person, a script, or a workflow | Nobody. Its spec is final |
 
-A **launch** keeps the meaning that today's plan gives it: one run of a harness, which the agents layer records. Each launch points to one instance, and an instance runs at most one launch. A caller describes a task or a conversation, the agents layer turns that into a workload, and each instance of the workload boots without the layer below ever learning that an agent works there.
+A **launch** is one run of a harness, which the agents layer records. Each launch points to one instance, and an instance runs at most one launch. A caller describes a task or a conversation, the agents layer turns that into a workload, and each instance of the workload boots without the layer below ever learning that an agent works there.
 
 ![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload keeps its disks, and one of them is the workspace. New workloads can start from a WorkloadSnapshot, which copies those disks.](./creates.d2)
 
@@ -43,7 +43,7 @@ A **launch** keeps the meaning that today's plan gives it: one run of a harness,
 | Tied to a worker | Only while that worker has the newest copy of its disks | From its claim to its end |
 | Callers | Create, read, change, and delete it | Read it |
 
-Both have `metadata`, `spec`, and `status`, and each has a list type. The server keeps the state of both. A workload replaces today's record of a workload, and an instance replaces the row of a start in the [scheduling design](scheduling.md). [The schemas](../../../rfcs/archived/0008-workload-objects/schemas.md) have every field.
+Both have `metadata`, `spec`, and `status`, and each has a list type. The server keeps the state of both, and [the scheduler](scheduling.md) gives each instance its worker. [The schemas](../../../rfcs/archived/0008-workload-objects/schemas.md) have every field.
 
 The database allows at most one instance of a workload that hasn't ended, and a [suspended](#idle-conversations) one counts. It also allows at most one workload for each disk. To give a worker an instance, it records a reservation, which assigns one slot and one set of disks.
 
@@ -79,7 +79,7 @@ The server creates a workload from a `WorkloadTemplate`, which is `metadata` and
 | `restartPolicy` | `Never` | `Never` |
 | `llmProfile` | None, so no access to models | Always left out. [The server picks one](../agents/tasks-and-conversations.md#llm-profiles) for each instance |
 
-The existing design also has [partial specs with a name and versions](spec/templates.md), for `--template NAME`. This RFC drops them. A person who wants to use the same settings again keeps them in a file.
+afakt doesn't store templates under a name. A person who wants to use the same settings again keeps them in a file.
 
 ## Spec and status
 
@@ -130,11 +130,11 @@ A repeated start on disks that have nothing from an earlier instance gets empty 
 
 **afakt never suspends an instance in the middle of a turn,** because at that moment the harness has an open request to its model. A task runs until it's done. Only a conversation stops when idle, and only between turns. Some work has to wait a long time for something outside, such as CI or an approval. Then the workflow around the agent waits, and starts the next task or sends the next message when the answer is there.
 
-A lease limits an instance, and no longer terminates the workload. Otherwise a conversation that somebody leaves for a day would lose its files. **Neither its lease nor its active deadline counts the time in which an instance is `Suspended`.** Each new instance of a conversation gets its own lease, so a conversation can go on for months, although none of its instances can.
+A lease limits an instance, and not the workload. Otherwise a conversation that somebody leaves for a day would lose its files. **Neither its lease nor its active deadline counts the time in which an instance is `Suspended`.** Each new instance of a conversation gets its own lease, so a conversation can go on for months, although none of its instances can.
 
 ## Idle conversations
 
-A break in a conversation can take a minute or a month. **The longer it takes, the less afakt keeps ready.** These stages and their order come from the operator. As for the times, this RFC proposes them, each as a [setting of the server](storage.md#deletion-by-age).
+A break in a conversation can take a minute or a month. **The longer it takes, the less afakt keeps ready.** Each time is a [setting of the server](storage.md#deletion-by-age).
 
 | Stage | Starts | What afakt keeps | What the next message does |
 | --- | --- | --- | --- |
@@ -170,7 +170,7 @@ That ends the instance with `Succeeded` and the reason `Idle`. Its worker stores
 
 ## Phases
 
-A workload no longer has the states `created` and `exited`. The instance has the states of one boot, and the workload has those that last across boots. In both, a phase says where the object is, and a reason beside it says why, which lets a program act on the phase while a person reads the reason.
+The phases of an instance are those of one boot, and the workload has those that last across boots. In both, a phase says where the object is, and a reason beside it says why, which lets a program act on the phase while a person reads the reason.
 
 | Instance `phase` | Meaning |
 | --- | --- |
@@ -198,7 +198,7 @@ A workload no longer has the states `created` and `exited`. The instance has the
 
 `afakt workload run`, `create`, `exec`, `shell`, and `stop` keep working. A workload that a person creates has no owner and one instance. The end of its command, a `stop`, or its lease makes the workload `Finished`, which frees its memory and keeps its files. From what the host stored, `logs`, `diff`, and `wait` still work. `exec` and `shell` refuse it, and so does everything else that needs a new instance.
 
-An ended command can't start again. The existing [design of the first process](container-init.md) keeps the container's command as PID 1. Where that design needs a `start` before the next `exec`, this RFC has a new instance, and no command for people requests one. **`start` goes, and `stop` remains.**
+**An ended command can't start again,** because the container's command is [its PID 1](container-init.md). To run it once more, create another workload.
 
 `run --rm` deletes the workload, as before. A workload without a command waits with `catatonit` until a `stop`, a `delete`, or the end of its lease.
 
@@ -206,7 +206,7 @@ An ended command can't start again. The existing [design of the first process](c
 
 This section is about what the containers print. [Input and output](input-output.md) covers files and results.
 
-For each instance, the server keeps the output of its containers apart, with the same limit as for a workload today. `logs` shows the newest instance, and `--instance NUMBER` an earlier one (proposed).
+For each instance, the server keeps the output of its containers apart, with the same limit for each. `logs` shows the newest instance, and `--instance NUMBER` an earlier one (proposed).
 
 The server keeps the output of an ended instance for [a time of its own](storage.md#deletion-by-age), also after a delete of the workload.
 
@@ -222,7 +222,7 @@ For the agent's own words, read the transcript of the task or conversation.
 
 Each instance records the first and the last value that it saw. Its `spec.generation` is the spec that it started with, and `status.appliedGeneration` is the last one that changed it in place. Its `spec.disksVersion` is the set that it started from, and `status.savedDisksVersion` is the set that it saved last.
 
-**Each disk keeps the number of the last set that included it.** **The instance number is the fence.** The server refuses each write and report from an instance that has ended or has a lower number than the current one. That replaces the lease generation. A host that returns with an old virtual machine can't act on the workload. Resuming a suspended instance doesn't change its number, because it's the same boot.
+**Each disk keeps the number of the last set that included it.** **The instance number is the fence.** The server refuses each write and report from an instance that has ended or has a lower number than the current one. A host that returns with an old virtual machine can't act on the workload. Resuming a suspended instance doesn't change its number, because it's the same boot.
 
 ## Effect of a change
 
@@ -238,7 +238,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 | Field | Result |
 | --- | --- |
 | `resources.vcpus`, `resources.memory` | New instance. A virtual machine can't grow |
-| `resources.disks` | Refused, until the second RFC says whether a disk can grow |
+| `resources.disks` | Refused, until the RFC on volumes says whether a disk can grow |
 | `workerSelector` | New instance. Refused if it would change the CPU architecture, because programs on the disks only run on the same one |
 | `priority` | In place |
 | `lease`, `activeDeadline`, `terminationGrace`, `restartPolicy` | In place |
@@ -246,7 +246,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `llmProfile` | Refused, because a one-off workload never gets a new instance. A task's or conversation's workload doesn't have this field |
 | `security` and `addons` of the workload | New instance |
 | `defaultContainer` | In place |
-| `volumes` | Refused, until the second RFC |
+| `volumes` | Refused, until the RFC on volumes |
 | `output.enabled`, `output.maxSizeBytes` | Refused, because each comes with a disk |
 | `output.required`, `output.resultsSchema` | In place, from the next turn |
 | `retention` | In place |
@@ -271,15 +271,15 @@ A change of more than one field gets the strictest of their results. From the st
 
 ## Provider, user, and security level
 
-In the [existing design](../agents/execution.md#the-agent-profile), another provider, user, or security level needs a new workload. That came from workloads whose files ended with them. Now each instance has one provider, user, and security level. Another one needs a new instance of the same workload, with the same files. A workload with an owner still never serves another task or conversation.
+Each instance has one provider, user, and security level. Another one needs a new instance of the same workload, with the same files. A workload with an owner still never serves another task or conversation.
 
 Root is a choice for one launch, as before. [The task or message requests it](../agents/tasks-and-conversations.md#root), and the workload's stored spec doesn't keep it.
 
 ## Crashes
 
-An instance that crashes is `Lost`, with its reason. **`Lost` is final for an instance, and no longer for a workload.** Its disks are still on the host, and by the operator's decision the next instance gets these files as the crash left them.
+An instance that crashes is `Lost`, with its reason. **`Lost` is final for an instance, and not for its workload.** Its disks are still on the host, and the next instance gets these files as the crash left them.
 
-The [lifecycle design](lifecycle.md#lost) says that a `lost` workload is final, because afakt can't tell which work already happened. How does this RFC keep an instance from repeating a turn? A task's new instance gets a prompt to check what's done, and a conversation waits. After approval, the lifecycle design says `lost` only of an instance.
+After a crash, afakt can't tell which work already happened. What keeps the next instance from repeating a turn? A task's new instance gets a prompt to check what's done, and a conversation waits.
 
 - **A conversation** waits for a message, and a queued message counts.
 - **A task** [continues by itself](../agents/tasks-and-conversations.md#after-a-crash).
@@ -288,7 +288,7 @@ The [lifecycle design](lifecycle.md#lost) says that a `lost` workload is final, 
 
 ## Compared with KubeVirt and Kubernetes
 
-[KubeVirt 1.10](https://github.com/kubevirt/kubevirt/blob/b0c8f3da95be1137d2285198b89a1e2323ec9278/api/openapi-spec/swagger.json) has `VirtualMachine` for the lasting object and `VirtualMachineInstance` for each run. A workload and an instance take that split, `spec`, `status`, conditions, `generation`, `observedGeneration`, and `RestartRequired`. The container fields come from the Kubernetes Pod, as the existing design has them. Not everything fits.
+[KubeVirt 1.10](https://github.com/kubevirt/kubevirt/blob/b0c8f3da95be1137d2285198b89a1e2323ec9278/api/openapi-spec/swagger.json) has `VirtualMachine` for the lasting object and `VirtualMachineInstance` for each run. A workload and an instance take that split, `spec`, `status`, conditions, `generation`, `observedGeneration`, and `RestartRequired`. The container fields come from the Kubernetes Pod. Not everything fits.
 
 | Subject | KubeVirt | afakt | Why |
 | --- | --- | --- | --- |
@@ -297,7 +297,7 @@ The [lifecycle design](lifecycle.md#lost) says that a `lost` workload is final, 
 | The template inside the lasting object | `spec.template` has the instance's spec | `WorkloadSpec` has the fields itself | afakt's template makes a workload |
 | `apiVersion` and `kind` | In every object | None | The route gives the type, and afakt has one version of its API, without conversion |
 | Names and values | `camelCase`, and `CamelCase` for values | [The same](../../../rfcs/archived/0008-workload-objects/schemas.md#names-and-values) | One style that people know already. The database keeps `snake_case` for its names |
-| Identity | `uid` | `id`, a TypeID | As in afakt's API today |
+| Identity | `uid` | `id`, a TypeID | Like every other object of afakt |
 | Owners | A list in `ownerReferences` | One in `metadata.owner` | Only one party may change a workload |
 | Running node | `nodeName` | `status.worker` | afakt calls a node a worker |
 | Live migration and resources added to a running machine | Yes | No | afakt moves disks between workers. Saved memory stays on the worker that wrote it |

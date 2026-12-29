@@ -18,8 +18,6 @@ sidebar: {order: 1.8}
 
 A workload works like a function. It can take parameters and files, and it can hand back results and files. The spec has `input` for the first and `output` for the second. Each is optional, and each gets a disk of its own.
 
-The operator decided on both fields, the two folders, `required`, a schema for results, and the file `failure`. They approved the rest with this RFC.
-
 ## The unit of execution
 
 **Whatever afakt runs without trusting it runs in a workload.** Agents are one case. A repository's hooks are another, and so is a push from files that an agent wrote. The machine that [unpacks a container image](container-images.md#unpacking) fits too. If a workflow or another part of the server needs a sandbox, it creates a workload instead of building a mechanism of its own, even for a job of two seconds that no person ever sees.
@@ -63,7 +61,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | --- | --- |
 | `enabled` | Adds the disk and the folder |
 | `required` | An empty folder counts as a failure. With a `resultsSchema`, so does a missing `results.json` |
-| `maxSizeBytes` | The size of the disk, 1 GiB by default. Its file system takes a little of it. A full output doesn't take room from the project's files |
+| `maxSizeBytes` | The size of the disk, 1 GiB by default. Its file system takes a little of it, so a file of 1 GB doesn't fit. A full output doesn't take room from the project's files |
 | `resultsSchema` | The JSON Schema for `results.json` |
 
 `results.json` contains one JSON object of up to 64 KiB. If there's a file named `failure`, the output has failed, even if the file is empty. afakt keeps its first 1024 bytes, and never half of a character.
@@ -78,7 +76,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | `message` | The text from `failure` |
 | `results` | The object from `results.json` |
 | `image` | The size and digest of the files |
-| `skippedFiles` | The number of links, devices, and other special files that afakt left out |
+| `skippedFiles` | The number of links, devices, named pipes, sockets, and files over the limit that afakt left out |
 
 | `reason` | Cause |
 | --- | --- |
@@ -86,6 +84,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | `OutputMissing` | The spec has `required`, and the folder or a required `results.json` is missing or empty |
 | `OutputInvalid` | `results.json` is over 64 KiB, has more than 256 fields at the top level, isn't a JSON object, or doesn't fit the schema |
 | `OutputTooLarge` | The files are larger than the disk, which holes in a file make possible |
+| `OutputDamaged` | After a crash, the file system of the output has damage, or the guest can't read some files |
 | `OutputLost` | The worker lost the files before the server had them |
 
 **The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `Succeeded` then. For an agent that ended without an error, a failed output fails the launch with that reason, because it can stop [without its work](../../../../../../requirements/server/launch-without-result.yaml). If the launch ended by a time limit, a `stop`, or an error, that remains the reason, and the output shows beside it.
@@ -95,16 +94,16 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 afakt collects the output once the main containers have ended, also after an error, a time limit, or a `stop`. For a conversation, that's **after every turn**, because its workload goes on.
 
 1. The guest pauses the programs in the containers, so that no file changes.
-2. It sends `results.json` and `failure`, and then one archive of all regular files and folders.
+2. It sends `results.json` and `failure`, and then one archive of all regular files and folders. It opens each of them without following a link, and leaves out a file that claims to be larger than the disk. A file with more than one hard link goes in once for each name.
 3. The supervisor counts the bytes and stops at the limit.
 4. The server stores the archive. It never opens it. It parses only `results.json`, after a check of its size.
 5. The server writes the status and confirms the output to the worker. At this point, the next step can start, even if the virtual machine still exists.
 
 **The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `Pending`. A delete of the workload waits for the confirmation too. **The wait can also end without files.** Either the worker reports that the disk is gone or that nobody can read it, or a person [ends the workload by force](scheduling.md#commands-for-workers). The server then sets `OutputLost`. A silent worker alone doesn't do that, because it can come back.
 
-**`Wait` and `ExecuteWorkload` return once the output isn't `Pending` anymore.** Without `output` in the spec, they return as they do today.
+**`Wait` and `ExecuteWorkload` return once the output isn't `Pending` anymore.** Without `output` in the spec, they return at the end of the instance.
 
-**After a crash,** the worker starts a small virtual machine without a network. It gets only the output disk, and sends the files the same way. That happens at once, because the next instance of a conversation may only come days later, with the next message. A workflow that waits for the interrupted turn gets its output without one. A new instance of the same workload waits for that. No other machine ever mounts an output disk.
+**After a crash,** the worker starts a small virtual machine without a network. It gets only the output disk. After a check of the file system, which repairs small damage, it sends the files the same way. If the damage is larger, or the guest can't read some of the files, the output is `Failed` with `OutputDamaged`. A file that a program wrote and didn't sync can be missing. That happens at once, because the next instance of a conversation may only come days later, with the next message. A workflow that waits for the interrupted turn gets its output without one. A new instance of the same workload waits for that. No other machine ever mounts an output disk.
 
 **Before each turn, the guest deletes `results.json` and `failure`.** Otherwise, a turn that does nothing would pass with the results of the one before. The other files stay, so an agent can revise an earlier draft.
 
@@ -137,16 +136,16 @@ An entry in `workloads` has the ID of the `workload`, and can have a `name` for 
 
 **Each instance gets its input anew.** The guest uses the spec and the same digests again. The disk never moves to another worker, and no stored copy has it.
 
-**Later, and not in this RFC:**
+**Later:**
 
 - `parametersSchema`. While the same caller writes the values and the schema, it checks little. It comes with something reusable that declares its parameters, such as a stored template.
-- Files that a caller uploads. Until the second RFC adds them, together with `/context`, a caller has `parameters` with its 64 KiB, a repository, and the output of other workloads.
+- Files that a caller uploads. Until the RFC on volumes adds them, a caller has `parameters` with its 64 KiB, a repository, and the output of other workloads.
 
 ## For agents
 
 - **The agents layer tells the agent about both folders,** with the schema, so a caller doesn't have to repeat it in each prompt. It also lets each harness write to the output, which lies outside the project's folder.
 - **The final message stays the `answer`.** A task's `status.result.output` has the same fields as `status.output`. In a conversation, it's in `output` of the message.
-- **Declared drafts go.** There's one schema for `results.json` instead of one for each draft, and the server checks no other file. It also no longer says which files this launch changed.
+- **The server checks `results.json` and no other file.** It doesn't say which files a launch changed.
 - **A template can enable both,** as with [every other field](instances.md#the-template) of a workload.
 
 ## Nobody trusts what comes out

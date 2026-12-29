@@ -16,7 +16,7 @@ sidebar: {order: 27}
 
 # Trials for workloads and instances
 
-This RFC promises none of these. Each needs a trial first.
+The design of [instances](instances.md) and what belongs to them depends on these. What's open needs a trial before a build relies on it.
 
 ## What's known
 
@@ -26,6 +26,8 @@ This RFC promises none of these. Each needs a trial first.
 | Park and resume | With Claude Code, changes to the root filesystem and the conversation came back in 5 of 5 resumes after clean stops, on Firecracker, vz, and Hyper-V. Disks also moved between Firecracker and Hyper-V | Clean stops only, without Cloud Hypervisor, a container, or containerd |
 | A set of disks | A fenced save of more than one writable disk, with the list published last, kept them consistent | One machine, a store in local files, and no afakt disks |
 | Copies of a disk that share data | On XFS, a copy of a 4 GiB disk took 8 ms. Freezing the guest and finding what had changed took 0.23 s. On `ext4`, 1 GB took 0.7 s to copy | One measurement of each, and no two disks as one set |
+| A copy of a running machine's disks, with new layers | On Cloud Hypervisor, a guest with four disks stood still for 0.43 to 0.86 s, and for a median of 26 s with a full copy. All 52 copies of both kinds were consistent, and two machines started from one copy | `ext4` on the host. It had no agent and didn't cut the power |
+| Files of a workload after a crash | A second machine got the output in all 34 kills. Every synced file was right. The check of the file system has to be a forced one | 9 of the 34 lacked the last file, whose rename nobody had synced |
 | Saved memory | One hypervisor restored a small machine's memory, with a marker in it | Firecracker only, which afakt doesn't use |
 
 ## What's open

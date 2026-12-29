@@ -46,7 +46,7 @@ An instance needs the harness and the settings of its own spec, and not the ones
 | The folders for system settings, `/etc/claude-code`, `/etc/afakt/claude`, and `/etc/codex` | Folders in memory, which the guest agent fills from the launch's stored files |
 | afakt's entries that a harness reads from the home folder, such as `config.toml` and `auth.json` of Codex, the files of `agy` under `.gemini`, and `.claude.json` | Stored content and the image. The guest agent replaces each file before the harness starts |
 | Files of a launcher, and read-only volumes that the server fills | Stored content |
-| `/.afakt`, `passwd`, `group`, `hosts`, `resolv.conf`, and the certificates | Memory, as today |
+| `/.afakt`, `passwd`, `group`, `hosts`, `resolv.conf`, and the certificates | Memory |
 
 Everything else in the home folder stays from one instance to the next, with the conversations, plugins, hooks, and shell startup files that the agent has put there.
 
@@ -62,7 +62,7 @@ The memory of a suspended instance is a new copy of whatever the workload had in
 
 ## Added rights
 
-A conversation can gain rights. **Those rights apply to whatever an earlier launch left on its disks,** including a script, a hook, or a build file that planted something for later. Every program in the instance can also use a new entry in `credentials`. The operator knows this and accepts it. afakt doesn't try to clean the disks. To give rights only to files that nobody has touched, start a new conversation.
+A conversation can gain rights. **Those rights apply to whatever an earlier launch left on its disks,** including a script, a hook, or a build file that planted something for later. Every program in the instance can also use a new entry in `credentials`. afakt accepts that, and doesn't try to clean the disks. To give rights only to files that nobody has touched, start a new conversation.
 
 ## Between workloads
 
@@ -71,4 +71,4 @@ A conversation can gain rights. **Those rights apply to whatever an earlier laun
 - **The output of a failed hook goes to the maker as a message.** The hook runs code from the maker's commit, so a hostile maker can write that message itself. It gains nothing from it, because only the same maker reads it.
 - **A new account gets the earlier conversation.** If the server picks another [LLM profile](../agents/tasks-and-conversations.md#llm-profiles), that account's provider receives what the agent did under the first one. Both accounts are on the profile's list, so whoever writes the list decides who may see the conversation. For work that has to stay with one account, the list has only that one.
 - **A person's `exec` in a conversation's workload leaves files** that the agent's next launch sees. The record of the command says who ran it.
-- **The worker checks a stored copy** against the server's record before it attaches a disk, as today.
+- **The worker checks a stored copy** against the server's record before it attaches a disk.

@@ -69,7 +69,7 @@ spec:
 
 **A spec has either `agent.profile` or `agent.spec`, never both.** The server doesn't copy a named profile into the task or conversation. It keeps each version of a profile that one of them uses. Without a `generation`, it picks the newest at creation, and `status.agent.profile` has the name and version in force. A later change of the profile doesn't affect the object. To narrow a named profile, send an inline spec instead (proposed), because a rule for merging two specs would be easy to get wrong.
 
-Today's harness fields move into `AgentProfileSpec`: `harness`, `llmProfiles`, `mode`, `model`, `effort`, `harnessSettings`, and `security` with its `default` and `max`. The rules for each field don't change from [the agent spec](spec/fields.md), and the server still refuses a restriction without a test.
+`AgentProfileSpec` has the harness fields: `harness`, `llmProfiles`, `mode`, `model`, `effort`, `harnessSettings`, and `security` with its `default` and `max`. [The agent spec](spec/fields.md) has the rules for each field, and the server still refuses a restriction without a test.
 
 A workload template must fit within its profile. A level above `max` gets `400`, and so does a provider that the profile doesn't have.
 
@@ -83,41 +83,37 @@ An LLM profile is one account at a provider, such as `claude-code:primary`. The 
 
 The server keeps the last account while it has room, because the harness's own conversation works best there. [An account at its limit](execution.md#an-account-at-its-limit) has the rules for picking one. For now, a list only has accounts for one harness.
 
-## Fields of today's spec
+## Fields
 
-| Field today | Task | Conversation |
+| What | Task | Conversation |
 | --- | --- | --- |
-| `harness`, `model`, `effort`, `harness_settings`, `mode` | `spec.agent.spec` | The same |
-| `llm_profile` | [`spec.agent.llmProfile`](#llm-profiles), if it has to be this account | The same |
-| `other_llm_profiles` | `llmProfiles` in the profile | The same |
-| `prompt` | `spec.prompt` | The text of each message |
-| `time_limit`, `time_limit_seconds` | `spec.timeLimit`, for all its launches together | `spec.turnTimeLimit`, for each turn |
-| `workload.resources`, `worker_selector`, `priority` | `spec.workload.template.spec` | The same |
-| `worker`, on `main` | Dropped. The scheduler picks a worker, and `workerSelector` narrows the choice | The same |
-| `image_digest`, `workload.containers` | `spec.workload.template.spec.containers` | The same |
-| `repository` | `spec.workload.template.spec.workspace` | The same |
-| `carry_over` | [`spec.continuationPolicy`](#continuation-policy), for a launch after an interruption | The same field, for a launch after a change that restarts the harness |
-| Choices of a message | [Dropped](../../../rfcs/archived/0008-workload-objects/replaced.md) | [Dropped](../../../rfcs/archived/0008-workload-objects/replaced.md) |
-| New: a limit of continuations | `spec.interruptionLimit`, 1 by default | None |
-| New: an idle delay | None | `spec.idleTimeout`, `5m` by default |
+| The harness, its model, `effort`, `harnessSettings`, and `mode` | `spec.agent.spec`, or the profile behind `spec.agent.profile` | The same |
+| The accounts that the agent may use | `llmProfiles` in the profile | The same |
+| One of them that it has to be | [`spec.agent.llmProfile`](#llm-profiles) | The same |
+| What the agent should do | `spec.prompt` | The text of each message |
+| The time limit | `spec.timeLimit`, for all its launches together | `spec.turnTimeLimit`, for each turn |
+| `resources`, `workerSelector`, `priority`, `containers`, and `workspace` | `spec.workload.template.spec` | The same |
+| What a new launch keeps | [`spec.continuationPolicy`](#continuation-policy), for a launch after an interruption | The same field, for a launch after a change that restarts the harness |
+| How often a task continues after a crash | `spec.interruptionLimit`, 1 by default | None |
+| When an idle conversation gives up its slot | None | `spec.idleTimeout`, `5m` by default |
 
 A task's time limit counts the time that its launches run, without the time that it waits for a worker.
 
 ## Routes
 
-The routes on the server's socket that the design planned under `/api/v1/agents` split in two. Each launch route moves below its type, and the old paths go.
+Tasks and conversations each have routes of their own on the server's socket, and their launches are below them. `main` still has the routes under `/api/v1/agents` and `/api/v1/agent-launch-requests`, which go with the build of these.
 
-| Today or planned | Task | Conversation |
+| What | Task | Conversation |
 | --- | --- | --- |
-| `POST /api/v1/agents` | `POST /api/v1/agent-tasks` | `POST /api/v1/agent-conversations` |
-| `GET /api/v1/agents/{id}` | `GET /api/v1/agent-tasks/{id}`, and a list | `GET /api/v1/agent-conversations/{id}`, and a list |
-| `POST /api/v1/agents/{id}/stop` | `POST /api/v1/agent-tasks/{id}/cancel` | `POST /api/v1/agent-conversations/{id}/interrupt` |
-| `POST /api/v1/agents/{id}/messages` | None | `POST` and `GET /api/v1/agent-conversations/{id}/messages` |
-| Planned deletion | `DELETE /api/v1/agent-tasks/{id}` | `DELETE /api/v1/agent-conversations/{id}` |
-| None | None | `PUT /api/v1/agent-conversations/{id}`, with the expected `generation` |
-| `GET /api/v1/agents/{id}/launches`, `/{launch}`, `/{launch}/patch`, `/{launch}/workspace-files` | The same below `/agent-tasks/{id}` | The same below `/agent-conversations/{id}` |
-| `GET /api/v1/agent-launches`, the list of all | Unchanged | Unchanged |
-| `POST /api/v1/agent-launch-requests` and `GET /api/v1/agent-launches/{id}/result`, on `main` | Removed | Removed |
+| Create | `POST /api/v1/agent-tasks` | `POST /api/v1/agent-conversations` |
+| Read one, or a list | `GET /api/v1/agent-tasks/{id}` and `/agent-tasks` | `GET /api/v1/agent-conversations/{id}` and `/agent-conversations` |
+| Change the spec | None | `PUT /api/v1/agent-conversations/{id}`, with the expected `generation` |
+| Stop the work | `POST /api/v1/agent-tasks/{id}/cancel` | `POST /api/v1/agent-conversations/{id}/interrupt` |
+| Send or read messages | None | `POST` and `GET /api/v1/agent-conversations/{id}/messages` |
+| Delete | `DELETE /api/v1/agent-tasks/{id}` | `DELETE /api/v1/agent-conversations/{id}` |
+| Launches | `/launches`, `/launches/{launch}`, and its `/patch` and `/workspace-files`, below the task | The same below the conversation |
+
+`GET /api/v1/agent-launches` lists the launches of both types.
 
 `GET /api/v1/workloads/{id}/instances` and `GET /api/v1/workload-instances/{id}` let callers read instances. `GET` and `PUT /api/v1/agent-profiles/{name}` manage profiles.
 
@@ -198,4 +194,4 @@ If the harness or the provider refuses, the agent goes on as it does [between tw
 
 ## Room for later
 
-Each message has a `sender` with a type and an ID, which the server sets from the caller. A task or conversation can have a `spec.parent`, a type and an ID that the server sets. Coordination between agents, and an agent's own request for more rights, aren't part of this RFC.
+Each message has a `sender` with a type and an ID, which the server sets from the caller. A task or conversation can have a `spec.parent`, a type and an ID that the server sets. Coordination between agents, and an agent's own request for more rights, come later.

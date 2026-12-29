@@ -18,14 +18,14 @@ sidebar: {order: 0.5}
 
 A **workspace** is the volume of a workload for the project's files, at `/workspace`. It has a disk of its own, and starts empty or from Git. Like any other volume, it belongs to its workload. The next instance has the same files, and a delete of the workload deletes them. A workspace doesn't have an ID.
 
-The operator decided these semantics. **This design replaces everything that `main` has for workspaces,** without a way to convert anything. Prebuilt workspaces come [later](#prebuilt-workspaces-later).
+**It replaces everything that `main` has for workspaces,** without a way to convert anything. Prebuilt workspaces come [later](#prebuilt-workspaces-later).
 
 ## The volume
 
 - **It's mounted at `/workspace`** in every container of `containers`. `/mnt/workload/workspace` is a symbolic link to it, beside [`input` and `output`](../workloads/input-output.md). The mount is at `/workspace` because Git and other tools record the path without links. It also hides a folder of that name in an image, which a link couldn't replace.
 - **Init containers and sidecars mount it only if they ask for it.** The volume's name is `workspace`, and no other volume can have that name.
 - **It belongs to the user and group of the default container's main process.** The guest sets that once, before the first command. Files keep their owners when somebody later changes the container's `user`.
-- **Its disk has a size in `resources.disks`,** as today.
+- **Its disk has a size in `resources.disks`.**
 - **A [snapshot](../workloads/snapshots.md) has it like every other disk.**
 
 ## Sources
@@ -56,7 +56,7 @@ workspace:
 | `branch` | The branch to work on |
 | `createBranch` | Create `branch` if the repository doesn't have it. `false` by default |
 
-The fields resemble `git worktree add`, for the main worktree of a new clone. A `git` volume of the second RFC gets the same ones.
+The fields resemble `git worktree add`, for the main worktree of a new clone. A `git` volume gets the same ones, with the RFC on volumes.
 
 | `branch` | The repository has it | The workspace |
 | --- | --- | --- |
@@ -96,7 +96,7 @@ The server reads this commit with its history from the repository, and the guest
 - **The files of such a volume are on its own disk.** What a snapshot or a new instance does with them follows from that volume, and not from the workspace.
 - **The repository has to ignore the path.** Otherwise `git status` shows the files of the volume, or shows hidden files as deleted. afakt doesn't edit `.gitignore`.
 
-**If you need two or more repositories and none is the main one, leave out `workspace`.** Mount one `git` volume for each below the empty `/workspace`. The second RFC defines these volumes.
+**If you need two or more repositories and none is the main one, leave out `workspace`.** Mount one `git` volume for each below the empty `/workspace`. The RFC on volumes defines them.
 
 ## The patch
 
@@ -144,5 +144,5 @@ Each build removes the old part in the same change.
 2. `folder`, in place of today's copy, and the record of the start.
 3. The patch from the workspace's disk.
 4. `git` for public repositories, then for private ones once brokering works.
-5. Volumes inside the workspace, with the second RFC.
+5. Volumes inside the workspace, with the RFC on volumes.
 6. The snapshot before a delete, once snapshots exist.
