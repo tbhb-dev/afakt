@@ -22,7 +22,7 @@ The [receiver](../../engineering/architecture/github-webhooks/receiving.md) publ
 
 Intake reads the stream for external events with a position that NATS keeps, and confirms each event by itself, as [Delivery](../../engineering/architecture/events/delivery.md#readers-that-were-away) says. For each one, it does this (proposed):
 
-1. **Find the repository** by the event's `source`, which is the address of the forge, and by its `repository_id`.
+1. **Find the repository** by the event's `source`, which is the address of the forge, and by the repository's ID.
 2. **Write the entry,** or renew the one that's there, in one transaction.
 3. **Confirm the event.**
 4. **Wake the read workflow** of the integration. If the workflow misses the wake, the [wake every five minutes](../../engineering/architecture/project-management/workflows/index.md#who-starts-what) finds the entry.
