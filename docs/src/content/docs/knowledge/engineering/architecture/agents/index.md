@@ -23,6 +23,7 @@ Workloads below it run any program. They never know that a program is an agent.
 | --- | --- |
 | [Agent execution](execution.md) | The agent spec, and one launch from its start to its result, on `main` and as planned. It includes the failure of each part |
 | [Agent identity](identity.md) | Which identities agents and launches have, what a request from a workload counts as, and what `main` lacks |
+| [The agent spec](spec/index.md) | The fields of an agent's spec, how afakt renders them for each harness, and the states of a launch, as planned |
 
 ## Layers
 
@@ -36,7 +37,7 @@ The agents layer uses these parts of workloads:
 - **Its main process,** which the layer starts and waits for. On `main`, that's `Service.RunMain` in `internal/app/workload/start.go`.
 - **Its files,** to write `/input` and `/context` with `writeRunFiles`.
 - **Its view and its deletion.**
-- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch, as long as no agent has used the workload. After that, a request without a launch that's still open gets `403 launch-not-running`. For a launch, the profile has to be on the agent's list, as [Providers](identity.md#providers) says.
+- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch, as long as no agent has used the workload. After that, a request without a [bound launch](execution.md#the-binding) gets `403 launch-not-running`. For a launch, the profile has to be on the agent's list, as [Providers](identity.md#providers) says.
 - **The proof of each stream to the server.** It proves the workload and its boot.
 - **A place on a worker.** The [scheduler](../workloads/scheduling.md) of the workloads layer chooses it. The agents layer passes on what the workload needs, and never names a worker.
 - **A hold,** so that no workload runs before the agents layer has recorded [its agent](execution.md#from-the-agent-to-the-result).
