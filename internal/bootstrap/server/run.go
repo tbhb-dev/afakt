@@ -311,8 +311,8 @@ func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
 	}
 
 	if failed.Content != nil {
-		const message = "the server can't store workload content: check the CONTENT bucket " +
-			"and its JetStream permissions and storage, then restart the server"
+		const message = "the server can't store workload content: check the AFAKT_CONTENT " +
+			"bucket and its JetStream permissions and storage, then restart the server"
 
 		log.ErrorContext(ctx, message, "error", failed.Content)
 	}
