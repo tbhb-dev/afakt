@@ -150,19 +150,15 @@ func commandOf(launch agent.Launch) ([]string, io.Reader) {
 		commands = "AFAKT_ALLOWED_COMMANDS=" + list
 	}
 
+	prompt := strings.NewReader(launch.Prompt)
+
 	switch launch.Harness {
 	case agent.Codex:
-		return codexCommand(launch.Model, launch.Effort, commands), strings.NewReader(launch.Prompt)
+		return codexCommand(launch.Model, launch.Effort, commands), prompt
 	case agent.Agy:
 		return agyCommand(launch.Model, launch.Effort), agyInput(launch.Prompt) // It takes no list.
 	default:
-		return claudeCommand(
-				launch.Model,
-				launch.Effort,
-				commands,
-			), strings.NewReader(
-				launch.Prompt,
-			)
+		return claudeCommand(launch.Model, launch.Effort, commands), prompt
 	}
 }
 
