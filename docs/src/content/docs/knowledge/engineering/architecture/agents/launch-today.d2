@@ -15,7 +15,7 @@ server -> server: check the caller and the LLM profile
 server -> temporal: start AgentLauncher on agents/WORKER
 server -> caller: 202 and the launch ID
 temporal -> worker: RunHarness
-worker -> workload: run claude -p as the main process
+worker -> workload: run the harness as the main process
 workload -> server: model requests, with the workload ID
 server -> provider: the same requests, with the secret
 provider -> server: answers

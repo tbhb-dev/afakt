@@ -88,8 +88,9 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 
 	result.Outcome, result.Reason = conclude(ctx, code, err, said)
 
-	// The result holds only a stable word, so this log has why the start failed.
-	if errors.Is(err, workload.ErrNotStarted) {
+	// The result holds only a stable word, so this log has why the agent
+	// didn't start, and whether its workload is still there.
+	if errors.Is(err, workload.ErrNotStarted) || errors.Is(err, workload.ErrNotCheckedOut) {
 		cmp.Or(r.Log, slog.Default()).WarnContext(ctx, "agent workload didn't start",
 			"launch", launch.LaunchID, "reason", err)
 	}

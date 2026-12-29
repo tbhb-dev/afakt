@@ -58,6 +58,20 @@ var _ error = (*temporal.TimeoutError)(nil)
 
 var errAgentProbe = errors.New("reply with ready")
 
+// startTemporal is a Temporal in memory for one test, which stops it.
+func startTemporal(t *testing.T, version string) *temporalserver.Server {
+	t.Helper()
+
+	srv, err := temporalserver.Start(t.Context(), version)
+	if err != nil || srv == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	t.Cleanup(srv.Stop)
+
+	return srv
+}
+
 func check(t *testing.T, err error) {
 	t.Helper()
 
@@ -128,10 +142,9 @@ func TestAgentWorker(t *testing.T) {
 
 	ctx := t.Context() // A slow machine can take minutes, so only the whole test run has a limit.
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 	early := launchFor(agentAlpha)
 	early.Prompt = strings.Repeat("\x01", 256<<10) // Six bytes for each in the history.
 	// The server's execution timeout cuts no activity timeout.
@@ -348,10 +361,9 @@ func TestAgentTimeouts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	short := runAgentWithin(time.Second)
 
@@ -435,7 +447,7 @@ func expectEndings(
 func launches(conn client.Client) app.Service {
 	starter := temporalserver.AgentStarter{Client: conn}
 
-	return app.Service{ProjectID: "", Profiles: nil, Launches: starter}
+	return app.Service{ProjectID: "", Profiles: nil, Launches: starter, Repositories: nil}
 }
 
 // expectResult reads a workflow that ended without a result.
@@ -514,10 +526,9 @@ func requireQueuedLaunch(
 func TestAgentSlotWait(t *testing.T) {
 	t.Parallel()
 
-	srv := temporalserver.Start("agent-slot-wait")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-wait")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	for _, scenario := range []struct {
 		name    string
@@ -706,10 +717,9 @@ func TestAgentSlotTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	defer cancel()
 
-	srv := temporalserver.Start("agent-slot-timeout")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-timeout")
 
-	conn, name := srv.GetDefaultClient(), "slot-stuck"
+	conn, name := srv.Client, "slot-stuck"
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
 	waiting, expire := make(chan struct{}), make(chan struct{})
 	fatal := make(chan error, 1)

@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mapypag8frsscbsc69rxbvd2
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: a person drops a launch that still waits for a slot
+  when: a person drops a launch that still waits for a worker
   system: server
   shall: take the launch out of the queue, and never start it
-x-afakt-reason: A mistake, or work that nobody needs any more, otherwise takes a slot from other work.
+x-afakt-reason: A mistake, or work that nobody needs any more, otherwise takes a worker's room from other work.
 x-afakt-relations:
   derived-from:
     - "../../needs/stop-anything.yaml"
@@ -20,4 +20,4 @@ x-afakt-verification:
   just-started:
     method: test
     level: part
-    shows: A launch gets its slot while a person drops it. The answer says so, and the launch goes on. Another one that the person drops at that moment never starts.
+    shows: A launch gets its worker while a person drops it. The answer says so, and the launch goes on. Another one that the person drops at that moment never starts.

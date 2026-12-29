@@ -12,6 +12,7 @@ go_library(
         "claude.go",
         "codex.go",
         "launch.go",
+        "repositories.go",
         "run.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/agent",
@@ -30,6 +31,7 @@ go_test(
     srcs = [
         "codex_test.go",
         "launch_test.go",
+        "repositories_test.go",
         "run_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

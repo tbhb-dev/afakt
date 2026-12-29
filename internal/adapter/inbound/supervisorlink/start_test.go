@@ -62,10 +62,11 @@ func newFakes(t *testing.T, listener net.Listener) *fakes {
 
 			return listener, nil
 		},
-		Add:     func(string, string) error { return nil },
-		Present: func(context.Context, ...string) bool { return true },
-		Count:   func(next http.Handler) http.Handler { return next },
-		Checks:  map[string]func(context.Context) bool{},
+		Add:          func(string, string) error { return nil },
+		Present:      func(context.Context, ...string) bool { return true },
+		Count:        func(next http.Handler) http.Handler { return next },
+		Checks:       map[string]func(context.Context) bool{},
+		Repositories: nil,
 	}
 
 	return fake
