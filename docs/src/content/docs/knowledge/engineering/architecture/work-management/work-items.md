@@ -24,6 +24,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | Part | Meaning | Number |
 | --- | --- | --- |
+| Number | Counts up in the project, and never changes | 1 |
 | [Type](#types) | The kind of result | 1 |
 | Title | What's different at the end | 1 |
 | Description | The facts that somebody needs for the work | 1 |
@@ -144,4 +145,4 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 1. **How does a person say what comes first?** Work items don't have a priority yet. One way is a value on each item, and another is one order for the whole project.
 2. **Are these the right types?** The trial covers only `goal`, and the others are proposals.
 3. **Can a goal have a plan?** The proposal is yes. Its plan describes the children and their order.
-4. **What's the short name of an item?** People need something to say and type. `AF-12` would have a prefix from the project and a number.
+4. **What's the short name of an item?** People need something to say and type. The proposal is the item's number, which it has from the start. A prefix from the project can come later, as in `AF-12`.

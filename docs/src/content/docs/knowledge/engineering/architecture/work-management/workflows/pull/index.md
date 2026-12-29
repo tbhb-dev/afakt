@@ -22,7 +22,7 @@ This workflow follows one [pull](../../pulls.md) from its first head to the merg
 | --- | --- |
 | Started by | The [work service](../index.md#who-starts-what), for each pull in a repository of a project. It doesn't matter who opened it |
 | ID | `pull/PULL`, with the ID of the pull's record and not its number on the forge |
-| Ends | With the pull `closed`, or `merged` and judged. If somebody opens it again, or a release [needs a new approval](#moves) of it, the next wake starts a new run |
+| Ends | With the pull `closed`, or `merged` and judged. If somebody opens it again, or a release [needs a new approval](#moves) of it, the next wake starts a new run. It also ends when somebody removes the integration, which the diagram leaves out |
 | Starts | Reviews of its heads, and builds of the kind `fix` |
 
 A pull without a work item takes the same way. Its reviewer compares it only with its own description.
@@ -78,6 +78,7 @@ These pages have the rest:
 | Any | The forge has merged it without an approval that counts | `reviewing-merged` | Runs `CompareMerge`, and cancels a fix that runs. If this head has neither an open review nor a verdict that counts, opens a review without waiting for the checks |
 | `reviewing-merged` | The verdict is there | `merged` | Runs `OpenDefect` if a finding blocks, and ends. For a [release](../../../release-management/workflows/release/build-and-notes.md#proof-for-the-commits), the pull then counts as judged once that `defect` is `done`, or its repair has merged and only criteria about a release or an environment are still open |
 | Any | The pull closes on the forge | `closed` | Cancels the review or the fix that runs, and ends |
+| Any | Somebody [removed the integration](../../../project-management/integrations.md#open-questions) | The end | Cancels the review or the fix that runs. The pull keeps its last state |
 
 **A pull of an attempt [never goes to `fixing`](#pulls-of-an-attempt).**
 
