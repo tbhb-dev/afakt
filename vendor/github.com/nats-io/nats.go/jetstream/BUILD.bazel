@@ -1,0 +1,33 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "jetstream",
+    srcs = [
+        "api.go",
+        "consumer.go",
+        "consumer_config.go",
+        "errors.go",
+        "jetstream.go",
+        "jetstream_options.go",
+        "kv.go",
+        "kv_options.go",
+        "message.go",
+        "object.go",
+        "object_options.go",
+        "ordered.go",
+        "publish.go",
+        "pull.go",
+        "push.go",
+        "stream.go",
+        "stream_config.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/github.com/nats-io/nats.go/jetstream",
+    importpath = "github.com/nats-io/nats.go/jetstream",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//vendor/github.com/nats-io/nats.go:nats_go",
+        "//vendor/github.com/nats-io/nats.go/internal/parser",
+        "//vendor/github.com/nats-io/nats.go/internal/syncx",
+        "//vendor/github.com/nats-io/nuid",
+    ],
+)

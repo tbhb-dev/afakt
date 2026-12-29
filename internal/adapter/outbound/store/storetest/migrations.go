@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const latestMigration = 19
+const latestMigration = 20
 
 const defaultProject = "project_01kc000000e008000000000001"
 
@@ -112,7 +112,7 @@ func checkUnusedTables(
 	checkRecord(t, database)
 
 	for _, table := range []string{
-		"workers", "workspaces", "workloads", "workload_execs", "outbox_messages",
+		"workspaces", "workloads", "workload_execs", "outbox_messages",
 		"idempotency_keys",
 	} {
 		checkAbsent(t, database, table)

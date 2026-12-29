@@ -93,6 +93,10 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [The server is away during a model request](../../faults/server-away-during-request.md) follows from a server that's down, and that has an alarm of its own.
 
+## Without effect until a later part
+
+[NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): afakt doesn't publish to this stream yet, so nobody loses anything. When the webhook receiver publishes to it, the fault needs an alarm, because afakt would then lose GitHub's events and nobody would notice.
+
 ## An alarm can't help
 
 - [The guest can't save its disks at the end](../../faults/last-save-fails.md): by the time of an alarm, nobody can save the work anymore. Whoever uses the files has to hear about it, and today only the supervisor's log says it.
