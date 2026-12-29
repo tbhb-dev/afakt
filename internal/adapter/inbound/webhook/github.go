@@ -23,7 +23,9 @@ import (
 )
 
 const (
-	maxPayload     = 5 << 20
+	maxPayload = 5 << 20
+	// publishTimeout starts when the handler does, so that a slow upload leaves time for
+	// the 503 before the server's five seconds for a response end.
 	publishTimeout = 4 * time.Second
 )
 
@@ -92,7 +94,7 @@ func GitHub(
 
 		changed.Time = arrived
 
-		ctx, cancel := context.WithTimeout(req.Context(), publishTimeout)
+		ctx, cancel := context.WithDeadline(req.Context(), arrived.Add(publishTimeout))
 		defer cancel()
 
 		err := publish(ctx, changed)

@@ -27,8 +27,8 @@ type envelope struct {
 type externalData struct {
 	Kind           string `json:"kind"`
 	ID             string `json:"id"`
-	RepositoryID   string `json:"repositoryId"`
-	InstallationID string `json:"installationId,omitzero"`
+	RepositoryID   string `json:"repositoryID"`
+	InstallationID string `json:"installationID,omitzero"`
 	Version        string `json:"version"`
 	ChangedAt      string `json:"changedAt,omitzero"`
 }

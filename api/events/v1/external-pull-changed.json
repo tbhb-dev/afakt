@@ -31,17 +31,17 @@
       "description": "Where to read the pull request.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "id", "repositoryId", "version"],
+      "required": ["kind", "id", "repositoryID", "version"],
       "properties": {
         "kind": {"description": "What to read.", "type": "string", "enum": ["pull"]},
         "id": {"description": "The number of the pull request.", "type": "string", "maxLength": 20, "pattern": "^[1-9][0-9]{0,19}$"},
-        "repositoryId": {
+        "repositoryID": {
           "description": "The repository's ID in the outside system.",
           "type": "string",
           "maxLength": 20,
           "pattern": "^[1-9][0-9]{0,19}$"
         },
-        "installationId": {
+        "installationID": {
           "description": "The installation of the GitHub App, missing without one.",
           "type": "string",
           "maxLength": 20,

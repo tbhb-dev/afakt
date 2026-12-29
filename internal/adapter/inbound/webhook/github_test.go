@@ -193,7 +193,25 @@ func TestGitHubWithoutSecret(t *testing.T) {
 	}
 }
 
-// A publish that fails, or that waits, gets 503 after four seconds at most.
+// slow is a body that takes three seconds to arrive.
+type slow struct{ io.Reader }
+
+func (s slow) Read(into []byte) (int, error) {
+	time.Sleep(3 * time.Second)
+
+	n, err := s.Reader.Read(into)
+
+	return n, err //nolint:wrapcheck // io.EOF has to stay as it is.
+}
+
+func waits(ctx context.Context, _ event.External) error {
+	<-ctx.Done()
+
+	return ctx.Err()
+}
+
+// A publish that fails, or that waits, gets 503 four seconds after the start at most,
+// also after a slow upload.
 func TestGitHubPublishFails(t *testing.T) {
 	t.Parallel()
 
@@ -202,13 +220,11 @@ func TestGitHubPublishFails(t *testing.T) {
 		publish func(context.Context, event.External) error
 		after   time.Duration
 		logged  string
+		slow    bool
 	}{
-		{"fails", func(context.Context, event.External) error { return errAway }, 0, "NATS is away"},
-		{"waits", func(ctx context.Context, _ event.External) error {
-			<-ctx.Done()
-
-			return ctx.Err()
-		}, 4 * time.Second, "deadline exceeded"},
+		{"fails", func(context.Context, event.External) error { return errAway }, 0, "NATS is away", false},
+		{"waits", waits, 4 * time.Second, "deadline exceeded", false},
+		{"slow upload", waits, 4 * time.Second, "deadline exceeded", true},
 	} {
 		t.Run(testCase.name, func(t *testing.T) {
 			t.Parallel()
@@ -217,7 +233,13 @@ func TestGitHubPublishFails(t *testing.T) {
 
 				log := slog.New(slog.NewTextHandler(&logs, nil))
 				rec, start := httptest.NewRecorder(), time.Now()
-				webhook.GitHub(log, keyOf(key), testCase.publish)(rec, request(t, payload))
+				req := request(t, payload)
+
+				if testCase.slow {
+					req.Body = io.NopCloser(slow{req.Body})
+				}
+
+				webhook.GitHub(log, keyOf(key), testCase.publish)(rec, req)
 
 				if rec.Code != http.StatusServiceUnavailable ||
 					time.Since(start) != testCase.after {

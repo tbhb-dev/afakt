@@ -50,7 +50,7 @@ GitHub [waits ten seconds](../../../../../../constraints/github-webhook-ten-seco
 | The signature is right, but a value has the wrong form | 422 |
 | The receiver already has ten bodies in memory | 503 |
 | The rate is above the limit | 503 |
-| NATS doesn't confirm within four seconds | 503 |
+| NATS doesn't confirm within four seconds of the request's header | 503 |
 
 **A success means that NATS has the event.** If the receiver answered first and the server then ended, nobody would know that something is missing. GitHub's list of deliveries would show a success.
 
@@ -115,9 +115,11 @@ The proposal is to do only the first.
 | Fault | Effect | What shows it | Response |
 | --- | --- | --- | --- |
 | NATS doesn't answer | Webhooks get an error | `/readyz` | Compare once it's back |
-| The secret is wrong on one side | The receiver refuses every webhook | A row of refused signatures, and the alarm below | The operator sets the secret again |
+| The secret is wrong or missing on one side | The receiver refuses every webhook | A row of refused signatures, and the alarm below | The operator sets the secret again |
 | The public address doesn't work | Webhooks stop, and afakt itself doesn't see an error | The alarm below | The operator repairs the address |
 | GitHub changes its format | Some webhooks get an error | More answers with 422 | Change the translation |
+| The App sends a form, not JSON | Every webhook that afakt uses gets an error | Answers with 422 | The operator sets the content type to JSON |
+| A body is too large, or stops early | afakt doesn't get that webhook | Answers with 413 or 401 in GitHub's list of deliveries | The comparison finds the change |
 
 **In [safe mode](../fdir/responses.md), the receiver goes on.** afakt's records are then up to date, but no work starts because of a webhook.
 

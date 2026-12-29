@@ -28,7 +28,7 @@ The table of GitHub's events is in [Translation](translation.md). [Receiving](re
 
 ## App and secret
 
-**The operator creates a private GitHub App for their afakt (proposed),** and installs it for the repositories where afakt works. [Its webhook](https://docs.github.com/en/webhooks/types-of-webhooks) covers them all with one address and one secret.
+**The operator creates a private GitHub App for their afakt (proposed),** and installs it for the repositories where afakt works. [Its webhook](https://docs.github.com/en/webhooks/types-of-webhooks) covers them all with one address and one secret. Its content type has to be JSON, because the receiver refuses a form.
 
 **It has to be private.** Any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private), and GitHub would sign the webhooks from their repositories with the operator's secret. GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and the receiver accepts the secret of each.
 

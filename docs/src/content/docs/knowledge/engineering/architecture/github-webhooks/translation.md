@@ -73,8 +73,8 @@ GitHub reports a new commit in pull request 42. afakt publishes this to `afakt.e
   "data": {
     "kind": "pull",
     "id": "42",
-    "repositoryId": "1296269",
-    "installationId": "12345678",
+    "repositoryID": "1296269",
+    "installationID": "12345678",
     "version": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
     "changedAt": "2026-01-15T09:30:00Z"
   }

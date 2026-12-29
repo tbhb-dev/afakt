@@ -77,8 +77,8 @@ An external event has other fields, because the outside system has its own IDs a
 | `kind` | What to read there, in afakt's words, such as `pull` for a pull request |
 | `id` | How to find it there, such as the number of the pull request |
 | `parent` | The `kind` and `id` of the record that it belongs to, if a reader needs that to find it. GitHub finds a review only through its pull request |
-| `repositoryId` | The repository's ID in the outside system, because its name can change |
-| `installationId` | The installation of the GitHub App, if the webhook came through one. It says which token can read the record |
+| `repositoryID` | The repository's ID in the outside system, because its name can change |
+| `installationID` | The installation of the GitHub App, if the webhook came through one. It says which token can read the record |
 | `version` | What the outside system said, such as the newest commit |
 | `changedAt` | When it changed there, if the outside system says so. It shows how far behind afakt is |
 
@@ -100,7 +100,7 @@ IDs and commits from outside are data from strangers too. The receiver accepts o
 | --- | --- | --- |
 | Change | `dev.afakt.<kind>.changed` | `afakt.events.<project>.<kind>.<id>` |
 | Change, for a record that's gone | `dev.afakt.<kind>.deleted` | The same |
-| External | `dev.afakt.external.<kind>.changed` | `afakt.external.<system>.<repositoryId>.<kind>` |
+| External | `dev.afakt.external.<kind>.changed` | `afakt.external.<system>.<repositoryID>.<kind>` |
 
 - **The kind is the record's name in the API,** in the singular, such as `llm-profile`. An external event can have a kind that afakt's API doesn't have, if the reader needs that to find the record outside.
 - **A record without a project has `_operator` in place of the project,** such as a worker.
