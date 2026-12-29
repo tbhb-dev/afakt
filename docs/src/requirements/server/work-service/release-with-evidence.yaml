@@ -6,7 +6,7 @@ x-afakt-id: 01maz17f5ffmp8688msecc58zy
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - a commit of a release lacks a passed check, one of its pulls lacks a verdict, or an artifact lacks its evidence
+    - a commit of a release lacks a passed check, one of its pulls lacks an approving verdict, or an artifact lacks its evidence
   system: work service
   shall: publish none of its artifacts
 x-afakt-reason: Nobody can take back what's published, so the evidence has to be there before.
@@ -21,4 +21,8 @@ x-afakt-verification:
   merged-anyway:
     method: test
     level: part
-    shows: Somebody merged a pull on the forge without its verdict. The release waits until a reviewer has judged that pull.
+    shows: Somebody merged a pull on the forge without its verdict. The release waits until a reviewer has approved that pull.
+  changes-asked:
+    method: test
+    level: part
+    shows: The verdict on one pull asks for changes. No destination gets anything.

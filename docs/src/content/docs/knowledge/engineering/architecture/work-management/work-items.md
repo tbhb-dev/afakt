@@ -131,7 +131,7 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 | `done` | The item meets [the conditions](#conditions-for-done) |
 | `dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
 
-**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then. After a change to one of these, even a small one, the item needs another approval before anything new starts.
+**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then, unless the item also [waits for the operator](origins.md). After a change to one of these, even a small one, the item needs another approval before anything new starts.
 
 **Paused isn't one either.** A [pause](waiting.md#pauses) holds back the work on an item, which is still `open`.
 

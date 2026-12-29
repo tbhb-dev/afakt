@@ -8,7 +8,7 @@ x-afakt-ears:
   while:
     - an attempt has a target
   system: work service
-  shall: keep any other attempt from starting there
+  shall: "keep any other attempt from starting there, unless the first one is `halfway` and the other one is for an incident, or is an older attempt that is `halfway` too"
 x-afakt-reason: If one attempt undoes the steps of another, nobody can tell which of them broke something.
 x-afakt-relations:
   derived-from:

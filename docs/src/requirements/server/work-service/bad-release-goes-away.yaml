@@ -26,3 +26,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: One destination is down during the withdrawal. It gets the withdrawal as soon as it answers.
+  everywhere:
+    method: test
+    level: part
+    shows: The release runs in two environments. A change opens in each one.

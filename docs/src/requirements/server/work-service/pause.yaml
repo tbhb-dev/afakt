@@ -8,7 +8,7 @@ x-afakt-ears:
   while:
     - somebody has paused a work item, a pull, a change, a problem, an incident, or the releases of a product
   system: work service
-  shall: hold back launches, merges, attempts, and publications for whatever the pause covers, also for items below it and for pulls whose every item it covers
+  shall: hold back launches, merges, attempts, and publications for whatever the pause covers, also for items below it and for pulls whose every item it covers, but not the attempts of a withdrawal
 x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
 x-afakt-relations:
   derived-from:

@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01maz17f77embrn4v6gc4m9qe6
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  when: a release is the newest one that an environment follows, and hasn't failed there
+  when: a release is the newest one that an environment follows, hasn't failed there, and nobody went back from it there
   system: work service
   shall: open a change that brings it there
 x-afakt-reason: Finished work helps nobody before it runs.
@@ -25,3 +25,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: The event about the release never arrives. The change opens at the next comparison.
+  gone-back:
+    method: test
+    level: part
+    shows: Somebody goes back from the newest release in an environment. No change brings it there again.

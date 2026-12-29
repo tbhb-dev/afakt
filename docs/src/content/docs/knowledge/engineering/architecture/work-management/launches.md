@@ -57,7 +57,7 @@ Some launches end without a result. Then the subject shows the failure. It still
 | `prepare` | Read the targets of its change |
 | `operate` | The operations of its [attempt](../change-management/permission.md#access-for-one-attempt), at its targets |
 | `respond` | Read everything about the product, take the actions of its alarms, [contain damage](../change-management/permission.md#containment), and request changes |
-| `investigate` | Read the logs and measurements of the problem's cases |
+| `investigate` | Read the logs and measurements of the problem's cases, and request a change in a test environment |
 
 **Some rights never go to an agent.** It can't read or change a secret. Whatever a text tells it to do, it also can't read the audit log, merge a pull, answer a question that's for the operator, or end safe mode. The server merges by itself as soon as a pull meets the conditions.
 

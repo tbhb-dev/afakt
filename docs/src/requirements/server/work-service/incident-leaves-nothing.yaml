@@ -25,4 +25,8 @@ x-afakt-verification:
   all-there:
     method: test
     level: part
-    shows: After the time to watch, all three are there. afakt closes the incident by itself.
+    shows: After the time to watch, all three are there. The incident is none of the five cases that the operator closes, and afakt closes it by itself.
+  operators-case:
+    method: test
+    level: part
+    shows: An incident that's always `now` has all three, and the time to watch is over. It stays `restored` until the operator closes it.
