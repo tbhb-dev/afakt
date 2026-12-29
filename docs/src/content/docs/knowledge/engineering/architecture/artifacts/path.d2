@@ -22,7 +22,7 @@ browser: "Person's browser:\na page in a closed frame" {
   shape: person
 }
 
-agent -> publish: "a command, or paths\nthat the task names"
+agent -> publish: "a command, or a second\nworkload with the output"
 publish -> files: 1. files
 publish -> database: 2. version
 files -> listener

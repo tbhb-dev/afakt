@@ -16,7 +16,7 @@ x-afakt-verification:
   same-record:
     method: test
     level: whole
-    shows: One agent uploads a folder, and another one leaves the same folder at a path that its task names. Both artifacts have the same fields, digests, and kind of maker.
+    shows: One agent uploads a folder, and another one leaves the same folder in its output, at a path that its task names. Both artifacts have the same fields, digests, and kind of maker.
   missing-path:
     method: test
     level: part

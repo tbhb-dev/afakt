@@ -32,7 +32,7 @@ An agent has written a report as a web page. Today, that page is only a file in 
 
 ## The whole in five minutes
 
-![An agent in a workload writes files. A command in the workload sends them to afakt-server, or the server collects the paths that the task names. There, a check of the rights, the limits, and the base version comes first. Then the files go into the artifact store, which is a folder or S3, and the version into the database. The artifact listener reads both. It sends the person's browser a viewer page with the files in a closed frame, at an address with the artifact's ID.](./path.d2)
+![An agent in a workload writes files. A command in the workload sends them to afakt-server, or a second workload sends the files that the task names. In the server, a check of the rights, the limits, and the base version comes first. Then the files go into the artifact store, which is a folder or S3, and the version into the database. The artifact listener reads both. It sends the person's browser a viewer page with the files in a closed frame, at an address with the artifact's ID.](./path.d2)
 
 An example with two agents:
 
@@ -85,7 +85,7 @@ Each row is one pull request, and the aim is at most 400 added lines with tests.
 | 4 | The removal of unused files, the check for missing ones, and the limits for a whole project | 2 |
 | 5 | `af artifact` in a workload, with the agent as the owner and the rights from its profile | 2, and an API that knows the [launch behind a request](../agents/identity.md#who-is-calling) |
 | 6 | Promotion, `restore`, and the question about artifacts when somebody deletes an agent | 5, and the deletion of agents |
-| 7 | `collect` in the spec of a workload, and `artifacts` in the spec of a task | 5, and the way of [the patch](../workspaces/index.md#order-of-the-pull-requests) to the server |
+| 7 | `artifacts` in the spec of a task, and the workload that publishes them | 5, and `output` and `input` of RFC 0008 |
 | 8 | The [tools](publishing.md#operations) | 5, and afakt's MCP server |
 | 9 | The S3 store, with the same contract tests against a real one | 4 |
 | 10 | The move from one store to the other | 9 |
@@ -103,10 +103,9 @@ These pages describe artifacts only. After an approval, each of the following ge
 | [Events](../events/envelope.md#the-catalog) | The types `dev.afakt.artifact.changed` and `dev.afakt.artifact.deleted` |
 | [Audit](../audit/actions.md#by-area) | The [actions for artifacts](access.md#audit-records), all in the class API Activity |
 | [Secrets](../secrets/types.md#types) | The type `s3-access-key`, with the server itself as its user |
-| [Workspaces](../workspaces/index.md) | `/output`, its archive, and their faults go away for agents (proposed) |
-| [Agent execution](../agents/execution.md#the-runs-folders) | [The run's folders](../agents/execution.md#the-runs-folders) lose `/output` and declared drafts. The request to delete an agent says what becomes of its artifacts. The [agent profile](../agents/execution.md#the-agent-profile) gets the [two rights](access.md#rights-of-an-agent), and afakt's review profiles set `read: own` |
+| [Workspaces](../workspaces/index.md) | `/output`, its archive, and their faults go away. The workload's output of RFC 0008 replaces them |
+| [Agent execution](../agents/execution.md#the-runs-folders) | [The run's folders](../agents/execution.md#the-runs-folders) lose `/output` and declared drafts, as RFC 0008 says. The request to delete an agent says what becomes of its artifacts. The [agent profile](../agents/execution.md#the-agent-profile) gets the [two rights](access.md#rights-of-an-agent), and afakt's review profiles set `read: own` |
 | [Agent spec](../agents/spec/fields.md) | `artifacts` in the spec of a task, and in the result. [Rendering](../agents/spec/rendering.md#instructions) adds one sentence to the instructions |
-| [Workload spec](../workloads/spec/index.md) | The neutral field [`collect`](publishing.md#files-that-a-task-names), and in the [VM control API](../workloads/vm-control-api.md#files-and-repository-operations) the use of `fs.list` and `fs.read` for it at the end of a workload |
 | [Project management](../project-management/index.md#parts-of-a-project) | A row for artifacts among the parts of a project |
 | [Network ingress](../workloads/network-ingress.md) | Previews and artifacts share the way to pass a one-time code. A preview page counts as a stranger for an artifact, and the other way round |
 | [Internal names](../workloads/network-egress.md#internal-names) | `api.afakt.internal` also takes uploads, with their size limit |
@@ -117,7 +116,7 @@ These pages describe artifacts only. After an approval, each of the following ge
 | [Release management](../release-management/index.md) | The word [release artifact](../../../terms/release-artifact.md) at the first mention on each page |
 | [Threat model](../../security/threats/index.md) | A threat for a page that attacks its reader, and a control for its frame |
 
-Drafts that would go with `/output`: [drafts in the result](../../../../../../requirements/server/drafts-in-result.yaml) and [invalid draft](../../../../../../requirements/server/invalid-draft.yaml).
+Drafts that RFC 0008 replaces: [drafts in the result](../../../../../../requirements/server/drafts-in-result.yaml) and [invalid draft](../../../../../../requirements/server/invalid-draft.yaml).
 
 ## Not in this design
 
@@ -163,7 +162,7 @@ These records belong to this design, and all have the status `draft`.
 | A version's file is missing in the store, or has another digest | Work lost | Server | Fail for this file, and never send the wrong bytes. The other files still open | 3 | 1 | 3 |
 | The settings lead to another store than the database knows | Can't start | Server | Fail at the start, with both names | 2 | 1 | 2 |
 | Something ends a publish partway | Not cleaned up | Server | None at first. The daily run removes the files without a version | 1 | 3 | 3 |
-| A path that the task names is missing or too large | Work lost | Server | Fail the launch if the task needs it, and collect the other paths | 2 | 3 | 6 |
+| A path that the task names is missing or too large | Work lost | Server | Fail the launch if the task needs it, and publish the other paths | 2 | 3 | 6 |
 | Another program has the listener's port | Can't start | Server | Fail at the start, as for [its other port](../../faults/server-port-taken.md) | 2 | 1 | 2 |
 
 **Alarms,** with the fields of [alarm definitions](../alarms/definitions.md), as a proposal:
@@ -175,14 +174,14 @@ These records belong to this design, and all have the status `draft`.
 
 For every other fault, somebody sees the error at once, and doesn't need an alarm too.
 
-## Open questions
+## Decisions of the operator
 
-Each has a recommendation, and the pages describe that one.
+The operator approved each of these recommendations:
 
-1. **Which address do artifacts have?** Recommendation: [a name for each artifact](serving.md#the-address), with the page in a closed frame.
-2. **May a click in a page lead to another site?** Recommendation: yes, in a new tab. Reports need links to their sources. A hostile page could use that one click to send out what it contains, but [two gaps](serving.md#gaps-that-stay) work without a click anyway.
-3. **May agents of a project change each other's artifacts by default?** Recommendation: [yes](access.md#rights-of-an-agent). Every earlier version stays, and a profile can forbid it.
-4. **What happens to artifacts that nobody promoted, when somebody deletes their agent?** Recommendation: [the request has to say it](access.md#deletion-of-an-agent), and without an answer the deletion fails.
-5. **Does `/output` go away for agents?** Recommendation: yes, with [named paths](publishing.md#files-that-a-task-names) in its place.
-6. **Are libraries from other sites allowed in a page?** Recommendation: [no](serving.md#libraries). They come along as files.
-7. **Does the browser show an HTML page of an agent that can't send anything out itself?** Recommendation: [no, only text and images](serving.md#artifacts-of-an-agent-that-cant-send-anything-out), because the gaps would be its way out. A person can still download the page, and the operator can allow HTML for a profile. This starts with the network filter. Until then, the page shows for every agent.
+1. **Each artifact has [a name of its own](serving.md#the-address),** with the page in a closed frame.
+2. **A click in a page can open another site** in a new tab. Reports need links to their sources. A hostile page could use that one click to send out what it contains, but [two gaps](serving.md#gaps-that-stay) work without a click anyway.
+3. **Agents of a project can change each other's artifacts** [by default](access.md#rights-of-an-agent). Every earlier version stays, and a profile can forbid it.
+4. **Whoever deletes an agent [has to say](access.md#deletion-of-an-agent) what happens to its artifacts** that nobody promoted. Without an answer, the deletion fails.
+5. **Files become artifacts at the end [if the task lists them](publishing.md#files-that-a-task-names).** They lie in the workload's output.
+6. **A page can't load [libraries from other sites](serving.md#libraries).** They come along as files.
+7. **For an agent that can't send anything out itself, the browser shows [only text and images](serving.md#artifacts-of-an-agent-that-cant-send-anything-out),** because the gaps would be its way out. A person can still download the page, and the operator can allow HTML for a profile. This starts with the network filter. Until then, the page shows for every agent.
