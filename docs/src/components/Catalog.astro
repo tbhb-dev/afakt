@@ -31,9 +31,9 @@ interface Props {
   things: string
   /**
    * `name` is the group's name in the address, and `text` is what the page shows for a value.
-   * A group that can't narrow the list doesn't show.
+   * A group that can't narrow the list doesn't show. Values sort by their text, or with `inOrder` they come as the rows do.
    */
-  groups: { name: string; label: string; text: (value: string) => string }[]
+  groups: { name: string; label: string; text: (value: string) => string; inOrder?: boolean }[]
   /**
    * A section shows as long as a row has a path that starts with the section's. One of level 1 has no heading.
    * The result counts the rows of a section with `apart` by themselves, under that word, such as “retired”.
@@ -44,12 +44,12 @@ interface Props {
 const { things, groups, sections } = Astro.props
 const all = sections.flatMap(({ rows }) => rows)
 const main = sections.flatMap(({ apart, rows }) => apart ? [] : rows)
-const filters = groups.map(({ name, label, text }) => ({
+const filters = groups.map(({ name, label, text, inOrder }) => ({
   name,
   label,
   options: [...new Set(all.flatMap(({ values }) => values[name] ?? []))]
     .map(value => ({ value, label: text(value), count: main.filter(({ values }) => values[name]?.includes(value)).length }))
-    .sort((a, b) => a.label.localeCompare(b.label)),
+    .sort((a, b) => inOrder ? 0 : a.label.localeCompare(b.label)),
 // One value that every row has can't narrow the list.
 })).filter(({ name, options }) => options.length > 1 || (options.length === 1 && all.some(({ values }) => !values[name]?.length)))
 const others = sections.flatMap(({ apart, rows }) => apart ? [` and ${rows.length} ${apart}`] : []).join("")
@@ -245,13 +245,13 @@ const below = (path: string) => sections.filter(section => section.path.startsWi
   summary { margin-block: var(--afakt-docs-content-gap-y) var(--afakt-docs-content-title-gap); padding-block: var(--afakt-docs-nav-control-pad-y); font: var(--afakt-docs-text-h5); cursor: pointer; }
   fieldset { margin-block: var(--afakt-docs-content-gap-y); padding: 0; border: 0; }
   legend { padding: 0; font: var(--afakt-docs-text-h5); }
-  li a { color: var(--afakt-docs-text-accent); }
+  li a { color: var(--afakt-docs-text-accent); font-weight: var(--afakt-font-weight-medium); }
   li .muted { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--afakt-docs-content-title-gap); }
   .line { display: flex; justify-content: space-between; align-items: start; gap: var(--afakt-docs-content-title-gap); }
   .line .page-status-badge { flex: none; }
   .count { display: flex; justify-content: space-between; align-items: center; gap: var(--afakt-docs-content-title-gap); margin-block-start: var(--afakt-docs-content-gap-y); }
   .count p { margin: 0; }
-  button { min-block-size: var(--afakt-target-pointer); }
+  button { min-block-size: var(--afakt-target-pointer); padding: 0; border: 0; background: none; color: var(--afakt-docs-text-accent); font: var(--afakt-docs-text-body-small); text-decoration: underline; cursor: pointer; }
   .catalog :global(::highlight(catalog-match)) { background-color: var(--afakt-docs-nav-item-current-bg); }
   h2 { font: var(--afakt-docs-text-h2); }
   h3 { font: var(--afakt-docs-text-h3); }

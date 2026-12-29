@@ -18,7 +18,7 @@ const all = sections.flatMap(({ rows }) => rows)
 const count = all.length
 const parts = new Map(sections.map(({ id, title }) => [id, capital(title)]))
 const groups = [
-  { name: "part", label: "Part", text: (id: string) => parts.get(id)! },
+  { name: "part", label: "Part", text: (id: string) => parts.get(id)!, inOrder: true },
   { name: "status", label: "Status", text: (state: string) => all.find(row => row.state === state)!.badge.label },
   { name: "from", label: "Comes from", text: (kind: string) => kind },
 ]
