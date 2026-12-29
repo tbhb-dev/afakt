@@ -48,7 +48,7 @@ A copy that disagrees with its owner is wrong.
 - **Events.** A change and its event commit in one transaction, and readers get the event through NATS. The [events architecture](events/index.md) has the details, and the [events standard](../../../../../rules/engineering/events.yaml) has the rules.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps an agent, with its launches and sessions, until somebody deletes the agent (proposed). It keeps alarm occurrences without a limit. Idempotency keys last 24 hours, except for the one that created an agent, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. Cleanup runs as Temporal schedules.
 
 ## Audit
 
@@ -77,7 +77,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Idempotency and concurrency
 
-- A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
+- A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent. A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
 - The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
 
