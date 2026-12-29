@@ -31,12 +31,9 @@ func TestFrontendPort(t *testing.T) {
 	}
 
 	first := choose()
-	if again := choose(); again != first || logs.Len() > 0 {
+	// An outgoing connection can have a port from 32768 on.
+	if again := choose(); again != first || logs.Len() > 0 || first >= 2*lowestPort {
 		t.Fatalf("got %d after %d\n%s", again, first, &logs)
-	}
-
-	if first >= 32768 { // Linux gives out ports from here on, macOS and Windows from 49152.
-		t.Errorf("an outgoing connection can have the port %d", first)
 	}
 
 	taken := net.JoinHostPort(loopback, strconv.Itoa(first))
