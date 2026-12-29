@@ -25,7 +25,7 @@ x-afakt-code:
   - file: internal/app/workload/start.go
     names: [Run, create]
   - file: internal/app/workload/repository.go
-    names: [CreateWithRepository, writeRepositoryMessage]
+    names: [createWithRepository, writeRepositoryMessage]
 ---
 
 # afakt can't write to standard error before a start

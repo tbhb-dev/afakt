@@ -29,7 +29,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/imagedisk/publish.go
     names: [Open, Publish]
   - file: internal/app/workload/start.go
-    names: [Create, Run, createWithRepository]
+    names: [Create, Run]
+  - file: internal/app/workload/repository.go
+    names: [createWithRepository]
 ---
 
 # Something ends a create partway
