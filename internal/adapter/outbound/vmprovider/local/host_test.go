@@ -75,11 +75,13 @@ func TestUnknownWorkload(t *testing.T) {
 	}
 
 	found, listed := here.List(t.Context())
-	waited := here.Wait(t.Context(), t.Logf, "missing")
+	slots, looked := here.Held(t.Context())
 	_, made := os.Stat(dir)
 
-	if len(found) != 0 || errors.Join(listed, waited) != nil || !errors.Is(made, os.ErrNotExist) {
-		t.Errorf("found %v, %v, %v, %v", found, listed, waited, made)
+	if len(found) != 0 || len(slots.Held) != 0 ||
+		errors.Join(listed, looked, slots.Unread) != nil ||
+		!errors.Is(made, os.ErrNotExist) {
+		t.Errorf("found %v, %v, %v, %v, %v", found, slots, listed, looked, made)
 	}
 }
 
@@ -98,11 +100,12 @@ func TestMissingFolders(t *testing.T) {
 	_, ended, exited := here.Exited(t.Context(), "missing")
 	_, viewed := here.View(t.Context(), "missing")
 	_, listed := here.List(t.Context())
+	_, looked := here.Held(t.Context())
 
 	for call, err := range map[string]error{
 		"enter": entered, "exited": exited, "view": viewed, "list": listed,
 		"delete": here.Delete(t.Context(), "missing"),
-		"wait":   here.Wait(t.Context(), t.Logf, "missing"),
+		"held":   looked,
 	} {
 		if !errors.Is(err, os.ErrInvalid) {
 			t.Errorf("%s: %v", call, err)

@@ -68,6 +68,7 @@ func TestChannelRefused(t *testing.T) {
 
 	inputs := []guestconn.Channel{guestconn.Input, guestconn.WindowSize, guestconn.EndOfInput}
 	outputs := []guestconn.Channel{guestconn.Output, guestconn.ErrorOutput, guestconn.Status}
+	transfers := []guestconn.Channel{guestconn.Output, guestconn.Status}
 
 	for number := range 256 {
 		channel := guestconn.Channel(number)
@@ -76,7 +77,11 @@ func TestChannelRefused(t *testing.T) {
 		for name, test := range map[string]struct {
 			allowed []guestconn.Channel
 			read    func(io.Reader) error
-		}{"input": {inputs, discard(guestconn.ReadInput)}, "output": {outputs, discard(guestconn.ReadOutput)}} {
+		}{
+			"input":    {inputs, discard(guestconn.ReadInput)},
+			"output":   {outputs, discard(guestconn.ReadOutput)},
+			"transfer": {transfers, discard(guestconn.ReadTransfer)},
+		} {
 			err := test.read(bytes.NewReader(framed))
 			if refused := errors.Is(
 				err,
@@ -105,6 +110,7 @@ func TestFrameRefused(t *testing.T) {
 		"end of another":       {"\xff\x00\x01\x01", discard(guestconn.ReadInput)},
 		"long end of input":    {"\xff\x00\x02\x00\x00", discard(guestconn.ReadInput)},
 		"status that's binary": {"\x03\x00\x01\xff", discard(guestconn.ReadOutput)},
+		"binary end":           {"\x03\x00\x01\xff", discard(guestconn.ReadTransfer)},
 	} {
 		err := test.read(bytes.NewReader([]byte(test.framed)))
 		if !errors.Is(err, guestconn.ErrMalformed) {

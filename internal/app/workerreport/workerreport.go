@@ -22,8 +22,15 @@ import (
 // for the identity.
 const interval = 10 * time.Second
 
-// takesNoLaunches is why a worker on Linux isn't ready.
-const takesNoLaunches = "TakesNoLaunchesYet"
+// Why a worker isn't ready: on Linux, it takes no launches, and on a Mac, a workload has
+// its slot.
+const (
+	takesNoLaunches    = "TakesNoLaunchesYet"
+	legacyWorkloadBusy = "LegacyWorkloadBusy"
+)
+
+// macOS is how a report names the one system whose workers take launches.
+const macOS = "macos"
 
 // overhead is what each workload takes besides its guest's memory. It's the
 // placeholder of the scheduling design, and nobody has measured it.
@@ -31,8 +38,11 @@ const overhead = 512 << 20
 
 // Identity belongs to this run until the worker calls Close.
 type Identity struct {
-	ID    string
-	Run   int
+	ID  string
+	Run int
+	// Renew changes ID and Run to a new ID with run 1, and saves both before it
+	// returns. After an error, they're as before.
+	Renew func() error
 	Close func() error
 }
 
@@ -57,6 +67,8 @@ type Reporter struct {
 	Open                    Open
 	Host                    Host
 	Sender                  Sender
+	// Busy says, at each report of a worker on a Mac, whether a workload has its slot.
+	Busy func(context.Context) bool
 }
 
 // Run gets the worker's identity, reports until ctx ends, and then closes the
@@ -70,7 +82,7 @@ func (r Reporter) Run(ctx context.Context, log *slog.Logger) {
 	// The last report has returned by then. Close only gives up the lock.
 	defer func() { _ = identity.Close() }()
 
-	r.send(ctx, log, r.describe(identity))
+	r.send(ctx, log, identity)
 }
 
 // acquire checks for recovery every ten seconds, independently of launches.
@@ -124,7 +136,7 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 
 	switch report.OS {
 	case "darwin":
-		report.OS, report.Hypervisor = "macos", "vz"
+		report.OS, report.Hypervisor = macOS, "vz"
 	case "linux":
 		report.NotReadyReason = takesNoLaunches
 
@@ -136,29 +148,33 @@ func (r Reporter) describe(identity *Identity) worker.Report {
 	return report
 }
 
-// send has one report open at a time. After an accepted one, the next starts ten
-// seconds after it did at the soonest, and after a failed one ten seconds after it
-// ended. The log gets a line only when the outcome changes.
-func (r Reporter) send(ctx context.Context, log *slog.Logger, report worker.Report) {
-	var said *string // The error of the last line, or "" for an accepted report.
+// send has one report open at a time. A removed worker gets a new ID, and reports it
+// as [answers.next] says.
+func (r Reporter) send(ctx context.Context, log *slog.Logger, identity *Identity) {
+	var last answers
+
+	report := r.describe(identity)
 
 	for ctx.Err() == nil {
-		next := time.Now().Add(interval)
+		began := time.Now()
 		err := r.attempt(ctx, &report)
 
 		if ctx.Err() != nil {
 			return
 		}
 
-		outcome := ""
-		if err != nil {
-			outcome, next = err.Error(), time.Now().Add(interval)
-		}
+		removed := errors.Is(err, worker.ErrRemoved)
+		next := last.next(ctx, log, began, err)
 
-		if said == nil || *said != outcome {
-			said = &outcome
+		if removed {
+			log.WarnContext(ctx, "the server removed this worker, so it registers with a new ID",
+				"id", identity.ID)
 
-			note(ctx, log, err)
+			if !renew(ctx, log, identity) {
+				return
+			}
+
+			report = r.describe(identity)
 		}
 
 		select {
@@ -168,12 +184,71 @@ func (r Reporter) send(ctx context.Context, log *slog.Logger, report worker.Repo
 	}
 }
 
+// answers is what the answers so far say about the log and the pace.
+type answers struct {
+	said     *string // The error of the last line, or "" for an accepted report.
+	removals int     // The answers in a row that said the server removed the worker.
+}
+
+// next returns when the report after one that began at began may start: after an
+// accepted one, ten seconds after it did at the soonest, and after a failed one ten
+// seconds after it ended. After a removal it's at once, but no second time in a row.
+// The log gets a line only when the outcome changes.
+func (a *answers) next(
+	ctx context.Context, log *slog.Logger, began time.Time, err error,
+) time.Time {
+	if errors.Is(err, worker.ErrRemoved) {
+		a.said, a.removals = nil, a.removals+1
+		if a.removals == 1 {
+			return began
+		}
+
+		return began.Add(interval)
+	}
+
+	next, outcome := began.Add(interval), ""
+	if err != nil {
+		next, outcome = time.Now().Add(interval), err.Error()
+	} else {
+		a.removals = 0
+	}
+
+	if a.said == nil || *a.said != outcome {
+		a.said = &outcome
+
+		note(ctx, log, err)
+	}
+
+	return next
+}
+
+// renew saves a new ID, and tries again every ten seconds until it has. It's false if
+// the worker stops first, and no report has an ID that isn't saved.
+func renew(ctx context.Context, log *slog.Logger, identity *Identity) bool {
+	return acquire(ctx, log, func(context.Context) (*Identity, error) {
+		err := identity.Renew()
+		if err != nil {
+			return nil, err
+		}
+
+		return identity, nil
+	}) != nil
+}
+
 // attempt measures the computer and sends the next report. Without a
 // measurement, it sends none, so that the server never gets invented room.
 func (r Reporter) attempt(ctx context.Context, report *worker.Report) error {
 	total, err := r.Host.TotalMemory()
 	if err != nil {
 		return fmt.Errorf("read the total memory: %w", err)
+	}
+
+	// A worker on Linux takes no launches, busy or not.
+	if report.OS == macOS {
+		report.NotReadyReason = ""
+		if r.Busy(ctx) {
+			report.NotReadyReason = legacyWorkloadBusy
+		}
 	}
 
 	report.Capacity.MemoryBytes = int64(min(total, math.MaxInt64))
@@ -192,7 +267,8 @@ func note(ctx context.Context, log *slog.Logger, err error) {
 	case err == nil:
 		log.InfoContext(ctx, "server acknowledged worker report")
 	case errors.Is(err, worker.ErrNameInUse):
-		log.WarnContext(ctx, "another worker has this name. Restart with a different --name")
+		log.WarnContext(ctx, "another worker has this name. Restart with a different --name, "+
+			"or if that worker is gone for good, run: afakt worker remove NAME")
 	default:
 		log.WarnContext(ctx, "worker report failed", "error", err)
 	}

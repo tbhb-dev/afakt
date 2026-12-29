@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvx9en5a75qfta96asft
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody deletes an agent with artifacts of its own, and doesn't say what becomes of them
+  system: server
+  shall: refuse the deletion, and list these artifacts
+x-afakt-reason: Whoever cleans up agents thinks of the work that's done, and not of the reports that would go with them.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  no-choice:
+    method: test
+    level: part
+    shows: The deletion of an agent with two artifacts fails with `agent-has-artifacts` and both titles. The agent and the artifacts are still there.
+  promote-all:
+    method: test
+    level: part
+    shows: With `artifacts` set to `promote`, both belong to the project, and the agent no longer exists.
+  delete-all:
+    method: test
+    level: part
+    shows: With `artifacts` set to `delete`, neither the agent nor its artifacts exist anymore. At both addresses, the viewer's question gets the status 410.

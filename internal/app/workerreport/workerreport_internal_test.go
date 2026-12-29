@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -52,6 +53,9 @@ func (h *held) replace() <-chan struct{} {
 	return h.wake
 }
 
+// The platforms of a worker that takes launches, and of one that takes none.
+const onMac, onLinux = "darwin_arm64", "linux_amd64"
+
 // server stands in for the afakt server. Each report takes the next answer of the
 // script. After the last one, the server stays silent. It's also the worker's
 // identity, and notes when the worker closes it.
@@ -60,7 +64,8 @@ type server struct {
 	shared *held // Nil if no other worker has this ID.
 	start  time.Time
 
-	broken  int // The reports for which the memory can't be read.
+	broken  int    // The reports for which the memory can't be read.
+	busy    []bool // Whether the slot is busy at each report. After the last, it's free.
 	reports []worker.Report
 	began   []time.Duration
 	open    int
@@ -103,7 +108,7 @@ func serving(script ...answer) *server {
 	return stand
 }
 
-const workerID = "mine"
+const workerID, workerName, devVersion = "mine", "alpha", "dev"
 
 const memory, reserved = 16 << 30, 6 << 30
 
@@ -118,13 +123,25 @@ func (s *server) TotalMemory() (uint64, error) {
 	return memory, nil
 }
 
+// Busy takes the next state of the slot.
+func (s *server) Busy(context.Context) bool {
+	if len(s.busy) == 0 {
+		return false
+	}
+
+	busy := s.busy[0]
+	s.busy = s.busy[1:]
+
+	return busy
+}
+
 // reporter is a worker that has its identity at once, and reports to s.
 func (s *server) reporter() Reporter {
 	return Reporter{
-		Name: "alpha", Version: "dev", Platform: "darwin_arm64", Host: s, Sender: s,
-		Reserve: worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0},
+		Name: workerName, Version: devVersion, Platform: onMac, Host: s, Sender: s,
+		Reserve: worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0}, Busy: s.Busy,
 		Open: func(context.Context) (*Identity, error) {
-			return &Identity{ID: workerID, Run: 7, Close: func() error {
+			return &Identity{ID: workerID, Run: 7, Renew: nil, Close: func() error {
 				s.closed = append(s.closed, s.open)
 
 				return nil
@@ -171,7 +188,7 @@ func TestRecovery(t *testing.T) {
 
 		open := func(context.Context) (*Identity, error) {
 			if len(failures) == 0 {
-				return &Identity{ID: workerID, Run: 1, Close: nil}, nil
+				return &Identity{ID: workerID, Run: 1, Renew: nil, Close: nil}, nil
 			}
 
 			err := failures[0]
@@ -199,29 +216,29 @@ func TestDescribe(t *testing.T) {
 	rapid.Check(t, func(trial *rapid.T) {
 		var want worker.Report
 
-		want.ID, want.Name, want.Version = workerID, "alpha", "dev"
+		want.ID, want.Name, want.Version = workerID, workerName, devVersion
 		want.Run = rapid.IntRange(1, 1<<53-1).Draw(trial, "run")
-		identity := &Identity{ID: want.ID, Run: want.Run, Close: nil}
+		identity := &Identity{ID: want.ID, Run: want.Run, Renew: nil, Close: nil}
 		want.Capacity.CPUs, want.Capacity.Workloads = runtime.NumCPU(), 1
 		want.OverheadMemoryBytes = 512 << 20
 
 		const later = "TakesNoLaunchesYet"
 
 		for _, test := range []struct{ platform, system, arch, hypervisor, reason string }{
-			{"darwin_arm64", "macos", "arm64", "vz", ""},
+			{onMac, "macos", "arm64", "vz", ""},
 			{"darwin_amd64", "macos", amd64, "vz", ""},
-			{"linux_amd64", "linux", amd64, "cloud-hypervisor", later},
+			{onLinux, "linux", amd64, "cloud-hypervisor", later},
 			{"linux_arm64", "linux", "arm64", "", later},
 		} {
 			want.OS, want.Architecture, want.Hypervisor = test.system, test.arch, test.hypervisor
 			want.NotReadyReason = test.reason
 			reporter := Reporter{
 				Name: want.Name, Version: want.Version, Platform: test.platform,
-				Open: nil, Host: nil, Sender: nil,
+				Open: nil, Host: nil, Sender: nil, Busy: nil,
 				Reserve: worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 
-			if got := reporter.describe(identity); got != want {
+			if got := reporter.describe(identity); !reflect.DeepEqual(got, want) {
 				trial.Fatalf("%s: got %+v, want %+v", test.platform, got, want)
 			}
 		}
@@ -266,8 +283,9 @@ func TestPace(t *testing.T) {
 }
 
 // Safety: the log has a line for the first accepted report, one for each change
-// of the error, and one for the recovery. A name in use says what to do, and ends
-// when the other worker is gone.
+// of the error, and one for the recovery. A name in use says what to do. The name
+// is free only after somebody removes the other worker, or when that one reports
+// another name.
 func TestLines(t *testing.T) {
 	t.Parallel()
 
@@ -294,7 +312,8 @@ func TestLines(t *testing.T) {
 			accepted, invalid,
 			`level=WARN msg="worker report failed" error="permission denied"`,
 			invalid, accepted,
-			`level=WARN msg="another worker has this name. Restart with a different --name"`,
+			`level=WARN msg="another worker has this name. Restart with a different --name, ` +
+				`or if that worker is gone for good, run: afakt worker remove NAME"`,
 			accepted,
 		}
 
@@ -500,6 +519,53 @@ func TestStop(t *testing.T) {
 
 		if len(never.reports) != 0 {
 			t.Errorf("without an identity: %v", never.reports)
+		}
+	})
+}
+
+// Safety: each report of a worker on a Mac says whether the slot is busy right then, so it
+// never says Ready while it is. A worker on Linux keeps its own reason.
+func TestBusy(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		busy := rapid.SliceOfN(rapid.Bool(), 1, 8).Draw(trial, "busy")
+		platform := rapid.SampledFrom([]string{onMac, onLinux}).
+			Draw(trial, "platform")
+		script := make([]answer, len(busy))
+		stand := serving(script...)
+		stand.busy = slices.Clone(busy)
+
+		synctest.Test(t, func(t *testing.T) {
+			reporter := stand.reporter()
+			reporter.Platform, stand.start = platform, time.Now()
+
+			ctx, cancel := context.WithTimeout(t.Context(),
+				time.Duration(len(busy)-1)*10*time.Second+time.Second)
+			defer cancel()
+
+			reporter.Run(ctx, slog.New(slog.DiscardHandler))
+		})
+
+		got, want := make([]string, 0, len(busy)), make([]string, 0, len(busy))
+
+		for _, report := range stand.reports {
+			got = append(got, report.NotReadyReason)
+		}
+
+		for _, held := range busy {
+			switch {
+			case platform == onLinux:
+				want = append(want, "TakesNoLaunchesYet")
+			case held:
+				want = append(want, "LegacyWorkloadBusy")
+			default:
+				want = append(want, "")
+			}
+		}
+
+		if !slices.Equal(got, want) {
+			trial.Fatalf("reported %q, want %q", got, want)
 		}
 	})
 }

@@ -17,6 +17,7 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/health"
 )
 
 var digestSpelling = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
@@ -42,7 +43,7 @@ func (s *Server) registerContent(mux *http.ServeMux, log *slog.Logger, uid int) 
 		// no deadlines to move.
 		control := http.NewResponseController(writer)
 		_ = control.SetReadDeadline(time.Now().Add(workload.ContentWriteTime))
-		_ = control.SetWriteDeadline(time.Now().Add(workload.ContentWriteTime + timeout))
+		_ = control.SetWriteDeadline(time.Now().Add(workload.ContentWriteTime + health.Timeout))
 
 		ref, err := s.Content.StoreInput(request.Context(), size, digest, request.Body)
 		if err != nil {
@@ -100,7 +101,7 @@ func (s *Server) readOutput(
 	// Only a test's writer has no deadline to move.
 	_ = http.NewResponseController(writer).SetWriteDeadline(time.Now().Add(outputReadLimit))
 
-	use, cancel := context.WithTimeout(request.Context(), outputReadLimit-timeout)
+	use, cancel := context.WithTimeout(request.Context(), outputReadLimit-health.Timeout)
 	defer cancel()
 
 	slice, err := s.Content.ReadOutput(use, asked)

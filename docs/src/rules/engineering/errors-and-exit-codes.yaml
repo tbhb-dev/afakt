@@ -76,8 +76,8 @@ x-afakt-rules:
     reason: Library code can't stop the process.
     verification:
       - method: test
-        program: //internal/cmdutil:cmdutil_test
-        shows: No command under `internal/cmd/`, and no helper that it calls directly, ends the process with a call such as `os.Exit` or `log.Fatal`.
+        program: //:golangci_lint_test
+        shows: "Outside tests, `forbidigo` doesn't find `os.Exit` or `syscall.Exit` under `internal/cmd/`, and `depguard` doesn't find an import of `log`, which has `log.Fatal`."
       - method: inspection
         shows: In other packages, modules, and languages, only the entry point ends the process, and any other function hands its error to the caller instead of a call such as `os.Exit`, `sys.exit`, or `process.exit`.
   errors-and-exit-codes-008:

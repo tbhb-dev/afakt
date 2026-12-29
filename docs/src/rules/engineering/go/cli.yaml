@@ -80,10 +80,10 @@ x-afakt-rules:
     reason: One function writes each diagnostic once.
     verification:
       - method: test
-        program: //internal/cmdutil:cmdutil_test
-        shows: "`TestCommandLayout` finds neither call in the code under `internal/cmd/`, nor in a helper that a command calls directly."
+        program: //:golangci_lint_test
+        shows: "`forbidigo` finds neither call in the code under `internal/cmd/`, apart from tests."
       - method: inspection
-        shows: Where a changed command calls a helper that calls another one, or calls through an interface, neither call is anywhere down that chain.
+        shows: Where a changed command calls a helper outside `internal/cmd/` and `internal/cmdutil/`, or calls through an interface, neither call is anywhere down that chain.
   go-cli-010:
     level: must
     rule: Put each binary's tree in `internal/cmd/<binary>/`. Its entry is in `<binary>/`, its root is in `root/`, and its factory type is in `factory/`. Below them, one directory per command mirrors the command path. Give each command directory the command word as typed.

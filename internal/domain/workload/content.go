@@ -17,7 +17,8 @@ const (
 	MaxInputWrites = 4
 	// ContentWriteTime is how long a writer has to store one piece of content.
 	ContentWriteTime = 5 * time.Minute
-	// UnreferencedContentAge is how long content stays that nothing refers to.
+	// UnreferencedContentAge is how long after it became available content stays
+	// that nothing refers to.
 	UnreferencedContentAge = 24 * time.Hour
 	// LeftoverAge is how old bytes without a record are before the server removes them.
 	LeftoverAge = time.Hour

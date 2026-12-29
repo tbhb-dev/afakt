@@ -22,6 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
@@ -41,7 +42,7 @@ type Files interface {
 	Watch(service context.Context, interval time.Duration)
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, Pull, OpenPart,
+// Server is the API with everything behind it. Only Socket, Runtime, Workers, Pull, OpenPart,
 // Content, and the web UI's two fields can be empty.
 type Server struct {
 	Version, Project string
@@ -54,6 +55,7 @@ type Server struct {
 	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
+	Workers  WorkerService // Nil without the lock on the database.
 	Launches app.Service
 	Webhook  http.Handler
 	// Web alone answers at WebAddresses, the web UI's host:port pairs.
@@ -71,8 +73,14 @@ type Server struct {
 		Start(ctx context.Context, projectID, workloadID, id string) (workload.Start, error)
 	}
 
+	// Stops records that somebody wants a start to stop.
+	Stops interface {
+		StopStart(ctx context.Context, projectID, workloadID, startID string,
+			grace time.Duration) error
+	}
+
 	Requests *Requests
-	Checks   Checks
+	Checks   health.Checks
 	Files    Files
 }
 
@@ -122,6 +130,7 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	mux.Handle("POST /webhooks/github", s.Webhook)
 	RegisterAPI(ctx, mux, s.Checks)
 	RegisterSecrets(mux, log, s.Secrets, uid)
+	RegisterWorkers(mux, log, s.Workers, uid)
 
 	err := errors.Join(
 		RegisterNewSecret(ctx, mux, log, s.Creator, s.Project, uid),
@@ -251,7 +260,7 @@ func (s *Server) serveAll(
 	}
 
 	for _, listener := range web {
-		go func() { done <- serve(ctx, log, listener, httpServer(s.Web), "listening for the web UI") }()
+		go func() { done <- health.Run(ctx, log, listener, health.Server(s.Web), "listening for the web UI") }()
 	}
 
 	var result error

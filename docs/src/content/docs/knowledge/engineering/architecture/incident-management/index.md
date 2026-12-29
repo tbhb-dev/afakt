@@ -38,7 +38,7 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 1. Because of the errors, an alarm goes off. Its definition says that this affects users, and afakt opens an incident with the level `today`. Soon, two more alarms report slow answers and a growing queue. They're about the same product and environment, and join it.
 2. afakt starts one agent, and not three. The deployment was the last change before the first error, which makes it a suspect.
-3. First, the agent saves the logs of the failing release. Then it asks for a change that brings back the earlier one. This kind of change is [routine](../change-management/permission.md#routine-procedures), and it runs without a question. Other changes to this environment wait.
+3. Going back to the earlier release takes a change, which the agent requests. This kind of change is [routine](../change-management/permission.md#routine-procedures), and it runs without a question. Before it starts, the server saves the logs of the failing release. Other changes to this environment wait.
 4. After that, the errors stop, and the checks of all three alarms pass. Now the incident is `restored`. The operator didn't have to do anything, and reads about it in the summary.
 5. Nobody knows why the deployment started it. That's now a problem. The next release would fail in the same way. For that reason, the agent also writes a work item to take that pull out again, and this environment waits for a release without it.
 6. A day later, the checks still pass. The hold on new releases has a work item, and the cause has a problem. The incident gets its summary, and afakt closes it. Work on the problem goes on.

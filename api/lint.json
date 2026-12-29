@@ -75,7 +75,7 @@
     },
     "ref": {
       "$ref": "#/$defs/notes",
-      "properties": {"$ref": {"type": "string", "pattern": "^([a-z.]+\\.json)?#/\\$defs/[A-Za-z0-9]+$"}},
+      "properties": {"$ref": {"type": "string", "pattern": "^((\\.\\./\\.\\./core/v1/)?[a-z.]+\\.json)?#/\\$defs/[A-Za-z0-9]+$"}},
       "unevaluatedProperties": false
     },
     "string": {
@@ -130,7 +130,7 @@
         "maxProperties": {"$ref": "#/$defs/count"},
         "properties": {
           "type": "object",
-          "propertyNames": {"pattern": "^_?[a-z][a-z0-9_]*$"},
+          "propertyNames": {"pattern": "^_?[a-z][A-Za-z0-9_]*$"},
           "additionalProperties": {"$ref": "#/$defs/field"}
         }
       },

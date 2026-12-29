@@ -16,7 +16,7 @@ vm-base-*)
     images/vm-base/containerd{-version.sh,.toml} vendor.bzl third_party/vendor.sh \
     go.mod go.sum MODULE.bazel MODULE.bazel.lock .bazelrc .bazelversion rules/preset.bazelrc third_party/rules_go_nogo.patch \
     cmd/afakt-guest-init cmd/afakt-launch internal/guest internal/domain/{typeid,workload} \
-    internal/support/{guestconn,safego,wire} api/guest ':(glob)api/*' \
+    internal/support/{capture,guestconn,safego,wire} api/guest ':(glob)api/*' \
     cmd/apigen internal/apigen internal/cmd/apigen third_party/oapi-codegen/go.{mod,sum} \
     ':(exclude)**/*_test.go' ':(exclude)**/*.md' ':(exclude)images/kernel/erofstest'
   # Skip the kernel configuration that only another host's image reads.

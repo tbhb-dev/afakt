@@ -1,0 +1,22 @@
+---
+type: Requirement
+tags:
+  - artifacts
+x-afakt-id: 01mb1byvvreff8p09ss0j0n3ae
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: server
+  shall: never change the files, the list of files, or the maker of an artifact version
+x-afakt-reason: People link to a version and compare two of them, and an agent merges against the one that it read.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  later-uploads:
+    method: test
+    level: part
+    shows: After two more uploads, a restore, and a promotion, version 1 still has the same files with the same digests, and the same maker.
+  workspace-changes:
+    method: test
+    level: whole
+    shows: An agent changes a file in its workspace after an upload. The version still has the old content.

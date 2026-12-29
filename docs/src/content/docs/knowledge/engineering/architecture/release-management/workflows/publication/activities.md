@@ -28,7 +28,7 @@ This page lists what the [publication workflow](index.md) calls, what it waits f
 | `MayWrite` | Says whether the [next write](conditions.md#before-each-write) may begin | It only reads |
 | `SendArtifacts` | Sends the artifacts that are missing | It looks first, and finds them |
 | `MoveChannel` | Points a channel to this release, or after a withdrawal to an earlier one | It points there already |
-| `MarkVersion`, `TakeBack` | Mark a version as bad, or take it back from a review | It has the mark, or isn't in review any more |
+| `MarkVersion`, `RemoveMark`, `TakeBack` | Mark a version as bad, take that mark off after an undone withdrawal, or take the version back from a review | It has the mark, has none any more, or isn't in review any more |
 | `StoreArrival` | Stores that people can get the release here, and in which channels. Sets the release to `released` if it's still `open` | It finds the arrival and the channels |
 | `EndAttempt` | Stores the state of the attempt with its cause, and the state and the channels of the publication | The attempt has ended already |
 | `EndPublication` | Ends the publication without another attempt, as `skipped`, `published`, or `withdrawn`, with the reason | It has ended already |

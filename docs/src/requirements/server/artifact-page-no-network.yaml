@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mb1byvxqeemtjfyed8rjzqpx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a browser shows an artifact's page
+  system: server
+  shall: have the browser refuse each request and each move of that page to another address, except for a link that a person clicks, WebRTC, and the lookups and connections of `dns-prefetch` and `preconnect`
+x-afakt-reason: The agent may have read something hostile, and its page could send what it contains to a stranger. WebRTC and `preconnect` ignored every header in the trial.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../constraints/csp-page-navigation.yaml"
+x-afakt-verification:
+  ways-out:
+    method: test
+    level: whole
+    shows: A page tries `fetch`, an image, `sendBeacon`, a prefetch, a form, a frame, a `meta` refresh, and a script that moves the page or the whole tab. In Chromium, Firefox, and WebKit, a server outside gets none of them.
+  known-gaps:
+    method: test
+    level: whole
+    shows: A page opens a WebRTC connection despite `webrtc 'block'`, and has links with `dns-prefetch` and `preconnect`. On 2026-12-29, each got out in Chromium 160, Firefox 162, and WebKit 27.2, but `X-DNS-Prefetch-Control` stopped `dns-prefetch` in Firefox. The test expects this result, and fails once a browser changes it. Chromium needs an ordinary profile for it, because a private one ignores both kinds of links.
+  own-files:
+    method: test
+    level: whole
+    shows: In the same browsers, the page loads its own images, scripts, fonts, and data files, and a relative link opens the second file.
