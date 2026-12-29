@@ -53,12 +53,28 @@
       "properties": {
         "name": {"description": "The container's name.", "type": "string", "maxLength": 63, "pattern": "^[a-z0-9-]+$"},
         "image": {"description": "An image reference with its digest.", "type": "string", "maxLength": 512, "pattern": "^[^@\\s]+@sha256:[0-9a-f]{64}$"},
-        "command": {
-          "description": "The program and its arguments, without a shell.",
-          "type": "array",
-          "maxItems": 128,
-          "items": {"type": "string", "maxLength": 65536}
-        }
+        "command": {"$ref": "#/$defs/WorkloadCommand"}
+      }
+    },
+    "WorkloadCommand": {
+      "description": "The program and its arguments, without a shell.",
+      "type": "array",
+      "maxItems": 128,
+      "items": {"type": "string", "maxLength": 65536}
+    },
+    "WorkloadStart": {
+      "description": "The command, time limit and exclusive use for one start of a workload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "workload_id", "created_at", "command", "exclusive"],
+      "properties": {
+        "id": {"description": "The ID of this start.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "workload_id": {"description": "The ID of its workload.", "type": "string", "maxLength": 35, "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "created_at": {"description": "When the server recorded the start, in RFC 3339.", "type": "string", "maxLength": 32},
+        "command": {"$ref": "#/$defs/WorkloadCommand"},
+        "active_deadline": {"description": "How long the command may run from the worker's claim, for example 1h.", "type": "string", "maxLength": 32},
+        "exclusive": {"description": "Whether one launcher uses the workload alone.", "type": "boolean"},
+        "exclusive_text": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024}
       }
     }
   }

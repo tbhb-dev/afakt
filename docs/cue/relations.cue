@@ -23,7 +23,10 @@ relations: {
 		"System":      ["System"]
 		"Requirement": ["Requirement"]
 		"RFC Page":    ["RFC"]
-	}, one: ["Procedure", "Guide", "System", "RFC Page"]}
+		"Relationship":   ["Object"]
+		"Call to Action": ["Object"]
+		"Attribute":      ["Object"]
+	}, one: ["Procedure", "Guide", "System", "RFC Page", "Relationship", "Call to Action", "Attribute"]}
 	"depends-on": {says: "needs", back: "Needed by", pairs: {
 		"RFC":         ["RFC", "URL"]
 		"Requirement": ["Requirement", "Security Assumption", "URL"]

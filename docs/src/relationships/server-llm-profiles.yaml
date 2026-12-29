@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Relationship
+title: LLM profiles
+x-afakt-id: 01mb108rhvfbdvt5vyra1yz1q9
+x-afakt-relationship-status: draft
+x-afakt-relations:
+  part-of: [../objects/server.yaml]
+x-afakt-relationship:
+  to: ../content/docs/knowledge/terms/llm-profile.md
+  count: many
+  says: The server keeps them.

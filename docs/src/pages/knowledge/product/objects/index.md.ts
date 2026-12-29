@@ -15,7 +15,10 @@ export async function GET() {
       `**Status:** ${badge.label}`,
       `Defined as ${definitions.map(cell).join(" and ")}.`,
       ...tables.map(({ title, columns, rows }) =>
-        [`### ${title}`, "", row(columns), row(columns.map(() => "---")), ...rows.map(cells => row(cells.map(cell)))].join("\n")),
+        [
+          `### ${title}`, "", row(columns), row(columns.map(() => "---")),
+          ...rows.map(({ id, cells: [first = "", ...more] }) => row([(id ? anchor(id) : "") + cell(first), ...more.map(cell)])),
+        ].join("\n")),
     ].join("\n\n")
   }).join("\n\n"))
 }
