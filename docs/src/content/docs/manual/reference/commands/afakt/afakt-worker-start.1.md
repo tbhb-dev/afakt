@@ -80,7 +80,7 @@ Each log entry is a JSON object on standard error.
 
 A worker on another Mac reaches the server's built-in Temporal and model socket over two OpenSSH reverse forwards. A worker on the server's own Mac doesn't need a forward.
 
-1. Read the server's log for `temporal` (the frontend address) and `namespace`. With the built-in Temporal, the namespace is `afakt`, and a server with a folder for data keeps its address from one start to the next, unless another program has the port. Then it logs a warning, and the forwards and workers have to restart. They also have to after each start of a server without a folder.
+1. Read the server's log for `temporal` (the frontend address) and `namespace`. With the built-in Temporal, the namespace is `afakt`, and a server with a folder for data keeps its address from one start to the next. It gets a new one if another program has the port, or if its file `builtin-temporal.port` is missing or damaged. A server without a folder gets a new one at each start. After a change, the forwards and the workers need the new address. [Check each worker](#before-you-restart-a-worker) before you restart it.
 2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. If the worker's Mac doesn't have it yet, create it with mode `0700`. Delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
 3. On the server's computer, as the server's user, run the forwards with a login as the worker's user:
 
@@ -129,7 +129,33 @@ A worker crash ends its run. The launch's workflow then ends in a failure or a t
 
 Each virtual machine has a supervisor, `afakt-workload`. Once the supervisor notices that the worker has gone, it sends the agent a `SIGTERM`. An agent that's still there after 10 seconds gets a `SIGKILL`. If even that hasn't ended it 30 seconds later, the supervisor turns the machine off. Expect the old machine to disappear within about 10 seconds. A guest that doesn't answer can take about 40.
 
-The supervisor keeps the slot locked until it exits. On restart, use the same worker name and the same folder for workload state. The worker waits up to two minutes for the lock before polling, and waits up to two minutes again after each launch ends before polling for the next one. If the wait fails and names a workload, run `afakt workload delete --local ID` with that ID, then start the worker again. Queued launches remain in the queue for the restarted worker.
+The supervisor keeps the slot locked until it exits. On restart, use the same worker name and the same folder for workload state. The worker waits up to two minutes for the lock before polling, and waits up to two minutes again after each launch ends before polling for the next one. If the wait fails and names a workload, that one can still be at work. [Save the files that you need](#before-you-restart-a-worker) first, because deleting it ends everything in it and removes its files. Then run `afakt workload delete --local ID` with that ID, and start the worker again. Queued launches remain in the queue for the restarted worker.
+
+### Before you restart a worker
+
+Stopping a worker ends the launch that it runs, and deletes the launch's workload with its files. You can't undo that. Look at the worker's own computer first, whatever the server says. A 404 for a launch's result only means that Temporal has no record of the launch, and its agent can still be at work. If the worker has stopped already, its launch has ended too, and you can start it again.
+
+1. On the worker's computer, as the user who runs the worker, list the workloads. If the worker has an `AFAKT_STORAGE_ASSETS`, set the same value.
+
+   ```sh
+   afakt workload list --local
+   ```
+
+   Look for workloads that are `running`. The list shows the newest 30. If a note says that there are more, pass its total to `--limit`.
+
+2. Find out which of them belongs to a launch. A launch always has the image `ghcr.io/tbhb-dev/afakt-workload-agents`, and a workload that you started yourself can have it too. If you can't tell, treat it as a launch. The workloads that you started yourself go on without the worker.
+
+3. Copy out the files that you need while the workload still runs. afakt deletes them when the launch ends, also after a success, and that can happen at any moment. This saves `/workspace`:
+
+   ```sh
+   afakt workload exec --local ID -- tar -cf - . >workspace.tar
+   ```
+
+   The agent can change files during the copy. Don't unpack the archive on your computer, because its files [can start programs there](../../../guides/workloads/take-work-out.md). Unpack it in another workload.
+
+4. Wait until the list no longer has the workload. A run lasts up to its [time limit](afakt-server-start.1.md#start-an-agent-launch), at most 2 hours. Removing the workload can take a minute more. Then [read the result](afakt-server-start.1.md#read-the-result-of-a-launch), and save it if the server still has it.
+
+5. Look at the list again right before you stop the worker. As long as it reaches Temporal, it takes the next launch from its queue by itself. Then start it again with the same name and the same folder for workload state.
 
 ### Security notes
 

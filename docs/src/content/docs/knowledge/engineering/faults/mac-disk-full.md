@@ -3,7 +3,7 @@ type: Fault
 title: The Mac's disk fills up
 description: Workload disks grow as they fill, and the Mac runs out of space while workloads are running.
 x-afakt-id: 01maff46v6f80v7nf6fh6dtjx7
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:33:00Z"
@@ -99,7 +99,7 @@ The supervisor writes the main process's exit status to a new file and renames i
 
 ### What to do
 
-If the server hangs, [restart it by hand](server-hangs.md#what-to-do), which also ends its jobs. The watchdog can't restart it while it can't save its record.
+If the server hangs, [restart it by hand](server-hangs.md#what-to-do), which can also end a running agent launch. The watchdog can't restart it while it can't save its record.
 
 Free some space outside afakt first. If you're quick, that also keeps the exit status of a main process that ended a moment ago: the supervisor is already stopping, and tries to save it until then. After that, the status is gone, and `list` shows the workload as `lost`.
 
