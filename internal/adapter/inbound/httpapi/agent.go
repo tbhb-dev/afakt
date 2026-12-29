@@ -58,7 +58,7 @@ func submitLaunch(
 
 		launchID, err := launches.Submit(request.Context(), asked, folder)
 		if launchID == "" { // Nothing started, and the profile's store can put anything into err.
-			return 0, nil, &profileError{"submit agent launch", "", err}
+			return 0, nil, &profileError{"submit agent launch", wrongLaunchField(err), err}
 		}
 
 		writer.Header().Set("Location", "/api/v1/agent-launches/"+launchID+"/result")
@@ -103,6 +103,16 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (agent.Launch, string,
 		return agent.Launch{}, "", errInvalidRequest
 	}
 
+	model, err := given("model", asked.Model)
+	if err != nil {
+		return agent.Launch{}, "", err
+	}
+
+	effort, err := given("effort", asked.Effort)
+	if err != nil {
+		return agent.Launch{}, "", err
+	}
+
 	var repository serverv1.AgentLaunchRepository
 	if asked.Repository != nil {
 		repository = *asked.Repository
@@ -116,6 +126,33 @@ func decodeLaunch(checker *wirecheck.Checker, raw []byte) (agent.Launch, string,
 	return agent.Launch{
 		LaunchID: "", Worker: asked.Worker, Harness: asked.Harness, LLMProfile: asked.LlmProfile,
 		ImageDigest: asked.ImageDigest, RepositoryCommit: repository.Commit, Prompt: asked.Prompt,
-		TimeLimitSeconds: limit,
+		TimeLimitSeconds: limit, Model: model, Effort: effort,
 	}, repository.Folder, nil
+}
+
+// given returns the text of an optional field. It refuses an empty one, which a launch
+// would read as left out.
+func given(field string, text *string) (string, error) {
+	switch {
+	case text == nil:
+		return "", nil
+	case *text == "":
+		return "", badField(field)
+	default:
+		return *text, nil
+	}
+}
+
+// wrongLaunchField names the field of a request that a refused launch is about.
+func wrongLaunchField(err error) string {
+	invalid, ok := errors.AsType[*agent.FieldError](err)
+
+	switch {
+	case !ok:
+		return ""
+	case invalid.Field == "worker name":
+		return "worker"
+	default:
+		return invalid.Field
+	}
 }

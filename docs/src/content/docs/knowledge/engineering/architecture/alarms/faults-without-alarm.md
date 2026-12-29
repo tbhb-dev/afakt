@@ -27,6 +27,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [An agent run's result is incomplete](../../faults/agent-result-incomplete.md)
 - [An agent launch ends without a valid result](../../faults/agent-result-invalid.md)
 - [Temporal loses an agent launch's result](../../faults/agent-result-lost.md)
+- [A worker is older than the server](../../faults/worker-older-than-server.md)
 - [A running command loses its connection](../../faults/client-disconnects.md)
 - [The shell hook can't read a call or write its answer](../../faults/command-hook-stream-broken.md)
 - [A command's input stops halfway](../../faults/command-input-cut.md)

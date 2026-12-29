@@ -57,7 +57,7 @@ An audit log with holes that nobody notices answers no question. This page says 
 | The end of the server's chain is missing | After a restore, there's an [`audit.gap`](#after-a-restore). Otherwise, nothing shows |
 | The end of a supervisor's chain is missing | There's no `audit.close`. Each answer then calls its end `pending` or `unknown`. If the server's latest checkpoint covers a missing record, `verify` names it |
 | A supervisor's whole chain is missing | `certificates.issue` in the server's chain names it, and no [`audit.expire`](storage.md#expiry) does |
-| No one ever wrote the record | It doesn't. The [tests](adding-an-event.md#tests) have to prevent that |
+| No one ever wrote the record | It doesn't. The [tests](adding-an-action.md#tests) have to prevent that |
 
 **The server checks its own log at its start, and then once a day.** That finds a bug, a damaged disk, or a restore. In a [test](storage.md#growth), a Python script read and checked 360,000 records in 3 seconds. The [whole log](storage.md#growth) has 2.2 million. `afakt audit verify` does the same check, also for an [export](reading.md#export).
 

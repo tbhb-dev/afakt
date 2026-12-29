@@ -274,6 +274,21 @@ func refusedLaunches() []refusedLaunch {
 
 	return []refusedLaunch{
 		{`"worker":"alpha",`, "", ready, nil, 400, invalid},
+		{`"alpha"`, `"Alpha"`, ready, nil, 400, `"field":"worker"`},
+		{"{", `{"model":"--help",`, ready, nil, 400, `"field":"model"`},
+		{"{", `{"model":"",`, ready, nil, 400, `"field":"model"`},
+		{"{", `{"model":null,`, ready, nil, 400, invalid},
+		{"{", `{"effort":"ultra",`, ready, nil, 400, `"field":"effort"`},
+		{"{", `{"effort":"",`, ready, nil, 400, `"field":"effort"`},
+		{"{", `{"effort":null,`, ready, nil, 400, invalid},
+		{
+			"{",
+			strings.Replace(inRepository, "/plans", "plans", 1),
+			ready,
+			nil,
+			400,
+			`"field":"repository"`,
+		},
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
 		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
@@ -377,6 +392,10 @@ func TestLaunchSubmission(t *testing.T) {
 			map[string]string{"": "{", launchCommit: inRepository}[commit],
 			1,
 		)
+		fields := rapid.SampledFrom([]string{
+			"", `"model":"opus[1m]",`, `"effort":"max",`, `"model":"a","effort":"low",`,
+		}).Draw(trial, "model and effort")
+		asked = strings.Replace(asked, "{", "{"+fields, 1)
 		status, headers, body := send(servers[peer].dial(t), postLaunch, len(asked), asked)
 
 		if len(started) != 1 {
@@ -385,7 +404,7 @@ func TestLaunchSubmission(t *testing.T) {
 
 		got := <-started
 		if got.Validate() != nil || got.Worker != worker || got.Prompt != prompt ||
-			got.RepositoryCommit != commit ||
+			got.RepositoryCommit+chosenFields(got) != commit+fields ||
 			headers.Get("Location") != "/api/v1/agent-launches/"+got.LaunchID+"/result" ||
 			strings.Contains(body, madeUp) || strings.Contains(body, "quoted") {
 			trial.Fatalf("invalid submission or response: %v %d %s", headers, status, body)
@@ -393,6 +412,21 @@ func TestLaunchSubmission(t *testing.T) {
 
 		expectLaunchReply(trial, checker, peer == 1, status, body, servers[peer].logs.String(), got)
 	})
+}
+
+// chosenFields is how a request writes the model and effort of a launch.
+func chosenFields(launch agent.Launch) string {
+	var fields string
+
+	if launch.Model != "" {
+		fields = `"model":"` + launch.Model + `",`
+	}
+
+	if launch.Effort != "" {
+		fields += `"effort":"` + launch.Effort + `",`
+	}
+
+	return fields
 }
 
 // Safety: a launch starts only with a limit from 60 to 7200 seconds, and one that names

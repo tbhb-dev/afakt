@@ -94,7 +94,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `time_limit_seconds` and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `model`, `effort`, `time_limit_seconds`, and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -104,6 +104,12 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 `llm_profile`
 : A ready profile of the harness's provider: `claude-code:NAME` for `claude`, or `codex:NAME` for `codex`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
+
+`model`
+: Optional: the model that the harness uses, which Claude Code gets as `--model` and Codex as `-m`. It has 1 to 64 letters, digits, and `. _ : / [ ] -`, and starts with a letter or digit. The server checks only this form. Only the provider knows which models it has. Without `model`, the harness uses its default.
+
+`effort`
+: Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which both harnesses get as `--effort`. Without it, the harness uses its default.
 
 `image_digest`
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
@@ -119,7 +125,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. For most bad values, `errors[].field` in the response has the field's name, such as `model`. It doesn't for a field that's missing, unknown, repeated, `null`, or of the wrong type, for a `time_limit_seconds` or `commit` outside its limit, or for a text far over its length. Without a name, check each field against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
@@ -158,7 +164,7 @@ The worker gives these reasons:
 : The agent wrote more than the limit, and the rest is gone. For `codex`, only an answer over 256 KiB counts, and more than 16 KiB of standard error is no failure.
 
 `workload-not-started`, `invalid-launch`, `wrong-worker`
-: The agent didn't run. The worker's log says why a workload didn't start.
+: The agent didn't run. The worker's log says why a workload didn't start. With `invalid-launch`, `stderr` has afakt's own sentence about the field that it refused. `unknown field` means that the worker doesn't know a field that the launch has, as when the worker is older than the server.
 
 `repository-unavailable`, `repository-not-copied`
 : The worker didn't get the launch's repository, or couldn't check it out. The agent didn't run.

@@ -191,7 +191,7 @@ func TestAgentUncheckedLimit(t *testing.T) {
 		got, err := launches(conn).Result(ctx, launch.LaunchID)
 
 		if scheduled != nil || err != nil || got.Outcome != agent.Failed ||
-			got.Reason != "invalid-launch" {
+			got.Reason != invalidLaunch {
 			t.Errorf("limit %d: %v, %+v, %v", seconds, scheduled, got, err)
 		}
 	}
