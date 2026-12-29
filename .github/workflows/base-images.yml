@@ -137,6 +137,8 @@ jobs:
             runner: ubuntu-26.04-arm
           - target: hyperv-amd64
             runner: ubuntu-26.04
+    outputs:
+      sign: ${{ steps.build.outputs.sign }}  # A target without modules sets nothing, so it can't undo another's true.
     env:
       IMAGE: vm-base-${{ matrix.target }}
     steps:
@@ -181,10 +183,12 @@ jobs:
     needs: vm-base-build
     # The signing runner's admission hook grants the key only to pushes to
     # main, and the wrapper signs only modules under this job's workspace.
-    # One target's failed build doesn't hold back the others'.
+    # One target's failed build doesn't hold back the others'. If all builds pass and
+    # none has modules, the job doesn't start: the one Mac also boots the test VM.
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt' }}
+      vars.AFAKT_VZ_RUNNER == 'true' && github.repository == 'tbhb-dev/afakt' &&
+      (needs.vm-base-build.result != 'success' || needs.vm-base-build.outputs.sign == 'true') }}
     runs-on:
       group: afakt-vz
       labels: [tbhb-dev-macos-arm64-vz]

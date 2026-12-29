@@ -190,8 +190,6 @@ type endInput struct {
 // the host sent. The empty write adds nothing to the input, but waits until the
 // shim has opened the pipe. If both of its writers close before that, the shim
 // waits forever.
-//
-//nolint:wrapcheck // cio drops it.
 func (input endInput) WriteTo(pipe io.Writer) (int64, error) {
 	count, err := io.Copy(pipe, input.Reader)
 	if err == nil {

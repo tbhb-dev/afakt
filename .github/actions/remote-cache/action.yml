@@ -56,8 +56,7 @@ runs:
     # it: the job `checks` for Linux, and the workflow mac-cache for macOS and
     # Windows. The job `choose` doesn't read it, because it only queries and would
     # unpack it for nothing. The job `vet` builds for other systems, whose results it
-    # doesn't have. The job `files` needs few results, but unpacking is still faster
-    # than loading them remotely.
+    # doesn't have.
     - name: Restore Bazel's disk cache
       id: disk
       if: >-
@@ -67,14 +66,18 @@ runs:
         github.workflow == 'CI' || github.workflow == 'Mac cache' || github.workflow == 'Release')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
       with:
+        # As in save-disk-cache. Without it, Windows doesn't find its cache.
+        enableCrossOsArchive: true
         path: ~/.cache/bazel-disk
-        # The jobs `lint` and `docs` need other results, so main saves one for each
-        # of them, too. The action save-disk-cache uses the same names.
+        # The jobs `lint`, `docs` and `smoke` need other results, so main saves one for
+        # each of them, too. The action save-disk-cache uses the same names.
         key: >-
           bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          github.job == 'smoke' && 'smoke' ||
           runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}
         restore-keys: |
           bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
+          github.job == 'smoke' && 'smoke' ||
           runner.os == 'Linux' && 'linux-x64' || runner.os }}-
           ${{ runner.os == 'Linux' && 'bazel-disk-linux-x64-' || '' }}
     - name: Use the disk cache

@@ -1,0 +1,58 @@
+/* Each row has the same column widths, so cells line up whatever they hold. */
+.disclosure-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle);
+  font: var(--afakt-text-body-medium);
+  overflow-wrap: anywhere;
+}
+.disclosure-list > li {
+  border-bottom: var(--afakt-stroke-rule-width) solid var(--afakt-color-border-subtle);
+}
+.disclosure-list > li > details > summary {
+  display: flex;
+  /* Not the baseline: a tall cell, such as a wrapped chip, would push the others down. */
+  align-items: flex-start;
+  gap: var(--afakt-space-12);
+  padding: var(--afakt-space-12) var(--afakt-space-8);
+  list-style: none;
+  cursor: pointer;
+}
+.disclosure-list > li > details > summary::-webkit-details-marker {
+  display: none;
+}
+.disclosure-list > li > details > summary:hover {
+  background: var(--afakt-color-surface-level-1-hover);
+}
+.disclosure-list > li > details > summary:focus-visible {
+  outline-offset: var(--afakt-stroke-focus-inset-offset);
+}
+.disclosure-list > li > details > summary > svg {
+  flex: none;
+  width: var(--afakt-space-16);
+  height: var(--afakt-size-20);
+  color: var(--afakt-color-fg-muted);
+}
+.disclosure-list > li > details[open] > summary > svg {
+  rotate: 90deg;
+}
+/* 11rem, then 10rem for the first cell. The last one gets the rest. */
+.disclosure-list > li > details > summary > span {
+  flex: 0 1 calc(var(--afakt-space-160) + var(--afakt-space-16));
+  min-width: 0;
+}
+.disclosure-list > li > details > summary > span:first-of-type {
+  flex-basis: var(--afakt-space-160);
+}
+.disclosure-list > li > details > summary > span:last-of-type {
+  flex: 1 1 var(--afakt-space-160);
+}
+/* The details start below the first cell: the row's edge, the arrow and a gap. */
+.disclosure-list > li > details > div {
+  padding: 0 var(--afakt-space-8) var(--afakt-space-12)
+    calc(var(--afakt-space-8) + var(--afakt-space-16) + var(--afakt-space-12));
+}
+.disclosure-list > li > details > div > :last-child {
+  margin-bottom: 0;
+}

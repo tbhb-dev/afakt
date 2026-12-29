@@ -56,6 +56,7 @@ type host struct {
 	stop             func() // What else happens at failAt: an interrupt or a kill.
 	saved            release.Record
 	now              time.Time
+	every            time.Duration // The interval of the enabled updater.
 
 	foreign                          []string
 	hidden                           string
@@ -101,6 +102,14 @@ func (h *host) Has(_ context.Context, version string) (bool, error) {
 }
 
 func (h *host) Load(context.Context) release.Record { return h.saved }
+
+func (h *host) Enable(_ context.Context, every time.Duration) (string, error) {
+	h.every = every
+
+	return "a note", h.call("enable")
+}
+
+func (h *host) Disable(context.Context) error { return h.call("disable") }
 
 func (h *host) Save(ctx context.Context, record release.Record) error {
 	return h.do("save", ctx.Err() == nil, func() { h.saved = record })
@@ -304,7 +313,7 @@ func newHost(current, updater string) *host {
 func on(host *host) update.Updater {
 	return update.Updater{
 		Releases: host, Bundles: host, Verifier: host, Installation: host, State: host,
-		Notices: host, Platform: platform, Path: "/bin",
+		Schedule: host, Notices: host, Platform: platform, Path: "/bin",
 		Now: func() time.Time { return host.now }, Limit: host.limit,
 	}
 }
@@ -368,7 +377,7 @@ func TestInvalidNewestVersion(t *testing.T) {
 			"check": func(u update.Updater, ctx context.Context) (string, error) {
 				status, err := u.Check(ctx)
 
-				return status.Newest, err //nolint:wrapcheck // The test compares its text.
+				return status.Newest, err
 			},
 			"install": update.Updater.Install,
 			"update":  update.Updater.Update,

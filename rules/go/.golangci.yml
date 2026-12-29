@@ -210,9 +210,6 @@ linters:
   exclusions:
     paths: ['^vendor/']
     rules:
-      # Reason: the new wrapcheck setting needs fewer comments. The change that removes them ends this.
-      - linters: [nolintlint]
-        text: 'is unused for linter "wrapcheck"'
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'

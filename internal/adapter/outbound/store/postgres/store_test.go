@@ -178,7 +178,7 @@ func lockServer(ctx context.Context, address string) (app.Lock, error) {
 	}
 	lock, _, err := direct.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The contract looks at the error.
+	return lock, err
 }
 
 func TestServerLockHolder(t *testing.T) {

@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+cases: Cases {
+  incident: Incident {
+    class: other
+  }
+  failure: "Failed launch,\ncheck, or merge" {
+    class: other
+  }
+}
+problem: Problem {
+  style.bold: true
+}
+workaround: Workaround
+fault: Fault {
+  class: other
+}
+explanation: Explanation {
+  causes: Causes
+}
+review: Review {
+  class: other
+}
+verdict: Verdict {
+  class: other
+}
+item: Work item {
+  class: other
+}
+pull: Pull {
+  class: other
+}
+change: Change {
+  class: other
+}
+verification: Verification {
+  class: other
+}
+
+cases <- problem: has
+problem -> workaround: can have
+problem -> fault: can refer to
+problem -> explanation: gets
+workaround -> cases.incident: "helps with\nthe next"
+explanation <- review: asks about
+review -> verdict: gets
+explanation -> item: leads to
+item -> pull: has
+item -> change: has
+explanation.causes <- verification: "shows whether\nthey're gone"

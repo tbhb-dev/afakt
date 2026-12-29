@@ -21,7 +21,7 @@ design_project(
     resolve_json_module = True,
     tsconfig = "//design:tsconfig",
     deps = [
-        "//design:node_modules/@types/react",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/radix-ui",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/Button",
@@ -41,10 +41,10 @@ design_project(
     tsconfig = "//design:tsconfig",
     deps = [
         ":Utilities",
-        "//design:node_modules/@types/react",
         "//design:node_modules/storybook",
         "//design/packages/fixtures",
         "//design/packages/ui:node_modules/@radix-ui/react-icons",
+        "//design/packages/ui:node_modules/@types/react",
         "//design/packages/ui:node_modules/react",
         "//design/packages/ui/RecordText",
         "//design/packages/ui/ToggleGroup",

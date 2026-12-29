@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygc9yee8prke11y81xf2h3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person gives `exec` a prompt as text, in a file, or on standard input
+  system: agent commands
+  shall: send that prompt unchanged
+x-afakt-reason: A prompt that changed on the way gives an answer to another question, and nobody notices.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/agents-have-what-they-need.yaml"
+x-afakt-verification:
+  three-ways:
+    method: test
+    level: part
+    shows: A prompt with quotes, line breaks, and a hyphen at the start arrives unchanged from each of the three.
+  two-prompts:
+    method: test
+    level: part
+    shows: A command with a prompt as text and one in a file fails, and the server doesn't get a request.

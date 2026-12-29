@@ -20,6 +20,15 @@ The server's download of afakt's private image is in scope too.
 
 Out of scope are the rest of the server, such as how it gets and stores a model credential, and the parts of macOS and Linux that afakt doesn't rely on.
 
+## Trusted parts
+
+**The user's computers, with every account on them** ([A1](../assumptions/trusted-computers.md)). If somebody else controls one of them, afakt can't protect anything there. The model covers only the ways there that lead through afakt:
+
+- **Code in a workload** breaks out, or misuses what the workload gets.
+- **An image or a repository** isn't what the user takes it for.
+
+It also covers what leaves these computers, such as a model request or a telemetry record.
+
 ## Method
 
 The model follows the Open Worldwide Application Security Project (OWASP) [MAESTRO Threat Modeling Playbook](https://github.com/agentic-threat-modeling/MAESTRO) v1.0.0. These pages have **Lightweight** depth. That fits a workload with neither a repository nor an LLM profile, because each of the playbook's five questions gets a no. With either, one gets a yes. These pages don't have the deeper analysis for those cases yet:

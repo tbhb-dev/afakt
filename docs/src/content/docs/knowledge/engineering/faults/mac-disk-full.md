@@ -38,7 +38,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/hostresources/hostresources.go
     names: [Free]
   - file: internal/adapter/outbound/vmprovider/disks.go
-    names: [createDisk, scratchSize, workspaceSize]
+    names: [createDisk]
+  - file: internal/domain/workload/disks.go
+    names: [scratchSize, workspaceSize, MaxDiskSize]
   - file: internal/adapter/outbound/vmprovider/serve.go
     names: [clone]
   - file: internal/adapter/outbound/vmprovider/main.go
@@ -59,7 +61,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [afakt](../../../../../systems/afakt.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
-Each workload has a 64 GiB scratch disk and a 32 GiB workspace disk. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
+By default, each workload has a 64 GiB scratch disk and a 32 GiB workspace disk. The person starting a workload can set each size up to 1 TiB. They take space on the Mac only as they fill, so the Mac can run out while workloads are running.
 
 ## Effect
 
@@ -77,7 +79,7 @@ Disks of old and running workloads, saved images, which take up to 50 GB, or any
 
 ## Prevention
 
-`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB. With an LLM profile, they remove the oldest logs of connections of deleted workloads above 1 GB. A log that they can't remove stays. If they can't tell whether a workload still exists, all logs stay. In either case they warn with `connection logs not cleaned` and the reason, and start the workload anyway. Running workloads, and anything else on the Mac, can still fill the rest.
+`create` and `run` don't start a workload when the disk for workloads has less than 10 GiB free. They also keep the saved images under 50 GB, a limit that `afakt server` applies too after each successful pull of the private image. A failed cleanup there doesn't fail the pull. It logs `image cache not cleaned`. With an LLM profile, they remove the oldest logs of connections of deleted workloads above 1 GB. A log that they can't remove stays. If they can't tell whether a workload still exists, all logs stay. In either case they warn with `connection logs not cleaned` and the reason, and start the workload anyway. Running workloads, and anything else on the Mac, can still fill the rest.
 
 ## Detection
 
@@ -101,9 +103,11 @@ If the server hangs, [restart it by hand](server-hangs.md#what-to-do), which als
 
 Free some space outside afakt first. If you're quick, that also keeps the exit status of a main process that ended a moment ago: the supervisor is already stopping, and tries to save it until then. After that, the status is gone, and `list` shows the workload as `lost`.
 
-If that isn't enough, delete workloads that you don't need. `afakt workload list --local` shows them, and the ones that are `lost` still take space.
+If that isn't enough, look at your workloads with `afakt workload list --local`. The ones that are `lost` still take space.
 
-`afakt workload delete --local ID` stops a workload at once and deletes its files, including `/workspace`. You can't undo that. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. An `exited` or `lost` workload can still have work that nobody saved, and `exec` can't get it out anymore. [Copy its folder](main-process-ends-first.md#what-to-do) to another disk.
+**Deleting a workload stops it at once and deletes its files, including `/workspace`.** You can't undo that. If you need something from a running workload, [take it out](../../../manual/guides/workloads/take-work-out.md) first. An `exited` or `lost` workload can still have work that nobody saved, and `exec` can't get it out anymore. [Copy its folder](main-process-ends-first.md#what-to-do) to another disk.
+
+Then delete the workloads that you don't need, each with `afakt workload delete --local ID`.
 
 The saved images in `~/Library/Caches/dev.afakt/` take space too. Don't delete them on a computer with a worker, because they include the private agents image. A worker can't sign in to download it. Until the image is back, each agent launch fails with `workload-not-started`. On the server's computer, `afakt workload create` with that image downloads it again. On another Mac, [copy it into the folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
 

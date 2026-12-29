@@ -68,7 +68,7 @@ A `GET` request for the LLM profile succeeds in both cases, with status 200. Its
 
 It stops waiting after 30 seconds. The window may still be there. A save without an answer can still write its value later, although the server didn't create the secret. At its next start, the server deletes that value. After a failure, it doesn't ask for the same secret again for a minute. Then the next model request asks again, which can open another window. Other secrets wait while a question is open, because the server makes one call to the keychain at a time. Once it has a value, the server keeps it in memory until it stops, or until someone deletes the last LLM profile with that secret.
 
-During [agy renewal](sign-in-not-renewed.md), the server waits while the keychain can still write the replacement. Shutdown bounds that wait, and database lock loss interrupts it. A later server can use a replacement that the keychain saved.
+During [a renewal](sign-in-not-renewed.md), the server waits while the keychain can still write the replacement. Shutdown bounds that wait, and database lock loss interrupts it. A later server can use a replacement that the keychain saved.
 
 ### What to do
 
@@ -79,7 +79,7 @@ curl --unix-socket ~/Library/Application\ Support/dev.afakt/run/server.sock \
   http://localhost/api/v1/llm-profiles/claude-code:primary
 ```
 
-If the window names `afakt`, and you changed the program since the last time, choose **Always Allow**. With **Allow**, macOS asks again after the server's next start. For an `agy` profile, expect that at the next [renewal of the sign-in](sign-in-not-renewed.md) too, because it reads the keychain again. If nobody answers then, model requests fail with `sign-in-not-renewed` once the access token has expired.
+If the window names `afakt`, and you changed the program since the last time, choose **Always Allow**. With **Allow**, macOS asks again after the server's next start. For an `agy` or `codex` profile, expect that at the next [renewal of the sign-in](sign-in-not-renewed.md) too, because it reads the keychain again. If nobody answers then, model requests fail with `sign-in-not-renewed` once the access token has expired.
 
 Is the window gone? Wait a minute, and send the request again. That doesn't help a server without a desktop session, which needs a restart. With the built-in Temporal, a restart loses the [agent launches and their results](agent-result-lost.md#what-to-do), so save the ones that you need first. Then start the server again from a terminal on the Mac's desktop.
 

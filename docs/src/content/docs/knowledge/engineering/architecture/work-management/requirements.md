@@ -36,7 +36,7 @@ Everything in the knowledge base is a file in a repository, and afakt keeps the 
 | Requirement | System | What has to meet it | 1 |
 | System | Product | The system is one part of how it's built | 1 |
 | System | System | The bigger part that contains it | 0 or 1 |
-| Verification | Requirement or criterion | One attempt to show that it's met | 1 |
+| Verification | Requirement, criterion, end condition of an incident, or explanation of a problem | One attempt to show that it's met, or that it's right | 1 |
 | Validation | Goal | One judgment of the result | 1 |
 
 ## Systems
@@ -82,8 +82,8 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 | Part | Meaning |
 | --- | --- |
-| Subject | A criterion, or one of the verifications that a requirement expects. In both cases, it's one version of the text |
-| Object | What it looked at, such as a commit, or the product in use over some time |
+| Subject | A criterion, one of the verifications that a requirement expects, the [end condition](../incident-management/incidents.md#end-condition) of an incident, or the [explanation](../problem-management/causes.md#explanations) of a problem. It's always one version |
+| Object | What it looked at, such as a commit, a release, or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
 | Evidence | The check, the measurement, or the text that shows it |
@@ -91,23 +91,25 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 A [check](reviews.md#checks) gives one result for a whole job. Each test in it that refers to a requirement gives a verification. A skipped test gives none.
 
-- **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item. If these are in two repositories, it looks at one commit from each.
+- **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item and of the items below it. If these are in two repositories, it looks at one commit from each. If they're for two or more [lines](../release-management/releases.md#lines) of releases, each line counts by itself. The criterion for a line then looks at a merge that contains the pulls for that line. After another merge there, afakt starts a new verification, even if the last one passed.
 - **Missing isn't failed.** Without a verification, the item isn't `done`, but nobody has to build anything again.
 - **A new test has to fail without the change.** If it also passes on the commit before the merge, it doesn't show that the work made a difference.
-- **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit.
+- **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit. If somebody changes the text of the requirement later, and the product doesn't meet it, that's new work too.
 
 ## Validations
 
 A **validation** is one judgment on whether the result is what somebody needed. Verifications can't answer that. When the requirements were wrong or incomplete, a product can pass every one of them and still be useless.
 
-A validation compares a [goal](work-items.md#goals) with its intent and its needs, and doesn't look at the criteria. It comes last. The answer is a yes or a no, with the reason, the author, and the time.
+A validation compares a [goal](work-items.md#goals) with its intent and its needs, and doesn't look at the criteria. It comes last. The answer is a yes or a no, with the reason, the author, and the time. It's about one result and one version of the item.
+
+**A yes doesn't count for a later result.** Suppose that somebody changes the goal, or that an item below it opens again or gets another merge. Then afakt withdraws an open question about the goal, and an earlier yes no longer counts. afakt asks again once the goal meets its other conditions.
 
 An agent that validates a goal had no part in the work. It gets the intent, the needs, and a way to try the result.
 
 - **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer. The person's yes counts even if they did some of the work.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
-- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, and the blockers.
-- **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Then the goal gets another child. afakt asks for the next validation only after such a change.
+- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, the pulls, and the blockers.
+- **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Often, the goal then gets another child. afakt asks for the next validation only after the goal or something below it has changed.
 
 ## Open questions
 
