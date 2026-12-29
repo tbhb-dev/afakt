@@ -76,9 +76,9 @@ rest() {
   diff -u <(printf '%s\n' "$@") "$GITHUB_OUTPUT"
 }
 linux='afakt (ubuntu-26.04)' mac='afakt (macos-latest)' windows='afakt (windows-latest)'
-kernel='Boot the kernel on both hypervisors'
 agents="Test the agents' image (ubuntu-26.04)" agents_arm="Test the agents' image (ubuntu-26.04-arm)"
 all='os=["ubuntu-26.04","macos-latest","windows-latest"]'
+less='os=["ubuntu-26.04","windows-latest"]' # Without macOS, the job of most cases.
 
 push first.md
 push page.md
@@ -99,35 +99,36 @@ rest 'os=[]' binary=false
 # names the commit and the run. macOS takes the wide check, and not `mac`.
 nothing
 ran "$before" "$mac"
-ran "$before" "$kernel"
-rest 'os=["ubuntu-26.04","windows-latest"]' kernel=false
+ran "$before" "$agents"
+ran "$before" "$agents_arm"
+rest "$less" agents=false
 grep -Fxq "main leaves out \"$mac\": it passed on $before, and nothing since then changes it: https://run/$before" "$scratch/log"
-diff -u <(printf '%s\n' "binary $before merge_group" "kernel $before merge_group") "$ASKED"
-CHANGED=binary rest "$all" kernel=false
-CHANGED=kernel rest 'os=["ubuntu-26.04","windows-latest"]'
+diff -u <(printf '%s\n' "binary $before merge_group" "agents $before merge_group"{,}) "$ASKED"
+CHANGED=binary rest "$all" agents=false
+CHANGED=agents rest "$less"
 FAIL_CHOICE=1 rest "$all"
 
 # An answer that's missing or cut off can hide a later failure, but only in the
 # commits since the pass.
 nothing
-ran "$before" "$kernel"
+ran "$before" "$mac"
 ran "$GITHUB_SHA" "$mac" SKIPPED
 MISSING=$GITHUB_SHA rest "$all"
 CUT=$GITHUB_SHA rest "$all"
 CUT=$GITHUB_SHA CUT_RUNS=true rest "$all"
 CUT=$before rest "$all"
 older=$(git -C "$repo" rev-parse HEAD~2)
-CUT=$older rest "$all" kernel=false
+CUT=$older rest "$less"
 
 # Another workflow's job can have the same name.
 nothing
-WORKFLOW=Other ran "$before" "$kernel"
+WORKFLOW=Other ran "$before" "$mac"
 rest "$all"
 # A pull request's run belongs to its head commit, but tests a merge with it.
-EVENT=pull_request ran "$before" "$kernel"
+EVENT=pull_request ran "$before" "$mac"
 rest "$all"
-EVENT=merge_group ran "$before" "$kernel"
-rest "$all" kernel=false
+EVENT=merge_group ran "$before" "$mac"
+rest "$less"
 
 # The agents' image counts only when both systems passed.
 nothing
@@ -139,27 +140,27 @@ rest "$all" agents=false
 # Only a pass counts, for 24 hours after its end. A job that was left out itself
 # doesn't count at all, and doesn't renew the one before it.
 nothing
-ran "$before" "$kernel"
-ran "$GITHUB_SHA" "$kernel" SKIPPED 1
-rest "$all" kernel=false
+ran "$before" "$mac"
+ran "$GITHUB_SHA" "$mac" SKIPPED 1
+rest "$less"
 for conclusion in FAILURE CANCELLED TIMED_OUT ''; do
   nothing
-  ran "$before" "$kernel"
-  ran "$GITHUB_SHA" "$kernel" "$conclusion"
+  ran "$before" "$mac"
+  ran "$GITHUB_SHA" "$mac" "$conclusion"
   rest "$all"
 done
 for end in 1441 soon ''; do
   nothing
-  ran "$before" "$kernel" SUCCESS "$end"
-  ran "$GITHUB_SHA" "$kernel" SKIPPED 1
+  ran "$before" "$mac" SUCCESS "$end"
+  ran "$GITHUB_SHA" "$mac" SKIPPED 1
   rest "$all"
 done
 # On one commit, the last run counts.
 nothing
-ran "$before" "$kernel" SUCCESS 10
-ran "$before" "$kernel" FAILURE 20
-rest "$all" kernel=false
-ran "$before" "$kernel" FAILURE 5
+ran "$before" "$mac" SUCCESS 10
+ran "$before" "$mac" FAILURE 20
+rest "$less"
+ran "$before" "$mac" FAILURE 5
 rest "$all"
 # A pass on a branch that main merged doesn't count.
 git -C "$repo" checkout -q -b branch
@@ -171,10 +172,10 @@ git -C "$repo" merge -q --no-ff -m merge branch
 GITHUB_SHA=$(git -C "$repo" rev-parse HEAD)
 before=$(git -C "$repo" rev-parse HEAD^)
 nothing
-ran "$branch" "$kernel"
+ran "$branch" "$mac"
 rest "$all"
-ran "$before" "$kernel"
-rest "$all" kernel=false
+ran "$before" "$mac"
+rest "$less"
 
 # These change every job, whatever the choice says.
 for file in .github/workflows/other.yml .github/actions/a/action.yml ci/select/b.sh ci/run/c.sh go.sum rules/uv.lock \
@@ -182,29 +183,29 @@ for file in .github/workflows/other.yml .github/actions/a/action.yml ci/select/b
   rules/.bazelversion mise.toml; do
   push "$file"
   nothing
-  ran "$before" "$kernel"
+  ran "$before" "$mac"
   rest "$all"
 done
 # So does one that moves away, or whose name Git would quote.
 git -C "$repo" mv ci/run/c.sh c.sh
 push page.md
 nothing
-ran "$before" "$kernel"
+ran "$before" "$mac"
 rest "$all"
 push ci/run/ö.sh
 nothing
-ran "$before" "$kernel"
+ran "$before" "$mac"
 rest "$all"
 for file in internal/clock.go locks.md; do
   push "$file"
   nothing
-  ran "$before" "$kernel"
-  rest "$all" kernel=false
+  ran "$before" "$mac"
+  rest "$less"
 done
 
 # The names are those in ci.yml.
 grep -Fxq 'name: CI' .github/workflows/ci.yml
-for name in "afakt (\${{ matrix.os }})" 'Boot the kernel on both hypervisors' "Test the agents' image (\${{ matrix.runner }})"; do
+for name in "afakt (\${{ matrix.os }})" "Test the agents' image (\${{ matrix.runner }})"; do
   grep -Fxq "    name: $name" .github/workflows/ci.yml || { echo "ci.yml has no job $name" >&2 && exit 1; }
 done
 

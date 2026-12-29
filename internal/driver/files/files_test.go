@@ -98,7 +98,8 @@ func TestNextDataSkipsOnlyZeros(t *testing.T) {
 
 		defer func() { _ = file.Close() }()
 
-		err = file.Truncate(int64(len(want)))
+		// Without the mark, Windows has no holes to skip.
+		err = errors.Join(files.MarkSparse(file), file.Truncate(int64(len(want))))
 
 		for range rapid.IntRange(0, 4).Draw(run, "writes") {
 			start := rapid.IntRange(0, len(want)-1).Draw(run, "start")
@@ -125,6 +126,50 @@ func TestNextDataSkipsOnlyZeros(t *testing.T) {
 			run.Fatalf("data from %d is at %d: %v", offset, next, err)
 		}
 	})
+}
+
+// Data counts as soon as it's written, also for a reader that may not write.
+func TestNextDataFindsFreshData(t *testing.T) {
+	t.Parallel()
+
+	const (
+		data = 1024
+		size = 64 << 20
+	)
+
+	for name, mode := range map[string]os.FileMode{"writable": 0o600, "read-only": 0o400} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			root, err := os.OpenRoot(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defer func() { _ = root.Close() }()
+
+			file, err := root.Create("disk")
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			defer func() { _ = file.Close() }()
+
+			reader, openErr := root.Open("disk")
+			err = errors.Join(
+				openErr, files.MarkSparse(file), file.Truncate(size), root.Chmod("disk", mode),
+			)
+
+			_, writeErr := file.WriteAt([]byte("data"), data)
+
+			next, nextErr := files.NextData(reader, 0)
+
+			err = errors.Join(err, writeErr, nextErr, reader.Close())
+			if err != nil || next > data {
+				t.Errorf("data from 0 is at %d: %v; want it at most at %d", next, err, data)
+			}
+		})
+	}
 }
 
 // A clone has the bytes of its source. Where cloning isn't possible, there's no

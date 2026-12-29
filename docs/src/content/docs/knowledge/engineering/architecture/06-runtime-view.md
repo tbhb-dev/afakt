@@ -1,5 +1,5 @@
 ---
-description: How an agent launch, a model request, a tool call, a session, park and resume, a restart, a fault and an upgrade run.
+description: How an agent launch, a model request, a tool call, a session, suspend and resume, a restart, a fault and an upgrade run.
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -20,10 +20,7 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, two activities get the workspace and the workload for it from the layers below:
-
-1. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
-2. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. A proposal fetches forward through the forge broker when the image is older.
+[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, `PrepareWorkspace` and `ProvisionWorkload` get the workspace and the workload for it from the layers below, as in [Workspace preparation](#workspace-preparation).
 
 ## Model request
 
@@ -49,12 +46,22 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 [Sessions](agents/execution.md#sessions-and-agent-start) in the agent execution design has the steps.
 
-## Park and resume
+## Workspace preparation
 
-1. Once a workspace's workload has had no running launch for the park delay (proposed 5 minutes), `ParkWorkload` fences it with a guarded update and captures the patch and the drafts.
-2. After the guest syncs and unmounts, the workspace's disk generation rises. `afakt-workload` destroys the VM, which ends the workload.
-3. Next, the worker packs the two writable disks into encrypted chunks with a per-workspace data key, stores them as Open Container Initiative (OCI) artifacts and pushes them where other workers need them. The workspace is `parked`.
-4. Resuming moves the workspace to `resuming` and creates a new workload. A worker pulls, verifies, and decrypts the disks. It then claims a warm guest and attaches them. The guest checks the generation, and the harness resumes its session.
+1. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
+2. `ProvisionWorkload` claims a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
+3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
+
+[Filling](workspaces/contents.md#filling) has the details.
+
+## Suspend and resume
+
+1. After the [auto-suspend delay](workspaces/suspend-and-resume.md#auto-suspend-delay) without a use of the workload (proposed 5 minutes), one guarded update of the server stops new launches and starts. Then the workspace is `suspending`, and the workload `terminating`.
+2. Since the end of the workload, the host has its patch and `/output`. At that end, the guest synced and unmounted its disks, and raised the disk generation.
+3. Next, the worker packs the workspace and home disks into encrypted chunks with the workspace's data key, and stores them as Open Container Initiative (OCI) artifacts in its cache and the server's registry. Once they're stored, the workspace is `suspended`, and the workload `terminated`.
+4. A resume moves the workspace to `resuming` and creates a new workload. A worker gets, checks, and decrypts the disks. It then claims a warm guest for them. After a check of the generation in the guest, the harness continues its session.
+
+[Suspend and resume](workspaces/suspend-and-resume.md) has the details.
 
 ## Restarts
 

@@ -305,8 +305,8 @@ func serveModels(
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
-	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
-		serverfiles.New(log), httpapi.Checks{}))
+	t.Cleanup(supervisorlink.Start(t.Context(), log,
+		modelOptions(cfg, requests, serverfiles.New(log), httpapi.Checks{}), gateway))
 
 	return cfg.Folders.Link
 }
@@ -501,8 +501,8 @@ func TestNoModels(t *testing.T) {
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
 		gateway, checks := newGateway(log, nil, provider(), nil), httpapi.Checks{}
-		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
-			serverfiles.New(log), checks)
+		stop := supervisorlink.Start(t.Context(), log,
+			modelOptions(cfg, new(httpapi.Requests), serverfiles.New(log), checks), gateway)
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||

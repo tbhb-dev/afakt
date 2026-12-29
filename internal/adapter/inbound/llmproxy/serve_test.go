@@ -239,8 +239,9 @@ func TestRefusals(t *testing.T) {
 			return nil, llm.ErrModelServerUnreachable
 		}
 
+		// The link wraps the error, and the proxy has to see through that.
 		hung := func(context.Context, io.Reader) (io.Reader, error) {
-			return nil, llm.ErrModelServerHung
+			return nil, fmt.Errorf("send to the server: %w", llm.ErrModelServerHung)
 		}
 
 		for _, test := range []struct {

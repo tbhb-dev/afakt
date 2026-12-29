@@ -151,23 +151,22 @@ Callers can't sign in yet. Until they can, the operator is whoever uses the serv
 | File | Contents |
 | --- | --- |
 | `records.jsonl` | The records, one in each line, each with its [fingerprint](record.md#the-bytes-of-a-record). Any tool that reads the Open Cybersecurity Schema Framework (OCSF) can read this file |
-| `chains.json` | The coverage, the version of afakt, and for each chain its writer and last checkpoint |
-| `checkpoints.jsonl` | The checkpoints with the observer's signatures |
+| `chains.json` | The coverage, the version of afakt, and for each chain its writer. For a supervisor's, also its last checkpoint |
 | `policies/` | Each version of the rules that a record refers to. `verify` compares each text with its [SHA-256 in the log](record.md#the-decision), also after the record of the change [has expired](storage.md#expiry) |
 
-**An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with a checkpoint after them. A part of the log could lack either. After a year, an export has [about 0.2 GB](storage.md#growth), and 3 GB once somebody unpacks it. For only some records, without a proof, use `list --json`.
+**An export has no filter, not even a time.** The proof for a workload's records starts with its key in the server's chain, and ends with the supervisor's last checkpoint. A part of the log could lack either. After a year, an export has [about 0.2 GB](storage.md#growth), and 3 GB once somebody unpacks it. For only some records, without a proof, use `list --json`.
 
 **`afakt audit verify FILE` checks an export without a server,** on any computer.
 
-- **The observer's public key is optional,** as `--observer-key`. Without it, such as with [one computer only](integrity.md#with-one-computer-only), an undamaged file is `unconfirmed`, and a damaged one still `changed`. The observer prints the key at its setup, so keep it. A key from the file wouldn't prove anything.
-- **The output has the number and time of the latest checkpoint in the file.** With the key, that confirms the log up to there, and what came later only fits by itself. If that time is much older than the export, somebody may have cut off the end.
+- **It finds a damaged file, and not a forged one.** Whoever writes a file from scratch can make all fingerprints fit.
+- **The output has the number and time of the last record in the file.** If that's much older than the export, the end may be missing.
 - **It treats the file as hostile.** It reads one line at a time and never writes any of it to the disk. Each line has a size limit, and so has the whole unpacked file.
 
 ## Results of verify
 
 ```text
 $ afakt audit verify
-Server     791,204 records fit. The observer confirmed them up to 791,202, 40 s ago
+Server     791,204 records fit, the last one from 02:14:41 UTC
 Workloads  8,912 chains fit, with 1,408,096 records
 Pending    workload api-fix, since 02:14:03 UTC
 Unknown    nothing
@@ -177,9 +176,8 @@ Result     verified
 
 | Result | Meaning | Exit code |
 | --- | --- | --- |
-| `verified` | Everything fits, and the observer has confirmed the server's chain, except for records from the last 10 minutes | 0 |
-| `unconfirmed` | Everything fits, but older records wait for the observer too, or there's no observer or key | 0, with a warning |
+| `verified` | Everything fits | 0 |
 | `gaps` | What's there fits, but the log says that records are missing | 1 |
 | `changed` | Something doesn't fit. The output has the first record that's wrong | 1 |
 
-A quiet server is still `verified`, because it has no records that wait. Every running workload is pending for some seconds, and that doesn't change the result. A script finds the result and the last checkpoint with `--json`.
+Every running workload is pending for some seconds, and that doesn't change the result. A script finds the result with `--json`.

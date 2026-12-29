@@ -12,7 +12,6 @@ ci.yml:
   agent-image: Needs an Arm machine too.
   binary: Needs macOS and Windows.
   docs: To move into `checks`.
-  kernel-boot: To move into `checks`.
   lint: To move into `checks`.
   vet: To move into `checks`.
 mutation-nightly.yml:

@@ -15,6 +15,20 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 23}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/control-socket-path.yaml
+    - ../../../../../../requirements/supervisor/create-keeps-running.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/supervisor/repeated-connections.yaml
+    - ../../../../../../constraints/macos-disk-name.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/macos-unix-socket-path.yaml
+    - ../../../../../../constraints/macos-vm-entitlement.yaml
+    - ../../../../../../constraints/macos-vm-in-vm.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -22,14 +22,20 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/linux-kvm-access.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/unsupported-computer.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/confined-machine-process.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
     - ../../../../../../constraints/linux-kvm-access.yaml
     - ../../../../../../constraints/linux-new-group.yaml
     - ../../../../../../constraints/linux-parent-end-signal.yaml
-    - ../../../../../../constraints/linux-socket-path.yaml
+    - ../../../../../../constraints/linux-shared-copies.yaml
     - ../../../../../../constraints/systemd-stop-ends-children.yaml
     - ../../../../../../constraints/ubuntu-user-namespaces.yaml
-    - ../../../../../../requirements/supervisor/confined-machine-process.yaml
-    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../security/controls/one-machine-per-workload.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
