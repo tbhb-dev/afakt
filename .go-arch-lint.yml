@@ -452,7 +452,7 @@ deps:
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agent, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_worker, domain_workload, config, drv_folders], canUse: [toml]}
-  apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
+  apigen: {mayDependOn: [apigen], canUse: [jsonschema_go, rapid]}
   lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
 
