@@ -83,6 +83,7 @@ These have no record, whatever the operation:
 | A failed sign-in, or a `reveal` without proof | A refusal |
 | A person says no to a tool call | A refusal. The tool doesn't run, even if afakt can't store the answer. A yes is a `change` |
 | A new rule, also a stricter one | A `change`. It counts once the server has saved it. afakt doesn't try to find out whether it only narrows something, because that isn't reliable. With the database down, an operator can use the egress block or the quarantine |
+| Deleting an agent | A `change` (proposed), because it destroys the [record of what the agent did](actions.md#life-of-a-workload). The stored content goes after the transaction has committed |
 | Deleting a setting, such as an LLM profile | A `change`, like any other edit. To end the use of a secret at once, delete the secret |
 | A published port that follows a program to a new socket | The old one closes at once. Opening the new one is a `change`. Without the record, it doesn't open |
 

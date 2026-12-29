@@ -21,8 +21,6 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/bootstrap/server/signin_internal_test.go#TestStopWaitsForSave"
     shows: stand-in
-  - test: "internal/bootstrap/server/signin_internal_test.go#TestSignInSurvivesRestart"
-    shows: stand-in
   - test: "internal/app/secrets/service_test.go#TestRecover"
     shows: stand-in
   - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestSignIn"
