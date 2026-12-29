@@ -6,6 +6,7 @@ package servertest_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -33,7 +34,7 @@ func runStored(ctx sdkworkflow.Context, stored json.RawMessage) (agent.Result, e
 		sdkworkflow.WithActivityOptions(ctx, limits), "RunHarness", stored,
 	).Get(ctx, &result)
 
-	return result, err //nolint:wrapcheck // The test reads Temporal's own failure.
+	return result, errors.Join(err)
 }
 
 // Safety: a launch with a field that the worker doesn't know starts no workload, from the
