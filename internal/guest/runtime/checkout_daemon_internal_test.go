@@ -96,6 +96,7 @@ func (s *stepper) container(
 	process := new(first)
 	process.exited, process.namespace = make(chan struct{}), true
 	process.records, process.fails = new(sync.Map), new(sync.Map)
+
 	process.env = append(slices.Clone(spec.Process.Env),
 		"SCRIPT="+s.before[name]+request.Command[2], "FOLDER="+s.workspace,
 		"FORMAT="+request.Command[5], "COMMIT="+request.Command[6])

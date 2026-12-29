@@ -50,13 +50,13 @@ func newOrder(t *testing.T) *order {
 	t.Helper()
 
 	subject, daemon, _ := workload(t)
-	o := new(order)
-	o.subject, o.daemon = subject, newStepper(t, subject, daemon)
-	o.daemon.before[copyContainer], o.daemon.before[verifyContainer] = reads, "exit 0;"
-	o.running, o.release = make(chan struct{}, 1), make(chan struct{})
-	subject.Serve = o.serve
+	boot := new(order)
+	boot.subject, boot.daemon = subject, newStepper(t, subject, daemon)
+	boot.daemon.before[copyContainer], boot.daemon.before[verifyContainer] = reads, "exit 0;"
+	boot.running, boot.release = make(chan struct{}, 1), make(chan struct{})
+	subject.Serve = boot.serve
 
-	return o
+	return boot
 }
 
 func (o *order) serve(_ string, _ guestv1.ExecTunnel, task *hostconn.Task) error {

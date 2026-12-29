@@ -134,6 +134,7 @@ func TestCheckoutCallLostSession(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
+
 		var calls hostconn.Calls
 
 		calls.WorkspaceCheckout = func(

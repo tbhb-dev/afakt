@@ -177,6 +177,7 @@ func TestCheckoutLeftBehind(t *testing.T) {
 
 	began := time.Now()
 	_, reason, text := checked(t, subject, repo.params())
+
 	pid, err := strconv.Atoi(strings.TrimSpace(string(read(t, notes, "pid"))))
 	if err != nil || reason != "" || time.Since(began) > 30*time.Second {
 		t.Fatal(err, reason, text)
