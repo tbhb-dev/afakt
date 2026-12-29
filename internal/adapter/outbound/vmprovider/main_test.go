@@ -500,9 +500,9 @@ func TestKeepStart(t *testing.T) {
 				rec.writer = disk.writer()
 				_ = rec.mark()
 
-				over, done := make(chan struct{}), make(chan struct{})
+				over, done := make(chan struct{}), make(chan error, 1)
 
-				go func() { defer close(done); rec.keepStart(over) }()
+				go func() { done <- rec.keepStart(over) }()
 
 				rec.ranNow()
 				synctest.Wait() // The first try has failed.
@@ -511,10 +511,11 @@ func TestKeepStart(t *testing.T) {
 				time.Sleep(test.endsAfter)
 				synctest.Wait()
 				close(over)
-				<-done
 
-				if onlyStart(t, provider).StartedAt.IsZero() == test.written {
-					t.Errorf("written: %t", !test.written)
+				err := <-done
+				if onlyStart(t, provider).StartedAt.IsZero() == test.written ||
+					errors.Is(err, errFull) == test.written {
+					t.Errorf("written: %t, %v", !test.written, err)
 				}
 			})
 		})
@@ -532,9 +533,9 @@ func TestKeepNoStart(t *testing.T) {
 
 	over := make(chan struct{})
 	close(over)
-	rec.keepStart(over)
 
-	if !onlyStart(t, provider).StartedAt.IsZero() {
+	err := rec.keepStart(over)
+	if err != nil || !onlyStart(t, provider).StartedAt.IsZero() {
 		t.Error("a start time without a start")
 	}
 }

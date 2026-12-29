@@ -151,18 +151,15 @@ func (r *recorder) recordExit(status int) error {
 }
 
 // keepStart writes the start time as soon as there is one. If that fails, such as
-// on a full disk, it tries again until over closes, with one last try then. over
-// closes when no start can come anymore.
-func (r *recorder) keepStart(over <-chan struct{}) {
+// on a full disk, it tries again until over closes, with one last try then, whose
+// error it returns. over closes when no start can come anymore.
+func (r *recorder) keepStart(over <-chan struct{}) error {
 	select {
 	case <-r.ran:
 	case <-over:
 	}
 
-	err := keepTrying(over, r.saveStart, make(chan struct{}), func(err error) {
+	return keepTrying(over, r.saveStart, make(chan struct{}), func(err error) {
 		slog.Error("start time not recorded yet", "folder", r.dir, "reason", err)
 	})
-	if err != nil {
-		slog.Error("start time not recorded", "folder", r.dir, "reason", err)
-	}
 }

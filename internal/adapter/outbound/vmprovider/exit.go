@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"path/filepath"
 	"strconv"
-	"sync"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
@@ -45,10 +44,12 @@ func recordMain(
 	exit, over, kept := newMainExit(), make(chan struct{}), make(chan error, 1)
 	exit.records = records
 
-	var group sync.WaitGroup
+	starts := make(chan error, 1)
 
 	if records != nil {
-		group.Go(func() { records.keepStart(over) })
+		go func() { starts <- records.keepStart(over) }()
+	} else {
+		close(starts)
 	}
 
 	go func() { kept <- exit.keep(over, dir) }()
@@ -56,9 +57,8 @@ func recordMain(
 	err := session(exit, over)
 
 	close(over) // After the guest's last report.
-	group.Wait()
 
-	return errors.Join(err, <-kept)
+	return errors.Join(err, <-kept, <-starts)
 }
 
 // report takes the exit code, once, and never waits.
