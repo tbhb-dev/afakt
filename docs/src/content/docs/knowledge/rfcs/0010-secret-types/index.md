@@ -65,6 +65,6 @@ afakt secret create github-app widgets-reader --app-id 123456 --private-key-file
 
 The folder of this RFC in the repository also has three complete schemas: `schema/ssh-key.json`, `schema/github-app.json`, and `schema/http-basic.json`.
 
-## Open question
+## Saved sign-ins
 
-**What happens to the sign-ins that a server has already saved?** They have a `value` and no `data`. The recommendation is to sign in again once, after the update. afakt otherwise needs code that reads the old form, which nobody uses a second time.
+**After the update, a person signs in again once.** The sign-ins that a server has already saved have a `value` and no `data`. afakt doesn't convert them.
