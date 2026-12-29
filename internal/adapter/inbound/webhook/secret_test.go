@@ -7,6 +7,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -49,6 +50,10 @@ func TestWebhookSecretFile(t *testing.T) {
 				t.Fatal(err)
 			}
 
+			if got := fmt.Sprintf("%v %#v", secret, secret); got != "[secret] [secret]" {
+				t.Errorf("printed %q, want only the mask", got)
+			}
+
 			mac := hmac.New(sha256.New, []byte(testCase.key))
 			_, _ = mac.Write([]byte(body))
 
@@ -74,8 +79,8 @@ func TestWebhookSecretMissing(t *testing.T) {
 	t.Parallel()
 
 	secret, err := webhook.ReadSecret("")
-	if err != nil || len(secret) != 0 {
-		t.Fatalf("no path gives %q, %v, want no key and no error", secret, err)
+	if err != nil || secret.Reveal() != nil {
+		t.Fatalf("no path gives %q, %v, want no key and no error", secret.Reveal(), err)
 	}
 
 	_, err = webhook.ReadSecret(t.TempDir()) // A folder can't be read as a file.

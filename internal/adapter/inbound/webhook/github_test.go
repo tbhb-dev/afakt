@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const key = "test"
@@ -23,6 +24,8 @@ func sign(payload string) string {
 
 	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
 }
+
+func keyOf(text string) secret.Bytes { return secret.NewBytes([]byte(text)) }
 
 func TestGitHub(t *testing.T) {
 	t.Parallel()
@@ -52,7 +55,7 @@ func TestGitHub(t *testing.T) {
 			t.Parallel()
 
 			calls := 0
-			handler := webhook.GitHub([]byte(testCase.key), func(repo, sha string) {
+			handler := webhook.GitHub(keyOf(testCase.key), func(repo, sha string) {
 				calls++
 
 				if repo != "org/project" || sha != commit {
