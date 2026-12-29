@@ -22,7 +22,7 @@ sidebar: {label: Overview, order: 0}
 Workloads need secrets. A common one is a token that an agent's program uses to clone a private repository from a site such as GitHub. **Brokering** means that a process outside the virtual machine adds that secret to the request. The programs inside never have it.
 
 1. **The workload spec gets a list, `credentials`.** Each entry has one kind. The first is `http`, with a host and the paths that may get the credential. It also says which header gets which secret.
-2. **GitHub gets two short kinds** (proposed): `githubPersonalAccessToken` and `githubAppInstallationToken`. Both name repositories, and only read them with Git.
+2. **GitHub gets two short kinds**: `githubPersonalAccessToken` and `githubAppInstallationToken`. Both name repositories, and only read them with Git.
 3. **One proxy does this for every service.** Git doesn't get a proxy of its own.
 4. **Only a matching request gets the credential.** Other requests go on without it, so public repositories still work.
 5. **A workload can have its commits signed, and can push one commit.** The [kinds for that](signing.md) are `gitSigning` and `gitPush`. The signing key and the token stay in the server.
@@ -39,6 +39,11 @@ The operator decided these points:
 - The spec's section for this is `credentials`. An entry has one field for its kind, and `http` is the first kind.
 - A program in a workload signs through an SSH agent outside it. The key doesn't enter the virtual machine. Each GitHub account has one signing key, in a secret of the type `ssh-key`.
 - The repository's hooks run in a workload without credentials, and the push has a [workload of its own](signing.md#in-a-workflow). Both start from a snapshot of the agent's workload.
+- Private clones pass through the server, so the host of a workload doesn't get a token. A [measurement](trials.md) comes before the build for workers. If the way through the server is too slow, the supervisor gets a [token that lasts an hour for one repository](proxy.md#alternatives).
+- An entry may allow a write, such as a `POST` to GitHub's API. Only a person with the right to use the secret can write an entry, and an agent doesn't have that right. A push over Git needs the kind [`gitPush`](signing.md#gitpush).
+- With `githubPersonalAccessToken` and `githubAppInstallationToken`, a workload can only [read with Git](rules.md#kinds-for-github). For one address of the API, an `http` entry works. Agents work on issues with tools.
+- A secret for `http` has a fixed list of hosts. Otherwise, whoever may use a secret in a workload could [send its value to a server of their own](rules.md#limits-of-each-part). The price is one more option when a person stores the secret.
+- A `git` volume may use a token that could also write. afakt can't check reliably what a token may do, so [the two addresses are the limit](security.md#a-token-with-more-rights). The manual recommends a token that only reads.
 - Open egress comes first and a filter for addresses second, so brokering must not need the policy language.
 
 **Everything else in these pages is a proposal.** afakt hasn't built any of it.
@@ -90,13 +95,3 @@ The design of volumes defines the fields of a `git` volume. Only the secret and 
 | [Signing and pushing](signing.md) | The kinds `gitSigning` and `gitPush`, the type `ssh-key`, and what a signature says |
 | [Dropped, replaced, and later](changes.md) | Changes to today's design, work left out, and updates after approval |
 | [Trials](trials.md) | Results of earlier trials, and the unknowns |
-
-## Questions
-
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | Is it acceptable that each private clone passes through the server? | Yes, because then the host of a workload doesn't get a token. [Measure it](trials.md) before building for workers. If it's too slow, give the supervisor a [token that lasts an hour for one repository](proxy.md#alternatives) |
-| 2 | May an entry allow a write, such as a `POST` to GitHub's API? | Yes. Only a person with the right to use the secret can write an entry, and an agent doesn't have that right. A push over Git needs the kind [`gitPush`](signing.md#gitpush) |
-| 3 | Do the two kinds for GitHub cover its API too? | No, only [reading with Git](rules.md#kinds-for-github). For one address of the API, an `http` entry works. Agents work on issues with tools |
-| 4 | Does a secret for `http` have a fixed list of hosts? | Yes. Otherwise, whoever may use a secret in a workload could [send its value to a server of their own](rules.md#limits-of-each-part). The price is one more option when a person stores the secret |
-| 5 | May a `git` volume use a token that could also write? [Today's design](changes.md#todays-design) asks for one that only reads one repository | Yes. afakt can't check reliably what a token may do, so [the two addresses are the limit](security.md#a-token-with-more-rights). The manual recommends a token that only reads |

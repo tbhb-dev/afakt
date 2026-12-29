@@ -63,7 +63,7 @@ Workers on other hosts follow with their certificates, and only after the [measu
 
 | Who adds the credential | Token on the workload's host | Price |
 | --- | --- | --- |
-| **The server, which calls the site** (recommended) | No | All matching traffic crosses the server |
+| **The server, which calls the site** (chosen) | No | All matching traffic crosses the server |
 | The supervisor, with the value from the server | Yes, in its memory | A broken supervisor or host gets the token, and taking it back has to reach each host |
 | The supervisor, on a request that the proxy writes in a small fixed form | Yes, in its memory | The supervisor has to check a request that a guest influenced, which is more code that has to be right |
 | The proxy itself | Yes, in the process that reads the guest's data | The worst of these |

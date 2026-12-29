@@ -96,7 +96,7 @@ credentials:
 - **`http` paths can't say this.** No prefix covers each repository of an owner, but only these addresses. For that reason, afakt doesn't turn such an entry into an `http` one. The resolved spec shows it as the caller wrote it.
 - **The header is always `Basic`.** For a token of GitHub, the user is `x-access-token`. An entry from a `git` volume with an `http-basic` secret takes the user name and password from there.
 - **Uppercase and lowercase don't matter here,** because GitHub treats them as the same.
-- **GitHub's API isn't part of them** (proposed). Commands such as `gh issue list` use GraphQL, which a path can't limit, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number as their address. An agent reads issues with a tool instead, and the gateway for tools has a design of its own. For one address of the API, write an `http` entry.
+- **GitHub's API isn't part of them.** Commands such as `gh issue list` use GraphQL, which a path can't limit, and [later pages of a list](#read-one-address-of-githubs-api) have the repository's number as their address. An agent reads issues with a tool instead, and the gateway for tools has a design of its own. For one address of the API, write an `http` entry.
 
 ### Tokens from a GitHub App
 
