@@ -209,6 +209,9 @@ An earlier design of this factory had more workflows. They read GitHub before ea
 | `issue` | [Work item](work-item.md). The status on the issue goes, because the item's records already show it |
 | `issue/build` | [Build](build.md). It no longer waits for the end of its pull |
 | `pr` | [Pull](pull.md), and [Review](review.md) for the judging |
+| Flow of a change and its merge gate, in the earlier design of forges | [Pull](pull.md). The gate is [afakt's check](pull.md#conditions-for-the-merge) on the head |
+| A merge queue of afakt's own | Comes later (proposed). Until then, the forge merges, with its own queue where it has one. Without a queue, nothing tests two pulls together before they merge |
+| Comparison with the forge | The [comparison workflow](../../project-management/workflows/compare.md) of project management |
 | `plan` | [Goal](goal.md). An item has one parent, so two plans can't follow the same work any more. Its order for picking work waits for a decision about [what comes first](../work-items.md#open-questions) |
 | `design` | None, because a design is a pull. Its rules for reviewers are in [Review](review.md#rules-for-every-review). The extra rounds after a third refusal go, and a question takes their place |
 | `request` | [Question](question.md), if a person has to answer or to do something. An agent that needs work from another agent writes a work item or a [change](../../change-management/index.md) |
