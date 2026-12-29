@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygca54fzt8pknxmf4e1j8a
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the server doesn't know a launch
+  system: agent commands
+  shall: say that the server has no record of it, and not start the agent again
+x-afakt-reason: The server can lose its record of a launch, and the agent may already have done the work.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/decide-spending.yaml"
+x-afakt-verification:
+  after-restart:
+    method: test
+    level: part
+    shows: A server without a folder for data starts again after a launch. `result` says that the server has no record of the launch, and that a restart can be the cause. No new launch starts.
+  wrong-id:
+    method: test
+    level: part
+    shows: "`result` with an ID that never existed gives the same message."

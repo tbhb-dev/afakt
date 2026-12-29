@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  forge: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+item: Work item
+pull: Pull {
+  class: forge
+}
+review: Review
+criterion: Criterion
+goal: Goal
+
+agent: Agent {
+  plan: Plan
+  research: Research
+  build: Build
+  fix: Fix
+  review: Review
+  verify: Verify
+  write: Write items
+  validate: Validate
+}
+
+version: Version of the plan
+report: Report
+head: Head {
+  class: forge
+}
+answers: Answers to findings
+verdict: Verdict
+verification: Verification
+items: Work items
+validation: Validation
+question: Question
+
+item -> agent.plan -> version
+item -> agent.research -> report
+item -> agent.build -> head
+pull -> agent.fix -> head
+agent.fix -> answers
+review -> agent.review -> verdict
+criterion -> agent.verify -> verification
+goal -> agent.write -> items
+goal -> agent.validate -> validation
+agent -> question: any kind can ask

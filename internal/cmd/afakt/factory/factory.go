@@ -8,13 +8,13 @@ import (
 	"context"
 	"errors"
 	"io"
-	"os"
 
 	"github.com/spf13/cobra"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -38,7 +38,7 @@ type LocalWorkloads interface {
 	Shell(
 		ctx context.Context,
 		workloadID, terminalType string,
-		stdin *os.File,
+		stdin io.Reader, // A terminal.
 		stdout, stderr io.Writer,
 	) (int, error)
 	Delete(ctx context.Context, workloadID string) error
@@ -59,7 +59,7 @@ type ServerSecrets interface {
 	// the sign-in, or "".
 	PrepareSecret(ctx context.Context, name, kind string, skipTool bool) (string, error)
 	CreateSecret(
-		ctx context.Context, name, kind string, value []byte, skipCheck bool,
+		ctx context.Context, name, kind string, value secret.Bytes, skipCheck bool,
 	) (Secret, error)
 }
 
@@ -86,10 +86,10 @@ type Server interface {
 // program, the terminal shows no input, and Ctrl+C after a question ends the command's
 // context.
 type Prompter interface {
-	// Secret returns hidden input. The caller has to clear it. After Ctrl+C or Ctrl+D, the
-	// error is a [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it
-	// has the code secret-too-large.
-	Secret(ctx context.Context, prompt string) ([]byte, error)
+	// Secret returns hidden input. After Ctrl+C or Ctrl+D, the error is a
+	// [cmdutil.CancelError], and after the end of ctx, its cause. Over 32 KiB, it has the
+	// code secret-too-large.
+	Secret(ctx context.Context, prompt string) (secret.Bytes, error)
 }
 
 // Factory holds dependencies for one invocation.

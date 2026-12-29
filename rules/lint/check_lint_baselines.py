@@ -735,6 +735,28 @@ def _parents(lines: list[str], index: int) -> list[str]:
     return parents
 
 
+def _block_end(lines: list[str], start: int) -> int:
+    """Return the line after the block of the `rules:` key at `start`.
+
+    YAML lets a list's dashes sit at the indent of their key, and a comment between
+    two such rules belongs to the block when a dash follows it.
+    """
+    indent = _indent(lines[start])
+    end = start + 1
+    pending = end
+    while end < len(lines):
+        line = lines[end].lstrip()
+        if _indent(lines[end]) <= indent:
+            if line.startswith("- ") and _indent(lines[end]) == indent:
+                pending = end + 1
+            elif not (line.startswith("#") and _indent(lines[end]) == indent):
+                break
+        else:
+            pending = end + 1
+        end += 1
+    return pending
+
+
 def _exclusion_rules(
     lines: list[str],
 ) -> tuple[list[str], list[list[str]], list[str]] | None:
@@ -755,11 +777,7 @@ def _exclusion_rules(
     )
     if start is None:
         return None
-    end = start + 1
-    while end < len(lines) and (
-        not lines[end].strip() or _indent(lines[end]) > _indent(lines[start])
-    ):
-        end += 1
+    end = _block_end(lines, start)
     block = lines[start + 1 : end]
     items = [i for i, line in enumerate(block) if line.lstrip().startswith("- ")]
     if not items:
@@ -778,8 +796,14 @@ def _exclusion_rules(
 
 
 def _shrinks(old: bytes, new: bytes) -> bool:
-    """Say whether the new golangci text is the old one with whole rules deleted."""
-    old_lines, new_lines = old.decode().splitlines(), new.decode().splitlines()
+    """Say whether the new golangci text is the old one with whole rules deleted.
+
+    Blank lines don't count, so the one after a deleted rule can go or stay.
+    """
+    old_lines, new_lines = (
+        [line for line in text.decode().splitlines() if line.strip()]
+        for text in (old, new)
+    )
     split = _exclusion_rules(old_lines)
     if split is None:
         return False
@@ -795,6 +819,23 @@ def _shrinks(old: bytes, new: bytes) -> bool:
         if middle[pos : pos + len(rule)] == rule:
             pos += len(rule)
     return pos == len(middle)
+
+
+# The value of `Packages` in a Vale config: its line and each line that continues it.
+PACKAGES = re.compile(r"^Packages[ \t]*=(?:.*\\\n)*.*", re.MULTILINE)
+# The version in the download address of a release on GitHub, after what stays.
+VERSION = re.compile(
+    r"(https://github\.com/[^/\s,]+/[^/\s,]+/releases/download/)v\d+(?:\.\d+)*(?=/)"
+)
+
+
+def _bumps(old: bytes, new: bytes) -> bool:
+    """Say whether the new Vale config is the old one with other package versions."""
+    before, after = (
+        PACKAGES.sub(lambda value: VERSION.sub(r"\1", value[0]), text.decode())
+        for text in (old, new)
+    )
+    return before == after
 
 
 # Tables of `[tool]` that no linter reads. Every other table may switch a rule off.
@@ -823,7 +864,8 @@ def _list_loosens(
     if tight and not any(type(item) in {dict, list} for item in items):
         kept = {json.dumps(item, sort_keys=True) for item in before}
         return any(json.dumps(item, sort_keys=True) not in kept for item in items)
-    if not (tight or fresh) and len(items) != len(before):
+    # A list that was absent has the linter's defaults, so even an empty one counts.
+    if not (tight or fresh) and (old is None or len(items) != len(before)):
         return True
     padded = [*before, *[None] * len(items)]
     return any(
@@ -887,17 +929,18 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
     )
     if not settings or len(settings) == len(paths):
         return []
-    golangci = [p for p in settings if GOLANGCI.search(p) and not _fixture(p)]
-    before, after = _batch_read(root, base, golangci), _batch_read(root, head, golangci)
+    # What each of these files may still change beside other files.
+    allowed = {".vale.ini": _bumps} | {
+        p: _shrinks for p in settings if GOLANGCI.search(p) and not _fixture(p)
+    }
+    before, after = (
+        _batch_read(root, base, list(allowed)),
+        _batch_read(root, head, list(allowed)),
+    )
     settings = [
         p
         for p in settings
-        if not (
-            p in golangci
-            and p in before
-            and p in after
-            and _shrinks(before[p], after[p])
-        )
+        if not (p in before and p in after and allowed[p](before[p], after[p]))
     ]
     if not settings:
         return []

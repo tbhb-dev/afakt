@@ -10,16 +10,14 @@ import (
 	"errors"
 	"io"
 	"os"
-	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/adapter/outbound/serverapi"
-	"go.tbhb.dev/afakt/internal/bootstrap/localworkload"
+	bootstrap "go.tbhb.dev/afakt/internal/bootstrap/afakt"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/root"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/cmdutil/service"
-	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/cliprompt"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/program"
@@ -58,8 +56,7 @@ func Main(ctx context.Context, build BuildInfo, args []string, stdout, stderr io
 	calls, stop := record(ctx, version, os.LookupEnv)
 	defer stop()
 
-	server := newServer(version)
-	workloads, _ := localworkload.New(os.LookupEnv, calls, server.PullImage)
+	workloads, server := bootstrap.New(version, os.LookupEnv, calls)
 
 	return root.Execute(ctx, factory.Factory{
 		Stdout: stdout, Stderr: stderr, LookupEnv: os.LookupEnv,
@@ -90,7 +87,7 @@ func record(
 // prompter gives the errors of a session the codes and the exit status of a command.
 type prompter struct{ session *cliprompt.Session }
 
-func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
+func (p prompter) Secret(ctx context.Context, prompt string) (secret.Bytes, error) {
 	value, err := p.session.Secret(ctx, prompt)
 
 	switch {
@@ -100,16 +97,5 @@ func (p prompter) Secret(ctx context.Context, prompt string) ([]byte, error) {
 		err = cmdutil.NewCodeError("secret-too-large", "The input is over 32 KiB.")
 	}
 
-	return value, errors.Join(err)
-}
-
-// newServer returns this version's client for the server's socket in the configuration. It
-// reads the configuration once, and only when a command calls the server.
-func newServer(version string) *serverapi.Client {
-	return serverapi.New(version, sync.OnceValues(func() (string, error) {
-		// The port only matters to a server.
-		cfg, err := config.LoadFlags(nil, os.LookupEnv, 0, io.Discard)
-
-		return cfg.Server.Socket, err //nolint:wrapcheck // The client says what it's for.
-	}))
+	return secret.NewBytes(value), errors.Join(err)
 }

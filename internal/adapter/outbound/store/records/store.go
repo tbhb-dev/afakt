@@ -13,19 +13,31 @@ import (
 
 // Store owns a migrated database.
 type Store struct {
+	connection
+
+	ReadWorkload   workloadReader
+	workerConflict func(error) string
+}
+
+type connection struct {
 	db       *sql.DB
 	postgres bool
 }
 
 // Open opens the database and runs migrate on it.
-func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error) (Store, error) {
+func Open(
+	ctx context.Context,
+	driver, path string,
+	workerConflict func(error) string,
+	migrate func(*sql.DB) error,
+) (Store, error) {
 	database, err := sql.Open(driver, path)
 	if err != nil {
 		return Store{}, fmt.Errorf("open database: %w", err)
 	}
 
 	if driver == "sqlite" {
-		// Each connection to :memory: owns a separate database.
+		// SQLite allows only one writer at a time.
 		database.SetMaxOpenConns(1)
 	}
 
@@ -38,24 +50,13 @@ func Open(ctx context.Context, driver, path string, migrate func(*sql.DB) error)
 		return Store{}, errors.Join(err, database.Close())
 	}
 
-	return Store{db: database, postgres: driver == "pgx"}, nil
-}
+	conn := connection{db: database, postgres: driver == "pgx"}
 
-// ErrStopped says that the caller asked to stop while the database opened. That's no
-// failure of the database.
-var ErrStopped = errors.New("stopped while the database opened")
-
-// Connect opens the database with open, which also returns the path of its file, or "" if
-// it has none. If ctx ends while open fails, the error wraps [ErrStopped].
-func Connect(
-	ctx context.Context, open func(context.Context) (Store, string, error),
-) (Store, string, error) {
-	store, path, err := open(ctx)
-	if err != nil && ctx.Err() != nil {
-		return Store{}, "", fmt.Errorf("%w: %w", ErrStopped, err)
-	}
-
-	return store, path, err
+	return Store{
+		connection:     conn,
+		ReadWorkload:   workloadReader{conn},
+		workerConflict: workerConflict,
+	}, nil
 }
 
 // Close releases the database connection.

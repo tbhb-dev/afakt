@@ -38,8 +38,10 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmimage/private.go
     names: [failure]
   - file: internal/workflow/activities/agent.go
-    names: [agentTimeout, RunHarness]
-  - file: internal/bootstrap/server/run.go
+    names: [RunHarness]
+  - file: internal/domain/agent/limits.go
+    names: [DefaultTimeLimit, Limits]
+  - file: internal/bootstrap/server/server.go
     names: [privateImage]
   - file: internal/adapter/inbound/httpapi/imagepulls.go
     names: [imagePullLimit]
@@ -77,17 +79,17 @@ For afakt's private image, the server's `POST /api/v1/image-pulls` answers `imag
 
 ### What afakt does
 
-It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it, unless another `create` or `run` has cleaned the cache since then.
+It waits for a slow download. After 30 seconds of silence or a broken connection, `create` and `run` try again, with at most three tries for each part. Each one goes on from the bytes that are there, if the registry can send the rest alone. After the third, the command fails and keeps the partial file, and the next `create` continues it, unless another `create`, `run`, or pull by the server has cleaned the cache since then.
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
-An agent launch on a worker has only 5 minutes, and downloading the VM image counts. When they pass, the launch ends as `timed-out` with `time-limit`. A download that fails three times ends it sooner, as `failed` with `workload-not-started`. Either way, the worker doesn't start it again. A pull of the private image has 30 minutes in total.
+An agent launch on a worker has a time limit, 30 minutes unless its request names another, and downloading the VM image counts. When it passes, the launch ends as `timed-out` with `time-limit`. A download that fails three times ends it sooner, as `failed` with `workload-not-started`. Either way, the worker doesn't start it again. A pull of the private image has 30 minutes in total.
 
 ### What to do
 
 Wait, or cancel with Ctrl-C and try again on a faster connection.
 
-If an agent launch failed, download the VM image on the worker's computer first. As the worker's user, with the same version of afakt, run `afakt workload run --local --rm -- true`. It starts a small workload, and the VM image stays in the cache. Then submit the launch again.
+If an agent launch failed, download the VM image on the worker's computer first. As the worker's user, with the same version of afakt, run `afakt workload run --local --rm -- true`. It starts a small workload, and the VM image stays in the cache. Then send the request again.
 
 ### Not built yet
 

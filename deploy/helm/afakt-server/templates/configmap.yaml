@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  {{- include "afakt-server.metadata" . | nindent 2 }}
+data:
+  config.toml: {{ .Values.config | quote }}

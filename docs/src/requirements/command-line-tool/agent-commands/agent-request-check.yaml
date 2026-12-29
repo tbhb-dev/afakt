@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygc9z3fskvwqzq34785n95
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: an option that an agent needs is missing, or a value is outside its limits
+  system: agent commands
+  shall: say which option is wrong and what it accepts, and not send a request
+x-afakt-reason: The server's answer doesn't say which value is wrong, and a guessed account spends money that nobody approved.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/easy-to-run.yaml"
+    - "../../../needs/decide-spending.yaml"
+x-afakt-verification:
+  missing-option:
+    method: test
+    level: part
+    shows: "`exec` names the option that's missing if the command lacks `--harness` or `--llm-profile`. The server doesn't get a request."
+  long-prompt:
+    method: test
+    level: part
+    shows: A prompt with 4097 bytes fails with a message that has the limit. The server doesn't get a request.
+  image-tag:
+    method: test
+    level: part
+    shows: An image tag instead of a digest fails with a message that says to give the digest.

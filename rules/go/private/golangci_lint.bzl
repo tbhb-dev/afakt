@@ -25,6 +25,7 @@ load("@rules_go//go:def.bzl", "GoArchive")
 # buildifier: disable=bzl-visibility
 load("@rules_go//go/private:providers.bzl", "GoConfigInfo", "GoStdLib")
 load("@rules_go//go/tools/gopackagesdriver:aspect.bzl", "GoPkgInfo", "go_pkg_info_aspect")
+load(":platform.bzl", "platform_transition")
 
 # Internal: consumers load //:defs.bzl.
 visibility(["//", "//private/...", "//tests/..."])
@@ -276,7 +277,7 @@ def _in_module(label, config, go_mod):
         return not label.package.startswith("vendor/")
     return label.package == go_mod.package or label.package.startswith(go_mod.package + "/")
 
-def _runs(lints):
+def _runs(lints, linted_build):
     """Shares the targets among the runs, one for each build, so that no file gets checked twice.
 
     golangci-lint itself checks a package with tests only together with them:
@@ -285,6 +286,10 @@ def _runs(lints):
     without cgo has the same files twice, so its second build checks only the
     files that the first one leaves out: those targets are in `rest`, the others
     in `whole`. Go knows which files those are, and golangci_lint.sh asks it.
+
+    With `linted_build`, another test lints that build. Then every target is in
+    `rest`, for the files that this build leaves out. A library whose files a
+    test of its own build has is left out.
     """
     tested = {(l.build, l.cgo, f): True for l in lints if l.test for f in l.files}
     tested_anywhere = {f: True for l in lints if l.test for f in l.files}
@@ -293,6 +298,10 @@ def _runs(lints):
         if l.skipped:
             continue
         run = runs.setdefault((l.build, l.cgo), struct(whole = [], rest = []))
+        if linted_build:
+            if l.test or not all([(l.build, l.cgo, f) in tested for f in l.files]):
+                run.rest.append(l)
+            continue
 
         # A target without files has only generated ones, which no finding names.
         if l.test or not l.files:
@@ -344,6 +353,9 @@ def _lint(ctx, name, run, many):
     args.add(roots)
     args.add(4 if many else 1)
 
+    # Without `linted_build`, the other build of this one's system has the rest.
+    args.add(ctx.attr.linted_build or "{}/{}/{}".format(first.mode.goos, first.mode.goarch, 1 if first.mode.pure else 0))
+
     ctx.actions.run(
         executable = ctx.executable._runner,
         arguments = [args],
@@ -371,7 +383,8 @@ def _golangci_lint_test_impl(ctx):
     lints = lints.values()
 
     # Choose first: a library whose test isn't chosen gets checked alone.
-    runs = _runs([l for l in lints if "*" in ctx.attr.packages or l.label.package in ctx.attr.packages])
+    selected = [l for l in lints if "*" in ctx.attr.packages or l.label.package in ctx.attr.packages]
+    runs = _runs(selected, ctx.attr.linted_build)
     reports = [_lint(ctx, "{}.{}".format(ctx.label.name, i), run, len(lints) > _FEW_TARGETS) for i, run in enumerate(runs)]
 
     unbuilt = {f: True for f in ctx.files.expect_linted_exclude_files}
@@ -460,12 +473,19 @@ def golangci_lint_test_factory(
             "expect_linted_exclude": attr.string_list(
                 doc = "Bash glob patterns of `.go` files in `expect_linted` that need not be linted (fixtures, testdata). `*` also matches `/`.",
             ),
+            "linted_build": attr.string(
+                doc = "A build that another test lints, as `GOOS/GOARCH/CGO`, such as `linux/amd64/1`. Only findings count in files that this build leaves out.",
+            ),
             "packages": attr.string_list(
                 default = ["*"],
                 doc = "Bazel packages whose findings the test checks, or `*` for every one. Every file in `expect_linted` must be linted either way.",
             ),
+            "platform": attr.label(
+                doc = "The platform to lint `srcs` for, such as `@rules_go//go/toolchain:linux_arm64`; without it, the test's own.",
+            ),
             "srcs": attr.label_list(
                 aspects = [_lint_aspect],
+                cfg = platform_transition,
                 mandatory = True,
                 doc = "Go targets to lint.",
             ),

@@ -17,9 +17,9 @@ The service that hands agent runs to the workers. It's built into `afakt-server`
 
 | Trust |
 | --- |
-| External |
+| Trusted |
 
-The built-in service runs in the user's server. It still counts as external, because it has no sign-in and any account on the computer can use it. For a service at another address, its operator decides who can.
+It has no sign-in. The model trusts everybody who can connect to it ([A1](../assumptions/trusted-computers.md)). For a service at another address, its operator decides who can.
 
 ## Boundaries
 

@@ -20,12 +20,21 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/weaker-isolation-stated.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/windows-vm-group.yaml
+    - ../../../../../../requirements/private-files.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/worker/restart-keeps-workloads.yaml
+    - ../../../../../../constraints/linux-one-vsock-driver.yaml
     - ../../../../../../constraints/windows-home.yaml
+    - ../../../../../../constraints/windows-shared-copies.yaml
     - ../../../../../../constraints/windows-vm-file-access.yaml
     - ../../../../../../constraints/windows-vm-group-reach.yaml
     - ../../../../../../constraints/windows-vm-pause-disconnects.yaml
     - ../../../../../../constraints/windows-vm-permission.yaml
-    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../security/controls/one-machine-per-workload.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

@@ -33,6 +33,10 @@ go_library(
         "migrations/0016_validate_github_secret_type.up.sql",
         "migrations/0017_allow_image_pull_audit.up.sql",
         "migrations/0018_validate_image_pull_audit.up.sql",
+        "migrations/0019_drop_unused_tables.up.sql",
+        "migrations/0020_create_worker_objects.up.sql",
+        "migrations/0021_create_workloads.up.sql",
+        "migrations/0022_create_workload_starts.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres",
     visibility = ["//:__subpackages__"],
@@ -41,6 +45,7 @@ go_library(
         "//internal/app/ownership",
         "//internal/domain/ownership",
         "//vendor/github.com/jackc/pgx/v5:pgx",
+        "//vendor/github.com/jackc/pgx/v5/pgconn",
         "//vendor/github.com/jackc/pgx/v5/stdlib",
     ],
 )

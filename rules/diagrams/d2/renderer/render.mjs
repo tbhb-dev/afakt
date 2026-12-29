@@ -4,11 +4,12 @@
 import { execFileSync, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import fs from "node:fs"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+import { MessageChannel, receiveMessageOnPort, Worker } from "node:worker_threads"
 
 const binary = fileURLToPath(new URL("./d2", import.meta.url))
-const rasterizer = fileURLToPath(new URL("./rasterize.mjs", import.meta.url))
 
 function overrides(values) {
   const prefix = "docs.diagram."
@@ -39,13 +40,44 @@ function imports(source, folder, files, dependencies) {
   }
 }
 
-function rasterizeWithSharp(svg, png) {
-  execFileSync(process.execPath, [rasterizer, svg, png])
+// One thread for each process draws the PNG files while this one goes on, because a new
+// Node process for each PNG costs far more than the PNG.
+function createRasterizer() {
+  const pending = new Int32Array(new SharedArrayBuffer(4))
+  const queued = new Set()
+  let port
+  function start() {
+    // sharp needs the main thread to load it before another thread does.
+    createRequire(import.meta.url)("sharp")
+    const { port1, port2 } = new MessageChannel()
+    const workerData = { port: port2, pending }
+    new Worker(new URL("./rasterize.mjs", import.meta.url), { workerData, transferList: [port2] }).unref()
+    return port1
+  }
+  return {
+    draw(svg, png) {
+      if (queued.has(png)) return
+      queued.add(png)
+      port ??= start()
+      Atomics.add(pending, 0, 1)
+      port.postMessage({ svg, png })
+    },
+    finish() {
+      for (let left; (left = Atomics.load(pending, 0)) > 0;) {
+        if (Atomics.wait(pending, 0, left, 60_000) === "timed-out") throw new Error("No PNG from " + [...queued].join(", "))
+      }
+      queued.clear()
+      const failed = port && receiveMessageOnPort(port)
+      if (failed) throw new Error(failed.message)
+    },
+  }
 }
+
+const rasterizer = createRasterizer()
 
 // Renders are synchronous, because Sätteri's Markdown visitors are.
 // `version` names what else shapes the images, such as the rasterizer's.
-export function createRenderer({ directory, palettes, version, rasterize = rasterizeWithSharp }) {
+export function createRenderer({ directory, palettes, version, rasterize = rasterizer.draw }) {
   const versions = [execFileSync(binary, ["--version"], { encoding: "utf8" }).trim(), version]
 
   function draw(source, folder, location, dependencies) {
@@ -75,6 +107,8 @@ export function createRenderer({ directory, palettes, version, rasterize = raste
   }
 
   return {
+    /** Waits for the PNG files that the default PNG step still draws. */
+    finish: rasterizer.finish,
     render({ source, folder, location }) {
       const dependencies = new Set()
       try {

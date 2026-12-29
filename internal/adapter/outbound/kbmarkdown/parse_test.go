@@ -228,6 +228,18 @@ func checkFuzzOutline(t *testing.T, page *kb.Page) {
 	}
 }
 
+// The body has the bytes of the file, whatever they are.
+func TestBody(t *testing.T) {
+	t.Parallel()
+
+	for _, want := range []string{"", "\nText.\n", "A\r\nB", "A\n---\nB\n", "\xff\x00\n"} {
+		page := new(kbmarkdown.Parser).Parse("a.md", []byte("---\r\ntype: Guide\n---\n"+want))
+		if page.Unreadable != "" || string(page.Body) != want {
+			t.Errorf("%q: got %q, %s", want, page.Body, page.Unreadable)
+		}
+	}
+}
+
 func TestUnreadable(t *testing.T) {
 	t.Parallel()
 

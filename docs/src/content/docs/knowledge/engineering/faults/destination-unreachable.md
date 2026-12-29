@@ -3,7 +3,7 @@ type: Fault
 title: A workload can't reach a server on the network
 description: A program in a workload can't connect, because a server or the computer's network is down, or afakt refuses the connection.
 x-afakt-id: 01mamws91hfej8mgdsd0g35vn4
-x-afakt-fault-status: draft
+x-afakt-fault-status: approved
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:05:00Z"
@@ -15,11 +15,13 @@ x-afakt-fault-probability: 3
 x-afakt-fault-criticality: 6
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "test/e2e/workload/workload_test.go#TestSupervisorConnections"
+    shows: real-guest
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialDeadline"
     shows: stand-in
   - test: "internal/adapter/outbound/egress/dialer_internal_test.go#TestDialRefused"
     shows: stand-in
-  - test: "internal/bootstrap/workload/workload_test.go#TestLocalEgress"
+  - test: "internal/bootstrap/workload/workload_internal_test.go#TestLocalEgress"
     shows: stand-in
   - test: "internal/app/supervisor/dial_internal_test.go#TestDialPublic"
     shows: stand-in
@@ -37,11 +39,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/tunnel_test.go#TestTunnelRefusalsAndReset"
     shows: stand-in
-  - test: "internal/guest/hostconn/hosttest/tunnel_test.go#TestTunnelCutOffResets"
-    shows: stand-in
   - test: "internal/app/supervisor/refusals_internal_test.go#TestRefusalsKeepTheRule"
     shows: stand-in
-  - test: "internal/bootstrap/workload/workload_test.go#TestRefusedAtOnce"
+  - test: "internal/bootstrap/workload/workload_internal_test.go#TestRefusedAtOnce"
     shows: stand-in
   - test: "internal/adapter/outbound/egress/policy_test.go#TestAllowedOpensNothingElse"
     shows: stand-in
@@ -49,15 +49,9 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/capture/abandoned_test.go#TestAbandonedConnections"
     shows: stand-in
-  - test: "internal/guest/capture/abandoned_test.go#TestHalfCloseAndIdle"
-    shows: stand-in
-  - test: "internal/guest/capture/abandoned_test.go#TestServerCloseWhileReaderPauses"
-    shows: stand-in
   - test: "internal/guest/capture/abandoned_test.go#TestAbandonedSlotsProperty"
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/connect_test.go#TestAbandonedTunnels"
-    shows: stand-in
-  - test: "internal/adapter/inbound/guestconn/connect_test.go#TestHalfClosedTunnelWaitsForAnswer"
     shows: stand-in
   - test: "internal/adapter/inbound/guestconn/connect_test.go#TestTunnelSlotsProperty"
     shows: stand-in
@@ -67,7 +61,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/egress/dialer.go
     names: [Dial, connectAny, defaultTimeout]
   - file: internal/bootstrap/workload/workload.go
-    names: [ConnectPublic]
+    names: [connectPublic]
   - file: internal/app/supervisor/dial.go
     names: [PublicDialer]
   - file: internal/adapter/inbound/guestconn/connect.go
@@ -90,7 +84,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Real guest, Stand in |
 
 A workload has no network card. Its programs connect through tunnels in the [connection to the guest](guest-connection-breaks.md), and the supervisor connects to the real server. That one can be down, or the computer can lose its network or its name server. afakt can also refuse the connection.
 
@@ -108,7 +102,7 @@ Downloads, tests, Git commands, and package installs in the workload fail. Sever
 - **The name server in the workload is full.** It has addresses for 65,534 names until the virtual machine stops.
 - **Given-up connections hold their places for a short time.** If a program gives up on a server that accepted its connection and then never answers or closes it, closing the socket looks the same on the wire as closing only its sending side while waiting for an answer. That connection keeps one of the 64 places until no bytes arrive for 30 seconds in the guest, and then resets and frees its place. On the host, a stream whose sending side ended without canceling also resets if no bytes arrive for the tunnel's write limit (2 minutes by default, up to 5 minutes for the model).
 
-The tests in the repository reproduce failed and refused connections and the limits at `64f9ae427`, with stand-ins for the servers. Stand-in tests also cover abandoned connections, half-closed connections that still receive slow answers, and idle open connections on both the guest and the host. A trial with a real guest on a Mac, with a VM image built from `079f5287e`, showed the reset for a name that doesn't exist and for a private address. Nobody has tried the limits with a real guest.
+The tests in the repository reproduce failed and refused connections and the limits at `64f9ae427`, with stand-ins for the servers. They also cover connections that a program gave up on. `TestSupervisorConnections` asks for a private address in a real guest on Linux, and expects the refusal in the supervisor's log. CI runs it on each push to main, and for a pull request that changes what the test builds from. A trial with a real guest on a Mac, with a VM image built from `079f5287e`, showed the reset for a name that doesn't exist and for a private address. Nobody has tried the limits with a real guest.
 
 ## Prevention
 
@@ -116,7 +110,7 @@ None.
 
 ## Detection
 
-In the workload, a connection opens and then breaks, such as with `Recv failure: Connection reset by peer`. Without a reason from the guest, an unknown name looks like a refused address, or like a server that doesn't accept the connection. An unknown name even resolves in the workload first. Only a full name server differs: there, a lookup of a new name fails with `SERVFAIL`.
+In the workload, a connection opens and then breaks with an error such as `Connection reset by peer`. Without a reason from the guest, an unknown name looks like a refused address, or like a server that doesn't accept the connection. An unknown name even resolves in the workload first. Only a full name server differs: there, a lookup of a new name fails with `SERVFAIL`.
 
 When an address rule or an internal name refuses a connection, the supervisor writes a warning line to its own log, with the rule name, target, protocol, and reason. Other failures, such as a name that doesn't resolve, also go to the supervisor's log. The guest still doesn't get a reason.
 
@@ -126,7 +120,7 @@ Each of these lines has `refused a connection of the guest`. Its reason has `egr
 
 ### What afakt does
 
-The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection while both sides remain open. Once the program closes its sending side, the guest resets the connection and frees its place if no bytes arrive for 30 seconds. The host does the same after the tunnel's write limit (2 minutes by default, up to 5 minutes for the model) if the guest ended its sending side without canceling. One that has data waiting and can't send it for 2 minutes, in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
+The supervisor looks the name up and tries one address after the other, for at most 10 seconds in total. Then the program's connection resets. afakt doesn't try again, so that's up to the program. It doesn't end an idle connection while both sides remain open. Once the program closes its sending side, the guest resets the connection and frees its place if no bytes arrive for 30 seconds. The host does the same after the tunnel's write limit (2 minutes by default, up to 5 minutes for the model) if the guest ended its sending side without canceling. One that has data waiting and can't send it for 2 minutes (up to 5 for the model), in either direction, is reset. A reset never looks like a complete answer. Other connections and commands go on, and names that have an address keep it.
 
 For a refused address or internal name, the supervisor records the first refusal of each target under each rule in its log, before returning the refusal to the guest. Each rule keeps at most 1,000 targets. Target 1,001 logs one line saying that the rule's list is full.
 
@@ -139,4 +133,4 @@ For a refused address or internal name, the supervisor records the first refusal
 
 ### Not built yet
 
-The plan still has a status of its own for a refused address in the guest connection, and a line for each connection that succeeds or ends. A name that a rule refuses would look like one that doesn't exist.
+The plan still has a status of its own for a refused address in the guest connection, and a line for the end of each connection. Today, only `ID.model.log` has a line for one that succeeds, so a workload without an LLM profile has none. A name that a rule refuses would look like one that doesn't exist.

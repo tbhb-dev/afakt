@@ -16,9 +16,9 @@ import (
 	"github.com/creack/pty"
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 var errSize = errors.New("wrong size")
@@ -49,7 +49,7 @@ func newResizing(t *testing.T, slave *os.File) *resizing {
 func (r *resizing) change(size workload.TerminalSize) error {
 	return errors.Join(
 		pty.Setsize(r.slave, &pty.Winsize{Rows: size.Rows, Cols: size.Columns, X: 0, Y: 0}),
-		r.self.Signal(host.ResizeSignal()),
+		r.self.Signal(terminaldriver.ResizeSignal()),
 	)
 }
 
@@ -122,7 +122,7 @@ func TestShellResize(t *testing.T) {
 	early := workload.TerminalSize{Rows: 33, Columns: 100}
 	shell := newResizing(t, slave)
 
-	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (port.Process, error) {
+	start := func(ctx context.Context, _ workload.Command, _ io.Writer) (app.Process, error) {
 		_, writer := io.Pipe()
 
 		wait := func() (workload.Exit, error) {

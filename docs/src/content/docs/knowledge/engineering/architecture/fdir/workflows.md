@@ -23,10 +23,12 @@ Most of afakt's work runs in Temporal workflows. The [fault handling standard](.
 | Rule | In a workflow |
 | --- | --- |
 | Try at one level only | The activity's retry policy is that level. Libraries inside the activity don't try again, and neither does the whole workflow. |
-| Limit the tries and the time | Each activity sets both. [The default in Temporal](https://docs.temporal.io/encyclopedia/retry-policies) is to try forever. |
+| Limit the tries and the time | Each activity sets both. [The default in Temporal](https://docs.temporal.io/encyclopedia/retry-policies) is to try forever. One kind of activity is an exception: it only waits, and the wait can take days (proposed). It has no limit on its tries or its total time, but each try has a time limit. |
 | Wait longer each time, with a random part | Temporal does the first, but doesn't add anything random. The activity wrapper does. |
 | Do only what can run twice | This goes for every activity. A worker can crash after finishing the work, and before Temporal hears about it. |
 | Notice silence | A [heartbeat](https://docs.temporal.io/encyclopedia/detecting-activity-failures) for long activities, and a time limit for each try of the others. |
+
+**A wait is the exception when its end isn't the activity's to decide.** For example, a start waits for a free worker, or a workflow waits for a workload that runs. A limit would give up on work that's still fine. The page of each workflow lists them. A message that has to arrive counts as work [that has to finish](#after-the-last-try).
 
 ## Who reports
 
@@ -54,7 +56,7 @@ return faults.Wrap(faults.GuestBootFails, workloadID, err)
 | Kind of work | What the workflow does | Example |
 | --- | --- | --- |
 | Someone is waiting for it | Cleans up, and ends with an error that has the name of the fault | `workload create` |
-| It can wait | Asks the fault manager every minute (proposed) if it may go on, until its own deadline | A scheduled agent launch |
+| It can wait | Asks the fault manager every minute (proposed) if it may go on, until its own deadline | A scheduled agent |
 | It has to finish | Reports `unresolved`, and then makes one try at a time, at a slow, fixed interval, as `fault-handling-008` says | Destroying a virtual machine |
 
 Waiting is what Temporal is good at. A waiting workflow doesn't need a process, and a restart doesn't end it.

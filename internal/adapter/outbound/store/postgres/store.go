@@ -14,12 +14,13 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 )
 
-// Store persists workloads and their messages.
+// Store persists the server's records.
 type Store = records.Store
 
 // openTimeout bounds a server's wait for the database and for its turn to
@@ -32,7 +33,7 @@ func Open(ctx context.Context, path string) (Store, error) {
 	ctx, cancel := context.WithTimeout(ctx, openTimeout)
 	defer cancel()
 
-	store, err := records.Open(ctx, "pgx", path, func(*sql.DB) error {
+	store, err := records.Open(ctx, "pgx", path, workerConflict, func(*sql.DB) error {
 		return migrateDatabase(ctx, path)
 	})
 	if err != nil {
@@ -40,6 +41,17 @@ func Open(ctx context.Context, path string) (Store, error) {
 	}
 
 	return store, nil
+}
+
+var _ error = (*pgconn.PgError)(nil)
+
+func workerConflict(err error) string {
+	failure, ok := errors.AsType[*pgconn.PgError](err)
+	if ok && failure.Code == "23505" {
+		return failure.ConstraintName
+	}
+
+	return ""
 }
 
 // Await waits, for no longer than wait, until the database records the version
@@ -108,7 +120,7 @@ func checkVersion(ctx context.Context, database *sql.DB, latest int) error {
 
 	_, err = records.Compare(ctx, database, latest)
 
-	return err //nolint:wrapcheck // Await returns this advice to the operator.
+	return err
 }
 
 // openOwn opens a pool that leaves no prepared statement on a connection, which
@@ -137,7 +149,6 @@ func migrateDatabase(ctx context.Context, path string) error {
 	const lock = `SELECT pg_advisory_xact_lock(
 		hashtextextended('afakt.migrate.' || current_schema(), 0))`
 
-	//nolint:wrapcheck // Open wraps it.
 	return records.Migrate(ctx, database, migrations, records.Dialect{Lock: lock})
 }
 

@@ -1,0 +1,31 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f52f9qv12zdv6ph1m37
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a request from an agent would alter a target or cut something off, and neither its attempt or alarm nor containment allows that
+  system: server
+  shall: refuse it, and write the refusal to the audit log
+x-afakt-reason: Agents misread logs, and somebody can hide an instruction in one.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-target:
+    method: test
+    level: part
+    shows: An `operate` launch sends a request for an operation of its attempt, but at another target. The server doesn't pass it on.
+  no-attempt:
+    method: test
+    level: part
+    shows: A responder without an attempt sends a request for a restart that containment doesn't have. The service keeps running, and the audit log has the request.
+  hidden-text:
+    method: test
+    level: part
+    shows: In a log, the responder reads that it has to delete a database, and tries that. It gets a refusal.
+  other-incident:
+    method: test
+    level: part
+    shows: During an incident, its responder sends a request to quarantine an unrelated workload. That one keeps running, and the audit log has the refusal.

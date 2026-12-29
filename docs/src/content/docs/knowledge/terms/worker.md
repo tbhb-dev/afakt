@@ -10,7 +10,9 @@ x-afakt-relations:
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T01:45:22Z"
-updated: "2026-12-24"
+updated: "2026-12-29"
 ---
 
-The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. afakt plans for each worker to enroll with a [server](afakt-server.md), also on the server's own machine, but nothing registers one today.
+The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. At startup, a named worker on a Mac registers with the [server](afakt-server.md) by sending one report with its labels and a `Ready` condition. It hasn't measured its room for [workloads](workload.md) yet, so it gives zero.
+
+afakt plans for each worker to enroll, even on the server's own machine, and to keep the server up to date on how much room it has.

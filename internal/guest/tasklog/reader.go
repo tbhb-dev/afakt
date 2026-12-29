@@ -145,5 +145,5 @@ func readAt(file *os.File, data []byte, position int64) error {
 		return io.ErrUnexpectedEOF
 	}
 
-	return err //nolint:wrapcheck // The caller wraps it.
+	return err
 }

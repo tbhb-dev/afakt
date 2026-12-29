@@ -43,6 +43,7 @@ pytest_test(
     name = "outside_bazel_test",
     srcs = [
         "outside-bazel.yml",
+        "own-jobs.yml",
         "test_outside_bazel.py",
         "//.github:workflows",
     ],

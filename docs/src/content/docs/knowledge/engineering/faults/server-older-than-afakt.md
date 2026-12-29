@@ -8,11 +8,11 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
 x-afakt-fault-step: call-server
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 3
-x-afakt-fault-criticality: 6
+x-afakt-fault-criticality: 12
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/serverapi/client_internal_test.go#TestErrorAnswers"
@@ -23,6 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
+  can-cause: [agent-result-lost.md]
 x-afakt-code:
   - file: internal/adapter/outbound/serverapi/client.go
     names: [decode, send]
@@ -36,19 +37,19 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 2 | 3 | 6, critical | Reproduced | Stand in |
+| [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 4 | 3 | 12, critical | Reproduced | Stand in |
 
 An update replaces the programs on the disk. A server that's running doesn't notice, and goes on with its old version. The commands are new by then. The reverse happens after someone goes back to an earlier version.
 
 ## Effect
 
-A command fails if the two versions don't agree about a request or an answer. The server itself goes on working. Severity is 2, because the command can't work until someone starts the server again.
+A command fails if the two versions don't agree about a request or an answer. The server itself goes on working. The command can't work until someone starts the server again. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
 Each update of a computer with a running server leads to this. Commands fail only if the update changed the API that they use, so probability is 3, a guess. An installed server also keeps its old version's folder, because `afaktup` [doesn't remove a version that runs](version-removed-while-running.md).
 
-Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version. Only `afakt llm profile create` calls the server yet, and `afakt workload create` and `run` with `--llm-profile` or with [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image). The download of that image doesn't ask for the server's version, so a server without its route gives `server-error`.
+Reproduced with `afakt` at `ec5cdd0fe` and a real server built at `34fcbfc18`, which had no routes for LLM profiles yet and answered with an error page that the command couldn't read. At `00763aa28`, a real server kept answering after `current` led to another version. Only `afakt llm profile create` calls the server yet, and `afakt workload create` and `run` with `--llm-profile` or with [afakt's private image](../../../manual/reference/commands/afakt/afakt-workload-create.1.md#afakts-private-image).
 
 ## Prevention
 
@@ -77,7 +78,7 @@ The command fails and doesn't send its request again. It waits up to 4 seconds f
 
 ### What to do
 
-- **The server is older, or the error doesn't say which one is:** stop the server and start it again with `afakt server start`. The error has its process number, except for a server in a container. Stopping it ends the jobs in the built-in Temporal and breaks off open model requests.
+- **The server is older, or the error doesn't say which one is:** the server has to restart. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. A worker that started before the update also keeps its old version, and [may refuse a launch](worker-older-than-server.md). A restart of a worker ends what it runs. Before you stop anything, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then stop the server and start it again with `afakt server start`, and restart such a worker after it. With the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do). The error has its process number, except for a server in a container.
 - **`afakt` is older:** update it.
 
 Then run the command again. The server may have saved something the first time. In that case, the command now says that the name exists already.

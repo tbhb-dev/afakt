@@ -61,20 +61,7 @@ var modelLogName = regexp.MustCompile(`^[0-9a-f]{24}\.model\.log$`)
 
 // provision readies dir for a new supervisor. The caller holds the owner lock.
 func provision(ctx context.Context, dir string, plan boot, from source) error {
-	// A caller that died while fetching leaves its partial folder behind.
-	partial, err := filepath.Glob(filepath.Join(dir, bootDir+"-*"))
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	for _, path := range partial {
-		err = os.RemoveAll(path)
-		if err != nil {
-			return errors.Join(err)
-		}
-	}
-
-	err = plan.fillCache(ctx, dir, from)
+	err := plan.fillCache(ctx, dir, from)
 	if err != nil {
 		return err
 	}
@@ -190,7 +177,7 @@ func checkContainerCreate(image imagedisk.Image, spec workload.WorkloadSpec) err
 		return err
 	}
 
-	return imagedisk.CheckCreate(create) //nolint:wrapcheck // imagedisk says what failed.
+	return imagedisk.CheckCreate(create)
 }
 
 // containerCreate builds the guest container.create request from image and spec.

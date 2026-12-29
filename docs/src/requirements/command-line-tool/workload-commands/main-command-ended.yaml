@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstjze90vg52nnsfdh8qt
+x-afakt-requirement-status: approved
+x-afakt-ears:
+  if: the end of a workload's main command ends a command from `exec` or `shell`
+  system: workload commands
+  shall: say so in an error that gives the exit status of the main command
+x-afakt-reason: The end of the main command ends every other command too. Without the message, that looks like a fault of the command, or like too little memory.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  record:
+    method: test
+    level: part
+    shows: With a stand-in whose main command ended with status 3, the error gives that status.
+  late-record:
+    method: test
+    level: part
+    shows: The error is the same if the record of the end arrives half a second after the command's own end.
+  real-workload:
+    method: test
+    level: whole
+    shows: The main command ends while a `sleep` from `exec` runs, and the error of `exec` names the main command.

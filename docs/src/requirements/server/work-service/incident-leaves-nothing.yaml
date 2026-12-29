@@ -1,0 +1,36 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f09fheagm9gwpcpa9z9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - an incident has a temporary step without an end, no summary, or neither a problem nor an approved defect for its cause
+  system: work service
+  shall: show what's missing, and keep it from closing unless the operator closes it with a reason
+x-afakt-reason: Once users have what they need again, it's easy to forget the rest.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  one-missing:
+    method: test
+    level: part
+    shows: In one case for each of the three, that one is missing. The incident stays `restored`, and shows the gap.
+  own-defect:
+    method: test
+    level: part
+    shows: A responder approves the defect that it wrote. That doesn't count.
+  all-there:
+    method: test
+    level: part
+    shows: After the time to watch, all three are there. The incident is none of the five cases that the operator closes, and afakt closes it by itself.
+  operators-case:
+    method: test
+    level: part
+    shows: An incident that's always `now` has all three, and the time to watch is over. It stays `restored` until the operator closes it.
+  operator-closes:
+    method: test
+    level: part
+    shows: In one case for each of the three, that one is missing, and the operator closes the incident with a reason. It's `closed`, with the reason and what was missing on its record. A temporary step without an end has a work item.

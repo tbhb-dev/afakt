@@ -18,6 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -33,8 +34,7 @@ const (
 
 var errStop = errors.New("the test ends the call")
 
-// serve gives each connection to answer, and returns a client for its socket.
-func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
+func listen(t *testing.T) *net.UnixListener {
 	t.Helper()
 
 	dir, err := os.MkdirTemp("/tmp", "afakt-") //nolint:usetesting // Short socket path.
@@ -42,6 +42,15 @@ func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: dir + "/s", Net: "unix"})
 	requireOK(t, err)
 	t.Cleanup(func() { _ = errors.Join(listener.Close(), os.RemoveAll(dir)) })
+
+	return listener
+}
+
+// serve gives each connection to answer, and returns a client for its socket.
+func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
+	t.Helper()
+
+	listener := listen(t)
 
 	go func() {
 		for conn, err := listener.Accept(); err == nil; conn, err = listener.Accept() {
@@ -51,7 +60,9 @@ func serve(t *testing.T, answer func(net.Conn)) (*Client, string) {
 		}
 	}()
 
-	return at(dir + "/s"), dir + "/s"
+	path := listener.Addr().String()
+
+	return at(path), path
 }
 
 func at(path string) *Client { return New("dev", func() (string, error) { return path, nil }) }
@@ -73,7 +84,9 @@ func reply(conn net.Conn, status int, body string) string {
 func create(t *testing.T, client *Client) error {
 	t.Helper()
 
-	created, err := client.CreateSecret(t.Context(), "claude", "token", []byte(madeUp), false)
+	value := secret.NewBytes([]byte(madeUp))
+
+	created, err := client.CreateSecret(t.Context(), "claude", "token", value, false)
 	if err == nil && created.Id != "secret_1" {
 		t.Errorf("got %v, want the record", created)
 	}
@@ -194,6 +207,7 @@ func TestErrorAnswers(t *testing.T) {
 		status            int
 		body, start, more string
 	}{
+		{http.StatusConflict, nameConflict, "name-in-use: ", ""},
 		{failed, `{"code":"no-route","detail":"none","status":502}`, "no-route: none", ""},
 		{failed, `{"code":"timeout","detail":"a\u001b[2J\nb\u009bc"}`, "timeout: a [2J b c", ""},
 		{failed, `{"code":"profile-not-found"}`, "profile-not-found: . Name", ":primary"},

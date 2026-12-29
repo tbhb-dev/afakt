@@ -12,11 +12,15 @@ import { parse } from "yaml"
 import { malformedException } from "./src/records/exceptions.ts"
 import { COMES_FROM } from "./src/records/target.ts"
 
-const folders = { requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules" }
+const folders = {
+  alarms: "Alarm", requirements: "Requirement", constraints: "Constraint", needs: "Need", systems: "System", rules: "Rules", objects: "Object", relationships: "Relationship",
+  "calls-to-action": "Call to Action", attributes: "Attribute",
+}
 type Doc = Record<string, any>
 
+const partTypes = ["Relationship", "Call to Action", "Attribute"]
 const cue = join(process.env.RUNFILES_DIR!, process.env.CUE_BIN!)
-const schemas = ["definitions", "common", "relations", "requirement", "rules"].map(name => `docs/cue/${name}.cue`)
+const schemas = ["definitions", "common", "relations", "requirement", "rules", "alarm", "object"].map(name => `docs/cue/${name}.cue`)
 
 const exported = spawnSync(cue, ["export", ...schemas, "-e", "relations"], { encoding: "utf8" })
 assert.equal(exported.status, 0, exported.stderr)
@@ -34,7 +38,9 @@ const targetPath = (file: string, link: string) =>
   normalize(join(dirname(file), /^(\.|\.\.(\/\.\.)*)$/.test(link) ? join(link, "index.md") : link))
 
 function vet(type: string, files: string[], input = "") {
-  const result = spawnSync(cue, ["vet", "-c", ...schemas, ...files, "-d", `#${type}`], { input, encoding: "utf8" })
+  // The definition of "Call to Action" is #CallToAction.
+  const definition = type.replace(/(^| )(\w)/g, (_, __, letter) => letter.toUpperCase())
+  const result = spawnSync(cue, ["vet", "-c", ...schemas, ...files, "-d", `#${definition}`], { input, encoding: "utf8" })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(result.stderr)
 }
@@ -55,6 +61,7 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
     ids.set(id, file)
     const system = record["x-afakt-ears"]?.system
     if (system && !titles.includes(system)) found.push(`${file}: no system is called "${system}"`)
+    found.push(...objectProblems(file, record, link => records.get(targetPath(file, link))?.type ?? page(targetPath(file, link))))
     for (const [relation, links] of Object.entries<string[]>(record["x-afakt-relations"] ?? {})) {
       const pairs = relations[relation]?.pairs
       const allowed = pairs?.[record.type] ?? pairs?.["*"] ?? []
@@ -78,7 +85,52 @@ function problems(records: Map<string, Doc>, page: (file: string) => string | un
   for (const [file] of records) {
     if (hasCycle(file, new Set())) found.push(`${file}: is part of itself`)
   }
-  return [...found, ...ruleProblems(records), ...(found.length ? [] : misplaced(records))]
+  return [...found, ...partProblems(records), ...ruleProblems(records), ...(found.length ? [] : misplaced(records))]
+}
+
+// The links of an object and of its parts have a target of the right type, and each command of a call to action exists.
+// A manual page alone isn't enough, because the page of a command that isn't built says so.
+function objectProblems(file: string, record: any, type: (link: string) => string | undefined, manual = manualPage) {
+  const found: string[] = []
+  const defined = [...record["x-afakt-object"]?.["defined-in"] ?? [], record["x-afakt-relationship"]?.to].filter(Boolean)
+  for (const link of defined) if (!["Term", "System"].includes(type(link) ?? "")) found.push(`${file}: no term or system at ${link}`)
+  const help = Object.values<any>(record["x-afakt-attribute"]?.values ?? {}).map(value => value.help).filter(Boolean)
+  for (const link of help) if (!type(link.split("#")[0])) found.push(`${file}: no page at ${link}`)
+  const command = record["x-afakt-call-to-action"]?.command
+  if (command) {
+    const text = manual(command)
+    if (text === undefined) found.push(`${file}: no manual page for ${command}`)
+    else if (text.includes("nobody has built")) found.push(`${file}: nobody has built ${command}`)
+  }
+  return found
+}
+
+// Each object has at least one part of each type, because a missing file looks the same as none. No two parts of one
+// type have the same title on one object.
+function partProblems(records: Map<string, Doc>) {
+  const found: string[] = []
+  const seen = new Map<string, string>()
+  const has = new Set<string>()
+  for (const [file, record] of records) {
+    if (!partTypes.includes(record.type)) continue
+    const object = targetPath(file, record["x-afakt-relations"]["part-of"][0])
+    const key = `${object}: ${record.type} ${record.title}`
+    if (seen.has(key)) found.push(`${file}: has the title of ${seen.get(key)}`)
+    seen.set(key, file)
+    has.add(`${object}: ${record.type}`)
+  }
+  for (const [file, record] of records) {
+    if (record.type !== "Object") continue
+    for (const type of partTypes) if (!has.has(`${file}: ${type}`)) found.push(`${file}: has no ${type.toLowerCase()}`)
+  }
+  return found
+}
+
+// The synopsis has to spell the command too: a file name can't tell "profile create" from "profile-create".
+function manualPage(command: string) {
+  const path = `docs/src/content/docs/manual/reference/commands/afakt/${command.replaceAll(" ", "-")}.1.md`
+  const text = existsSync(path) ? readFileSync(path, "utf8") : ""
+  return new RegExp(`^${command}( |$)`, "m").test(text) ? text : undefined
 }
 
 function ruleProblems(records: Map<string, Doc>) {
@@ -140,6 +192,15 @@ const typeIn = (source: string) => parse(source.split(/^---$/m)[1] ?? "")?.type
 const pageType = (file: string) =>
   /\.mdx?$/.test(file) && existsSync(file) ? typeIn(readFileSync(file, "utf8")) : undefined
 assert.deepEqual(problems(records, pageType), [])
+
+// Each fault has an alarm, or a place on the page that says why not.
+const faultLinks = (source: string) => [...source.matchAll(/\/faults\/([a-z0-9-]+)\.md/g)].map(match => match[1]!)
+const withAlarm = new Set([...records.values()].filter(record => record.type === "Alarm" && record["x-afakt-alarm-status"] !== "retired")
+  .flatMap(record => faultLinks((record["x-afakt-relations"]?.detects ?? []).join("\n"))))
+const withoutAlarm = faultLinks(readFileSync("docs/src/content/docs/knowledge/engineering/architecture/alarms/faults-without-alarm.md", "utf8"))
+const faults = globSync("docs/src/content/docs/knowledge/engineering/faults/*.md")
+  .filter(file => !/^x-afakt-fault-status: retired$/m.test(readFileSync(file, "utf8"))).map(file => basename(file, ".md"))
+assert.deepEqual(faults.filter(name => withAlarm.has(name) === withoutAlarm.includes(name)), [], "faults that have neither an alarm nor a reason for none, or both")
 
 // The parser of the site, with the features that astro.config.mjs turns on.
 const mdx = await satteri({ features: { definitionList: true } }).createMdxRenderer({ syntaxHighlight: false }, {})
@@ -212,6 +273,30 @@ title: delete command
 description: Ends a workload.
 ${id("p")}x-afakt-system-status: draft
 `
+const object = `type: Object
+title: Example
+${id("s")}x-afakt-object-status: draft
+x-afakt-object:
+  defined-in: [../content/docs/knowledge/terms/secret.md]
+`
+const partOf = "x-afakt-relations:\n  part-of: [../objects/secret.yaml]\n"
+const relationship = `type: Relationship
+title: Example
+${id("t")}x-afakt-relationship-status: draft
+${partOf}x-afakt-relationship: {to: ../content/docs/knowledge/terms/project.md, count: one}
+`
+const action = `type: Call to Action
+title: Example
+${id("v")}x-afakt-call-to-action-status: draft
+${partOf}x-afakt-call-to-action: {who: operator}
+`
+const attribute = `type: Attribute
+title: Name
+${id("w")}x-afakt-attribute-status: draft
+${partOf}x-afakt-attribute:
+  kind: core
+  from: {route: GET /api/v1/secrets, fields: [name]}
+`
 const rules = `type: Rules
 title: Example
 description: A rule set.
@@ -226,7 +311,29 @@ x-afakt-rules:
       - method: inspection
         shows: Each file has a name.
 `
+const alarm = `type: Alarm
+title: A disk is almost full
+description: The disk has little space left.
+${id("r")}x-afakt-alarm-status: approved
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: false
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: the disk has enough space again
+x-afakt-consequence: No workload starts.
+x-afakt-relations:
+  detects: [../faults/example.md]
+  handled-by: [../alarms/example.md]
+`
 for (const [source, from, to, want] of [
+  [alarm, "", "", undefined],
+  [alarm, "  handled-by: [../alarms/example.md]\n", "", /handled-by/],
+  [alarm, /approved([\s\S]*) {2}handled-by.*\n/, "draft$1", undefined],
+  [alarm, "  detects: [../faults/example.md]\n", "", /x-afakt-alarm-without-fault/],
+  [alarm, "  detects: [../faults/example.md]\n", "  suppressed-by: [other.yaml]\n", /x-afakt-alarm-without-fault/],
+  [alarm, "x-afakt-relations:\n  detects: [../faults/example.md]", "x-afakt-alarm-without-fault: Nobody has written the page.\nx-afakt-relations:", undefined],
+  [alarm, "x-afakt-relations:", "x-afakt-alarm-without-fault: Nobody has written the page.\nx-afakt-relations:", /doesn't need this/],
+  [alarm, "level: today", "level: summary", /alarm-level/],
+  [alarm, "title: A disk is almost full", `title: ${"a".repeat(61)}`, /title/],
   [requirement, "", "", undefined],
   [requirement, "approved", "stable", /requirement-status/],
   [requirement, /x-afakt-verification:[\s\S]*/, "", /x-afakt-verification/],
@@ -237,6 +344,14 @@ for (const [source, from, to, want] of [
   [requirement, "system: delete", "system: the delete", /system/],
   [requirement, "remove every", "remove it and shall say", /shall/],
   [requirement, "method: test", "method: guess", /method/],
+  [requirement, "    level: whole\n", "", /level/],
+  ...["model-checking", "review-of-design", "proof"].flatMap(method => [
+    [requirement, /$/, `  design:\n    method: ${method}\n    shows: The rules can't leave a file.\n`, undefined],
+    [requirement, /    method: test\n.*\n.*\n/, `    method: ${method}\n`, /needs at least one check of the product/],
+    [requirement, "method: test", `method: ${method}`, /a check of the design has no level/],
+    [requirement, "method: test\n    level: whole", `method: ${method}`, /a check of the design has no platforms/],
+  ] as const),
+  [requirement, /approved([\s\S]*)    method: test\n.*\n.*\n/, "draft$1    method: model-checking\n", undefined],
   [requirement, "macOS, Linux", "Plan 9", /platforms/],
   [requirement, "../needs/example.yaml", "needs/example", /derived-from/],
   [requirement, "[../needs/example.yaml]", "[]", /derived-from/],
@@ -258,6 +373,20 @@ for (const [source, from, to, want] of [
   [need, "x-afakt-need:", "x-afakt-relations: {part-of: [a.yaml]}\nx-afakt-need:", /part-of.*not allowed/],
   [need, "who: operator", "who: director", /who/],
   [need, "stop anything", "be able to stop", /needs-to/],
+  [object, "", "", undefined],
+  [object, "../content/docs/knowledge/terms/secret.md", "https://example.com", /defined-in/],
+  [object, "x-afakt-object:\n", "x-afakt-object:\n  attributes: {}\n", /attributes.*not allowed/],
+  [relationship, "", "", undefined],
+  [relationship, "count: one", "count: two", /count/],
+  [relationship, partOf, "", /x-afakt-relations/],
+  [relationship, "secret.yaml]", "secret.yaml, ../objects/server.yaml]", /part-of/],
+  [action, "", "", undefined],
+  [action, "who: operator", "who: nobody", /who/],
+  [action, partOf, "", /x-afakt-relations/],
+  [attribute, "", "", undefined],
+  [attribute, "kind: core", "kind: other", /kind/],
+  [attribute, /\n {2}from: .*/, "", /from/],
+  [attribute, partOf, "", /x-afakt-relations/],
   [system, "", "", undefined],
   [system, "title: delete", "title: the delete", /title/],
   [system, "x-afakt-system-status", "x-afakt-relations: {part-of: [a.yaml], derived-from: [a.yaml]}\nx-afakt-system-status", /derived-from.*not allowed/],
@@ -297,10 +426,13 @@ const recordNames = spawnSync(cue, ["export", ...schemas, "-e", "[for name, _ in
 if (recordNames.error) throw recordNames.error
 assert.equal(recordNames.status, 0, recordNames.stderr)
 assert.deepEqual(JSON.parse(recordNames.stdout).sort(), Object.keys(folders).sort())
-const samples = { requirements: requirement, constraints: constraint, needs: need, systems: system, rules }
+const samples = {
+  alarms: alarm, requirements: requirement, constraints: constraint, needs: need, systems: system, rules, objects: object, relationships: relationship,
+  "calls-to-action": action, attributes: attribute,
+}
 for (const [folder, source] of Object.entries(samples)) {
   const check = (input: string) => {
-    const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records.${folder}`], { input, encoding: "utf8" })
+    const result = spawnSync(cue, ["vet", "-c", ...schemas, "yaml:", "-", "-d", `records."${folder}"`], { input, encoding: "utf8" })
     if (result.error) throw result.error
     if (result.status !== 0) throw new Error(result.stderr)
   }
@@ -315,6 +447,29 @@ const part = (up: string, title = "tool", key = "2") => ({ type: "System", title
 const about = (name: string, link: string, key = "3") => ({ type: "Requirement", "x-afakt-id": key, "x-afakt-ears": { system: name }, "x-afakt-relations": { "derived-from": [link] } })
 const pages = (file: string) => ({ "content/threat.md": "Threat", "content/zone.md": "Trust Zone", "content/index.md": "RFC", "requirements/tool/index.md": "RFC" })[file]
 const tree = { "systems/afakt.yaml": whole, "systems/tool.yaml": part("afakt.yaml") }
+assert.ok(manualPage("afakt llm profile create"))
+assert.equal(manualPage("afakt llm profile-create"), undefined)
+const links = (file: string, record: object) => objectProblems(file, record, () => undefined)
+assert.deepEqual([
+  ...links("a.yaml", { "x-afakt-object": { "defined-in": ["gone.md"] } }),
+  ...links("b.yaml", { "x-afakt-relationship": { to: "tool.md" } }),
+  ...links("c.yaml", { "x-afakt-attribute": { values: { ready: { help: "gone.md#x" } } } }),
+  ...links("d.yaml", { "x-afakt-call-to-action": { command: "afakt nothing" } }),
+], [
+  "a.yaml: no term or system at gone.md",
+  "b.yaml: no term or system at tool.md",
+  "c.yaml: no page at gone.md#x",
+  "d.yaml: no manual page for afakt nothing",
+])
+const draft = { "x-afakt-call-to-action": { command: "afakt draft" } }
+assert.deepEqual(objectProblems("d.yaml", draft, () => undefined, () => "a command that nobody has built"), ["d.yaml: nobody has built afakt draft"])
+const piece = (type: string, title = "Name") => ({ type, title, "x-afakt-relations": { "part-of": ["../objects/secret.yaml"] } })
+const catalog = new Map<string, Doc>([["objects/secret.yaml", { type: "Object" }], ["attributes/a.yaml", piece("Attribute")], ["attributes/b.yaml", piece("Attribute")]])
+assert.deepEqual(partProblems(catalog), [
+  "attributes/b.yaml: has the title of attributes/a.yaml",
+  "objects/secret.yaml: has no relationship",
+  "objects/secret.yaml: has no call to action",
+])
 for (const [more, want] of [
   [{ "requirements/tool/a.yaml": about("tool", "../../content/threat.md"), "requirements/b.yaml": about("afakt", "../content/threat.md", "4") }, []],
   [{ "systems/saw.yaml": part("tool.yaml", "saw", "4"), "requirements/tool/saw/a.yaml": about("saw", "../../../content/threat.md") }, []],

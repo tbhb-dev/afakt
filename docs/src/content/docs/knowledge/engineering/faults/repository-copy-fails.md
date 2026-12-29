@@ -47,9 +47,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/bundle.go
     names: [Bundle, makeBundle, bundle, pack]
   - file: internal/app/workload/repository.go
-    names: [sendRepository, CreateWithRepository, killFailedCopy, writeRepositoryMessage]
+    names: [sendRepository, createWithRepository, killFailedCopy, writeRepositoryMessage]
   - file: internal/app/workload/start.go
-    names: [Create, createWithRepository]
+    names: [Create]
 ---
 
 # afakt can't copy a repository

@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -24,20 +23,8 @@ const SaveLimit = time.Minute
 // ErrTypeUnavailable means that no provider is configured for the secret's type.
 var ErrTypeUnavailable = errors.New("type-unavailable")
 
-// Reasons why a server can create no secrets. Each wraps secret.ErrSecretStoreUnavailable.
-var (
-	// ErrPostgres means that the server uses PostgreSQL.
-	ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
-	// ErrMemoryDatabase means that the server's database is only in memory.
-	ErrMemoryDatabase = fmt.Errorf(
-		"%w: the database is in memory",
-		secret.ErrSecretStoreUnavailable,
-	)
-	// ErrOpenFolder means that another user can change the data folder or one above it.
-	ErrOpenFolder = fmt.Errorf(
-		"%w: another user can change the folder", secret.ErrSecretStoreUnavailable,
-	)
-)
+// ErrPostgres means that the server uses PostgreSQL and can't create secrets.
+var ErrPostgres = fmt.Errorf("%w: the database is PostgreSQL", secret.ErrSecretStoreUnavailable)
 
 // Homes manages private temporary folders for vendor tools. vendortool.Homes satisfies it.
 type Homes interface {
@@ -48,7 +35,7 @@ type Homes interface {
 // NewSecret is a request to check and store a new secret value.
 type NewSecret struct {
 	Record    secret.Secret // Project, name and type.
-	Value     port.SecretValue
+	Value     secret.Bytes
 	SkipCheck bool
 	Actor     string
 }
@@ -64,6 +51,21 @@ type Creator struct {
 	stopped   chan struct{}
 	saving    sync.WaitGroup
 	renewals  map[string]*renewal
+}
+
+// Refusal says why a server can create no secrets, or returns nil. postgres says that its
+// database is PostgreSQL, and prepared is what preparing the folders for vendors' tools
+// returned. The server's log has that error, and the reason doesn't, because it can name
+// a path.
+func Refusal(postgres bool, prepared error) error {
+	switch {
+	case postgres:
+		return ErrPostgres
+	case prepared != nil:
+		return secret.ErrSecretStoreUnavailable
+	default:
+		return nil
+	}
 }
 
 // NewCreator returns a Creator backed by service, providers, and homes. A non-nil
@@ -262,8 +264,8 @@ func passesRefusal(err error) bool {
 }
 
 func (c *Creator) validateNew(
-	ctx context.Context, prov Provider, val port.SecretValue, skip bool,
-) (port.SecretResult, secret.State, error) {
+	ctx context.Context, prov Provider, val secret.Bytes, skip bool,
+) (secret.Result, secret.State, error) {
 	res, err := Clean(ctx, prov, val)
 	if err != nil || skip {
 		return res, secret.Unchecked, err
@@ -271,20 +273,20 @@ func (c *Creator) validateNew(
 
 	home, err := c.homes.Make()
 	if err != nil {
-		return port.SecretResult{}, "", fmt.Errorf("create secret: %w", err)
+		return secret.Result{}, "", fmt.Errorf("create secret: %w", err)
 	}
 	defer c.removeHome(ctx, home)
 
 	res.Account, err = Check(ctx, prov, home, res.Value)
 	if err != nil {
-		return port.SecretResult{}, "", err
+		return secret.Result{}, "", err
 	}
 
 	return res, secret.Ready, nil
 }
 
 func (c *Creator) save(
-	ctx context.Context, req NewSecret, res port.SecretResult, state secret.State,
+	ctx context.Context, req NewSecret, res secret.Result, state secret.State,
 ) (secret.Secret, error) {
 	c.mu.Lock()
 	if c.stopping || ctx.Err() != nil {
@@ -334,7 +336,14 @@ func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err
 	}
 
 	if err != nil {
-		c.service.log.WarnContext(ctx, "sign-in-not-renewed", "secret_id", secretID, "error", err)
+		message := "sign-in-not-renewed"
+
+		failure, known := errors.AsType[*secret.Error](err)
+		if known && failure.Code == secret.SignInUnusable {
+			message = "new-sign-in-probably-needed"
+		}
+
+		c.service.log.WarnContext(ctx, message, "secret_id", secretID, "error", err)
 	}
 
 	run.err = err
@@ -343,7 +352,7 @@ func (c *Creator) report(ctx context.Context, secretID string, run *renewal, err
 
 func (c *Creator) renew(ctx context.Context, secretID string, version uint64, run *renewal) error {
 	current, _, err := c.service.reconcileVersions(ctx, secretID, 0, nil)
-	if err != nil || current.Version != version || current.Type != secret.AgyLogin {
+	if err != nil || current.Version != version || refreshLimit(current.Type) == 0 {
 		return err
 	}
 
@@ -352,16 +361,40 @@ func (c *Creator) renew(ctx context.Context, secretID string, version uint64, ru
 		return err
 	}
 
-	signIn, err := secret.ParseAgySignIn(grant.Value())
-	if err != nil || !signIn.Due(time.Now()) {
-		return errors.Join(err)
+	end, err := accessEnd(current.Type, grant.Value())
+	if err != nil || !secret.Due(end, time.Now()) {
+		return err
 	}
 
-	return c.refreshGrant(ctx, grant, run)
+	return c.refreshGrant(ctx, current.Type, grant, run)
 }
 
-func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) error {
-	provider, ok := c.providers[secret.AgyLogin].(Refresher)
+// accessEnd returns when the access token of a sign-in that the server renews ends.
+func accessEnd(kind secret.Type, value []byte) (time.Time, error) {
+	var (
+		end    time.Time
+		signIn secret.AgySignIn
+		err    error
+	)
+
+	if kind == secret.CodexLogin {
+		_, _, end, err = secret.ParseCodexLogin(value)
+	} else {
+		signIn, err = secret.ParseAgySignIn(value)
+		end = signIn.Expiry
+	}
+
+	if err != nil {
+		return end, fmt.Errorf("read sign-in: %w", err) // Names a field, and no value.
+	}
+
+	return end, nil
+}
+
+func (c *Creator) refreshGrant(
+	ctx context.Context, kind secret.Type, grant Grant, run *renewal,
+) error {
+	provider, ok := c.providers[kind].(Refresher)
 	if !ok || c.homes == nil || c.refusal != nil {
 		return errors.Join(ErrTypeUnavailable, c.refusal)
 	}
@@ -372,15 +405,14 @@ func (c *Creator) refreshGrant(ctx context.Context, grant Grant, run *renewal) e
 	}
 	defer c.removeHome(ctx, home)
 
-	result, err := Refresh(ctx, provider, home, port.NewSecretValue(grant.Value()))
+	value := secret.NewBytes(grant.Value())
+
+	result, err := Refresh(ctx, provider, refreshLimit(kind), home, value)
 	if err != nil {
 		return err
 	}
 
-	value := result.Value.Reveal()
-	defer clear(value)
-
-	return c.saveRenewal(ctx, grant, value, run)
+	return c.saveRenewal(ctx, grant, result.Value.Reveal(), run)
 }
 
 func (c *Creator) saveRenewal(ctx context.Context, grant Grant, value []byte, run *renewal) error {

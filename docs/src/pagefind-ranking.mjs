@@ -6,6 +6,8 @@ import { fold } from "./terms/filter.ts"
 
 // How much a match counts, by the start of the page's address. Any other page counts 1.
 const FACTORS = {
+  // The manual of the contributors' tool stands before "/manual/", because the first start that fits wins.
+  "/manual/reference/commands/af/": 1,
   "/manual/": 3,
   "/knowledge/engineering/rules/": 3,
   "/knowledge/engineering/requirements/": 0.5,

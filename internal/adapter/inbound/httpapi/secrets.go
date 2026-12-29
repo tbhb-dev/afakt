@@ -16,12 +16,12 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/sockets/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 const (
@@ -75,9 +75,15 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 	}
 }
 
+// SecretService shows the records of secrets that aren't deleted.
+type SecretService interface {
+	List(ctx context.Context) ([]secret.Secret, error)
+	View(ctx context.Context, secretID string) (secret.Secret, error)
+}
+
 // RegisterSecrets adds the routes of secrets. They answer only a caller that
 // came through a Unix socket of ServeListener and runs as the user uid.
-func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Service, uid int) {
+func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service SecretService, uid int) {
 	handle := secretRoutes(mux, log, uid)
 
 	handle("GET /api/v1/secrets", func(_ http.ResponseWriter, r *http.Request) (int, any, error) {
@@ -88,7 +94,7 @@ func RegisterSecrets(mux *http.ServeMux, log *slog.Logger, service *secrets.Serv
 			body.Secrets = append(body.Secrets, secretBody(record))
 		}
 
-		return http.StatusOK, body, err //nolint:wrapcheck // No answer holds an error's text.
+		return http.StatusOK, body, err
 	})
 	handle("GET /api/v1/secrets/{id}", func(
 		_ http.ResponseWriter, r *http.Request,
@@ -110,6 +116,7 @@ var secretProblems = []struct {
 }{
 	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
+	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
 	{llmprofile.ErrNotFound, http.StatusNotFound, "profile-not-found", "no such LLM profile"},
 	{llmprofile.ErrInvalidID, http.StatusNotFound, "id-prefix-mismatch", "not an LLM profile's ID"},
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},
@@ -125,14 +132,17 @@ var secretProblems = []struct {
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{llmprofile.ErrNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
-	{workload.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
-	{workload.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
+	{agent.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
+	{agent.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
 		"acknowledge the launch. The workflow may have started. Read the result at Location " +
 		"before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
-	{workload.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrUnsupportedRepository, unprocessable, "unsupported-repository", "the server " +
+		"can't read this commit in this folder"},
+	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
-	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
+	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
 	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
 	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
@@ -155,35 +165,28 @@ var secretProblems = []struct {
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
-	{workload.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
+	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
 		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
 		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
 		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
-	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
-		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
-		"a folder of your own, and start it again"},
-	{secrets.ErrOpenFolder, unavailable, storeDown, "this server can't create " +
-		"secrets, because another user could change its data folder or one above it. The " +
-		"warning at the start of its log names that folder. Make it yours, take away the " +
-		"others' write permission with chmod go-w, and start the server again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
-	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
+	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
 		"the previous record still exists."},
-	{port.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that tbhb-agent " +
-		"can read the package. If it can, create a replacement token and store it under a new " +
-		"name as afakt-secret-create(1) describes."},
-	{port.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
+	{workload.ErrImageRefused, http.StatusBadGateway, "image-token-refused", "Check that " +
+		"tbhb-agent can read the package. If it can, create a replacement token and store it " +
+		"under a new name as afakt-secret-create(1) describes."},
+	{workload.ErrImageNotFound, http.StatusNotFound, "image-not-found", "Check the tag or digest " +
 		"with the publisher and confirm that tbhb-agent can read the package."},
-	{port.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
+	{workload.ErrImageUnsigned, http.StatusBadGateway, "image-not-signed", "The server couldn't " +
 		"verify the publishing workflow's signature. Ask the publisher to check the signing " +
 		"run and publish a correctly signed version."},
-	{port.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
+	{workload.ErrImagePull, http.StatusBadGateway, "image-pull-failed", "Check the server's log " +
 		"for the download failure. Check available disk space and connectivity to GitHub and " +
 		"Sigstore, then retry."},
 }
@@ -286,9 +289,7 @@ func callerUID(conn net.Conn) (int, error) {
 		unknown error
 	)
 
-	driver := host.New()
-
-	err = raw.Control(func(fd uintptr) { uid, unknown = driver.Peer(fd) })
+	err = raw.Control(func(fd uintptr) { uid, unknown = sockets.Peer(fd) })
 
 	return uid, errors.Join(err, unknown)
 }

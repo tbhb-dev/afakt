@@ -20,9 +20,9 @@ type AgySignIn struct {
 	Expiry                    time.Time
 }
 
-// Due reports whether the access token has less than four minutes left.
-// agy itself starts renewing when less than five minutes remain.
-func (s AgySignIn) Due(now time.Time) bool { return s.Expiry.Sub(now) < 4*time.Minute }
+// Due reports whether an access token that ends at end has less than four minutes left.
+// agy and Codex themselves start renewing when less than five minutes remain.
+func Due(end, now time.Time) bool { return end.Sub(now) < 4*time.Minute }
 
 // ErrInvalidSignIn is the only error of ParseAgySignIn, because the error of a JSON decoder
 // can quote the value.
@@ -31,10 +31,11 @@ var ErrInvalidSignIn = errors.New("invalid sign-in")
 // ParseAgySignIn reads agy's file antigravity-oauth-token-unified, which says "unified": true.
 // Both tokens have only visible ASCII, so neither can split the line of a header.
 func ParseAgySignIn(value []byte) (AgySignIn, error) {
+	//nolint:tagliatelle // Antigravity writes its sign-in file with these names.
 	var file struct {
 		Token struct {
-			AccessToken  string    `json:"access_token"`  //nolint:tagliatelle // agy's name.
-			RefreshToken string    `json:"refresh_token"` //nolint:tagliatelle // agy's name.
+			AccessToken  string    `json:"access_token"`
+			RefreshToken string    `json:"refresh_token"`
 			Expiry       time.Time `json:"expiry"`
 		} `json:"token"`
 		Unified bool `json:"unified"`

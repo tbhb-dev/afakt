@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"sync"
 	"time"
 
@@ -21,36 +20,26 @@ import (
 // lockTimeout bounds each exchange on the lock's connection.
 const lockTimeout = 5 * time.Second
 
-var errPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
-
 // Direct takes the server's lock over DirectURL, or else over URL, the address for all
 // other work. PasswordFile can hold the password for both.
 type Direct struct {
 	DirectURL, URL, PasswordFile string
-	Log                          *slog.Logger
 }
 
 // Open connects to the database over URL for all other work. It returns no path, because
-// the database isn't a file of the server. It's what [records.Connect] takes.
+// the database isn't a file of the server.
 func (d Direct) Open(ctx context.Context) (Store, string, error) {
 	store, err := Connect(ctx, d.URL, d.PasswordFile)
 
 	return store, "", err
 }
 
-// Acquire takes the lock that keeps a second server off the database. It returns none if
-// the operator named only a URL, and that one reaches a pooler. It's an [app.Acquire].
+// Acquire takes the lock that keeps a second server off the database. It fails with
+// [ownership.ErrPooled] if the address for the lock reaches a pooler. It's an [app.Acquire].
 //
-//nolint:ireturn // The lock of a session, or none behind a pooler.
+//nolint:ireturn // It's an app.Acquire, which returns any lock.
 func (d Direct) Acquire(ctx context.Context) (app.Lock, string, error) {
 	lock, err := lockServer(ctx, cmp.Or(d.DirectURL, d.URL), d.PasswordFile)
-	if d.DirectURL == "" && errors.Is(err, errPooled) {
-		d.Log.WarnContext(ctx,
-			"secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
-
-		return nil, "", nil
-	}
-
 	if err != nil {
 		return nil, "", fmt.Errorf("AFAKT_POSTGRES_DIRECT_URL, else AFAKT_POSTGRES_URL: %w", err)
 	}
@@ -97,7 +86,7 @@ func takeLock(ctx context.Context, connection *pgx.Conn) error {
 
 	// A pooler gives its clients process IDs of its own.
 	if backend != connection.PgConn().PID() {
-		return errPooled
+		return ownership.ErrPooled
 	}
 
 	// The lock lasts as long as the session. The role's timeout mustn't end an

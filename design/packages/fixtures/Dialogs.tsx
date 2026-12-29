@@ -1,6 +1,7 @@
 import { RecordText } from '@afakt/ui'
 import React, { useState } from 'react'
-import { Button } from '@afakt/ui'
+// By its own path, so //design:boundaries_test reads such an import.
+import { Button } from '@afakt/ui/Button'
 import { Sheet, Stamp } from './InteractionPatterns'
 export function Review({
   action,

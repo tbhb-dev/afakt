@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Introduction and goals
 type: Architecture Overview
@@ -20,12 +20,12 @@ sidebar: {order: 1}
 
 ## Requirements overview
 
-afakt is a factory for agent work. It coordinates work and runs AI agents in sandboxes. It also keeps the record of both. A person, an agent or an automation asks afakt to run an agent harness such as Claude Code, Codex, or Antigravity on a task. afakt places the run on a worker and runs it in a Linux microVM of its own, then tracks it to the end and keeps what it produced and what it did.
+afakt is a factory for agent work. It coordinates work and runs AI agents in sandboxes. It also keeps the record of both. A person, an agent or an automation creates an agent, with a task and a harness such as Claude Code, Codex, or Antigravity. The agent has launches, one after another. afakt places each launch on a worker and runs it in a Linux microVM of its own, then tracks it to the end and keeps what it produced and what it did.
 
-The execution layer doesn't model issues, pull requests, or reviews. Workflows for those call the same API. Agent launches follow these rules:
+The execution layer doesn't model issues, pull requests, or reviews. Workflows for those call the same API. Agents and their launches follow these rules:
 
 - **Launches run in a microVM.** A harness never runs as a plain process on a host. The microVM is the security boundary.
-- **Launches go through Temporal.** The API records a request, and workflows drive it. The API server never starts a guest or a harness itself.
+- **Launches go through Temporal.** The API records an agent with its first launch, and workflows drive each launch. The API server never starts a guest or a harness itself.
 - **No ambient credentials.** A guest doesn't contain a real model provider credential or a forge credential. The LLM gateway supplies model credentials outside the guest.
 - **No mechanical steps inside a launch.** An agent edits its workspace, may make local checkpoint commits and leaves drafts. The signed commit, the push, the pull request and the review happen outside the launch.
 
@@ -48,7 +48,7 @@ A launch runs `headless`, with one prompt and a parsed result, or over the Agent
 | Role | Expectation |
 | --- | --- |
 | Operator | Runs afakt on their own machines and signs in model accounts. Starts and steers agent work, answers alarms, and can see and stop everything. |
-| Caller | A person, agent or automation that sends launch requests through the API or command-line tool and reads the results. |
-| Agent responder | An agent launch that answers an alarm within the authority its definition grants. |
+| Caller | A person, agent or automation that creates agents through the API or command-line tool and reads the results. |
+| Agent responder | An agent that handles an alarm within the authority its definition grants. |
 | Contributor | Changes afakt and needs to know which component handles each responsibility. |
 | Reviewer | Judges changes and agent drafts against this architecture. |

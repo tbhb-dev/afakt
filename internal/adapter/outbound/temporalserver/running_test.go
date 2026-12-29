@@ -4,54 +4,51 @@
 package temporalserver_test
 
 import (
+	"context"
+	"log/slog"
 	"net"
-	"os"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 )
 
-// Temporal exports the spans it still holds in the full stop, which also closes its
-// port. The short stop leaves the port open until the process ends.
+// Stop closes the embedded Temporal, with and without a trace exporter. A stop that
+// arrives during the start doesn't fail it, so that the caller can stop as usual.
 func TestStopTemporal(t *testing.T) {
 	// Nobody takes the spans here, and the exporter would try for seconds.
 	t.Setenv("OTEL_EXPORTER_OTLP_TIMEOUT", "100") // Milliseconds.
 
-	for exporter, full := range map[string]bool{"": false, "none": false, "otlp": true} {
+	for _, exporter := range []string{"", "none", "otlp"} {
 		t.Run("exporter="+exporter, func(t *testing.T) {
 			t.Setenv("OTEL_TRACES_EXPORTER", exporter)
 
-			if exporter == "" { // Temporal refuses an empty variable.
-				unsetExporter(t)
-			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
 
-			run, err := temporalserver.Open(t.Context(), "", "", "test")
+			run, err := temporalserver.Open(ctx, "", "", "test", "", slog.Default())
 			if err != nil {
 				t.Fatal(err)
 			}
 
+			began := time.Now()
+
 			run.Stop()
+
+			// A few seconds at most, with room for a busy computer.
+			if took := time.Since(began); took > 10*time.Second {
+				t.Errorf("the stop took %v", took)
+			}
 
 			var dialer net.Dialer
 
 			conn, err := dialer.DialContext(t.Context(), "tcp", run.Address())
 			if err == nil {
 				_ = conn.Close()
-			}
 
-			if closed := err != nil; closed != full {
-				t.Fatalf("Temporal's port closed: %t, want %t (%v)", closed, full, err)
+				t.Fatal("Temporal's port is still open")
 			}
 		})
-	}
-}
-
-func unsetExporter(t *testing.T) {
-	t.Helper()
-
-	err := os.Unsetenv("OTEL_TRACES_EXPORTER")
-	if err != nil {
-		t.Fatal(err)
 	}
 }
 
@@ -60,13 +57,13 @@ func unsetExporter(t *testing.T) {
 //
 //nolint:paralleltest // Start sets the process's worker name, which TestStartNamesBuild reads.
 func TestTemporalExternal(t *testing.T) {
-	service := temporalserver.Start("test")
-
-	defer service.Stop()
+	service := temporalserver.StartInMemory(t, "test")
 
 	address, namespace := service.GetFrontendHostPort(), service.GetDefaultNamespace()
 
-	run, err := temporalserver.Open(t.Context(), address, namespace, "ignored")
+	run, err := temporalserver.Open(
+		t.Context(), address, namespace, "ignored", "", slog.Default(),
+	)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +79,7 @@ func TestTemporalExternal(t *testing.T) {
 
 	run.Stop()
 
-	_, err = service.GetDefaultClient().CheckHealth(t.Context(), nil)
+	_, err = service.Client.CheckHealth(t.Context(), nil)
 	if err != nil {
 		t.Errorf("Stop ended the service, not just its client: %v", err)
 	}

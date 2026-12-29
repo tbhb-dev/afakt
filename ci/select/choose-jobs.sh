@@ -5,14 +5,17 @@
 # Usage: choose-jobs.sh CHECK...
 # Chooses which of the named CI checks the change from BASE_SHA to HEAD needs,
 # and writes CHECK=true or CHECK=false to GITHUB_OUTPUT. A push to main needs
-# every check except the images', which vz.yml and base-images.yml build there. A
-# change to the workflow or to this script needs every check, and so does a
-# change that the script can't read. The check `mac` is narrow on pull requests
-# and merge groups.
+# every check except the images', which vz.yml and base-images.yml build there. So
+# does a change that the script can't read, and one outside the folders that
+# `unlisted` names. The check `mac` is narrow on pull requests and merge groups.
+# BAZEL_CONFIG names the setting for its queries, `ci` by default. A job whose
+# settings file already turns that on passes an empty value.
+# With OWN_FILES_ONLY=true, a check is chosen only for a change to files of its own, and
+# without Bazel. Pull requests do that, and their merge groups choose in full.
 set -euo pipefail
 
 work=$(mktemp -d "${RUNNER_TEMP:?}/choose.XXXXXXXX")
-all=false main=false
+all=false main=false config=${BAZEL_CONFIG-ci}
 [[ ${GITHUB_EVENT_NAME:?} != push || ${GITHUB_REF:?} != refs/heads/main ]] || main=true
 if [[ $main == true ]] ||
   ! git -c core.quotePath=false diff --raw --no-renames "${BASE_SHA:-}" HEAD >"$work/raw"; then
@@ -34,15 +37,36 @@ touches() {
   return 1
 }
 
-# The files that the whole build graph reads.
-global() {
-  touches '*MODULE.bazel*' '*WORKSPACE*' '*REPO.bazel' '*bazelrc*' '*.bazelversion' \
-    '*.bazeliskrc' '*.bazelignore'
+# A changed file that isn't in this list needs every job. The jobs read the listed files
+# only through a Bazel target, so feeds finds them, or not at all. Other files change a
+# build without a target that names them, such as a patch in third_party/ or a script in ci/.
+# A folder that's missing here costs time, and doesn't hide a failure.
+unlisted() {
+  local path
+  while IFS= read -r path; do
+    case $path in
+    # The jobs' own workflow, the script that Bazel runs for each build, and what the
+    # module files read.
+    .github/workflows/ci.yml | cmd/afakt/status.sh | *MODULE.bazel | */package.json | */pnpm-*.yaml)
+      return 0
+      ;;
+    internal/* | cmd/* | docs/* | test/* | design/* | .github/workflows/*) ;;
+    # The jobs don't run the tests of the rules.
+    rules/*.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
+    # Only design/ loads these, and no job builds anything there.
+    rules/design/* | rules/agent_use/*) ;;
+    .go-arch-lint.yml) ;;
+    */*) return 0 ;;
+    *.md) ;;
+    *) return 0 ;;
+    esac
+  done <"$work/changed"
+  return 1
 }
 
 # paths QUERY: writes the files that the query names to $work/paths.
 paths() {
-  bazel query --config=ci --output=label "$1" >"$work/sources" &&
+  bazel query ${config:+"--config=$config"} --output=label "$1" >"$work/sources" &&
     sed -n '\|^//|{s|^//||; s|^:||; s|:|/|; p;}' "$work/sources" >"$work/paths"
 }
 
@@ -97,44 +121,27 @@ mac_code() {
   return 1
 }
 
+# A build rule changed that macOS can load: any but those of the design system.
+mac_rules() {
+  grep '\.bzl$' "$work/changed" | grep -vE '^(rules/)?design/' >/dev/null
+}
+
 # A driver changed that macOS builds: any but those of Linux and Windows.
 mac_driver() {
   grep '^internal/driver/' "$work/changed" |
     grep -vE '^internal/driver/(linux|windows)/' >/dev/null
 }
 
-# signature_rule REV: how ci/release/BUILD.bazel signs afakt. Most changes to that
-# file leave this alone, so the whole file doesn't count.
-signature_rule() {
-  git show "$1:ci/release/BUILD.bazel" 2>/dev/null | awk -v RS= '/name = "signature_test"/'
-}
-
-# The change reaches what signs or packages a Mac program: the files that sign,
-# their rules and the programs' BUILD files. A failed query can't rule that out.
+# The change reaches what signs or packages a Mac program, or the test of that: the
+# files that sign, their rules and the programs' BUILD files. A failed query can't rule
+# that out.
 mac_signing() {
-  local signed='//cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh' before after
-  # A revision without the file has no rule.
-  before=$(signature_rule "$BASE_SHA") || true
-  after=$(signature_rule HEAD) || true
-  [[ $before == "$after" ]] || return 0
-  paths "kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
+  local signed='//cmd/afakt-workload:signed + //test/e2e/bundle:bundle_test'
+  local signer=//cmd/afakt-workload:sign.sh # A file, so it has no sources to ask for.
+  paths "$signer + kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
     buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server +
-    //cmd/afakt-worker:afakt-worker + $signed)" || return 0
+    //cmd/afakt-worker:afakt-worker + $signer + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
-}
-
-# A changed file under rules/ that a build of mac, binary or agents can
-# read. Markdown files, docs rules, test data and lint tests can't.
-rules_build() {
-  local path
-  while IFS= read -r path; do
-    [[ $path == rules/* ]] || continue
-    case $path in
-    *.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
-    *) return 0 ;;
-    esac
-  done <"$work/changed"
-  return 1
 }
 
 needs() {
@@ -142,10 +149,8 @@ needs() {
   # The macOS entry of the binary job. Pull requests and merge groups take a
   # macOS runner only for a change that can behave differently there.
   mac)
-    [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] || global ||
-      touches '.github/workflows/*' '.github/actions/*' \
-        'ci/release/macos-sign*' ci/run/hang-watchdog.ps1 ci/run/keep-crash.sh \
-        '*.bzl' go.mod go.sum \
+    [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] ||
+      touches '.github/workflows/*' \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
@@ -154,37 +159,30 @@ needs() {
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      rules_build || mac_driver || mac_code || mac_signing
+      mac_rules || mac_driver || mac_code || mac_signing
     ;;
-  # The macOS and Windows jobs. A change under rules/ can change how they build. No
-  # job of another system builds Linux's drivers for their own sake.
+  # The macOS and Windows jobs. No job of another system builds Linux's drivers for
+  # their own sake.
   binary)
-    global || touches '.github/*' 'ci/*' 'cmd/*' BUILD.bazel go.mod go.sum || rules_build ||
+    touches '.github/workflows/*' 'cmd/*' ||
       feeds "$(job_targets binary || true) - //internal/driver/linux/..."
     ;;
-  # What goes into the x86 guest images, and the Linux hypervisor's driver.
-  kernel)
-    global ||
-      feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
-        //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
-    ;;
   # What goes into one guest image.
-  amd64_image) global || feeds //images/vm-base:amd64 ;;
-  arm_image) global || feeds //images/vm-base:arm64 ;;
-  hostile) global || feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
+  amd64_image) feeds //images/vm-base:amd64 ;;
+  arm_image) feeds //images/vm-base:arm64 ;;
+  hostile) feeds //internal/driver/linux/vmsandbox/hostile:hostile_test ;;
   # The Linux guest boot and local workload tests.
   boot)
-    global || feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
+    feeds '//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test +
       //test/e2e/workload:workload_test'
     ;;
   # The tests of the image with the coding agents. The query names its af layers
   # alone, because a query of the image itself would download the agents.
   # The same job tests the arm64 workload bases.
   agents)
-    global || touches 'images/workload-agents/*' 'images/base-alpine/*' || rules_build ||
-      feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
-        //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
-        //images/base-ubuntu:af_arm64_v8_test'
+    feeds '//cmd/af:layer_amd64 + //cmd/af:layer_arm64_v8 +
+      //images/base-alpine:af_arm64_v8_test + //images/base-alpine:user_arm64_v8_test +
+      //images/base-ubuntu:af_arm64_v8_test'
     ;;
   *)
     echo "choose-jobs: unknown check $1" >&2
@@ -193,12 +191,32 @@ needs() {
   esac
 }
 
-! touches .github/workflows/ci.yml ci/select/choose-jobs.sh || all=true
+# own CHECK: a changed path shows that the file belongs to this check's system or image.
+own() {
+  case $1 in
+  mac) touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ;;
+  binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
+  arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
+  agents) touches 'images/workload-agents/*' 'images/base-*' ;;
+  *)
+    echo "choose-jobs: $1 has no files of its own" >&2
+    exit 2
+    ;;
+  esac
+}
+
+choice=needs
+if [[ ${OWN_FILES_ONLY:-} == true ]]; then
+  choice=own
+  ! touches .github/workflows/ci.yml ci/select/choose-jobs.sh || all=true
+elif unlisted; then
+  all=true
+fi
 for check; do
   value=false
   if [[ $main == true && $check == *_image ]]; then
     : # Another workflow builds the image.
-  elif [[ $all == true ]] || needs "$check"; then
+  elif [[ $all == true ]] || "$choice" "$check"; then
     value=true
   fi
   echo "$check=$value"

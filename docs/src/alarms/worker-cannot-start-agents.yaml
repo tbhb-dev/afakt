@@ -1,0 +1,23 @@
+---
+type: Alarm
+title: A worker can't start agents
+description: A worker is away, or each agent launch on it fails before the workload starts.
+tags:
+  - workers
+x-afakt-id: 01mayj7vz7e0nadvayxdqyca9h
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
+x-afakt-alarm-raised-by: server
+x-afakt-alarm-ends-when: >-
+  an agent launch on that worker starts, or a workload that was running there is
+  reachable again
+x-afakt-consequence: >-
+  Launches for that worker wait until their deadline or fail one after the other.
+  A workload that runs there keeps its room until the worker comes back or a person ends it.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/remote-worker-unavailable.md"
+    - "../content/docs/knowledge/engineering/faults/worker-port-taken.md"
+    - "../content/docs/knowledge/engineering/faults/worker-image-missing.md"
+    - "../content/docs/knowledge/engineering/faults/virtualization-unavailable.md"

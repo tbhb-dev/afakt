@@ -4,6 +4,7 @@
 package kb_test
 
 import (
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -154,6 +155,87 @@ func TestPageRelations(t *testing.T) {
 	}
 }
 
+func TestValues(t *testing.T) {
+	t.Parallel()
+
+	const key, child, nested, word = "key", "child", "key.child", "pear"
+
+	for _, row := range []struct {
+		key   string
+		value any
+		want  []string
+	}{
+		{key, word, []string{word}},
+		{key, "", []string{""}},
+		{key, 6, []string{"6"}},
+		// YAML gives these for an integer that an int can't hold.
+		{key, int64(-6), []string{"-6"}},
+		{key, uint64(math.MaxUint64), []string{"18446744073709551615"}},
+		{key, 6.15, []string{"6.15"}},
+		{key, 1000000.0, []string{"1000000"}},
+		{key, 1e-7, []string{"1e-7"}},
+		{key, true, []string{"true"}},
+		{key, nil, nil},
+		{key, math.NaN(), []string{""}},
+		{key, []any{"a", 2, nil, map[string]any{child: "b"}, []any{false}}, []string{"a", "2", "false"}},
+		{key, map[string]any{child: "a"}, nil},
+		{key, map[any]any{1: "a"}, nil},
+		{nested, map[any]any{1: "a", child: "b"}, []string{"b"}},
+		{nested, []any{map[string]any{child: "a"}, map[string]any{}, "b"}, []string{"a"}},
+		{nested, map[string]any{child: "a", "other": "b"}, []string{"a"}},
+		{nested, word, nil},
+		{nested, 6, nil},
+		{"other", word, nil},
+	} {
+		page := new(kb.Page)
+		page.Data = map[string]any{key: row.value}
+
+		if got := page.Values(row.key); !slices.Equal(got, row.want) {
+			t.Errorf("%q in %v: got %q, want %q", row.key, row.value, got, row.want)
+		}
+	}
+}
+
+// The key of a value finds it, whatever mappings and lists it's in, and finds nothing
+// beside it.
+func TestValuesAtAnyDepth(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(run *rapid.T) {
+		const want = "wanted"
+
+		var (
+			value any = want
+			names []string
+		)
+
+		for range rapid.IntRange(0, 6).Draw(run, "layers") {
+			if rapid.Bool().Draw(run, "list") {
+				other := rapid.SampledFrom([]any{nil, map[string]any{}, []any{}}).Draw(run, "other")
+				value = []any{other, value}
+
+				continue
+			}
+
+			name := rapid.SampledFrom([]string{"a", "b"}).Draw(run, "name")
+			value = map[string]any{name: value, name + "-beside": "beside"}
+			names = append([]string{name}, names...)
+		}
+
+		key := strings.Join(append([]string{"top"}, names...), ".")
+		page := new(kb.Page)
+		page.Data = map[string]any{"top": value, "next": "beside"}
+
+		if got := page.Values(key); !slices.Equal(got, []string{want}) {
+			run.Fatalf("%q in %v: got %q", key, page.Data, got)
+		}
+
+		if got := page.Values(key + ".a"); len(got) != 0 {
+			run.Fatalf("below %q in %v: got %q", key, page.Data, got)
+		}
+	})
+}
+
 func TestIsRecord(t *testing.T) {
 	t.Parallel()
 
@@ -161,11 +243,14 @@ func TestIsRecord(t *testing.T) {
 		name string
 		want bool
 	}{
+		{"docs/src/alarms/one.yaml", true},
 		{"docs/src/constraints/one.yaml", true},
 		{"docs/src/needs/one.yaml", true},
 		{"docs/src/requirements/team/deep/one.yaml", true},
 		{"docs/src/rules/engineering/one.yaml", true},
 		{"docs/src/systems/_one.yaml", true},
+		{"docs/src/objects/one.yaml", true},
+		{"docs/src/calls-to-action/one.yaml", true},
 		{"docs/src/requirements-extra/one.yaml", false},
 		{"docs/src/records/config.yaml", false},
 		{"docs/src/systems/one.yml", false},

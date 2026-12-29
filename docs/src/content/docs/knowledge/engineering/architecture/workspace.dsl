@@ -3,7 +3,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
     model {
         operator = person "Operator" "Runs afakt, adds secrets for models, steers agent work and answers alarms."
-        caller = person "Caller" "A person, agent or automation that requests agent launches and reads their results."
+        caller = person "Caller" "A person, agent or automation that creates agents, sends them messages and reads their results."
 
         providers = softwareSystem "Model providers" "Anthropic, OpenAI and Google, reached for model traffic, sign-ins and usage reports." "External"
         forge = softwareSystem "Forge" "Hosts repositories, sends push webhooks and receives afakt's signed commits." "External"
@@ -27,22 +27,23 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
             webUi = container "Web UI" "The single-page dashboard, served by the server and run in the browser." "React, TypeScript"
 
             server = container "Server" "afakt-server, the control plane. Serves the API, and runs the gateways, the session owners, the secrets service and the fault manager." "Go" {
-                api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar and writes its audit entry." "Go, chi"
+                api = component "API server" "Serves REST and JSON under /api/v1, attach and exec streams, and the event watch. Admits each operation with Cedar. The application code behind it writes the audit records that the operation states (proposed)." "Go, chi"
                 sessionOwner = component "Session owner" "The ACP client of each agent session it owns. Appends the transcript and fences writer actions." "Go"
                 llmGateway = component "LLM gateway" "Binds each model request to its running launch, records it, adds the secret of the launch's LLM profile and forwards it. Keeps the spend ledger." "Go"
                 mcpGateway = component "MCP gateway" "One MCP endpoint per launch, also for afakt's own tools. Freezes the tool table, handles approvals, and decides and records each call." "Go"
                 forgeProxy = component "Forge proxy" "Proposed. Adds a read-only token to a fetch of the workload's repository." "Go"
-                connections = component "Connection endpoint" "Accepts worker links and supervisor connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch." "Go"
+                connections = component "Connection endpoint" "Accepts worker links and supervisor connections. Verifies SVIDs and checks the launch token on each stream from a managed launch. Binds each stream to its launch. Checks and confirms signed audit records (proposed)." "Go"
                 identity = component "Certificate authority" "Issues SPIFFE X.509 SVIDs to servers, workers and workload supervisors." "Go, go-spiffe"
                 secrets = component "Secrets service" "Creates, refreshes and lends secrets. Each type has a provider in the server's code." "Go"
                 faultManager = component "Fault manager" "Collects fault reports, finds a common cause, starts recovery, gives permits for new work and keeps safe mode." "Go"
                 collector = component "Telemetry collector" "Proposed. Receives telemetry from commands, the web UI, workers, supervisors and the server. Stores or exports it. Agents, the web UI and detectors read it through the server." "Go, OpenTelemetry"
                 committer = component "Committer" "Proposed. Checks a launch's patch against a trusted copy of the repository and makes the signed commit." "Go"
-                workflowsServer = component "Server workflows" "The agent dispatcher, the session workflows, the outbox relay, alarm response and the scheduled sweeps." "Go, Temporal SDK"
+                workflowsServer = component "Server workflows" "The agent dispatcher, the workload dispatcher, the session workflows, the outbox relay, alarm response and the scheduled sweeps." "Go, Temporal SDK"
+                scheduler = component "Scheduler" "Proposed. Chooses the worker for each workload that waits, and reserves its room there." "Go"
             }
 
             worker = container "Worker" "afakt-worker runs on hosts of managed workloads, including beside a server. Prepares disks and starts and adopts supervisors. Local workloads use no worker." "Go" {
-                launcherActivities = component "Launcher activities" "Prepare the workspace, provision the workload, run the harness, collect the result and clean up." "Go, Temporal SDK"
+                workloadRunner = component "Workload runner" "Proposed. Claims a workload, prepares its workspace, and follows its VM from the boot to the cleanup. Doesn't know agents." "Go, Temporal SDK"
                 cache = component "Artifact cache" "The local store of verified OCI artifacts: VM images, container images, workspace images and suspended disks." "Go"
                 pool = component "Warm pool" "Proposed. Keeps booted machines without a workload ready to claim. macOS has no warm pool in this design." "Go"
                 harnessTelemetry = component "Telemetry endpoint" "Proposed. Accepts and limits harness telemetry and supplies the workload identity." "Go, OpenTelemetry"
@@ -80,14 +81,14 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
             temporal = container "Temporal" "Holds workflow histories and dispatches tasks. Embedded in embedded mode, a cluster in hosted mode." "Temporal" "Infrastructure"
             jetstream = container "NATS JetStream" "The event stream fed by the outbox, one capped transcript stream per session, the link registry and launch content." "NATS" "Infrastructure"
-            database = container "Database" "Launches, sessions, workloads, workspaces, secrets metadata, faults, alarms, idempotency keys, the audit log and the outbox. SQLite or PostgreSQL." "SQLite, PostgreSQL" "Database"
+            database = container "Database" "Agents, launches, sessions, workloads, workspaces, secrets metadata, faults, alarms, idempotency keys, the audit log and the outbox. SQLite or PostgreSQL." "SQLite, PostgreSQL" "Database"
             secretStore = container "Secret store" "Holds secret values in the system keychain. Encrypted files on a Linux server are proposed." "Keychain, encrypted files (proposed)" "Database"
         }
 
         # People and outside systems
-        operator -> afakt.cli "Adds secrets, steers launches and answers alarms" "Terminal"
+        operator -> afakt.cli "Adds secrets, steers agents and answers alarms" "Terminal"
         operator -> afakt.webUi "Watches work, attaches to sessions and answers approvals" "Browser"
-        caller -> afakt.server.api "Requests launches and reads results" "HTTPS, JSON"
+        caller -> afakt.server.api "Creates agents and reads results" "HTTPS, JSON"
         afakt.cli -> afakt.server.api "Calls the API. Command telemetry is proposed." "HTTPS or Unix socket"
         afakt.cli -> afakt.supervisor.control "Runs local workloads" "Control socket"
         afakt.webUi -> afakt.server.api "Calls and attaches" "HTTPS, SSE, WebSocket"
@@ -123,6 +124,8 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.server.workflowsServer -> afakt.server.faultManager "Asks before new work" "In process"
         afakt.server.faultManager -> afakt.server.workflowsServer "Raises alarms" "In process"
         afakt.server.workflowsServer -> afakt.server.committer "Has a launch's patch committed" "In process"
+        afakt.server.workflowsServer -> afakt.server.scheduler "Has a workload placed" "In process"
+        afakt.server.scheduler -> afakt.database "Reads the workers and reserves room" "SQL"
         afakt.server.api -> afakt.database "Reads and writes records and the outbox" "SQL"
         afakt.server.faultManager -> afakt.database "Keeps the history of faults" "SQL"
         afakt.server.sessionOwner -> afakt.jetstream "Appends transcripts" "NATS"
@@ -132,12 +135,12 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
         afakt.server -> afakt.inference "Runs local models" "gRPC"
 
         # Data plane
-        afakt.worker.launcherActivities -> afakt.temporal "Polls its task queue" "gRPC"
+        afakt.worker.workloadRunner -> afakt.temporal "Polls its task queue" "gRPC"
         afakt.worker -> afakt.server.connections "Enrolls, renews, relays CSRs, sends faults and telemetry" "Worker link: gRPC, mTLS"
         afakt.worker.harnessTelemetry -> afakt.server.connections "Passes harness telemetry on" "Worker link: gRPC, mTLS"
-        afakt.worker.launcherActivities -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
+        afakt.worker.workloadRunner -> afakt.supervisor.control "Starts, adopts and controls" "Control socket"
         afakt.worker.pool -> afakt.supervisor.control "Boots and claims machines" "Control socket"
-        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, requests, fault reports and telemetry" "Supervisor connection: HTTP/2, mTLS"
+        afakt.supervisor.control -> afakt.server.connections "Carries commands, tunnels, requests, audit records, fault reports and telemetry" "Supervisor connection: HTTP/2, mTLS"
         afakt.supervisor.control -> afakt.supervisor.driverMacos "Uses on macOS" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverLinux "Uses on Linux" "In process"
         afakt.supervisor.control -> afakt.supervisor.driverWindows "Uses on Windows" "In process"
@@ -204,7 +207,7 @@ workspace "afakt" "The architecture of afakt, a factory that runs AI agents in m
 
         component afakt.server "server-work" "The components of afakt-server that start work, watch over it and keep its record." {
             include afakt.server.api afakt.server.workflowsServer afakt.server.faultManager afakt.server.collector
-            include afakt.server.committer afakt.server.connections
+            include afakt.server.committer afakt.server.connections afakt.server.scheduler
             include afakt.worker forge telemetry afakt.database afakt.temporal afakt.jetstream afakt.watchdog
             exclude "forge -> afakt.server.api"
             exclude "afakt.server.connections -> afakt.server.api"

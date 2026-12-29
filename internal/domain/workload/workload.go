@@ -7,21 +7,11 @@ package workload
 
 import "net/netip"
 
-// Owner identifies the worker authority on the private supervisor socket.
-type Owner struct {
-	WorkloadID string `json:"workload"`
-	Generation uint64 `json:"generation"`
-}
-
 // WorkloadSpec describes the requested guest.
 type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
-	Owner         Owner `json:"-"` // Adoption must match the immutable boot record.
-	ImageRef      string
-	Workspace     *Workspace // nil requests a blank disk.
-	Resources     Resources
-	Egress        EgressMode
-	DeclaredPorts []uint16
-	Labels        map[string]string
+	ImageRef  string
+	Resources Resources
+	Labels    map[string]string
 	// Command is the main process of a local workload. It may hold secrets, so
 	// it's never logged. Empty keeps the workload running until it's deleted,
 	// unless ImageCommand is set.
@@ -43,33 +33,11 @@ type Streams struct {
 	Terminal string `json:"terminal,omitempty"`
 }
 
-// Workspace seeds a disk from a warm artifact and Git ref.
-type Workspace struct {
-	ArtifactDigest, GitRef string
-}
-
-// Resources describes guest capacity and capabilities.
+// Resources describes guest capacity.
 type Resources struct {
-	VCPUs                  int
-	MemoryBytes, DiskBytes int64
-	Arch                   string
-	Docker                 bool
-}
-
-// EgressMode selects the outbound network policy.
-type EgressMode string
-
-// Outbound network modes.
-const (
-	EgressDenied EgressMode = "denied"
-	EgressOpen   EgressMode = "open"
-	EgressPolicy EgressMode = "policy"
-)
-
-// ExposedPort is a declared port. Declaring one doesn't authorize it.
-type ExposedPort struct {
-	Port       uint16
-	Authorized bool
+	VCPUs       int
+	MemoryBytes int64
+	Disks       DiskSizes
 }
 
 // Exit reports a completed command.
@@ -97,17 +65,24 @@ const (
 	Kill      Signal = "KILL"
 )
 
-// Error is a comparable provider failure.
+// KilledStatus is the exit status of a process that a kill ended: 128 and the number
+// of SIGKILL, which is 9 on every system that runs a guest.
+const KilledStatus = 128 + 9
+
+// Error is a comparable failure of a provider or of an image pull.
 type Error string
 
 func (e Error) Error() string { return string(e) }
 
 // VMProvider errors.
 const (
-	ErrStopped         Error = "workload stopped"
-	ErrArchiveTooLarge Error = "archive exceeds byte limit"
-	ErrUnsupported     Error = "unsupported workload operation"
-	ErrImage           Error = "workload image not ready" // A launch couldn't fetch or make it.
-	ErrUnsaved         Error = "guest stopped before it saved its disks: unwritten data is lost"
-	ErrFilesLeft       Error = "workload stopped, but not all its files were deleted"
+	ErrStopped     Error = "workload stopped"
+	ErrUnsupported Error = "unsupported workload operation"
+	ErrImage       Error = "workload image not ready" // A launch couldn't fetch or make it.
+	ErrUnsaved     Error = "guest stopped before it saved its disks: unwritten data is lost"
+	ErrFilesLeft   Error = "workload stopped, but not all its files were deleted"
+	// ErrNotStarted marks a failure after which the main process certainly didn't run.
+	ErrNotStarted Error = "the main process didn't start"
+	// ErrNotCheckedOut marks a workload that ended without a checkout of its repository.
+	ErrNotCheckedOut Error = "the repository wasn't checked out, so the command didn't start"
 )

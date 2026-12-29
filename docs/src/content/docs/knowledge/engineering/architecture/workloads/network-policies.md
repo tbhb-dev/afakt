@@ -6,15 +6,18 @@ x-afakt-id: 01mag7aztgf29vtpfavnya6qht
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T03:57:50Z"
+  at: "2026-12-25T04:53:12Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-25T04:53:12Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 20}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/supervisor/allowed-destination.yaml
+    - ../../../../../../requirements/supervisor/refused-connection.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -34,7 +37,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 
 | Order | Layer | Who sets it | Where |
 | --- | --- | --- | --- |
-| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile or launch | Guest |
+| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile, or the request that creates the agent | Guest |
 | 2 | The [built-in deny list](network-egress.md#built-in-deny-list) | Nobody. It's in the code | Supervisor |
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
@@ -65,7 +68,7 @@ An operator writes rules as a table, like those of a firewall:
 | --- | --- |
 | The deployment's policy | Any row |
 | The agent profile, in `sandbox.egress` | Any row, for agents with this profile |
-| A launch | Add `forbid` rows (proposed) |
+| The request that creates an agent | Add `forbid` rows for this agent (proposed) |
 
 **An agent never gets more rights after its creation.** At that moment, the server stores the rows with the agent. A connection has to pass these as well as the current ones. For that reason, a later change to a policy can only take rights away. Approving a request during a launch doesn't widen them either.
 
@@ -174,7 +177,7 @@ permit (principal is User,
         resource)
 when { resource.workload.owner == principal };
 
-// A launch may publish ports of its own workload.
+// An agent may publish ports of its own workload.
 permit (principal is Launch,
         action in [Net::Action::"publish", Net::Action::"unpublish"],
         resource)
@@ -190,7 +193,7 @@ permit (principal is User, action == Net::Action::"share", resource)
 when { resource.workload.owner == principal && context.audience == "signed-in"
        && context.expires < context.now.offset(duration("7d")) };
 
-// A launch can't share.
+// An agent can't share.
 forbid (principal is Launch, action == Net::Action::"share", resource);
 
 // The program behind a port can only take a right away: never publish a database.
@@ -198,7 +201,7 @@ forbid (principal, action == Net::Action::"publish", resource)
 when { context has listener && context.listener.container like "*postgres*" };
 ```
 
-For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and a launch can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
+For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and an agent can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
 
 `external` and `public` shares have no rule here. To allow them, a deployment adds a `permit`.
 
@@ -210,7 +213,7 @@ Some checks for ports are in the code, like the built-in deny list, and no rule 
 | --- | --- | --- | --- |
 | Supervisor | May this workload look up this name, or reach this name, address, and port? For an internal name, may it reach that service at all? | The running launch, or the workload | When a connection or stream starts |
 | Server, at its API | May they do this with this object? That includes the workload's ports | People, launches, workloads, supervisors, and others | At each request |
-| Gateways in the server (proposed) | Which profile a launch may use for models. Which tools it may call over the Model Context Protocol, later | The launch | At each request |
+| Gateways in the server (proposed) | Which profile an agent may use for models. Which tools it may call over the Model Context Protocol, later | The launch | At each request |
 
 **For connections to the outside, it's the supervisor.** It has its own copy of the rules, and of the data about its workload. Asking the server for each connection would add a round trip, and stop all traffic whenever the server is away. The proxy never decides, because it reads the guest's data and could be under the guest's control.
 
@@ -241,7 +244,7 @@ The server watches its store for changes, a [key-value bucket in NATS JetStream]
 When the supervisor starts to use a new revision:
 
 1. New connections and lookups follow it from now on. Saved answers from earlier lookups go through the check again.
-2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. The supervisor closes those that a rule now refuses, and writes an audit record with both revisions.
+2. Open connections and UDP streams go through the check again too, with what the guest asked for at their start. If a rule now refuses one, the supervisor closes it, and its audit record has the reason and the version of the rules.
 3. Then it reports its revision to the server, where an operator can see which supervisors are behind the others.
 
 The end of a launch is such a change. Once the launch has disappeared from the data, no new connection counts as the launch's, and its open ones close.
@@ -258,6 +261,8 @@ When an operator takes a right away, the news might not arrive, because the supe
 | Expired | New ones fail. Open ones close | Work, if the supervisor connection does |
 
 The same limit applies to saved answers from name lookups, and to connections into the workload.
+
+**Audit records have the same limit** (proposed). If a record waits 5 minutes for the server's [receipt](../audit/writing.md#from-a-supervisor-to-the-server), the supervisor treats the rules as expired. Otherwise, a proxy under the guest's control could let the rules through and hold back the records.
 
 **The timer never opens anything.** If a missing server meant open rules, an attacker would only have to cut the supervisor connection.
 
@@ -280,14 +285,14 @@ Encryption hides the contents of a connection from the rules. That leaves a gap:
 
 | Record | When | If writing it fails |
 | --- | --- | --- |
+| The first lookup of a name in a launch, or while none runs. [Later ones](../audit/actions.md#network) have none | Before the query leaves the host | The lookup fails |
 | A permitted connection | Before connecting. The host's disk has it by then | The connection fails |
-| A refused connection | After the decision | It's refused anyway |
+| A refused lookup or connection | After the decision. The same one again [only counts](../audit/actions.md#refusals) | It's refused anyway |
 | A connection that closes | At its end, with the number of bytes | It closes anyway |
-| A new revision | When the supervisor starts to use it | The change happens anyway |
 
-**A missing record can stop a grant, and never a refusal.** Otherwise, a full disk would keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and both version numbers. If the guest has sent [process information](process-identity.md#process-information), that's in it too, with a note that it comes from the guest. Nobody can change a record later.
+**A missing record can stop a grant, and never a refusal.** A full disk would otherwise keep a connection open that an operator wants closed. Each record has the workload, the launch, the policy ID, and the version of the rules. A new revision doesn't have a record here, because the change of the rules has one in the server. If the guest has sent [process information](process-identity.md#process-information), that's in it too, as a [claim](../audit/claims.md) of the guest. Records never change later. [If somebody else changes one, it shows](../audit/integrity.md).
 
-There's one record for each connection. Requests inside a connection only show up in telemetry. Telemetry gets a copy of the audit records as well, for dashboards.
+Each connection has two records: one from its start, and one from its end. Requests inside a connection only show up in telemetry. [Record and effect](../audit/writing.md#from-a-supervisor-to-the-server) describes how the records get to the server.
 
 ## When something fails
 
@@ -330,4 +335,4 @@ There's one record for each connection. Requests inside a connection only show u
 - **What does a profile without `sandbox.egress` mean?** With the default set, such a profile gives open access, apart from the built-in deny list. Recommendation: keep it that way, and show it when somebody creates an agent.
 - **Does Cedar also decide which tools an agent may use over the Model Context Protocol?** Recommendation: yes, with `Mcp::Tool` and `Mcp::Server` as its types, when that gateway comes.
 - **Do the types and the default rules pass Cedar's validator?** Recommendation: run them through the [Go version of Cedar](https://github.com/cedar-policy/cedar-go) before building on them. The calculation with `offset` needs a test of its own.
-- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. Measure first how much time that adds to a connection.
+- **Does a grant wait for its audit record?** Recommendation: yes, with a record on the host's disk that goes to the server later. On Linux, writing to the disk [took between 0.4 and 6 ms](../audit/writing.md#cost-of-a-sync). A Mac needs a measurement too.

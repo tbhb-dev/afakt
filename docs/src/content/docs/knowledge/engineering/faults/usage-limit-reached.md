@@ -3,7 +3,7 @@ type: Fault
 title: An account reaches its usage limit
 description: The model provider refuses requests until the limit of the account starts over.
 x-afakt-id: 01mam1k3z6e979c4h73t5zeh7m
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T03:50:00Z"
@@ -51,7 +51,7 @@ None. afakt doesn't count what's left of a limit.
 
 ## Detection
 
-The server's log has a line `model request` with `"status":429,"reason":"","outcome":"upstream-error"`. For an agent launch, the program's message is in `stdout` or `stderr` of [the result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). Claude Code reacted to two kinds of answers:
+The server's log has a line `model request` with `"status":429,"reason":"","outcome":"upstream-error"`. For an agent launch, the program's message is in `stdout` or `stderr` of [the result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). If a turn of Codex fails, the launch has `failed` with `harness-failed`, and `stderr` starts with the message of Codex's `turn.failed` event. Claude Code reacted to two kinds of answers:
 
 - **With the time when the limit starts over,** Claude Code ended its turn at once, with `You've hit your`, the name of the limit, such as `5-hour limit`, and that time.
 - **Without it,** as when the provider only slows an account down, the program tried 10 more times in three minutes. Then it ended with `Server is temporarily limiting requests (not your usage limit)`.
@@ -64,7 +64,7 @@ The LLM gateway passes the provider's answer on, with the fields that say when t
 
 ### What to do
 
-If you can't explain the usage, or don't want to pay for more, stop all model use. That ends the server, and one with the built-in Temporal then loses its agent launches and [their results](agent-result-lost.md). [The guide](../../../manual/guides/workloads/stop-model-use.md) has the steps.
+If you can't explain the usage, or don't want to pay for more, stop all model use. That ends the server. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). [The guide](../../../manual/guides/workloads/stop-model-use.md) has the steps.
 
 In any other case, wait until the limit starts over. Is the agent's program still open? Leave it open, and go on there afterward. Closing it deletes the workload and its files if you used `run --rm`. Otherwise, the next step depends on how the agent started:
 

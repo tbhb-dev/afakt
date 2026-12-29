@@ -50,17 +50,7 @@ func TestBootConnect(t *testing.T) {
 
 		var modelErr error
 
-		plan.Managed = rapid.Bool().Draw(run, "managed")
-
-		plan.Spec.Egress = rapid.SampledFrom([]workload.EgressMode{
-			"", workload.EgressDenied, workload.EgressOpen, workload.EgressPolicy,
-		}).Draw(run, "egress")
-
-		calls, want := "", ""
-
-		if !plan.Managed && plan.Spec.Egress == "" {
-			want = "local "
-		}
+		calls, want := "", "local "
 
 		if rapid.Bool().Draw(run, "profile") {
 			plan.Model = new(Model)
@@ -93,7 +83,7 @@ func TestBootConnect(t *testing.T) {
 		}
 
 		if calls != want || !errors.Is(err, modelErr) ||
-			(strings.Contains(want, "local") && !slices.Equal(gotAllowed, plan.Spec.AllowPrivate)) {
+			!slices.Equal(gotAllowed, plan.Spec.AllowPrivate) {
 			run.Fatalf("callbacks %q, want %q, allowed %v, error %v",
 				calls, want, gotAllowed, err)
 		}
@@ -137,7 +127,7 @@ func newFixtureRegistry(t *testing.T) *fixtureRegistry {
 	reg.from.fetcher.Transport = reg.Transport()
 	reg.cache = filepath.Join(t.TempDir(), "cache")
 
-	err := os.MkdirAll(filepath.Join(reg.assets, "workspaces"), privateDir)
+	err := os.MkdirAll(reg.assets, privateDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +160,6 @@ func (reg *fixtureRegistry) publish(t *testing.T, arch string) {
 func (reg *fixtureRegistry) plan() boot {
 	var plan boot
 
-	plan.Managed = true
 	plan.Assets, plan.Cache = reg.assets, reg.cache
 	plan.Spec.ImageRef = fixtureImage
 
@@ -349,7 +338,7 @@ func TestHalfWrittenFolder(t *testing.T) {
 
 	checkNoFolder(t, workload)
 
-	// A dead caller's partial folder is never what the supervisor reads.
+	// A partial folder is never what the supervisor reads.
 	err = os.Mkdir(filepath.Join(workload, bootDir+"-dead"), privateDir)
 	if err != nil {
 		t.Fatal(err)
@@ -498,23 +487,15 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "is missing initrd") {
 		t.Fatalf("incomplete folder accepted: %v", err)
 	}
-
-	_, err = os.Stat("managed")
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("refused folder left marker: %v", err)
-	}
 }
 
 func TestConcurrentPrepare(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
-	shared := t.TempDir()
 
-	// The same final folder, then separate folders that share one cache.
-	for _, workloads := range [][]string{{shared, shared}, {t.TempDir(), t.TempDir()}} {
-		prepareTogether(t, reg, workloads)
-	}
+	// Separate folders that share one cache.
+	prepareTogether(t, reg, []string{t.TempDir(), t.TempDir()})
 }
 
 func prepareTogether(t *testing.T, reg *fixtureRegistry, workloads []string) {
@@ -553,7 +534,7 @@ func checkMissingFiles(t *testing.T, plan boot, workload string) {
 	t.Helper()
 
 	assets := filepath.Join(workload, bootDir)
-	for _, name := range []string{scratchDisk, workspaceDisk, "workspaces"} {
+	for _, name := range []string{scratchDisk, workspaceDisk} {
 		_, err := os.Lstat(filepath.Join(assets, name))
 		if !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("boot folder contains %s: %v", name, err)
@@ -692,7 +673,7 @@ func TestPrepareRegistryImageAndOfflineDigest(t *testing.T) {
 		tagRef: newer.Digest.String(), digestRef: manifest.Digest.String(),
 	} {
 		plan := reg.plan()
-		plan.Managed, plan.Spec.ImageRef = false, ref
+		plan.Spec.ImageRef = ref
 		dir := t.TempDir()
 
 		err := prepareAssets(t.Context(), dir, plan, reg.from)
@@ -958,12 +939,13 @@ func TestPrivateImageRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, tc := range [][2]string{
+	for _, test := range [][2]string{
 		{":latest", "server-unreachable"},
 		{"@" + index, "image-not-signed"},
+		{"@" + index, "image-token-refused"}, // Refused, although the cache has the image.
 		{"@" + manifest, "server-unreachable"},
 	} {
-		ref, code := workload.PrivateImage+tc[0], tc[1]
+		ref, code := workload.PrivateImage+test[0], test[1]
 		pull := func(context.Context, string) (string, error) {
 			return "", &errs.CodeError{Code: code, Message: "Do this."}
 		}

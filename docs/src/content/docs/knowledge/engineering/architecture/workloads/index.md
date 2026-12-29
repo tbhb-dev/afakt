@@ -15,6 +15,8 @@ sidebar: {label: Overview, order: 0}
 
 These pages describe how afakt runs workloads: the planned design, and how the code on `main` works today. They're for people and agents who change that code. If you only want to use workloads, start with [How local workloads work](../../../../manual/explanation/workloads/index.md).
 
+The planned [workflows](workflows/index.md) that place and run a workload on the server's workers have pages of their own.
+
 ## How far along a page is
 
 Each design page shows its status at the top:
@@ -33,7 +35,9 @@ In the sidebar, a ring marks each design page that's in progress or a draft.
 | Page | Covers |
 | --- | --- |
 | [Workload model](model.md) | The specification of a workload, and how its containers, volumes, and network fit together in one virtual machine. Defines the terms that the other workload pages use. |
-| [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how a launch runs, how the end of the command stops the virtual machine, how the lease ends a workload, how suspending stores its files, and what each step keeps or drops. |
+| [Workload lifecycle](lifecycle.md) | The states of a workload, the commands and events that move it between them, how the end of the command stops the virtual machine, how the lease ends a workload, how suspending stores its files, and what each step keeps or drops. |
+| [Workload scheduling](scheduling.md) | How a workload gets its worker. Covers the needs in a spec, the list of workers, the waiting list, the choice, the reservation and its claim, the end of a start, failures, and a comparison with Kubernetes. |
+| [What workloads offer to launchers](launchers.md) | The operations for code that runs workloads for a purpose of its own, such as the agents layer. Covers starting and waiting from a workflow, content outside workflows, holds, and exclusive use. |
 | [Supervision](supervision.md) | The host processes behind a workload. Covers the supervisor and its proxy, their start and their end, the drivers for each hypervisor, an unresponsive guest, adoption after a restart, logs, and local workloads. |
 | [Workload identity](identity.md) | The ID and hostname of a workload, its keys, how its guest and its supervisor authenticate, which identity a request gets, who may use the workload, and the tests that cover it all. |
 | [Containment](containment.md) | Limits for a workload with a fault or an attacker in it. Covers resource limits, rate limits, circuit breakers, a block of its network, and quarantine, which cuts it off and keeps forensic data. Also covers how to lift a quarantine, and what containment doesn't stop. |

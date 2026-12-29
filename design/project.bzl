@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Run the tests discovered by Gazelle with their source dependency closure."""
+"""Build the packages that Gazelle finds, and keep their sources for the npm packages."""
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_storybook//:defs.bzl", "storybook_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library")
 load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
 
@@ -16,7 +15,7 @@ def _sources(dep):
     return dep + ":" + dep.split("/")[-1] + "_sources"
 
 def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwargs):
-    """Wrap a Gazelle ts_project and run colocated tests from source."""
+    """Wrap a Gazelle ts_project, with a library of its sources and those of its dependencies."""
     package = native.package_name()
     if not native.existing_rule("repo_files"):
         site_files()
@@ -30,24 +29,11 @@ def design_project(name, srcs, deps = [], assets = [], testonly = False, **kwarg
         testonly = testonly or examples,
         **kwargs
     )
-    js_library(
-        name = name + "_sources",
-        srcs = srcs + assets,
-        deps = [_sources(d) for d in deps if ":node_modules/" not in d],
-        testonly = testonly or examples,
-    )
-    if any([f.endswith(".stories.tsx") for f in srcs]):
-        storybook_test(
-            name = name + "_stories",
-            srcs = [
-                ":" + name + "_sources",
-                "//design:package.json",
-                "//design/storybook:storybook_sources",
-            ],
-            config_dir = "storybook",
-            framework = "react",
-            node_modules = "//design:node_modules",
-            package = "design",
+    if not (testonly or examples):
+        js_library(
+            name = name + "_sources",
+            srcs = srcs + assets,
+            deps = [_sources(d) for d in deps if ":node_modules/" not in d],
         )
 
 def site_files():

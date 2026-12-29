@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Object
+title: Server
+x-afakt-id: 01mazxvr62e7588kmbd3mpat2g
+x-afakt-object-status: draft
+x-afakt-object:
+  defined-in:
+    - ../systems/server.yaml
+    - ../content/docs/knowledge/terms/afakt-server.md

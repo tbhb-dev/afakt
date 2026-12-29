@@ -6,7 +6,7 @@ sidebar:
 description: The components of a local workload on the MAESTRO layers, the links between them and the paths that matter most.
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 x-afakt-values:
   - text: 1 GB
     file: internal/adapter/outbound/vmprovider/launch.go
@@ -60,7 +60,7 @@ The virtual machine has four disks, a socket device, and a source of random numb
 | Guest to `afakt` | Streams inside that connection. The supervisor checks each frame before `afakt` gets it |
 | Caller to `afakt-server` | HTTP over `server.sock`. Only the server's Unix user can submit an agent launch |
 | `afakt-server` to Temporal | The server starts `AgentLauncher` on `agents/<worker>`. The built-in service listens on loopback without a sign-in |
-| Supervisor to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user |
+| Supervisor and `afakt-worker` to `afakt-server` | The Unix socket `link.sock` in a private folder, with HTTP/2. Both sides check that the other one runs as the same user. Supervisors send model requests, and workers download repositories |
 | `afakt-worker` to Temporal | gRPC without encryption or a sign-in, to any address that the user configures. The manual recommends the same computer or an SSH forward, but `afakt-worker` accepts any other address too |
 | `afakt-server` to the model provider | HTTPS with the user's credential. The host is `api.anthropic.com` for Claude Code and `chatgpt.com` for Codex. For `agy`, it's `daily-cloudcode-pa.googleapis.com` or `www.googleapis.com` |
 | Supervisor to the internet | TCP to public addresses and to private ones that the user allowed. The programs in the guest choose the protocol and check the other side |

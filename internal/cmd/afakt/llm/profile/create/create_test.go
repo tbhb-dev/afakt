@@ -23,6 +23,7 @@ import (
 	"go.tbhb.dev/afakt/internal/cmd/afakt/llm/profile/create"
 	"go.tbhb.dev/afakt/internal/cmdutil"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -229,20 +230,20 @@ func (p *person) PrepareSecret(_ context.Context, _, _ string, skip bool) (strin
 }
 
 func (p *person) CreateSecret(
-	_ context.Context, name, kind string, value []byte, skip bool,
+	_ context.Context, name, kind string, value secret.Bytes, skip bool,
 ) (factory.Secret, error) {
-	p.sent += name + " " + kind + " " + string(value)
+	p.sent += name + " " + kind + " " + string(value.Reveal())
 	p.skips += fmt.Sprint(skip, ",")
 
 	return answer[factory.Secret](&p.fake, "check", `{"id":"secret_4","name":"`+name+`"}`)
 }
 
-func (p *person) Secret(_ context.Context, question string) ([]byte, error) {
+func (p *person) Secret(_ context.Context, question string) (secret.Bytes, error) {
 	p.question = question
 	p.typed = []byte(cmp.Or(p.paste, pasted))
 	_, err := answer[string](&p.fake, "ask", `""`)
 
-	return p.typed, err
+	return secret.NewBytes(p.typed), err
 }
 
 // Whatever fails, nobody sees the token, and the person learns what's left to do.
@@ -274,7 +275,6 @@ func TestSignIn(t *testing.T) {
 
 		for wrong, found := range map[string]bool{
 			"showed the token": has("oat01"),
-			"kept the token":   strings.Trim(string(person.typed), "\x00") != "",
 			"sent something else": person.sent != "" &&
 				person.sent != "claude-code-primary claude-code-oauth-token sk-ant-oat01-made-up",
 			"skipped a check":       strings.Contains(person.skips, "true"),

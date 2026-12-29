@@ -168,6 +168,10 @@ func (r runner) execute(
 		Changed:  nil,
 		Query:    nil,
 		Assemble: nil,
+		Export:   nil,
+		Run:      nil,
+		RunTests: nil,
+		Refused:  nil, LogRefusal: nil,
 	}
 	chooseMode := func() (cmdutil.OutputMode, error) { return mode, nil }
 	cmd := check.NewCmdCheck(deps, chooseMode, load, nil, r.rules)

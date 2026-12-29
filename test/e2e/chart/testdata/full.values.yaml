@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+image:
+  repository: example.com:5000/afakt
+  digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+postgres:
+  url: postgresql://afakt@pooler.example.com:6432/afakt?sslmode=verify-full
+  directUrl: postgres://afakt@192.0.2.10:5432/afakt
+  passwordSecret: {name: database, key: pg.password}
+temporal:
+  address: 192.0.2.20:7233
+  namespace: production
+nats:
+  url: tls://nats-a.example.com:4222,tls://nats-b.example.com:4222
+  credentialsSecret: {name: bus, key: user.creds}
+webhooks:
+  github:
+    secret: {name: github, key: webhook}
+config: |
+  # The web UI's port, for "later".
+  [server]
+  web_port = 8443
+resources:
+  requests: {cpu: 250m, memory: 512Mi}
+  limits: {memory: 2Gi}
+nodeSelector: {kubernetes.io/arch: arm64}
+tolerations:
+  - {key: dedicated, operator: Equal, value: afakt, effect: NoSchedule}
+podAnnotations:
+  example.com/restart-on: database
+  checksum/config: a user cannot replace this one

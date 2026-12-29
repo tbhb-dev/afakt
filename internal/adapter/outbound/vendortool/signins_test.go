@@ -14,8 +14,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
-	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const (
@@ -23,8 +21,7 @@ const (
 	signIns = "sign-ins"
 )
 
-// stateFolder returns a folder that doesn't exist yet, in a folder that only this user
-// can change, by a path without links.
+// stateFolder returns a folder that doesn't exist yet, by a path without links.
 func stateFolder(t *testing.T) string {
 	t.Helper()
 
@@ -42,45 +39,32 @@ func requireOK(t *testing.T, err error) {
 	}
 }
 
-// signInCase is a server's folder, what's wrong with it, and what PrepareSignIns says.
+// signInCase is a server's folder, and whether the server has none.
 type signInCase struct {
 	prepare  func(store string) error
 	noFolder bool
-	postgres bool
-	wantErr  error
 }
 
 func signInCases(root string) map[string]signInCase {
 	moved := filepath.Join(root, "moved")
 	open := func(folder string) error {
-		return os.Chmod(folder, 0o777) // #nosec G302 -- Another user can write.
+		return os.Chmod(folder, 0o775) // #nosec G302 -- A group writes to it.
 	}
 
 	fine := func(string) error { return nil }
 
 	return map[string]signInCase{
-		"good": {fine, false, false, nil},
-		"link": {func(store string) error {
-			homes, target := filepath.Join(store, signIns), filepath.Join(root, "target")
-
-			return errors.Join(os.Rename(homes, target), os.Symlink(target, homes))
-		}, false, false, secret.ErrSecretStoreUnavailable},
+		"good": {fine, false},
 		"open parent": {func(store string) error {
 			return open(filepath.Dir(store))
-		}, false, false, secrets.ErrOpenFolder},
+		}, false},
 		"open parent of a link": {func(store string) error {
 			return errors.Join(
 				os.MkdirAll(moved, private), os.Rename(store, moved+"/run"),
 				os.Symlink("../moved/run", store), open(moved),
 			)
-		}, false, false, secrets.ErrOpenFolder},
-		"postgres": {fine, false, true, secrets.ErrPostgres},
-		// The reason for PostgreSQL comes first, and the folder stays as it is.
-		"postgres open parent": {func(store string) error {
-			return open(filepath.Dir(store))
-		}, false, true, secrets.ErrPostgres},
-		"postgres no folder": {fine, true, true, secrets.ErrPostgres},
-		"memory":             {fine, true, false, secrets.ErrMemoryDatabase},
+		}, false},
+		"no folder": {fine, true},
 	}
 }
 
@@ -100,49 +84,68 @@ func TestPrepareSignIns(t *testing.T) {
 			store = ""
 		}
 
-		checkSignIns(t, name, store, left, root, test)
+		checkSignIns(t, name, store, left)
 	}
 }
 
-func checkSignIns(t *testing.T, name, store, left, root string, test signInCase) {
+func checkSignIns(t *testing.T, name, store, left string) {
 	t.Helper()
 
 	var logs bytes.Buffer
 
 	log := slog.New(slog.NewTextHandler(&logs, nil))
-	homes, err := vendortool.PrepareSignIns(t.Context(), log, store, test.postgres)
+	homes, err := vendortool.PrepareSignIns(t.Context(), log, store)
 
-	if !errors.Is(err, test.wantErr) || (err == nil) != (homes.Root != "") {
-		t.Errorf("%s: got %v, %v, want %v", name, homes, err, test.wantErr)
+	if ready := store != ""; (err == nil) != ready || (homes.Root != "") != ready {
+		t.Errorf("%s: got %v, %v", name, homes, err)
 	}
 
-	if name == "link" && errors.Is(err, secrets.ErrOpenFolder) {
-		t.Errorf("%s: a link in the folder isn't another user's folder: %v", name, err)
-	}
-
-	if err != nil && strings.Contains(err.Error(), root) {
-		t.Errorf("%s: the error names a path: %v", name, err)
-	}
-
-	// A good folder and a PostgreSQL server's folder are swept, and the others stay as
-	// they are, because another user could reach them.
-	swept := name == "good" || name == "postgres"
-	checkLeft(t, name, left, store != "", swept, logs.String())
+	checkLeft(t, name, left, store != "", logs.String())
 }
 
-func checkLeft(t *testing.T, name, left string, hasStore, swept bool, logs string) {
+func checkLeft(t *testing.T, name, left string, swept bool, logs string) {
 	t.Helper()
 
 	_, statErr := os.Stat(left)
 	_, linkErr := os.Stat(filepath.Join(filepath.Dir(left), "..", "link.sock"))
-	named := strings.Contains(logs, "hold a token") && strings.Contains(logs, filepath.Dir(left))
 
-	if errors.Is(statErr, fs.ErrNotExist) != swept || (hasStore && linkErr != nil) {
-		t.Errorf("%s: left %v, link %v", name, statErr, linkErr)
+	if errors.Is(statErr, fs.ErrNotExist) != swept || (swept && linkErr != nil) || logs != "" {
+		t.Errorf("%s: left %v, link %v, log %s", name, statErr, linkErr, logs)
+	}
+}
+
+// The sweep deletes what's in sign-ins, so it never follows a link to someone's folder.
+func TestSignInsLinkStays(t *testing.T) {
+	t.Parallel()
+
+	root := stateFolder(t)
+	store, target := filepath.Join(root, "run"), filepath.Join(root, "target")
+	folder, file := filepath.Join(target, "home-other"), filepath.Join(target, "file")
+
+	requireOK(t, errors.Join(
+		os.MkdirAll(store, private), os.MkdirAll(folder, private),
+		os.WriteFile(file, nil, 0o600),
+		os.Chmod(target, 0o750), // #nosec G302 -- It has to keep this mode.
+		os.Symlink(target, filepath.Join(store, signIns)),
+	))
+
+	var logs bytes.Buffer
+
+	log := slog.New(slog.NewTextHandler(&logs, nil))
+
+	homes, err := vendortool.PrepareSignIns(t.Context(), log, store)
+	if err == nil || homes.Root != "" {
+		t.Errorf("got %v, %v, want an error", homes, err)
 	}
 
-	if named != (!swept && hasStore) || (swept && logs != "") {
-		t.Errorf("%s: only a folder that stays is in the log: %s", name, logs)
+	_, folderErr := os.Stat(folder)
+	_, fileErr := os.Stat(file)
+
+	info, err := os.Stat(target)
+	if err != nil || info.Mode().Perm() != 0o750 || errors.Join(folderErr, fileErr) != nil ||
+		!strings.Contains(logs.String(), "isn't a folder") ||
+		!strings.Contains(logs.String(), "hold a token") {
+		t.Errorf("%v, log %s", errors.Join(err, folderErr, fileErr), &logs)
 	}
 }
 
@@ -159,7 +162,7 @@ func TestSignInsUseCheckedPath(t *testing.T) {
 		os.MkdirAll(inside, private), os.MkdirAll(elsewhere, private), os.Symlink(inside, link),
 	))
 
-	homes, err := vendortool.PrepareSignIns(t.Context(), slog.New(slog.DiscardHandler), link, false)
+	homes, err := vendortool.PrepareSignIns(t.Context(), slog.New(slog.DiscardHandler), link)
 	requireOK(t, err)
 
 	if want := filepath.Join(inside, signIns); homes.Root != want {

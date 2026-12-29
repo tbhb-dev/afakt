@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisorlink takes model requests from the supervisors on this
-// computer. It serves one route over HTTP/2 on a Unix socket that's already open.
+// Package supervisorlink serves model requests, worker reports and launch
+// repositories over HTTP/2 on a Unix socket.
 package supervisorlink
 
 import (
@@ -40,25 +40,25 @@ type Gateway interface {
 }
 
 // Serve answers the supervisors that connect to listener until ctx ends, and
-// closes listener. It closes each connection that own doesn't accept, and
-// without own, every one.
+// closes listener. It closes each connection that opts.Own doesn't accept, and
+// without opts.Own, every one.
 //
 // The end of ctx also ends the open requests. Serve then gives their handlers 2
-// seconds to return, and returns an error if that isn't enough.
+// seconds to return before closing connections. It waits for every report save.
 func Serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
-	own func(net.Conn) bool, gateway Gateway,
+	opts Options, gateway Gateway,
 ) error {
-	guarded := &ownListener{Listener: listener, own: own, refused: func() {
+	guarded := &ownListener{Listener: listener, own: opts.Own, refused: func() {
 		log.WarnContext(ctx, "closed a connection that isn't from this user")
 	}}
 
-	return serve(ctx, log, guarded, gateway, requestTimeout)
+	return serve(ctx, log, guarded, gateway, opts, requestTimeout)
 }
 
 func serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
-	gateway Gateway, timeout time.Duration,
+	gateway Gateway, opts Options, timeout time.Duration,
 ) error {
 	var protocols http.Protocols
 
@@ -69,6 +69,12 @@ func serve(
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
+	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, opts.Repositories))
+
+	report, stopReports := reports(log, opts)
+	defer stopReports()
+
+	mux.HandleFunc("POST /v1/worker-reports", report)
 
 	server := &http.Server{ //nolint:exhaustruct_v5 // Go's defaults for the rest.
 		Handler:           mux,
@@ -110,6 +116,16 @@ func serve(
 
 func handler(gateway Gateway) http.HandlerFunc {
 	return func(writer http.ResponseWriter, request *http.Request) {
+		if gateway == nil {
+			writer.Header().Set("Content-Type", "application/json")
+			writer.Header().Set("Afakt-Llm-Gateway-Error", "gateway-unavailable")
+			writer.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = io.WriteString(writer, `{"type":"error","error":{"type":"api_error","message":`+
+				`"afakt LLM gateway: gateway-unavailable: this server takes no model requests"}}`+"\n")
+
+			return
+		}
+
 		// The gateway can wait minutes for a secret before it reads, and for the
 		// model before it writes, so it sets its own limits. This is net/http's
 		// writer in the handler's goroutine, so neither call can fail.
@@ -146,7 +162,6 @@ type ownListener struct {
 	refused func()
 }
 
-//nolint:wrapcheck // A listener's errors pass unchanged.
 func (l *ownListener) Accept() (net.Conn, error) {
 	for {
 		conn, err := l.Listener.Accept()

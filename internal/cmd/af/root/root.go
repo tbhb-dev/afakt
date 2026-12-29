@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"go.tbhb.dev/afakt/internal/cmd/af/agent"
 	"go.tbhb.dev/afakt/internal/cmd/af/factory"
 	"go.tbhb.dev/afakt/internal/cmd/af/kb"
 	"go.tbhb.dev/afakt/internal/cmd/af/pr"
@@ -47,7 +48,8 @@ func NewCmdRoot(deps factory.Factory) (*cobra.Command, func() (cmdutil.OutputMod
 	}
 
 	cmd.AddCommand(
-		kb.NewCmdKB(deps, mode, deps.Load, deps.Changed, set, deps.Query, deps.Assemble),
+		agent.NewCmdAgent(deps),
+		kb.NewCmdKB(deps, mode, set),
 		pr.NewCmdPR(deps, mode),
 		version.NewCmdVersion(deps, mode, version.Run),
 	)

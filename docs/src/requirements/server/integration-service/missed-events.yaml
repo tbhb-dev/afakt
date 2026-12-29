@@ -1,0 +1,30 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bmefwzbx3hb4m6g8gwd
+x-afakt-requirement-status: wip
+x-afakt-ears:
+  while:
+    - an outside system answers
+  if: one of its events hasn't arrived
+  system: integration service
+  shall: bring in the change within 15 minutes, except that a deleted comment may take up to a day
+x-afakt-reason: Work would otherwise wait for something that has already happened.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../constraints/github-webhook-sent-once.yaml"
+x-afakt-verification:
+  lost-merge:
+    method: test
+    level: part
+    shows: A pull merges on the forge, and the test drops the event. Within 15 minutes, the pull in afakt has the state `merged`.
+  after-outage:
+    method: test
+    level: part
+    shows: The forge is down for an hour, and its events from that hour never arrive. Within 15 minutes after it answers again, afakt has the changes that the forge still knows.
+  deleted-comment:
+    method: test
+    level: part
+    shows: The test drops the event for a deleted comment. By the next day, afakt's record says that it's gone.

@@ -81,7 +81,7 @@ func (m *memory) List(ctx context.Context) ([]string, error) {
 }
 
 func (m *memory) Status(context.Context) (secret.Capabilities, error) {
-	can := secret.Capabilities{GuardsPrograms: true, MayPrompt: true, MaxBytes: m.maxBytes}
+	can := secret.Capabilities{MayPrompt: true, MaxBytes: m.maxBytes}
 
 	return can, m.failure
 }

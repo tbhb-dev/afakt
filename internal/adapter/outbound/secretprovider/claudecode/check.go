@@ -15,7 +15,6 @@ import (
 	"slices"
 	"strings"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -47,12 +46,11 @@ type checkLine struct {
 // is only in a private settings file, which is gone when Check returns. Claude has
 // its own time limits and retries, so ctx has to end, which stops the process.
 func (p *Provider) Check(
-	ctx context.Context, home string, value port.SecretValue,
-) (port.SecretAccount, error) {
-	var none port.SecretAccount
+	ctx context.Context, home string, value secret.Bytes,
+) (secret.Account, error) {
+	var none secret.Account
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	err := validateToken(raw)
 	if err != nil {
@@ -61,7 +59,7 @@ func (p *Provider) Check(
 
 	tool, err := p.claude.Find(ctx, home)
 	if err != nil {
-		return none, err //nolint:wrapcheck // The search for claude returns a finished secret.Error.
+		return none, err
 	}
 
 	config := filepath.Join(home, "config")
@@ -98,8 +96,6 @@ func writeSettings(path string, token []byte) error {
 	data, err := json.Marshal(map[string]map[string]string{
 		"env": {"CLAUDE_CODE_OAUTH_TOKEN": string(token)},
 	})
-	defer clear(data)
-
 	if err != nil {
 		return fmt.Errorf("encode settings: %w", err)
 	}

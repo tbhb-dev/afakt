@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/cmd/af/root",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/cmd/af/agent",
         "//internal/cmd/af/factory",
         "//internal/cmd/af/kb",
         "//internal/cmd/af/pr",
@@ -26,10 +27,12 @@ go_library(
 go_test(
     name = "root_test",
     srcs = ["root_test.go"],
+    data = glob(["testdata/**"]),
     visibility = ["//:__pkg__"],
     deps = [
         ":root",
         "//internal/cmd/af/factory",
+        "//internal/cmdutil",
         "//internal/cmdutil/cmdutiltest",
     ],
 )

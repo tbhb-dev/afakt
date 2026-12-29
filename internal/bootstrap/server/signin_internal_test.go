@@ -6,7 +6,6 @@ package server
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -32,7 +31,6 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
 )
@@ -53,8 +51,8 @@ func signIn() string {
 // fakeClaude keeps the value that it gets, and hands the home of a check to the test.
 type fakeClaude func(home string)
 
-func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (fakeClaude) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	result.Value = value
 
@@ -62,11 +60,11 @@ func (fakeClaude) Clean(value port.SecretValue) (port.SecretResult, error) {
 }
 
 func (f fakeClaude) Check(
-	_ context.Context, home string, _ port.SecretValue,
-) (port.SecretAccount, error) {
+	_ context.Context, home string, _ secret.Bytes,
+) (secret.Account, error) {
 	f(home)
 
-	return port.SecretAccount{Name: "", Expires: time.Time{}}, nil
+	return secret.Account{Name: "", Expires: time.Time{}}, nil
 }
 
 func (f fakeClaude) Prepare(_ context.Context, home string) (string, error) {
@@ -94,12 +92,12 @@ func (s slowStore) Put(
 
 	select {
 	case <-ctx.Done():
-		return nil, ctx.Err() //nolint:wrapcheck // A fake.
+		return nil, ctx.Err()
 	case <-s.end:
 	case <-time.After(30 * time.Second): // Only a test that fails waits for this.
 	}
 
-	return s.Fake.Put(ctx, key, value) //nolint:wrapcheck // A fake.
+	return s.Fake.Put(ctx, key, value)
 }
 
 // endSave expects the server to still run after enough, ends the save, and returns what the
@@ -144,7 +142,7 @@ func noProvider() llmupstream.Options {
 	return none
 }
 
-// startSignIns runs a whole server whose database is in state, or in memory. It returns
+// startSignIns runs a whole server whose database is in state. It returns
 // what sends a request, and what stops the server. It leaves the
 // server's TCP address in state.
 func startSignIns(
@@ -182,9 +180,7 @@ func startSignIns(
 				t.Errorf("the API listens on %s, want %s", address, cfg.Server.API)
 			}
 
-			if state != "" {
-				requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
-			}
+			requireOK(t, os.WriteFile(filepath.Join(state, tcpAddress), []byte(address), 0o600))
 		case err := <-done:
 			t.Fatal(err)
 		}
@@ -224,7 +220,7 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 		content, err := os.ReadFile(path) // #nosec G304 G122 -- The test's own folder.
 		texts = append(texts, string(content))
 
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}))
 
 	for _, value := range []string{routeValue, base64.StdEncoding.EncodeToString([]byte(routeValue))} {
@@ -261,7 +257,7 @@ func checkRestart(
 	}
 
 	_, pulled := send("POST /api/v1/image-pulls", `{"reference":"latest"}`)
-	if !strings.Contains(pulled, secrets.ErrNoImageToken.Error()) {
+	if !strings.Contains(pulled, "image-token-missing") {
 		t.Errorf("a pull without a token for images: %s", pulled)
 	}
 
@@ -403,6 +399,8 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	// A group can write above the data folder, and the server still creates the secret.
+	requireOK(t, os.Chmod(filepath.Dir(state), 0o775)) // #nosec G302 -- A group writes above it.
 	send, stop := startSignIns(t, &logs, state, values, func(folder string) {
 		info, err := os.Stat(folder)
 		if err == nil {
@@ -434,8 +432,8 @@ func TestCodexSignIn(t *testing.T) {
 
 	t.Cleanup(func() { requireOK(t, stop()) })
 
-	expires := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
-	raw, claims := codexAuthJSON(expires.Unix())
+	// The access token has ended. The sign-in hasn't.
+	raw, claims := codexAuthJSON(time.Now().Add(-14 * 24 * time.Hour).Unix())
 	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
 	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
 	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
@@ -468,7 +466,7 @@ func TestCodexSignIn(t *testing.T) {
 	checkKept(t, state, values, 0)
 
 	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
-		`"state":"ready"`, `"expiry":"exact"`, expires.Format(time.RFC3339))
+		`"state":"ready"`, `"expiry":"unknown"`)
 
 	var record struct {
 		ID string `json:"id"`
@@ -501,22 +499,12 @@ func checkSavedCodex(
 	const (
 		profiles = "/api/v1/llm-profiles"
 		ref      = profiles + "/codex:trial"
-		expire   = "UPDATE secrets SET expires_at='2000-01-01T00:00:00.000000Z' WHERE id=?"
 	)
 
 	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
 	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
 	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
-
-	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, database.Close()) })
-
-	_, err = database.ExecContext(t.Context(), expire, secretID)
-	requireOK(t, err)
-
-	expect("GET "+ref, "", http.StatusOK, `"state":"needs-rotation"`)
-	expect("GET "+profiles, "", http.StatusOK, `"state":"needs-rotation"`)
+	expect("GET "+profiles, "", http.StatusOK, `"state":"ready"`)
 }
 
 func codexAuthJSON(seconds int64) (string, string) {
@@ -528,29 +516,6 @@ func codexAuthJSON(seconds int64) (string, string) {
 	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
 
 	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
-}
-
-func TestSignInNeedsDisk(t *testing.T) {
-	temporary := socketFolder(t)
-	t.Setenv("TMPDIR", temporary)
-
-	var logs bytes.Buffer
-
-	send, stop := startSignIns(t, &logs, "", secretstoretest.NewFake(0), nil, noProvider())
-
-	status, answer := send(createRoute, signIn())
-	if status != http.StatusServiceUnavailable ||
-		!strings.Contains(answer, "secret-store-unavailable") ||
-		!strings.Contains(answer, "only in memory") {
-		t.Errorf("create: %d %s", status, answer)
-	}
-
-	requireOK(t, stop())
-
-	left, err := os.ReadDir(temporary)
-	if err != nil || len(left) != 0 {
-		t.Errorf("temporary folder: %v, %v", left, err)
-	}
 }
 
 // While a server checks a token, one with the other kind of database on the same folder

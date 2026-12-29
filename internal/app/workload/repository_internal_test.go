@@ -18,16 +18,18 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const badBundle = "unreadable bundle"
+const (
+	badBundle  = "unreadable bundle"
+	sha1Format = "sha1"
+)
 
 type copyTestGuest struct {
-	port.Guest
+	Guest
 
-	start func(context.Context, workload.Command, io.Writer, io.Writer) (port.Process, error)
+	start func(context.Context, workload.Command, io.Writer, io.Writer) (Process, error)
 }
 
 //nolint:ireturn // A fake guest has to match the interface of a real one.
@@ -35,12 +37,12 @@ func (g copyTestGuest) Start(
 	ctx context.Context,
 	cmd workload.Command,
 	out, stderr io.Writer,
-) (port.Process, error) {
+) (Process, error) {
 	return g.start(ctx, cmd, out, stderr)
 }
 
 type copyTestProcess struct {
-	port.Process
+	Process
 
 	done   <-chan struct{}
 	blocks bool
@@ -117,7 +119,7 @@ func checkCopyLimit(t *testing.T, mode string) {
 
 	guest := copyTestGuest{
 		Guest: nil,
-		start: func(ctx context.Context, _ workload.Command, _, _ io.Writer) (port.Process, error) {
+		start: func(ctx context.Context, _ workload.Command, _, _ io.Writer) (Process, error) {
 			if mode == "start" {
 				<-ctx.Done()
 
@@ -182,7 +184,7 @@ func TestRepositoryTail(t *testing.T) {
 const (
 	stepBundle, stepStderr, stepLaunch = "bundle", "stderr", "launch"
 	stepCopy, stepCancel               = "copy", "cancel"
-	testWLID, bundleData               = "wl-test", "the bundle's data"
+	bundleData                         = "the bundle's data"
 	killFilesLeft, killOther           = "files-left", "other"
 	repoFolder                         = "/repo"
 )
@@ -211,7 +213,7 @@ func (c *closing) Close() error {
 
 // unpacking is a shell that reads the bundle to its end and exits with status 0.
 type unpacking struct {
-	port.Process
+	Process
 
 	got   bytes.Buffer
 	ended chan struct{}
@@ -252,15 +254,17 @@ func (g *killGuest) Kill(ctx context.Context) error {
 	return g.err
 }
 
+// repoCase is a computer with a repository, whose new workload gets a copy of it.
 type repoCase struct {
-	failStep, killMode string
-	subCount           int
-	order              []string
-	stderr             bytes.Buffer
-	bundle             *closing
-	shell              *unpacking
-	guest              killGuest
-	cancel             context.CancelFunc
+	*starter
+
+	killMode string
+	subCount int
+	stderr   bytes.Buffer
+	bundle   *closing
+	shell    *unpacking
+	killing  killGuest
+	cancel   context.CancelFunc // Of the caller, not of its terminal.
 }
 
 func killErrFor(mode string) error {
@@ -275,15 +279,15 @@ func testBundle(subCount int) workload.BundleInfo {
 	}
 
 	return workload.BundleInfo{
-		Size: 50_900_000, Source: "abc123", Commit: "def456", Format: "sha1", Submodules: subs,
+		Size: 50_900_000, Source: "abc123", Commit: "def456", Format: sha1Format, Submodules: subs,
 	}
 }
 
 func (tc *repoCase) Bundle(
-	_ context.Context, folder string,
+	_ context.Context, folder, commit string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
-	tc.order = append(tc.order, stepBundle)
-	if tc.failStep == stepBundle || folder != repoFolder {
+	err := tc.pass(stepBundle)
+	if err != nil || folder != repoFolder || commit != "" {
 		return testBundle(0), nil, errRepoStep
 	}
 
@@ -292,34 +296,21 @@ func (tc *repoCase) Bundle(
 	return testBundle(tc.subCount), tc.bundle, nil
 }
 
-//nolint:ireturn // A fake target has to match the interface that the copy calls.
-func (tc *repoCase) Launch(
-	_ context.Context, before func() error,
-) (string, port.Guest, error) {
-	err := before()
-	if err != nil {
-		return "", nil, err
-	}
-
-	tc.order = append(tc.order, stepLaunch)
-	if tc.failStep == stepLaunch {
-		return "", nil, errRepoStep
-	}
-
-	return testWLID, &tc.guest, nil
-}
-
 // started is the guest's part of the copy.
 func (tc *repoCase) started(ctx context.Context, cmd workload.Command) error {
-	tc.order = append(tc.order, stepCopy)
+	tc.steps = append(tc.steps, stepCopy)
 
-	if !slices.Equal(cmd.Args[3:], []string{"sh", "/workspace", "sha1", "def456"}) {
+	if !slices.Equal(cmd.Args[3:], []string{"sh", "/workspace", sha1Format, "def456"}) {
 		return errRepoLocked
 	}
 
-	switch tc.failStep {
+	switch tc.fails {
 	case stepCancel:
 		tc.cancel()
+
+		return errors.Join(ctx.Err())
+	case stepHangup:
+		tc.booting()
 
 		return errors.Join(ctx.Err())
 	case stepCopy:
@@ -341,20 +332,24 @@ func TestCreateRepository(t *testing.T) {
 	}
 }
 
+// Safety: nothing boots unless the bundle exists and the message is out. A failed or
+// canceled copy deletes the workload, also after the terminal closed, and every way out
+// closes the bundle. Liveness: a create returns once its shell has.
 func checkCreateRepository(run *rapid.T) {
+	all := []string{"", stepBundle, stepStderr, stepLaunch, stepCopy, stepCancel, stepHangup}
 	fix := new(repoCase)
+	fix.starter = newStarter(rapid.SampledFrom(all).Draw(run, "fails"))
 	fix.shell = new(unpacking)
 	fix.shell.ended = make(chan struct{})
-	all := []string{"none", stepBundle, stepStderr, stepLaunch, stepCopy, stepCancel}
-	fix.failStep = rapid.SampledFrom(all).Draw(run, "fail")
 	fix.subCount = rapid.SampledFrom([]int{0, 1, 12}).Draw(run, "subs")
 	fix.killMode = rapid.SampledFrom([]string{"ok", killFilesLeft, killOther}).Draw(run, "kill")
-	fix.guest.err = killErrFor(fix.killMode)
-	fix.guest.start = func(
+	fix.killing.err = killErrFor(fix.killMode)
+	fix.killing.start = func(
 		ctx context.Context, cmd workload.Command, _, _ io.Writer,
-	) (port.Process, error) {
+	) (Process, error) {
 		return fix.shell, fix.started(ctx, cmd)
 	}
+	fix.guest = &fix.killing
 
 	ctx, cancel := context.WithCancel(run.Context())
 	defer cancel()
@@ -362,13 +357,20 @@ func checkCreateRepository(run *rapid.T) {
 	fix.cancel = cancel
 
 	var out io.Writer = &fix.stderr
-	if fix.failStep == stepStderr {
+	if fix.fails == stepStderr {
 		out = failingWriter{}
 	}
 
-	gotID, err := CreateWithRepository(ctx, repoFolder, out, fix, fix)
+	var opts workload.LocalOptions
+
+	opts.Repository = repoFolder
+	service := fix.service()
+	service.Repository = fix
+
+	gotID, err := service.Create(ctx, opts, nil, out)
+
 	if fix.bundle != nil && fix.bundle.closed != 1 {
-		run.Fatalf("%s: the bundle was closed %d times", fix.failStep, fix.bundle.closed)
+		run.Fatalf("%s: the bundle was closed %d times", fix.fails, fix.bundle.closed)
 	}
 
 	checkCreateOutcome(run, fix, gotID, err)
@@ -377,11 +379,14 @@ func checkCreateRepository(run *rapid.T) {
 func checkCreateOutcome(run *rapid.T, fix *repoCase, gotID string, err error) {
 	run.Helper()
 
-	if fix.failStep == "none" {
-		if err != nil || gotID != testWLID || fix.guest.killed.Load() ||
-			!slices.Equal(fix.order, []string{stepBundle, stepLaunch, stepCopy}) ||
-			fix.shell.got.String() != bundleData {
-			run.Fatalf("success: id=%q err=%v order=%v", gotID, err, fix.order)
+	if fix.fails == "" {
+		want := []string{stepBundle, stepLaunch, stepCopy} // After the preparation.
+		ran := slices.Equal(fix.steps[max(0, len(fix.steps)-len(want)):], want) &&
+			fix.shell.got.String() == bundleData
+
+		if err != nil || !ran || fix.killing.killed.Load() ||
+			gotID != fix.start.Spec.Labels[workloadLabel] {
+			run.Fatalf("success: id=%q err=%v steps=%v", gotID, err, fix.steps)
 		}
 
 		checkRepositoryMessage(run, fix.stderr.String(), fix.subCount)
@@ -395,14 +400,16 @@ func checkCreateOutcome(run *rapid.T, fix *repoCase, gotID string, err error) {
 func checkCreateFailure(run *rapid.T, fix *repoCase, gotID string, err error) {
 	run.Helper()
 
-	wantKill := fix.failStep == stepCopy || fix.failStep == stepCancel
-	if err == nil || gotID != "" || fix.guest.killed.Load() != wantKill {
-		run.Fatalf("%s: id=%q err=%v killed=%t", fix.failStep, gotID, err, fix.guest.killed.Load())
+	killed := fix.killing.killed.Load()
+	wantKill := slices.Contains([]string{stepCopy, stepCancel, stepHangup}, fix.fails)
+
+	if err == nil || gotID != "" || killed != wantKill {
+		run.Fatalf("%s: id=%q err=%v killed=%t", fix.fails, gotID, err, killed)
 	}
 
-	earlyStop := fix.failStep == stepBundle || fix.failStep == stepStderr
-	if earlyStop && (len(fix.order) != 1 || fix.stderr.Len() != 0) {
-		run.Fatalf("%s wrote %q or ran %v", fix.failStep, fix.stderr.String(), fix.order)
+	earlyStop := fix.fails == stepBundle || fix.fails == stepStderr
+	if earlyStop && (fix.steps[len(fix.steps)-1] != stepBundle || fix.stderr.Len() != 0) {
+		run.Fatalf("%s wrote %q or ran %v", fix.fails, fix.stderr.String(), fix.steps)
 	}
 
 	if wantKill {
@@ -413,13 +420,15 @@ func checkCreateFailure(run *rapid.T, fix *repoCase, gotID string, err error) {
 func checkKillError(run *rapid.T, fix *repoCase, err error) {
 	run.Helper()
 
-	if !fix.guest.alive {
-		run.Fatalf("%s: kill got canceled context", fix.failStep)
+	if !fix.killing.alive {
+		run.Fatalf("%s: kill got canceled context", fix.fails)
 	}
 
-	wantErr, hint := killErrFor(fix.killMode), "'afakt workload delete --local "+testWLID+"'"
+	workloadID := fix.start.Spec.Labels[workloadLabel]
+	wantErr, hint := killErrFor(fix.killMode), "'afakt workload delete --local "+workloadID+"'"
+
 	if wantErr != nil && (!strings.Contains(err.Error(), hint) || !errors.Is(err, wantErr)) {
-		run.Fatalf("%s/%s: unexpected error %v", fix.failStep, fix.killMode, err)
+		run.Fatalf("%s/%s: unexpected error %v", fix.fails, fix.killMode, err)
 	}
 }
 

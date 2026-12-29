@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package apigen lints the JSON Schema files under api/ and merges the definitions of one folder, so that code
-// generators and publishing have a single document to read.
+// Package apigen lints the JSON Schema files under api/ and merges the definitions of one folder and its operations,
+// so that code generators and publishing have a single document to read.
 package apigen
 
 import (
@@ -31,11 +31,11 @@ var errRefused = errors.New("schema refused")
 
 // Documents lints and merges the schema files of one folder, such as core/v1. It returns the folder's published
 // schema, which holds each definition under its name in $defs, then the same definitions as the components of an
-// OpenAPI document, which is what oapi-codegen reads. There, an object with no fields also names its Go type, because
-// oapi-codegen would make it a map that takes any field. A raw object names jsontext.Value, so that no decode changes
-// it before its own schema has checked it. The same files give the same bytes, and numbers stay as written. A file
-// that breaks lint.json, a duplicate name, a reference with no target, a type that contains itself and a required name
-// with no property are errors.
+// OpenAPI document, which oapi-codegen and the client generators read, with the paths of paths/*.json. There, an
+// object with no fields also names its Go type, because oapi-codegen would make it a map that takes any field. A raw
+// object names jsontext.Value, so that no decode changes it before its own schema has checked it. The same files give
+// the same bytes, and numbers stay as written. A file that breaks lint.json, a duplicate name, a reference with no
+// target, a type that contains itself and a required name with no property are errors, and so is what paths refuses.
 func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 	all, err := merge(api, folder)
 	if err != nil {
@@ -58,10 +58,15 @@ func Documents(api fs.FS, folder string) ([]byte, []byte, error) {
 		}
 	}
 
+	routes, err := paths(api, folder, all)
+	if err != nil {
+		return nil, nil, err
+	}
+
 	components, err := encode(folder, map[string]any{
 		"openapi":    "3.0.3",
 		"info":       map[string]any{"title": folder, "version": path.Base(folder)},
-		"paths":      map[string]any{},
+		"paths":      routes,
 		"components": map[string]any{"schemas": all},
 	})
 
@@ -226,6 +231,8 @@ func walk(node any, prefix string, visit func(name string) error) error {
 			schema["type"], schema["nullable"] = "integer", true
 		}
 
+		// OpenAPI 3.0 has no propertyNames. The published schema keeps the key pattern.
+		delete(schema, "propertyNames")
 		goType(schema)
 	}
 

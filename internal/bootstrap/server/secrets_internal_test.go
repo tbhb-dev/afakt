@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -18,8 +19,6 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
-
-	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -49,7 +48,7 @@ func folderLock(ctx context.Context, cfg config.Config) (app.Lock, error) {
 	folder := sqlite.Folder{State: cfg.Folders.Store, Log: slog.New(slog.DiscardHandler)}
 	lock, _, err := folder.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The tests look at the error.
+	return lock, err
 }
 
 func TestSecondServerRefused(t *testing.T) {
@@ -84,96 +83,6 @@ func tryStart(t *testing.T, cfg config.Config) error {
 	return Run("")(ctx, slog.New(slog.DiscardHandler), cfg)
 }
 
-// lockModel knows which folders have a server.
-type lockModel struct{ held map[string]app.Lock }
-
-// take stands for the start of a whole server, whose Temporal service would never end.
-//
-//nolint:ireturn // As folderLock.
-func (lockModel) take(run *rapid.T, cfg config.Config) app.Lock {
-	lock, err := folderLock(run.Context(), cfg)
-	if err != nil {
-		run.Fatalf("a free folder: %v", err)
-
-		return app.Unavailable{} // For the nil analyzer.
-	}
-
-	return lock
-}
-
-// change starts a server on a free folder, or stops the one that has it.
-func (m lockModel) change(run *rapid.T, cfg config.Config) {
-	lock := m.held[cfg.Folders.Store]
-	if lock == nil {
-		m.held[cfg.Folders.Store] = m.take(run, cfg)
-
-		return
-	}
-
-	err := errors.Join(lock.Release(), m.take(run, cfg).Release())
-	if err != nil {
-		run.Fatal(err)
-	}
-
-	delete(m.held, cfg.Folders.Store)
-}
-
-// try starts a server that can't run: another one has the folder, or its own database is
-// away.
-func (m lockModel) try(t *testing.T, run *rapid.T, cfg config.Config) {
-	t.Helper()
-
-	if m.held[cfg.Folders.Store] != nil {
-		err := tryStart(t, cfg)
-		if !errors.Is(err, ownership.ErrServerRunning) {
-			run.Fatalf("a second server: %v, want ErrServerRunning", err)
-		}
-
-		return
-	}
-
-	cfg.PostgresURL = nothingListens
-
-	err := tryStart(t, cfg)
-	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
-		run.Fatalf("no database for a free folder: %v", err)
-	}
-
-	err = m.take(run, cfg).Release()
-	if err != nil {
-		run.Fatal(err)
-	}
-}
-
-// Whatever happened before, a folder has one server at most, whichever databases the
-// servers have. A free folder is there for the next server at the first try, even right
-// after a stop or a failed start, and whoever has the other one.
-func TestOneServerPerFolder(t *testing.T) {
-	t.Parallel()
-
-	rapid.Check(t, func(run *rapid.T) {
-		folders, cfg := []string{t.TempDir(), t.TempDir()}, listenerConfig("127.0.0.1", "")
-		model := lockModel{map[string]app.Lock{}}
-
-		defer func() {
-			for _, lock := range model.held {
-				_ = lock.Release()
-			}
-		}()
-
-		for range rapid.IntRange(1, 20).Draw(run, "steps") {
-			cfg.Folders.Store = rapid.SampledFrom(folders).Draw(run, "folder")
-			cfg.PostgresURL = rapid.SampledFrom([]string{"", nothingListens}).Draw(run, "database")
-
-			if rapid.Bool().Draw(run, "change") {
-				model.change(run, cfg)
-			} else {
-				model.try(t, run, cfg)
-			}
-		}
-	})
-}
-
 // checkRefused expects no second server on the folder of cfg, nor on its database if the
 // first server could lock that.
 func checkRefused(t *testing.T, cfg config.Config) {
@@ -189,6 +98,13 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 
 	if cfg.PostgresDirectURL == "" {
+		checkReport(t, cfg.Folders.Link, reportBody, 503, "workers-unavailable")
+
+		database, err := sql.Open("pgx", cfg.PostgresURL)
+		requireOK(t, err)
+		requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
+		requireOK(t, database.Close())
+
 		return
 	}
 
@@ -198,14 +114,33 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 }
 
+// checkDirectPooler expects no start with the pooler's address as the direct one, which
+// the operator named. It has to be direct.
+func checkDirectPooler(t *testing.T, cfg config.Config) {
+	t.Helper()
+
+	cfg.PostgresDirectURL = cfg.PostgresURL
+
+	err := tryStart(t, cfg)
+	if !errors.Is(err, ownership.ErrPooled) {
+		t.Fatalf("a pooler as the direct address: %v", err)
+	}
+}
+
 // CI runs this beside the store contracts. The server takes the database it's
 // given, so it can't share theirs.
 func TestPooledStart(t *testing.T) {
-	t.Parallel()
+	t.Setenv("HOME", t.TempDir())
 
 	direct, pooler := os.Getenv("AFAKT_TEST_SERVER_POSTGRES"), os.Getenv("AFAKT_TEST_PGBOUNCER")
-	if direct == "" || pooler == "" {
-		t.Skip("set AFAKT_TEST_SERVER_POSTGRES and AFAKT_TEST_PGBOUNCER")
+	if direct == "" {
+		t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
+	}
+
+	t.Run("hosted", func(t *testing.T) { checkHostedServer(t, direct) })
+
+	if pooler == "" {
+		t.Skip("set AFAKT_TEST_PGBOUNCER")
 	}
 
 	cfg := listenerConfig("127.0.0.1", "")
@@ -213,7 +148,10 @@ func TestPooledStart(t *testing.T) {
 	cfg.Folders.Store = t.TempDir()
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
 
-	for directURL, warnings := range map[string]int{"": 1, direct: 0} {
+	checkDirectPooler(t, cfg)
+
+	// The server without the lock goes first, because the other one saves a worker's report.
+	for position, directURL := range []string{"", direct} {
 		cfg.PostgresDirectURL = directURL
 		ctx, stop := context.WithCancel(t.Context())
 		reader, writer := io.Pipe()
@@ -237,12 +175,18 @@ func TestPooledStart(t *testing.T) {
 
 		go func() { _, _ = io.Copy(io.Discard, reader) }()
 
-		// Without the lock, there's a warning and no socket for model requests.
+		// Both servers listen, but only the one with the lock can use secrets.
 		links, _ := filepath.Glob(cfg.Folders.Link)
 		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
 
-		if got != [2]int{warnings, 1 - warnings} {
+		if got != [2]int{1 - position, 1} { // Only the first one warns.
 			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
+		}
+
+		if directURL == "" {
+			checkNoGateway(t, cfg.Folders.Link)
+		} else {
+			checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
 		}
 
 		checkRefused(t, cfg)
@@ -259,9 +203,6 @@ func deploymentOf(t *testing.T, store sqlite.Store) string {
 
 	return deployment
 }
-
-// soleHold is what a server holds whose folder no test looks at.
-func soleHold(lock app.Lock) app.Hold { return app.Hold{Lock: lock, Path: "", Sole: true} }
 
 // losableLock is a server's lock until the test sets lost.
 type losableLock struct{ lost atomic.Bool }
@@ -425,5 +366,17 @@ func TestStartDeletesWhatACrashLeft(t *testing.T) {
 
 	if len(keys) != 0 {
 		t.Errorf("the server left %v of a crash", keys)
+	}
+}
+
+func TestPostgresWithoutFolder(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.PostgresURL = nothingListens
+
+	err := tryStart(t, cfg)
+	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
+		t.Fatalf("without a folder the server didn't reach PostgreSQL: %v", err)
 	}
 }

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mayhcxpvepqsjfgvf0x5gxhp
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: somebody deletes a workspace
+  system: server
+  shall: delete the workspace's data key
+x-afakt-reason: Copies of the disks can stay in a cache or a registry, and without the key nobody can read them.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  after-the-delete:
+    method: test
+    level: whole
+    shows: After the delete, a copy that a registry still has can't be unpacked, and the server has no key for the workspace.

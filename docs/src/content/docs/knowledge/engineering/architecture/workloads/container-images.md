@@ -15,6 +15,19 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 12}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-from-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-for-other-processor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-container-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-extra-programs.yaml
+    - ../../../../../../constraints/github-private-images.yaml
+    - ../../../../../../constraints/github-public-package.yaml
+    - ../../security/controls/image-digests.md
+    - ../../security/controls/packages-token-stays-with-github.md
+    - ../../security/controls/private-image-signature.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -38,7 +51,7 @@ Any Linux image for the host's CPU works, including third-party ones. Specify it
 
 | Image | When |
 | --- | --- |
-| `base-ubuntu`, from afakt | The default for every type but `agent` (proposed). It has Ubuntu 26.04, and most tools work there |
+| `base-ubuntu`, from afakt | The default, unless a launcher chooses another one (proposed). It has Ubuntu 26.04, and most tools work there |
 | `base-alpine`, from afakt | For a small image. It has Alpine 3.25, and not every tool works there |
 | The image with the agents, from afakt | For a workload that runs an agent. It has Ubuntu 26.04. See [Images with agents](#images-with-agents) |
 | A project's own image | If the project needs more tools. It can start from one of afakt's, or from any other |
@@ -46,7 +59,7 @@ Any Linux image for the host's CPU works, including third-party ones. Specify it
 
 Images don't need a shell, an init program, or anything from afakt. afakt puts two programs into the container, the launcher and `catatonit`. Both [come from outside](container-init.md#afakts-files-in-a-container).
 
-**For agents, there's one condition:** the agent's harness has to be in the image. If it isn't, the server refuses the launch with a reason.
+**For agents, there's one condition:** the agent's harness has to be in the image. If it isn't, the server refuses to create the agent, with a reason.
 
 ### Alpine
 
@@ -62,7 +75,7 @@ Images don't need a shell, an init program, or anything from afakt. afakt puts t
 
 ## Base images
 
-Others build on the images from afakt. Their source is in `images/base-ubuntu` and `images/base-alpine`, and the ones without agents are public today on GitHub's registry, `ghcr.io`. A workload of type `agent` gets the private image by default, and all others the public one (proposed). Each has layers, and a project only takes the ones that it needs:
+Others build on the images from afakt. Their source is in `images/base-ubuntu` and `images/base-alpine`, and the ones without agents are public today on GitHub's registry, `ghcr.io`. The agents layer takes the private image by default, and every other workload gets the public one (proposed). Each has layers, and a project only takes the ones that it needs:
 
 | Layer | Contents |
 | --- | --- |
@@ -119,31 +132,7 @@ In Bazel, each base image has these targets (proposed):
 
 ## Images with agents
 
-The program that runs an agent is its harness. The image contains that program. afakt builds one image with Claude Code, Codex, and Antigravity (`agy`), on Ubuntu. A launch then needs nothing but the image, and a person doesn't have to add an agent on their own machine.
-
-- **A layer on top of the base image has the harnesses,** in folders under `/opt` (proposed). Tasks may [read and run](container-hardening.md#files) what's there, and can't change it in the preset for agents.
-- **The build takes each vendor's own file** and checks it against the vendor's hash.
-- **The versions are in the repository.** Once a week, afakt takes new ones, and security fixes on the same day (proposed). Before that, each harness has to finish one turn on each CPU type.
-- **The base is `buildpack-deps` for Ubuntu 26.04,** pinned by digest. It has certificates, curl, and Git. The image adds [`mise`](https://mise.jdx.dev/) and `af`. It doesn't have a repository's other tools: `mise` installs them from the lock of the commit that's checked out.
-- **The run user is Ubuntu's own `ubuntu`,** with ID 1000 and the home folder `/home/ubuntu`.
-- **The image says what's in it.** A label lists each harness with its version (proposed). The server reads it to decide whether a launch is possible, and the record of the launch has the digests of the image and of each toolchain snapshot.
-- **A new harness version needs a new image. Only new workloads get that image.** Resumed workspaces keep their previous image. That keeps the harness unchanged during a conversation.
-- **afakt turns off the harnesses' automatic updates.** Otherwise, a launch could run another version than the one in its record. The image sets `DISABLE_AUTOUPDATER=1` for Claude Code and `AGY_CLI_DISABLE_AUTO_UPDATE=true` for `agy`. For Codex it sets `check_for_update_on_startup = false` in `/etc/codex/config.toml` and `daemon_updates = false` in `/etc/codex/requirements.toml`.
-- **Claude Code starts without questions.** `/home/ubuntu/.claude.json` in the image has two settings. `hasCompletedOnboarding` skips the welcome screens, whose check of Anthropic's hosts fails in a workload. `hasTrustDialogAccepted` for `/workspace` answers whether to trust that folder. The preselected answer is to exit, and the virtual machine is the boundary anyway. The file belongs to the run user, because Claude Code rewrites it.
-- **Codex starts without questions in `/workspace`.** `/etc/codex/config.toml` in the image marks that folder as trusted. Codex can then read, edit, and run files there under its permission settings, and it loads the folder's own settings. `codex exec` still needs a Git repository there, or its option `--skip-git-repo-check`. A Git repository in a folder below it still asks.
-- **The image has Codex's complete package, not only its program.** An interactive `codex` starts a background server, which needs the package. The first interactive start copies it, about 500 MB, into the run user's home folder.
-- **`agy` starts without questions and doesn't contain a real token.** Below `/home/ubuntu/.gemini/antigravity-cli/`, `antigravity-oauth-token` stores an expired unified placeholder sign-in, so `agy` asks for a token at each start and afakt answers with a placeholder. `cache/onboarding.json` marks onboarding complete, and `settings.json` trusts `/workspace`. Mode `0600` applies to those files and `0700` to their folders, owned by the run user because `agy` rewrites them.
-- **Credentials and conversations are never in a layer.** [Network credentials](network-credentials.md) says how an agent gets access to a model.
-
-Each harness has to fit the image's C library. Ubuntu has `glibc`, and so do the builds of Bazel and most other locked tools. Alpine has `musl`, where those don't start, so afakt builds no image with agents on it.
-
-| Harness | Build in the image |
-| --- | --- |
-| Claude Code | The build for `glibc` |
-| Codex | The build for `musl`, which is static. There's no other one for Linux |
-| `agy` | The build for `glibc`, which is its only one |
-
-For `agy`, the build takes the hash from the release on GitHub, because the vendor's own list only has the newest version.
+The image with the harnesses is a workload image like any other. [The image with the harnesses](../agents/execution.md#the-image-with-the-harnesses) says what's in it and why. This page says how afakt publishes it.
 
 ### Private packages
 
@@ -189,7 +178,10 @@ On macOS and Linux, the server has the route `POST /api/v1/image-pulls`, which d
 1. Holding the cache's lock keeps the cleanup away during the download.
 2. After the sign-in as `tbhb-agent` with that token, the server [checks who signed the image](#signature-of-the-private-image).
 3. Only parts for this CPU type that aren't in the cache yet get downloaded.
-4. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+4. The server cleans the cache down to its [size limit](#cache), unless somebody is using it, such as the `create` that asked for the pull. It remembers in memory which files the signed image has. If the cleanup fails, it logs `image cache not cleaned`, and the pull still works.
+5. The answer is the digest that the signature covers. For a tag, that's the digest of the index for all CPU types, and not of the image for this Mac.
+
+A digest whose signature fails the check also leaves the server's list, which has no reader yet.
 
 The server's log says when the registry doesn't answer or a download is too slow, and what became of it. Each failure has a name, and never quotes the registry, an address, or the token:
 
@@ -228,7 +220,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| 1 | Server | Turns the tag into a digest, once, when it accepts the spec. It picks the host's CPU type, and records the digest. The worker only attaches disks for recorded digests |
+| 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#needs-of-a-workload), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
 | 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
@@ -239,7 +231,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 - **With `--local`, the private image is the exception.** The cache only shows that content is whole. The server checks who published it, for each start and also for a cached digest, and downloads what's missing. `afakt` then takes the digest that the server answered with, and no other, from that cache, without a request to the registry. For a tag, that's the digest of the index for all CPU types, and the workload records the digest of the manifest for this Mac instead. Both programs have to use the same cache, and there's no way to start the private image offline yet.
 - **A tag can't change a running workload.** A resumed workspace uses the recorded digest, not the tag. `create` is the moment for a newer image.
 - **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Virtual machines on Windows](windows-vmm.md) has the exception.
-- **The virtual machine only boots when all its image disks are there.** Without them, a claim waits.
+- **The virtual machine only boots when all its image disks are there.** A worker gets them [before it claims the workload](scheduling.md#from-the-reservation-to-the-start).
 - **On a warm host, this saves about 7 seconds.** In a test on macOS, the first command ran after about 4.9 seconds with a finished disk, and after 11.5 to 13.3 seconds with a download in the guest.
 
 ### Unpacking
@@ -259,12 +251,12 @@ Each worker has a cache in a folder. It isn't a registry. Only the worker writes
 | `blobs/` | Downloaded layers and other parts | Their digest | Unpacking |
 | `snapshots/` | Finished disks for images | The digest of all layers in order, with the CPU type | Virtual machines |
 | `toolchains/` | Toolchain snapshots | The toolchain, the project's lock file, the CPU type, and the C library | [Image volumes](container-filesystem.md#image-volumes) |
-| `workspaces/` | [Workspace images](vm-disks.md#workspace-images) | The digest | Virtual machines |
-| `workspace-disks/` | [Saved disks](vm-disks.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
+| `workspaces/` | [Workspace images](../workspaces/contents.md#workspace-images) | The digest | Virtual machines |
+| `workspace-disks/` | [Saved disks](../workspaces/suspend-and-resume.md#the-stored-format) of suspended workspaces, encrypted | The workspace and the generation | Resuming |
 | `guest/`, `templates/` | [VM images](vm-images.md#cache) and empty disks | The digest, or the size | Virtual machines |
 
-- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
-- **Disks in active use always stay.** The cache keeps both a workload's image disk and its VM image, whether the workload runs or has stopped. The file `cache-uses` in the workload's folder names them. A file under `workload-folders/` in the cache stores the absolute path to that folder. If an unmanaged workload's supervisor has ended, the workload is `lost` and no longer keeps any cache entry from removal.
+- **The limit is 50 GB,** a constant in afakt. The cleanup runs after `create` or `run` made the new workload's disks, and after each successful pull of the private image by the server. Over the limit, what nobody used for the longest time goes first. Each use sets a file's modification time, because a system may not update the access time.
+- **Disks in active use always stay.** The cache keeps both a workload's image disk and its VM image for as long as its supervisor runs. The file `cache-uses` in the workload's folder names them. A file under `workload-folders/` in the cache stores the absolute path to that folder. Once the supervisor has ended, the workload is `lost` and no longer keeps any cache entry from removal.
 - **Cleanup and downloads take the same lock,** so one can't delete what the other is about to use. Fetches share it, and the cleanup doesn't run while anyone holds it. Downloaded parts go by age, as finished disks do. A partial download that nobody is writing goes after a day, or earlier when the cache is over its limit (proposed).
 - **Only complete image disks get their cache names.** Each build uses its own temporary folder. If Windows refuses to replace another build's read-only disk, the second build uses the disk already there.
 - **A toolchain snapshot only goes to containers with the same C library,** because compiled packages for `glibc` don't work with `musl`.
@@ -324,10 +316,10 @@ The guest agent sets these variables for each task:
 | --- | --- |
 | The registry has no such image, or no build for the CPU type | `create` fails with the reference |
 | The registry refuses the sign-in, or the server has no usable token | `create` fails, and the message has the image and what to do. The private image doesn't start, also when it's in the cache |
-| The registry doesn't answer | The worker uses its cache, if it has the digest. If not, `create` fails. For the private image, `create` fails in both cases, as it does when the server doesn't run |
-| A part doesn't match its digest | The worker deletes it and downloads it once more. After that, `create` fails |
-| Unpacking fails, or takes too long | `create` fails. The small virtual machine is gone, and nothing gets into the cache |
-| The harness isn't in the image | The server refuses the launch, and names the harness |
+| The registry doesn't answer | `create` fails if the server can't look up the digest. Later, the worker uses its cache, if it has the digest. If not, [another worker](scheduling.md#a-worker-that-cant-take-a-workload) gets the workload. For the private image, `create` fails in both cases, as it does when the server doesn't run |
+| A part doesn't match its digest | The worker deletes it and downloads it once more. After that, the start fails |
+| Unpacking fails, or takes too long | The start fails. The small virtual machine is gone, and nothing gets into the cache |
+| The harness isn't in the image | The server refuses to create the agent, and names the harness |
 | The disk isn't in the guest | `image_not_attached` from `container.create`. This is a bug in afakt |
 | A program doesn't trust the host's certificate | An error such as `unable to get local issuer certificate`. The program has its own list, and needs a setting of its own |
 
@@ -347,8 +339,8 @@ The guest agent sets these variables for each task:
 
 ## Open questions
 
-- **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. A workload of type `agent` gets the private one by default, and all others the public one (proposed).
-- **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
+- **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. The agents layer takes the private one by default, and every other workload gets the public one (proposed).
+- **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses to create the agent for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.
 - **Which images does `debug --image` accept?** The recommendation is any image that a container could use, with a message that it takes longer. A list of finished ones would be faster, and too strict for an emergency.
 - **Do the certificate settings work with today's versions?** The tests ran on Alpine, and used older versions of the harnesses. Claude Code was still a Node.js program there, and is a program of its own now. The tests have to run again on both base images. For uv, two settings were on together, and newer versions may use the name `UV_TLS_CA_STORE`.

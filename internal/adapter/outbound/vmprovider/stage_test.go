@@ -167,9 +167,8 @@ func (e *endingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	return response, errors.Join(err)
 }
 
-// A failed fetch leaves a managed workload free to launch again: it has no disk
-// yet.
-func TestFailedFetchManagedRetry(t *testing.T) {
+// A failed fetch leaves a workload free to launch again: it has no disk yet.
+func TestFailedFetchRetry(t *testing.T) {
 	t.Parallel()
 
 	reg := newFixtureRegistry(t)
@@ -182,18 +181,15 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 
 	spec.ImageRef = fixtureImage
 	spec.Labels = map[string]string{"afakt.workload": t.Name()}
-	spec.Owner = workload.Owner{WorkloadID: t.Name(), Generation: 1}
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if guest != nil || err == nil {
 		t.Fatalf("launched from wrong content: %v", err)
 	}
 
-	for _, name := range []string{"managed", bootDir + "*"} {
-		found, err := filepath.Glob(filepath.Join(provider.State, "*", name))
-		if err != nil || len(found) != 0 {
-			t.Fatalf("failed launch left %s: %v, %v", name, found, err)
-		}
+	found, err := filepath.Glob(filepath.Join(provider.State, "*", bootDir+"*"))
+	if err != nil || len(found) != 0 {
+		t.Fatalf("failed launch left %v, %v", found, err)
 	}
 
 	reg.SetIntercept(nil)
@@ -212,8 +208,8 @@ func TestFailedFetchManagedRetry(t *testing.T) {
 
 // Safety: after failed launches, the next one starts a supervisor of its own, also
 // while a process that was forked meanwhile still has the owner lock's file open.
-// That supervisor finds its boot files, however late it runs and whoever looks at
-// the folder before. The real child and the real lock rule out a synctest bubble.
+// That supervisor finds its boot files, however late it runs. The real child and
+// the real lock rule out a synctest bubble.
 func TestLateSupervisorFindsBootFiles(t *testing.T) {
 	t.Parallel()
 
@@ -241,8 +237,6 @@ func TestLateSupervisorFindsBootFiles(t *testing.T) {
 
 		defer func() { _ = gate.Close() }() // A failed check lets the supervisor go, too.
 
-		adopted := late.disturb(draw)
-
 		err := gate.Close() // Now the supervisor goes on.
 		if err != nil {
 			draw.Fatal(err)
@@ -254,14 +248,10 @@ func TestLateSupervisorFindsBootFiles(t *testing.T) {
 		if !errors.Is(err, workload.ErrStopped) || statErr != nil {
 			draw.Fatalf("the late supervisor found no boot files: %v, %v", err, statErr)
 		}
-
-		for _, handle := range adopted {
-			<-handle.done
-		}
 	})
 }
 
-// lateStart is a managed workload whose stand-in supervisor waits at a named pipe
+// lateStart is a workload whose stand-in supervisor waits at a named pipe
 // before it looks for its boot files.
 type lateStart struct {
 	provider    Provider
@@ -282,7 +272,6 @@ func newLateStart(t *testing.T) lateStart {
 		"read -r _ <'"+late.gate+"'; test -f boot/image && touch '"+late.found+"'")
 	late.spec.ImageRef = fixtureImage
 	late.spec.Labels = map[string]string{idLabel: "late"}
-	late.spec.Owner = workload.Owner{WorkloadID: "late", Generation: 1}
 
 	err := unix.Mkfifo(late.gate, privateFile)
 	if err != nil {
@@ -335,33 +324,6 @@ func (late lateStart) arrival() <-chan *os.File {
 	}()
 
 	return arrived
-}
-
-// disturb launches the workload of a supervisor that's late again, up to four
-// times. Each launch has to adopt that supervisor.
-func (late lateStart) disturb(draw *rapid.T) []*guest {
-	dir := late.provider.Folder("late")
-
-	adopted := make([]*guest, rapid.IntRange(0, 4).Draw(draw, "launches while late"))
-
-	for index := range adopted {
-		handle := new(guest)
-		handle.dir, handle.done, handle.owner = dir, make(chan struct{}), late.spec.Owner
-		handle.logPath = late.provider.supervisorLog(dir) // The boot record names it.
-
-		err := late.provider.start(draw.Context(), handle, late.spec)
-		if handle.child != nil { // Nothing else would end it.
-			_ = handle.child.Kill()
-		}
-
-		if err != nil || handle.child != nil {
-			draw.Fatalf("a second launch didn't adopt the late supervisor: %v", err)
-		}
-
-		adopted[index] = handle
-	}
-
-	return adopted
 }
 
 // The caller gets the reason from the log, also after run --rm deleted that with

@@ -10,10 +10,14 @@ import (
 	"log/slog"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
-var errNoLock = errors.New("the server's folder has no lock")
+var (
+	errNoLock         = errors.New("the server's folder has no lock")
+	errNoDatabaseLock = errors.New("the server's database has no lock")
+)
 
 // Lock is one server's sole hold on a folder or a database. It also ends when the
 // server's process does.
@@ -25,8 +29,8 @@ type Lock interface {
 	Release() error
 }
 
-// Acquire takes one lock without waiting. It also returns the path of the lock's file, or
-// "" for a lock without one.
+// Acquire takes one lock without waiting, and returns it or an error. It also returns the
+// path of the lock's file, or "" for a lock without one.
 type Acquire func(ctx context.Context) (Lock, string, error)
 
 // Unavailable stands for the lock of a server that reaches PostgreSQL only through a
@@ -51,9 +55,13 @@ type Hold struct {
 
 // Take takes the lock of the folder, and then the one of the database in PostgreSQL, so
 // that a refused server reaches no database. The built-in database is in the folder and
-// has the same lock, so database is nil for it. If database returns neither a lock nor an
-// error, the server runs without one. The function that it returns releases both.
-func Take(ctx context.Context, folder, database Acquire) (Hold, func(), error) {
+// has the same lock, so database is nil for it. namedDirect says that the operator named
+// a direct address for the database's lock. Without one, a server whose database fails
+// with [ownership.ErrPooled] warns in log and runs without that lock. The function that
+// Take returns releases both.
+func Take(
+	ctx context.Context, folder, database Acquire, namedDirect bool, log *slog.Logger,
+) (Hold, func(), error) {
 	var none Hold
 
 	first, path, err := folder(ctx)
@@ -72,14 +80,21 @@ func Take(ctx context.Context, folder, database Acquire) (Hold, func(), error) {
 	}
 
 	second, _, err := database(ctx)
-	if err != nil {
+
+	switch {
+	case errors.Is(err, ownership.ErrPooled) && !namedDirect:
+		log.WarnContext(ctx,
+			"secrets unavailable behind a pooler: set AFAKT_POSTGRES_DIRECT_URL")
+
+		return Hold{Unavailable{}, path, false}, release, nil
+	case err != nil:
 		release()
 
 		return none, func() {}, errors.Join(err)
-	}
+	case second == nil:
+		release()
 
-	if second == nil {
-		return Hold{Unavailable{}, path, false}, release, nil
+		return none, func() {}, errNoDatabaseLock
 	}
 
 	return Hold{second, path, true}, func() { _ = second.Release(); release() }, nil

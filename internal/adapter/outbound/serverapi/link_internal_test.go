@@ -1,0 +1,320 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package serverapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
+)
+
+const (
+	launchID = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz"
+	source   = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	copied   = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+)
+
+// pipe is a listener for the one connection that a download makes.
+type pipe struct{ conns chan net.Conn }
+
+func (p pipe) Accept() (net.Conn, error) {
+	conn, ok := <-p.conns
+	if !ok {
+		return nil, net.ErrClosed
+	}
+
+	return conn, nil
+}
+
+func (pipe) Close() error   { return nil }
+func (pipe) Addr() net.Addr { return new(net.UnixAddr) }
+
+// download asks a server with this handler for the launch's repository.
+func download(ctx context.Context, t *testing.T, handler http.HandlerFunc) (string, string, error) {
+	t.Helper()
+
+	listener := pipe{conns: make(chan net.Conn, 1)}
+	client := NewLink(nil)
+	client.open = func(context.Context) (net.Conn, error) {
+		near, far := net.Pipe()
+		listener.conns <- far
+
+		return near, nil
+	}
+
+	var server http.Server
+
+	server.Handler, server.Protocols = handler, client.protocols
+	go func() { _ = server.Serve(listener) }()
+
+	defer func() {
+		close(listener.conns)
+
+		_ = server.Close()
+	}()
+
+	info, file, err := client.LaunchRepository(ctx, launchID, source)
+	if err != nil || file == nil {
+		return "", "", err
+	}
+	defer func() { _ = file.Close() }()
+
+	data, err := io.ReadAll(file)
+	if info.Size != int64(len(data)) || info.Source != source || info.Commit != copied {
+		t.Errorf("got %+v with %d bytes", info, len(data))
+	}
+
+	return string(data), info.Format, err
+}
+
+// answer sends an answer that announces a size.
+func answer(writer http.ResponseWriter, status int, from, commit, size, body string) {
+	writer.Header().Set(sourceHeader, from)
+	writer.Header().Set(commitHeader, commit)
+
+	if size != "" {
+		writer.Header().Set("Content-Length", size)
+	}
+
+	writer.WriteHeader(status)
+	_, _ = io.WriteString(writer, body)
+	_ = http.NewResponseController(writer).Flush()
+}
+
+// Safety: only a whole bundle of the launch's own commit comes back.
+func TestLaunchRepository(t *testing.T) {
+	t.Parallel()
+
+	const good, body = http.StatusOK, "bundle"
+
+	long := strings.Repeat("c", 64)
+
+	for name, test := range map[string]struct {
+		status                   int
+		source, copy, size, body string
+		want                     string
+	}{
+		"whole":          {good, source, copied, "6", body, body},
+		"short":          {good, source, copied, "7", body, ""},
+		"long":           {good, source, copied, "5", body, ""},
+		"no size":        {good, source, copied, "", body, ""},
+		"empty":          {good, source, copied, "0", "", ""},
+		"other source":   {good, copied, copied, "6", body, ""},
+		"no source":      {good, "", copied, "6", body, ""},
+		"no commit":      {good, source, "", "6", body, ""},
+		"not an ID":      {good, source, strings.Repeat("B", 40), "6", body, ""},
+		"other format":   {good, source, long, "6", body, ""},
+		"unknown launch": {http.StatusNotFound, source, copied, "6", body, ""},
+		"failed Git":     {http.StatusInternalServerError, source, copied, "6", body, ""},
+		"redirect":       {http.StatusFound, source, copied, "6", body, ""},
+	} {
+		asked := make(chan string, 2)
+
+		got, format, err := download(
+			t.Context(),
+			t,
+			func(writer http.ResponseWriter, r *http.Request) {
+				asked <- r.Method + " " + r.Proto + " " + r.URL.Path
+
+				answer(writer, test.status, test.source, test.copy, test.size, test.body)
+			},
+		)
+		if got != test.want || (err == nil) != (test.want != "") || err == nil && format != "sha1" {
+			t.Errorf("%s: got %q in %q: %v", name, got, format, err)
+		}
+
+		request := <-asked
+		if request != "GET HTTP/2.0 /v1/agent-launches/"+launchID+"/repository" || len(asked) != 0 {
+			t.Errorf("%s: asked %q, and %d times more", name, request, len(asked))
+		}
+	}
+}
+
+// Liveness: a download ends 3 minutes after the request without an answer, 30 seconds
+// after the last byte, or with ctx. One that goes on isn't cut off.
+func TestLaunchRepositoryTime(t *testing.T) {
+	t.Parallel()
+
+	const parts, pause = 10, 29 * time.Second
+
+	for name, test := range map[string]struct {
+		limit  time.Duration
+		answer func(http.ResponseWriter, *http.Request)
+		took   time.Duration
+		want   error
+	}{
+		"no answer": {time.Hour, func(_ http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}, bundleLimit, errQuiet},
+		"no body": {time.Hour, func(writer http.ResponseWriter, r *http.Request) {
+			answer(writer, http.StatusOK, source, copied, "6", "")
+			<-r.Context().Done()
+		}, quietLimit, errQuiet},
+		"stops": {time.Hour, func(writer http.ResponseWriter, r *http.Request) {
+			answer(writer, http.StatusOK, source, copied, "7", "bundle")
+			<-r.Context().Done()
+		}, quietLimit, errQuiet},
+		"over": {time.Second, func(_ http.ResponseWriter, r *http.Request) {
+			<-r.Context().Done()
+		}, time.Second, context.DeadlineExceeded},
+		"slow": {time.Hour, func(writer http.ResponseWriter, _ *http.Request) {
+			answer(writer, http.StatusOK, source, copied, strconv.Itoa(parts), "")
+
+			for range parts {
+				time.Sleep(pause)
+
+				_, _ = io.WriteString(writer, "x")
+				_ = http.NewResponseController(writer).Flush()
+			}
+		}, parts * pause, nil},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), test.limit)
+			defer cancel()
+
+			started := time.Now()
+			got, _, err := download(ctx, t, test.answer)
+
+			if took := time.Since(started); took != test.took || !errors.Is(err, test.want) ||
+				test.want == nil && (err != nil || len(got) != parts) {
+				t.Errorf("%s: %d bytes and %v after %v, want %v after %v",
+					name, len(got), err, took, test.want, test.took)
+			}
+		})
+	}
+}
+
+const nameConflict = `{"code":"name-in-use"}`
+
+func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request) {
+	t.Helper()
+
+	const body = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"v1.2.3",
+		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
+		"capacity":{"cpus":0,"memory":"0B","workloads":0},
+		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"0B"},
+		"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+
+	var want serverv1.WorkerReport
+
+	raw, read := io.ReadAll(req.Body)
+	err := errors.Join(read, json.Unmarshal([]byte(body), &want))
+	got, invalid := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", raw)
+
+	if req.Method != http.MethodPost || req.RequestURI != "/v1/worker-reports" ||
+		req.ProtoMajor != 2 || err != nil || invalid != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%s %s %s: %s, %v, %v", req.Method, req.RequestURI, req.Proto, raw, err, invalid)
+	}
+}
+
+func TestReport(t *testing.T) {
+	t.Parallel()
+
+	var report worker.Report
+
+	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
+	report.OS, report.Architecture, report.Hypervisor = "macos", "arm64", "vz"
+	report.Run, report.Sequence = 3, 1
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	for _, test := range []struct {
+		status       int
+		answer, code string
+	}{
+		{200, "{}", ""},
+		{409, nameConflict, "conflict"},
+		{409, `{"code":"other"}`, "other"},
+		{503, nameConflict, "name-in-use"},
+		{503, `{"code":"workers-unavailable"}`, "workers-unavailable"},
+	} {
+		listener := listen(t)
+		client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
+
+		var server http.Server
+
+		server.Protocols = client.protocols
+		server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			checkReport(t, checker, req)
+			writer.WriteHeader(test.status)
+			_, _ = io.WriteString(writer, test.answer)
+		})
+
+		go func() { _ = server.Serve(listener) }()
+
+		err = client.Report(t.Context(), report)
+
+		switch test.code {
+		case "":
+			requireOK(t, err)
+		case "conflict":
+			if !errors.Is(err, worker.ErrNameInUse) {
+				t.Errorf("conflict: %v", err)
+			}
+		default:
+			requireCode(t, err, test.code+":", "")
+		}
+	}
+}
+
+func TestReportConnection(t *testing.T) {
+	t.Parallel()
+
+	var report worker.Report
+
+	listener := listen(t)
+	client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
+
+	listener.SetUnlinkOnClose(false)
+	requireOK(t, listener.Close())
+	requireCode(t, client.Report(t.Context(), report), unreached, "")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	_, path := serve(t, func(net.Conn) { cancel() })
+	client = NewLink(func() (string, error) { return path, nil })
+
+	err := client.Report(ctx, report)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled: %v", err)
+	}
+}
+
+func TestReportLimit(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var report worker.Report
+
+		client := NewLink(nil)
+		client.open = func(ctx context.Context) (net.Conn, error) {
+			<-ctx.Done()
+
+			return nil, ctx.Err()
+		}
+
+		start := time.Now()
+
+		requireCode(t, client.Report(t.Context(), report), "server-timeout:", "")
+
+		if took := time.Since(start); took != 20*time.Second {
+			t.Errorf("report took %s", took)
+		}
+	})
+}

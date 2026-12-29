@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Object
+title: LLM profile
+x-afakt-id: 01mazxvr6hfjaszwkj1pxv6rd8
+x-afakt-object-status: draft
+x-afakt-object:
+  defined-in:
+    - ../content/docs/knowledge/terms/llm-profile.md
+  never-shown:
+    IDs and the revision: They're for programs.

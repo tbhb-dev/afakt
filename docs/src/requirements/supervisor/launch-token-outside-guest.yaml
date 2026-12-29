@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsh4re28srszzwk3q1kn7
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the server gives the supervisor a token for a workload's streams
+  system: supervisor
+  shall: keep the token out of the guest, and add it only to its own streams to the server
+x-afakt-reason: A program in the guest that could read the token could send it to somebody outside the workload.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  not-in-guest:
+    method: test
+    level: whole
+    shows: Root in the guest finds the token in no file, variable, or request that reaches the guest.
+  on-each-stream:
+    method: test
+    level: part
+    shows: Each stream to the server has the token in its own `Authorization` header, and the guest's request inside it doesn't.

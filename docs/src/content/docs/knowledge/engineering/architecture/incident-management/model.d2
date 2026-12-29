@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  elsewhere: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+signals: Signals {
+  alarm: Alarm {
+    class: elsewhere
+  }
+  report: Report
+}
+
+incident: Incident {
+  style.bold: true
+}
+responder: Responder
+note: Note
+condition: End condition
+verification: Verification {
+  class: elsewhere
+}
+
+affected: What it affects {
+  product: Product {
+    class: elsewhere
+  }
+  system: System {
+    class: elsewhere
+  }
+  environment: Environment {
+    class: elsewhere
+  }
+  release: Release {
+    class: elsewhere
+  }
+}
+
+change: Change {
+  class: elsewhere
+}
+problem: Problem {
+  class: elsewhere
+}
+item: Work item {
+  class: elsewhere
+}
+
+signals -> incident: "open one,\nor join it"
+responder -> incident: "works on,\nand writes notes"
+incident -> note: has
+incident -> condition: has
+verification -> condition: "shows whether\nit holds"
+incident -> affected: affects
+incident -> change: "suspects, or\nends through"
+incident -> item: leads to
+problem -> incident: explains

@@ -42,7 +42,7 @@ Today, containers and the guest write to the same disk:
 
 **A full scratch disk ends the workload** (tbhb-dev/afakt#646). After a command filled `/tmp`, the next `exec` failed, because `runc` couldn't write to the guest's `/tmp`. Later ones hung, so nobody could delete the file.
 
-**Nobody can change the sizes.** Both writable disks are 2 GiB. `Resources.DiskBytes` exists in `internal/domain/workload/workload.go`, but nothing reads it.
+**People can size only two disks.** `--disk` and `resources.disks` set the workspace disk, 32 GiB by default, and the scratch disk, 64 GiB by default. A local workload keeps its home folder on the scratch disk.
 
 **ext4's reserve doesn't help.** ext4 keeps some blocks for root. A test on a local workload on macOS wrote 40 MiB more than `df` showed as available, as user 1000:
 

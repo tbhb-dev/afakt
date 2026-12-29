@@ -15,8 +15,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/workflow/activities",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/domain/agentrun",
-        "//internal/domain/workload",
+        "//internal/domain/agent",
         "//vendor/go.temporal.io/sdk/activity",
     ],
 )

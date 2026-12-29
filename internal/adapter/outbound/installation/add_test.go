@@ -16,7 +16,6 @@ import (
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/installation"
-	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/program"
 )
@@ -88,15 +87,28 @@ func add(t *testing.T, inst installation.Installation) error {
 
 	archive := bytes.NewReader(compress(t, pack(t, tar.FormatUSTAR, bundle())))
 
-	//nolint:wrapcheck // The test looks at the error itself.
 	return inst.Add(t.Context(), "v1", archive)
 }
 
-// hasMode also accepts any mode on a system without Unix permissions.
-func hasMode(info os.FileInfo, mode os.FileMode) bool {
-	_, known := files.Owner(info)
+// unixModes reports whether files here keep Unix permissions. Windows shows each file that
+// can be written to as 0666.
+func unixModes(t *testing.T) bool {
+	t.Helper()
 
-	return !known || info.Mode() == mode
+	path := filepath.Join(t.TempDir(), "probe")
+	check(t, os.WriteFile(path, nil, 0o600))
+
+	info, err := os.Stat(path)
+	check(t, err)
+
+	return info != nil && info.Mode().Perm() == 0o600
+}
+
+// hasMode also accepts any mode on a system without Unix permissions.
+func hasMode(t *testing.T, info os.FileInfo, mode os.FileMode) bool {
+	t.Helper()
+
+	return !unixModes(t) || info.Mode() == mode
 }
 
 // addWhole adds the bundle and compares the version with it.
@@ -112,7 +124,7 @@ func addWhole(t *testing.T, inst installation.Installation) {
 
 		info, err := os.Lstat(filepath.Join(folder, item.name))
 		//nolint:gosec // The mode is a constant of this file.
-		if err != nil || !hasMode(info, os.FileMode(item.mode)) {
+		if err != nil || !hasMode(t, info, os.FileMode(item.mode)) {
 			t.Errorf("%s is %v: %v", item.name, info, err)
 		}
 	}
@@ -199,7 +211,7 @@ func TestAddRepairs(t *testing.T) {
 	addWhole(t, inst)
 
 	private, err := os.Stat(filepath.Join(inst.Root, "staging"))
-	if err != nil || !hasMode(private, os.ModeDir|folderMode) {
+	if err != nil || !hasMode(t, private, os.ModeDir|folderMode) {
 		t.Errorf("staging is %v: %v", private, err)
 	}
 

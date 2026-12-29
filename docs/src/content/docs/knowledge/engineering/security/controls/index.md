@@ -38,7 +38,7 @@ updated: "2026-12-28"
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C7](control-key.md) | Control key for each workload | None | [R5](../threats/control-from-another-account.md) | Yes |
+| [C7](control-key.md) | Control key for each workload | None | [R2](../threats/virtual-machine-process-takeover.md) | Yes |
 | [C8](minimal-supervisor-environment.md) | Minimal supervisor environment | [G2](../guarantees/no-credentials.md) | [R1](../threats/host-process-takeover.md) | In part |
 | [C9](stop-without-the-guest.md) | Stop without the guest | [G5](../guarantees/stop-without-cooperation.md) | [R7](../threats/delayed-stop.md) | In part |
 
@@ -63,7 +63,6 @@ These apply to workloads with an LLM profile.
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C12](credential-in-the-server.md) | Credential stays in the server | [G2](../guarantees/no-credentials.md) | [R9](../threats/model-credential-misuse.md) | Yes |
-| [C13](private-model-socket.md) | Private socket for model requests | None | [R9](../threats/model-credential-misuse.md) | Yes |
 
 ## Network
 
@@ -78,7 +77,7 @@ These apply to `create --repo`.
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
 | [C17](no-programs-from-a-repository.md) | No programs from a repository | None | [R12](../threats/repository-code-on-the-host.md) | Yes |
-| [C18](only-the-checked-out-commit.md) | Only the checked-out commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
+| [C18](only-the-checked-out-commit.md) | Only the chosen commit | None | [R8](../threats/data-sent-out-by-a-guest.md) | In part |
 
 ## Telemetry
 
@@ -86,7 +85,7 @@ This applies only if the user sets an address for a collector.
 
 | ID | Control | Satisfies | Mitigates | Tested |
 | --- | --- | --- | --- | --- |
-| [C19](telemetry-off-by-default.md) | Telemetry off by default | None | [R13](../threats/telemetry-read-by-others.md) | In part |
+| [C13](telemetry-off-by-default.md) | Telemetry off by default | None | [R5](../threats/telemetry-read-by-others.md) | In part |
 
 ## Inside the guest
 

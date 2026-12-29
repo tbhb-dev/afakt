@@ -41,8 +41,6 @@ func newReport(answer kbquery.Answer) report {
 
 // write counts the unreadable paths and then the results as items of the
 // output, so that neither can take it over the limit.
-//
-//nolint:wrapcheck // The command wraps write errors.
 func (r report) write(out io.Writer, format string, all bool) error {
 	limit := outputLimit
 	if all {
@@ -111,7 +109,23 @@ func (r report) text() []byte {
 		if item.Description != "" {
 			fmt.Fprintf(&out, "  %s\n", cmdutil.Escape(item.Description))
 		}
+
+		writeRule(&out, item.Rule)
 	}
 
 	return out.Bytes()
+}
+
+func writeRule(out *bytes.Buffer, rule *kbquery.Rule) {
+	if rule == nil {
+		return
+	}
+
+	fmt.Fprintf(out, "  %s, %s", cmdutil.Escape(rule.ID), rule.State)
+
+	if rule.State == "active" {
+		fmt.Fprintf(out, ", %s: %s", cmdutil.Escape(rule.Level), cmdutil.Escape(rule.Text))
+	}
+
+	fmt.Fprintln(out)
 }

@@ -15,6 +15,22 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 26}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/exec-command.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-exit-status.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/failed-connection.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/shell-command/shell-resize.yaml
+    - ../../../../../../requirements/supervisor/command-limit.yaml
+    - ../../../../../../requirements/supervisor/control-key.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/workload/lost-exit-status.yaml
+    - ../../../../../../requirements/workload/not-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -62,7 +78,7 @@ The supervisor's own log is `~/Library/Logs/dev.afakt/ID.log`. If `AFAKT_STORAGE
 
 `Enter` in `vmprovider/local` first looks for the `exited` file. If it exists, the main process has ended, and the error has its status. `Enter` looks again after the other checks, because the process can end meanwhile. It refuses the command in three more cases:
 
-1. **No such workload,** because the folder doesn't exist or its record has another ID. A workload that a worker manages gets an error of its own.
+1. **No such workload,** because the folder doesn't exist or its record has another ID.
 2. **Lost.** `Lost` tries to take a shared lock on `owner`. If that works, the supervisor is gone, and `Lost` deletes the boot files that a killed supervisor leaves in the folder `boot`.
 3. **Still booting.** The `control` socket doesn't exist yet.
 
@@ -81,11 +97,10 @@ First, the client connects to `control` and sends 33 bytes: the 32-byte key, the
 | `R` | One request: `exec`, `attach`, `signal`, or `health` |
 | `S` | Shut down, and let the guest save its disks first |
 | `K` | Kill the virtual machine at once. `delete` uses this |
-| `F` | A command from a worker, for managed workloads only |
 
 - **The key** is 32 random bytes, made by `create` for this workload. The supervisor gets it on standard input, so it isn't in the arguments or the environment. The comparison takes constant time.
 - **After a wrong key,** the supervisor closes the connection without an answer.
-- **A client has 1 second** to send the 33 bytes. At most 64 connections can be in that state, and others wait in the socket's backlog.
+- **A client has 1 second** to send the 33 bytes.
 - **`R` waits until the guest is ready,** because the socket exists before the guest has booted. `S` and `K` work during the boot too.
 
 For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec` or `attach`, input and output use the same connection. For a main process that starts with `attach`, the provider sets `stdin`, `tty`, and `TERM` in `container.create` from `WorkloadSpec.Streams` (refusing `tty` without `stdin` before boot), and `attach` forwards an optional `tty_size` to `container.start` when the container has a terminal.

@@ -8,11 +8,11 @@ generated:
   by: codex/gpt-6
   at: "2026-12-25T20:09:25Z"
 x-afakt-fault-step: run
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentWorker"
@@ -21,16 +21,20 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSingleAttempt"
     shows: stand-in
-  - test: "internal/adapter/outbound/temporalserver/agent_test.go#TestAgentHistory"
+  - test: "internal/app/agent/run_test.go#TestRunnerLeftover"
     shows: stand-in
-  - test: "internal/adapter/outbound/vmprovider/stop_test.go#TestSupervisorHoldsTheLock"
+  - test: "internal/adapter/inbound/temporalworker/servertest/limits_test.go#TestAgentLaunchNumbers"
+    shows: stand-in
+  - test: "internal/adapter/inbound/temporalworker/servertest/limits_test.go#TestAgentWait"
+    shows: stand-in
+  - test: "internal/adapter/outbound/temporalserver/agent_test.go#TestAgentHistory"
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSlotWait"
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSlotTimeout"
     shows: stand-in
 x-afakt-relations:
-  handled-by: [../../../../../systems/worker.yaml]
+  handled-by: [../../../../../systems/server.yaml]
 x-afakt-code:
   - file: internal/bootstrap/worker/worker.go
     names: [Run]
@@ -40,6 +44,12 @@ x-afakt-code:
     names: [AgentWorkerOptions]
   - file: internal/adapter/outbound/temporalserver/agent.go
     names: [ending, scheduled]
+  - file: internal/adapter/outbound/vmprovider/lost.go
+    names: [WaitWorker]
+  - file: internal/app/agent/launch.go
+    names: [Result, ending]
+  - file: internal/app/agent/run.go
+    names: [checkRemoval]
   - file: internal/workflow/agent.go
     names: [AgentLauncher, RunAgent]
   - file: internal/workflow/activities/agent.go
@@ -50,19 +60,30 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 An agent launch goes to one Temporal task queue, `agents/<name>`. A worker may stop polling that queue or stop sending heartbeats while a harness runs.
 
 ## Effect
 
-The launch stays on the selected queue. If an attempt starts and then stops responding, the caller may have no exit status or output. Severity is 2 because work waits for the deadline and someone may need to reconnect the worker.
+If the worker goes away during a run, the caller loses the agent's output and exit status. Severity is 4 because people lose the agent's work, and someone may have to repeat the run. If no worker has started the launch, the caller loses only time.
 
 ## Cause
 
-- No worker polls the selected queue. A stopped worker or a mismatched queue name or namespace can leave a launch waiting.
-- The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if its timeout passes first.
+- No worker polls the selected queue. A stopped worker, a [Mac that sleeps](mac-sleeps.md), or a mismatched queue name or namespace can leave a launch waiting.
+- The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if the worker is still busy an hour after its submission. One run can last longer than that.
 - The activity runs past its deadline or stops sending heartbeats. A worker crash or lost connection can keep Temporal from receiving them.
+- The server with the built-in Temporal is away for more than some seconds, after [a crash](server-crash.md) or a stop, while the worker keeps running. The worker sends a heartbeat every 10 seconds, and the Temporal library in it ends the agent if one doesn't get through within about 5 seconds. A heartbeat may take 10 seconds, but the library gives its call only half of the time that's left. A trial with version 1.44.0 of the library and a stand-in for Temporal showed the 5 seconds. It also gives up on a result that it can't deliver within some seconds.
+
+The last cause has trials on Linux with the real server, a folder for data, and a stand-in for the agent. At `fdce40029`, a `SIGKILL` ended the server, and a new one started on the same folder:
+
+| The agent | The next server started after | The launch |
+| --- | --- | --- |
+| Ran through the outage | 0 or 5 seconds | Succeeded |
+| Ran through the outage | 12, 20, or 200 seconds | Was `lost` |
+| Ended 1 second after the `SIGKILL` | 6 or 21 seconds | Was `lost` |
+
+In an earlier trial at `97af0234a`, an agent also got through 8 seconds, and a result got through 5 seconds. In each trial at `fdce40029`, the same worker process connected to the new server and took a new launch. Nobody has tried this with a worker on another computer, or with a real agent.
 
 The embedded Temporal test reproduces empty queues, a stalled runner and a missed heartbeat with short timeouts. Probability is 2, a guess.
 
@@ -72,26 +93,40 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 ## Detection
 
-Once a workflow starts, its activity can spend at most an hour waiting and running, and at most six minutes running. A shorter workflow execution timeout cuts both limits. Temporal times out a running activity after a minute without a heartbeat. When no worker polls for the workflow itself, the workflow execution timeout applies. The server's is 61 minutes, so it cuts neither limit. A 202 response means Temporal accepted the launch. The worker may still be away.
+A 202 response to a launch means that Temporal accepted it. The worker may still be away.
 
-A read of the launch's result answers 202 while its workflow is open. Then it has the outcome `timed-out` or `lost`, with a reason such as `activity-not-started` or `heartbeat-timeout-workload-may-still-run`.
+A worker has an hour from the submission to take the launch. If it comes back after more than an hour, it takes no launch from before. Once a worker takes it, the run has the whole [time limit](../../../manual/reference/commands/afakt/afakt-server-start.1.md#start-an-agent-launch) of the request, and its activity a minute more to remove the workload. The server ends the launch's workflow an hour, the time limit, and 2 minutes after the submission. Temporal also times out a running activity after a minute without a heartbeat.
 
-After the workflow itself timed out, the server reads its history to see whether a worker could have got the launch. If that read fails, the reason is `execution-timeout-workload-may-still-run`, even if no worker had it.
+A read of the launch's result answers 202 while its workflow is open. After that, the outcome is `timed-out` or `lost`, with a reason such as one of these:
 
-After a launch times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID. Only a worker that polls the queue can log them.
+- `activity-not-started`: no worker ran it.
+- `heartbeat-timeout-workload-may-still-run`: the worker stopped sending heartbeats during the run, or the server was away for more than some seconds. A read says this about a minute after the last heartbeat.
+- `execution-timeout-workload-may-still-run`: the time ran out, and a worker may have had the launch. The server also says this if it can't read the launch's history.
 
-On restart and after each launch ends, the worker logs `worker slot check` with its ID. After two minutes with a busy slot, the worker stops polling, fails, and names the workload. Queued launches stay in the queue.
+After a run times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID.
+
+On restart and after each launch ends, the worker logs `worker slot check` with the ID of its last workload. If the slot is still busy after two minutes, the worker stops with an error that says `clear slot with 'afakt workload delete --local` and that ID. Queued launches stay in the queue.
+
+A worker also exits if Temporal doesn't answer at its start, with `worker: dial Temporal: failed reaching server`. The error for a namespace that Temporal doesn't know has `start Temporal worker: failed reaching server` and the namespace's name. A running worker can lose its namespace too, for example when its SSH forward leads to another Temporal service that doesn't have it. After about two minutes, it logs `Worker received non-retriable error. Shutting down.` and exits.
 
 ## Handling
 
 ### What afakt does
 
-When the runner returns `timed-out` or `lost` with a workload ID, the activity checks that ID. If the workload remains, or if the check can't confirm its removal, the worker logs a warning and ends the reason with `-workload-may-still-run`. If Temporal loses the activity before it can return, there may be no workload ID in the result.
+When someone reads the result, the server reports the launch as `timed-out` or `lost`. afakt doesn't start it again. If Temporal gave up on the launch, the result has only the launch ID, the outcome, and the reason.
+
+If the worker itself ends a run as `timed-out` or `lost` and knows the workload's ID, it checks that workload. If the workload remains, or if the check can't confirm its removal, the worker logs a warning and ends the reason with `-workload-may-still-run`.
 
 ### What to do
 
-Read the launch's result. Check that the worker is polling the expected queue in the server's current Temporal namespace. Look for the workload named in a startup error or cleanup warning and follow [the steps for a workload left running](workload-left-running.md) if it remains. Review any partial output before submitting another launch.
+1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output in it.
+2. If the reason, a warning, or the slot error says that a workload may remain, look for it [on the worker's computer](workload-left-running.md#what-to-do). You can't undo `delete`, which ends everything in it and removes its files, so [copy what you need](main-process-ends-first.md#what-to-do) first.
+3. Check that the worker runs and polls the right queue in the server's current Temporal namespace. The server's log lines have the current `temporal` and `namespace`. With the built-in Temporal, the namespace is always `afakt`. Its address stays the same if the server has a folder for data, unless another program has the port at a start, or the file with the port is missing or damaged. Without such a folder, each start changes the address and [loses the earlier launches](agent-result-lost.md).
+4. If the worker runs with the right values and takes launches, leave it running, and go on with step 6. Before you stop a worker that still runs, [check it for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save the launch's files, and wait until it ends. Stopping the worker ends the launch and deletes those files. Do this also after a 404, which doesn't show that the worker is free.
+5. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. A restart of the server alone isn't a reason, if the address is the same: in tests, a worker on the server's computer connected again by itself. If a worker on another computer doesn't take launches after that, start it again too. After a restart of a server with the built-in Temporal, [the steps for its launches](agent-result-lost.md#what-to-do) apply too. Launches still in the queue run after that, if you sent their requests less than an hour before the worker takes them.
+6. Read the result again. As long as the answer has status 202, the launch is still in the queue or at work, so don't send the request again, because both launches would run.
+7. If the launch has ended without the result that you need, you can send the request again. Unless the reason is `activity-not-started` or `repository-unavailable`, the agent may have done part of it already.
 
 ### Not built yet
 
-Nobody has decided about more. The built-in Temporal has no sign-in (`tbhb-dev/afakt#1391`), and the worker doesn't check who submitted a launch to its queue.
+The plan is that a silent worker doesn't end a launch anymore. After a minute, the launch [shows as unreachable](../architecture/workloads/scheduling.md#failures) and goes on. Only a person ends it.

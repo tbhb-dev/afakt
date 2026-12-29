@@ -1,0 +1,9 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "fileutil",
+    srcs = ["file.go"],
+    importmap = "go.tbhb.dev/afakt/vendor/mvdan.cc/sh/v3/fileutil",
+    importpath = "mvdan.cc/sh/v3/fileutil",
+    visibility = ["//visibility:public"],
+)

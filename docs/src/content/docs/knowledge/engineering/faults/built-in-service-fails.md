@@ -8,20 +8,25 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:02:38Z"
 x-afakt-fault-step: run
-x-afakt-fault-leads-to: wrong-answer
-x-afakt-fault-response: none
-x-afakt-fault-severity: 2
+x-afakt-fault-leads-to: work-lost
+x-afakt-fault-response: fail
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests: []
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
+  can-cause: [agent-result-lost.md, agent-launch-unacknowledged.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
     names: [RegisterAPI, Health, Enable]
+  - file: internal/adapter/inbound/httpapi/secrets.go
+    names: [secretProblem]
+  - file: internal/app/llmgateway/gateway.go
+    names: [unresolved]
   - file: internal/adapter/outbound/temporalserver/server.go
     names: [Start]
 ---
@@ -30,17 +35,20 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | None | 2 | 2 | 4 | Reproduced | No |
+| [Server](../../../../../systems/server.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | No |
 
 By default, Temporal, the message bus and the database all run inside the server's process. One of them can fail while the process goes on.
 
 ## Effect
 
-The server says that it's ready while it can't do its job. That hides the problem. Severity is 2 because work stops until a person finds out.
+The server says that it's ready while it can't do its job, which hides the problem. If that's the built-in Temporal, nobody can start an agent or read a result until the restart, and a launch that runs can end without a result. A server without a folder for data [loses all launches and their results](agent-result-lost.md) at the restart. Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
 
 ## Cause
 
-Temporal running out of memory, or the database file being on a full disk. Nobody has seen one fail in a running server, so probability is a guess. A test did stop all three. At `00763aa28`, a real server on a full disk still answered 200 to `/readyz`.
+- **A full disk** under the database file. Reproduced on Linux at `00763aa28`: a real server on a full disk still answered 200 to `/readyz`. Since then, the history of the built-in Temporal is in the same folder, and nobody has tried a full disk again.
+- **A bug** that stops one service and not the whole process. A trial did stop all three services, and `/readyz` still answered 200, but nobody recorded its commit.
+
+Nobody has seen one fail in ordinary use, so probability is 2, a guess.
 
 ## Prevention
 
@@ -48,17 +56,27 @@ None.
 
 ## Detection
 
-None. In the test, `/readyz` still answered 200, and `/api/v1/health` still said `ok`. `/readyz` checks services that run outside the server, and whether [the server's own files](server-folder-deleted.md) are still there. It doesn't check whether the built-in services still work.
+The server doesn't notice by itself. `/readyz` and `/api/v1/health` still answer 200. `/readyz` checks services that run outside the server, and whether [the server's own files](server-folder-deleted.md) are still there. It doesn't check whether the built-in services still work.
+
+Only a request that needs the failed service shows it:
+
+- **Temporal doesn't answer.** The start of an agent launch, or a read of its result, fails with status 503 and `temporal-unavailable`. The message is `Temporal did not acknowledge the launch` or `Temporal didn't answer`.
+- **The server can't read the database.** Model requests fail with status 503, `database-unavailable`, and `afakt can't read its database`. Most requests about secrets, LLM profiles, and new agent launches fail with status 500.
+- **The server can't write to the database.** Model requests that have to load a secret fail with status 503, `audit-unavailable`, and `the audit log can't be written`.
 
 ## Handling
 
 ### What afakt does
 
-Nothing.
+It answers those requests with an error. It doesn't start the service again.
 
 ### What to do
 
-If work stops, restart the server. That clears the jobs in the built-in Temporal.
+1. If the disk is full, [free some space](mac-disk-full.md#what-to-do) and try again. A restart doesn't free any.
+2. If that doesn't help, read the results that you need, if the server still returns them. Without a folder for data, a restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md). With one, the history is in a file. In a test, a finished launch kept its result after the server got a `SIGKILL`. Nobody has tried that after Temporal itself failed.
+3. If the server uses the built-in Temporal, a restart can end a running launch. [Check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker) now, even if Temporal doesn't answer, because its agent can still be at work. Save its files, and wait until it ends.
+4. Restart the server.
+5. Follow [the steps for launches and workers](agent-result-lost.md#what-to-do) if the server uses the built-in Temporal. They say whether the workers have to restart too. Leave the workers alone if you have a Temporal service of your own.
 
 ### Not built yet
 

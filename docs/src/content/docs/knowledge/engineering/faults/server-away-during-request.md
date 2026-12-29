@@ -8,11 +8,11 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:33:00Z"
 x-afakt-fault-step: request
-x-afakt-fault-leads-to: work-blocked
+x-afakt-fault-leads-to: work-lost
 x-afakt-fault-response: fail
-x-afakt-fault-severity: 2
+x-afakt-fault-severity: 4
 x-afakt-fault-probability: 2
-x-afakt-fault-criticality: 4
+x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/adapter/outbound/llmlink/client_test.go#TestServerGoneAndBack"
@@ -23,6 +23,7 @@ x-afakt-tests:
     shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]
+  can-cause: [agent-result-lost.md]
 x-afakt-code:
   - file: internal/adapter/inbound/llmproxy/errors.go
     names: [refuseSend]
@@ -36,21 +37,26 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
+| [Supervisor](../../../../../systems/supervisor.yaml) | Fail | 4 | 2 | 8, critical | Reproduced | Stand in |
 
 A workload's supervisor passes the model requests of its agent to the server. The workload keeps running when the server stops, but its requests can't get through.
 
 ## Effect
 
-The agent tries for two or three minutes and then gives up. An answer that had begun breaks off, and the agent sends that request again. Severity is 2, because work stops until the server is back and somebody starts the agent again. Its files and its conversation stay.
+The agent tries for two or three minutes and then gives up. An answer that had begun breaks off, and the agent sends that request again. What's left after it gives up depends on how it started:
+
+- **With `exec` or `shell`,** its files and its conversation stay in the workload.
+- **With `run --rm` or an agent launch,** afakt removes the workload when the agent ends, and both are gone. With the built-in Temporal, a launch ends sooner, because [its worker ends the agent](remote-worker-unavailable.md#cause) when the server is away for more than some seconds.
+
+Severity is 4, because people lose that work. A server with the built-in Temporal, but without a folder for data, also [loses all agent launches and their results](agent-result-lost.md) when it stops, even if it's back soon.
 
 ## Cause
 
-[A crash of the server](server-crash.md), an update, or [a restart of PostgreSQL](postgresql-down.md), which makes the server stop itself. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. With a real workload on a Mac and a stand-in for the server, requests failed while the server was away, and worked again without a restart of the workload.
+[A crash of the server](server-crash.md), or an update. [A PostgreSQL that goes away](postgresql-down.md) stops the server too, but with PostgreSQL there are no agents that could send a request. Reproduced at `00763aa28` with Claude Code 2.1.330 and the server's own code, with stand-ins for the keychain and the provider. One test killed the server, and another one stopped it. Probability is 2, a guess, as for a crash. With a real workload on a Mac and a stand-in for the server, requests failed while the server was away, and worked again without a restart of the workload.
 
 ## Prevention
 
-None.
+After a `SIGHUP`, the server [waits for the last API or model request that it counts](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description), so it doesn't cut off a model answer. New requests still fail until a server runs again.
 
 ## Detection
 
@@ -71,11 +77,21 @@ Claude Code tries 10 more times, and waits longer before each try:
 | 20 seconds | Went on by itself, 15 seconds after the server was back |
 | The whole time | Ended its turn with the error after two and a half minutes |
 
+In an agent launch with the built-in Temporal, the worker can end the agent before that.
+
 The new server has to read the secret from the keychain again. If [macOS has locked that](keychain-locked.md), the agent goes on trying, but somebody has to open the keychain.
 
 ### What to do
 
-Start the server again. If the agent has given up by then, start it again too. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
+If the server still runs, look for [its missing socket](model-socket-missing.md#what-to-do) first. A restart breaks off open requests and can end a running agent launch, and a built-in Temporal without a folder for data [loses all launches and their results](agent-result-lost.md).
+
+If the server has stopped, start it again. If the agent has given up by then, the next step depends on how it started:
+
+- **With `exec` or `shell`:** start it again in the same workload. `claude --continue` takes up the last conversation in the same folder. In a trial with a stand-in for the provider, it sent that conversation, but nobody saw the turn finish.
+- **As the main process of a workload that you kept:** `exec` and `shell` no longer work there. Don't delete the workload before you [copy its files](main-process-ends-first.md#what-to-do).
+- **With `run --rm`:** repeat the run.
+
+For an agent launch, it depends on Temporal. The built-in one needs [the steps after a restart](agent-result-lost.md#what-to-do). With a separate Temporal service, [read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you send the request again.
 
 ### Not built yet
 

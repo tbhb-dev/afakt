@@ -36,7 +36,10 @@ go_binary(
     importpath = "go.tbhb.dev/afakt/cmd/afakt-server",
     pure = "on",
     tags = ["no-remote-cache-upload"],
-    visibility = ["//test/e2e/afakt:__pkg__"],
+    visibility = [
+        "//internal/bootstrap/worker:__pkg__",
+        "//test/e2e/afakt:__pkg__",
+    ],
     x_defs = {"main.version": "{BUILD_EMBED_LABEL}"},
 )
 

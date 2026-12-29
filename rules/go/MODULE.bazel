@@ -120,6 +120,11 @@ go_mod_proxy.from_file(
 )
 use_repo(go_mod_proxy, "gomod_fixture_proxy", "gomod_retracted_proxy", "self_go_mod_proxy")
 
+# For the analysis test of go_nogo_test, which needs a second repository.
+nogo_other_repo = use_repo_rule("//tests/analysis:other_repo.bzl", "nogo_other_repo")
+
+nogo_other_repo(name = "nogo_other_repo")
+
 # The Go SDK the tests build with, from go.mod's toolchain line; consumers
 # bring their own. Keep the archive pins aligned with go.mod's toolchain.
 # //tools:go_sdk_checksums verifies them against Go's published release list.

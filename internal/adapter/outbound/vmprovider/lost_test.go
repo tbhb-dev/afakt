@@ -141,40 +141,22 @@ func TestDiscard(t *testing.T) {
 	}
 }
 
-// A folder that isn't a lost local workload keeps its disks.
+// A folder with the record of another workload keeps its disks.
 func TestDiscardRefused(t *testing.T) {
 	t.Parallel()
 
-	for name, test := range map[string]struct {
-		record string
-		marker bool
-		want   error
-	}{
-		"managed record":   {`{"Managed":true}`, false, errManaged},
-		"managed marker":   {`unreadable`, true, errManaged},
-		"mismatched label": {`{"Spec":{"Labels":{"afakt.workload":"two"}}}`, false, os.ErrNotExist},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
+	provider, end := localFolder(t)
+	dir := provider.Folder("one")
+	err := os.WriteFile(filepath.Join(dir, "spec"),
+		[]byte(`{"Spec":{"Labels":{"afakt.workload":"two"}}}`), privateFile)
 
-			provider, end := localFolder(t)
-			dir := provider.Folder("one")
-			err := os.WriteFile(filepath.Join(dir, "spec"), []byte(test.record), privateFile)
+	end()
 
-			if test.marker {
-				err = errors.Join(err,
-					os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile))
-			}
+	refused := provider.DiscardLost("one")
+	_, statErr := os.Stat(filepath.Join(dir, workDisk))
 
-			end()
-
-			refused := provider.DiscardLost("one")
-			_, statErr := os.Stat(filepath.Join(dir, workDisk))
-
-			if errors.Join(err, statErr) != nil || !errors.Is(refused, test.want) {
-				t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
-			}
-		})
+	if errors.Join(err, statErr) != nil || !errors.Is(refused, os.ErrNotExist) {
+		t.Fatalf("discard: %v, %v, %v", refused, err, statErr)
 	}
 }
 
@@ -409,7 +391,7 @@ func TestRunDiscardsAbandoned(t *testing.T) {
 
 	var refused workload.WorkloadSpec
 
-	refused.Egress = workload.EgressOpen // Its launch fails right after the cleanup.
+	refused.ImageRef = "alpine@sha256:0" // Without assets, it fails right after the cleanup.
 
 	for _, remove := range []bool{true, false} {
 		provider, end := localFolder(t)

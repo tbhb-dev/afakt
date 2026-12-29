@@ -20,9 +20,9 @@ import (
 	"time"
 	"unicode"
 
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
-	socketshost "go.tbhb.dev/afakt/internal/driver/sockets/host"
 	"go.tbhb.dev/afakt/internal/support/errs"
 )
 
@@ -42,6 +42,8 @@ type Client struct {
 	uid     int // The user that the socket and the server have to belong to.
 	peerUID func(fd uintptr) (int, error)
 	open    func(context.Context) (net.Conn, error) // connect, except in a test.
+
+	protocols *http.Protocols // Nil is HTTP/1.1.
 }
 
 // New returns a client for a program with this version. socket returns the path, or ""
@@ -51,8 +53,10 @@ func New(version string, socket func() (string, error)) *Client {
 		version: version,
 		socket:  socket,
 		uid:     os.Geteuid(),
-		peerUID: socketshost.New().Peer,
+		peerUID: sockets.Peer,
 		open:    nil,
+
+		protocols: nil,
 	}
 	client.open = client.connect
 
@@ -87,7 +91,15 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 	status, raw, err := c.send(limited, ask)
 	if err == nil {
 		// The request's own limit can be nearly over by now.
-		return c.decode(ctx, ask.path, status, raw, answer)
+		err = c.decode(ctx, ask.path, status, raw, answer)
+		if ask.path == reportsPath && status == http.StatusConflict {
+			problem, ok := errors.AsType[*errs.CodeError](err)
+			if ok && problem.Code == "name-in-use" {
+				return worker.ErrNameInUse
+			}
+		}
+
+		return err
 	}
 
 	if limited.Err() != nil {
@@ -97,7 +109,6 @@ func (c *Client) do(ctx context.Context, ask call, answer any) error {
 	return err
 }
 
-//nolint:forbidigo // do limits each request. A command shows the fault to the person, and doesn't report it.
 func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt"+ask.path,
 		bytes.NewReader(ask.body))
@@ -113,15 +124,7 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 	}
 	defer func() { _ = conn.Close() }()
 
-	// Using the transport itself follows no redirect. It has no proxy, and repeats a
-	// request only on a connection that had an earlier one.
-	//nolint:exhaustruct_v5 // Go's defaults for the rest.
-	transport := &http.Transport{
-		DisableKeepAlives: true,
-		DialContext:       func(context.Context, string, string) (net.Conn, error) { return conn, nil },
-	}
-
-	response, err := transport.RoundTrip(request)
+	response, err := c.transport(conn).RoundTrip(request)
 	if err == nil {
 		defer func() { _ = response.Body.Close() }()
 
@@ -132,6 +135,19 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 	}
 
 	return 0, nil, stopped(" before it answered." + ask.unsure())
+}
+
+// transport sends one request on conn. Using it directly follows no redirect. It has no
+// proxy, and repeats a request only on a connection that had an earlier one.
+//
+//nolint:forbidigo // The callers limit each request. A command shows the fault.
+func (c *Client) transport(conn net.Conn) *http.Transport {
+	//nolint:exhaustruct_v5 // Go's defaults for the rest.
+	return &http.Transport{
+		Protocols:         c.protocols,
+		DisableKeepAlives: true,
+		DialContext:       func(context.Context, string, string) (net.Conn, error) { return conn, nil },
+	}
 }
 
 // connect opens a connection to a server that runs as the client's own user. A

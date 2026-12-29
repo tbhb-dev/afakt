@@ -15,9 +15,16 @@ export function generateId({ entry, data }) {
   return data.slug ?? entry.replace(/\.mdx?$/, "").replace(/(^|\/)index$/, "")
 }
 
+// Many links name the same file, so this parses each text once. No caller changes the result.
+const parsed = new Map()
+function fields(text, parse) {
+  if (!parsed.has(text)) parsed.set(text, parse(text))
+  return parsed.get(text)
+}
+
 // The page of a system is below that of the system it's part of. The page of the whole is the index.
 function systemPath(file, parse) {
-  const [up] = parse(readFileSync(file, "utf8"))["x-afakt-relations"]?.["part-of"] ?? []
+  const [up] = fields(readFileSync(file, "utf8"), parse)["x-afakt-relations"]?.["part-of"] ?? []
   return up ? path.posix.join(systemPath(path.resolve(path.dirname(file), up), parse), path.basename(file, ".yaml")) : ""
 }
 
@@ -27,8 +34,8 @@ export function resolveLink(value, fileURL, root, base, parse) {
   const file = fileURLToPath(url)
   const entry = relativePath(root, file)
   let href
-  // These records are YAML files outside the docs folder. A requirement and a system have a page. A need and a constraint each have an anchor on a list.
-  const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
+  // These records are YAML files outside the docs folder. A requirement and a system have a page. A need, a constraint, an object and each part of one have an anchor on a list.
+  const [, record, name] = /^\.\.\/\.\.\/(requirements|needs|objects|relationships|calls-to-action|attributes|constraints|systems)\/(.+)\.yaml$/.exec(entry) ?? []
   const [, area, topic] = /^\.\.\/\.\.\/rules\/(engineering|design)\/(.+)\.yaml$/.exec(entry) ?? []
   if (area) {
     href = path.posix.join(base, "knowledge", area, "rules", topic, "/")
@@ -38,6 +45,10 @@ export function resolveLink(value, fileURL, root, base, parse) {
     href = path.posix.join(base, "knowledge/engineering/systems", systemPath(file, parse), "/")
   } else if (record === "needs") {
     href = path.posix.join(base, "knowledge/product/needs", "/") + "#" + name
+  } else if (record === "objects") {
+    href = path.posix.join(base, "knowledge/product/objects", "/") + "#" + name
+  } else if (["relationships", "calls-to-action", "attributes"].includes(record)) {
+    href = path.posix.join(base, "knowledge/product/objects", "/") + "#" + record + "-" + name
   } else if (record === "constraints") {
     href = path.posix.join(base, "knowledge/engineering/constraints", "/") + "#" + name
   } else if (entry.startsWith("../") || entry.endsWith(".dsl")) {
@@ -45,7 +56,7 @@ export function resolveLink(value, fileURL, root, base, parse) {
       relativePath(path.resolve(".."), file)
   } else if (/\.mdx?$/.test(entry)) {
     const source = readFileSync(file, "utf8")
-    const data = parse(source.split(/^---\s*$/m)[1])
+    const data = fields(source.split(/^---\s*$/m)[1], parse)
     const id = generateId({ entry, data })
     href = path.posix.join(base, id, "/")
   } else return

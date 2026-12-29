@@ -14,6 +14,10 @@ go_library(
     deps = [
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/outbound/serverapi",
+        "//internal/adapter/outbound/workeridentity",
+        "//internal/app/agent",
+        "//internal/app/workerreport",
         "//internal/app/workload",
         "//internal/bootstrap/localworkload",
         "//internal/config",
@@ -26,15 +30,20 @@ go_library(
 go_test(
     name = "worker_test",
     srcs = ["worker_internal_test.go"],
+    data = ["//cmd/afakt-server:afakt-server_pure"],  # keep
     embed = [":worker"],
+    env = {"AFAKT_SERVER_TEST_BINARY": "$(rootpath //cmd/afakt-server:afakt-server_pure)"},  # keep
+    rundir = ".",
     tags = ["no-remote-cache-upload"],
     deps = [
+        "//internal/adapter/inbound/temporalworker",
         "//internal/adapter/outbound/temporalserver",
-        "//internal/adapter/outbound/vmprovider",
+        "//internal/app/workerreport",
         "//internal/config",
-        "//internal/domain/agentrun",
-        "//internal/domain/workload",
+        "//internal/domain/agent",
+        "//internal/domain/worker",
         "//internal/driver/files",
         "//internal/driver/programs/host",
+        "//internal/support/testkit",
     ],
 )

@@ -10,7 +10,6 @@ import (
 	"slices"
 
 	"go.tbhb.dev/afakt/internal/driver/folders"
-	"go.tbhb.dev/afakt/internal/driver/folders/host"
 )
 
 // assetsEnv names the variable with the operator's own folder for the assets.
@@ -21,7 +20,7 @@ const assetsEnv = "AFAKT_STORAGE_ASSETS"
 func LocalFolders(
 	ctx context.Context, lookup func(string) (string, bool),
 ) (folders.Folders, error) {
-	return Loader{Folders: host.New()}.Local(ctx, lookup)
+	return Loader{Folders: folders.Resolver{}}.Local(ctx, lookup)
 }
 
 // Local loads workload settings without applying server flags or addresses. It
@@ -46,20 +45,19 @@ func (l Loader) Local(
 
 	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
 
-	//nolint:wrapcheck // The driver says which folder is missing.
 	return l.Folders.Local(ctx, lookup, assets)
 }
 
 // CheckSocket refuses a path that's too long for a Unix socket on this system.
 func CheckSocket(path string) error {
-	return host.New().CheckSocket(path) //nolint:wrapcheck // The driver names the path.
+	return folders.CheckSocket(path)
 }
 
-// CheckModelSocket refuses a path that can't be the server's socket for model
-// requests. It only looks at the path, and creates nothing.
+// CheckModelSocket refuses a path that can't be the server's socket for
+// supervisors. It only looks at the path, and creates nothing.
 func CheckModelSocket(path string) error {
 	if path == "" {
-		return fmt.Errorf("an LLM profile needs an absolute AFAKT_STORAGE_ASSETS: %w",
+		return fmt.Errorf("link.sock needs an absolute path for AFAKT_STORAGE_ASSETS: %w",
 			os.ErrInvalid)
 	}
 
@@ -72,14 +70,7 @@ func CheckModelSocket(path string) error {
 	return nil
 }
 
-// ModelsEnabled reports whether the server takes model requests from local
-// workloads. They need a path for the socket, and leave to use Unix sockets.
+// ModelsEnabled reports whether the server can listen on the supervisors' socket.
 func (c *Config) ModelsEnabled() bool {
 	return c.Folders.Link != "" && slices.Contains(c.Server.UnauthenticatedBinds, "unix")
-}
-
-// PrepareDirectory creates a private directory. On Unix it also refuses a
-// symbolic link or another user's directory, and sets the mode to 0700.
-func PrepareDirectory(path string) error {
-	return host.New().PrepareDirectory(path) //nolint:wrapcheck // The driver names the path.
 }

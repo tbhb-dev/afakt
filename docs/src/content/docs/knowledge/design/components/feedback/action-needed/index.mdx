@@ -1,0 +1,41 @@
+---
+type: Component Reference
+title: Action needed
+description: Show what waits for a person, with the next step they can take.
+tags: [design-system, components, feedback]
+status: experimental
+updated: "2026-12-28"
+---
+
+import Example from "../../../../../../../components/Example.astro"
+import NewSecret from "@afakt/ui/ActionNeeded/NewSecret.example.tsx"
+import newSecretSource from "@afakt/ui/ActionNeeded/NewSecret.example.tsx?raw"
+
+Show what waits for a person, with the next step they can take.
+
+<Example source={newSecretSource}>
+  <NewSecret client:visible />
+</Example>
+
+## When to use
+
+Use one box for each record that waits for a person. Put the boxes below the [Page header](/knowledge/design/components/navigation-and-shell/page-header/).
+
+## Anatomy
+
+- The heading identifies the record.
+- A [State chip](/knowledge/design/components/status/state-chip/) with the state `Decision` says what it needs.
+- One sentence says what happened and what to do.
+- A command to copy goes into a [Code block](/knowledge/design/components/code-and-logs/code-block/), if there's one.
+
+## States
+
+With a command, end the sentence so that it leads into the block. Without one, put a link into the sentence as the next step. Never show a command that doesn't exist. Remove the box when the record no longer needs a person.
+
+## Content
+
+Write the sentence and the command only. Leave dates and other facts to the record.
+
+## Phone
+
+A long title or state wraps. A long command scrolls inside its block.

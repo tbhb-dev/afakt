@@ -2,6 +2,7 @@
 # Copyright Tony Burns
 # The Astro rules own this package, including virtual imports and generated fields.
 # gazelle:ignore
+# gazelle:exclude testdata
 # gazelle:exclude src/content.config.ts
 # gazelle:exclude src/design-tabs.ts
 # gazelle:exclude src/page-dates.ts
@@ -14,11 +15,13 @@ load("@afakt_rules//lint:defs.bzl", "tree_check_test")
 load("@afakt_rules//repo:defs.bzl", "repo_files")
 load("@afakt_rules_astro//:defs.bzl", "astro_build", "astro_check_test", "astro_dev")
 load("@afakt_rules_playwright//:defs.bzl", "playwright_js_test")
+load("@afakt_rules_typescript//:defs.bzl", "depcruise_rules_test", "depcruise_test")
 load("@aspect_rules_js//js:defs.bzl", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
 load("//docs:sidebar.bzl", "sidebar_configs")
 
-repo_files()
+# testdata holds imports that //docs:boundaries_rules_test wants refused.
+repo_files(exclude = ["testdata/**"])
 
 # Every file, because a page can name any code. A pull request needs a very good
 # reason to check everything. Whoever moves code sees the page that still names
@@ -64,6 +67,26 @@ tree_check_test(
         "--root",
         ".",
         "type:Policy",
+    ],
+)
+
+tree_check_test(
+    name = "kb_query_rule_test",
+    size = "small",
+    srcs = [
+        ":repo_files",
+        "//:docs_schemas",
+    ],
+    min_files = 1,
+    output_guard = r"^  go-layout-003, active, must: ",
+    tool = "//cmd/af",
+    tool_args = [
+        "kb",
+        "query",
+        "--plain",
+        "--root",
+        ".",
+        "id:go-layout-003",
     ],
 )
 
@@ -174,7 +197,7 @@ astro_dev(
 
 js_test(
     name = "links_test",
-    size = "small",
+    size = "medium",
     data = [
         ":dist",
         ":node_modules/parse5",
@@ -214,8 +237,13 @@ PAGES = glob(
 
 RECORDS = glob(
     [
+        "src/alarms/*",
+        "src/attributes/*",
+        "src/calls-to-action/*",
         "src/constraints/*",
         "src/needs/*",
+        "src/objects/*",
+        "src/relationships/*",
         "src/requirements/**",
         "src/rules/**",
         "src/systems/*",
@@ -465,7 +493,9 @@ CONTROL_CODE = [
     "//internal/driver/sockets:repo_files",
     "//internal/adapter/supervisor/guesttest:repo_files",
     "//internal/adapter/supervisor:repo_files",
+    "//internal/app/agent:repo_files",
     "//internal/app/llmgateway:repo_files",
+    "//internal/app/secrets:repo_files",
     "//internal/app/supervisor:repo_files",
     "//internal/app/workload:repo_files",
     "//internal/bootstrap/localworkload:repo_files",
@@ -547,6 +577,29 @@ js_test(
     size = "small",
     data = PAGES + [":node_modules/yaml"],
     entry_point = "rfcs.test.mjs",
+)
+
+# The slow shapes of the build: work for each page or diagram that's done once.
+js_test(
+    name = "shared_work_test",
+    size = "small",
+    data = glob([
+        "src/records/*",
+        "src/terms/*",
+    ]) + [
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/@afakt/starlight-theme",
+        ":node_modules/@afakt/tokens",
+        ":node_modules/astro",
+        ":node_modules/mdast-util-to-string",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+    ],
+    entry_point = "shared-work.test.mjs",
 )
 
 js_test(
@@ -686,4 +739,28 @@ js_test(
         ":node_modules/yaml",
     ],
     entry_point = "markdown.test.mjs",
+)
+
+depcruise_test(
+    name = "boundaries_test",
+    srcs = [":repo_files"],
+    dirs = ["."],
+    node_modules = [":node_modules"],
+    strip_prefix = "docs",
+)
+
+# Each rule of .dependency-cruiser.cjs still refuses its planted imports.
+depcruise_rules_test(
+    name = "boundaries_rules_test",
+    srcs = [
+        "package.json",
+        "tsconfig.json",
+    ],
+    cases = {
+        "testdata/boundaries/cycle": "no-cycle",
+        "testdata/boundaries/test-helper-import": "no-test-imports",
+        "testdata/boundaries/test-import": "no-test-imports",
+        "testdata/boundaries/test-mjs-import": "no-test-imports",
+    },
+    node_modules = [":node_modules"],
 )

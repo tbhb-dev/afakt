@@ -15,6 +15,10 @@ generated:
       at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 16}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../constraints/docker-socket-is-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -26,8 +30,8 @@ Whoever writes a workload's spec shouldn't have to know every security setting o
 
 | Preset | In short | Default for |
 | --- | --- | --- |
-| `strict` | The root filesystem is read-only. Tasks run without root and under Landlock | Workloads of the type `agent` |
-| `standard` | About what `docker run` gives. Most images work without changes | All other types |
+| `strict` | The root filesystem is read-only. Tasks run without root and under Landlock | Workloads that the agents layer creates |
+| `standard` | About what `docker run` gives. Most images work without changes | All others |
 | `privileged` | Root in the virtual machine, without limits | Nothing. Someone has to ask for it |
 
 **The security boundary is the [virtual machine](containment.md),** whatever the preset. A looser preset lets a container do more to its own guest, and to nobody else's. The [network policies](network-policies.md) apply on the host, and the preset has no effect on them.
@@ -101,7 +105,7 @@ How common problems with an unchanged image show up:
 | A tool writes outside the work folders, `/go` for one | Fails. A scratch volume at that path helps, and starts with the image's files | Works in a main process. In a command, it works if the run user may write there |
 | `sudo` | Fails | Works in a main process. Fails in a command |
 | `apt-get install` as root | Fails | Works in a main process |
-| The image's `PATH`, groups, and home folder | Kept. A new home disk [starts with the image's files](container-filesystem.md#first-contents) | The same |
+| The image's `PATH`, groups, and home folder | Kept. A new home disk [starts with the image's files](../workspaces/contents.md#first-contents-of-the-home-folder) | The same |
 
 ## Development containers
 
@@ -113,7 +117,7 @@ A [development container](https://containers.dev/) is an image with the tools of
 2. A list of known fields turns into fields of the spec: the user, environment, hooks, ports, and resources. A Feature for Docker turns into `addons: [docker]`.
 3. afakt refuses every other field, and the message names it. Files for Compose are among them, until workloads can have more than one container.
 
-**Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task, which runs through `exec` in a container that `catatonit` holds open. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. `agent` workloads don't run hooks.
+**Hooks** are the commands of such a file, such as `onCreateCommand`, `postCreateCommand`, and `postStartCommand`. Each one is a task, which runs through `exec` in a container that `catatonit` holds open. A hook is the repository's code and not a person's command, so it has the limits of a main process. In `standard`, a hook can use `sudo`. In `strict`, a hook that needs more fails, and the create reports it. Workloads of the agents layer don't run hooks.
 
 **An image never raises its own level.** Development containers can ask for rights in a label of the image, such as `SYS_PTRACE` or no system call filter. Every layer could add one. afakt reads the label only to say what it ignored.
 
@@ -175,15 +179,15 @@ A template can set the same fields. The command line and the request come after 
 | Who asks | Limit |
 | --- | --- |
 | A person or a service, through the API | The server's policies for `workloads.create`. They see `addons` and `security_level` (the highest effective level in the spec) |
-| An agent's launch | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
+| Whoever creates an agent | The `security` field in the agent's profile. It has a `default` and a `max`, and both are `strict` unless the profile says something else |
 | A person with `--local` | None. The virtual machine is a process of their own. The event log of the workload records the level |
 | A program in a guest | It can't ask. Guests have no access to this API |
 
 - **The first releases have no policies in the API.** Until then, whoever can create a workload can create a `privileged` one. The virtual machine and the network rules apply all the same.
 - **Nothing can raise the level of a running workload.** `afakt workload update` has no `security` field.
 - **The `max` of an agent belongs to the agent.** Later changes can only lower it.
-- **Whoever starts a launch may choose its level,** up to the `max` of its agent's profile. Without a choice, it gets the `default`.
-- **A launch as root,** with `run_as: root`, needs a `max` of `standard` or higher.
+- **Whoever creates an agent may choose its level,** up to the `max` of its profile. Without a choice, it gets the `default`.
+- **An agent that runs as root,** with `run_as: root`, needs a `max` of `standard` or higher.
 
 ### Other rules for a workload
 
@@ -222,13 +226,13 @@ A debug container doesn't get more than that, even if the container that it look
 - **The spec as someone wrote it.**
 - **The settings of each container after all steps,** in `resolved_security`. That's every setting, with `addons`, `effective_level`, `preset`, and `preset_version`. `afakt workload view` shows them. The audit record of the create has the level.
 
-**Each change of a setting in a preset raises its version,** and the release notes list it. After a [suspend](lifecycle.md#suspend-and-resume), the new workload has the settings of the old one, so an update of afakt doesn't change it halfway. The server checks its permissions again, and a tighter policy can refuse it. New workloads get the newest version.
+**Each change of a setting in a preset raises its version,** and the release notes list it. After a [suspend](../workspaces/suspend-and-resume.md), the new workload has the settings of the old one, so an update of afakt doesn't change it halfway. The server checks its permissions again, and a tighter policy can refuse it. New workloads get the newest version.
 
 ## When something is wrong
 
 | Situation | Result |
 | --- | --- |
-| The effective level is above what the caller or the profile allows | The server refuses the spec or the launch: `security-not-allowed`, with the setting |
+| The effective level is above what the caller or the profile allows | The server refuses the spec of the workload or the agent: `security-not-allowed`, with the setting |
 | An add-on needs a higher level than the caller may use | The same error, with the name of the add-on |
 | `write_paths` has a folder in `/.afakt`, `/proc`, or `/sys` | The server refuses the spec |
 | `devcontainer.json` has a field that afakt doesn't know | The create fails, with the name of the field (proposed) |
@@ -262,7 +266,7 @@ Presets don't exist yet, and a spec can't change these settings:
 - **The root filesystem is writable.** Everything runs as user 1000, commands too, so most of it isn't writable for them.
 - **The container has the default 14 capabilities,** and its processes have none.
 - **`no_new_privs` is on.** There's no system call filter and no Landlock.
-- **Docker** is a switch in the workload's resources, `Resources.Docker`, and nothing checks the level.
+- **There's no setting for Docker.**
 
 ## Open questions
 

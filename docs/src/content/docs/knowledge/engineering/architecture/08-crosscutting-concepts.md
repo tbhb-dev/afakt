@@ -2,14 +2,11 @@
 description: Concepts that apply across afakt's building blocks.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:00:41Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T04:30:10Z"
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -31,16 +28,14 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
 
-`main` isn't there yet: `internal/domain/port` still declares some of these interfaces. They move beside their callers, and the package goes away (planned).
-
 ## Sources of truth
 
 | Owner | Truth |
 | --- | --- |
-| Database | Fenced and queryable state: launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. |
+| Database | Fenced and queryable state: agents, launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
-| JetStream object store | Prompts, inputs, artifacts, and session archives. |
+| JetStream object store | The server opens `CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The design also calls for prompts, artifacts, and session archives. |
 | JetStream key-value store | The link registry. |
 | Open Container Initiative (OCI) artifacts | Disk bytes. The database records the digest of each, and a worker attaches a recorded digest, never a tag. |
 | Secret store | Secret values. |
@@ -48,13 +43,16 @@ Independent adapters never import each other. When one adapter needs another's w
 
 A copy that disagrees with its owner is wrong.
 
-## Records, outbox, and events
+## Records and events
 
-- **Outbox.** A change and its outbox row commit in one transaction. The relay workflow for the outbox publishes each row to the event stream, deduplicated by the row's ID.
-- **Events.** An event is a CloudEvents invalidation with the subject `afakt.events.<project>.<kind>.<resource>`. It states what changed and its revision, and a client reads the resource again for its state. Resources with no project use `_operator`.
+- **Events.** A change and its event commit in one transaction, and readers get the event through NATS. The [events architecture](events/index.md) has the details, and the [events standard](../../../../../rules/engineering/events.yaml) has the rules.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. afakt trims published outbox rows older than the watch window, the span in which a watch client can resume from its cursor, and never trims unpublished rows. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. Cleanup runs as Temporal schedules.
+
+## Audit
+
+The [audit log](audit/index.md) says who did what and which rule allowed it. Its records are events in a [public schema](audit/record.md), so that other tools can read them. Whatever gives access waits for its record, and whatever takes access away never does. Each answer from the log says [which writers have reported, and up to when](audit/reading.md#coverage).
 
 ## Leases and fencing
 
@@ -65,7 +63,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
-| Workspace disk generation | Park and resume against stale disks. |
+| Workspace disk generation | Suspend and resume against stale disks. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
 
 Transcript appends also include the stream's expected last sequence and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
@@ -74,20 +72,20 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - The API shows TypeIDs: a prefix for the entity, then a 26-character base32 suffix. A path takes the suffix, with or without its prefix, and a wrong prefix returns `404 id-prefix-mismatch`.
 - PostgreSQL stores UUIDv7 and SQLite stores TypeID text. Lists page newest first by ID.
-- Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`, and reject duplicates.
+- Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`. At most one workflow is open for each ID. After a failed one, the server can start another, which goes on from the records in the database.
 - Identifiers are stable for life and never reused. A retired identifier keeps its record.
 
 ## Idempotency and concurrency
 
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- Bootstrap, hydrate, attach actions and transcript appends are idempotent, so retries are safe.
+- The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
 
 ## Configuration
 
 The [configuration standard](../../../../../rules/engineering/configuration.yaml) sets the rules this section applies.
 
-afakt's configuration comes in kinds: process config, secrets, per-launch config from profiles pinned in the launch spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
+afakt's configuration comes in kinds: process config, secrets, per-agent config from profiles pinned in the agent spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
 
 Process config loads in layers, and each layer overrides the one before it. The layers, in order, are schema defaults, the system file, the user file, `.afakt/config.toml`, the repository-local file, the worktree file, the environment, and flags.
 
@@ -119,7 +117,7 @@ Every automatic or agent action has an authority level: `act-alone`, `act-then-t
 The [observability architecture](observability/index.md) has the details, and the [observability standard](../../../../../rules/engineering/observability.yaml) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
-- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
+- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the workload's identity. The server adds the launch and its agent from its own records. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
 - **Health.** The API serves `GET /api/v1/health`. Detectors read logs, traces and metrics, and agent responders query them through the API.
 - **Measures.** A measure tracks whether a part of afakt does its work. It starts an investigation and never changes behavior by itself. Each measure has a counter-measure.
 
@@ -131,5 +129,5 @@ Field names are `snake_case`. A name whose unit isn't clear ends with the unit: 
 
 - In the handshake on the worker link, each side sends its build. The server accepts workers at its own version and the one before.
 - Running workload supervisors keep their build until their workload ends.
-- Workflow changes use Temporal worker versioning, and CI replays recorded histories against each build.
+- A new server version [replaces the open dispatchers](workloads/scheduling.md#updates). For the other workflows, CI replays recorded histories against each build.
 - Database migrations move forward and never roll back.

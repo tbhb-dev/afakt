@@ -6,11 +6,13 @@ package af_test
 import (
 	"context"
 	"embed"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/af"
@@ -48,6 +50,49 @@ func TestAssemble(t *testing.T) {
 	code := af.Main(t.Context(), args, &out, &out, "test")
 	if code != 0 || !strings.Contains(out.String(), "K1 Changes (Rules, draft, ") {
 		t.Errorf("exit %d, output %q", code, &out)
+	}
+}
+
+// A wrong argument ends a command before it reads its output flags.
+func TestUsageErrors(t *testing.T) {
+	t.Setenv("AFAKT_OUTPUT", "plain")
+
+	const locl = "unknown flag: --locl"
+
+	// Without a command, the error is text. With one, it's JSON with that command's help.
+	for _, test := range []struct{ args, command, message string }{
+		{"--locl --json", "af", locl},
+		{"version --locl --json", "af version", locl},
+		{"kb --locl --json", "af kb", locl},
+		{"kb assemble --locl --json", "af kb assemble", locl},
+		{"kb assemble --json", "af kb assemble", "give --file or --id and use nonempty values"},
+		{"kb check --locl --json", "af kb check", locl},
+		{"kb check --json --locl", "af kb check", locl},
+		{"kb generate-id --locl --json", "af kb generate-id", locl},
+		{"kb query --locl --format json", "af kb query", locl},
+		{"pr --locl --json", "af pr", locl},
+		{"pr check --locl --json", "af pr check", locl},
+		{"pr coverage --locl --json", "af pr coverage", locl},
+		{"pr size --locl --json", "af pr size", locl},
+		{"pr size --json", "af pr size", "accepts 2 arg(s), received 0"},
+		{"kb check --locl", "", locl},
+		{"kb check --locl -- --json", "", locl},
+		{"kb check --json --locl --plain", "", locl},
+		{"kb check --format hook --locl --json", "", locl},
+	} {
+		want := "error: usage: " + test.message + "\n"
+		if test.command != "" {
+			want = `{"code":"usage","exit_code":1,"hint":"` + test.command + ` --help","message":"` +
+				test.message + `","schema_version":"v1"}` + "\n"
+		}
+
+		var stdout, stderr strings.Builder
+
+		code := af.Main(t.Context(), strings.Fields(test.args), &stdout, &stderr, "test")
+		if code != 1 || stdout.Len() != 0 || stderr.String() != want {
+			t.Errorf("%s: exit %d, stdout %q, stderr %q, want %q",
+				test.args, code, &stdout, &stderr, want)
+		}
 	}
 }
 
@@ -126,4 +171,34 @@ func TestGitEndsFirst(t *testing.T) {
 	if code != 2 {
 		t.Errorf("exit %d, want 2 (stdout %q, stderr %q)", code, &stdout, &stderr)
 	}
+}
+
+func TestBlockedHookDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer func() {
+			_ = reader.Close()
+			_ = writer.Close()
+		}()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		start := time.Now()
+		code := af.Main(
+			ctx,
+			[]string{"agent", "check-command", "--bad"},
+			io.Discard,
+			writer,
+			"test",
+		)
+
+		synctest.Wait()
+
+		if code != 2 || time.Since(start) != 10*time.Millisecond {
+			t.Fatalf("exit %d after %v with blocked standard error", code, time.Since(start))
+		}
+	})
 }

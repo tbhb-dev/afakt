@@ -19,7 +19,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -40,6 +39,7 @@ type starter struct {
 	free     uint64
 	start    Start
 	attached Attached
+	guest    Guest  // What a launch returns.
 	booting  func() // Called in the middle of the boot of a run, and of a copy.
 }
 
@@ -60,18 +60,20 @@ func (s *starter) Open(context.Context) (Boot, string, error) {
 func (s *starter) Check(_ context.Context, path string) error { return s.pass("check " + path) }
 
 func (s *starter) Prepare(context.Context) (Disk, error) {
-	return Disk{Free: s.free, Template: "/assets/workspace.ext4"}, s.pass("prepare")
+	return Disk{Folder: "/state", Template: "/assets/workspace.ext4"}, s.pass("prepare")
 }
+
+func (s *starter) Free(folder string) (uint64, error) { return s.free, s.pass("free " + folder) }
 
 func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 	return "resolved " + image, s.pass("resolve")
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Launch(_ context.Context, start Start) (port.Guest, error) {
+func (s *starter) Launch(_ context.Context, start Start) (Guest, error) {
 	s.start = start
 
-	return nil, s.pass("launch")
+	return s.guest, s.pass("launch")
 }
 
 //nolint:ireturn // As the interface says.
@@ -83,7 +85,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	ctx context.Context, _ string,
+	ctx context.Context, _, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
@@ -93,9 +95,9 @@ func (s *starter) Bundle(
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
+func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
-func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
+func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
@@ -108,7 +110,8 @@ func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFu
 
 func (s *starter) service() Service {
 	return Service{
-		Host: s, ModelSocket: s, Signals: s, Terminal: s, Repository: s, Unavailable: nil,
+		Host: s, ModelSocket: s, DiskSpace: s, Signals: s, Terminal: s, Repository: s,
+		Unavailable: nil,
 	}
 }
 
@@ -130,7 +133,7 @@ func TestCreateSteps(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		var opts workload.LocalOptions
 
-		steps := []string{"open", "prepare", "resolve", "launch"}
+		steps := []string{"open", "prepare", "free /state", "resolve", "launch"}
 
 		if rapid.Bool().Draw(run, "profile") {
 			opts.LLMProfile = tryProfile
@@ -161,6 +164,11 @@ func TestCreateSteps(t *testing.T) {
 			(workloadID == "") != failed {
 			run.Errorf("failing at %q gives %q, %v", host.fails, workloadID, err)
 		}
+
+		// Without a number, nobody knows whether the disk has space.
+		if fault, named := faults.Of(err); named {
+			run.Errorf("failing at %q names the fault %q", host.fails, fault)
+		}
 	})
 }
 
@@ -172,7 +180,7 @@ func TestNothingStarted(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		host, command, want := newStarter(""), []string{"\xff"}, []string(nil)
 		if full {
-			host.free, command, want = 0, nil, []string{"open", "prepare"}
+			host.free, command, want = 0, nil, []string{"open", "prepare", "free /state"}
 		}
 
 		var (
@@ -204,7 +212,8 @@ func TestNothingStarted(t *testing.T) {
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
 		check("run", "", err)
 
-		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
+		_, code, err := host.service().
+			RunMain(t.Context(), opts, nil, nil, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -222,7 +231,7 @@ func startOf(workloadID string) Start {
 	var want Start
 
 	want.Profile, want.Spec.ImageRef = tryProfile, "resolved alpine"
-	want.Spec.Command = []string{startCommand}
+	want.Spec.Command, want.Spec.Resources.Disks = []string{startCommand}, startOptions().Disks
 	want.Spec.Labels = map[string]string{workloadLabel: workloadID}
 
 	return want
@@ -232,6 +241,7 @@ func startOptions() workload.LocalOptions {
 	var opts workload.LocalOptions
 
 	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, workerName
+	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	return opts
 }
@@ -290,39 +300,96 @@ func TestRunStart(t *testing.T) {
 	}
 }
 
-// Only a worker's run always removes its workload, and has the worker's name.
+// Only a worker's run always has an input, removes its workload, and has the worker's name.
+// With a bundle, it also has the command that checks it out.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
 
-	host := newStarter("run")
+	command := []string{startCommand}
+	bundle := sized(3)
 
-	workloadID, _, err := host.service().
-		RunMain(t.Context(), startOptions(), []string{startCommand}, io.Discard, io.Discard)
-	want := startOf(workloadID)
-	want.Remove, want.Worker = true, workerName
+	checkout, _, err := runInRepository(workspaceDir, *bundle, allThree(), command, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
-		!reflect.DeepEqual(host.start, want) {
-		t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+	for _, test := range []struct {
+		bundle *workload.BundleInfo
+		args   []string
+	}{{nil, command}, {bundle, checkout}} {
+		host := newStarter("run")
+
+		workloadID, _, err := host.service().
+			RunMain(t.Context(), startOptions(), test.bundle, allThree(), command, nil, io.Discard, io.Discard)
+		want := startOf(workloadID)
+		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
+		want.Spec.Command = test.args
+
+		if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) ||
+			workloadID == "" ||
+			!reflect.DeepEqual(host.start, want) {
+			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+		}
 	}
 }
 
 // After the boot, a worker's run has the status of the main process, and the error of a
-// removal that failed.
+// removal that failed. A repository that wasn't checked out has no status of the command.
 func TestRunMainEnd(t *testing.T) {
 	t.Parallel()
 
-	host, attached := newStarter(""), newStubborn(errRepoLocked)
-	host.attached = attached
+	for _, test := range []struct {
+		bundle  *workload.BundleInfo
+		removal error
+		code    int
+		want    error
+	}{
+		{nil, nil, workload.KilledStatus, nil},
+		{nil, errRepoLocked, workload.KilledStatus, errRepoLocked},
+		{sized(3), nil, UnknownStatus, workload.ErrNotCheckedOut},
+		{sized(3), errRepoLocked, UnknownStatus, workload.ErrNotCheckedOut},
+	} {
+		host, attached := newStarter(""), newStubborn(test.removal)
+		host.attached = attached
 
-	close(attached.killed)
+		close(attached.killed)
 
-	_, code, err := host.service().
-		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
-	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
-		errors.Is(err, workload.ErrNotStarted) {
-		t.Errorf("the worker's run: %d, %v", code, err)
+		_, code, err := host.service().
+			RunMain(t.Context(), startOptions(), test.bundle, allThree(), nil, nil, io.Discard, io.Discard)
+		if code != test.code || !errors.Is(err, test.want) ||
+			test.removal != nil && !errors.Is(err, test.removal) ||
+			errors.Is(err, workload.ErrNotStarted) {
+			t.Errorf("the worker's run: %d, %v, want %d, %v", code, err, test.code, test.want)
+		}
 	}
+}
+
+// Safety: a bundle with another size than its own starts nothing. Its last bytes would
+// come from the input of the command, or go there.
+func TestRunMainBundleSize(t *testing.T) {
+	t.Parallel()
+
+	for size, data := range map[int64]io.ReadSeeker{0: nil, 2: allThree(), 4: allThree()} {
+		host := newStarter("")
+
+		_, code, err := host.service().RunMain(t.Context(), startOptions(), sized(size),
+			data, nil, strings.NewReader("l"), io.Discard, io.Discard)
+		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
+			len(host.steps) != 0 {
+			t.Errorf("%d bytes: %d, %v after %q", size, code, err, host.steps)
+		}
+	}
+}
+
+// allThree are the bytes of each bundle in these tests.
+func allThree() io.ReadSeeker { return strings.NewReader("all") }
+
+// sized is a bundle that claims a size.
+func sized(size int64) *workload.BundleInfo {
+	info := new(workload.BundleInfo)
+	info.Size = size
+
+	return info
 }
 
 // If nobody can read the ID, nothing boots.

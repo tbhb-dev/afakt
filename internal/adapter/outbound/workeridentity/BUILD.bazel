@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library", "go_test")
+
+repo_files()
+
+go_library(
+    name = "workeridentity",
+    srcs = ["workeridentity.go"],
+    importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/workeridentity",
+    visibility = ["//:__subpackages__"],
+    deps = [
+        "//internal/app/workerreport",
+        "//internal/domain/typeid",
+        "//internal/driver/files",
+        "//internal/driver/folders",
+        "//internal/support/atomicfile",
+        "//internal/support/idbytes",
+    ],
+)
+
+go_test(
+    name = "workeridentity_test",
+    srcs = ["workeridentity_internal_test.go"],
+    args = ["-rapid.nofailfile"],
+    embed = [":workeridentity"],
+    deps = [
+        "//internal/support/atomicfile",
+        "//vendor/pgregory.net/rapid",
+    ],
+)

@@ -9,6 +9,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -22,10 +24,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"go.tbhb.dev/afakt/internal/adapter/control"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
 
 // Each of these is refused before anything reaches a supervisor.
@@ -47,48 +47,6 @@ func TestEarlyRefusals(t *testing.T) {
 	}
 }
 
-// A start that finds a live supervisor with its boot record adopts it, and
-// removes the folder once that supervisor lets go of the lock.
-func TestStartAdopts(t *testing.T) {
-	t.Parallel()
-
-	var plan boot
-
-	plan.Key = make([]byte, control.KeySize)
-	handle := new(guest)
-	handle.dir, handle.done = t.TempDir(), make(chan struct{})
-	lock := filepath.Join(handle.dir, ownerLock)
-
-	err := errors.Join(writeBoot(handle.dir, plan), atomicfile.Create(lock))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	held, err := files.TryLock(lock, files.Exclusive)
-	if err != nil || held == nil {
-		t.Fatal(err)
-
-		return // For the nil analyzer.
-	}
-
-	err = new(Provider).start(t.Context(), handle, plan.Spec)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	err = held.Unlock()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	<-handle.done
-
-	_, err = os.Stat(handle.dir)
-	if !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the folder stayed", err)
-	}
-}
-
 // Safety: whatever closes the owner lock leaves it free, even while a process
 // that was forked meanwhile still has a copy of the open file.
 func TestOwnerLockIsReleased(t *testing.T) {
@@ -98,11 +56,6 @@ func TestOwnerLockIsReleased(t *testing.T) {
 		"reap": func(_ Provider, handle *guest) {
 			lock, _ := files.TryLock(filepath.Join(handle.dir, ownerLock), files.Exclusive)
 			go handle.reap(new(exec.Cmd), handle.dir, lock, nil) // Its supervisor is gone.
-
-			<-handle.done
-		},
-		"monitor": func(_ Provider, handle *guest) {
-			go handle.monitor(handle.dir)
 
 			<-handle.done
 		},
@@ -124,26 +77,50 @@ func TestOwnerLockIsReleased(t *testing.T) {
 			provider, end := localFolder(t)
 			end()
 
-			// These keep the folder, so that each round finds it as it was.
+			// A folder in place of the record stops each start before its fetch.
 			dir := provider.Folder("one")
+			record := filepath.Join(dir, "spec")
 
-			err := errors.Join(
-				os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile),
-				os.WriteFile(filepath.Join(dir, "spec"), []byte("unreadable"), privateFile),
-			)
+			err := errors.Join(os.Remove(record), os.Mkdir(record, privateDir))
 			if err != nil {
 				t.Fatal(err)
+			}
+
+			if name == "discard" { // It fails, so that the next round finds the lock's file.
+				keepEntries(t, dir)
 			}
 
 			checkReleased(t, filepath.Join(dir, ownerLock), func() {
 				handle := new(guest)
 				handle.dir, handle.done = dir, make(chan struct{})
-				handle.owner.Generation = 1
+				handle.keep.Store(true) // Each round finds the folder.
 
 				use(provider, handle)
 			})
 		})
 	}
+}
+
+// keepEntries keeps what's in dir from being deleted until the test ends.
+func keepEntries(t *testing.T, dir string) {
+	t.Helper()
+
+	if os.Geteuid() == 0 {
+		t.Skip("root can delete any file")
+	}
+
+	//nolint:gosec // Without the write right, nobody can delete its entries.
+	err := os.Chmod(dir, 0o500)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { freeEntries(dir) })
+}
+
+// freeEntries ends what [keepEntries] does.
+func freeEntries(dir string) {
+	_ = os.Chmod(dir, privateDir) //nolint:gosec // A folder needs the execute bit.
 }
 
 // checkReleased calls use until 20 calls had their lock file copied while they
@@ -417,6 +394,11 @@ func checkShortCommand(t *testing.T, script string, want int, recorded bool, rea
 	failed, globErr := filepath.Glob(filepath.Join(provider.State, "*"+failedEnd))
 
 	_, workErr := os.Stat(filepath.Join(provider.Folder("short"), workDisk))
+	record, recordErr := os.Stat(filepath.Join(provider.Folder("short"), "spec"))
+
+	if recordErr != nil || record.Mode().Perm() != privateFile { // It has the control key.
+		t.Fatalf("boot record: %v, %v", record, recordErr)
+	}
 
 	err = errors.Join(err, globErr, workErr)
 	if err != nil || status != want || ended != recorded || !errors.Is(exitErr, reason) ||
@@ -496,43 +478,58 @@ func fullDisk(t *testing.T) func() {
 	}
 }
 
-// A launch that fails on a folder that isn't its own leaves everything in it.
-func TestFailedStartKeepsOthersFolder(t *testing.T) {
+// Safety: a start fails on a folder that exists, and its files stay the same, also
+// once nobody holds its lock.
+func TestStartRefusesExistingFolder(t *testing.T) {
 	t.Parallel()
 
-	for name, change := range map[string]func(dir string, end func()) error{
-		"another process holds the lock": func(string, func()) error { return nil },
-		"no lock file yet": func(dir string, _ func()) error {
-			//nolint:gosec // The folder can't be written to.
-			return errors.Join(os.Remove(filepath.Join(dir, ownerLock)), os.Chmod(dir, 0o500))
-		},
-		"managed": func(dir string, end func()) error {
-			end()
-
-			return os.WriteFile(filepath.Join(dir, "managed"), nil, privateFile)
-		},
-	} {
+	for name, held := range map[string]bool{"a supervisor holds it": true, "nobody does": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
 			provider, end := localFolder(t)
+			if !held {
+				end()
+			}
+
 			dir := provider.Folder("one")
-			changed := change(dir, end)
+			before := contents(t, dir)
 
 			var spec workload.WorkloadSpec
 
 			spec.Labels = map[string]string{idLabel: "one"}
-			spec.ImageRef = fixtureImage // Unlike the record in the folder.
+			spec.ImageRef = "alpine@sha256:0" // A start that went on would end here.
 
 			_, err := provider.Launch(t.Context(), spec)
-			_, statErr := os.Stat(filepath.Join(dir, workDisk))
-			_ = os.Chmod(dir, privateDir) //nolint:gosec // A folder needs the execute bit.
-
-			if err == nil && os.Geteuid() != 0 || errors.Join(changed, statErr) != nil {
-				t.Fatalf("launch: %v, %v, disk: %v", err, changed, statErr)
+			if !errors.Is(err, os.ErrExist) || !maps.Equal(contents(t, dir), before) {
+				t.Fatalf("launch: %v, folder: %v", err, contents(t, dir))
 			}
 		})
 	}
+}
+
+// contents returns each name under dir, with what its file holds.
+func contents(t *testing.T, dir string) map[string]string {
+	t.Helper()
+
+	found := map[string]string{}
+	folder := os.DirFS(dir)
+
+	err := fs.WalkDir(folder, ".", func(name string, entry fs.DirEntry, err error) error {
+		var data []byte
+		if err == nil && !entry.IsDir() {
+			data, err = fs.ReadFile(folder, name)
+		}
+
+		found[name] = string(data)
+
+		return errors.Join(err)
+	})
+	if err != nil {
+		t.Log(err) // A folder that's gone has no files, and the comparison says so.
+	}
+
+	return found
 }
 
 // A deletion that fails leaves the log for the reason, and a folder for the next

@@ -75,19 +75,7 @@ func start(t *testing.T, serve func(context.Context, net.Listener) error) fixtur
 		t.Fatal(err)
 	}
 
-	var protocols http.Protocols
-
-	protocols.SetUnencryptedHTTP2(true)
-
-	var dialer net.Dialer
-
-	//nolint:exhaustruct_v5 // Go's defaults.
-	transport := &http.Transport{
-		Protocols: &protocols,
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "unix", path)
-		},
-	}
+	transport := clientTo(path)
 
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -100,9 +88,30 @@ func start(t *testing.T, serve func(context.Context, net.Listener) error) fixtur
 	return fixture{client: transport, stop: stop, done: done}
 }
 
-func serving(own func(net.Conn) bool, to gateway) func(context.Context, net.Listener) error {
+// clientTo returns a client of the socket at path.
+func clientTo(path string) *http.Transport {
+	var protocols http.Protocols
+
+	protocols.SetUnencryptedHTTP2(true)
+
+	var dialer net.Dialer
+
+	//nolint:exhaustruct_v5 // Go's defaults.
+	return &http.Transport{
+		Protocols: &protocols,
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialer.DialContext(ctx, "unix", path)
+		},
+	}
+}
+
+func serving(own func(net.Conn) bool, next gateway) func(context.Context, net.Listener) error {
 	return func(ctx context.Context, listener net.Listener) error {
-		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, own, to)
+		var opts supervisorlink.Options
+
+		opts.Own = own
+
+		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, opts, next)
 	}
 }
 
@@ -290,7 +299,7 @@ func TestOwn(t *testing.T) {
 	// Refuses the first connection alone.
 	running := start(t, serving(func(net.Conn) bool { return asked.Add(1) > 1 }, echo))
 
-	_, _, err := running.fetch(t, route, "hi", nil)
+	_, _, err := running.fetch(t, "/v1/worker-reports", "hi", nil)
 	if err == nil {
 		t.Error("another user got an answer")
 	}

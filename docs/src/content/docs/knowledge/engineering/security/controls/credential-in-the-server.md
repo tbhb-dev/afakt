@@ -28,8 +28,18 @@ x-afakt-code:
     names: [Strict]
   - file: internal/app/llmgateway/stream.go
     names: [providerHosts]
-  - file: internal/bootstrap/server/models.go
+  - file: internal/bootstrap/server/server.go
     names: [provider]
+x-afakt-values:
+  - text: 45 seconds
+    file: internal/app/secrets/secrets.go
+    code: "agyRenewalLimit = 45 * time.Second"
+  - text: five minutes
+    file: internal/app/secrets/secrets.go
+    code: "codexRenewalLimit = 5 * time.Minute"
+  - text: a minute
+    file: internal/app/secrets/creator.go
+    code: "run.retry = time.Now().Add(time.Minute)"
 x-afakt-requirements:
   - id: only-the-placeholder
     text: The credential takes the place of the exact placeholder. The rest of what a program wrote doesn't change.
@@ -104,7 +114,9 @@ A request goes to a fixed host for the profile's provider, whatever host it name
 
 Before the server sends anything there, it checks the provider's certificate and refuses a private address. The guest gets only the placeholder.
 
-When an agy sign-in needs renewal, the server runs the installed `agy` in a private temporary home. `agy` sets up its own connections to Google. On a Mac, the server requires Google's signature on the tool. The server admits only one renewal per secret while it holds the database lock. Workloads keep using the placeholder during renewal.
+When an `agy` or a Codex sign-in needs renewal, the server runs the installed `agy` or `codex` in a private temporary home, with the whole sign-in and its refresh token. It sets up its own connections, `agy` to Google and `codex` to OpenAI.
+
+`agy` gets at most 45 seconds, and `codex` at most five minutes, also after the request that waited has given up. The server removes the temporary home when the renewal ends. While it retries a save that failed, the home stays. The server admits only one renewal per secret while it holds the database lock, and after a failed one, it waits a minute. Workloads keep using the placeholder during renewal.
 
 ## Requirements
 
@@ -122,10 +134,11 @@ When an agy sign-in needs renewal, the server runs the installed `agy` in a priv
 
 ## Limits
 
+- The checks of the provider's certificate and address, and of redirects, are for the requests that the server sends. During a renewal, `agy` and `codex` make their own connections, and the server doesn't check them.
 - The server doesn't search the provider's answers. If one quoted the credential, the workload would see it ([A7](../assumptions/provider-keeps-the-credential.md)).
 - The credential works for whatever the provider lets it do, because the server passes on every request. With Codex, that's whatever ChatGPT accepts from this sign-in. With `agy`, it's whatever those two hosts accept.
 - A request with another credential also goes to the provider, unchanged ([R8](../threats/data-sent-out-by-a-guest.md)).
 
 ## Source files
 
-`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`models.go`](../../../../../../../../internal/bootstrap/server/models.go) picks that policy.
+`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`run.go`](../../../../../../../../internal/bootstrap/server/server.go) picks that policy.

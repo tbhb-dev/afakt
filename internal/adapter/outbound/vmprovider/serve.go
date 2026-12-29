@@ -62,18 +62,15 @@ type session interface {
 func (plan boot) machine(ctx context.Context) (workload.Machine, error) {
 	var none workload.Machine
 
-	if plan.Spec.Egress == workload.EgressPolicy || plan.Spec.Resources.Docker {
-		return none, workload.ErrUnsupported
-	}
+	resources := plan.Spec.Resources
 
-	disks, diskArgs, err := plan.storage(ctx, scratchSize, workspaceSize)
+	disks, diskArgs, err := plan.storage(ctx, resources.Disks.Scratch, resources.Disks.Workspace)
 	if err != nil {
 		return none, err
 	}
 
-	resources := plan.Spec.Resources
-
-	args, err := plan.firstBoot("panic=1"+diskArgs+packArgument(resources), workDisk)
+	// The guest loads no pack of kernel modules.
+	args, err := plan.firstBoot("panic=1"+diskArgs+" afakt.packs=none", workDisk)
 	if err != nil {
 		return none, err
 	}
@@ -160,21 +157,12 @@ func serve(stopping *halt, connect Connect, driver func(dir string) hypervisor.D
 
 	room := newReception()
 
-	var fence *authority
-
-	if plan.Managed {
-		fence, err = newAuthority(plan.Spec.Labels["afakt.workload"])
-		if err != nil {
-			return err
-		}
-	}
-
 	closeSocket, err := plan.listen(func(conn net.Conn, opcode byte) {
 		// Only commands wait for boot. A stop is served at any step.
 		if opcode == control.CommandOp {
 			room.serve(stopping.stopped, conn)
 		} else {
-			handleRequest(conn, opcode, stopping.request, fence)
+			handleRequest(conn, opcode, stopping.request)
 		}
 	})
 	if err != nil {
@@ -359,17 +347,17 @@ func sign(spec *workload.Machine) (*guestconn.Host, error) {
 		return nil, errors.Join(err)
 	}
 
-	// An offline workload has no folder yet. A crash can have left the file.
+	// An offline workload has no folder yet.
 	target := filepath.Join(bootDir, signedInitrd)
 
-	err = errors.Join(os.MkdirAll(bootDir, privateDir), guestconn.DiscardInitrd(target))
+	err = os.MkdirAll(bootDir, privateDir)
 	if err == nil {
 		err = errors.Join(credentials.WriteInitrd(spec.Initrd, target))
 	}
 
 	spec.Initrd = target
 
-	return host, err
+	return host, errors.Join(err)
 }
 
 // discardSigned empties and deletes the initramfs that has the guest's key.
@@ -434,7 +422,7 @@ func (h *halt) request(kill bool, conn net.Conn) {
 		result = savedResult
 	}
 
-	// A save can outlast the deadline that the command arrived under.
+	// A client that doesn't read can't hold up the end.
 	_ = conn.SetWriteDeadline(time.Now().Add(answerLimit))
 	_, _ = conn.Write([]byte{result})
 }
@@ -633,32 +621,8 @@ func (plan boot) growCopy(serial, path string, scratchBytes, workBytes int64) er
 	}
 }
 
-// growDisk enlarges a sparse disk file to size bytes if it is smaller. It
-// never shrinks a disk.
-func growDisk(path string, size int64) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		return errors.Join(err)
-	}
-
-	if info.Size() >= size {
-		return nil
-	}
-
-	return errors.Join(os.Truncate(path, size))
-}
-
-func handleRequest(conn net.Conn, opcode byte, stop stopFunc, fence *authority) {
-	switch opcode {
-	case 'F':
-		if fence != nil {
-			fence.command(conn, stop)
-		}
-	case 'K', 'S':
-		if fence != nil {
-			return
-		}
-
+func handleRequest(conn net.Conn, opcode byte, stop stopFunc) {
+	if opcode == 'K' || opcode == 'S' {
 		stop(opcode == 'K', conn)
 	}
 }
@@ -716,14 +680,8 @@ func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	}
 
 	name := serial
-
 	if serial == workDisk {
-		var err error
-
-		name, err = plan.workTemplate()
-		if err != nil {
-			return "", err
-		}
+		name = workspaceDisk
 	}
 
 	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)
@@ -732,101 +690,4 @@ func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	}
 
 	return serial, nil
-}
-
-// authority orders adoption and termination at the VM, even across workers.
-type authority struct {
-	mu       sync.Mutex
-	owner    workload.Owner
-	adopted  bool
-	stopping bool
-	record   string // Where the worker's fallback reads the owner.
-}
-
-func readFence(path string) (workload.Owner, error) {
-	var owner workload.Owner
-
-	data, err := os.ReadFile(path) //nolint:gosec // Private workload directory.
-	if err == nil {
-		err = json.Unmarshal(data, &owner)
-	}
-
-	return owner, errors.Join(err)
-}
-
-// newAuthority starts with the owner that launched this supervisor, so that
-// owner can stop a boot it hasn't adopted yet.
-func newAuthority(workloadID string) (*authority, error) {
-	owner, err := readFence(fenceRecord)
-	if err != nil || owner.WorkloadID != workloadID {
-		return nil, errors.Join(os.ErrInvalid, err)
-	}
-
-	fence := new(authority)
-	fence.owner, fence.record = owner, fenceRecord
-
-	return fence, nil
-}
-
-func (f *authority) command(conn net.Conn, stop stopFunc) {
-	var (
-		opcode [1]byte
-		owner  workload.Owner
-	)
-
-	_ = conn.SetDeadline(time.Now().Add(stopLimit))
-
-	_, err := io.ReadFull(conn, opcode[:])
-	if err != nil {
-		return
-	}
-
-	if json.NewDecoder(conn).Decode(&owner) != nil || owner.WorkloadID == "" ||
-		owner.Generation == 0 {
-		return
-	}
-
-	if f.apply(conn, opcode, owner) {
-		stop(opcode[0] == 'K', conn)
-	}
-}
-
-// apply refuses a command, accepts an adoption, or reports that stop may accept
-// a command to end the guest.
-func (f *authority) apply(conn net.Conn, opcode [1]byte, owner workload.Owner) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	// A kill may still follow a shutdown that's waiting on the guest.
-	if (f.stopping && opcode[0] != 'K') || owner.WorkloadID != f.owner.WorkloadID {
-		return false
-	}
-
-	switch opcode[0] {
-	case 'B':
-		f.adopt(conn, opcode, owner)
-	case 'S', 'K':
-		if f.owner != owner {
-			return false
-		}
-
-		f.stopping = true
-
-		return true
-	}
-
-	return false
-}
-
-func (f *authority) adopt(conn net.Conn, opcode [1]byte, owner workload.Owner) {
-	if owner.Generation < f.owner.Generation || (f.adopted && owner == f.owner) {
-		return
-	}
-
-	if f.record != "" && writeFence(f.record, owner) != nil {
-		return
-	}
-
-	f.owner, f.adopted = owner, true
-	_, _ = conn.Write(opcode[:])
 }

@@ -15,7 +15,7 @@ type Folders struct {
 	SystemConfig, UserConfig            string
 	ServiceState, ServiceLogs           string
 	Assets, State, Logs, Cache, Runtime string
-	Store                               string // Empty keeps the embedded database in memory.
+	Store                               string // The server's database folder.
 	Link                                string // The socket for supervisors. Empty means none.
 	Socket                              string // The server's default socket. Empty means none.
 }
@@ -32,12 +32,13 @@ func Own(assets Assets) Folders {
 	return folders
 }
 
-// Local resolves the folders for local workloads. In the operator's own folder
-// for the assets, their state is in a folder of its own, and they have no logs.
-func Local(resolver Resolver, lookup Lookup, assets Assets) (Folders, error) {
-	folders, err := resolver.Resolve(lookup, assets, true)
+// workloads resolves the folders for local workloads, as far as all systems agree.
+// In the operator's own folder for the assets, their state is in a folder of its
+// own, and they have no logs.
+func workloads(lookup Lookup, assets Assets) (Folders, error) {
+	folders, err := resolve(lookup, assets, true)
 	if err != nil {
-		return folders, err //nolint:wrapcheck // The driver says what it couldn't resolve.
+		return folders, err
 	}
 
 	own := Own(assets)

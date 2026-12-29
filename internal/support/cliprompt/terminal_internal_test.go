@@ -13,7 +13,7 @@ import (
 
 	"github.com/creack/pty"
 
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 // openPipe returns a reader for a pipe, and the end that a person would type into.
@@ -61,7 +61,7 @@ func TestPipe(t *testing.T) {
 		next, reads := first, 0
 		terminal.read = func(fd int, wait time.Duration, buf []byte) (int, error) {
 			// A wait of 100 ms is longer than the quiet time of discard.
-			count, err := host.Read(fd, min(wait, poll), buf)
+			count, err := terminaldriver.Read(fd, min(wait, poll), buf)
 
 			reads++
 
@@ -73,7 +73,7 @@ func TestPipe(t *testing.T) {
 				next = ""
 			}
 
-			return count, err //nolint:wrapcheck // The reader gets what the host returns.
+			return count, err
 		}
 
 		err := terminal.answer(ctx, func(pressed key) (bool, error) {
@@ -100,7 +100,7 @@ func TestPipe(t *testing.T) {
 
 		_ = typed.Close()
 
-		count, err := host.Read(terminal.fd, poll, terminal.buf[:])
+		count, err := terminaldriver.Read(terminal.fd, poll, terminal.buf[:])
 		if count != 0 || !errors.Is(err, io.EOF) {
 			t.Errorf("%q: left %d bytes, then %v", first, count, err)
 		}

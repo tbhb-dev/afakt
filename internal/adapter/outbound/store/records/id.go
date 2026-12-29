@@ -5,8 +5,7 @@ package records
 
 import "go.tbhb.dev/afakt/internal/domain/typeid"
 
-//nolint:wrapcheck // Preserve the shared ID error.
-func (s Store) databaseID(prefix, identifier string) (string, error) {
+func (s connection) databaseID(prefix, identifier string) (string, error) {
 	if s.postgres {
 		return typeid.UUID(prefix, identifier)
 	}
@@ -14,8 +13,7 @@ func (s Store) databaseID(prefix, identifier string) (string, error) {
 	return typeid.Parse(prefix, identifier)
 }
 
-//nolint:wrapcheck // Preserve the shared ID error.
-func (s Store) publicID(prefix, identifier string) (string, error) {
+func (s connection) publicID(prefix, identifier string) (string, error) {
 	if s.postgres {
 		return typeid.FromUUID(prefix, identifier)
 	}

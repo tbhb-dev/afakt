@@ -1,0 +1,51 @@
+---
+type: Architecture
+title: The order of work
+description: The steps that build the first stage of the design, and the trials that each restriction needs before afakt accepts it.
+x-afakt-id: 01mb031s5jft1t0ypb5v57ctr5
+x-afakt-architecture-status: draft
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T05:05:00Z"
+tags: [afakt, architecture, agents]
+sidebar: {label: Order of work, order: 5}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# The order of work
+
+## Steps
+
+Each step is one or more pull requests of at most 400 added lines of code. The first three stay on today's route for launches and have no `files` yet. They pass `--settings` and `--mcp-config` to Claude Code as JSON in the argument, and keep `--ignore-user-config` for Codex.
+
+| Step | What it adds | Waits for |
+| --- | --- | --- |
+| 1 | `model` and `effort` for headless Claude Code and Codex. The workflow on the worker [refuses a field that it doesn't know](fields.md#refused-requests), before the harness starts. A test sends an unknown field through the workflow. Every worker needs this version before a server sends the new fields | Nothing |
+| 2 | [`af agent check-command`](allowed-commands.md) | Nothing |
+| 3 | `allowed_commands` for headless Claude Code and Codex. Trials 1 and 2 are its tests | Steps 1 and 2 |
+| 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
+| 5 | `files` of a workload. `instructions`, `denied_tools`, and `repository_settings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the tests of step 3 run again, because that changes what Codex loads | Step 4, and trials 3 to 5 |
+| 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run | Step 4 |
+| 7 | The adapter for `agy` in headless mode, with `model`, `effort`, and `instructions` | Step 5, and trial 6 |
+| 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
+| 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
+
+`mcp_servers` with names comes with the gateway.
+
+## Trials
+
+Before afakt accepts a restriction, its trials must run in a workload. [Trials 1 and 2](allowed-commands.md#the-hooks-call) ran headless in containers on x86-64 Linux, outside a workload. Claude Code 2.1.352 and Codex 0.180.0 refused commands outside the list even with hooks and settings in the repository. The same held for subagents and background commands. A restriction's trial stays as a test that runs for each new version. **It plants the files twice:** in the commit of the repository, and during the launch with the harness's own tool for edits.
+
+| # | Trial | Decides |
+| --- | --- | --- |
+| 1 | A hook that takes longer than its limit, or answers with unreadable output. For Claude Code and for Codex | Whether `allowed_commands` holds. If a command runs, the check has to end itself first |
+| 2 | `allowed_commands` with planted instructions, skills, hooks, settings, and MCP servers, headless | Step 3. It includes a hook that the agent writes into its home folder during the launch |
+| 3 | `denied_tools`, both names, headless, with settings in the repository that turn the tools on again | `denied_tools` for Claude Code and Codex |
+| 4 | `repository_settings` with `text` and `none`, with the planted files of trial 2, headless | Both values for Claude Code and Codex, and whether Codex still loads skills |
+| 5 | The Codex allowlist against a planted stdio server, in headless mode, and through the protocol | Whether the server process starts at all. Also whether the hook works from `requirements.toml` without the bypass |
+| 6 | Headless `agy`, with a prompt of 200 KiB on its input. Also its events for a complete turn and for a failed one | The limit of `prompt`, and [how afakt reads the answer](rendering.md#the-answer) |
+| 7 | Over ACP, for each harness: `model`, `effort`, and `instructions` | The ACP columns |
+| 8 | Over ACP: each restriction | What ACP accepts |
+| 9 | `agy`: deny rules for web tools. Also a switch for subagents and one for the repository's files | Whether `agy` gets any restriction |

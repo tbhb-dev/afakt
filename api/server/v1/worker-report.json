@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/worker-report.json",
+  "title": "A worker's report to the server",
+  "$defs": {
+    "WorkerReport": {
+      "description": "The first report registers the worker. Only a higher run or a higher sequence in the same run can replace the saved report.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "run", "sequence", "version", "labels", "capacity", "allocatable", "workload_overhead", "conditions"],
+      "properties": {
+        "id": {"description": "The worker's permanent ID.", "type": "string", "maxLength": 33, "pattern": "^worker_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "name": {"description": "The worker's name.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]{0,62}$"},
+        "run": {"description": "Increases each time the worker starts.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "sequence": {"description": "The number of this report within the run.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "version": {"description": "The worker's version of afakt.", "type": "string", "minLength": 1, "maxLength": 128},
+        "labels": {"$ref": "#/$defs/WorkerReportLabels"},
+        "capacity": {"$ref": "#/$defs/WorkerResources", "description": "What the computer has."},
+        "allocatable": {"$ref": "#/$defs/WorkerResources", "description": "What remains for workloads after the owner's reserve."},
+        "workload_overhead": {"$ref": "#/$defs/WorkerOverhead"},
+        "conditions": {
+          "description": "Whether the worker can take a workload.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {"$ref": "#/$defs/WorkerReportCondition"}
+        }
+      }
+    },
+    "WorkerReportLabels": {
+      "description": "The labels the worker supplies about its computer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "architecture", "hypervisor"],
+      "properties": {
+        "os": {"description": "The operating system.", "type": "string", "minLength": 1, "maxLength": 63},
+        "architecture": {"description": "The processor architecture.", "type": "string", "minLength": 1, "maxLength": 63},
+        "hypervisor": {"description": "The hypervisor, empty if the worker has none.", "type": "string", "maxLength": 63}
+      }
+    },
+    "WorkerResources": {
+      "description": "The size of a worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cpus", "memory", "workloads"],
+      "properties": {
+        "cpus": {"description": "The number of processors.", "type": "integer", "minimum": 0, "maximum": 65535},
+        "memory": {"$ref": "#/$defs/WorkerMemory"},
+        "workloads": {"description": "How many workloads can run at once.", "type": "integer", "minimum": 0, "maximum": 65535}
+      }
+    },
+    "WorkerMemory": {
+      "description": "An amount of memory in B, KiB, MiB, GiB or TiB.",
+      "type": "string",
+      "maxLength": 24,
+      "pattern": "^[0-9]+(B|KiB|MiB|GiB|TiB)$"
+    },
+    "WorkerOverhead": {
+      "description": "What each workload uses besides the resources of its guest.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["memory"],
+      "properties": {"memory": {"$ref": "#/$defs/WorkerMemory"}}
+    },
+    "WorkerReportCondition": {
+      "description": "The worker's own assessment of its readiness.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "status", "reason"],
+      "properties": {
+        "type": {"description": "The condition the worker reports.", "type": "string", "enum": ["Ready"]},
+        "status": {"description": "Whether the worker is ready.", "type": "string", "enum": ["true", "false"]},
+        "reason": {"description": "Why the worker isn't ready, empty when ready.", "type": "string", "maxLength": 128}
+      }
+    },
+    "WorkerReportAnswer": {
+      "description": "The server's acknowledgment of a report.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    }
+  }
+}

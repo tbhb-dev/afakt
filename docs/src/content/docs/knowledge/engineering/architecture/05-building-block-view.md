@@ -2,14 +2,11 @@
 description: The programs, stores, and components of afakt, and the package layers that build them.
 generated:
   - role: generated
-    harness: claude-code:2.1.330
-    model: anthropic:claude-sonnet-5-6
-    effort: high
-    surface: sdk-cli
-    session: sha-256-64:62a5b28813a5f903
-    at: "2026-12-24T02:47:06Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T04:53:12Z"
 status: draft
-updated: "2026-12-27"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Building block view
 type: Architecture Overview
@@ -24,7 +21,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-Today, a named `afakt-worker` takes agent launches from Temporal and runs them on its Mac, one at a time. An unnamed worker only answers health checks. The server takes launch requests on its Unix socket, but no `afakt` command sends one yet, and the server returns a launch's result on the same socket. You can start `afakt-worker` with either worker command or run it directly.
+Today, a named `afakt-worker` takes agent launches from Temporal and runs them on its Mac, one at a time. An unnamed worker only answers health checks. A caller can start a launch through the server's Unix socket, but no `afakt` command does that yet. The result comes back on the same socket. You can start `afakt-worker` with either worker command or run it directly.
 
 The local watchdog detects server hangs, and the remote observer (proposed) notices when the server’s computer is down.
 
@@ -35,7 +32,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
 | Web UI | (Proposed) The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
 | Server | `afakt-server` serves the API and accepts supervisor connections. It runs the LLM gateway and the secrets service, and never starts a worker. The design also gives it worker links, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
-| Worker | `afakt-worker` runs launcher activities on each host of managed workloads. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
+| Worker | `afakt-worker` runs workloads on its host, whether an agent runs in one or not. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
 | Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart, but a crash of a named worker ends its current agent run. It also parses the guest's data until the workload proxy exists. See [Workload supervision](workloads/supervision.md). |
 | Workload proxy | (Proposed) `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
 | Workload guest | An untrusted Linux microVM that has one container while the workload runs, or more by design (proposed). An `exited` workload keeps its disks on the host and has no VM. |
@@ -44,7 +41,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | Updater | `afaktup` installs and updates releases on supported hosts, including worker hosts. Server deployment is separate. See [afaktup](https://github.com/tbhb-dev/afakt/issues/571). |
 | Inference server | (Proposed) Runs local models on GPU or CPU machines behind the server's model APIs. The design is open. |
 | Temporal | Workflow histories and task queues. |
-| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server only starts an embedded NATS, or connects to one outside, and checks the connection. |
+| NATS JetStream | (Proposed) The event stream, session transcripts, the link registry, and an object store for launch content. Today the server starts an embedded NATS or connects to one outside. It checks the connection and sets up the stream for external events and the `CONTENT` bucket for workloads. afakt doesn't write to either yet. |
 | Database | The records that need queries, fences, or transactions. SQLite in embedded mode and PostgreSQL in hosted mode. |
 | Secret store | The system keychain or, on Linux servers, encrypted files (proposed). See [Secret stores](secrets/stores.md). |
 
@@ -72,18 +69,19 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar and write an audit entry (proposed). |
+| API server | REST under `/api/v1`. The design adds attach and exec streams and the event watch. It also has the server admit each operation with Cedar. Each one states its [audit records](audit/adding-an-action.md#statement-of-an-api-operation), and the package behind it writes them (proposed). |
 | Session owner | (Proposed) The one Agent Client Protocol (ACP) client of each session assigned to it. Appends the transcript and fences writer actions with the writer epoch. |
 | LLM gateway | Binds each request to its workload and logs it. The design binds it to a launch and stores a record (proposed). An [LLM profile](secrets/access.md#llm-profiles) pairs an LLM provider with a secret. The gateway adds the secret of the launch's profile and forwards the request. It keeps the spend ledger (proposed). |
-| MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides and records every call. |
-| Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). |
+| MCP gateway | (Proposed) Serves afakt's own tools and upstream tools on one endpoint per launch. The gateway builds the tool table and handles approvals. It decides on every call, and writes it into [a table of its own](audit/actions.md#what-gets-in-and-what-doesnt). |
+| Connection endpoint | Accepts supervisor connections. The design adds worker links, and binds each stream to a running launch by its certificate and launch token (proposed). It also takes the supervisors' signed [audit records](audit/writing.md#from-a-supervisor-to-the-server), and answers with a signed receipt (proposed). |
 | Certificate authority | (Proposed) Issues and renews SPIFFE X.509 SVIDs. |
 | Secrets service | Creates, refreshes, and lends secrets. See [Secrets](secrets/index.md). |
 | Fault manager | (Proposed) Correlates fault reports and starts recovery. New work needs its permit. See [Fault management](fdir/index.md). |
 | Telemetry collector | Collects telemetry from commands, the web UI, workers, supervisors, and the server (proposed). See [Observability](observability/index.md). |
 | Forge proxy | Adds a read-only token to fetch the workload's repository (proposed). See [Network credentials](workloads/network-credentials.md). |
 | Committer | Checks a launch's patch against a trusted copy of the repository and signs the commit (proposed). |
-| Server workflows | (Proposed) The agent dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. Today the server starts one workflow, `AgentLauncher`, on a worker's queue. |
+| Scheduler | (Proposed) Chooses the worker for each workload that waits, and reserves its room there. See [Workload scheduling](workloads/scheduling.md). |
+| Server workflows | (Proposed) The agent dispatcher, the workload dispatcher, the session workflows, the outbox relay, alarm response, and the scheduled sweeps. They run on the server's own Temporal worker, not on `afakt-worker`. Today the server starts one workflow, `AgentLauncher`, on the queue of an `afakt-worker`. |
 
 ## Worker components (level 2)
 
@@ -91,7 +89,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| Launcher activities | Prepare the workspace, provision the workload, run the harness, collect the result and clean up, on the worker's own task queue. Today one activity, `RunHarness`, does this with an empty workspace. |
+| Workload runner | (Proposed) The workflow on the worker's own task queue that claims a workload, and follows it until its end. The worker's program boots the virtual machine and cleans up. It doesn't know agents. Today one activity, `RunHarness`, does this for agent launches only. Their workspace is empty or has the files of one commit. |
 | Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds workspace images and suspended disks (proposed). |
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
@@ -128,8 +126,8 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | `afakt-guest-agent` | Dials the guest connection and drives containerd. It captures traffic and answers DNS. Today, it's a part of `afakt-guest-init`. As a program of its own, it also mounts disks attached after boot (proposed). |
 | containerd | Creates containers and starts each main process and each command from `exec`. |
 | `afakt-launch` | Applies Landlock and becomes the command. A container without a command runs `catatonit`. |
-| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code alone. |
-| `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch and authorizes each request. |
+| Agent harness | Claude Code, Codex, or Antigravity runs headless or through its ACP adapter (proposed). Today, a launch on a named worker runs Claude Code or Codex, headless. |
+| `af` | The command for agents. Calls the REST API through `api.afakt.internal` without holding a credential (proposed). The server authenticates the launch, which also identifies its agent, and authorizes each request. |
 
 The proxy refuses `api.afakt.internal` and `mcp.afakt.internal` until the API can authenticate requests. It opens the MCP name only once the MCP gateway is available too. See [Workload identity](workloads/identity.md#who-may-use-a-workload) and [Internal names](workloads/network-egress.md#internal-names).
 
@@ -139,11 +137,11 @@ afakt's code follows ports and adapters, also called hexagonal architecture. Dec
 
 | Layer | Packages | What belongs there | Example |
 | --- | --- | --- | --- |
-| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. `internal/domain/port` still has interfaces, which move [beside their callers](08-crosscutting-concepts.md#interfaces-and-adapters) (planned). | `domain/network` says whether a connection goes to the model proxy. |
+| Domain | `internal/domain/*` | Entities, values, errors, and pure rules. A function here gets everything it needs as arguments, and doesn't read or write anything itself. | `domain/network` says whether a connection goes to the model proxy. |
 | Application | `internal/app/*` | Use cases. They decide on the order of the steps and on what a failure means, and declare the interfaces to the outside that they call. | `app/watchdog` decides when to restart a server that hangs. |
 | Workflows | `internal/workflow`, `internal/workflow/activities` | Temporal workflows and activities. Only activities call the app layer. | `workflow` starts an agent launch on a worker's queue. |
 | Inbound adapters | `internal/adapter/inbound/*` | Whatever accepts calls from outside and turns them into calls of a use case. | `inbound/httpapi` serves the API. |
-| Outbound adapters | `internal/adapter/outbound/*` | Whatever a use case reaches outside, such as a store, a vendor's service, Git, or a file of afakt. An adapter also translates the errors of its other side. | `outbound/egress` dials public addresses. |
+| Outbound adapters | `internal/adapter/outbound/*` | Whatever a use case reaches outside, such as a store, a vendor's service, Git, or a file of afakt. An adapter also translates the errors of its other side, and leaves what they mean for the product to a use case. | `outbound/egress` dials public addresses. |
 | Supervisor adapters | `internal/adapter/control`, `internal/adapter/supervisor` | Both ends of the control socket, and the session with the guest. They're neither inbound nor outbound, because the worker, `afakt`, and the supervisor share them. | `adapter/control` checks the key of a request. |
 | Drivers | `internal/driver/<job>`, `internal/driver/{linux,macos,windows}`, `internal/driver/<concern>/host` | Code that depends on the operating system, such as owners, modes, and signals. See [Code for one operating system](#code-for-one-operating-system). Drivers never import adapters. | `driver/diskspace` asks how much room a disk has. |
 | Settings | `internal/config` | Reads and checks settings, and says what they mean, such as whether the model socket is on. | `config` refuses a public address for the API. |
@@ -164,6 +162,8 @@ Take the first line that fits:
 6. It decides something and also calls the outside: a use case.
 
 If the code only connects such parts, it's composition.
+
+Code for agents, such as launches, harnesses, and sessions, gets packages of its own, such as `internal/domain/agent` and `internal/app/agent`. Workload packages never import them (proposed). [Agent architecture](agents/index.md#the-boundary) has the line between the two.
 
 ### Code for one operating system
 

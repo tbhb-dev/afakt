@@ -102,7 +102,7 @@ If a check can't save what it saw, it logs `record-not-saved` with the state, th
 
 **The answer includes the process ID:** `{"status":"ok","pid":71234}`. The server gives it without asking any other service. With this ID, the watchdog can tell a server that hangs from one that has ended or is still starting.
 
-**For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart would end the live jobs in the built-in Temporal. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
+**For any other part that hangs, the fault manager restarts only that part,** and raises an alarm if that doesn't help. The server as a whole keeps running, because a restart breaks off every open request and can end running agent launches. Each part that the server can't do without gives a regular sign of life. [F Prime](https://fprime.jpl.nasa.gov/latest/Svc/Health/docs/sdd/), from the National Aeronautics and Space Administration (NASA), checks its parts like that, and each has to answer from its own thread.
 
 ## Restart steps
 
@@ -114,7 +114,7 @@ The service manager does each restart at the watchdog's request. The watchdog it
 
 The plan is that the server hears why from the watchdog, once it's ready again. The fault then shows in the history, as `server-hangs`.
 
-**This restart is all right even though the built-in Temporal loses its jobs.** In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
+**This restart is all right even though it can end running agent launches,** and a built-in Temporal without a folder for data loses all its jobs. In a server that hangs, they don't go on anyway. If only the fault manager hangs, they're the price of getting it back. For a server that still works, that's [a reason not to restart it](recovery.md#recovery-actions).
 
 **The watchdog restarts the server at most once in an hour.** After that hour, it restarts a server that still hangs again, without a person's yes. At night, nobody could give one. A restart that the service manager refuses counts too, because nobody knows how far it got. If somebody sets the clock back, the hour starts again.
 
@@ -134,7 +134,7 @@ Arguments, labels, and the texts of errors aren't in it. For that reason, the se
 
 **The file is `server-dump-TIME.txt`,** beside the server's database. The time is when that server started. The server opens the file at its start, because one that has run out of file descriptors couldn't do it later. A second dump of the same server replaces the first. Each start deletes the empty files, and all but the newest four others.
 
-**The signal doesn't end a server that has a folder for its database.** If the server can't open the file, it logs a warning at its start and goes on without dumps. A server ends from it if its database is in memory, or if it hasn't taken the lock on its database yet. The watchdog sends nothing to a server that hasn't answered before.
+**The signal doesn't end a server that has a folder for its database.** If the server can't open the file, it logs a warning at its start and goes on without dumps. A server ends from it if it uses PostgreSQL without a folder or hasn't taken its lock yet. The watchdog sends nothing to a server that hasn't answered before.
 
 A person can ask for a dump too, [with `kill -QUIT`](../../faults/server-hangs.md#what-to-do).
 

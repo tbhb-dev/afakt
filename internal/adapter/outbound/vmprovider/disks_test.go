@@ -132,21 +132,7 @@ func TestScratchWithDataRefused(t *testing.T) {
 	}
 }
 
-func TestPackArgument(t *testing.T) {
-	t.Parallel()
-
-	var resources workload.Resources
-
-	plain := packArgument(resources)
-	resources.Docker = true
-
-	docker := packArgument(resources)
-	if plain != " afakt.packs=none" || docker != " afakt.packs=docker" {
-		t.Fatalf("%q, with Docker %q", plain, docker)
-	}
-}
-
-// Only a local workload with a blank disk marked new gets the script.
+// Only a workload with a blank disk marked new gets the script.
 func TestFirstBootGate(t *testing.T) {
 	t.Parallel()
 
@@ -162,21 +148,18 @@ func TestFirstBootGate(t *testing.T) {
 	written, writtenErr := plan.firstBoot("", used)
 	_, missingErr := plan.firstBoot("", used+"-missing")
 
-	plan.Managed = true
-	managed, managedErr := plan.firstBoot("", path)
-	plan.Managed = false
 	removed := os.Remove(path + newMark)
 	unmarked, unmarkedErr := plan.firstBoot("", path)
 
-	err := errors.Join(made, localErr, wrote, writtenErr, managedErr, removed, unmarkedErr)
+	err := errors.Join(made, localErr, wrote, writtenErr, removed, unmarkedErr)
 	// The script runs again after a restart, and nobody can answer on a console.
 	if err != nil || local != "panic=1"+supervisor.FirstBoot ||
 		!strings.Contains(local, "mkfs.ext4 -qF -J size=64 ") {
 		t.Fatal(err, local)
 	}
 
-	if written != "" || managed != "" || unmarked != "" {
-		t.Fatal(written != "", managed != "", unmarked != "")
+	if written != "" || unmarked != "" {
+		t.Fatal(written != "", unmarked != "")
 	}
 
 	if !errors.Is(missingErr, os.ErrNotExist) {
@@ -208,14 +191,11 @@ func TestCommandLinePrintable(t *testing.T) {
 	disk := filepath.Join(plan.Templates, workspaceDisk)
 
 	rapid.Check(t, func(draw *rapid.T) {
-		size := rapid.Int64Range(diskSize, scratchSize)
+		size := rapid.Int64Range(diskSize, workload.MaxDiskSize)
 		scratch, work := size.Draw(draw, "scratch"), size.Draw(draw, "work")
 
-		var resources workload.Resources
-
-		resources.Docker = rapid.Bool().Draw(draw, "docker")
 		args := fmt.Sprintf("panic=1 afakt.scratch=%d afakt.work=%d", scratch, work)
-		line, err := plan.firstBoot(args+packArgument(resources), disk)
+		line, err := plan.firstBoot(args, disk)
 
 		if err != nil || !strings.HasSuffix(line, supervisor.FirstBoot) ||
 			strings.ContainsFunc(line, func(r rune) bool { return r < ' ' || r > '~' }) {

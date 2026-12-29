@@ -6,23 +6,28 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
-	_ "modernc.org/sqlite" // Register the database/sql driver.
+	"modernc.org/sqlite"
+
+	sqlite3 "modernc.org/sqlite/lib"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 )
 
-// Store persists workloads and their messages.
+// Store persists the server's records.
 type Store = records.Store
 
 // Open opens the database and applies its migrations.
 func Open(ctx context.Context, path string) (Store, error) {
-	store, err := records.Open(ctx, "sqlite", address(path), func(database *sql.DB) error {
+	migrate := func(database *sql.DB) error {
 		return records.Migrate(ctx, database, migrations, records.Dialect{Lock: ""})
-	})
+	}
+
+	store, err := records.Open(ctx, "sqlite", address(path), workerConflict, migrate)
 	if err != nil {
 		return Store{}, fmt.Errorf("open sqlite: %w", err)
 	}
@@ -30,23 +35,34 @@ func Open(ctx context.Context, path string) (Store, error) {
 	return store, nil
 }
 
-// Open opens the database in the folder, or one in memory if the server keeps nothing. It
-// returns the path of the database file, or "" for the one in memory. It needs the folder
-// that [Folder.Acquire] made, and doesn't check it again.
-func (f Folder) Open(ctx context.Context) (Store, string, error) {
-	path := ":memory:"
+var _ error = (*sqlite.Error)(nil)
 
-	if f.State != "" {
-		path = filepath.Join(f.State, databaseFile)
+// An immediate transaction excludes a competing insert of the same ID.
+// The live name is the only other unique key on workers.
+func workerConflict(err error) string {
+	failure, ok := errors.AsType[*sqlite.Error](err)
+	if ok && failure.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE {
+		return "workers_name_key"
 	}
+
+	return ""
+}
+
+var errNoFolder = errors.New(
+	"the server has no folder for its database: set HOME or AFAKT_STORAGE_ASSETS to an absolute path",
+)
+
+// Open opens the database in the folder that [Folder.Acquire] prepared.
+func (f Folder) Open(ctx context.Context) (Store, string, error) {
+	if f.State == "" {
+		return Store{}, "", errNoFolder
+	}
+
+	path := filepath.Join(f.State, databaseFile)
 
 	store, err := Open(ctx, path)
 	if err != nil {
 		return store, "", fmt.Errorf("open store %s: %w", path, err)
-	}
-
-	if f.State == "" {
-		path = ""
 	}
 
 	return store, path, nil

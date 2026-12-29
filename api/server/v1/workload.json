@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/workload.json",
+  "title": "Workloads on the server",
+  "$defs": {
+    "Workload": {
+      "description": "One workload in the server's project, including one that has ended.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "spec", "state"],
+      "properties": {
+        "id": {"description": "The permanent ID.", "type": "string", "maxLength": 35, "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "name": {"description": "Unique in the project until the workload ends.", "type": "string", "maxLength": 63, "pattern": "^[a-z][a-z0-9-]*$"},
+        "spec": {"$ref": "#/$defs/WorkloadSpec"},
+        "state": {
+          "description": "The current state. Only terminated and lost are final.",
+          "type": "string",
+          "enum": ["waiting", "provisioning", "created", "running", "exited", "terminating", "terminated", "quarantined", "lost"]
+        }
+      }
+    },
+    "WorkloadSpec": {
+      "description": "What this workload runs, with all defaults filled in.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "resources", "containers"],
+      "properties": {
+        "type": {"description": "The purpose of the workload.", "type": "string", "enum": ["job"]},
+        "resources": {
+          "description": "The size of the virtual machine.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["vcpus", "memory"],
+          "properties": {
+            "vcpus": {"description": "Virtual processors.", "type": "integer", "minimum": 1, "maximum": 1024},
+            "memory": {"description": "Memory with its unit, as in 8GiB.", "type": "string", "maxLength": 14, "pattern": "^[1-9][0-9]*([KMGT]i)?B$"}
+          }
+        },
+        "containers": {
+          "description": "The one main container.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {"$ref": "#/$defs/WorkloadContainer"}
+        }
+      }
+    },
+    "WorkloadContainer": {
+      "description": "The image and main process of a container.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "image", "command"],
+      "properties": {
+        "name": {"description": "The container's name.", "type": "string", "maxLength": 63, "pattern": "^[a-z0-9-]+$"},
+        "image": {"description": "An image reference with its digest.", "type": "string", "maxLength": 512, "pattern": "^[^@\\s]+@sha256:[0-9a-f]{64}$"},
+        "command": {"$ref": "#/$defs/WorkloadCommand"}
+      }
+    },
+    "WorkloadCommand": {
+      "description": "The program and its arguments, without a shell.",
+      "type": "array",
+      "maxItems": 128,
+      "items": {"type": "string", "maxLength": 65536}
+    },
+    "WorkloadStart": {
+      "description": "The command, time limit and exclusive use for one start of a workload.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "workload_id", "created_at", "command", "exclusive"],
+      "properties": {
+        "id": {"description": "The ID of this start.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "workload_id": {"description": "The ID of its workload.", "type": "string", "maxLength": 35, "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "created_at": {"description": "When the server recorded the start, in RFC 3339.", "type": "string", "maxLength": 32},
+        "command": {"$ref": "#/$defs/WorkloadCommand"},
+        "active_deadline": {"description": "How long the command may run from the worker's claim, for example 1h.", "type": "string", "maxLength": 32},
+        "exclusive": {"description": "Whether one launcher uses the workload alone.", "type": "boolean"},
+        "exclusive_text": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024}
+      }
+    }
+  }
+}

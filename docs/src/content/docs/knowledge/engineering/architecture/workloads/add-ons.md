@@ -15,6 +15,11 @@ generated:
       at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 6}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/server/no-worker-fits.yaml
+    - ../../../../../../constraints/docker-socket-is-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -29,7 +34,7 @@ type: empty
 addons: [docker]
 ```
 
-On the command line, that's `--addon docker`, for `create`, `run`, and a launch that creates its own workload.
+On the command line, that's `--addon docker`, for `create`, `run`, and the creation of an agent.
 
 Without add-ons, there would be a special switch for Docker, and another one for the next case. With them, one mechanism covers the disk, the services, the rights, and the check that it all works.
 
@@ -120,7 +125,7 @@ Kernel modules are never on this disk. They come with the kernel of the VM image
 | Step | When | What happens |
 | --- | --- | --- |
 | 1 | Build | Add the add-ons from `requires`. A missing name or a circle fails the build, and so do two disks with the same file |
-| 2 | `create` | Check conflicts, the level, and policy. Two add-ons can't have the same service, `state` folder, or target of a grant. Find a worker with every add-on of the workload |
+| 2 | `create` | Check conflicts, the level, and policy. Two add-ons can't have the same service, `state` folder, or target of a grant. Any worker of the right version can get every add-on, so this isn't a condition for the [choice of the worker](scheduling.md) |
 | 3 | Boot | The supervisor attaches the disks, and the guest mounts them |
 | 4 | Boot | s6 starts the services, after those of the base system and in the order of `after` |
 | 5 | Boot | The proxy waits until each check for readiness passes |
@@ -210,7 +215,7 @@ Grants from two add-ons add up. If both want the same path, that's a conflict.
 
 ## In the first iteration
 
-Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, and `internal/domain/workload/workload.go` has a switch for it, `Resources.Docker`. The `addons` list replaces the switch.
+Local workloads have no add-ons, and a spec with `addons` isn't possible yet. The images on `main` don't have a disk with Docker either. They have most of the kernel modules that Docker loads, in the `docker` [pack](vm-images.md#modules). A local workload doesn't load that pack.
 
 Add-ons come after network access and after s6, which runs their services.
 

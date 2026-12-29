@@ -37,44 +37,63 @@ func (r *Reader) Query(
 		return none, err
 	}
 
-	texts, err := readTexts(ctx, view, now.corpus)
+	paths := kb.Paths{Root: root, Dir: dir, Names: nil, ResolveLinks: true}
+
+	query, err := r.newQuery(ctx, view, now, paths, r.sources, filters)
 	if err != nil {
 		return none, err
-	}
-
-	query, err := kbquery.NewQuery(kbquery.Input{
-		Corpus: now.corpus, Relations: now.relations, Texts: texts,
-	})
-	if err != nil {
-		return none, errors.Join(err)
-	}
-
-	for _, text := range filters {
-		filter, err := query.Parse(text)
-		if err != nil {
-			return none, errors.Join(err)
-		}
-
-		err = query.Add(filter, r.place(ctx, root, dir, filter))
-		if err != nil {
-			return none, errors.Join(err)
-		}
 	}
 
 	return query.Run(), nil
 }
 
+// folders says whether the files that a query reads have a folder.
+type folders interface{ HasFolder(root, name string) bool }
+
+// newQuery adds each filter to a query of the pages of a view. It reads one filter
+// only after it added the one before. A path in a filter starts at the folder of paths.
+func (r *Reader) newQuery(
+	ctx context.Context, view View, pages loaded, paths kb.Paths, tree folders, filters []string,
+) (*kbquery.Query, error) {
+	texts, err := readTexts(ctx, view, pages.corpus)
+	if err != nil {
+		return nil, err
+	}
+
+	query, err := kbquery.NewQuery(kbquery.Input{
+		Corpus: pages.corpus, Relations: pages.relations, Texts: texts,
+	})
+	if err != nil {
+		return nil, errors.Join(err)
+	}
+
+	for _, text := range filters {
+		filter, err := query.Parse(text)
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+
+		err = query.Add(filter, r.place(ctx, paths, tree, filter))
+		if err != nil {
+			return nil, errors.Join(err)
+		}
+	}
+
+	return query, nil
+}
+
+// place says what the path of a filter means.
 func (r *Reader) place(
-	ctx context.Context, root, dir string, filter kbquery.Filter,
+	ctx context.Context, paths kb.Paths, tree folders, filter kbquery.Filter,
 ) kbquery.Place {
 	var place kbquery.Place
 	if filter.Path == "" {
 		return place
 	}
 
-	names, err := r.sources.Relative(ctx, kb.Paths{
-		Root: root, Dir: dir, Names: []string{filter.Path}, ResolveLinks: true,
-	})
+	paths.Names = []string{filter.Path}
+
+	names, err := r.sources.Relative(ctx, paths)
 	if err != nil {
 		place.Err = err
 
@@ -82,7 +101,7 @@ func (r *Reader) place(
 	}
 
 	place.Path = names[0]
-	place.Folder = r.sources.HasFolder(root, place.Path)
+	place.Folder = tree.HasFolder(paths.Root, place.Path)
 
 	return place
 }

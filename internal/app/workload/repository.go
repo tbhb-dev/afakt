@@ -14,7 +14,6 @@ import (
 
 	_ "embed"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -27,30 +26,32 @@ const (
 	workspaceDir = "/workspace" // The folder for a person's files, in every workload.
 )
 
+// shellPath is a shell that every image has.
+const shellPath = "/bin/sh"
+
 //go:embed repository.sh
 var repositoryScript string
 
-var errRepositoryCopy = errors.New("copy repository into workload")
+//go:embed run-in-repository.sh
+var runInRepositoryScript string
+
+var (
+	errRepositoryCopy = errors.New("copy repository into workload")
+	errBundleSize     = errors.New("its data doesn't have its size")
+)
 
 // Repository reads the repositories on this computer.
 type Repository interface {
-	// Bundle makes a bundle with the files of the commit that's checked out in
-	// folder. The caller closes it.
-	Bundle(ctx context.Context, folder string) (workload.BundleInfo, io.ReadCloser, error)
-}
-
-// RepositoryTarget is the new workload that a repository is copied into.
-type RepositoryTarget interface {
-	// Launch prepares the workload, calls before, and boots the workload if before
-	// returns no error. It returns the workload's ID and its guest.
-	Launch(ctx context.Context, before func() error) (string, port.Guest, error)
+	// Bundle makes a bundle with the files of one commit in folder. commit is a whole ID,
+	// or "" for the checked-out commit. The caller closes the bundle.
+	Bundle(ctx context.Context, folder, commit string) (workload.BundleInfo, io.ReadCloser, error)
 }
 
 // sendRepository checks out the bundle in a fresh workspace. The caller owns
 // the workload and its cleanup.
 func sendRepository(
 	ctx context.Context,
-	guest port.Guest,
+	guest Guest,
 	info workload.BundleInfo,
 	bundle io.Reader,
 ) error {
@@ -61,7 +62,7 @@ func sendRepository(
 
 	proc, err := guest.Start(ctx, workload.Command{
 		Args: []string{
-			"/bin/sh",
+			shellPath,
 			"-c",
 			repositoryScript,
 			"sh",
@@ -104,6 +105,73 @@ func sendRepository(
 	exit, err := proc.Wait() // After a failed write, it says how the copy went.
 
 	return repositoryResult(ctx, exit.Code, err, stderr)
+}
+
+// runInRepository returns what a new workload runs and reads to check out bundle in
+// folder first, and then run command there with stdin. It refuses data that doesn't have
+// the bundle's size: the rest would come from stdin, or go to command.
+func runInRepository(
+	folder string,
+	bundle workload.BundleInfo,
+	data io.ReadSeeker,
+	command []string,
+	stdin io.Reader,
+) ([]string, io.Reader, error) {
+	if data == nil {
+		return nil, nil, errBundleSize
+	}
+
+	size, err := data.Seek(0, io.SeekEnd)
+	if err == nil && size != bundle.Size {
+		err = errBundleSize
+	}
+
+	if err == nil {
+		_, err = data.Seek(0, io.SeekStart)
+	}
+
+	if err != nil {
+		return nil, nil, fmt.Errorf("read the bundle: %w", err)
+	}
+
+	argv := append([]string{
+		shellPath, "-c", runInRepositoryScript, "sh", strconv.FormatInt(size, 10),
+		folder, bundle.Format, bundle.Commit, repositoryScript,
+	}, command...)
+
+	if stdin == nil {
+		return argv, data, nil
+	}
+
+	return argv, io.MultiReader(data, stdin), nil
+}
+
+// checkout is the output of runInRepositoryScript. It takes the first byte, which says
+// that the checkout is done, and passes on the command's own output.
+type checkout struct {
+	out  io.Writer
+	done bool
+}
+
+func (c *checkout) Write(data []byte) (int, error) {
+	taken := 0
+	if !c.done && len(data) > 0 {
+		c.done, taken = true, 1
+	}
+
+	count, err := c.out.Write(data[taken:])
+
+	return taken + count, errors.Join(err)
+}
+
+// result returns how the command ended. Without a checkout, a status is the script's own,
+// and an error beside it is from the removal.
+func (c *checkout) result(code int, err error) (int, error) {
+	if code == UnknownStatus || c.done {
+		return code, err
+	}
+
+	return UnknownStatus, errors.Join(workload.ErrNotCheckedOut, err)
 }
 
 // shellInput notes a failed write, which isn't a failure to read the bundle.
@@ -174,19 +242,20 @@ func DeletionAdvice(workloadID string, err error) error {
 	return errors.Join(err)
 }
 
-// CreateWithRepository bundles path, reports what will be copied, launches the
-// workload, and unpacks the bundle in /workspace. On any failed or canceled
-// copy it kills the workload with an uncanceled context.
-func CreateWithRepository(
-	ctx context.Context,
-	path string,
-	stderr io.Writer,
-	repository Repository,
-	target RepositoryTarget,
+// createWithRepository creates a workload with a copy of opts.Repository in its
+// workspace. It makes the bundle before the boot, so a bundle that fails leaves no
+// workload. It deletes the workload after a failed or canceled copy, and a closed
+// terminal cancels it.
+func (s Service) createWithRepository(
+	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
 ) (string, error) {
+	ctx, stop, _ := s.Signals.Hangup(ctx)
+	defer stop()
+
 	var (
 		info   workload.BundleInfo
 		bundle io.ReadCloser
+		guest  Guest
 	)
 
 	defer func() {
@@ -195,34 +264,36 @@ func CreateWithRepository(
 		}
 	}()
 
-	workloadID, guest, err := target.Launch(ctx, func() error {
-		made, file, bundleErr := repository.Bundle(ctx, path)
-		if bundleErr != nil {
-			return errors.Join(bundleErr)
+	workloadID, err := s.create(ctx, opts, command, func(boot Boot, start Start) error {
+		var err error
+
+		info, bundle, err = s.Repository.Bundle(ctx, opts.Repository, "")
+		if err != nil {
+			return errors.Join(err)
 		}
 
-		info, bundle = made, file
+		err = writeRepositoryMessage(stderr, info)
+		if err != nil {
+			return err
+		}
 
-		return writeRepositoryMessage(stderr, info)
+		guest, err = boot.Launch(ctx, start)
+
+		return errors.Join(err)
 	})
-	if err != nil {
+	if err != nil || guest == nil { // The linter can't tell that launch sets it.
 		return "", errors.Join(err)
 	}
 
 	err = sendRepository(ctx, guest, info, bundle)
 	if err != nil {
-		killErr := killFailedCopy(ctx, guest, workloadID)
-		if killErr != nil {
-			return "", errors.Join(err, killErr)
-		}
-
-		return "", err
+		return "", errors.Join(err, killFailedCopy(ctx, guest, workloadID))
 	}
 
 	return workloadID, nil
 }
 
-func killFailedCopy(ctx context.Context, guest port.Guest, workloadID string) error {
+func killFailedCopy(ctx context.Context, guest Guest, workloadID string) error {
 	err := guest.Kill(context.WithoutCancel(ctx))
 	if err == nil {
 		return nil

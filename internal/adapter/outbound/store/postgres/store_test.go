@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -95,9 +94,13 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := emptySchema(t)
+	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), "pgx", path)
+
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 
+	storetest.Workers(t, database, storetest.PostgresWorkerColumns)
+	storetest.Workloads(t, store, database, true)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)
@@ -129,17 +132,10 @@ func TestMigrationLockTimeout(t *testing.T) {
 	t.Parallel()
 
 	path := emptySchema(t)
-	openStore(t, path)
-
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	// Migration 12 changes a table that a reader still holds.
-	const rewind = "DROP TABLE deployments; UPDATE schema_migrations SET version = 11"
-
-	_, err := database.ExecContext(t.Context(), rewind)
-	if err != nil {
-		t.Fatal(err)
-	}
+	storetest.MigrateTo(t, postgres.Migrations(), 11, database)
 
 	reader, err := database.BeginTx(t.Context(), nil)
 	if err != nil {
@@ -180,12 +176,10 @@ func TestMigrationLockTimeout(t *testing.T) {
 
 //nolint:ireturn // The contract takes the lock of any database.
 func lockServer(ctx context.Context, address string) (app.Lock, error) {
-	direct := postgres.Direct{
-		DirectURL: address, URL: nowhere, PasswordFile: "", Log: slog.New(slog.DiscardHandler),
-	}
+	direct := postgres.Direct{DirectURL: address, URL: nowhere, PasswordFile: ""}
 	lock, _, err := direct.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The contract looks at the error.
+	return lock, err
 }
 
 func TestServerLockHolder(t *testing.T) {

@@ -12,6 +12,7 @@ go_library(
     name = "kbquery",
     srcs = [
         "context.go",
+        "export.go",
         "query.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/kbquery",
@@ -22,8 +23,10 @@ go_library(
 go_test(
     name = "kbquery_test",
     srcs = [
+        "export_test.go",
         "query_test.go",
         "relation_test.go",
+        "rule_test.go",
     ],
     data = glob(["testdata/**"]),
     embedsrcs = ["testdata/context.json"],

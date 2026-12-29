@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb0k2mm4egsbm7hnwzx5pdfs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a worker's first report or a newer report gives the name of another registered worker
+  system: server
+  shall: refuse the report and leave both workers unchanged
+x-afakt-reason: A person who looks up a worker by name needs to know which computer has that name.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/desktop-and-commodity-compute.yaml"
+x-afakt-verification:
+  first-reports:
+    method: test
+    level: part
+    shows: "In `TestStore/first_reports` on SQLite and PostgreSQL, two workers ask for one name at once. Only one gets it."
+  rename:
+    method: test
+    level: part
+    shows: "`TestStore` checks both records after a refused rename. `TestStore/sequences` checks the names and report numbers after each report."
+  answer:
+    method: test
+    level: part
+    shows: "`TestModelRequestsWithLockedDatabase` gets 409 with `name-in-use` for a rename and 200 for an older report with the same name."

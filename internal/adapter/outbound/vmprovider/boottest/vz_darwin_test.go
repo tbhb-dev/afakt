@@ -24,7 +24,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/vmprovidertest"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	app "go.tbhb.dev/afakt/internal/app/workload"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -140,7 +140,7 @@ func TestTrial(t *testing.T) {
 //nolint:ireturn // The fixture uses the Guest port returned by Provider.
 func launchWithControlCheck(ctx context.Context, t *testing.T, provider vmprovider.Provider,
 	spec workload.WorkloadSpec,
-) (port.Guest, error) {
+) (app.Guest, error) {
 	t.Helper()
 
 	probeCtx, cancel := context.WithCancel(ctx)
@@ -195,6 +195,7 @@ func checkControlDuringBoot(ctx context.Context, state string) error {
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestContract(t *testing.T) {
 	provider, spec := vzFixture(t)
+	spec.Labels = nil // A new ID for each launch.
 
 	vmprovidertest.Run(
 		t,
@@ -206,6 +207,7 @@ func TestContract(t *testing.T) {
 			Block:      shell("exec cat"),
 		},
 	)
+	discardKept(t, provider) // The one that was shut down.
 }
 
 // fillMemory starts more programs than a small guest has memory for, and prints
@@ -336,7 +338,7 @@ func TestCrash(t *testing.T) {
 	check(t, child.Kill())
 	awaitCrash(ctx, t, watcher.Done(), proc)
 
-	// For an unmanaged guest, reap removes the folder before closing Done.
+	// Without a shutdown, reap removes the folder before closing Done.
 	checkEmptyState(t, provider)
 
 	// Kill only verifies nothing remained on disk; reap removed the files.
@@ -345,7 +347,7 @@ func TestCrash(t *testing.T) {
 	t.Log("killed", child.Pid, "parent", os.Getpid(), "no disks")
 }
 
-func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc port.Process) {
+func awaitCrash(ctx context.Context, t *testing.T, done <-chan struct{}, proc app.Process) {
 	t.Helper()
 
 	select {
@@ -392,9 +394,9 @@ func TestRestart(t *testing.T) {
 	check(t, cmd.Run())
 	child := supervisor(t, provider)
 
-	guest, err := provider.Launch(t.Context(), spec)
+	guest, err := provider.Adopt(t.Name())
 	if err != nil || guest == nil {
-		t.Errorf("launch failed: %v", err)
+		t.Errorf("adopt failed: %v", err)
 
 		return
 	}
@@ -467,7 +469,7 @@ func firstWorker(t *testing.T, provider vmprovider.Provider, spec workload.Workl
 
 // bootID reads the guest kernel's identifier for this boot. It needs no
 // writable workspace, which nothing prepares on this launch path.
-func bootID(t *testing.T, guest port.Guest) string {
+func bootID(t *testing.T, guest app.Guest) string {
 	t.Helper()
 
 	var out bytes.Buffer
@@ -487,55 +489,6 @@ func bootID(t *testing.T, guest port.Guest) string {
 	}
 
 	return id
-}
-
-//nolint:paralleltest // Uses the shared signed VZ fixture.
-func TestTerminateFence(t *testing.T) {
-	provider, spec := vzFixture(t)
-	ctx := t.Context()
-	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
-
-	old, err := provider.Launch(ctx, spec)
-	if err != nil || old == nil {
-		t.Errorf("launch: %v", err)
-
-		return
-	}
-
-	defer func() { _ = old.Kill(context.Background()) }()
-
-	pid := supervisor(t, provider).Pid
-
-	spec.Owner = workload.Owner{WorkloadID: "other", Generation: 2}
-
-	_, err = provider.Launch(ctx, spec)
-	if err == nil {
-		t.Fatal("adopted a different workload")
-	}
-
-	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 2}
-
-	next, err := provider.Launch(ctx, spec)
-	if err != nil || next == nil {
-		t.Errorf("launch: %v", err)
-
-		return
-	}
-
-	defer func() { _ = next.Kill(context.Background()) }()
-
-	if old.Shutdown(ctx) == nil || old.Kill(ctx) == nil {
-		t.Fatal("superseded worker stopped guest")
-	}
-
-	check(t, next.Health(ctx))
-
-	if supervisor(t, provider).Pid != pid {
-		t.Fatal("supervisor replaced")
-	}
-
-	check(t, next.Shutdown(ctx))
-	discardKept(t, provider)
 }
 
 // TestKeylessKill sends a kill to a running guest with no key and with a wrong
@@ -742,7 +695,7 @@ func dialHelper(ctx context.Context, t *testing.T) *os.File {
 	return helper
 }
 
-// TestSandboxedSupervisor boots a managed guest while the supervisor runs under
+// TestSandboxedSupervisor boots a guest while the supervisor runs under
 // a profile that lets it fork nothing and execute only its own binary. The
 // images come from the registry, fetched by this process.
 //
@@ -750,7 +703,6 @@ func dialHelper(ctx context.Context, t *testing.T) *os.File {
 func TestSandboxedSupervisor(t *testing.T) {
 	provider, spec := vzFixture(t)
 	spec.ImageRef = "alpine"
-	spec.Owner = workload.Owner{WorkloadID: spec.Labels["afakt.workload"], Generation: 1}
 
 	binary, err := filepath.EvalSymlinks(provider.Binary)
 	check(t, err)
@@ -898,6 +850,8 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 		t.Errorf("%s: %v after %v, supervisor log:\n%s", name, err, took, output)
 	}
 
+	discardKept(t, provider) // The next launch has the same ID.
+
 	found := lastSaved(t, provider, spec)
 	if found < saved {
 		t.Errorf("%s: the saved file ends at %d, not %d", name, found, saved)
@@ -909,7 +863,7 @@ i=0; while :; do i=$((i+1)); dd if=/dev/zero of=/tmp/$((i%2)) bs=1M count=384 &&
 }
 
 // keep links the workspace disk and opens the supervisor's log. Both outlast the
-// folder, which the next launch empties.
+// workload's folder.
 func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 	t.Helper()
 
@@ -922,8 +876,7 @@ func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 		return nil
 	}
 
-	kept := filepath.Join(provider.Assets, "workspaces", "kept.ext4")
-	check(t, os.MkdirAll(filepath.Dir(kept), 0o700))
+	kept := filepath.Join(provider.Assets, keptDisk)
 	_ = os.Remove(kept) // The last run's.
 	check(t, os.Link(disks[0], kept))
 	t.Cleanup(func() { _ = os.Remove(kept) })
@@ -934,6 +887,9 @@ func keep(t *testing.T, provider vmprovider.Provider) *os.File {
 
 	return log
 }
+
+// keptDisk is the name of the link that [keep] makes in the assets folder.
+const keptDisk = "kept.ext4"
 
 // waitForWrites waits until two big files are down, so a third is being written.
 func waitForWrites(t *testing.T, written *progress) {
@@ -958,10 +914,13 @@ func lastSaved(t *testing.T, provider vmprovider.Provider, spec workload.Workloa
 	const read = `tr -dc '\000' </workspace/saved | wc -c
 grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
 
-	var space workload.Workspace
+	// For this launch, the kept disk is the template of the workspace disk.
+	template := filepath.Join(provider.Assets, "workspace.ext4")
+	check(t, os.Rename(template, template+".aside"))
 
-	space.ArtifactDigest = "kept"
-	spec.Workspace = &space
+	defer func() { check(t, os.Rename(template+".aside", template)) }()
+
+	check(t, os.Rename(filepath.Join(provider.Assets, keptDisk), template))
 
 	guest, err := provider.Launch(t.Context(), spec)
 	if err != nil || guest == nil {
@@ -991,8 +950,8 @@ grep -a -x '[0-9][0-9]*' /workspace/saved | tail -n 1`
 	return found
 }
 
-// TestEmptyInput ends each command's input at once and sends no signal, as a
-// managed workload's exec does. Every command must end.
+// TestEmptyInput ends each command's input at once and sends no signal. Every
+// command must end.
 //
 //nolint:paralleltest // Each VM uses the same fixture directory and host capacity.
 func TestEmptyInput(t *testing.T) {
@@ -1039,7 +998,7 @@ func TestEmptyInput(t *testing.T) {
 	discardKept(t, provider)
 }
 
-func catNothing(ctx context.Context, guest port.Guest) (time.Duration, error) {
+func catNothing(ctx context.Context, guest app.Guest) (time.Duration, error) {
 	start := time.Now()
 
 	proc, err := guest.Start(ctx, shell("exec cat"), io.Discard, io.Discard)

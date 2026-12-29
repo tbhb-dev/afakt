@@ -44,13 +44,15 @@ For a stacked pull request, pass the branch below yours with `AFAKT_PR_BASE` or 
 
 The report goes to standard output, and the output of Bazel goes to standard error.
 
+When a check that runs `bazelisk test` fails, its report lists each test that didn't pass. After each test, it says whether the test failed or ran out of time. If one ran out of time, the report also notes that the computer may be busy, so you can run the same command again. The list leaves out a test that didn't build. Find the build error in the output of Bazel.
+
 ## Options
 
 `--base REF`
 : Compare against the commit where the branch diverged from `REF`. The default is the value of `AFAKT_PR_BASE`, or `origin/main` when that's empty.
 
 `--hook`
-: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test`, which is slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
+: Check a push from the `pre-push` hook. This leaves out `//:golangci_lint_test`, the prose tests, and the check `linter exceptions`, because they're slow. It also skips a push of a tag or of another branch, because the checks see only the files that you've checked out. CI checks that branch. The hook looks at the first branch or tag of a push and leaves out the rest. When a check fails and the working tree has other edits, the report lists them.
 
 `--json`
 : Write JSON, the same as `--format json`.
@@ -76,7 +78,10 @@ The report goes to standard output, and the output of Bazel goes to standard err
 : The formatters that `.golangci.yml` turns on, for the changed Go files, also those under `testdata`. They skip generated files.
 
 `linters and formatting`
-: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test`, on packages that have a changed file or import a changed package or module. It checks every package when nothing changed, or when Go or a linter did.
+: `//:fault_handling_test`, `//:go_arch_lint_test`, and `//:format_test`. On Windows, it leaves out `//:fault_handling_test`, which can't run there. Without `--hook`, also `//:golangci_lint_test`, on packages that have a changed file or import a changed package or module. It checks every package when nothing changed, or when Go or a linter did. Also without `--hook`, the prose tests `//:vale_test`, `//:rumdl_test`, `//:markdown_wrap_test`, and `//:cspell_test`.
+
+`linter exceptions`
+: `bazelisk run @afakt_rules//lint:lint_baselines`, without `--hook`. It fails when a branch switches off a linter in more places than the base does, or raises one of its limits. It compares commits, and doesn't see other edits.
 
 `knowledge base`
 : `//docs:kb_check_test` and `//docs:records_test`, if the branch changes a page or its rules in `docs/cue/`. The first runs [`af kb check`](af-kb-check.1.md) on every page and record. The second reads every `.mdx` page with the parser of the site, and names the file and line of invalid syntax, such as an expression without its closing brace. It also reports the inline exceptions in guides that lack their reason or rule ID, and checks the records and their links.
@@ -99,7 +104,7 @@ CI runs more than this command does, including these checks.
 
 ## JSON output
 
-One object with `schema_version` (`v1`), `base`, `passed`, and `checks`. The `base` is the commit where the branch diverged. Each check has a `name`, `passed`, and `output`. The `output` of `size` and `coverage` holds their report, and a failed check's `output` holds its error.
+One object with `schema_version` (`v1`), `base`, `passed`, and `checks`. The `base` is the commit where the branch diverged. Each check has a `name`, `passed`, and `output`. The `output` of `size` and `coverage` holds their report, and a failed check's `output` holds its error. The `output` also lists the tests that didn't pass.
 
 ## Exit status
 
@@ -132,8 +137,18 @@ coverage 40 of 44 lines (90%)
 uncovered internal/prsize/prsize.go:40-43
 PASS Go formatting
 PASS linters and formatting
+PASS linter exceptions
 PASS BUILD files
 PASS JS BUILD files
+```
+
+The report lists a test that ran out of time under its check.
+
+```text
+FAIL knowledge base
+//docs:kb_check_test ran out of time
+The computer may be busy, so you can run the same command again.
+error: bazelisk: exit status 3
 ```
 
 Check a branch that's stacked on another one, without the slow linters.

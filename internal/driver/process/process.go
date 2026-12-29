@@ -76,9 +76,3 @@ func Detach(command *exec.Cmd) { detach(command) }
 
 // Groups reports whether this system can end a process with all its children.
 func Groups() bool { return groups }
-
-// Signed reports whether the file at path meets an Apple code requirement. Every file
-// meets an empty one. Linux and Windows return [errors.ErrUnsupported].
-func Signed(ctx context.Context, path, requirement string) (bool, error) {
-	return signed(ctx, path, requirement)
-}

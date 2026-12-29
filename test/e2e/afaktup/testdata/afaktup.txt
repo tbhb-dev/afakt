@@ -39,6 +39,18 @@ stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
 ! stdout .
 stderr '\Aerror: usage: .*"v1\.2\.3".*\n\z'
 
+! afaktup service enable
+! stdout .
+stderr '\Aerror: usage: accepts 1 arg\(s\), received 0\n\z'
+
+! afaktup service disable
+! stdout .
+stderr '\Aerror: usage: accepts 1 arg\(s\), received 0\n\z'
+
+! afaktup service disable worker
+! stdout .
+stderr '\Aerror: usage: invalid argument "worker" for "afaktup service disable"\n\z'
+
 # Windows names the folder itself, so there the check would read the real list.
 [windows] stop
 
@@ -53,6 +65,14 @@ stderr '\Aerror: failure: no absolute home folder\n\z'
 stderr '\Aerror: failure: no absolute home folder\n\z'
 
 ! afaktup update
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup service enable updater
+! stdout .
+stderr '\Aerror: failure: no absolute home folder\n\z'
+
+! afaktup service disable updater
 ! stdout .
 stderr '\Aerror: failure: no absolute home folder\n\z'
 

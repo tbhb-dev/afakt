@@ -16,13 +16,13 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 const (
-	maxRequest     = 64 << 10 // For a new secret, this has the value in base64.
+	maxRequest     = 64 << 10   // For a new secret, this has the value in base64.
+	maxLaunch      = 1600 << 10 // For a launch, whose prompt can have 6 bytes for one.
 	maxSecretValue = 32 << 10
 	dryRunQuery    = "dry_run=true"
 	// A vendor's check takes up to 2 minutes, and the answer needs time after it.
@@ -79,14 +79,13 @@ func RegisterNewSecret(
 			//nolint:contextcheck // As below.
 			tool, err := creator.Prepare(use, asked.Record, asked.SkipCheck)
 
-			//nolint:wrapcheck // No answer holds an error's text.
 			return http.StatusOK, serverv1.NewSecretDryRun{Tool: tool}, err
 		}
 
 		//nolint:contextcheck // The request's context, which ctx also ends.
 		record, err := creator.Create(use, asked)
 		if err != nil {
-			return 0, nil, err //nolint:wrapcheck // No answer holds an error's text.
+			return 0, nil, err
 		}
 
 		writer.Header().Set("Location", "/api/v1/secrets/"+record.ID)
@@ -99,8 +98,10 @@ func RegisterNewSecret(
 
 // readBody reads the body of a request that takes no query, or only this one. Any other
 // could be a mistyped dry run, which must not create something.
-func readBody(writer http.ResponseWriter, request *http.Request, query string) ([]byte, error) {
-	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, maxRequest))
+func readBody(
+	writer http.ResponseWriter, request *http.Request, query string, limit int64,
+) ([]byte, error) {
+	raw, err := io.ReadAll(http.MaxBytesReader(writer, request.Body, limit))
 	if _, large := errors.AsType[*http.MaxBytesError](err); large {
 		return nil, errRequestTooLarge
 	}
@@ -119,7 +120,7 @@ func readNewSecret(
 ) (secrets.NewSecret, error) {
 	var asked secrets.NewSecret
 
-	raw, err := readBody(writer, request, dryRunQuery)
+	raw, err := readBody(writer, request, dryRunQuery, maxRequest)
 	if err != nil {
 		return asked, err
 	}
@@ -139,7 +140,7 @@ func readNewSecret(
 	return asked, err
 }
 
-func decodeValue(encoded string) (port.SecretValue, error) {
+func decodeValue(encoded string) (secret.Bytes, error) {
 	value, err := base64.StdEncoding.DecodeString(encoded)
 
 	switch {
@@ -151,5 +152,5 @@ func decodeValue(encoded string) (port.SecretValue, error) {
 		err = secret.ErrSecretTooLarge
 	}
 
-	return port.NewSecretValue(value), err
+	return secret.NewBytes(value), err
 }

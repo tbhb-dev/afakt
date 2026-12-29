@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package records
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+type workloadReader struct{ connection }
+
+// Record returns a project's workload even after it has ended.
+func (s workloadReader) Record(ctx context.Context, projectID, id string) (workload.Record, error) {
+	project, projectErr := s.databaseID("project", projectID)
+	key, keyErr := s.databaseID("workload", id)
+
+	err := errors.Join(projectErr, keyErr)
+	if err != nil {
+		return workload.Record{}, err
+	}
+
+	const query = `SELECT name, spec, created_at, first_claimed_at, ttl, last_reservation,
+		worker_id, state, termination_requested_at, terminated_at, ended_at, revision
+		FROM workloads WHERE project_id=$1 AND id=$2`
+
+	var (
+		record                                         workload.Record
+		name, worker                                   sql.NullString
+		created, claimed, requested, terminated, ended storedTime
+	)
+
+	err = s.db.QueryRowContext(ctx, query, project, key).Scan(
+		&name, &record.Spec, &created, &claimed, &record.TTL, &record.LastReservation,
+		&worker, &record.State, &requested, &terminated, &ended, &record.Revision,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return workload.Record{}, workload.ErrNotFound
+	}
+
+	if err != nil {
+		return workload.Record{}, fmt.Errorf("read workload: %w", err)
+	}
+
+	record.ID, keyErr = s.publicID("workload", key)
+	record.ProjectID, projectErr = s.publicID("project", project)
+	record.Name, record.CreatedAt, record.FirstClaimedAt = name.String, created.Time, claimed.Time
+	record.TerminationRequestedAt = requested.Time
+	record.TerminatedAt, record.EndedAt = terminated.Time, ended.Time
+
+	if worker.Valid {
+		record.WorkerID, err = s.publicID("worker", worker.String)
+	}
+
+	return record, errors.Join(keyErr, projectErr, err)
+}
