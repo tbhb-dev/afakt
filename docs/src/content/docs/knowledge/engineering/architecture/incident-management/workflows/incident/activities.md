@@ -40,7 +40,7 @@ This page lists what the [incident workflow](index.md) calls, what it waits for,
 
 ## Signals and waits
 
-`wake` is the only signal of this workflow in Temporal. It comes after a new signal of the incident, a check with another result, the end of a step, a change that waits only for its logs, or something that the operator did.
+`wake` is the only signal of this workflow in Temporal. It comes after a new signal of the incident, a check with another result, the end of a step, a change or a pull that waits only for its logs, or something that the operator did.
 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |

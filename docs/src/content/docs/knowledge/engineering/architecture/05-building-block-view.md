@@ -21,7 +21,7 @@ Open `containers` in [workspace.dsl](workspace.dsl) for the processes and stores
 
 ![Containers](diagrams/structurizr-containers.svg)
 
-Today, a named `afakt-worker` on a Mac takes agent launches from Temporal and runs them, one at a time. On Linux, a named worker only reports to the server. On the server's computer, a person sees the workers with `afakt worker list`, and removes one that's gone with `afakt worker remove`. An unnamed worker only answers health checks. A caller can start a launch through the server's Unix socket, but no `afakt` command does that yet. The result comes back on the same socket. You can start `afakt-worker` with either worker command or run it directly.
+Today, a named `afakt-worker` on a Mac takes agent launches from Temporal and runs them, one at a time. On Linux, a named worker only reports to the server. On the server's computer, a person sees the workers with `afakt worker list` and sets their labels with `afakt worker label`. `afakt worker cordon` closes one to new workloads, and `afakt worker uncordon` opens it. For one that's gone, there's `afakt worker remove`. An unnamed worker only answers health checks. A caller can start a launch through the server's Unix socket, but no `afakt` command does that yet. The result comes back on the same socket. You can start `afakt-worker` with either worker command or run it directly.
 
 The local watchdog detects server hangs, and the remote observer (proposed) notices when the server’s computer is down.
 
@@ -31,7 +31,7 @@ The local watchdog detects server hangs, and the remote observer (proposed) noti
 | --- | --- |
 | Command-line tool | `afakt` calls the API over a local socket, or through the ingress gateway (proposed). `afakt server start` and `afakt worker start` start their respective programs from the same directory. With `--local`, the command runs a workload on this computer without a worker or Temporal. An agent in a local workload still needs the server for model requests. |
 | Web UI | (Proposed) The dashboard, a single-page app the server embeds and serves. It watches events and attaches to sessions through the API. |
-| Server | `afakt-server` serves the API and accepts supervisor connections. It runs the LLM gateway and the secrets service, and never starts a worker. The design also gives it worker links, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
+| Server | `afakt-server` serves the API and accepts supervisor connections. It runs the LLM gateway and the secrets service, and never starts a worker. It takes the reports of named workers and what they say about their starts, and records a stop from the owner. The design also gives it worker links, the web UI, the Model Context Protocol (MCP) gateway, session owners, the fault manager, and the telemetry collector (proposed). |
 | Worker | `afakt-worker` runs workloads on its host, whether an agent runs in one or not. It prepares disks and starts supervisors. A worker on the server's computer runs as its own program. The design also has it adopt running supervisors and enroll with the server (proposed). |
 | Workload supervisor | `afakt-workload` holds the VM and keys and makes every connection. It continues running during a worker restart, but a crash of a named worker ends its current agent run. It also parses the guest's data until the workload proxy exists. See [Workload supervision](workloads/supervision.md). |
 | Workload proxy | (Proposed) `afakt-workload-proxy` parses data from the guest. The supervisor copies its bytes to and from the outside. The proxy can't open files, sockets, or programs. See [Workload supervision](workloads/supervision.md). |
@@ -94,6 +94,10 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds workspace images and suspended disks (proposed). |
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
+
+On `main`, the life of each poller is generic: it dials Temporal, polls, and stops. What it registers comes from the composition root, so `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today's one registration, `AgentLauncher` with its activities, is in `temporalworker/agentlaunches`, the one exception in `.go-arch-lint.yml` until the workload runner replaces it. For `/healthz` and `/readyz`, the server's API and the worker share `internal/support/health`, which puts only the program's state into an answer.
+
+A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Only agent launches take the slot today.
 
 ## Workload supervisor components (level 2)
 

@@ -10,6 +10,7 @@ import (
 	"io"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -506,5 +507,53 @@ func TestLeftoversStayBesideUnreadMetadata(t *testing.T) {
 
 	if chunks, _ := store.messages(t); chunks != 1 {
 		t.Errorf("got %d chunks, want 1", chunks)
+	}
+}
+
+// A NUID with a wildcard would take the chunks of other objects, so a removal
+// refuses it.
+func TestRemoveRefusesWildcards(t *testing.T) {
+	t.Parallel()
+
+	store := newSwept(t)
+	objects := store.bus.Objects()
+	nuid, err := objects.Put(limit(t), "name", []byte("bytes"))
+	requireOK(t, err)
+
+	for _, wildcard := range []string{"*", ">", nuid + ".", "a b"} {
+		if objects.Remove(limit(t), "gone", wildcard) == nil {
+			t.Errorf("removed the chunks of %q", wildcard)
+		}
+	}
+
+	got, err := objects.Get(limit(t), "name", nuid, 5)
+	if err != nil || string(got) != "bytes" {
+		t.Errorf("the object is %q, %v", got, err)
+	}
+}
+
+// A walk stops at metadata that doesn't parse, also before later pages, so that
+// no caller gets past a message that it couldn't read.
+func TestWalkStopsAtUnreadMetadata(t *testing.T) {
+	t.Parallel()
+
+	store := newSwept(t)
+
+	use(t, store.bus, func(ctx context.Context, client jetstream.JetStream) {
+		_, err := client.Publish(ctx, metaSubject("unread"), []byte("{"))
+		requireOK(t, err)
+
+		for number := range messagePage + 1 {
+			name := strconv.Itoa(number)
+			_, err = client.Publish(ctx, metaSubject(name), []byte(`{"name":"`+name+`"}`))
+			requireOK(t, err)
+		}
+	})
+
+	pages := 0
+	err := store.bus.Objects().WalkMetadata(limit(t), 0, func([]content.Metadata) { pages++ })
+
+	if !errors.Is(err, errMetadata) || pages != 0 {
+		t.Errorf("got %d pages and %v", pages, err)
 	}
 }

@@ -68,7 +68,7 @@ func TestAgentUnknownField(t *testing.T) {
 			return result
 		}
 
-		pollAgent(t, conn, path.entry, &harness, nil, t.Fail, noSlotWait)
+		pollAgent(t, conn, path.entry, &harness, freeGate())
 
 		for _, test := range invalidSettings() {
 			launch := launchFor(path.worker)

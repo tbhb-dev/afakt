@@ -22,6 +22,7 @@ go_library(
         "//internal/cmdutil/service",
         "//internal/domain/llmprofile",
         "//internal/domain/secret",
+        "//internal/domain/worker",
         "//internal/domain/workload",
         "//vendor/github.com/spf13/cobra",
         "//vendor/golang.org/x/term",

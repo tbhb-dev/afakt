@@ -205,7 +205,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 
 ## Status
 
-afakt's own processes write the status, and callers only read it. It has three parts:
+afakt's own processes write the status, and callers only read it. On `main`, no server writes this status yet, but `GET /api/v1/workloads/{id}/starts/{start}` shows a record of each start with its state, times, outcome, and output. As planned, the status has three parts:
 
 - **`state`** is the workload's place in its life, such as `running` or `exited`. See [Workload lifecycle](lifecycle.md).
 - **Conditions** say which parts are ready.

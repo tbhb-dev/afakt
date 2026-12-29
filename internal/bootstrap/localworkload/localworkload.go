@@ -22,7 +22,7 @@ import (
 )
 
 // New returns the service for local workloads and its host, which a worker asks for its
-// slot. lookup finds the settings in the environment, and each call uses the current
+// slot's locks. lookup finds the settings in the environment, and each call uses the current
 // ones. Without telemetry, nobody records the calls of an image fetch. pull has the server
 // download afakt's private image. It's nil for a worker, which takes that image from its cache.
 func New(

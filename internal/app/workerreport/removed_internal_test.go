@@ -95,11 +95,12 @@ func run(t *testing.T, server *registry, length time.Duration) string {
 	reporter := Reporter{
 		Name:     workerName,
 		Version:  devVersion,
-		Platform: "linux_amd64",
+		Platform: onLinux,
 		Host:     server,
 		Sender:   server,
 		Reserve:  worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 		Open:     server.disk.open,
+		Busy:     nil,
 	}
 	reporter.Run(ctx, slog.New(slog.NewTextHandler(&lines, nil)))
 

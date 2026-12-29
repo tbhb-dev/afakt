@@ -23,6 +23,10 @@ import (
 const (
 	fixtureWorker = "worker_01kc000000e008000000000001"
 	fixtureName   = "studio"
+	fixtureRoute  = "/api/v1/workers/" + fixtureName
+
+	// The codes of problems with a worker.
+	noTag, staleTag, noWorker = "precondition-required", "revision-mismatch", "worker-not-found"
 )
 
 // workerFixture has one worker with every field, and fails with err.
@@ -94,8 +98,11 @@ func askWorkers(
 func workerRoutes() [][2]string {
 	return [][2]string{
 		{http.MethodGet, "/api/v1/workers"},
-		{http.MethodGet, "/api/v1/workers/studio"},
-		{http.MethodDelete, "/api/v1/workers/studio"},
+		{http.MethodGet, fixtureRoute},
+		{http.MethodDelete, fixtureRoute},
+		{http.MethodPatch, fixtureRoute},
+		{http.MethodPost, fixtureRoute + "/cordon"},
+		{http.MethodPost, fixtureRoute + "/uncordon"},
 	}
 }
 
@@ -241,12 +248,12 @@ func TestWorkerRemoval(t *testing.T) {
 		tags         []string
 	}{
 		{route, "", http.StatusNoContent, []string{tag}},
-		{route, "precondition-required", http.StatusPreconditionRequired, nil},
+		{route, noTag, http.StatusPreconditionRequired, nil},
 		{
-			route, "revision-mismatch", http.StatusPreconditionFailed,
+			route, staleTag, http.StatusPreconditionFailed,
 			[]string{`"` + fixtureWorker + `:2"`},
 		},
-		{"/api/v1/workers/gone", "worker-not-found", http.StatusNotFound, []string{tag}},
+		{"/api/v1/workers/gone", noWorker, http.StatusNotFound, []string{tag}},
 		{route, badRequest, http.StatusBadRequest, []string{"W/" + tag}},
 		{route, badRequest, http.StatusBadRequest, []string{tag, tag}},
 		{route + "?dry_run=true", badRequest, http.StatusBadRequest, []string{tag}},

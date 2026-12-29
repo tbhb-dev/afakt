@@ -27,8 +27,8 @@ func (s workloadReader) Start(
 	}
 
 	// One statement reads the start and both of its streams at one moment.
-	const query = `SELECT request_key, request_digest, created_at, queued_at, command,
-		active_deadline, is_exclusive, exclusive_text, state, revision, ` + startStatusColumns + `,
+	const query = `SELECT request_namespace, request_key, request_digest, created_at, queued_at,
+		command, active_deadline, is_exclusive, exclusive_text, state, revision, ` + startStatusColumns + `,
 		` + startOutputColumns + `
 		FROM workload_starts
 		LEFT JOIN workload_outputs o ON o.start_id=workload_starts.id AND o.stream='stdout'
@@ -44,7 +44,8 @@ func (s workloadReader) Start(
 	)
 
 	targets := append([]any{
-		&start.RequestKey, &start.RequestDigest, &created, &age, &start.Command,
+		&start.RequestNamespace, &start.RequestKey, &start.RequestDigest, &created, &age,
+		&start.Command,
 		&deadline, &start.Exclusive, &start.ExclusiveText, &start.State, &start.Revision,
 	}, status.targets()...)
 	targets = append(targets, &start.OutputMissing)

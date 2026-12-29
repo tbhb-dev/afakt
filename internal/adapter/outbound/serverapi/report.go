@@ -41,6 +41,8 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 			Memory: worker.FormatBytes(report.OverheadMemoryBytes),
 		},
 		Conditions: []serverv1.WorkerReportCondition{ready},
+		// The worker has no starts to list yet.
+		Starts: nil, Complete: nil, Control: nil,
 	})
 	if err != nil {
 		return errors.Join(err)

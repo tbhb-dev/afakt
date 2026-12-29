@@ -365,7 +365,7 @@ func TestHalfWrittenFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = plan.makeImage(t.Context(), workload)
+	_, _, err = plan.imageDisk(t.Context(), workload)
 	if !errors.Is(err, errUsed) || !strings.Contains(err.Error(), "assets/"+scratchDisk) {
 		t.Fatalf("used scratch disk accepted: %v", err)
 	}
@@ -471,7 +471,7 @@ func TestSupervisorRefusesIncompleteFolder(t *testing.T) {
 
 	plan.Spec.Command = slices.Repeat([]string{"a"}, 4097)
 
-	err = plan.makeImage(t.Context(), workload)
+	_, _, err = plan.imageDisk(t.Context(), workload)
 	if err == nil || !strings.Contains(err.Error(), "the command, with ") {
 		t.Fatalf("too many words accepted: %v", err)
 	}

@@ -3,14 +3,14 @@
 // Copyright Tony Burns
 
 import StarlightPage from "@astrojs/starlight/components/StarlightPage.astro"
-import RuleList from "../../../../components/RuleList.astro"
+import Catalog from "../../../../components/Catalog.astro"
 import { draftsSentence } from "../../../../records/count"
 import { draftsPath, siteDrafts } from "../../../../records/rule-drafts"
-import { list } from "../../../../records/rules"
+import { catalog, list } from "../../../../records/rules"
 
 const { title, description, note, sections } = await list("design")
 ---
 <StarlightPage frontmatter={{ type: "Rule List", title, description, header: { note }, tableOfContents: false }}>
   <p><a href={draftsPath}>Rule drafts</a>{draftsSentence(siteDrafts().count)}</p>
-  <RuleList topics={sections} />
+  <Catalog things="rules" {...catalog(sections)} />
 </StarlightPage>

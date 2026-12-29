@@ -34,7 +34,8 @@ func TestPortTaken(t *testing.T) {
 	address := other.Listener.Addr().String()
 	folder := shortFolder(t)
 
-	const limit = 10 * time.Second
+	// Windows can take over ten seconds to start a new program.
+	const limit = time.Minute
 
 	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	defer cancel()

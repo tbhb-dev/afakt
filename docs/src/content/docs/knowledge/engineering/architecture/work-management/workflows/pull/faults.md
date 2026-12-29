@@ -25,7 +25,7 @@ The [common rules](../common-rules.md#pauses-stops-and-cancellation) apply. The 
 - **A pause** takes back afakt's check, and takes the pull out of the queue. That merge ends as `withdrawn`. After the pause, the workflow works out the conditions again and switches automatic merging on, if the forge has dropped it. A [pull of an attempt](index.md#pulls-of-an-attempt) goes on during a pause.
 - **A stop of everything** has to do the same for each open pull, and not only for those in the queue. Suppose that an approved pull still waits for a slow check. It would otherwise merge in the middle of the stop. If the forge is down, the command can't promise anything, so it lists these pulls and tries until it works.
 - **A cancellation** is rare here, because only the end of the pull or the removal of its integration stops the work. Its review and its fix then end too, except for the review of a pull that merged without an approval.
-- **After a failure of the workflow,** the forge still has the last value of the check. If a condition changes in that time, the next run takes the check back. The look at everything open also starts a run for a merged pull that still lacks its verdict, or the `defect` from it.
+- **After a failure of the workflow,** the forge still has the last value of the check. If a condition changes in that time, the next run takes the check back. The look at everything open also starts a run for a merged pull that still lacks its verdict, the `defect` from it, or the new approval that a release waits for.
 
 ## Faults
 

@@ -26,6 +26,7 @@ import (
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/workload"
+	"go.tbhb.dev/afakt/internal/support/health"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -96,6 +97,11 @@ func otherAnswers() map[string][]asked {
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
 		"getWorkloadStart": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"/broken", false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+		}, common...),
+		"stopWorkloadStart": append([]asked{
 			{broken, false, false, nil, http.StatusBadRequest},
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
@@ -209,8 +215,9 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server.Profiles = profiles
 	server.Workers = workerFixture{ask.fails}
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
+	server.Stops = &stopsFake{stops: nil, grace: 0, err: ask.fails}
 	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
-	server.Requests, server.Checks = new(Requests), Checks{}
+	server.Requests, server.Checks = new(Requests), health.Checks{}
 	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
 
