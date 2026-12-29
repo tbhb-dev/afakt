@@ -37,7 +37,7 @@ x-afakt-code:
 
 A server with PostgreSQL can run without a folder for data. Its built-in Temporal then keeps its jobs in memory. If such a server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays in the database. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
 
-Agent launches are jobs in Temporal already, but have no such record. If the server restarts during one, [Temporal can lose the launch or its result](agent-result-lost.md).
+Agent launches are jobs in Temporal already, but have no such record. A restart of the server during one [can cost the result](agent-result-lost.md#prevention). Without a folder for data, Temporal also forgets the launch.
 
 ## Effect
 
@@ -49,7 +49,7 @@ Any restart, update or [crash](server-crash.md) of a server with PostgreSQL and 
 
 ## Prevention
 
-A separate Temporal service keeps the job. The built-in one does too if the server has [a folder for data](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), as it does by default. In a test, a workflow that waits goes on after the server stops and starts again. No test looks at one after the server ends by force.
+A separate Temporal service keeps the job. The built-in one does too if the server has [a folder for data](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), as it does by default. In a test, a workflow that waits goes on after the server stops, or gets a `SIGKILL`, and starts again.
 
 ## Detection
 

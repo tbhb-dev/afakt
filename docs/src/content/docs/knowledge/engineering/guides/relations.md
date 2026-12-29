@@ -52,6 +52,9 @@ CUE validates the names and target formats. The following registry identifies th
 | `part-of` | is part of | Contains | System | System | Yes |
 | `part-of` | is part of | Contains | Requirement | Requirement | No |
 | `part-of` | is part of | Contains | RFC Page | RFC | Yes |
+| `part-of` | is part of | Contains | Relationship | Object | Yes |
+| `part-of` | is part of | Contains | Call to Action | Object | Yes |
+| `part-of` | is part of | Contains | Attribute | Object | Yes |
 | `depends-on` | needs | Needed by | RFC | RFC, URL | No |
 | `depends-on` | needs | Needed by | Requirement | Requirement, Security Assumption, URL | No |
 | `explained-by` | is explained by | Explains | Rules | Guide, URL | No |
