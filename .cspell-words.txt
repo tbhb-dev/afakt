@@ -499,6 +499,7 @@ onepassword
 onepasswordconnectsdk
 oneshot
 onexc
+OOUX
 opam
 opuser
 oras
@@ -548,6 +549,7 @@ posonlyargs
 posttooluse
 pousr
 ppid
+Prater
 prctl
 pread
 preauthorized

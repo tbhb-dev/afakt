@@ -14,7 +14,6 @@ generated:
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
-<!-- cspell:words OOUX Prater -->
 
 # Experiences
 

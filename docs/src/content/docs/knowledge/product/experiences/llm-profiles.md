@@ -67,7 +67,7 @@ They come from `GET /api/v1/llm-profiles`, with the most important one first.
 | 1 | Provider | It says which agents can use the profile | `provider` |
 | 2 | Name | It tells two profiles of one provider apart | `name` |
 | 3 | State | It says whether an agent can use the profile now | `state` |
-| 4 | Reason | It says what to do. It's in the row whenever the answer has one, also for a profile that's ready | `state_reason` |
+| 4 | Reason | It says what to do. The screen shows it whenever the answer has one, also for a profile that's ready | `state_reason` |
 | 5 | Time of the answer | An old answer says nothing about now | The browser's clock when the answer arrived |
 | 6 | Name of the secret | It says which secret to replace. In the open row, or in the box's command | `secret_name` |
 | 7 | Dates | They say when somebody created the profile, and when it last changed. Only in the open row | `created_at` and `updated_at` |
@@ -89,11 +89,11 @@ For `needs-rotation` and for the reason `secret-refused`, the command is `afakt 
 
 After each restart of the server, every working profile is `not-loaded`. That's normal. The row looks as quiet as a ready one, because the person doesn't have to do anything.
 
-| `state_reason` | What the row says |
+| `state_reason` | What the box says |
 | --- | --- |
 | `secret-refused` | The provider refused this secret the last time. [Replace it](../../engineering/faults/provider-refuses-secret.md#what-to-do) if that goes on |
 | `secret-needs-rotation` | The secret no longer works. [Give the profile a new one](../../engineering/faults/provider-refuses-secret.md#what-to-do) |
-| `secret-missing` | The server's store has lost the secret. Give the profile a new one |
+| `secret-missing` | The server's store has lost the secret. [Give the profile a new one](../../engineering/faults/secrets-database-mismatch.md#what-to-do) |
 | `secret-deleted` | Somebody deleted the secret. Give the profile another one |
 
 **The list doesn't load secrets,** so it never has the state `unavailable` or a reason about the server's store. Only the route for one profile sends those, and the screen doesn't use it. If the server can't read a secret that it hasn't loaded yet, the row still says "Not loaded yet."
