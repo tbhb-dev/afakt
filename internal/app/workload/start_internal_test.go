@@ -212,7 +212,7 @@ func TestNothingStarted(t *testing.T) {
 		check("run", "", err)
 
 		_, code, err := host.service().
-			RunMain(t.Context(), opts, nil, command, nil, &stderr, &stderr)
+			RunMain(t.Context(), opts, nil, nil, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -307,19 +307,19 @@ func TestRunMainStart(t *testing.T) {
 	command := []string{startCommand}
 	bundle := sized(3)
 
-	checkout, _, err := runInRepository(workspaceDir, bundle, command, nil)
+	checkout, _, err := runInRepository(workspaceDir, *bundle, allThree(), command, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, test := range []struct {
-		bundle *workload.Bundle
+		bundle *workload.BundleInfo
 		args   []string
 	}{{nil, command}, {bundle, checkout}} {
 		host := newStarter("run")
 
 		workloadID, _, err := host.service().
-			RunMain(t.Context(), startOptions(), test.bundle, command, nil, io.Discard, io.Discard)
+			RunMain(t.Context(), startOptions(), test.bundle, allThree(), command, nil, io.Discard, io.Discard)
 		want := startOf(workloadID)
 		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
 		want.Spec.Command = test.args
@@ -338,7 +338,7 @@ func TestRunMainEnd(t *testing.T) {
 	t.Parallel()
 
 	for _, test := range []struct {
-		bundle  *workload.Bundle
+		bundle  *workload.BundleInfo
 		removal error
 		code    int
 		want    error
@@ -346,7 +346,7 @@ func TestRunMainEnd(t *testing.T) {
 		{nil, nil, workload.KilledStatus, nil},
 		{nil, errRepoLocked, workload.KilledStatus, errRepoLocked},
 		{sized(3), nil, UnknownStatus, workload.ErrNotCheckedOut},
-		{sized(3), errRepoLocked, workload.KilledStatus, errRepoLocked},
+		{sized(3), errRepoLocked, UnknownStatus, workload.ErrNotCheckedOut},
 	} {
 		host, attached := newStarter(""), newStubborn(test.removal)
 		host.attached = attached
@@ -354,9 +354,9 @@ func TestRunMainEnd(t *testing.T) {
 		close(attached.killed)
 
 		_, code, err := host.service().
-			RunMain(t.Context(), startOptions(), test.bundle, nil, nil, io.Discard, io.Discard)
+			RunMain(t.Context(), startOptions(), test.bundle, allThree(), nil, nil, io.Discard, io.Discard)
 		if code != test.code || !errors.Is(err, test.want) ||
-			errors.Is(err, workload.ErrNotStarted) {
+			!errors.Is(err, test.removal) || errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v, want %d, %v", code, err, test.code, test.want)
 		}
 	}
@@ -371,7 +371,7 @@ func TestRunMainBundleSize(t *testing.T) {
 		host := newStarter("")
 
 		_, code, err := host.service().RunMain(t.Context(), startOptions(), sized(size),
-			nil, strings.NewReader("l"), io.Discard, io.Discard)
+			allThree(), nil, strings.NewReader("l"), io.Discard, io.Discard)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
 			len(host.steps) != 0 {
 			t.Errorf("%d bytes: %d, %v after %q", size, code, err, host.steps)
@@ -379,13 +379,15 @@ func TestRunMainBundleSize(t *testing.T) {
 	}
 }
 
-// sized is a bundle of 3 bytes that claims a size.
-func sized(size int64) *workload.Bundle {
-	var info workload.BundleInfo
+// allThree are the bytes of each bundle in these tests.
+func allThree() io.ReadSeeker { return strings.NewReader("all") }
 
+// sized is a bundle that claims a size.
+func sized(size int64) *workload.BundleInfo {
+	info := new(workload.BundleInfo)
 	info.Size = size
 
-	return &workload.Bundle{BundleInfo: info, Data: strings.NewReader("all")}
+	return info
 }
 
 // If nobody can read the ID, nothing boots.
