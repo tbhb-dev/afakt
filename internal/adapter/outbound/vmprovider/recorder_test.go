@@ -255,16 +255,20 @@ type records struct {
 	recorder *recorder
 	told     *hooked
 
-	created bool
-	first   time.Time // The start time that a report had first.
+	tried, created bool
+	first          time.Time // The start time that a report had first.
 }
 
 func (m *records) actions() map[string]func(*rapid.T) {
 	return map[string]func(*rapid.T){
+		// A session creates its container once, and gives up after an error.
 		"create": func(*rapid.T) {
-			if m.told.config.Creating() == nil {
-				m.created = true
+			if m.tried {
+				return
 			}
+
+			m.tried = true
+			m.created = m.told.config.Creating() == nil
 		},
 		"answer": func(*rapid.T) {
 			if m.created {

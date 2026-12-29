@@ -14,10 +14,14 @@ import (
 )
 
 // The rows of removed workers stay, and no read returns them.
-const workerQuery = `SELECT id,name,revision,is_unschedulable,user_labels,os,architecture,
+const (
+	// workerColumns are what scanWorker reads.
+	workerColumns = `id,name,revision,is_unschedulable,user_labels,os,architecture,
 	hypervisor,version,capacity_cpus,capacity_memory_bytes,capacity_workloads,allocatable_cpus,
 	allocatable_memory_bytes,allocatable_workloads,overhead_memory_bytes,worker_not_ready_reason,
-	reported_at FROM workers WHERE removed_at IS NULL`
+	reported_at`
+	workerQuery = "SELECT " + workerColumns + " FROM workers WHERE removed_at IS NULL"
+)
 
 // ListWorkers returns the workers that nobody has removed, in no particular order.
 func (s Store) ListWorkers(ctx context.Context) ([]worker.Record, error) {

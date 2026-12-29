@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "answer.go",
         "folder.go",
+        "labels.go",
         "record.go",
         "result.go",
         "size.go",
@@ -26,6 +27,7 @@ go_test(
     srcs = [
         "answer_test.go",
         "folder_test.go",
+        "labels_test.go",
         "record_test.go",
         "result_test.go",
         "size_test.go",

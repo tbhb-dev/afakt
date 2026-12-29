@@ -34,7 +34,7 @@ afakt worker remove NAME [--dry-run]
 
 Removes a worker from the [server](afakt-server-start.1.md#description) on this computer, for example one whose computer never comes back. Its name is free at once, and [`afakt worker list`](afakt-worker-list.1.md) no longer shows it. `NAME` is the worker's name or its ID. Run the command on the server's computer, as the server's user.
 
-A worker that still runs registers again, with a new ID and without the labels that people gave it. To get rid of a computer, stop its worker first. Launches that the worker runs go on, because the server doesn't know which ones it has.
+A worker that still runs registers again, with a new ID. It loses its [cordon](afakt-worker-cordon.1.md) and the [labels](afakt-worker-label.1.md) that people gave it. To get rid of a computer, stop its worker first. Launches that the worker runs go on, because the server doesn't know which ones it has.
 
 The command looks up `NAME` once, and then removes that ID. If the worker changed meanwhile, it reads the same ID again and tries once more. A new worker that has taken the name stays. The command doesn't ask for confirmation.
 

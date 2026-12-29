@@ -13,9 +13,12 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/cmd/afakt/factory",
+        "//internal/cmd/afakt/worker/cordon",
+        "//internal/cmd/afakt/worker/label",
         "//internal/cmd/afakt/worker/list",
         "//internal/cmd/afakt/worker/remove",
         "//internal/cmd/afakt/worker/start",
+        "//internal/cmd/afakt/worker/uncordon",
         "//vendor/github.com/spf13/cobra",
     ],
 )

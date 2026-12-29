@@ -34,7 +34,7 @@ The only signal is `wake`. A change to a child, at any depth, wakes each goal ab
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A verdict on the goal or its plan | The end of the review workflow | 1 hour, or 1 day for a person |
-| An agent for `plan`, `write`, `verify`, or `validate` | The result of its launch | The launch's own time limit |
+| An agent for `plan`, `write`, `verify`, or `validate` | The result of its launch | The launch's own time limit, which counts only [after a worker has claimed the workload](../../../agents/workflows/agent-dispatcher/activities.md#activities). Before that, [1 hour for a place](../../waiting.md#kinds-of-wait), and then afakt tells somebody |
 | Its children | A wake after each change below it | None. Each child has limits for its own waits |
 | The sign-off | A wake after the answer | 1 day |
 

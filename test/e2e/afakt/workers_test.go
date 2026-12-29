@@ -4,9 +4,11 @@
 package afakt_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,18 +21,25 @@ import (
 
 // listed is what this test reads of a worker in the list.
 type listed struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Status struct {
-		Conditions []struct {
-			Status string `json:"status"`
-		} `json:"conditions"`
-	} `json:"status"`
+	ID     string            `json:"id"`
+	Name   string            `json:"name"`
+	Labels map[string]string `json:"labels"`
+	Status json.RawMessage   `json:"status"` // It changes with each report's time.
 }
 
 // ready returns the status of the worker's one condition.
 func (w listed) ready() string {
-	for _, condition := range w.Status.Conditions {
+	var status struct {
+		Conditions []struct {
+			Status string `json:"status"`
+		} `json:"conditions"`
+	}
+
+	if json.Unmarshal(w.Status, &status) != nil {
+		return ""
+	}
+
+	for _, condition := range status.Conditions {
 		return condition.Status
 	}
 
@@ -68,14 +77,61 @@ func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
 	return setup
 }
 
-// startWorker runs a named worker until the test ends.
-func (s workerSetup) startWorker(ctx context.Context, t *testing.T, name string) {
+// startWorker runs a named worker until the test ends, or until the returned function
+// kills it.
+func (s workerSetup) startWorker(ctx context.Context, t *testing.T, name string) func() {
 	t.Helper()
 
 	program := testkit.Binary(t, os.Getenv("AFAKT_WORKER_TEST_BINARY"))
 	worker := serverCommand(ctx, program, s.folder, "0", "--name="+name,
 		"--temporal-address="+s.server.Temporal, "--temporal-namespace="+s.server.Namespace)
-	startService(t, worker, io.Discard)
+	_, ended := startService(t, worker, io.Discard)
+
+	return func() {
+		err := worker.Cancel()
+		if err != nil {
+			t.Error(err)
+		}
+
+		err = <-ended // The log ends with the worker.
+		if err != nil {
+			t.Error(err)
+		}
+
+		err = worker.Wait()
+		if err == nil {
+			t.Error("the worker ended before the kill")
+		}
+	}
+}
+
+// afaktOK runs a command that has to succeed, and returns what it wrote.
+func (s workerSetup) afaktOK(t *testing.T, args ...string) string {
+	t.Helper()
+
+	status, output := s.command(t, args...)
+	if status != 0 {
+		t.Fatalf("afakt %q: %d %s", args, status, output)
+	}
+
+	return output
+}
+
+// restart kills a worker, starts it again, and returns it as the list has it after a
+// report of the new run.
+func (s workerSetup) restart(
+	ctx context.Context, t *testing.T, name string, stop func(),
+) listed {
+	t.Helper()
+
+	stop()
+
+	before := s.awaitWorker(ctx, t, name, anyWorker)
+	s.startWorker(ctx, t, name)
+
+	return s.awaitWorker(ctx, t, name, func(found listed) bool {
+		return !bytes.Equal(found.Status, before.Status)
+	})
 }
 
 // command runs afakt as a person on the server's computer does, and returns its status
@@ -165,6 +221,58 @@ func TestWorkerList(t *testing.T) {
 	}
 }
 
+// The labels and the cordon of a person show in the list, also after a restart of the
+// worker.
+func TestWorkerLabel(t *testing.T) {
+	t.Parallel()
+
+	if isWindows {
+		t.Skip("Windows has no named worker.")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel) // Ends the programs first.
+
+	setup := startWithSocket(ctx, t)
+	stop := setup.startWorker(ctx, t, "alpha")
+	first := setup.awaitWorker(ctx, t, "alpha", anyWorker)
+
+	setup.afaktOK(t, "worker", "label", "alpha", "network=home", "room=study")
+	setup.afaktOK(t, "worker", "label", "alpha", "room-", "floor=")
+
+	want := maps.Clone(first.Labels)
+	want["network"], want["floor"] = "home", ""
+
+	if table := setup.afaktOK(t, "worker", "list"); !strings.Contains(table, "network=home") ||
+		strings.Contains(table, "room=") {
+		t.Errorf("table: %s", table)
+	}
+
+	setup.afaktOK(t, "worker", "cordon", "alpha")
+	setup.wantCordoned(t)
+
+	found := setup.restart(ctx, t, "alpha", stop)
+	if found.ID != first.ID || !maps.Equal(found.Labels, want) {
+		t.Errorf("after a restart: %+v, want %v", found, want)
+	}
+
+	setup.wantCordoned(t)
+	setup.afaktOK(t, "worker", "uncordon", "alpha")
+
+	if table := setup.afaktOK(t, "worker", "list"); strings.Contains(table, "cordoned") {
+		t.Errorf("after uncordon: %s", table)
+	}
+}
+
+// wantCordoned fails the test unless the list shows a closed worker.
+func (s workerSetup) wantCordoned(t *testing.T) {
+	t.Helper()
+
+	if table := s.afaktOK(t, "worker", "list"); !strings.Contains(table, "cordoned") {
+		t.Errorf("table without a cordon: %s", table)
+	}
+}
+
 // Liveness: a running worker that a person removes comes back under its name with
 // another ID. --dry-run changes nothing before that.
 func TestWorkerRemove(t *testing.T) {
@@ -181,6 +289,7 @@ func TestWorkerRemove(t *testing.T) {
 	setup.startWorker(ctx, t, "alpha")
 
 	first := setup.awaitWorker(ctx, t, "alpha", anyWorker)
+	setup.afaktOK(t, "worker", "label", "alpha", "network=home")
 
 	for _, args := range []string{"alpha --dry-run", "alpha"} {
 		status, output := setup.command(t, append([]string{"worker", "remove"},
@@ -190,7 +299,13 @@ func TestWorkerRemove(t *testing.T) {
 		}
 	}
 
-	setup.awaitWorker(ctx, t, "alpha", func(found listed) bool { return found.ID != first.ID })
+	again := setup.awaitWorker(ctx, t, "alpha", func(found listed) bool {
+		return found.ID != first.ID
+	})
+	// It has its own three labels, and not the one that a person gave.
+	if !maps.Equal(again.Labels, first.Labels) || len(again.Labels) != 3 {
+		t.Errorf("labels after a removal: %v, want %v", again.Labels, first.Labels)
+	}
 
 	status, output := setup.command(t, "worker", "remove", "gone")
 	if status != 1 || !strings.Contains(output, "worker-not-found") {

@@ -70,9 +70,12 @@ components:
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
+  afakt_worker_cordon: {in: internal/cmd/afakt/worker/cordon}
+  afakt_worker_label: {in: internal/cmd/afakt/worker/label}
   afakt_worker_list: {in: internal/cmd/afakt/worker/list}
   afakt_worker_remove: {in: internal/cmd/afakt/worker/remove}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
+  afakt_worker_uncordon: {in: internal/cmd/afakt/worker/uncordon}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
   cmd_afakt_server: {in: cmd/afakt-server}
@@ -737,7 +740,8 @@ deps:
                   afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory:
-    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret]
+    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret,
+                  domain_worker]
     canUse: [cobra, term]
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}
@@ -762,8 +766,14 @@ deps:
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view: {mayDependOn: [afakt_factory, cmdutil, domain_workload, afakt_workload_view], canUse: [cobra]}
   afakt_worker:
-    mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_remove, afakt_worker_start]
+    mayDependOn: [afakt_factory, afakt_worker_cordon, afakt_worker_label, afakt_worker_list,
+                  afakt_worker_remove, afakt_worker_start, afakt_worker_uncordon]
     canUse: [cobra]
+  afakt_worker_cordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_cordon], canUse: [cobra, rapid]}
+  afakt_worker_uncordon: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_uncordon], canUse: [cobra]}
+  afakt_worker_label:
+    mayDependOn: [afakt_factory, cmdutil, domain_worker, afakt_worker_label]
+    canUse: [cobra, rapid]
   afakt_worker_remove:
     mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
     canUse: [cobra, rapid]

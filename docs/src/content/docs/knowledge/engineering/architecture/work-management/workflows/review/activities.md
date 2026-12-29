@@ -48,7 +48,7 @@ A `wake` comes when the subject has changed, when a person has taken the review 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A reviewer with room | Another look, every minute | 1 hour, together with the agent's work. Then afakt says that it's late |
-| The agent | The launch's result | The launch's own time limit |
+| The agent | The launch's result | The launch's own time limit, which counts only [after a worker has claimed the workload](../../../agents/workflows/agent-dispatcher/activities.md#activities). The hour in the row above includes the time before that |
 | A person | A wake after their verdict | 1 day. Then an agent takes over, if one may judge this |
 | An answer | A wake after it | 1 day |
 
