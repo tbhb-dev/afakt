@@ -25,15 +25,6 @@ func local(
 		return paths, fmt.Errorf("resolve local folders: %w", err)
 	}
 
-	state, _ := resolve(lookup, Assets{File: "", Env: ""}, true)
-
-	switch {
-	case filepath.IsAbs(assets.Env):
-		paths.Link = filepath.Join(assets.Env, "run", "link.sock")
-	case assets.Env == "" && filepath.IsAbs(state.State):
-		paths.Link = filepath.Join(state.State, "link.sock")
-	}
-
 	if assets.Env == "" && assets.File == "" && paths.Assets != "" {
 		paths.State = filepath.Join(filepath.Dir(paths.Assets), "local")
 	}
@@ -47,12 +38,19 @@ func local(
 }
 
 // resolve follows the XDG variables, and the ones that systemd gives a service.
-// Linux has no secret store yet, so the server has no default socket.
 func resolve(
 	lookup Lookup, assets Assets, _ bool,
 ) (Folders, error) {
 	paths := found(Own(assets))
 	paths.platform(lookup)
+
+	// Only the environment moves the link out of the state folder.
+	switch {
+	case filepath.IsAbs(assets.Env):
+		paths.Link = filepath.Join(assets.Env, "run", "link.sock")
+	case assets.Env == "" && filepath.IsAbs(paths.State):
+		paths.Link = filepath.Join(paths.State, "link.sock")
+	}
 
 	return Folders(paths), nil
 }

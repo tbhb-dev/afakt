@@ -134,7 +134,7 @@ The report has the worker's part of the object. It also has an entry for each st
 - **A newer report replaces the open one.** If something changes on the worker, it doesn't wait for the answer. The older report then gets an empty answer.
 - **Each answer lists every start that the worker has to stop,** until the worker has reported its end. That way, the next answer makes up for a lost one. The server only answers at once if the worker doesn't know of a stop yet. For that, it numbers the claims and stops of each worker in one sequence. An answer has the newest number, and the worker's next report repeats it.
 
-**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. Today, only a server on a Mac with the LLM gateway opens it. When the [worker link](../../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the ID in the report, as it believes a workload's ID today.
+**The report is an HTTP request on `link.sock`.** The computer of a worker already has this socket of the server for model requests, on another computer through SSH. Servers on macOS and Linux open it even without the LLM gateway. When the [worker link](../../../terms/worker-link.md) exists, the same requests go through that, and the worker proves its identity with its certificate. Until then, the server believes the ID in the report, as it believes a workload's ID today.
 
 ### Commands for workers
 
