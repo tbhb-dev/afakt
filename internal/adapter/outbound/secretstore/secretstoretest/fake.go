@@ -125,7 +125,7 @@ func (f *Fake) Status(context.Context) (secret.StoreCapabilities, error) {
 	defer f.mu.Unlock()
 
 	can := secret.StoreCapabilities{
-		GuardsPrograms: false, MayPrompt: false, MaxBytes: f.maxBytes,
+		MayPrompt: false, MaxBytes: f.maxBytes,
 	}
 
 	return can, f.call()

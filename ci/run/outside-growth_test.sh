@@ -76,6 +76,16 @@ entries 3 | sed 's/^ci.yml:$/"ci.yml":/' >"$list" && run 0
   entries 3
   printf 'new.yml: {New: Reason}\n'
 } >"$list" && run 1
+# The list of jobs counts apart from the list of steps, from the first merge base with it.
+jobs=ci/workflows/own-jobs.yml
+entries 1 >"$jobs" && run 0
+entries 1 >"$jobs"
+base=$(commit jobs)
+entries 2 >"$jobs" && run 1
+entries 0 >"$jobs" && run 0
+entries 0 >"$jobs" && entries 4 >"$list" && run 1
+entries 2 >"$jobs" && entries 2 >"$list" && run 1
+rm "$jobs" && run 1
 # A reason on a second line is not another entry.
 entries 3 | sed 's/that goes on\./that goes on\n    and on./' >"$list" && run 0
 

@@ -38,7 +38,9 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmimage/private.go
     names: [failure]
   - file: internal/workflow/activities/agent.go
-    names: [agentTimeout, RunHarness]
+    names: [RunHarness]
+  - file: internal/domain/agent/limits.go
+    names: [DefaultTimeLimit, Limits]
   - file: internal/bootstrap/server/run.go
     names: [privateImage]
   - file: internal/adapter/inbound/httpapi/imagepulls.go
@@ -81,7 +83,7 @@ It waits for a slow download. After 30 seconds of silence or a broken connection
 
 If a later try works, the workload's log has a line for the start of the fault and one for its end. A failed `create` deletes that log.
 
-An agent launch on a worker has only 5 minutes, and downloading the VM image counts. When they pass, the launch ends as `timed-out` with `time-limit`. A download that fails three times ends it sooner, as `failed` with `workload-not-started`. Either way, the worker doesn't start it again. A pull of the private image has 30 minutes in total.
+An agent launch on a worker has a time limit, 30 minutes unless its request names another, and downloading the VM image counts. When it passes, the launch ends as `timed-out` with `time-limit`. A download that fails three times ends it sooner, as `failed` with `workload-not-started`. Either way, the worker doesn't start it again. A pull of the private image has 30 minutes in total.
 
 ### What to do
 

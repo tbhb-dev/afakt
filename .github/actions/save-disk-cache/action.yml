@@ -65,5 +65,4 @@ runs:
         path: ~/.cache/bazel-disk
         key: >-
           bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
-          github.job == 'smoke' && 'smoke' ||
           runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}

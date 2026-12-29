@@ -34,7 +34,6 @@ func readAccount(
 	}
 
 	data, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
-	defer clear(data)
 
 	if err != nil || len(data) > maxResponseBytes {
 		return none, callFailure(ctx, secret.CheckFailed)

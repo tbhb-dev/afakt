@@ -331,6 +331,71 @@ func TestLaunchSubmission(t *testing.T) {
 	})
 }
 
+// Safety: a launch starts only with a limit from 60 to 7200 seconds, and one that names
+// none gets 1800. A null or a number that isn't a whole one within them is refused.
+func TestLaunchTimeLimit(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan agent.Launch, 1)
+	srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			return profileView(call), nil
+		}, func(_ context.Context, launch agent.Launch) error {
+			started <- launch
+
+			return nil
+		})
+
+	rapid.Check(t, func(trial *rapid.T) {
+		field := rapid.OneOf(
+			rapid.SampledFrom([]string{
+				"", "60", "7200", "0", "59", "7201", "-1", "null", "60.5", "1e30",
+				"99999999999999999999", `"60"`,
+			}),
+			rapid.Map(rapid.IntRange(-9000, 9000), strconv.Itoa),
+		).Draw(trial, "limit")
+
+		for len(started) > 0 {
+			<-started // A failed draw leaves its launch, which would block the next one.
+		}
+
+		asked := limitedBody(field)
+		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
+		want, starts := startedLimit(field)
+
+		switch {
+		case !starts && status == http.StatusBadRequest && len(started) == 0:
+		case starts && status == http.StatusAccepted && len(started) == 1:
+			if got := <-started; got.TimeLimitSeconds != want {
+				trial.Fatalf("%q started with %d", field, got.TimeLimitSeconds)
+			}
+		default:
+			trial.Fatalf("%q got %d %s and %d starts", field, status, body, len(started))
+		}
+	})
+}
+
+// limitedBody is a request with this text as its time limit, or with none.
+func limitedBody(field string) string {
+	if field == "" {
+		return launchBody
+	}
+
+	return strings.Replace(launchBody, "{", `{"time_limit_seconds":`+field+",", 1)
+}
+
+// startedLimit returns the limit of the launch that a request with this field starts, and
+// whether it starts one.
+func startedLimit(field string) (int, bool) {
+	if field == "" {
+		return 1800, true
+	}
+
+	seconds, err := strconv.Atoi(field)
+
+	return seconds, err == nil && seconds >= 60 && seconds <= 7200
+}
+
 func expectLaunchReply(
 	trial *rapid.T, checker *wirecheck.Checker, lost bool, status int, body, logs string,
 	launch agent.Launch,

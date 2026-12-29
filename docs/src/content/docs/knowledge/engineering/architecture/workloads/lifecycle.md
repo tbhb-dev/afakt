@@ -202,7 +202,7 @@ Before the main process starts, `run` connects to it (proposed). That way, the p
 
 ## Launches
 
-A workload's main process can be any program. When it runs an agent, that's a launch, and [Agent execution](../agents/execution.md#a-repository-and-more-than-five-minutes) has its steps. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
+A workload's main process can be any program. When it runs an agent, that's a launch, and [Agent execution](../agents/execution.md#a-repository) has its steps. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
 
 ## Stop and pause
 
