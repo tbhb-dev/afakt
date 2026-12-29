@@ -37,6 +37,15 @@ func (r *expiring) DeletingContent(context.Context, string) ([]workload.Content,
 	return nil, nil
 }
 
+func (r *expiring) DeploymentID(context.Context) (string, error) { return "deployment", nil }
+
+// nothing is an object store without any message.
+type nothing struct{ content.Objects }
+
+func (nothing) WalkMetadata(context.Context, uint64, func([]content.Metadata)) error { return nil }
+
+func (nothing) WalkChunks(context.Context, func([]content.Chunk)) error { return nil }
+
 // A failed sweep gets logged once for each change, and the next one tries again
 // after the interval.
 func TestRunLogsEachChangeOnce(t *testing.T) {
@@ -47,7 +56,9 @@ func TestRunLogsEachChangeOnce(t *testing.T) {
 
 		var logged strings.Builder
 
-		service := content.New(records, "project")
+		service := content.New(records, "project", time.Now)
+		service.Connect(nothing{nil})
+
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
 

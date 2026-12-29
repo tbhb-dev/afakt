@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 
+	"go.tbhb.dev/afakt/internal/app/workload/content"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -41,6 +42,28 @@ func newObjects() *objects {
 		mu: sync.Mutex{}, stored: map[string]object{}, fail: map[string]bool{}, number: 0,
 	}
 }
+
+// This store has no message below its objects. The leftovers have their tests
+// with a real one.
+func (*objects) WalkMetadata(context.Context, uint64, func([]content.Metadata)) error { return nil }
+
+func (*objects) WalkChunks(context.Context, func([]content.Chunk)) error { return nil }
+
+func (*objects) NewestChunk(context.Context, string) (content.Message, bool, error) {
+	var none content.Message
+
+	return none, false, nil
+}
+
+func (*objects) NewestMetadata(context.Context, string) (content.Message, bool, error) {
+	var none content.Message
+
+	return none, false, nil
+}
+
+func (*objects) PurgeChunks(context.Context, string, uint64) error { return nil }
+
+func (*objects) PurgeMetadata(context.Context, string, uint64) error { return nil }
 
 func (o *objects) Put(_ context.Context, name string, data []byte) (string, error) {
 	o.mu.Lock()

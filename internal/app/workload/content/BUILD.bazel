@@ -10,6 +10,7 @@ go_library(
     name = "content",
     srcs = [
         "input.go",
+        "leftovers.go",
         "service.go",
         "sweep.go",
     ],

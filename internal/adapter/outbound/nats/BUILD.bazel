@@ -12,12 +12,14 @@ go_library(
         "bus.go",
         "content.go",
         "doc.go",
+        "messages.go",
         "objects.go",
         "streams.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/nats",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/app/workload/content",
         "//internal/domain/workload",
         "//internal/support/faults",
         "//vendor/github.com/nats-io/nats.go:nats_go",
@@ -30,6 +32,7 @@ go_test(
     name = "nats_test",
     srcs = [
         "bus_test.go",
+        "objects_internal_test.go",
         "streams_internal_test.go",
     ],
     embed = [":nats"],
@@ -38,6 +41,8 @@ go_test(
         "//internal/bootstrap/server:__pkg__",
     ],
     deps = [
+        "//internal/app/workload/content",
+        "//internal/domain/workload",
         "//vendor/github.com/nats-io/nats.go:nats_go",
         "//vendor/github.com/nats-io/nats.go/jetstream",
         "//vendor/github.com/nats-io/nats-server/v2/server",

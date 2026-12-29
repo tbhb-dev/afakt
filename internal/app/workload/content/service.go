@@ -35,10 +35,14 @@ type Records interface {
 	MarkContent(ctx context.Context, id string, now, unreferencedBefore time.Time) error
 	DeletingContent(ctx context.Context, after string) ([]workload.Content, error)
 	RemoveContent(ctx context.Context, id string) error
+	// HasContent says whether a record names this object, by its name or its NUID.
+	HasContent(ctx context.Context, objectName, nuid string) (bool, error)
 }
 
 // Objects is the object store that holds the bytes.
 type Objects interface {
+	Messages
+
 	// Put stores data as a new object, and returns the store's ID of its bytes.
 	Put(ctx context.Context, name string, data []byte) (nuid string, err error)
 	// Get returns the bytes of the object with this name and ID, at most limit
@@ -59,12 +63,13 @@ type Service struct {
 	writes  chan struct{}
 }
 
-// New returns the service of a server's database. The service needs
-// [Service.Connect] before it can store anything.
-func New(records Records, project string) *Service {
+// New returns the service of a server's database, with the clock that says how
+// old things are. The service needs [Service.Connect] before it can store
+// anything.
+func New(records Records, project string, now func() time.Time) *Service {
 	return &Service{
 		records: records, objects: nil, project: project,
-		now: time.Now, writes: make(chan struct{}, workload.MaxInputWrites),
+		now: now, writes: make(chan struct{}, workload.MaxInputWrites),
 	}
 }
 

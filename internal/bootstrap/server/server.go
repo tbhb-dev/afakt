@@ -212,7 +212,7 @@ func connectDatabase(
 	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
 	files *serverfiles.Files, path string,
 ) {
-	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject)
+	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
 		return files.Present(ctx, serverfiles.Database)

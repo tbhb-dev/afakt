@@ -45,15 +45,16 @@ func (s *Service) Run(ctx context.Context, log *slog.Logger, interval time.Durat
 	}
 }
 
-// Sweep deletes content that was never completed in time, and content that
-// nothing has referred to for [workload.UnreferencedContentAge]. It first marks
+// Sweep deletes content that was never completed in time, content that nothing
+// has referred to for [workload.UnreferencedContentAge], and what no record
+// knows in the object store. It first marks
 // the record, then removes the object, and deletes the record last, so the next
 // sweep goes on after a crash at any of these points.
 //
 // Content of a workload that exists stays, because the rows of its starts and
 // parts refer to it.
 func (s *Service) Sweep(ctx context.Context) error {
-	return errors.Join(s.mark(ctx), s.remove(ctx))
+	return errors.Join(s.mark(ctx), s.remove(ctx), s.leftovers(ctx))
 }
 
 func (s *Service) mark(ctx context.Context) error {

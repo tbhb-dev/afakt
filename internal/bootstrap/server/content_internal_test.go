@@ -32,6 +32,15 @@ func (s *swept) DeletingContent(context.Context, string) ([]workload.Content, er
 	return nil, nil
 }
 
+func (s *swept) DeploymentID(context.Context) (string, error) { return "deployment", nil }
+
+// nothing is an object store without any message.
+type nothing struct{ content.Objects }
+
+func (nothing) WalkMetadata(context.Context, uint64, func([]content.Metadata)) error { return nil }
+
+func (nothing) WalkChunks(context.Context, func([]content.Chunk)) error { return nil }
+
 // Only a server that alone holds its database sweeps, and the sweeps end with the
 // context of the lock.
 func TestContentSweepsNeedTheLock(t *testing.T) {
@@ -41,8 +50,8 @@ func TestContentSweepsNeedTheLock(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			records := new(swept)
 			ctx, lose := context.WithCancel(t.Context())
-			contents := content.New(records, "project")
-			stop := startContent(ctx, slog.New(slog.DiscardHandler), contents, nil, sole)
+			contents := content.New(records, "project", time.Now)
+			stop := startContent(ctx, slog.New(slog.DiscardHandler), contents, nothing{nil}, sole)
 
 			time.Sleep(workload.ContentSweepInterval + time.Second)
 			lose()

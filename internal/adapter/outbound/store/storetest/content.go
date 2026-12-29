@@ -37,7 +37,7 @@ func Content(t *testing.T, store records.Store, database *sql.DB, postgres bool)
 
 	fixture := &contentFixture{
 		records: store, database: database, key: databaseKey(t, postgres),
-		objects: newObjects(), service: content.New(store, defaultProject),
+		objects: newObjects(), service: content.New(store, defaultProject, time.Now),
 	}
 	fixture.service.Connect(fixture.objects)
 
