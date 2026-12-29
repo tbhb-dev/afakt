@@ -48,7 +48,7 @@ Each kind of start has one starter, and no other workflow does it:
 | Work of the kind `review` | The review workflow | An agent has to judge |
 | Merge | The forge | The rules of the target branch allow it |
 
-Reviews of changes, problems, and releases come from the workflows of those records, in later designs. The check whether an incident is over belongs there too.
+Reviews of changes, problems, and releases come from the workflows of [change](../../change-management/workflows/index.md), [problem](../../problem-management/workflows/index.md), and [release management](../../release-management/workflows/index.md). The [incident workflow](../../incident-management/workflows/incident.md) checks whether an incident is over.
 
 **In these cases, two starters could meet:**
 
@@ -214,15 +214,15 @@ An earlier design of this factory had more workflows. They read GitHub before ea
 | Comparison with the forge | The [comparison workflow](../../project-management/workflows/compare.md) of project management |
 | Alarm response, in the earlier design of alarms | For an alarm that joins an incident, the [incident workflow](../../incident-management/workflows/incident.md). A workflow for an alarm without an incident comes later. So far, the alarm pages say [when its agent hands over](../../alarms/index.md#handover-conditions) and [how the operator hears](../../alarms/delivery.md) |
 | Scheduled review of operations, in the earlier operations standards | Comes later (proposed). Until then, afakt doesn't review its operations on a schedule |
-| Scheduled review of runbooks and repeated failures, in the same standards | [Problem management](../../problem-management/index.md) collects the repeats of a failure as cases of one problem, and a known error is a problem with a workaround. Updating the procedures comes later (proposed) |
+| Scheduled review of runbooks and repeated failures, in the same standards | [Problem management](../../problem-management/index.md) collects the repeats of a failure as cases of one problem when they arrive. Its regular search for patterns is a proposal for later. A known error is a problem with a workaround. Updating the procedures comes later (proposed) |
 | `plan` | [Goal](goal.md). An item has one parent, so two plans can't follow the same work any more. Its order for picking work waits for a decision about [what comes first](../work-items.md#open-questions) |
 | `design` | None, because a design is a pull. Its rules for reviewers are in [Review](review.md#rules-for-every-review). The extra rounds after a third refusal go, and a question takes their place |
 | `request` | [Question](question.md), if a person has to answer or to do something. An agent that needs work from another agent writes a work item or a [change](../../change-management/index.md) |
 | `decision` | [Question](question.md) too. The search for an earlier answer comes from here |
-| `change` | The workflow of [change management](../../change-management/index.md), in a later design |
-| `release` | The workflow of [release management](../../release-management/index.md), in a later design |
-| `incident` | The workflow of [incident management](../../incident-management/index.md), in a later design |
-| `improvement` | The workflow of [problem management](../../problem-management/index.md), in a later design. The [limits for improvements](../origins.md#limits-for-improvements) are part of the work model |
+| `change` | The [workflows of change management](../../change-management/workflows/index.md) |
+| `release` | The [workflows of release management](../../release-management/workflows/index.md) |
+| `incident` | The [workflows of incident management](../../incident-management/workflows/index.md) |
+| `improvement` | The [workflows of problem management](../../problem-management/workflows/index.md). The [limits for improvements](../origins.md#limits-for-improvements) are part of the work model |
 | `run` | The agent dispatcher, the workload dispatcher, and the workload runner of [workload scheduling](../../workloads/scheduling.md) |
 | `account` | Also the agent dispatcher, which checks the model account before a launch |
 | `host` | The list of workers in workload scheduling, which has their reports and conditions |

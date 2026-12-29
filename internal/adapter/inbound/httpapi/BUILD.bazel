@@ -19,6 +19,7 @@ go_library(
         "secrets.go",
         "server.go",
         "status.go",
+        "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/inbound/httpapi",
     visibility = ["//:__subpackages__"],

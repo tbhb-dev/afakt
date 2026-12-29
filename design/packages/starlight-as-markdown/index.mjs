@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
-import { parse } from "parse5"
+import { parse, parseFragment } from "parse5"
 import { parse as yaml, stringify } from "yaml"
 import { copyLink, generateId, resolveLink } from "@afakt/starlight-links"
 import { convert } from "./convert.mjs"
@@ -13,8 +13,8 @@ const attributes = node => Object.fromEntries((node.attrs ?? []).map(({ name, va
 
 // Find the URLs that Astro assigned to assets. Keep images with identical alt text
 // in source order and exclude D2's generated pictures.
-function assets(file, html) {
-  const images = new Map()
+function assets(file, page) {
+  let images
   let tokens
   function visit(node) {
     const attrs = attributes(node)
@@ -27,8 +27,11 @@ function assets(file, html) {
     if (node.tagName === "a" && /\/tokens\.[\w-]+\.json$/.test(attrs.href)) tokens = attrs.href
     node.childNodes?.forEach(visit)
   }
-  visit(html)
   return (url, alt) => {
+    if (!images) {
+      images = new Map()
+      visit(page())
+    }
     const src = url === "tokenFile" ? tokens : images.get(alt ?? "")?.shift()
     if (src) return src
     if (/^(?:\/|\w+:)/.test(url)) return url
@@ -99,14 +102,10 @@ export function address(url, page) {
   return copyLink(pathname + search + hash)
 }
 
-// The page's status and date, from the row below its title.
-function shown(node) {
-  const value = attributes(node)["data-attributes"]
-  if (value) return JSON.parse(value)
-  for (const child of node.childNodes ?? []) {
-    const found = shown(child)
-    if (found) return found
-  }
+// The page's status and date, from the row below its title. This parses that one tag, not the page.
+function shown(html) {
+  const tag = /<[a-z][^<>]*\sdata-attributes="[^<>]*>/.exec(html)
+  if (tag) return JSON.parse(attributes(parseFragment(tag[0]).childNodes[0])["data-attributes"])
 }
 
 // Astro routes write some of the copies, so this reads every one of them.
@@ -114,7 +113,7 @@ function addAttributes(dir) {
   for (const entry of readdirSync(dir, { recursive: true })) {
     if (basename(entry) !== "index.md") continue
     const file = join(dir, entry)
-    const found = shown(parse(readFileSync(join(dirname(file), "index.html"), "utf8")))
+    const found = shown(readFileSync(join(dirname(file), "index.html"), "utf8"))
     if (!found) continue
     const fields = stringify(found, { lineWidth: 0 })
     writeFileSync(file, readFileSync(file, "utf8").replace("\n---\n", () => "\n" + fields + "---\n"))
@@ -135,13 +134,16 @@ function build(config, dir, registry) {
     if (!existsSync(html)) continue
     const page = join(config.base, id, "/")
     try {
-      const tree = parse(readFileSync(html, "utf8"))
+      // Parse the built page only if it has something to take from it, and then only once.
+      const built = readFileSync(html, "utf8")
+      let tree
+      const parsed = () => (tree ??= parse(built))
       const result = convert(source.slice(header[0].length), {
         title: data.title, description: data.description, isMdx: entry.endsWith(".mdx"), registry,
-        ...marked(tree),
+        ...(built.includes("data-markdown") ? marked(parsed()) : {}),
         resolve: url => address(resolveLink(url, file, root, config.base, yaml) ?? url, page),
         diagram: url => readFileSync(new URL(url, file), "utf8"),
-        image: assets(html, tree),
+        image: assets(html, parsed),
       })
       writeFileSync(join(output, "index.md"), result)
     } catch (error) {

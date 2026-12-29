@@ -156,45 +156,6 @@ func (s Service) runMain(
 	return workloadID, code, err
 }
 
-// createWithRepository also ends if its terminal goes away while it copies.
-func (s Service) createWithRepository(
-	ctx context.Context, opts workload.LocalOptions, command []string, stderr io.Writer,
-) (string, error) {
-	copying, stop, _ := s.Signals.Hangup(ctx)
-	defer stop()
-
-	return CreateWithRepository(copying, opts.Repository, stderr, s.Repository,
-		repositoryTarget{service: s, opts: opts, command: command})
-}
-
-// repositoryTarget is a new workload that gets a copy of a repository.
-type repositoryTarget struct {
-	service Service
-	opts    workload.LocalOptions
-	command []string
-}
-
-//nolint:ireturn // The copy only needs what every guest can do.
-func (t repositoryTarget) Launch(
-	ctx context.Context, before func() error,
-) (string, Guest, error) {
-	var guest Guest
-
-	workloadID, err := t.service.create(ctx, t.opts, t.command,
-		func(boot Boot, start Start) error {
-			err := before()
-			if err != nil {
-				return err
-			}
-
-			guest, err = boot.Launch(ctx, start)
-
-			return errors.Join(err)
-		})
-
-	return workloadID, guest, err
-}
-
 // create prepares a new workload that runs command, and launch boots it.
 func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(Boot, Start) error,

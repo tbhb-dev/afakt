@@ -20,15 +20,18 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
+	"go.tbhb.dev/afakt/internal/app/workerreport"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
+	"go.tbhb.dev/afakt/internal/support/testkit"
 )
 
 const source, name, mac = "test", "alpha", "darwin_arm64"
@@ -723,4 +726,88 @@ func TestRemoval(t *testing.T) {
 			t.Errorf("%s: %+v, %v", workloadID, result, err)
 		}
 	}
+}
+
+// Real sockets show that health and Temporal both work during the fault.
+func TestRunIdentity(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	temporal, err := temporalserver.Open(ctx, "", "", "identity", "", slog.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(temporal.Stop)
+
+	var cfg config.Config
+
+	cfg.WorkerName = name
+	cfg.TemporalAddress, cfg.TemporalNamespace = temporal.Address(), temporal.Namespace()
+
+	assets := t.TempDir()
+	path := filepath.Join(assets, "local", "worker.json")
+
+	err = os.MkdirAll(path, 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	lines, ended := start(ctx, cfg, settings(assets))
+
+	await(t, lines, "task_queue=agents/alpha")
+
+	// Either the listener or the identity check can finish first.
+	first, second := <-lines, <-lines
+	if strings.Contains(first, "state=unresolved") {
+		first, second = second, first
+	}
+
+	_, address, _ := strings.Cut(first, " address=")
+
+	_, err = testkit.Get(ctx, address, "/healthz")
+	if err != nil || !strings.Contains(second, "state=unresolved") {
+		t.Fatalf("health: %v, log: %s", err, second)
+	}
+
+	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza"
+
+	submit(ctx, t, temporal.AgentStarter(), launch)
+	refused(ctx, t, temporal.AgentStarter(), launch)
+
+	err = os.Remove(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	await(t, lines, `source="open worker identity"`)
+	cancel()
+
+	err = <-ended
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestServeFailure(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "worker.lock")
+		release := holdSlot(t, path)
+		open := func(ctx context.Context) (*workerreport.Identity, error) {
+			<-ctx.Done()
+
+			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
+		}
+
+		err := serve(t.Context(), slog.Default(), open, func() error { return os.ErrExist })
+
+		lock, failed := files.TryLock(path, files.Exclusive)
+		if !errors.Is(err, os.ErrExist) || failed != nil || lock == nil || lock.Unlock() != nil {
+			t.Fatalf("serve: %v, lock: %v", err, failed)
+		}
+	})
 }

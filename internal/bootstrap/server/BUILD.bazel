@@ -94,6 +94,7 @@ go_test(
         "//internal/adapter/outbound/stackdump",
         "//internal/adapter/outbound/store/postgres",
         "//internal/adapter/outbound/store/sqlite",
+        "//internal/adapter/outbound/store/storetest",
         "//internal/adapter/outbound/temporalserver",
         "//internal/adapter/outbound/vendortool",
         "//internal/adapter/outbound/vmimage",

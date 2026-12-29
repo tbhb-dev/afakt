@@ -72,6 +72,7 @@ These faults end a command, a launch, or a request, and the answer says what wen
 - [A workload runs out of memory](../../faults/workload-memory-full.md)
 - [A running workload is older than afakt](../../faults/workload-older-than-afakt.md)
 - [afakt can't read a workload's boot record](../../faults/workload-record-damaged.md)
+- [A stored workload has an invalid spec](../../faults/workload-spec-invalid.md)
 - [A workload's workspace fills up](../../faults/workspace-full.md)
 - [A process holds the lock of a workload without a supervisor](../../faults/workload-lock-held.md)
 - [Something damages the blank workspace disk](../../faults/workspace-template-damaged.md)
@@ -100,6 +101,8 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 [NATS can't keep the stream for external events](../../faults/event-stream-unavailable.md): afakt doesn't publish to this stream yet, so nobody loses anything. When the webhook receiver publishes to it, the fault needs an alarm, because afakt would then lose GitHub's events and nobody would notice.
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
+
+A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. The worker doesn't send reports yet.
 
 ## An alarm can't help
 

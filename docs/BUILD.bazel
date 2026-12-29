@@ -576,6 +576,29 @@ js_test(
     entry_point = "rfcs.test.mjs",
 )
 
+# The slow shapes of the build: work for each page or diagram that's done once.
+js_test(
+    name = "shared_work_test",
+    size = "small",
+    data = glob([
+        "src/records/*",
+        "src/terms/*",
+    ]) + [
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/starlight-links",
+        ":node_modules/@afakt/starlight-theme",
+        ":node_modules/@afakt/tokens",
+        ":node_modules/astro",
+        ":node_modules/mdast-util-to-string",
+        ":node_modules/remark-gfm",
+        ":node_modules/remark-parse",
+        ":node_modules/unified",
+        ":node_modules/vite",
+        ":node_modules/yaml",
+    ],
+    entry_point = "shared-work.test.mjs",
+)
+
 js_test(
     name = "vale_alerts_test",
     size = "small",

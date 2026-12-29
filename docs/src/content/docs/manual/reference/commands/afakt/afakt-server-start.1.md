@@ -46,9 +46,11 @@ The server can also listen on a Unix socket, which only your user can open. On a
 
 With the `web_origin` key in that table, the server also listens for [the web UI](afakt.toml.5.md#the-web-ui), on port 8082 of `127.0.0.1` and `::1` by default. It doesn't start if it can't open each of those addresses.
 
-The routes for secrets, LLM profiles, agent launches, and the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
+The routes for secrets, LLM profiles, workloads, agent launches, and the server's status answer only on that socket, and only to the user that runs the server. A request on the TCP address or from another user gets status 403 with `not-allowed`. On Windows, every request does.
 
 `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
+
+`GET /api/v1/workloads/{id}` shows the ID, name if present, spec, and state of one workload in the server's project. The ID works with or without `workload_`. An unknown ID gives `not-found`. The server can't create workloads yet.
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests, model requests, and worker reports that it's working on (`requests`). That number leaves out requests for the status itself, `/healthz`, and `/readyz`.
 

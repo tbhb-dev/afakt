@@ -28,6 +28,7 @@ const (
 	failedAtEnd = "error after last byte"
 	failedRead  = "read error"
 	shellKilled = "killed"
+	madeFolder  = "made" // Where a made bundle comes from. It reads no folder.
 )
 
 var _ error = (*exec.ExitError)(nil)
@@ -122,23 +123,47 @@ func (m madeBundle) Bundle(
 	return m.info, io.NopCloser(m.data), nil
 }
 
-// copyTarget is a new workload whose guest already runs.
-type copyTarget struct{ guest app.Guest }
+// copyComputer is a computer whose new workload runs guest.
+type copyComputer struct {
+	app.Host
+	app.Boot
+	app.Signals
 
-//nolint:ireturn // The copy calls its target through an interface, also in tests.
-func (t copyTarget) Launch(
-	_ context.Context, before func() error,
-) (string, app.Guest, error) {
-	return "wl-test", t.guest, before()
+	guest app.Guest
+}
+
+//nolint:ireturn // A stand-in has to return what Host.Open declares.
+func (c copyComputer) Open(context.Context) (app.Boot, string, error) { return c, "", nil }
+
+func (copyComputer) Prepare(context.Context) (app.Disk, error) {
+	return app.Disk{Folder: "", Template: ""}, nil
+}
+
+func (copyComputer) Free(string) (uint64, error) { return workload.MinFreeSpace, nil }
+
+func (copyComputer) Resolve(_ context.Context, image string) (string, error) { return image, nil }
+
+//nolint:ireturn // A stand-in has to return what Boot.Launch declares.
+func (c copyComputer) Launch(context.Context, app.Start) (app.Guest, error) { return c.guest, nil }
+
+func (copyComputer) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
+	return ctx, func() {}, false
 }
 
 // copyInto copies the repository in source to guest, as a create does.
 func copyInto(
 	ctx context.Context, repository app.Repository, source string, guest app.Guest,
 ) error {
-	_, err := app.CreateWithRepository(
-		ctx, source, io.Discard, repository, copyTarget{guest: guest},
-	)
+	computer := copyComputer{Host: nil, Boot: nil, Signals: nil, guest: guest}
+	service := app.Service{
+		Host: computer, ModelSocket: nil, DiskSpace: computer, Signals: computer,
+		Terminal: nil, Repository: repository, Unavailable: nil,
+	}
+
+	var opts workload.LocalOptions
+
+	opts.Repository = source
+	_, err := service.Create(ctx, opts, nil, io.Discard)
 
 	return errors.Join(err)
 }
@@ -282,7 +307,7 @@ func checkInterruptedCopy(
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	err := copyInto(ctx, madeBundle{info: info, data: input}, "", guest)
+	err := copyInto(ctx, madeBundle{info: info, data: input}, madeFolder, guest)
 	if err == nil || ctx.Err() != nil {
 		t.Fatalf("%s at %d: copy must fail before the test deadline, got %v", mode, cut, err)
 	}
@@ -315,7 +340,7 @@ func TestSendRepositoryEndsWhenReadFailsLate(t *testing.T) {
 	late := madeBundle{info: info, data: slowFailure{delay: time.Second}}
 	done := make(chan error, 1)
 
-	go func() { done <- copyInto(t.Context(), late, "", guest.in(t.TempDir())) }()
+	go func() { done <- copyInto(t.Context(), late, madeFolder, guest.in(t.TempDir())) }()
 
 	select {
 	case err := <-done:
@@ -334,7 +359,7 @@ func TestSendRepositoryError(t *testing.T) {
 	info, data := readBundle(t, source)
 	made := madeBundle{info: info, data: bytes.NewReader(data[:len(data)-1])}
 
-	err := copyInto(t.Context(), made, "",
+	err := copyInto(t.Context(), made, madeFolder,
 		guest.in(t.TempDir()))
 	if err == nil || !strings.Contains(err.Error(), "early EOF") {
 		t.Fatalf("cut bundle: %v", err)
@@ -344,7 +369,7 @@ func TestSendRepositoryError(t *testing.T) {
 
 	made.data = bytes.NewReader(data)
 
-	err = copyInto(t.Context(), made, "",
+	err = copyInto(t.Context(), made, madeFolder,
 		guest.in(t.TempDir()))
 	if err == nil || !strings.Contains(err.Error(), "--repo needs an image with sh and git") {
 		t.Fatalf("missing Git: %v", err)

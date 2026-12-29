@@ -17,7 +17,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/gitbundle/bundle.go
     names: [makeBundle, bundle]
   - file: internal/app/workload/repository.go
-    names: [CreateWithRepository, writeRepositoryMessage]
+    names: [createWithRepository, writeRepositoryMessage]
   - file: internal/app/agent/launch.go
     names: [Submit]
   - file: internal/app/agent/repositories.go
@@ -92,4 +92,4 @@ Before the virtual machine boots, `create` prints the commit's ID, the size of t
 
 ## Source files
 
-`makeBundle` and `bundle` in [`bundle.go`](../../../../../../../../internal/adapter/outbound/gitbundle/bundle.go) make the copy. `CreateWithRepository` and `writeRepositoryMessage` in [`repository.go`](../../../../../../../../internal/app/workload/repository.go) print the message, start the workload, and delete it after a failure. `Submit` in [`launch.go`](../../../../../../../../internal/app/agent/launch.go) checks the commit of a request, and `Repositories` in [`repositories.go`](../../../../../../../../internal/app/agent/repositories.go) gives it out.
+`makeBundle` and `bundle` in [`bundle.go`](../../../../../../../../internal/adapter/outbound/gitbundle/bundle.go) make the copy. `createWithRepository` and `writeRepositoryMessage` in [`repository.go`](../../../../../../../../internal/app/workload/repository.go) print the message, start the workload, and delete it after a failure. `Submit` in [`launch.go`](../../../../../../../../internal/app/agent/launch.go) checks the commit of a request, and `Repositories` in [`repositories.go`](../../../../../../../../internal/app/agent/repositories.go) gives it out.

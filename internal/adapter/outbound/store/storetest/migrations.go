@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const latestMigration = 20
+const latestMigration = 21
 
 const defaultProject = "project_01kc000000e008000000000001"
 
@@ -111,8 +111,12 @@ func checkUnusedTables(
 	must(t, open())
 	checkRecord(t, database)
 
+	// The new table of workloads starts empty.
+	must(t, database.QueryRowContext(t.Context(),
+		"SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workloads)").Scan(new(int)))
+
 	for _, table := range []string{
-		"workspaces", "workloads", "workload_execs", "outbox_messages",
+		"workspaces", "workload_execs", "outbox_messages",
 		"idempotency_keys",
 	} {
 		checkAbsent(t, database, table)
