@@ -59,7 +59,7 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 
 Someone can start on the screen when its page says all this:
 
-1. Which question the screen answers, and for whom.
+1. Which question the screen answers, for whom, and what they decide with it. Also how soon they need the answer. And the screen's [display level](../../design/foundations/display-levels.mdx) with its alarms.
 2. Where the domain model defines each object.
 3. Which route and field each attribute comes from.
 4. What the screen says while it loads, when it's empty, after an error, and when its data is old.

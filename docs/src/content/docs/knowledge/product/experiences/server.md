@@ -19,6 +19,13 @@ generated:
 
 **Is something wrong with this server, and which version does it have?** The person who runs afakt opens this screen to [see what's going on](../../../../../needs/see-whats-going-on.yaml), without asking an agent. It's the first screen of the web UI, because every server has something to show here.
 
+| | |
+| --- | --- |
+| What the person decides | Whether to leave the server alone, and if not, where to look |
+| How soon | Within minutes of a fault, because agent launches can stop |
+| [Display level](../../design/foundations/display-levels.mdx) | 1: the health of the whole server |
+| Alarms | None until afakt has alarms. Failed checks come first and stand out |
+
 ## Objects
 
 | Object | On this screen | Defined as |
@@ -67,7 +74,7 @@ The answer has a name and `true` or `false` for each check. The screen turns the
 | `socket` | Socket for commands | Commands such as `afakt llm profile create` can't get to the server | [Deleted files](../../engineering/faults/server-folder-deleted.md#what-to-do) |
 | `model_socket` | Socket for model requests | Agents in local workloads can't use their model | [The socket is missing](../../engineering/faults/model-socket-missing.md#what-to-do) |
 
-- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure.
+- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server and a database in memory have no check, because they stop together with the server.
 - **A name that isn't in this table** still shows up, as the server wrote it.
 - **Passed checks don't prove that the server works,** and the screen doesn't claim that. Some faults have no check, such as [a failed service inside the server](../../engineering/faults/built-in-service-fails.md#detection).
 

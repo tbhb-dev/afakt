@@ -19,6 +19,13 @@ generated:
 
 **Which profiles can agents use, and what do the others need?** An agent whose profile doesn't work can't use its model. The person who runs afakt wants to [see that](../../../../../needs/see-whats-going-on.yaml) before an agent stops, and without asking one.
 
+| | |
+| --- | --- |
+| What the person decides | Whether a profile needs their hands, and what to do with it |
+| How soon | Before an agent needs that profile again, which can be minutes |
+| [Display level](../../design/foundations/display-levels.mdx) | 2: compare the profiles, and see which one needs work |
+| Alarms | None until afakt has alarms. Until then, the boxes on top are the only warning |
+
 ## Objects
 
 | Object | On this screen | Defined as |
@@ -31,23 +38,25 @@ A profile's [secret](../../terms/secret.md) is an object too. This screen shows 
 
 | An LLM profile | How a person gets there |
 | --- | --- |
-| Belongs to one [server](server.md) | The navigation, on every screen |
+| Is kept by one [server](server.md) | The navigation, on every screen |
 | Has one provider | Its name is in the row. Providers have no screen |
-| Uses [one secret, which other profiles can use too](../../engineering/architecture/secrets/access.md#llm-profiles) | The secret's name is in the profile's details. Secrets have no screen |
+| Uses [one secret, which other profiles can use too](../../engineering/architecture/secrets/access.md#llm-profiles) | The secret's name is in the open row, or in the command of the profile's box. Secrets have no screen |
 | Serves any number of [workloads](../../terms/workload.md) | Later, when workloads have an experience |
 | Belongs to one project. Its name is unique for its provider and project | Later, when a server can have more than one project. Until then, the screen shows none |
+| Is on the list of any number of [agents](../../terms/agent.md) | Later, when agents have a screen. [Their design proposes](../../engineering/architecture/agents/identity.md) that an agent only uses the profiles on its list |
 
 ## Calls to action
 
 | Action | Who | When |
 | --- | --- | --- |
 | Open the list | Anyone who can open the address | First version |
-| Open the details of one profile | The same people | First version |
+| Open a row, for the name of the secret and the dates | The same people | First version |
+| Copy the command of a box | The same people | First version, once a command exists |
 | Refresh | The same people. The screen also does it when its window gets the focus again | First version |
 | Check one profile, which loads its secret | The person who runs the server, after a sign-in | Later |
 | Create a profile, give it another secret, or delete it | The same person | Later. Until then, the [command](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md) and the [API](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) do that |
 
-**Opening the list or a profile's details never loads a secret.** Loading one can open a question on the Mac's screen, and nobody expects that from looking at a page. The details come from the list's answer, without another request. The API's [route for one profile](../../engineering/architecture/secrets/access.md#api) does load its secret. The first version never uses that route.
+**Opening the list or a row never loads a secret.** Loading one can open a question on the Mac's screen, and nobody expects that from looking at a page. The open row comes from the list's answer, without another request. The API's [route for one profile](../../engineering/architecture/secrets/access.md#api) does load its secret. The first version never uses that route.
 
 ## Attributes
 
@@ -60,12 +69,14 @@ They come from `GET /api/v1/llm-profiles`, with the most important one first.
 | 3 | State | It says whether an agent can use the profile now | `state` |
 | 4 | Reason | It says what to do. It's in the row whenever the answer has one, also for a profile that's ready | `state_reason` |
 | 5 | Time of the answer | An old answer says nothing about now | The browser's clock when the answer arrived |
-| 6 | Name of the secret | It says which secret to replace. Only in the details | `secret_name` |
-| 7 | Dates | They say when somebody created the profile, and when it last changed. Only in the details | `created_at` and `updated_at` |
+| 6 | Name of the secret | It says which secret to replace. In the open row, or in the box's command | `secret_name` |
+| 7 | Dates | They say when somebody created the profile, and when it last changed. Only in the open row | `created_at` and `updated_at` |
 
 IDs and the revision are for programs, so no screen shows them.
 
-**Profiles that need a person come first.** Within both groups, the order is the server's, with the newest first.
+**A profile that needs a person has a box above the list,** which shows its provider and name, its state, one sentence, and the command to copy. The box has no dates. The other profiles are rows. Within both groups, the order is the server's, with the newest first.
+
+For `needs-rotation` and for the reason `secret-refused`, the command is `afakt secret rotate NAME`, with the name of the profile's secret. **The screen never shows a command that doesn't exist.** Until that one does, the box has the sentence with its link to the help. For `secret-deleted`, there's nothing to rotate, and no command gives a profile another secret yet.
 
 ### States of a profile
 
@@ -75,7 +86,6 @@ IDs and the revision are for programs, so no screen shows them.
 | `not-loaded` | Not loaded yet. The server reads the secret when an agent needs it, and only then knows whether that works | Only with a reason |
 | `needs-rotation` | Needs a new secret | Yes |
 | `secret-deleted` | Has a deleted secret | Yes |
-| `unavailable` | The server can't read the secret | Yes |
 
 After each restart of the server, every working profile is `not-loaded`. That's normal. The row looks as quiet as a ready one, because the person doesn't have to do anything.
 
@@ -85,15 +95,10 @@ After each restart of the server, every working profile is `not-loaded`. That's 
 | `secret-needs-rotation` | The secret no longer works. [Give the profile a new one](../../engineering/faults/provider-refuses-secret.md#what-to-do) |
 | `secret-missing` | The server's store has lost the secret. Give the profile a new one |
 | `secret-deleted` | Somebody deleted the secret. Give the profile another one |
-| `secret-store-locked` | The Mac has locked its keychain. [Log in there](../../engineering/faults/keychain-locked.md#what-to-do) |
-| `secret-store-unanswered` | The Mac asked for permission, and nobody answered. [Choose Always Allow](../../engineering/faults/keychain-asks-again.md#what-to-do) |
-| `secret-store-denied` | Somebody or macOS refused access. [Allow it again](../../engineering/faults/keychain-asks-again.md#what-to-do) |
-| `secret-store-unavailable` | The server can't use its store. Its log can say why |
-| `audit-unavailable` | The server can't write its audit log, and doesn't read a secret without it. The server's log can say why |
 
-**The list never has `unavailable` or one of the last five reasons,** because it doesn't load the secrets. Only the route for one profile can answer with them. If the server can't read a secret that it hasn't loaded yet, the row still says "Not loaded yet." The API defines the same values for both routes, and the tables have a text for each.
+**The list doesn't load secrets,** so it never has the state `unavailable` or a reason about the server's store. Only the route for one profile sends those, and the screen doesn't use it. If the server can't read a secret that it hasn't loaded yet, the row still says "Not loaded yet."
 
-**Every other value** shows up as the server wrote it, and its profile counts as one that needs a person.
+**A value without words here** shows up as the server wrote it, and its profile counts as one that needs a person.
 
 ## States of the screen
 
@@ -101,18 +106,11 @@ After each restart of the server, every working profile is `not-loaded`. That's 
 | --- | --- | --- | --- |
 | Loading | No answer has arrived | Asking the server | Nothing. An empty list would be wrong here |
 | Quiet | The answer has profiles, and they don't need a person | 4 profiles | The rows |
-| Needs a person | At least one profile does | 1 of 4 profiles needs you | The rows, with that one first |
-| Empty | The answer has none | One of the texts below | The next step |
+| Needs a person | At least one profile does | 1 of 4 profiles needs you | Its box, then the rows of the others |
+| Empty | The answer has none | No LLM profiles yet | The command to create one |
 | Error | The request fails, and there's no older answer | The server didn't send its profiles | A link to the [server](server.md), and the ID of the request if there is one |
-| Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old rows. They no longer have the mark for ready |
+| Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old boxes and rows. The rows no longer have the mark for ready |
 
 ### An empty list
 
-Not every server can have LLM profiles. A profile needs a secret, and the server only saves secrets if it keeps its database in a file. The commands that create both also need the server's Unix socket. `GET /api/v1/health` has the check `database` only with such a file, and the check `socket` only with a socket. The screen chooses its text by these two:
-
-| In the answer | What the screen says | Next step |
-| --- | --- | --- |
-| `database` and `socket` | No LLM profiles yet. An agent needs one to use a model | The command `afakt llm profile create claude-code primary`, to copy and run on the server's computer. It says so if something else is missing |
-| No `database` | This server can't have LLM profiles, because it can't save their secrets. That's how it's set up, and isn't a fault | [What a server needs to save a secret](../../../manual/reference/commands/afakt/afakt-llm-profile-create.1.md#failures) |
-| `database`, but no `socket` | No LLM profiles yet. Commands can't create one, because the server has no socket | The [setting for the socket](../../../manual/reference/commands/afakt/afakt.toml.5.md#the-server-table) |
-| Nothing, because that request failed | No LLM profiles | A link to the [server](server.md) |
+The screen says "No LLM profiles yet. An agent needs one to use a model." Under that line, the command `afakt llm profile create claude-code primary` is there to copy and run on the server's computer. The command itself says when the server is missing something that it needs.
