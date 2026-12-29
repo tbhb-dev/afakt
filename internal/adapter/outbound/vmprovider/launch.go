@@ -93,17 +93,6 @@ func (plan boot) fillCache(ctx context.Context, dir string, from source) error {
 	return plan.prepare(ctx, dir, from, plan.recording(dir))
 }
 
-// makeImage makes the disk of the workload's image, unless the cache has it, and
-// records it in the workload directory dir.
-func (plan boot) makeImage(ctx context.Context, dir string) error {
-	assets, image, err := plan.imageDisk(ctx, dir)
-	if err != nil {
-		return err
-	}
-
-	return plan.recording(dir)(assets, image)
-}
-
 // imageDisk makes the disk of the image whose layout is in dir, unless the cache has
 // it. It also returns the folder of the files that a boot reads. A reference with a
 // digest takes that manifest from the image's layout.
