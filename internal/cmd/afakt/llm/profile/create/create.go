@@ -362,10 +362,8 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	}
 
 	s.asked = true
+
 	typed, err := s.Prompter.Secret(ctx, s.text.question)
-
-	defer clear(typed)
-
 	if err != nil {
 		return none, errors.Join(err)
 	}
@@ -373,8 +371,7 @@ func (s *signIn) run(ctx context.Context) (factory.Secret, error) {
 	return s.save(ctx, name, typed)
 }
 
-// save has the server save the token, and check it if it can. The token stays in the memory of the
-// prompt, because each copy would be one more to clear.
+// save has the server save the token, and check it if it can.
 func (s *signIn) save(ctx context.Context, name string, typed []byte) (factory.Secret, error) {
 	s.say(s.text.got)
 

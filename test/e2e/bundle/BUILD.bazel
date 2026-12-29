@@ -59,7 +59,6 @@ go_test(
         "//internal/adapter/outbound/installation",
         "//internal/domain/release",
         "//internal/driver/files",
-        "//internal/driver/process",
         "//internal/driver/programs",
         "//internal/driver/programs/host",
         "//internal/support/program",

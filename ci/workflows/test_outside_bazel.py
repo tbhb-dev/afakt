@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-"""Hold CI's checks to `bazel test`, the rule bazel-010.
+"""Hold CI's checks to `bazel test` in one job, the rules bazel-010 and bazel-012.
 
 Each `run:` step of each workflow is one `bazel test`, `build` or `fetch`
 command, or is in ci/workflows/outside-bazel.yml with its reason. `bazel run` isn't
 one of them: it runs a check outside `bazel test`.
+
+Each job that runs `bazel test` is the job `checks` of ci.yml, or is in
+ci/workflows/own-jobs.yml with its reason.
 """
 
 import re
@@ -17,6 +20,8 @@ import pytest
 import yaml
 
 LIST = "ci/workflows/outside-bazel.yml"
+JOBS = "ci/workflows/own-jobs.yml"
+MAIN_JOB = ("ci.yml", "checks")
 # One command alone, maybe under `timeout` or the hang watchdog, which starts
 # Bazel itself.
 COMMAND = re.compile(
@@ -24,6 +29,7 @@ COMMAND = re.compile(
     r"|ci/run/hang-watchdog\.ps1 -Minutes \d+ -OutDir \S+ -- )"
     r"(?:test|build|fetch) [^;&|<>`]*"
 )
+TESTS = re.compile(r"\bbazel(?:isk)?\s+test\b|hang-watchdog\.ps1 .*-- test\b")
 
 
 def is_bazel(script: str) -> bool:
@@ -73,12 +79,80 @@ def problems(
     return [f"bazel-010: {problem}" for problem in found]
 
 
-def test_only_listed_steps_run_outside_bazel_test() -> None:
+def runs_tests(script: str) -> bool:
+    lines = script.replace("\\\n", " ").splitlines()
+    return any(TESTS.search(line) for line in lines if line.strip()[:1] != "#")
+
+
+def job_problems(
+    workflows: dict[str, dict[str, Any]], listed: dict[str, dict[str, str]]
+) -> list[str]:
+    own = {
+        (name, job)
+        for name, workflow in workflows.items()
+        for job, content in workflow["jobs"].items()
+        if any(runs_tests(step.get("run", "")) for step in content.get("steps", []))
+    } - {MAIN_JOB}
+    entries = {
+        (name, job): reason
+        for name, jobs in listed.items()
+        for job, reason in jobs.items()
+    }
+    found = [
+        f".github/workflows/{name}: job {job!r} runs tests beside the job `checks`. "
+        f"Leave them there: a slow test is no reason for a job of its own ({JOBS})"
+        for name, job in sorted(own - set(entries))
+    ]
+    for (name, job), reason in sorted(entries.items()):
+        if (name, job) not in own:
+            found.append(f"{JOBS}: {name}: {job!r} runs no tests. Delete the entry")
+        if not reason or not reason.strip() or "\n" in reason.strip():
+            found.append(f"{JOBS}: {name}: {job!r} needs a reason of one line")
+    return [f"bazel-012: {problem}" for problem in found]
+
+
+def read_workflows() -> dict[str, dict[str, Any]]:
     paths = Path(".github/workflows").glob("*.y*ml")
     workflows = {path.name: yaml.safe_load(path.read_text()) for path in paths}
     assert workflows
-    found = problems(workflows, yaml.safe_load(Path(LIST).read_text()))
+    return workflows
+
+
+def test_only_listed_steps_run_outside_bazel_test() -> None:
+    found = problems(read_workflows(), yaml.safe_load(Path(LIST).read_text()))
     assert not found, "\n".join(found)
+
+
+def test_only_listed_jobs_run_tests_beside_the_main_job() -> None:
+    found = job_problems(read_workflows(), yaml.safe_load(Path(JOBS).read_text()))
+    assert not found, "\n".join(found)
+
+
+@pytest.mark.parametrize(
+    ("script", "listed", "message"),
+    [
+        ("bazel test //a", {}, "beside the job `checks`"),
+        ("sudo true\ntimeout 9m bazel \\\n  test //a", {}, "beside the job `checks`"),
+        ("test=(bazel test --jobs=1)", {}, "beside the job `checks`"),
+        ("x/hang-watchdog.ps1 -Minutes 4 -- test //a", {}, "beside the job `checks`"),
+        ("bazel test //a", {"own": " "}, "needs a reason"),
+        ("bazel build //a", {"own": "Why."}, "Delete the entry"),
+        ("# bazel test //a\nmake", {"own": "Why."}, "Delete the entry"),
+        ("bazel test //a", {"own": "Why."}, None),
+        ("bazel build //a", {}, None),
+    ],
+)
+def test_a_job_with_tests_is_listed(
+    script: str, listed: dict[str, str], message: str | None
+) -> None:
+    # `checks` needs no entry, but only in ci.yml.
+    jobs = {"checks": {"steps": [{"run": "bazel test //..."}]}}
+    jobs["own"] = {"steps": [{"uses": "a/b"}, {"run": script}]}
+    found = job_problems({"ci.yml": {"jobs": jobs}}, {"ci.yml": listed})
+    assert len(found) == (message is not None)
+    assert not message or (found[0].startswith("bazel-012: ") and message in found[0])
+    other = job_problems({"other.yml": {"jobs": {"checks": jobs["checks"]}}}, {})
+    assert len(other) == 1
 
 
 @pytest.mark.parametrize(

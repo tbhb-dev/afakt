@@ -208,7 +208,7 @@ func (k *Keychain) List(ctx context.Context) ([]string, error) {
 func (k *Keychain) Status(ctx context.Context) (secret.Capabilities, error) {
 	_, err := call(ctx, k, func(C.SecKeychainRef) (struct{}, error) { return struct{}{}, nil })
 
-	return secret.Capabilities{GuardsPrograms: true, MayPrompt: true, MaxBytes: 0}, err
+	return secret.Capabilities{MayPrompt: true, MaxBytes: 0}, err
 }
 
 // call runs use on the open keychain, unless ctx has ended. A locked keychain
