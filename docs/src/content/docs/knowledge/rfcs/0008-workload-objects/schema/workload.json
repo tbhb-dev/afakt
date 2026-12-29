@@ -148,7 +148,7 @@
         "workspace": {"$ref": "#/$defs/WorkloadWorkspace"},
         "input": {"$ref": "#/$defs/WorkloadInput"},
         "output": {"$ref": "#/$defs/WorkloadOutput"},
-        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME. Refused for a task or conversation, where the server picks one for each instance.", "type": "string", "maxLength": 75},
         "security": {
           "description": "The security setting of every container, as security presets have it today.",
           "type": "object",
@@ -628,6 +628,20 @@
           "enum": ["Waiting", "Provisioning", "Running", "Suspended", "Stopping", "Quarantined", "Succeeded", "Failed", "Lost"]
         },
         "reason": {"description": "Why it's in this phase, in CamelCase.", "type": "string", "maxLength": 63},
+        "llmProfile": {
+          "description": "The LLM profile that the server picked for this instance, and why.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["name", "reason"],
+          "properties": {
+            "name": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+            "reason": {
+              "description": "Named by a spec, kept from the instance before, or the least recently used.",
+              "type": "string",
+              "enum": ["Named", "Kept", "LeastRecentlyUsed"]
+            }
+          }
+        },
         "exitCode": {
           "description": "The exit code of the default container, if anybody knows it.",
           "type": "integer",

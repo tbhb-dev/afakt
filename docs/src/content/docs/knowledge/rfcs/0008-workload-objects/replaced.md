@@ -30,7 +30,7 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | `carry_over` for each launch | Replaced by [`continuationPolicy`](agents.md#continuation-policy) of a task or conversation | It matters after an interruption of a task, and after a change that restarts a conversation's harness |
 | A new home folder for each launch | Dropped. afakt replaces [its own files](security.md#files-that-a-boot-takes-fresh) at each boot | The home folder is one of the volumes that come back, and the virtual machine is the boundary |
 | Saving the harness's files after each turn | Dropped. The disks keep them, and the server has the transcript | One way to bring a conversation back |
-| `other_llm_profiles` | Dropped | Somebody changes a conversation's profile instead, and a task needs only one |
+| `other_llm_profiles` | Replaced by the list [`llmProfiles`](agents.md#llm-profiles) of the agent's profile | The server picks from it, so that a limit of one account doesn't stop the work |
 | A message's choice of `harness`, `llm_profile`, `model`, `effort`, `carry_over` | Replaced by a change of the conversation's profile. Root stays a choice of a message | One way to change what a conversation runs |
 | `start` for people, and `start --hold` and `start -c` | Dropped | Only the server creates instances. A launcher's hold stays |
 | `stop` for a task or conversation, and `stop -c` | Replaced by cancel for a task and interrupt for a conversation. `stop` of a one-off workload stays, and is final | A stop-and-start sandbox isn't wanted |

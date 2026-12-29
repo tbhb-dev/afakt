@@ -11,7 +11,7 @@
         "agent": {
           "spec": {
             "harness": "claude",
-            "llmProfile": "claude-code:secondary",
+            "llmProfiles": ["claude-code:primary", "claude-code:secondary"],
             "mode": "ACP",
             "harnessSettings": {"deniedTools": ["Web"], "repositorySettings": "Text"},
             "security": {"default": "Strict", "max": "Strict"}
@@ -24,7 +24,7 @@
           "template": {
             "metadata": {"name": "fix-docs"},
             "spec": {
-              "resources": {"vcpus": 4, "memory": "8GiB"},
+              "resources": {"vcpus": 4, "memory": "12GiB"},
               "priority": "Normal",
               "restartPolicy": "Never",
               "workspace": {"folder": {"path": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"}},

@@ -69,15 +69,27 @@ spec:
 
 **A spec has either `agent.profile` or `agent.spec`, never both.** The server doesn't copy a named profile into the task or conversation. It keeps each version of a profile that one of them uses. Without a `generation`, it picks the newest at creation, and `status.agent.profile` has the name and version in force. A later change of the profile doesn't affect the object. To narrow a named profile, send an inline spec instead (proposed), because a rule for merging two specs would be easy to get wrong.
 
-Today's harness fields move into `AgentProfileSpec`: `harness`, `llmProfile`, `mode`, `model`, `effort`, `harnessSettings`, and `security` with its `default` and `max`. The rules for each field don't change from [the agent spec](../../engineering/architecture/agents/spec/fields.md), and the server still refuses a restriction without a test.
+Today's harness fields move into `AgentProfileSpec`: `harness`, `llmProfiles`, `mode`, `model`, `effort`, `harnessSettings`, and `security` with its `default` and `max`. The rules for each field don't change from [the agent spec](../../engineering/architecture/agents/spec/fields.md), and the server still refuses a restriction without a test.
 
 A workload template must fit within its profile. A level above `max` gets `400`, and so does a provider that the profile doesn't have.
+
+## LLM profiles
+
+An LLM profile is one account at a provider, such as `claude-code:primary`. The agent's profile has a list of them in `llmProfiles`, all for its harness, and **the server picks one from the list for each new instance.** Suppose that a conversation started on `claude-code:primary` and then went idle. By the time of the next message, that account has reached its limit. The server starts the next instance on `claude-code:secondary`.
+
+- **The list is a limit.** An agent never gets an account that isn't on it. A profile for security work can have a list of one.
+- **A task or conversation can ask for a certain one** in `spec.agent.llmProfile`, which has to be on the list. The server then never takes another, and waits while that account is at its limit.
+- **The choice isn't in any spec.** The instance's `status.llmProfile` has the name and the reason, and `status.agent.llmProfile` has the name for the newest launch. A workload template with an `llmProfile` gets `400` in a task or conversation.
+
+The server keeps the last account while it has room, because the harness's own conversation works best there. [An account at its limit](../../engineering/architecture/agents/execution.md#an-account-at-its-limit) has the rules for picking one. For now, a list only has accounts for one harness.
 
 ## Fields of today's spec
 
 | Field today | Task | Conversation |
 | --- | --- | --- |
-| `harness`, `llm_profile`, `model`, `effort`, `harness_settings`, `mode` | `spec.agent.spec` | The same |
+| `harness`, `model`, `effort`, `harness_settings`, `mode` | `spec.agent.spec` | The same |
+| `llm_profile` | [`spec.agent.llmProfile`](#llm-profiles), if it has to be this account | The same |
+| `other_llm_profiles` | `llmProfiles` in the profile | The same |
 | `prompt` | `spec.prompt` | The text of each message |
 | `time_limit`, `time_limit_seconds` | `spec.timeLimit`, for all its launches together | `spec.turnTimeLimit`, for each turn |
 | `workload.resources`, `worker_selector`, `priority` | `spec.workload.template.spec` | The same |
@@ -85,7 +97,7 @@ A workload template must fit within its profile. A level above `max` gets `400`,
 | `image_digest`, `workload.containers` | `spec.workload.template.spec.containers` | The same |
 | `repository` | `spec.workload.template.spec.workspace` | The same |
 | `carry_over` | [`spec.continuationPolicy`](#continuation-policy), for a launch after an interruption | The same field, for a launch after a change that restarts the harness |
-| `other_llm_profiles`, choices of a message | [Dropped](replaced.md) | [Dropped](replaced.md) |
+| Choices of a message | [Dropped](replaced.md) | [Dropped](replaced.md) |
 | New: a limit of continuations | `spec.interruptionLimit`, 1 by default | None |
 | New: an idle delay | None | `spec.idleTimeout`, `5m` by default |
 
@@ -133,7 +145,7 @@ Tasks and conversations differ here on purpose, since nobody may be watching a t
 
 A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
 
-Hitting a provider's limit doesn't count as a crash. If a turn ends because of one, a new launch [continues](../../../../../requirements/server/agent-goes-on.yaml) when the provider answers again. It doesn't count against the limit.
+Hitting a provider's limit doesn't count as a crash. If a turn ends because of one, a new launch continues the work on [another account of the list](#llm-profiles). With none free, it [continues](../../../../../requirements/server/agent-goes-on.yaml) when the provider answers again. Neither counts against the limit.
 
 With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) says.
 
@@ -146,7 +158,7 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 - **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `Interrupted`. This also applies to a change that adds some rights and takes others away.
 - **The status says what's in force.** `status.agent.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
 
-**A change of `harness`, `llmProfile`, `model`, or `effort` always needs a new instance,** because the harness has to restart.
+**A change of `harness`, `model`, or `effort` always needs a new instance,** because the harness has to restart. A change of `llmProfile` or `llmProfiles` needs one only if the running instance has an account that's no longer allowed.
 
 **Nobody can change a task's profile.** A change of a policy, or a revocation, still narrows what the task may do, as for [rights today](../../engineering/architecture/agents/identity.md#rights-fixed-at-creation).
 
@@ -155,7 +167,7 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 What does a new launch know about the ones before it? `spec.continuationPolicy` decides that. Tasks and conversations both have it, and `Session` is the default for both.
 
 - **For a task,** it applies after a crash, a provider's limit, or an outage. Nobody can change it after the creation.
-- **For a conversation,** it applies after a change that restarts the harness, and a caller can change it together with the profile. It never matters after a break or a crash, because the same harness then loads its own conversation again.
+- **For a conversation,** it applies after a change that restarts the harness or moves it to another account, and a caller can change it together with the profile. It never matters after a break or a crash, because the same harness then loads its own conversation again.
 
 | `continuationPolicy` | The new launch gets |
 | --- | --- |
@@ -176,7 +188,13 @@ Suppose that a conversation goes from Claude Code to Codex and back:
 1. Codex starts a new conversation. Its file has all turns with Claude Code.
 2. Back in Claude Code, the harness loads its own earlier conversation. Its file has the turns with Codex.
 
-With `Session`, after a change of the model, effort, or account alone, the harness loads its conversation, and there's no such file.
+With `Session`, after a change of the model or effort alone, the harness loads its conversation, and there's no such file.
+
+### Between two accounts
+
+**The harness first tries to load its own conversation under the new account,** in the way that it offers for this. Claude Code stops before it goes on with a conversation from another account, and has [an option](https://code.claude.com/docs/en/cli-reference) that lets a headless run continue. The provider can still refuse. According to [Anthropic's documentation](https://platform.claude.com/docs/en/build-with-claude/preserved-thinking), Claude Code can get an error 403 for a conversation from another organization, and newer models don't get their earlier thinking back. [OpenAI's API](https://developers.openai.com/api/docs/guides/reasoning) also removes the reasoning of another organization.
+
+If the harness or the provider refuses, the agent goes on as it does [between two harnesses](#between-two-harnesses). It starts a new conversation, and gets the transcript in a file. The files of the workspace and the home folder are there in both cases. Nobody has tried this yet, so it's one of the [trials](trials.md).
 
 ## Room for later
 

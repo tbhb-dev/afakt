@@ -12,7 +12,6 @@
           "priority": "Normal",
           "restartPolicy": "Never",
           "workspace": {"folder": {"path": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"}},
-          "llmProfile": "claude-code:primary",
           "containers": [
             {
               "name": "main",
@@ -24,6 +23,7 @@
       },
       "status": {
         "phase": "Running",
+        "llmProfile": {"name": "claude-code:primary", "reason": "Kept"},
         "worker": "studio",
         "hypervisor": "vz",
         "architecture": "arm64",

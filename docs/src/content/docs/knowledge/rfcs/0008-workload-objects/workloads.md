@@ -34,7 +34,7 @@ The database allows at most one instance of a workload that hasn't ended, and a 
 
 The server creates a workload from a `WorkloadTemplate`, which is `metadata` and a `spec` of type `WorkloadSpec`. Tasks and conversations have one at `spec.workload.template`, and later so do jobs.
 
-**Each of those types exposes the whole template,** so a caller can set any field of a workload. For every other field there's a default. Some defaults depend on the type and its settings, so a task with the harness `codex` gets the image for Codex. If a value contradicts the type, such as an `llmProfile` other than the agent's, the server refuses it.
+**Each of those types exposes the whole template,** so a caller can set any field of a workload. For every other field there's a default. Some defaults depend on the type and its settings, so a task with the harness `codex` gets the image for Codex. If a value contradicts the type, such as any `llmProfile` for a task, the server refuses it.
 
 | Field left out | One-off workload | Task or conversation |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ The server creates a workload from a `WorkloadTemplate`, which is `metadata` and
 | `image` | The server's default image | The default image for the harness |
 | `security` | `Standard` | The profile's `default`, and `Strict` without one |
 | `restartPolicy` | `Never` | `Never` |
-| `llmProfile` | None, so no access to models | The profile's |
+| `llmProfile` | None, so no access to models | Always left out. [The server picks one](agents.md#llm-profiles) for each instance |
 
 The existing design also has [partial specs with a name and versions](../../engineering/architecture/workloads/spec/templates.md), for `--template NAME`. This RFC drops them. A person who wants to use the same settings again keeps them in a file.
 
@@ -208,7 +208,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `priority` | In place |
 | `lease`, `activeDeadline`, `terminationGrace`, `restartPolicy` | In place |
 | `workspace`, `fromSnapshot`, `input` | Refused. Other files to start from mean another workload |
-| `llmProfile` | New instance, also for another provider |
+| `llmProfile` | Refused, because a one-off workload never gets a new instance. A task's or conversation's workload doesn't have this field |
 | `security` and `addons` of the workload | New instance |
 | `defaultContainer` | In place |
 | `volumes` | Refused, until the second RFC |

@@ -57,11 +57,13 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `server/one-resume` | One open instance for each workload |
 | `server/delete-busy-workspace` | Removed. A workspace goes with its workload, and never alone |
 | `server/delete-workspace-key`, `server/keep-workspace-images` | The key of each disk goes with the workload. Images wait for the design of prebuilt workspaces |
+| `run-rm` | No earlier workspace that it could keep |
 | `command-line-tool/workload-commands/delete-command/delete-keeps-workspace` | Removed. The delete takes the workspace too, and can take a snapshot first |
 | `command-line-tool/workload-commands/copy-repository-in`, `create-command/failed-repository-copy`, `server/no-git-without-repository`, `server/repository-from-the-record`, `workload/workspace-writable` | The [sources of a workspace](workspaces.md#sources), and its owner |
 | `server/request-without-launch`, `launch-of-a-stream` | The boot is an instance, and the case of `start --hold` goes |
 | `server/stop-all-work` | Ends instances |
-| `server/agent-goes-on`, `retried-launch` | A continuation is a new launch of the task. It has the same conversation, unless the caller chose another `continuationPolicy` |
+| `server/account-at-its-limit` | Launches wait only if no other account on the agent's list is free, or if the task or conversation names this one |
+| `server/agent-goes-on`, `retried-launch` | After a limit, the work goes on with another account of the list at once, and only waits if none is free. A continuation is a new launch of the task. It has the same conversation, unless the caller chose another `continuationPolicy` |
 | `worker/fresh-harness-files` | Replaced: afakt's own files for the harness are new at each boot, and the rest of the home folder stays |
 | `worker/resume-with-files`, `disks-until-saved`, `check-stored-copy`, `encrypt-before-leaving` | The workload's disks, each with its key, and the set |
 | `worker/ended-workload-is-lost` | The instance is `Lost` |

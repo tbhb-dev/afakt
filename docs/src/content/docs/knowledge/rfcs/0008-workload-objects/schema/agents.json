@@ -14,10 +14,17 @@
       "description": "The harness, the model, the restrictions, and the highest security level of an agent.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["harness", "llmProfile"],
+      "required": ["harness", "llmProfiles"],
       "properties": {
         "harness": {"description": "The harness.", "type": "string", "enum": ["claude", "codex", "agy"]},
-        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "llmProfiles": {
+          "description": "The accounts that the server may use, as PROVIDER:NAME. It picks one for each instance.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": {"description": "One LLM profile.", "type": "string", "maxLength": 75}
+        },
         "mode": {"description": "How afakt drives the harness.", "type": "string", "enum": ["ACP", "Headless"]},
         "model": {"description": "The model. Without it, the harness decides.", "type": "string", "maxLength": 64},
         "effort": {
@@ -127,7 +134,8 @@
                 }
               }
             },
-            "spec": {"$ref": "#/$defs/AgentProfileSpec"}
+            "spec": {"$ref": "#/$defs/AgentProfileSpec"},
+            "llmProfile": {"description": "The only LLM profile that the server may use, one of the profile's list.", "type": "string", "maxLength": 75}
           }
         },
         "prompt": {"description": "The task.", "type": "string", "maxLength": 262144, "minLength": 1},
@@ -253,7 +261,8 @@
                 }
               }
             },
-            "spec": {"$ref": "#/$defs/AgentProfileSpec"}
+            "spec": {"$ref": "#/$defs/AgentProfileSpec"},
+            "llmProfile": {"description": "The only LLM profile that the server may use, one of the profile's list.", "type": "string", "maxLength": 75}
           }
         },
         "turnTimeLimit": {

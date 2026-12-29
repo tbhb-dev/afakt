@@ -48,9 +48,11 @@ Some fields are open objects here: disks, volumes, mounts, `files`, `credentials
 The server also checks rules that the schemas can't express:
 
 - A creation has one of `agent.profile` and `agent.spec`, never both.
+- `agent.llmProfile` is in the profile's `llmProfiles`, and each of those is for the profile's harness.
+- A workload template of a task or conversation has no `llmProfile`.
 - A workload's spec can't have both `fromSnapshot` and `workspace`.
 - Each workload in `input.workloads` has stored output, and no two entries have the same folder.
-- No other volume has a mount at or below `/mnt/workload`.
+- No other volume has the name `workspace`, or a mount at or below `/mnt/workload`.
 - Callers can't set `status`, `id`, `generation`, `owner`, or `parent`.
 - A workload's spec changes only as [the table of fields](workloads.md#effect-of-a-change) allows.
 

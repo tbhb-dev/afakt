@@ -63,7 +63,7 @@ The spec of the new workload has the snapshot's ID in `fromSnapshot`. Nobody can
 | New workload | Gets |
 | --- | --- |
 | One-off | All disks |
-| For a task or conversation | `/workspace` alone, with the record of its source and start commit. Home folder and root filesystem come from the image |
+| For a task or conversation | `/workspace` alone, with the record of its start commit and branch. Home folder and root filesystem come from the image |
 
 As today, an agent never gets the conversations and settings in another one's home folder.
 
