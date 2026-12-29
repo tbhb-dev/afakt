@@ -21,6 +21,10 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSingleAttempt"
     shows: stand-in
+  - test: "internal/adapter/inbound/temporalworker/servertest/limits_test.go#TestAgentLaunchNumbers"
+    shows: stand-in
+  - test: "internal/adapter/inbound/temporalworker/servertest/limits_test.go#TestAgentWait"
+    shows: stand-in
   - test: "internal/adapter/outbound/temporalserver/agent_test.go#TestAgentHistory"
     shows: stand-in
   - test: "internal/adapter/inbound/temporalworker/servertest/agent_test.go#TestAgentSlotWait"
@@ -63,7 +67,7 @@ If the worker goes away during a run, the caller loses the agent's output and ex
 ## Cause
 
 - No worker polls the selected queue. A stopped worker, a [Mac that sleeps](mac-sleeps.md), or a mismatched queue name or namespace can leave a launch waiting.
-- The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if its timeout passes first.
+- The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if the worker is still busy an hour after its submission. One run can last longer than that.
 - The activity runs past its deadline or stops sending heartbeats. A worker crash or lost connection can keep Temporal from receiving them.
 
 The embedded Temporal test reproduces empty queues, a stalled runner and a missed heartbeat with short timeouts. Probability is 2, a guess.
@@ -76,7 +80,7 @@ The activity rejects a launch addressed to a different worker. Temporal allows o
 
 A 202 response to a launch means that Temporal accepted it. The worker may still be away.
 
-The server gives each launch 61 minutes from its submission. Once a worker takes the workflow, its activity can spend at most an hour waiting and running, and at most six minutes running. If the worker comes back late, the launch has only the rest of the 61 minutes. Temporal also times out a running activity after a minute without a heartbeat.
+A worker has an hour from the submission to take the launch. If it comes back after more than an hour, it takes no launch from before. Once a worker takes it, the run has the whole [time limit](../../../manual/reference/commands/afakt/afakt-server-start.1.md#start-an-agent-launch) of the request, and its activity a minute more to remove the workload. The server ends the launch's workflow an hour, the time limit, and 2 minutes after the submission. Temporal also times out a running activity after a minute without a heartbeat.
 
 A read of the launch's result answers 202 while its workflow is open. After that, the outcome is `timed-out` or `lost`, with a reason such as one of these:
 
@@ -103,7 +107,7 @@ If the worker itself ends a run as `timed-out` or `lost` and knows the workload'
 1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output in it.
 2. If the reason, a warning, or the slot error says that a workload may remain, look for it [on the worker's computer](workload-left-running.md#what-to-do). You can't undo `delete`, which ends everything in it and removes its files, so [copy what you need](main-process-ends-first.md#what-to-do) first.
 3. Check that the worker runs and polls the right queue in the server's current Temporal namespace. With the built-in Temporal, the address and namespace change each time the server starts, and the server's log lines have the current `temporal` and `namespace`. It also [loses earlier launches](agent-result-lost.md) then.
-4. A restart can end a run that the worker still has. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. Launches still in the queue run after that, if they have time left.
+4. A restart can end a run that the worker still has. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. Launches still in the queue run after that, if you submitted them less than an hour before the worker takes them.
 5. Read the result again. As long as the answer has status 202, the launch is still in the queue or at work, so don't send another one: both would run.
 6. If the launch has ended without the result that you need, you can send it again. Unless the reason is `activity-not-started`, the agent may have done part of it already.
 

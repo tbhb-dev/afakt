@@ -60,7 +60,7 @@ To store a `github-packages-token`, use the same route with a classic GitHub tok
 
 To store an `agy-login`, send the file of `agy`'s sign-in with `skip_check` set to `true`, because the server can't check it yet. [See how to send it.](afakt-secret-create.1.md#store-an-agy-sign-in-through-the-server)
 
-`afakt workload create` and `run` call this route for each start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image). A [named worker](afakt-worker-start.1.md#connecting-a-remote-mac-worker) reads only its Mac's cache and doesn't call this route. No other workload command uses the server for an image. `POST /api/v1/image-pulls` downloads that image into your user's cache and answers with the signed SHA-256 digest (`digest`). Its body is `{"reference":"TAG_OR_DIGEST"}`, and it doesn't specify a package. The server checks the publishing workflow's signature on every pull before any part of the image arrives, and a pull can take up to 30 minutes. It never returns the token or a link. Every server on macOS and Linux has this route, also one that starts without `afakt server start`. On Windows, it answers 404. Storing the token needs the built-in database on disk and the login keychain of a Mac, so on Linux the route answers `image-token-missing`.
+`afakt workload create` and `run` call this route for each start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image). A [named worker](afakt-worker-start.1.md#connecting-a-remote-mac-worker) reads only its Mac's cache and doesn't call this route. No other workload command uses the server for an image. `POST /api/v1/image-pulls` downloads that image into your user's cache and answers with the signed SHA-256 digest (`digest`). Its body is `{"reference":"TAG_OR_DIGEST"}`, and it doesn't specify a package. The server checks the publishing workflow's signature on every pull before any part of the image arrives, and a pull can take up to 30 minutes. After each successful pull, the server cleans that cache down to 50 GB, unless somebody is using it. It never returns the token or a link. Every server on macOS and Linux has this route, also one that starts without `afakt server start`. On Windows, it answers 404. Storing the token needs the built-in database on disk and the login keychain of a Mac, so on Linux the route answers `image-token-missing`.
 
 An LLM profile is a name for one secret of a model provider, such as `claude-code:primary`. `POST /api/v1/llm-profiles` creates one from a `provider`, a `name`, and a `secret_id`. `GET /api/v1/llm-profiles` lists them with the newest first, and `?secret_id=` limits the list to one secret. `GET /api/v1/llm-profiles/{ref}` shows one, and `{ref}` is its ID or its name. This request also loads the secret, so your Mac can ask for permission. The `state` in the response is then `ready`, or `state_reason` says why not. After that, model requests use the loaded secret without asking you. A `ready` profile can have the `state_reason` `secret-refused`. In that case, the provider answered 401 to the last request with this secret, and the server still uses it. To stop them all, or after a token leaked, see [Stop all model use at once](../../../guides/workloads/stop-model-use.md).
 
@@ -94,7 +94,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these five strings, in a body of up to 1600 KiB. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. Set each one. Only `time_limit_seconds` takes an integer, and you can leave it out. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -110,6 +110,9 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 `prompt`
 : At most 256 KiB of UTF-8, not blank, and without a NUL character. The agent reads it from its standard input.
+
+`time_limit_seconds`
+: The longest that the run may take, as a whole number from 60 to 7200. Without it, the server puts in 1800, which is 30 minutes. The time counts from the moment when the worker takes the launch, so it includes the start of the workload. A run that reaches the limit has the outcome `timed-out` and the reason `time-limit`, and time spent [waiting for the worker](afakt-worker-start.1.md#how-long-a-launch-can-wait) doesn't count toward it.
 
 The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user.
 
@@ -255,17 +258,17 @@ You need a Mac with a ready profile `claude-code:primary`, and [a worker](afakt-
 socket="$HOME/Library/Application Support/dev.afakt/run/server.sock"
 location=$(jq -n --arg image "$image" '{worker: "alpha", harness: "claude",
     llm_profile: "claude-code:primary", image_digest: $image,
-    prompt: "Reply with exactly READY-A"}' |
+    prompt: "Reply with exactly READY-A", time_limit_seconds: 600}' |
   curl --silent --show-error --max-time 60 --unix-socket "$socket" --json @- \
     --output /dev/stderr --write-out '%header{location}' \
     http://localhost/api/v1/agent-launch-requests)
 ```
 
-Read until the launch ends. The loop stops when the server says how the launch ended, or that it doesn't know the launch (404). After any other error, such as a 503 because Temporal was slow, it reads again. It gives up after 1300 reads. While the launch runs, they take longer than the 61 minutes that it can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
+Read until the launch ends. The loop stops when the server says how the launch ended, or that it doesn't know the launch (404). After any other error, such as a 503 because Temporal was slow, it reads again. It gives up after 3700 reads. While a launch runs, they take longer than the 3 hours and 2 minutes that any launch can last. Be careful with the output. The model and the workload choose what's in `stdout` and `stderr`, so either can hold control characters that your terminal obeys. Keep the answer as JSON, and let `jq` escape them:
 
 ```sh
 if [ -n "$location" ]; then
-  for read in $(seq 1300); do
+  for read in $(seq 3700); do
     answer=$(curl --silent --show-error --max-time 10 --write-out '\n%{http_code}' \
       --unix-socket "$socket" "http://localhost$location")
     case $answer in *200 | *404) break ;; esac

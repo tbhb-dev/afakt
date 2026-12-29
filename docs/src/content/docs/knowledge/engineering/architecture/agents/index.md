@@ -55,11 +55,11 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | --- | --- | --- |
 | Launch API on the server's Unix socket, for its own user | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
-| Claude Code in `headless` mode, for up to 5 minutes | On `main` | [A launch on main](execution.md#a-launch-on-main) |
+| Claude Code in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
 | `afakt agent exec` | Planned | [The command](execution.md#the-command-afakt-agent-exec) |
 | Launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
-| A repository in the workspace, and more than 5 minutes | Planned | [A repository](execution.md#a-repository-and-more-than-five-minutes) |
+| A repository in the workspace | Planned | [A repository](execution.md#a-repository) |
 | The run's folders | Planned | [The run's folders](execution.md#the-runs-folders) |
 | Codex and `agy` | Planned | [Codex and agy](execution.md#codex-and-agy) |
 | Workers on Linux | Planned | [Workers on Linux](execution.md#workers-on-linux) |
@@ -114,7 +114,7 @@ The design describes these records. This change brings the drafts for the agent 
 - **Requirement of the workload.** It's [read-only run files](../../../../../../requirements/workload/run-files-read-only.yaml).
 - **Requirement of the supervisor.** It's [launch token outside the guest](../../../../../../requirements/supervisor/launch-token-outside-guest.yaml).
 - **Rules.** The rule `go-boundaries-016` in [Go boundaries](../../../../../../rules/engineering/go/boundaries.yaml) keeps agent packages out of workload packages.
-- **Threats.** They're [agent runs through Temporal](../../security/threats/agent-runs-through-temporal.md) and [model credential misused](../../security/threats/model-credential-misuse.md).
+- **Threats.** The one here is [model credential misused](../../security/threats/model-credential-misuse.md). Whoever can connect to Temporal can also start agents, so [that service has to be one the user trusts](../../security/boundaries/server-and-workers-to-temporal.md).
 
 It doesn't need these kinds of new records:
 

@@ -237,7 +237,7 @@ func await(t *testing.T, lines <-chan string, end string) {
 func newLaunch(launchID string) agent.Launch {
 	return agent.Launch{
 		LaunchID: launchID, Worker: name, Harness: "claude", LLMProfile: "claude-code:primary",
-		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi", TimeLimitSeconds: 60,
 	}
 }
 
