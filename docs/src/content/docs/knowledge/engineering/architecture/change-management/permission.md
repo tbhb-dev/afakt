@@ -29,6 +29,7 @@ Facts decide whether a change has to wait, and not how risky it sounds or how su
 | A step spends money | The operator |
 | A step deletes something that nobody can bring back | The operator |
 | A step alters what somebody may do or decide, such as a firewall rule | The operator |
+| An agent [without the right to request changes](../work-management/agents.md#rights-of-each-kind) wrote the change | A reviewer, as in the last row |
 | Every target is a [disposable](environments.md#environments) environment | Nobody |
 | The change follows a [routine procedure](#routine-procedures) | Nobody |
 | None of these | A [reviewer](../work-management/reviews.md) who had no part in writing the steps |

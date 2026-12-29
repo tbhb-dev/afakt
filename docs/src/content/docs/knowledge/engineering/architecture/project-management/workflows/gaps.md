@@ -29,7 +29,7 @@ The model of [integrations](../integrations.md) lacks some parts that the workfl
 | [How far back](compare/requests.md#the-cursor) does a comparison look? | Each repository of an integration has a cursor |
 | When did afakt last look for [deleted comments](compare/requests.md#deleted-comments)? | Each repository has the time when its last whole list of comments began |
 | In which repository does afakt open the issue of a question or a work item? | The integration has a setting for each of the two kinds |
-| Does a merged pull [need a change](read/storing.md#merges-of-configuration-files)? | A target's record says in which repository, branch, and folder its configuration files are. An attempt has a link to each of its pulls |
+| Does a merged pull [need a change](read/storing.md#merges-of-configuration-files)? | A target's record says in which repository, branch, and folder its configuration files are. An attempt's record has the repository and the source branch of each of its pulls |
 | Which text did a person [accept from a stranger](read/storing.md#strangers)? | The acceptance is for one version, and fails if that's no longer the newest |
 | How does afakt recognize [an outside account](read/storing.md#edits-that-need-a-right)? | By the number that the forge gave it, because somebody else can take over an old name |
 | What becomes of a change that the forge [doesn't take](write/index.md#moves)? | The entry is `refused`, with the reason. A change to the record ends that, and so does a person who sends it again |

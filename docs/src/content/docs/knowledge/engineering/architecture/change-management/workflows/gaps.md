@@ -25,7 +25,6 @@ The workflows need more than the [change model](../index.md) has today. Each row
 | Gap | Proposal |
 | --- | --- |
 | How does afakt know [whether a step is up to the operator](change/permission.md#who-has-to-decide)? | The integration's list of operations says it for each one. For anything that isn't in the list, the operator decides |
-| May an agent start a [routine change by itself](change/permission.md#who-has-to-decide)? | Only one whose kind of work has the right to request changes. For any other, a reviewer judges first whether the change should happen |
 | How long does [a yes count](change/permission.md#how-long-a-permission-counts)? | Until a step that's up to the operator has begun once |
 | Where does afakt see [which way the steps lead](attempt/going-back.md#after-a-halfway-attempt)? | Each version says `forward`, `back`, or `stay` |
 | What does an attempt that [begins `halfway`](attempt/going-back.md#after-a-halfway-attempt) end as if it goes back? | As `halfway`, because that's where it began |
@@ -51,7 +50,6 @@ The workflows need more than the [change model](../index.md) has today. Each row
 | How does the pull workflow treat a [pull of an attempt](targets.md#pulls-with-configuration-files)? | A `fix` [never starts for it](../../work-management/workflows/pull/index.md#pulls-of-an-attempt), and its failure goes back to the attempt. Neither the merge nor the review waits for a pause |
 | Can [`MayStart`](common-rules.md#agents) leave out the pause? | Yes, for `operate`, and for the review of a pull that belongs to an attempt |
 | What does the integration do [after a merge](targets.md#pulls-with-configuration-files) of configuration files? | It writes the change and passes the target on, or only records the merge if the pull belongs to an attempt |
-| What does the [reviewer of a change](../../work-management/workflows/review/reviewers.md#inputs-for-the-reviewer) get? | The steps, what the targets looked like and who saw it, what else uses them, the results of earlier attempts, the procedure, and who wrote the change |
 
 ## The earlier workflow
 

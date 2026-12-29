@@ -146,6 +146,7 @@ components:
   prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
+  supervisor_boottest: {in: internal/adapter/supervisor/boottest}
   supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}
   supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
@@ -246,6 +247,7 @@ components:
   s_faults: {in: internal/support/faults}
   s_faultstest: {in: internal/support/faults/faultstest}
   s_faults_around: {in: internal/support/faults/testdata/around}
+  s_privatefolder: {in: internal/support/privatefolder}
   s_safego: {in: internal/support/safego}
   s_telemetry: {in: internal/support/telemetry}
   s_guestconn: {in: internal/support/guestconn}
@@ -462,13 +464,15 @@ deps:
     mayDependOn: [supervisor, control, in_guestconn, domain_llm, domain_llmprofile, domain_network, s_guestconn,
                   s_program, s_wire, api_guest]
     canUse: [rapid]
+  supervisor_boottest:
+    mayDependOn: [supervisor, supervisor_boottest, control, drv_hypervisor, domain_workload, s_guestconn, api_guest]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress,
                   guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
+    mayDependOn: [in_httpapi, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
                   app_agent, app_secrets, api_server]
@@ -500,7 +504,7 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, drv_folders, s_atomicfile, s_idbytes]
+                  out_sqlite, out_storetest, drv_files, s_atomicfile, s_idbytes, s_privatefolder]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
@@ -631,12 +635,12 @@ deps:
     mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_workload, s_capture]
     canUse: [xsys]
   out_cloudhypervisor_boot:
-    mayDependOn: [driver_linux_cloudhypervisor, drv_hypervisor, out_vmimage, out_imagedisk, supervisor, control,
-                  domain_workload, s_guestconn, api_guest]
+    mayDependOn: [driver_linux_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, supervisor_boottest,
+                  domain_workload, s_guestconn]
     canUse: [oci_registry, xsys]
   driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
   out_vz_boot:
-    mayDependOn: [driver_macos_vz, drv_hypervisor, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
+    mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, supervisor_boottest, domain_workload, s_guestconn,
                   api_guest]
     canUse: [xsys]
   driver_windows_hcs: {mayDependOn: [driver_windows_hcs, drv_hypervisor, domain_workload], canUse: [winio, xsys]}
@@ -650,6 +654,7 @@ deps:
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
   s_faultstest: {mayDependOn: [s_faults], canUse: [otel]}
   s_faults_around: {mayDependOn: [s_faults_around]}
+  s_privatefolder: {mayDependOn: [s_privatefolder, drv_folders]}
   s_safego: {mayDependOn: [s_safego]}
   s_atomicfile: {mayDependOn: [s_atomicfile]}
   s_capture: {mayDependOn: [s_capture]}
