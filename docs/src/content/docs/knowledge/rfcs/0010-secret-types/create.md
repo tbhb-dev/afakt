@@ -46,7 +46,7 @@ One line break at the end of a file or of standard input doesn't count, except f
 
 An option of the generator beside a secret field is an error, because the two contradict each other.
 
-`--dry-run` starts no generator. For a type whose generator would run, it only checks the name and that the secret store answers.
+`--dry-run` doesn't start a generator. For a type whose generator would run, it only checks the name and that the secret store answers.
 
 ### Sign-ins for models
 
@@ -56,9 +56,9 @@ An option of the generator beside a secret field is an error, because the two co
 | `codex-login` | `codex login`, with a new folder as its home | The file `auth.json` from that folder |
 | `agy-login` | `agy login`, with a new folder as its home | The file `antigravity-oauth-token-unified` from that folder |
 
-**`claude setup-token` prints the token on the screen,** and afakt can't change that, because it runs the vendor's program unmodified. The command says so before it starts. The hidden prompt keeps the token off the screen a second time.
+**`claude setup-token` prints the token on the screen,** and afakt can't change that, because it runs the vendor's program unmodified. A sentence before the start warns about that.
 
-The command deletes the folder once the server has saved the secret, or if anything fails. The person's everyday sign-in doesn't change. Today, the manual has a script for Codex that does the same by hand.
+Once the server has saved the secret, or if anything fails, the command deletes the folder. The person's everyday sign-in doesn't change. Today, the manual has a script for Codex that does the same by hand.
 
 For a server on a computer without a browser, a person signs in elsewhere and passes the file or the token:
 
