@@ -356,7 +356,8 @@ func TestRunMainEnd(t *testing.T) {
 		_, code, err := host.service().
 			RunMain(t.Context(), startOptions(), test.bundle, allThree(), nil, nil, io.Discard, io.Discard)
 		if code != test.code || !errors.Is(err, test.want) ||
-			!errors.Is(err, test.removal) || errors.Is(err, workload.ErrNotStarted) {
+			test.removal != nil && !errors.Is(err, test.removal) ||
+			errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v, want %d, %v", code, err, test.code, test.want)
 		}
 	}
