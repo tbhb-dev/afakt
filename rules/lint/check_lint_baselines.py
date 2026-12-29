@@ -15,6 +15,7 @@ from collections import Counter
 from io import BytesIO
 from pathlib import Path
 from typing import NamedTuple, cast
+lazy from collections.abc import Collection
 
 from lint.private.git_read import GitError, git_output
 from lint.private.instruction_budgets import check_instruction_budgets
@@ -22,6 +23,8 @@ from lint.private.instruction_budgets import check_instruction_budgets
 IGNORED_DRAFT = ".github/PULL_REQUEST_DRAFT.md"
 GO_MODULE_LIMIT, GO_TEST_LIMIT, MIN_WORDS, MAX_WORDS = 400, 800, 5, 12
 SHOWN_LIMIT, GEN_SCAN_LINES = 3, 10
+# Past this many changed files, one search of the whole base tree is cheaper.
+CHANGED_LIMIT = 3000
 GO_GENERATED = re.compile(r"// Code generated .* DO NOT EDIT\.")
 GENERATED_HEADER = re.compile(r"(?:Code|Auto)generated .* DO NOT EDIT", re.IGNORECASE)
 GO_TOKEN = re.compile(
@@ -496,26 +499,55 @@ def _batch_read(root: Path, revision: str, paths: list[str]) -> dict[str, bytes]
     return blobs
 
 
-def scan_suppressions(root: Path, revision: str) -> list[Suppression]:
-    try:
-        out = git_output(
-            root,
-            "grep",
-            "-I",
-            "-i",
-            "-z",
-            "-l",
-            "-E",
-            GREP_PATTERN,
-            revision,
-            "--",
-            ":!vendor",
-            ":!third_party",
-        )
-    except GitError as error:
-        if error.returncode == 1:
-            return []
-        raise
+def _grep_candidates(
+    root: Path, revision: str, only: Collection[str] | None
+) -> bytes | None:
+    """Return the NUL-separated names of the files that may hold a directive, or None.
+
+    Perl-compatible patterns take a fraction of the CPU of POSIX ones on a big tree
+    (macOS: 0.4 s against 118 s). The same pattern lists the same files in both.
+    A Git built without PCRE refuses -P, and then the POSIX search takes over.
+    """
+    for flavor in ("-P", "-E"):
+        try:
+            return git_output(
+                root,
+                "grep",
+                "-I",
+                "-i",
+                "-z",
+                "-l",
+                flavor,
+                # Each thread compiles the whole pattern. By default, that is a thread
+                # for each core, and a small tree then costs far more than its search.
+                "--threads=4",
+                GREP_PATTERN,
+                revision,
+                "--",
+                *(f":(literal){path}" for path in sorted(only or ())),
+                ":!vendor",
+                ":!third_party",
+                # The same bytes on every host: a locale makes a case-blind search
+                # several times slower, and its answer would depend on the host.
+                env={"LC_ALL": "C"},
+            )
+        except GitError as error:
+            if error.returncode == 1:
+                return None
+            if flavor == "-E":
+                raise
+    return None
+
+
+def scan_suppressions(
+    root: Path, revision: str, only: Collection[str] | None = None
+) -> list[Suppression]:
+    """List the suppressions of a revision, of the files in only if it's given."""
+    if only is not None and not only:
+        return []
+    out = _grep_candidates(root, revision, only)
+    if out is None:
+        return []
     prefix = f"{revision}:"
     paths = [
         p
@@ -569,11 +601,24 @@ def _check_new(
     return new, problems
 
 
+def _base_suppressions(
+    root: Path, base: str, head: str, head_items: list[Suppression]
+) -> list[Suppression]:
+    """List the suppressions of base, scanning only the files that the change touches.
+
+    A file that it leaves alone has the same suppressions in both revisions.
+    """
+    diff = git_output(root, "diff", "--name-only", "--no-renames", "-z", base, head)
+    changed = {os.fsdecode(raw) for raw in diff.split(b"\0") if raw}
+    if len(changed) > CHANGED_LIMIT:
+        return scan_suppressions(root, base)
+    same = [s for s in head_items if s.path not in changed]
+    return same + scan_suppressions(root, base, changed)
+
+
 def check_suppressions(root: Path, base: str, head: str) -> list[str]:
-    base_items, head_items = (
-        scan_suppressions(root, base),
-        scan_suppressions(root, head),
-    )
+    head_items = scan_suppressions(root, head)
+    base_items = _base_suppressions(root, base, head, head_items)
     base_total, head_total = (
         sum(s.count for s in base_items),
         sum(s.count for s in head_items),
