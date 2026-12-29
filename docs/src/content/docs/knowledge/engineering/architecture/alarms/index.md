@@ -23,7 +23,7 @@ An alarm is a request for help with something that afakt couldn't fix by itself.
 | --- | --- | --- |
 | A workload lost its connection, and got it back | A fault that afakt fixed | The history |
 | A launch waits for a free computer | A normal state | The launch |
-| Someone has to approve a merge | A decision | The list of decisions |
+| Someone has to approve a merge | A decision | [The list of what waits for them](../work-management/waiting.md#the-list-for-one-person) |
 | The disk is full, and cleaning up didn't help | An alarm | Below |
 
 Google's rule for its own on-call engineers is [close to this](https://sre.google/sre-book/monitoring-distributed-systems/): a page has to be urgent, and has to need a person who thinks. afakt has one more step on the way, because an agent thinks first.
@@ -86,7 +86,7 @@ The server decides from facts when an agent hands over, and how sure the agent f
 
 The [watchdog](../fdir/watchdog.md) raises an alarm of its own, and starts an agent. If the whole computer is down, the [observer](../fdir/observer.md) raises the alarm from another one. Both send it to the operator [without the server](delivery.md#who-sends).
 
-**In [safe mode](../fdir/responses.md#safe-mode), or without its database or Temporal, the server can't start an agent.** The alarm then goes only to the operator (proposed). The server can still send it, because it also has the open alarms in memory and doesn't use Temporal for them. Later, the watchdog could also start an agent at the server's request.
+**In [safe mode](../fdir/responses.md#safe-mode), or without its database, its audit log, or Temporal, the server can't start an agent.** The alarm then goes only to the operator (proposed). The server can still send it, because it also has the open alarms in memory and doesn't use Temporal for them. Later, the watchdog could also start an agent at the server's request.
 
 **Every alarm that was open before remains open.** Once the server is back, it reads them from the database and checks each condition again.
 

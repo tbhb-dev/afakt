@@ -47,8 +47,15 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 	})
 	cmd.SetArgs(args)
 
-	err := cmd.ExecuteContext(ctx)
-	output, _ := mode()
+	ran, err := cmd.ExecuteContextC(ctx)
+
+	var output cmdutil.OutputMode
+
+	if _, usage := errors.AsType[*cmdutil.FlagError](err); usage {
+		output = cmdutil.UsageMode(ran, err, args, os.Getenv)
+	} else {
+		output, _ = mode()
+	}
 
 	if err != nil && interrupted(ctx, err) {
 		err = &cmdutil.CancelError{}

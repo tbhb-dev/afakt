@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mayhcxrdfksbznzpqcrkykzk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the setup script of a build changed a file that Git tracks
+  system: worker
+  shall: refuse to publish a workspace image from that build
+x-afakt-reason: Each later patch would show that change as the agent's work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  changed-file:
+    method: test
+    level: part
+    shows: A build whose setup script edits a tracked file fails, and the server's newest image for the repository stays the one from before.

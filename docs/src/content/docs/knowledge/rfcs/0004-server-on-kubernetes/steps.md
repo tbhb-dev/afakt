@@ -25,12 +25,12 @@ sidebar: {label: Order of work, order: 4}
 
 | Step | Contents | Needs |
 | --- | --- | --- |
-| 1. The server | `AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`, and in a pull request of its own [the wait for the lock](https://github.com/tbhb-dev/afakt/issues/2400) | Nothing |
+| 1. The server | [Variables for its address](https://github.com/tbhb-dev/afakt/issues/2448). In pull requests of their own, [the wait for the lock](https://github.com/tbhb-dev/afakt/issues/2400) and [the return to NATS after a long outage](https://github.com/tbhb-dev/afakt/issues/2454) | Nothing |
 | 2. The image | The release [signs the server's image](https://github.com/tbhb-dev/afakt/issues/196), and [images stay for 30 days](https://github.com/tbhb-dev/afakt/issues/2387) | Nothing |
 | 3. The chart | The chart in `deploy/helm/afakt-server`, with its tests | 1 |
 | 4. The release | The release publishes and signs the chart | 2 and 3 |
 | 5. The trial | An operator's test cluster moves from its own manifests to the chart | 4 |
-| 6. [The store for secrets](https://github.com/tbhb-dev/afakt/issues/2386) | A design in the secrets architecture, and then the code | Question 2 |
+| 6. [The store for secrets](https://github.com/tbhb-dev/afakt/issues/2386) | A design in the secrets architecture, and then the code | Nothing |
 | 7. [The port for links](https://github.com/tbhb-dev/afakt/issues/2388) | A design with links and identity, and then the code | 6 |
 
 After step 5, a server in a cluster does what a server on Linux does today. After step 7, it can run agents.
@@ -88,7 +88,7 @@ The chart's tests run a pinned Helm 4.3.3, which `MODULE.bazel` downloads, and n
 
 ## Records that follow
 
-When the operator has answered the [questions](index.md#questions), these records follow in the knowledge base.
+These records follow in the knowledge base.
 
 | Kind | About |
 | --- | --- |
@@ -104,6 +104,7 @@ When the operator has answered the [questions](index.md#questions), these record
 | Fault | The old pod still has the lock when the new one starts |
 | Fault | The new version doesn't start, and the old pod no longer exists |
 | Fault | The registry doesn't have the image anymore |
+| Fault | A webhook arrives during an update, and GitHub doesn't send it again |
 | Threat | Somebody moves a tag in the registry to another chart or image |
 | Threat | A pod in the cluster connects to the port without a sign-in |
 | Threat | Somebody reads the Secrets, or runs a program in the pod |
@@ -115,3 +116,4 @@ When the operator has answered the [questions](index.md#questions), these record
 | 2026-12-18 | The operator | The first version of afakt assumes one server |
 | 2026-12-22 | The operator | Production follows the newest release that worked on the test server |
 | 2026-12-28 | The operator | The server's components get a deployment with Helm and Argo CD. The worker is independent of it, outside Kubernetes |
+| 2026-12-28 | The operator | Yes to the chart, with the answers to [the five questions](index.md#questions) |

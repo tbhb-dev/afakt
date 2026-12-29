@@ -14,6 +14,19 @@ generated:
       at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/supervisor/bounded-data-memory.yaml
+    - ../../../../../../requirements/supervisor/clock-after-sleep.yaml
+    - ../../../../../../requirements/supervisor/connection-comes-back.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/worker/files-of-this-launch.yaml
+    - ../../../../../../requirements/workload/lost-exit-status.yaml
+    - ../../../../../../constraints/http2-client-starts.yaml
+    - ../../security/controls/guest-message-limits.md
+    - ../../security/controls/one-connection-per-boot.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -309,13 +322,13 @@ The dotted names that start with `workloads` and `workspaces` are permissions on
 
 ### Workspace
 
-**`workspace.populate`** runs once in each boot, before the first container. [Workload lifecycle](lifecycle.md) says what filling a workspace means. On a Mac, `afakt workload create --repo` doesn't use `workspace.populate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
+**`workspace.populate`** runs once in each boot, before the first container. [Workspace contents](../workspaces/contents.md#filling) says what filling a workspace means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.populate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `mode` | `fresh`, `empty`, `restart`, `resume`, `build` | See below |
 | `devices` | 1 to 4 | The disks: `role`, `identity`, and `bytes` |
-| `generation` | Integer from 0 | The [disk generation](lifecycle.md) |
+| `generation` | Integer from 0 | The [disk generation](../workspaces/suspend-and-resume.md#disk-generation) |
 | `image` | `digest` and `commit` | The workspace image. For `fresh`, `restart`, and `resume` |
 | `start_commit` | 40 to 64 hex digits | The commit to check out. For `fresh` and `build` |
 | `start_ref` | String, up to 1,024 | The ref to fetch it from |
@@ -326,7 +339,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 
 | Mode | Disks | Steps |
 | --- | --- | --- |
-| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script |
+| `fresh` | `image`, `workspace`, `home`, `scratch` | Mount. Fetch `start_ref` if the image isn't at the start commit, and `fetch_refs` if there are any. Check out. If the image was older, run the setup script. Both fetches depend on [an open question](../workspaces/contents.md#open-question) |
 | `empty` | `workspace`, `home`, `scratch` | Mount. Nothing else |
 | `restart` (proposed) | `workspace`, `home`, `scratch`, and `image` if the workspace has one. All from the last boot | Mount, and compare the generation with the one on the disk. Keep the disks without formatting them. Skip the fetch and the setup script |
 | `resume` | The same roles, with a new `scratch` | The same, and prepare the scratch disk |
@@ -337,7 +350,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 3. After the answer, it runs the setup script and checks that no file under Git's control changed.
 4. It writes `populated.json`, with the commits and the generation, and sends `workspace.populated`.
 
-**The answer comes before the setup script for a reason.** In modes that fetch something, the host lets the guest read the one repository with afakt's credential during the call. The setup script is code from the repository. By the time the script starts, that path no longer works. [Network credentials](network-credentials.md#git) has the rules.
+**The answer comes before the setup script** so that the route to the forge has closed before code from the repository runs. [Filling](../workspaces/contents.md#filling) has the reason, and [Network credentials](network-credentials.md#git) the rules.
 
 - **Git runs as the run user,** with hooks and `core.fsmonitor` off.
 - **A repeat on the same disks** returns the stored answer and sends the stored report again, from `populated.json`.
@@ -377,37 +390,20 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 | `extractChanges` | `tunnel`, `limit` up to 64 MiB | `bytes`, `sha256` | `limit_out_of_range` (`-32602`), `archive_too_large` (`-32004`), `archive_failed` (`-32603`) |
 | `workspace.export` | `tunnel`, `limit` | `bytes`, `sha256` | `no_export_image` (`-32003`), `image_too_large` (`-32004`) |
 
-**`workspaceStatus` and `workspaceDiff` never use the agent's Git folder:**
-
-1. As root, the guest makes a temporary Git folder on scratch. It borrows the objects of the workspace, and has an index of its own.
-2. It runs `git read-tree` with the start commit, and then `git add -A`. The workspace's ignore rules apply.
-3. `git diff --cached` compares the two: with `--quiet` for `workspaceStatus`, and with `--binary` for `workspaceDiff`.
-4. It deletes the temporary folder.
-
-- **The agent's Git settings have no effect,** and the diff has both committed and uncommitted changes.
-- **Git repositories inside the workspace** aren't in the diff. `nested_repositories` lists them.
-- **`from`** has to be a commit that the guest recorded when it filled the workspace, or a tree from `writeRunFiles`. For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
-- **The host sets the limit for a diff.** It counts while it reads. Above the limit, it closes the tunnel and cancels the call.
+**`workspaceStatus` and `workspaceDiff` never use the agent's Git folder.** [The patch](../workspaces/contents.md#the-patch) has the steps, what `from` may name, and the limit.
 
 **`writeRunFiles`** comes before each launch, once the workspace is ready and before the main container starts:
 
 - **The archive** is a tar file with only `input/` and `context/`. The guest refuses absolute paths, `..`, links, and devices. The host has a limit for the size, and refuses the launch before the call if it's larger.
 - **The guest unpacks into new folders and swaps them,** so nobody sees half a launch. The files belong to root, and containers can only read them. The log of the setup script, `/context/setup.log`, stays.
-- **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). The worker sets it for every launch but the first. It keeps the first `tree` of a launch, so a repeated call can't change it.
+- **With `record_tree`,** the guest also records the state of the workspace and returns it as `tree`, for a later comparison of single launches (proposed). [Launch trees](../workspaces/contents.md#launch-trees) has the rules.
 - **Declared scratch volumes remain unchanged.**
 
 **`extractChanges`** only has `/output`, as a compressed tar file. Changes in `/workspace` leave through `workspaceDiff`. The method has no parameter for a Git ref, and the guest refuses one.
 
-**At the end of a workload,** the supervisor calls `workspaceDiff` and `extractChanges` after the last container has ended, and `shutdown` after that (proposed). It stores both results without reading them. No call packs a disk for a [suspend](lifecycle.md#suspend), because the worker does that once the virtual machine is gone.
+**At the end of a workload,** the supervisor calls `workspaceDiff` and `extractChanges` after the last container has ended, and `shutdown` after that (proposed). It stores both results without reading them. No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
 
-**`workspace.export`** turns the clone of a builder into a workspace image:
-
-1. Clean the Git folder by removing the remote and resetting `.git/config`. Empty `.git/hooks` and write the ref `refs/heads/afakt/image`.
-2. Check that no file under Git's control has changed.
-3. Make an ext4 file system from the tree with [`mke2fs -d`](https://man7.org/linux/man-pages/man8/mke2fs.8.html). Its root belongs to the run user.
-4. Compress it in the `zstd` format and send it.
-
-The host hashes what it receives. That's the digest that counts, and not the guest's. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
+**`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
 
 ### Containers
 
@@ -719,7 +715,7 @@ These checks guard against accidents. The boundary is the virtual machine. In th
 
 ### Shutdown
 
-**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [disk generation](lifecycle.md#suspend) that it wrote (proposed).
+**`shutdown`** takes `grace_ms`, from 0 (the default) to 60,000, and returns `saved`, the names of the disks that it saved. It's also to return `generation`, the [disk generation](../workspaces/suspend-and-resume.md#disk-generation) that it wrote (proposed).
 
 - **The answer means that the files are safe.** All processes have ended, and the guest has synced and unmounted the disks. The guest then powers off, and the host ends the machine after 5 seconds at the latest (proposed).
 - **An error leaves the save unconfirmed,** because a disk couldn't be unmounted, a write failed, or a process was still there a second after `KILL`. The code is `-32603`, with the reason `save_failed`. The host ends the machine anyway.

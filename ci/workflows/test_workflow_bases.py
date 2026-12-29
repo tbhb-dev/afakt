@@ -217,11 +217,19 @@ def test_only_a_pull_request_leaves_jobs_to_its_merge_group() -> None:
     chosen = {
         name for name, job in ci()["jobs"].items() if job.get("needs") == "choose"
     }
-    assert chosen == {"binary", "kernel-boot", "arm-image", "agent-image"}
+    assert chosen == {"binary", "arm-image", "agent-image"}
     for name in chosen:
         assert re.search(
             rf"needs\.choose\.outputs\.\w+ == 'false' && '{name}'", skippable
         )
+
+
+def test_checks_asks_for_every_choice_that_it_reads() -> None:
+    # A choice that nothing asks for is never true, and its step would never run.
+    asked = step("checks", "Choose whether to test the launcher and boot a guest")
+    used = re.findall(r"steps\.choose\.outputs\.(\w+)", str(ci()["jobs"]["checks"]))
+    assert "amd64_image" in used
+    assert set(used) <= set(asked["run"].split())
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
@@ -613,6 +621,13 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert "ci/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def test_a_push_waits_for_the_images_before_it() -> None:
+    # select-image.sh compares with `latest`, so it has to run after the last publish.
+    workflow = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())
+    turns = {"group": "base-images", "cancel-in-progress": False}
+    assert workflow["concurrency"] == turns
 
 
 def test_pruning_images_only_lists_them() -> None:

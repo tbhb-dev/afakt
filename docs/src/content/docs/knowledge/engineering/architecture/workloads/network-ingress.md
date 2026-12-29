@@ -390,7 +390,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 ### End of the editor
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
-- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](lifecycle.md#suspend-and-resume) the workload because of the time (proposed).
+- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload because of the time (proposed).
 - **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
 - **A launch doesn't stop it.** The editor isn't a launch, so the workload isn't `busy` because of it. During a launch, its traffic counts as the launch's, like that of every program in the workload.
 

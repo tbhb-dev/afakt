@@ -15,6 +15,22 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {label: Path of a command, order: 26}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/exec-command.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-exit-status.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/failed-connection.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/shell-command/shell-resize.yaml
+    - ../../../../../../requirements/supervisor/command-limit.yaml
+    - ../../../../../../requirements/supervisor/control-key.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/workload/lost-exit-status.yaml
+    - ../../../../../../requirements/workload/not-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

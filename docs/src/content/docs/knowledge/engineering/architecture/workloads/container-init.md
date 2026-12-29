@@ -17,6 +17,13 @@ generated:
       at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 13}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/missing-program.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/run-command/run-image-command.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
+    - ../../../../../../constraints/linux-first-process.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

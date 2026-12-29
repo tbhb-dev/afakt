@@ -20,7 +20,10 @@ go_library(
 
 go_test(
     name = "agylogin_test",
-    srcs = ["refresh_test.go"],
+    srcs = [
+        "refresh_test.go",
+        "refusals_test.go",
+    ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = [
         "-rapid.checks=1000",

@@ -56,9 +56,11 @@ The chart contains no cluster, host, address, or account of an installation. Tho
 
 ## Questions
 
-| # | Question | Recommendation |
+The operator agreed to all five recommendations.
+
+| # | Question | Answer |
 | --- | --- | --- |
-| 1 | Is an outage for each update acceptable? After a clean stop it's about four seconds, otherwise up to a minute | Yes, for now. [The rehearsal](steps.md#results-of-a-rehearsal) had an almost empty database, and step 1 makes the long outages shorter. The architecture assumes one server at first. More than one needs the work that [Workers outside the cluster](workers.md#more-than-one-server) lists |
+| 1 | Is an outage for each update acceptable? After a clean stop it's about four seconds, otherwise about a minute. That's an estimate, and a large image or a change of the schema makes it longer | Yes, for now. [The rehearsal](steps.md#results-of-a-rehearsal) had an almost empty database, and step 1 makes the long outages shorter. The architecture assumes one server at first. More than one needs the work that [Workers outside the cluster](workers.md#more-than-one-server) lists |
 | 2 | Where does a server in a cluster keep secrets? | Encrypted in PostgreSQL, with the key in a mounted file. [The comparison](workers.md#a-store-for-secrets) replaces the encrypted files that the secrets design proposes, because a volume can tie the pod to one node |
 | 3 | How long does the registry keep an image and a chart? | 30 days. Today, it's [the newest ten releases](releases.md#how-long-a-release-stays), which can be the ones of the last five hours |
 | 4 | Is the network policy on by default? | Yes. The server's port has no sign-in, and any pod in the cluster could connect to it without a policy |

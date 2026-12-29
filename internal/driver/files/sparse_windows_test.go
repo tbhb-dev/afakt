@@ -14,7 +14,8 @@ import (
 )
 
 // Windows only reports a hole in a file that's marked as sparse. A search has to skip
-// the hole before the data, and find nothing in the one after it.
+// the hole before the data, and the one after it. Windows can give the end of a file
+// room on the disk, so the search may stop there.
 func TestNextDataSkipsHoles(t *testing.T) {
 	t.Parallel()
 
@@ -22,6 +23,7 @@ func TestNextDataSkipsHoles(t *testing.T) {
 		data = 3 << 20
 		past = 5 << 20
 		size = 8 << 20
+		tail = size - 1<<16
 	)
 
 	file, err := os.Create(filepath.Join(t.TempDir(), "disk"))
@@ -49,7 +51,7 @@ func TestNextDataSkipsHoles(t *testing.T) {
 	}
 
 	next, err = files.NextData(file, past)
-	if !errors.Is(err, io.EOF) {
-		t.Errorf("data from %d is at %d: %v; want %v", past, next, err, io.EOF)
+	if !errors.Is(err, io.EOF) && (err != nil || next < tail) {
+		t.Errorf("data from %d is at %d: %v; want %v, or at least %d", past, next, err, io.EOF, tail)
 	}
 }
