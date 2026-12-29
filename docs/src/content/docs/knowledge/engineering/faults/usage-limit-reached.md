@@ -51,7 +51,7 @@ None. afakt doesn't count what's left of a limit.
 
 ## Detection
 
-The server's log has a line `model request` with `"status":429,"reason":"","outcome":"upstream-error"`. For an agent launch, the program's message is in `stdout` or `stderr` of [the result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). Claude Code reacted to two kinds of answers:
+The server's log has a line `model request` with `"status":429,"reason":"","outcome":"upstream-error"`. For an agent launch, the program's message is in `stdout` or `stderr` of [the result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch). If a turn of Codex fails, the launch has `failed` with `harness-failed`, and `stderr` starts with the message of Codex's `turn.failed` event. Claude Code reacted to two kinds of answers:
 
 - **With the time when the limit starts over,** Claude Code ended its turn at once, with `You've hit your`, the name of the limit, such as `5-hour limit`, and that time.
 - **Without it,** as when the provider only slows an account down, the program tried 10 more times in three minutes. Then it ended with `Server is temporarily limiting requests (not your usage limit)`.

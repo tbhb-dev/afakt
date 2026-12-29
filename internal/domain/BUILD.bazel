@@ -18,7 +18,6 @@ LOGIC_PACKAGES = [
     "llm",
     "llmprofile",
     "network",
-    "port",
     "secret",
     "typeid",
     "watchdog",

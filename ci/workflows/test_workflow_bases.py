@@ -190,6 +190,14 @@ def test_every_checkout_gives_up_on_a_slow_connection() -> None:
     assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
+def test_the_last_job_fetches_only_its_action() -> None:
+    # Every other job has passed by then, and a slow checkout would lose them all.
+    checkout = step("conclusion", "Check out the repository")["with"]
+    action = step("conclusion", "Require successful checks")["uses"]
+    assert checkout["sparse-checkout"] == action.removeprefix(".") + "/"
+    assert checkout["sparse-checkout-cone-mode"] is False
+
+
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 def test_the_other_jobs_all_count(event: str) -> None:
     jobs = ci()["jobs"]
@@ -229,7 +237,7 @@ def run_bazel(
     where: tuple[str, str],
     selection: list[str] | None,
     status: int = 0,
-    system: str = "",
+    matrix: dict[str, str] | None = None,
 ) -> tuple[int, list[str]]:
     """Run a job's step that builds and tests, with a stand-in for Bazel.
 
@@ -264,7 +272,13 @@ def run_bazel(
     run = re.sub(
         r"\$\{\{ env\.(\w+) \}\}",
         lambda name: workflow_env[name[1]],
-        step(*where)["run"].replace("${{ matrix.system }}", system),
+        step(*where)["run"],
+    )
+    # As in Actions, a value that a machine's matrix doesn't set is empty.
+    run = re.sub(
+        r"\$\{\{ matrix\.(\w+) \}\}",
+        lambda name: (matrix or {}).get(name[1], ""),
+        run,
     )
     code = bash(run, env, tmp_path)[0]
     return code, (tmp_path / "got").read_text().splitlines()
@@ -272,10 +286,15 @@ def run_bazel(
 
 def vet_targets(tmp_path: Path, selection: list[str] | None) -> list[str]:
     """List what the machines of the job `vet` test, one after another."""
+    matrix = ci()["jobs"]["vet"]["strategy"]["matrix"]
+    # An `include` entry adds its values to the machine for its system.
+    machines = {system: {"system": system} for system in matrix["system"]}
+    for extra in matrix["include"]:
+        machines[extra["system"]] |= extra
     return [
         target
-        for system in ci()["jobs"]["vet"]["strategy"]["matrix"]["system"]
-        for target in run_bazel(tmp_path / system, VET, selection, system=system)[1]
+        for system, machine in machines.items()
+        for target in run_bazel(tmp_path / system, VET, selection, matrix=machine)[1]
     ]
 
 
@@ -297,6 +316,7 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
     assert "//:nogo_windows_amd64_test" in vet
+    assert "//:golangci_lint_linux_arm64_test" in vet
     assert smoke == (0, ["//test/rules:rules_smoke"])
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
     others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
@@ -431,7 +451,7 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("job", ["checks", "lint", "files", "choose"])
+@pytest.mark.parametrize("job", ["checks", "lint", "choose"])
 def test_ci_base(job: str) -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
@@ -488,7 +508,7 @@ def test_new_commits_are_scanned() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     steps = [
         step
-        for step in workflow["jobs"]["files"]["steps"]
+        for step in workflow["jobs"]["lint"]["steps"]
         if "//:gitleaks_history_test" in step.get("run", "")
     ]
     assert len(steps) == 1

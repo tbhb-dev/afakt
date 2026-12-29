@@ -6,8 +6,8 @@ package secrets
 import (
 	"context"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
 // Records persists secret records, never values. A change to a record that moved on
@@ -70,9 +70,9 @@ type Provider interface {
 	// Clean takes the space around a value that a person supplied, and refuses one that
 	// can't be of this type. It also says when the value ends, if the type tells. For
 	// Codex, it returns the file byte for byte, and only Check refuses it.
-	Clean(value port.SecretValue) (port.SecretResult, error)
+	Clean(value secret.Bytes) (secret.Result, error)
 	// Check validates a value and returns metadata about its account or expiry.
-	Check(ctx context.Context, home string, value port.SecretValue) (port.SecretAccount, error)
+	Check(ctx context.Context, home string, value secret.Bytes) (secret.Account, error)
 }
 
 // Preparer is a Provider that needs a local tool. Call it only through
@@ -90,18 +90,25 @@ type Refresher interface {
 	// Refresh has the vendor's tool replace a value that's about to end. home is an empty
 	// folder that the caller removes after saving the replacement. It returns
 	// an error if the tool didn't replace the value.
-	Refresh(ctx context.Context, home string, value port.SecretValue) (port.SecretResult, error)
+	Refresh(ctx context.Context, home string, value secret.Bytes) (secret.Result, error)
 }
 
 // Cache is the folder with the images that every workload on this computer shares.
 type Cache interface {
 	// Use keeps its cleanup away from dir until the caller calls release.
 	Use(ctx context.Context, dir string) (release func(), err error)
+	// Clean removes what's over the cache's size limit, unless somebody uses the cache.
+	Clean(dir string) error
 }
 
 // Images downloads afakt's private image.
 type Images interface {
 	// Fetch puts the image that reference names, a tag or a digest, into the folder cache, after
-	// it has checked who signed it. It returns the signed digest that the reference stands for.
-	Fetch(ctx context.Context, token port.SecretValue, cache, reference string) (string, error)
+	// it has checked who signed it. It returns the signed digest that the reference stands for,
+	// and the image's files.
+	Fetch(
+		ctx context.Context, token secret.Bytes, cache, reference string,
+	) (workload.SignedImage, error)
+	// Open opens a file of an image in the folder cache. part is a checked digest.
+	Open(cache, part string) (workload.ImagePart, error)
 }

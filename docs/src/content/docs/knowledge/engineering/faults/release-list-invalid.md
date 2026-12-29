@@ -92,7 +92,7 @@ On a computer without afakt, `afaktup update` says that afakt isn't installed, a
 
 ### What afakt does
 
-It leaves the installation alone. A list that it can't use doesn't start a wait. The next run reads it again. `afaktup update` also writes the reason into the record of its last run. It removes a stored file of the list that it can't parse, and downloads that file again.
+It leaves the installation alone. A list that it can't use doesn't start a wait. The next run reads it again. `afaktup update` also writes the reason into the record of its last run. While it waits before it tries a failed release again, the record keeps the reason of that failure. The new one is then only on the terminal. It removes a stored file of the list that it can't parse, and downloads that file again.
 
 ### What to do
 
@@ -100,7 +100,7 @@ It leaves the installation alone. A list that it can't use doesn't start a wait.
 2. Run `afaktup check` again later.
 3. If the error stays, keep the installed version, and tell the maintainer of the releases. A maintainer checks the files of the published list and the history of the repository that serves it, then publishes a correct list.
 
-Don't delete `state/releases` in [the folder of `afaktup`](../../../manual/reference/commands/afaktup/afaktup-install.1.md#description) to get past the error. That removes the protection from an older list. Delete it only if a maintainer confirms that the published list went back.
+Don't delete `state/releases` in [the folder of `afaktup`](../../../manual/reference/commands/afaktup/afaktup-install.1.md#description) to get past the error. That removes the protection from an older list, and also the newer root keys that `afaktup` has stored. If a maintainer confirms that the published list went back, wait for a corrected one.
 
 ### Not built yet
 

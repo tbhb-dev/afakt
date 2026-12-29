@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygca1aetjaehjrgffhcs3j
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a command shows how a launch ended
+  system: agent commands
+  shall: end with status 0 only if the outcome is `succeeded`
+x-afakt-reason: A script that goes on after a failed agent builds on work that isn't there.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  each-outcome:
+    method: test
+    level: part
+    shows: "`succeeded` gives status 0. `failed`, `timed-out`, and `lost` each give status 1, whatever the agent's own exit status was."
+  same-with-result:
+    method: test
+    level: part
+    shows: For the same launch, `result` ends with the same status as `exec --wait`.

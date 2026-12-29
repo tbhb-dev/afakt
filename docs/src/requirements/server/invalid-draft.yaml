@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maynsgy2etpavqkczscj2ka9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a declared draft fails its schema at the end of a launch
+  system: server
+  shall: end the launch as `failed`, with `output-invalid` and the draft's name as the reason
+x-afakt-reason: A draft is the agent's claim, and a workflow that acts on one that doesn't fit its schema acts on something nobody asked for.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  wrong-verdict:
+    method: test
+    level: part
+    shows: A review writes `pr-review.json` with a verdict that its schema doesn't have. The launch is `failed` with `output-invalid`, and the reason gives the file's name.
+  never-run:
+    method: test
+    level: part
+    shows: The server checks a draft that contains a shell command as data, and never runs it.

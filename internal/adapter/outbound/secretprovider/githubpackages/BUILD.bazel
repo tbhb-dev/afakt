@@ -16,7 +16,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/app/secrets",
-        "//internal/domain/port",
         "//internal/domain/secret",
     ],
 )
@@ -27,8 +26,5 @@ go_test(
     data = glob(["testdata/**"]),
     embed = [":githubpackages"],
     visibility = ["//:__pkg__"],
-    deps = [
-        "//internal/domain/port",
-        "//internal/domain/secret",
-    ],
+    deps = ["//internal/domain/secret"],
 )
