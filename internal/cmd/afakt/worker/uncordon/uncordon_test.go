@@ -17,7 +17,8 @@ import (
 const (
 	oldTag = "old"
 	newTag = "new"
-	read   = "read studio" // The first request of each command.
+	read   = "read studio"           // The first request of each command.
+	try    = "uncordon worker_a old" // Its first try.
 )
 
 // server has one worker, whose tag each change needs. Any method that isn't here panics.
@@ -78,18 +79,18 @@ func TestUncordon(t *testing.T) {
 			"error: worker-not-found: Somebody else has removed the worker studio (worker_a)" +
 				" meanwhile, so this command changed nothing.\n", 1, "",
 			[]string{oldTag},
-			[]string{read, "uncordon worker_a old"},
+			[]string{read, try},
 		},
 		{
 			"Uncordoned the worker studio (worker_a).\n", 0, newTag,
 			[]string{oldTag, newTag},
-			[]string{read, "uncordon worker_a old", "read worker_a", "uncordon worker_a new"},
+			[]string{read, try, "read worker_a", "uncordon worker_a new"},
 		},
 		{
 			"error: revision-mismatch: the worker changed\n", 1, newTag,
 			[]string{oldTag, "older"},
 			[]string{
-				read, "uncordon worker_a old", "read worker_a", "uncordon worker_a older",
+				read, try, "read worker_a", "uncordon worker_a older",
 			},
 		},
 	} {
