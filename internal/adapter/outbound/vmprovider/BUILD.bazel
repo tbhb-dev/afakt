@@ -19,6 +19,7 @@ go_library(
         "lost.go",
         "main.go",
         "model.go",
+        "prepare.go",
         "provider.go",
         "run.go",
         "serve.go",
