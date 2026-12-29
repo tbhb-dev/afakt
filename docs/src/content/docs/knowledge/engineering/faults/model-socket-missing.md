@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/bootstrap/worker/worker_internal_test.go#TestRunIdentity"
+    shows: real-service
   - test: "internal/bootstrap/server/models_internal_test.go#TestNoModels"
     shows: stand-in
   - test: "internal/bootstrap/server/models_internal_test.go#TestModelSocketReadiness"
@@ -39,6 +41,8 @@ x-afakt-relations:
   handled-by: [../../../../../systems/afakt.yaml]
   can-cause: [agent-result-lost.md]
 x-afakt-code:
+  - file: internal/adapter/outbound/serverapi/report.go
+    names: [Report]
   - file: internal/adapter/inbound/supervisorlink/start.go
     names: [Start, listen]
   - file: internal/adapter/outbound/serverfiles/serverfiles.go
@@ -65,7 +69,7 @@ On macOS and Linux, the server uses `link.sock` for model requests from workload
 
 ## Effect
 
-Supervisors and workers can't open new connections to the socket. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+Supervisors and workers can't open new connections to the socket. A named worker can't send its report at startup. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
@@ -90,6 +94,7 @@ With `--llm-profile`, `afakt workload create` and `afakt workload run` check `li
 - **Without an absolute path for the socket,** `create` and `run` with `--llm-profile` ask the server for the profile, and then fail with `link.sock needs an absolute path for AFAKT_STORAGE_ASSETS`. The message is the same on Linux without the variable, if afakt has no state folder.
 - **Without `unix`, or if `HOME` makes the path too long,** the server has no `server.sock` either. `create` and `run` with `--llm-profile` then fail with `server-unreachable: No afakt server answers on this computer`, although the server runs.
 - **Behind PgBouncer,** they fail with `profile-not-ready` for a profile that exists, and the message ends with `unavailable, secret-store-unavailable`.
+- **At startup,** a named worker logs `worker report failed` with the reason. It keeps taking launches and sends no more reports until its next start.
 - **For an agent launch,** the worker's log has `agent workload didn't start` with the `model-socket-missing` text, and the result has the reason `workload-not-started`.
 - **`/readyz`** answers 503 with `"model_socket":false` if the server tried to open the socket and failed, or the file is missing or no longer the server's own. `/api/v1/health` has the same value with status 200.
 - **The server's log** has `could not open link.sock` and the reason if the socket didn't open at the start. If the socket disappears later, a line with `"fault":"model-socket-missing","subject":"link.sock"` follows within 15 seconds. It ends with `"last_error":"someone deleted or replaced this file, so stop the server and start it again","source":"model_socket"`. Another line with `"state":"ended"` follows when the original socket is back. If the system can't say which file is there, the line has `"server not ready","file":"link.sock"` instead.

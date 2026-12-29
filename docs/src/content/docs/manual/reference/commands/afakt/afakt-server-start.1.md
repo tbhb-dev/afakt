@@ -72,7 +72,7 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 On macOS and Linux, the server takes model requests from local workloads on `link.sock`. Workers download repositories on the same socket. The LLM gateway sends each model request to the provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
-On `link.sock`, a program running as your user can send a worker's report over HTTP/2 with `POST /v1/worker-reports`. The first report registers the worker. Workers don't send reports yet.
+On `link.sock`, a program running as your user can send a worker's report over HTTP/2 with `POST /v1/worker-reports`. The first report registers the worker. A [named worker](afakt-worker-start.1.md#description) on a Mac sends one report at startup. It gives its ID, name, run number, sequence number 1, afakt version, operating system, processor architecture, and hypervisor. It reports `Ready` as true and zero for capacity, room for workloads, and memory overhead.
 
 For the same ID, the server saves a report with a higher `run`, or with the same `run` and a higher `sequence`. It records the time and takes the new name if it's free. The server ignores older reports and repeats, even if another worker now has the old name. The server answers 200 with `{}` both when it saves a report and when it ignores one.
 

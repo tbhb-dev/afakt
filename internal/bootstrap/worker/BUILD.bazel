@@ -41,6 +41,7 @@ go_test(
         "//internal/app/workerreport",
         "//internal/config",
         "//internal/domain/agent",
+        "//internal/domain/worker",
         "//internal/driver/files",
         "//internal/driver/programs/host",
         "//internal/support/testkit",

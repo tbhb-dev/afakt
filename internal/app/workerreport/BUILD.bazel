@@ -11,11 +11,18 @@ go_library(
     srcs = ["workerreport.go"],
     importpath = "go.tbhb.dev/afakt/internal/app/workerreport",
     visibility = ["//:__subpackages__"],
-    deps = ["//internal/support/faults"],
+    deps = [
+        "//internal/domain/worker",
+        "//internal/support/faults",
+    ],
 )
 
 go_test(
     name = "workerreport_test",
     srcs = ["workerreport_internal_test.go"],
     embed = [":workerreport"],
+    deps = [
+        "//internal/domain/worker",
+        "//vendor/pgregory.net/rapid",
+    ],
 )

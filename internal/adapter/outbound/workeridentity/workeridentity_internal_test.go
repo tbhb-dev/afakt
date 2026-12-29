@@ -119,3 +119,17 @@ func TestWait(t *testing.T) {
 		}
 	})
 }
+
+func TestRenameFailure(t *testing.T) {
+	t.Parallel()
+
+	folder := t.TempDir()
+	for _, temp := range []string{".first", ".second"} {
+		_, err := open(t.Context(), slog.Default(), folder, func(path string, _ []byte) error {
+			return os.Rename(filepath.Join(folder, temp), path)
+		})
+		if !errors.Is(err, os.ErrNotExist) || strings.Contains(err.Error(), temp) {
+			t.Fatalf("rename from %s: %v", temp, err)
+		}
+	}
+}

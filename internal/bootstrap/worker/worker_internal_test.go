@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -19,6 +20,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -28,6 +30,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/workerreport"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agent"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	programs "go.tbhb.dev/afakt/internal/driver/programs/host"
 	"go.tbhb.dev/afakt/internal/support/testkit"
@@ -229,16 +232,18 @@ func TestRunNamed(t *testing.T) {
 }
 
 // await reads the log up to a line that ends like this.
-func await(t *testing.T, lines <-chan string, end string) {
+func await(t *testing.T, lines <-chan string, end string) string {
 	t.Helper()
 
 	for line := range lines {
 		if strings.HasSuffix(line, end) {
-			return
+			return line
 		}
 	}
 
 	t.Fatalf("the worker ended without logging %q", end)
+
+	return ""
 }
 
 func newLaunch(launchID string) agent.Launch {
@@ -672,14 +677,10 @@ func TestServerKilled(t *testing.T) {
 	end()
 }
 
-// Real sockets show that health and Temporal both work during the fault.
-func TestRunIdentity(t *testing.T) {
-	t.Parallel()
+func named(ctx context.Context, t *testing.T) (config.Config, temporalserver.AgentStarter) {
+	t.Helper()
 
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-
-	temporal, err := temporalserver.Open(ctx, "", "", "identity", "", slog.Default())
+	temporal, err := temporalserver.Open(ctx, "", "", t.Name(), "", slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -688,13 +689,24 @@ func TestRunIdentity(t *testing.T) {
 
 	var cfg config.Config
 
-	cfg.WorkerName = name
+	cfg.WorkerName, cfg.Version = name, "dev"
 	cfg.TemporalAddress, cfg.TemporalNamespace = temporal.Address(), temporal.Namespace()
 
+	return cfg, temporal.AgentStarter()
+}
+
+// Real sockets show that health and Temporal both work during the fault.
+func TestRunIdentity(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	cfg, starter := named(ctx, t)
 	assets := t.TempDir()
 	path := filepath.Join(assets, "local", "worker.json")
 
-	err = os.MkdirAll(path, 0o700)
+	err := os.MkdirAll(path, 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -718,21 +730,122 @@ func TestRunIdentity(t *testing.T) {
 
 	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza"
 
-	submit(ctx, t, temporal.AgentStarter(), launch)
-	refused(ctx, t, temporal.AgentStarter(), launch)
+	submit(ctx, t, starter, launch)
+	refused(ctx, t, starter, launch)
 
 	err = os.Remove(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	await(t, lines, `source="open worker identity"`)
-	cancel()
+	checkMissingLink(ctx, t, address, lines, starter, cancel)
 
 	err = <-ended
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <-chan string,
+	starter temporalserver.AgentStarter, cancel context.CancelFunc,
+) {
+	t.Helper()
+
+	line := await(t, lines, `source="open worker identity"`)
+	if !strings.Contains(line, "state=ended") {
+		t.Fatalf("after repair: %s", line)
+	}
+
+	line = <-lines
+
+	_, err := testkit.Get(ctx, address, "/healthz")
+	if err != nil || !strings.Contains(line, `level=WARN msg="worker report failed"`) ||
+		!strings.Contains(line, "No afakt server answers") {
+		t.Fatalf("health: %v, log: %s", err, line)
+	}
+
+	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzb"
+
+	submit(ctx, t, starter, launch)
+	refused(ctx, t, starter, launch)
+	cancel()
+
+	for line := range lines {
+		if strings.Contains(line, "worker report failed") {
+			t.Errorf("second warning: %s", line)
+		}
+	}
+}
+
+func TestRunReport(t *testing.T) {
+	t.Parallel()
+
+	if strings.HasPrefix(programs.Driver{}.Platform(), "windows") {
+		t.Skip("link.sock needs a Unix socket")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	cfg, _ := named(ctx, t)
+	folder, _ := killFolder(t)
+	count := serveReports(t, folder)
+	lines, ended := start(ctx, cfg, settings(folder))
+
+	await(t, lines, "task_queue=agents/alpha")
+	await(t, lines, `msg="server acknowledged worker report" service=worker source="" worker=alpha`)
+	cancel()
+
+	err := <-ended
+	if err != nil || count.Load() != 1 {
+		t.Fatalf("reports: %d, worker: %v", count.Load(), err)
+	}
+}
+
+func serveReports(t *testing.T, folder string) *atomic.Int32 {
+	t.Helper()
+
+	err := os.Mkdir(filepath.Join(folder, "run"), 0o700)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{
+		Name: filepath.Join(folder, "run", "link.sock"), Net: "unix",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var server http.Server
+
+	count := new(atomic.Int32)
+	server.Protocols = new(http.Protocols)
+	server.Protocols.SetUnencryptedHTTP2(true)
+	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		count.Add(1)
+
+		var got, saved struct {
+			ID  string `json:"id"`
+			Run int    `json:"run"`
+		}
+
+		data, read := fs.ReadFile(os.DirFS(folder), "local/worker.json")
+		decode := json.NewDecoder(req.Body).Decode(&got)
+		err := errors.Join(read, json.Unmarshal(data, &saved), decode)
+
+		if err != nil || got != saved || got.ID == "" || got.Run != 1 {
+			t.Errorf("report %+v, file %+v, %v", got, saved, err)
+		}
+
+		_, _ = io.WriteString(writer, "{}")
+	})
+
+	go func() { _ = server.Serve(listener) }()
+
+	t.Cleanup(func() { _ = server.Close() })
+
+	return count
 }
 
 func TestServeFailure(t *testing.T) {
@@ -741,13 +854,29 @@ func TestServeFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "worker.lock")
 		release := holdSlot(t, path)
-		open := func(ctx context.Context) (*workerreport.Identity, error) {
-			<-ctx.Done()
-
+		open := func(context.Context) (*workerreport.Identity, error) {
 			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
 		}
 
-		err := serve(t.Context(), slog.Default(), open, func() error { return os.ErrExist })
+		var startup workerreport.Startup
+
+		sending := make(chan struct{})
+		startup.Post = func(ctx context.Context, _ worker.Report) error {
+			close(sending)
+			<-ctx.Done()
+
+			_, err := files.TryLock(path, files.Exclusive)
+			if !errors.Is(err, files.ErrLocked) {
+				t.Errorf("lock during report: %v", err)
+			}
+
+			return ctx.Err()
+		}
+		err := serve(t.Context(), slog.Default(), open, startup, func() error {
+			<-sending
+
+			return os.ErrExist
+		})
 
 		lock, failed := files.TryLock(path, files.Exclusive)
 		if !errors.Is(err, os.ErrExist) || failed != nil || lock == nil || lock.Unlock() != nil {
