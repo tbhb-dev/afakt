@@ -44,6 +44,7 @@ func ParseBytes(value string) (int64, error) {
 	const unitBits, width = 10, 64
 
 	shift := unitBits * strings.IndexByte("BKMGT", parts[2][0])
+
 	count, err := strconv.ParseInt(parts[1], 10, width-shift)
 	if err != nil {
 		return 0, strconv.ErrRange

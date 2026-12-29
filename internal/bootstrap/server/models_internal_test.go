@@ -262,12 +262,7 @@ func checkReport(t *testing.T, link, body string, status int, want string) {
 	}
 }
 
-func checkNoWorkers(t *testing.T, database *sql.DB) {
-	t.Helper()
-
-	const empty = "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workers)"
-	requireOK(t, database.QueryRowContext(t.Context(), empty).Scan(new(int)))
-}
+const noWorkers = "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workers)"
 
 func checkReports(t *testing.T, link string, database *sql.DB) {
 	t.Helper()
@@ -293,7 +288,7 @@ func checkReports(t *testing.T, link string, database *sql.DB) {
 		checkReport(t, link, body, 400, "invalid-request")
 	}
 
-	checkNoWorkers(t, database)
+	requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
 	checkReport(t, link, full, 200, "{}")
 	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 409, "name-in-use")
 	checkReport(t, link, strings.Replace(reportBody, "8GiB", "9GiB", 1), 200, "{}")
@@ -313,8 +308,7 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	createProfile(t, state, values)
 
 	next, upstream := standIn(t)
-	link := filepath.Join(state, "link.sock")
-	ask := supervisor(t, link)
+	ask := supervisor(t, filepath.Join(state, "link.sock"))
 	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
 	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
@@ -322,7 +316,7 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 
 	defer func() { requireOK(t, database.Close()) }()
 
-	checkReports(t, link, database)
+	checkReports(t, filepath.Join(state, "link.sock"), database)
 
 	other, err := database.Conn(ctx)
 	requireOK(t, err)

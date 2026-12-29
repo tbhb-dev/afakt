@@ -23,21 +23,20 @@ import (
 )
 
 const reportLimit = 64 << 10
-const unavailable = http.StatusServiceUnavailable
 
 // reports returns the route and a stop that waits even for a database call
 // that outlasts HTTP shutdown. No handler can start another save after stop.
 func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 	var saves sync.RWMutex
-	var stopped bool
+
+	checker, setup := wirecheck.New(serverv1.Schemas)
+	accepting := setup == nil
 
 	stop := func() {
 		saves.Lock()
-		stopped = true
+		accepting = false
 		saves.Unlock()
 	}
-
-	checker, setup := wirecheck.New(serverv1.Schemas)
 
 	return func(writer http.ResponseWriter, req *http.Request) {
 		const writeLimit = 15 * time.Second
@@ -54,7 +53,7 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 		defer saves.RUnlock()
 
 		if opts.Reports == nil {
-			refuse(ctx, log, writer, "", unavailable, "workers-unavailable",
+			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
 				"worker reports need a direct connection to PostgreSQL")
 
 			return
@@ -63,8 +62,9 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 		end, admitted := opts.Begin()
 		defer end()
 
-		if stopped || !admitted || setup != nil {
-			refuse(ctx, log, writer, "", unavailable, "workers-unavailable", "try again shortly")
+		if !accepting || !admitted {
+			refuse(ctx, log, writer, "", http.StatusServiceUnavailable,
+				"workers-unavailable", "try again shortly")
 
 			return
 		}
@@ -79,22 +79,27 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 			return
 		}
 
-		err := opts.Reports.Report(ctx, report)
-		switch {
-		case errors.Is(err, worker.ErrNameInUse):
-			refuse(ctx, log, writer, report.ID, http.StatusConflict, "name-in-use",
-				"the worker ID and name conflict")
-		case err != nil:
-			refuse(ctx, log, writer, report.ID, unavailable,
-				"database-unavailable", "couldn't save the report")
-		default:
-			writer.Header().Set("Content-Type", "application/json")
-
-			if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
-				log.DebugContext(ctx, "worker disconnected")
-			}
-		}
+		answerReport(ctx, log, writer, report.ID, opts.Reports.Report(ctx, report))
 	}, stop
+}
+
+func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
+	identifier string, err error,
+) {
+	switch {
+	case errors.Is(err, worker.ErrNameInUse):
+		refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
+			"the worker ID and name conflict")
+	case err != nil:
+		refuse(ctx, log, writer, identifier, http.StatusServiceUnavailable,
+			"database-unavailable", "couldn't save the report")
+	default:
+		writer.Header().Set("Content-Type", "application/json")
+
+		if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
+			log.DebugContext(ctx, "worker disconnected")
+		}
+	}
 }
 
 func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
@@ -108,10 +113,12 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 		Title: http.StatusText(status), Status: status, Code: code, Detail: detail,
 		TraceId: hex.EncodeToString(trace[:]), Errors: nil,
 	}
+
 	writer.Header().Set("Content-Type", "application/problem+json")
 	writer.WriteHeader(status)
 
 	err := json.MarshalWrite(writer, problem)
+
 	log.WarnContext(ctx, "refused worker report", "code", code, "worker_id", identifier,
 		"trace_id", problem.TraceId, "disconnected", err != nil)
 }

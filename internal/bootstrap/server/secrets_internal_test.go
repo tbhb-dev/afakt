@@ -190,6 +190,13 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 
 	if cfg.PostgresDirectURL == "" {
+		checkReport(t, cfg.Folders.Link, reportBody, 503, "workers-unavailable")
+
+		database, err := sql.Open("pgx", cfg.PostgresURL)
+		requireOK(t, err)
+		requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
+		requireOK(t, database.Close())
+
 		return
 	}
 
@@ -220,11 +227,7 @@ func TestPooledStart(t *testing.T) {
 	cfg.Folders.Store = t.TempDir()
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
 
-	database, err := sql.Open("pgx", direct)
-	requireOK(t, err)
-	defer func() { requireOK(t, database.Close()) }()
-
-	for index, directURL := range []string{"", direct} {
+	for directURL, warnings := range map[string]int{"": 1, direct: 0} {
 		cfg.PostgresDirectURL = directURL
 		ctx, stop := context.WithCancel(t.Context())
 		reader, writer := io.Pipe()
@@ -252,16 +255,12 @@ func TestPooledStart(t *testing.T) {
 		links, _ := filepath.Glob(cfg.Folders.Link)
 		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
 
-		if got != [2]int{1 - index, 1} {
+		if got != [2]int{warnings, 1} {
 			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
 		}
 
 		if directURL == "" {
 			checkNoGateway(t, cfg.Folders.Link)
-			checkReport(t, cfg.Folders.Link, reportBody, 503, "workers-unavailable")
-			checkNoWorkers(t, database)
-		} else {
-			checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
 		}
 
 		checkRefused(t, cfg)

@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
 
@@ -149,6 +150,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	ctx, done := t.Context(), make(chan error, 1)
 
 	go func() { done <- first.SaveWorkerReport(ctx, report) }()
+
 	must(t, second.SaveWorkerReport(ctx, report))
 
 	must(t, <-done)
@@ -170,10 +172,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 
 	report.Version = "removed"
 	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrNameInUse)
-	must(t, first.Close())
-	must(t, second.Close())
-
-	must(t, database.Close())
+	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
 
 	const saved = `SELECT 1 FROM workers WHERE name='studio' AND version='new'
 		AND revision=3 AND is_unschedulable AND user_labels='{"a":1}' AND report_sequence=2

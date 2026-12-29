@@ -105,13 +105,13 @@ func clientTo(path string) *http.Transport {
 	}
 }
 
-func serving(own func(net.Conn) bool, to gateway) func(context.Context, net.Listener) error {
+func serving(own func(net.Conn) bool, next gateway) func(context.Context, net.Listener) error {
 	return func(ctx context.Context, listener net.Listener) error {
 		var opts supervisorlink.Options
 
 		opts.Own = own
 
-		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, opts, to)
+		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, opts, next)
 	}
 }
 
