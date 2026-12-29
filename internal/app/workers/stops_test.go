@@ -181,7 +181,8 @@ func TestKnownStopKeepsThePace(t *testing.T) {
 
 			began, reports := time.Now(), 0
 
-			for time.Since(began) < time.Hour {
+			// The bound ends a quick loop, in which no time passes.
+			for time.Since(began) < time.Hour && reports <= int(time.Hour/budget) {
 				reports++
 				report(t, service, "a", reports, control).after(t, budget)
 			}
