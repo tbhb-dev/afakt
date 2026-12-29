@@ -196,11 +196,15 @@ func verdict(ctx context.Context, status int, err error, printed string) error {
 		why = cmp.Or(statusFaults()[status], otherFault())
 	}
 
-	text := cmp.Or(printed, why.reason)
+	text := diagnosis(cmp.Or(printed, why.reason))
 
-	//nolint:err113 // The text is what the scripts printed.
-	return &hostconn.CallError{Code: why.code, Reason: why.reason, Err: errors.New(text)}
+	return &hostconn.CallError{Code: why.code, Reason: why.reason, Err: text}
 }
+
+// diagnosis is the text of a checkout's error: what its scripts printed.
+type diagnosis string
+
+func (d diagnosis) Error() string { return string(d) }
 
 // fault is the fixed part of a checkout's error.
 type fault struct {

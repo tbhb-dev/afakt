@@ -77,11 +77,10 @@ func checkoutStreams(t *testing.T, name string) (string, string) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
-	//nolint:exhaustruct_v5 // The required fields.
-	params := guestv1.WorkspaceCheckoutParams{
-		Id: "co", Format: guestv1.ObjectFormatSha1, Commit: strings.Repeat("a", 40), Size: 4,
-		Tunnel: streams.Tunnel,
-	}
+	var params guestv1.WorkspaceCheckoutParams
+
+	params.Id, params.Size, params.Tunnel = "co", 4, streams.Tunnel
+	params.Format, params.Commit = guestv1.ObjectFormatSha1, strings.Repeat("a", 40)
 	answered := make(chan error, 1)
 
 	go func() { answered <- guest.Call(ctx, "workspace.checkout", params, nil) }()
@@ -119,9 +118,12 @@ func reasonOf(err error) string {
 func startMain(t *testing.T, guest *machine) string {
 	t.Helper()
 
+	var params guestv1.ContainerStartParams
+
+	params.Name = main
+
 	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		//nolint:exhaustruct_v5 // Without streams.
-		started := guest.ask(t, "container.start", guestv1.ContainerStartParams{Name: main})
+		started := guest.ask(t, "container.start", params)
 		if !strings.Contains(started, "checkout_running") || time.Now().After(deadline) {
 			return started
 		}

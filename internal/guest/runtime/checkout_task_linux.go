@@ -75,12 +75,11 @@ func (w *Workload) newCheckoutTask(
 		return nil, errors.Join(fmt.Errorf("record the output: %w", err), os.RemoveAll(folder))
 	}
 
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	task := &checkoutTask{
-		input:   &bundleInput{stop: stop, left: params.Size, ended: make(chan struct{})},
-		printed: new(diagnostics), log: log, reader: reader, folder: folder,
-		served: make(chan struct{}),
-	}
+	input := new(bundleInput)
+	input.stop, input.left, input.ended = stop, params.Size, make(chan struct{})
+	task := new(checkoutTask)
+	task.input, task.printed, task.served = input, new(diagnostics), make(chan struct{})
+	task.log, task.reader, task.folder = log, reader, folder
 	task.serve = func() {
 		task.serving = true
 
@@ -147,6 +146,14 @@ func (t *checkoutTask) finish(status int, known bool) {
 	}
 }
 
+// newScript is the process of a step that's about to start.
+func newScript(name string) *running {
+	script := new(running)
+	script.id, script.ended = name, make(chan struct{})
+
+	return script
+}
+
 // checkoutSteps runs the script that checks out, and then the one that verifies
 // the result. It returns the exit status of the last one that ran.
 func (w *Workload) checkoutSteps(
@@ -157,8 +164,7 @@ func (w *Workload) checkoutSteps(
 			"/bin/sh", "-c", script, "sh", inWorkspace, string(params.Format), params.Commit,
 		}
 	}
-	//nolint:exhaustruct_v5 // The rest is set later.
-	script := &running{id: copyContainer, ended: make(chan struct{})}
+	script := newScript(copyContainer)
 	task.input.script = script
 	input := script.takeInput(ctx)
 
@@ -171,8 +177,7 @@ func (w *Workload) checkoutSteps(
 		return status, err
 	}
 
-	//nolint:exhaustruct_v5 // The rest is set later.
-	check := &running{id: verifyContainer, ended: make(chan struct{})}
+	check := newScript(verifyContainer)
 
 	return w.step(ctx, verifyContainer, args(verifyScript), check, task, nil, func() {})
 }

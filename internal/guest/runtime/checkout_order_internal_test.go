@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package runtime //nolint:testpackage // Uses the made-up containerd's types.
+//go:build linux
+
+package runtime
 
 import (
 	"context"
@@ -11,7 +13,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/containerd/containerd/v2/pkg/oci"
 	"pgregory.net/rapid"
 
 	guestv1 "go.tbhb.dev/afakt/api/guest/v1"
@@ -49,17 +50,10 @@ func newOrder(t *testing.T) *order {
 	t.Helper()
 
 	subject, daemon, _ := workload(t)
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	steps := &stepper{
-		first: daemon, workspace: t.TempDir(), specs: map[string]*oci.Spec{},
-		before: map[string]string{copyContainer: reads, verifyContainer: "exit 0;"},
-	}
-	subject.Daemon, subject.Workspace, subject.Logs = steps, steps.workspace, t.TempDir()
-
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	o := &order{
-		subject: subject, daemon: steps, running: make(chan struct{}, 1), release: make(chan struct{}),
-	}
+	o := new(order)
+	o.subject, o.daemon = subject, newStepper(t, subject, daemon)
+	o.daemon.before[copyContainer], o.daemon.before[verifyContainer] = reads, "exit 0;"
+	o.running, o.release = make(chan struct{}, 1), make(chan struct{})
 	subject.Serve = o.serve
 
 	return o
@@ -141,11 +135,11 @@ func (o *order) refusal(params guestv1.WorkspaceCheckoutParams) string {
 }
 
 func (o *order) start(run *rapid.T, id string) {
-	//nolint:exhaustruct_v5 // What the rules want.
-	params := guestv1.WorkspaceCheckoutParams{
-		Id: id, Format: guestv1.ObjectFormatSha1, Commit: strings.Repeat("a", 40), Size: 1,
-		Tunnel: guestv1.ExecTunnel{Id: "out", InputId: "in", Offset: nil},
-	}
+	var params guestv1.WorkspaceCheckoutParams
+
+	params.Id, params.Size = id, 1
+	params.Format, params.Commit = guestv1.ObjectFormatSha1, strings.Repeat("a", 40)
+	params.Tunnel.Id, params.Tunnel.InputId = "out", "in"
 	want := o.refusal(params)
 
 	switch {
@@ -186,8 +180,10 @@ func (o *order) expect(run *rapid.T, what, got, want string) {
 
 // main makes a container.start, and checks that process 1 starts only when it may.
 func (o *order) main(run *rapid.T) {
-	_, err := o.subject.ContainerStart(context.Background(),
-		guestv1.ContainerStartParams{Name: "main"}) //nolint:exhaustruct_v5 // No streams.
+	var params guestv1.ContainerStartParams
+
+	params.Name = "main"
+	_, err := o.subject.ContainerStart(context.Background(), params)
 
 	got := ""
 	if err != nil {

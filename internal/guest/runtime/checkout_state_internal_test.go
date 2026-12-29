@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package runtime //nolint:testpackage // Uses the made-up containerd's types.
+//go:build linux
+
+package runtime
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -170,17 +171,15 @@ func TestCheckoutLeftBehind(t *testing.T) {
 
 	repo := source(t, "sha1")
 	subject, daemon := fresh(t, command)
-	note := t.TempDir() + "/pid"
-	daemon.before[copyContainer] = "sleep 60 & echo $! >" + note + ";"
+	notes := t.TempDir()
+	daemon.before[copyContainer] = "sleep 60 & echo $! >" + notes + "/pid;"
 	subject.Serve = feeds(repo.bundle, sentEnd, nil)
 
 	began := time.Now()
 	_, reason, text := checked(t, subject, repo.params())
-	data, err := os.ReadFile(note) //nolint:gosec // The test's file.
-	pid, number := strconv.Atoi(strings.TrimSpace(string(data)))
-
-	if errors.Join(err, number) != nil || reason != "" || time.Since(began) > 30*time.Second {
-		t.Fatal(err, number, reason, text)
+	pid, err := strconv.Atoi(strings.TrimSpace(string(read(t, notes, "pid"))))
+	if err != nil || reason != "" || time.Since(began) > 30*time.Second {
+		t.Fatal(err, reason, text)
 	}
 
 	// It's gone, or a zombie that waits for its new parent.
@@ -306,7 +305,8 @@ func TestCheckoutOrder(t *testing.T) {
 	repo := source(t, "sha1")
 	subject, daemon, ended := workload(t)
 	_, reason, _ := checked(t, subject, repo.params())
-	got := []string{reason} //nolint:prealloc // It grows as the calls are made.
+	got := make([]string, 0, 5)
+	got = append(got, reason)
 
 	_, _ = call(t, subject.ContainerCreate, command)
 	_, started := call(t, subject.ContainerStart, startIt)

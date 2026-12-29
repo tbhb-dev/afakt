@@ -25,19 +25,32 @@ func checkoutCall(size int, more string) string {
 		`"tunnel":{"id":"out","input_id":"in"}%s}`, strings.Repeat("0a", 20), size, more)
 }
 
+// serveCheckout serves workspace.checkout alone, with function behind it.
+func serveCheckout(t *testing.T, function func(
+	context.Context, guestv1.WorkspaceCheckoutParams,
+) (guestv1.WorkspaceCheckoutResult, error),
+) peer {
+	t.Helper()
+
+	var calls hostconn.Calls
+
+	calls.WorkspaceCheckout = function
+	host, _, _ := serveCalls(t, calls)
+
+	return host
+}
+
 func TestCheckoutCallLimits(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
 		ran := 0
-		host, _, _ := serveCalls(t, hostconn.Calls{ //nolint:exhaustruct_v5 // the one
-			WorkspaceCheckout: func(
-				context.Context, guestv1.WorkspaceCheckoutParams,
-			) (guestv1.WorkspaceCheckoutResult, error) {
-				ran++
+		host := serveCheckout(t, func(
+			context.Context, guestv1.WorkspaceCheckoutParams,
+		) (guestv1.WorkspaceCheckoutResult, error) {
+			ran++
 
-				return guestv1.WorkspaceCheckoutResult{Commit: "done"}, nil
-			},
+			return guestv1.WorkspaceCheckoutResult{Commit: "done"}, nil
 		})
 
 		for number, refused := range []string{
@@ -82,18 +95,17 @@ func TestCheckoutCallSettles(t *testing.T) {
 			t.Parallel()
 
 			synctest.Test(t, func(t *testing.T) {
-				host, _, _ := serveCalls(t, hostconn.Calls{ //nolint:exhaustruct_v5 // the one
-					WorkspaceCheckout: func(
-						ctx context.Context, _ guestv1.WorkspaceCheckoutParams,
-					) (guestv1.WorkspaceCheckoutResult, error) {
-						<-ctx.Done()
-						time.Sleep(cleanup)
+				host := serveCheckout(t, func(
+					ctx context.Context, _ guestv1.WorkspaceCheckoutParams,
+				) (guestv1.WorkspaceCheckoutResult, error) {
+					<-ctx.Done()
+					time.Sleep(cleanup)
 
-						return guestv1.WorkspaceCheckoutResult{Commit: ""}, &hostconn.CallError{
-							Code: guestv1.ErrorCodeFailedPrecondition, Reason: "its_own",
-							Err: errLastLines,
-						}
-					},
+					return guestv1.WorkspaceCheckoutResult{Commit: ""}, &hostconn.CallError{
+						Code:   guestv1.ErrorCodeFailedPrecondition,
+						Reason: "its_own",
+						Err:    errLastLines,
+					}
 				})
 				began := time.Now()
 
@@ -122,15 +134,16 @@ func TestCheckoutCallLostSession(t *testing.T) {
 
 	synctest.Test(t, func(t *testing.T) {
 		release := make(chan struct{})
-		host, served, lose := serveCalls(t, hostconn.Calls{ //nolint:exhaustruct_v5 // the one
-			WorkspaceCheckout: func(
-				context.Context, guestv1.WorkspaceCheckoutParams,
-			) (guestv1.WorkspaceCheckoutResult, error) {
-				<-release
+		var calls hostconn.Calls
 
-				return guestv1.WorkspaceCheckoutResult{Commit: ""}, nil
-			},
-		})
+		calls.WorkspaceCheckout = func(
+			context.Context, guestv1.WorkspaceCheckoutParams,
+		) (guestv1.WorkspaceCheckoutResult, error) {
+			<-release
+
+			return guestv1.WorkspaceCheckoutResult{Commit: ""}, nil
+		}
+		host, served, lose := serveCalls(t, calls)
 
 		host.call(1, "workspace.checkout", checkoutCall(1, ""))
 		synctest.Wait()

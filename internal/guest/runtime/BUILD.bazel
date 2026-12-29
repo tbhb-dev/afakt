@@ -75,10 +75,10 @@ go_library(
 go_test(
     name = "runtime_test",
     srcs = [
-        "checkout_daemon_linux_test.go",
-        "checkout_linux_test.go",
-        "checkout_order_linux_test.go",
-        "checkout_state_linux_test.go",
+        "checkout_daemon_internal_test.go",
+        "checkout_internal_test.go",
+        "checkout_order_internal_test.go",
+        "checkout_state_internal_test.go",
         "groups_linux_test.go",
         "input_linux_test.go",
         "main_linux_test.go",

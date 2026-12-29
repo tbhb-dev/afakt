@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package runtime //nolint:testpackage // Uses the made-up containerd's types.
+//go:build linux
+
+package runtime
 
 import (
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +21,6 @@ import (
 
 	"github.com/containerd/containerd/v2/client"
 	"github.com/containerd/containerd/v2/core/containers"
-	"github.com/containerd/containerd/v2/pkg/cio"
 	"github.com/containerd/containerd/v2/pkg/namespaces"
 	"github.com/containerd/containerd/v2/pkg/oci"
 
@@ -27,11 +29,10 @@ import (
 	"go.tbhb.dev/afakt/internal/guest/launch"
 )
 
-// stepper is the made-up containerd with the containers of a checkout too. It
-// runs their scripts with this computer's shell and Git, in the workload's
-// workspace.
+// stepper has the containers of a checkout in the made-up containerd. It runs
+// their scripts with this computer's shell and Git, in the workload's workspace.
 type stepper struct {
-	*first
+	*first // the container that the host creates
 
 	workspace string
 	// before is shell text that runs in front of a container's script, by the
@@ -44,90 +45,89 @@ type stepper struct {
 	specs map[string]*oci.Spec // by name
 }
 
-var errNoSpec = errors.New("the container has no spec")
-
-type stepBox struct {
+// deletes is a container of a checkout, which can be deleted.
+type deletes struct {
 	client.Container
 
 	daemon *stepper
 	name   string
 }
 
-//nolint:ireturn // The client's interface.
-func (s *stepper) NewContainer(
-	ctx context.Context, name string, opts ...client.NewContainerOpts,
-) (client.Container, error) {
-	if name != copyContainer && name != verifyContainer {
-		return s.first.NewContainer(ctx, name, opts...)
-	}
+var errNoSpec = errors.New("the container has no spec")
 
-	var meta containers.Container
+// container makes a container of a checkout, with its process.
+func (s *stepper) container(
+	ctx context.Context, name string, opts []client.NewContainerOpts,
+) (box, error) {
+	var (
+		meta    containers.Container
+		none    box
+		request launch.Request
+	)
 
 	for _, opt := range opts {
 		err := opt(namespaces.WithNamespace(ctx, namespace), nil, &meta)
 		if err != nil {
-			return nil, err
+			return none, errors.Join(err)
 		}
 	}
 
 	spec := new(oci.Spec)
 
-	err := errors.Join(json.Unmarshal(meta.Spec.GetValue(), spec))
+	err := json.Unmarshal(meta.Spec.GetValue(), spec)
+	if err == nil && spec.Process == nil {
+		err = errNoSpec
+	}
+
+	if err == nil {
+		err = json.Unmarshal([]byte(spec.Process.Args[1]), &request)
+	}
+
+	if err != nil {
+		return none, errors.Join(err)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	s.open, s.made, s.specs[name] = append(s.open, name), append(s.made, name), spec
 
-	return &stepBox{nil, s, name}, err
-}
-
-//nolint:ireturn // The client's interface.
-func (b *stepBox) NewTask(
-	_ context.Context, create cio.Creator, _ ...client.NewTaskOpts,
-) (client.Task, error) {
-	b.daemon.mu.Lock()
-	spec := b.daemon.specs[b.name]
-	b.daemon.mu.Unlock()
-
-	var request launch.Request
-
-	if spec == nil || spec.Process == nil {
-		return nil, errNoSpec
-	}
-
-	err := errors.Join(json.Unmarshal([]byte(spec.Process.Args[1]), &request))
-	if err != nil {
-		return nil, err
-	}
-
 	// The command is: /bin/sh -c SCRIPT sh /workspace FORMAT COMMIT.
-	env := append(slices.Clone(spec.Process.Env),
-		"SCRIPT="+b.daemon.before[b.name]+request.Command[2], "FOLDER="+b.daemon.workspace,
+	process := new(first)
+	process.exited, process.namespace = make(chan struct{}), true
+	process.records, process.fails = new(sync.Map), new(sync.Map)
+	process.env = append(slices.Clone(spec.Process.Env),
+		"SCRIPT="+s.before[name]+request.Command[2], "FOLDER="+s.workspace,
 		"FORMAT="+request.Command[5], "COMMIT="+request.Command[6])
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	process := &first{
-		exited: make(chan struct{}), records: new(sync.Map), fails: new(sync.Map),
-		env: env, namespace: true,
-		program: `set -- "$FOLDER" "$FORMAT" "$COMMIT"; eval "$SCRIPT"`,
-	}
+	process.program = `set -- "$FOLDER" "$FORMAT" "$COMMIT"; eval "$SCRIPT"`
 
-	process.pipes, err = create(b.name)
-	process.records.Store(process, b.name)
-
-	return process, err
+	return box{deletes{nil, s, name}, process}, nil
 }
 
-func (b *stepBox) Delete(context.Context, ...client.DeleteOpts) error {
-	b.daemon.mu.Lock()
-	defer b.daemon.mu.Unlock()
+func (d deletes) Delete(context.Context, ...client.DeleteOpts) error {
+	d.daemon.mu.Lock()
+	defer d.daemon.mu.Unlock()
 
-	b.daemon.open = slices.DeleteFunc(
-		b.daemon.open,
-		func(name string) bool { return name == b.name },
+	d.daemon.open = slices.DeleteFunc(
+		d.daemon.open,
+		func(name string) bool { return name == d.name },
 	)
 
 	return nil
+}
+
+// newStepper adds the containers of a checkout to a workload on a made-up
+// containerd, and gives it an empty workspace.
+func newStepper(t *testing.T, subject *Workload, daemon *first) *stepper {
+	t.Helper()
+
+	steps := new(stepper)
+	steps.first, steps.workspace = daemon, t.TempDir()
+	steps.before, steps.specs = map[string]string{}, map[string]*oci.Spec{}
+	daemon.other = steps.container
+	subject.Workspace, subject.Logs = steps.workspace, t.TempDir()
+
+	return steps
 }
 
 // containers returns the containers of a checkout that aren't deleted, and all
@@ -148,11 +148,16 @@ type repository struct {
 func git(t *testing.T, folder string, args ...string) string {
 	t.Helper()
 
-	//nolint:gosec // The test's own arguments.
-	command := exec.CommandContext(t.Context(), "git", append([]string{
-		"-c", "user.name=a", "-c", "user.email=a@example.com",
-	}, args...)...)
+	command := exec.CommandContext(
+		t.Context(),
+		"git",
+		"-c",
+		"user.name=a",
+		"-c",
+		"user.email=a@b.c",
+	)
 
+	command.Args = append(command.Args, args...)
 	command.Dir = folder
 
 	command.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1")
@@ -178,25 +183,40 @@ func source(t *testing.T, format string) repository {
 		os.Mkdir(folder+"/folder", 0o700),
 		os.WriteFile(folder+"/folder/inner", []byte("inner\n"), 0o600),
 		os.Symlink("file", folder+"/link"),
-		os.WriteFile(folder+"/run", []byte("#!/bin/sh\n"), 0o700), //nolint:gosec // A program.
+		os.WriteFile(folder+"/run", []byte("#!/bin/sh\n"), 0o600),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	git(t, folder, "add", "-A")
+	git(t, folder, "update-index", "--chmod=+x", "run")
 	git(t, folder, "commit", "-qm", "a")
 	git(t, folder, "update-ref", "refs/heads/copy", "HEAD")
 
-	out := filepath.Join(t.TempDir(), "bundle")
-	git(t, folder, "bundle", "create", "-q", out, "refs/heads/copy")
+	return bundled(t, folder, format)
+}
 
-	data, err := os.ReadFile(out) //nolint:gosec // Made just now.
+// bundled is the bundle of the branch copy of the repository in folder.
+func bundled(t *testing.T, folder, format string) repository {
+	t.Helper()
+
+	out := t.TempDir()
+	git(t, folder, "bundle", "create", "-q", out+"/bundle", "refs/heads/copy")
+
+	return repository{format, git(t, folder, "rev-parse", "HEAD"), read(t, out, "bundle")}
+}
+
+// read is the content of the file name in folder.
+func read(t *testing.T, folder, name string) []byte {
+	t.Helper()
+
+	data, err := fs.ReadFile(os.DirFS(folder), name)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	return repository{format, git(t, folder, "rev-parse", "HEAD"), data}
+	return data
 }
 
 // params are those of a checkout of the repository.
@@ -301,12 +321,7 @@ func fresh(t *testing.T, create string) (*Workload, *stepper) {
 	t.Helper()
 
 	subject, daemon, _ := workload(t)
-	//nolint:exhaustruct_v5 // Nothing has happened yet.
-	steps := &stepper{
-		first: daemon, workspace: t.TempDir(), before: map[string]string{},
-		specs: map[string]*oci.Spec{},
-	}
-	subject.Daemon, subject.Workspace, subject.Logs = steps, steps.workspace, t.TempDir()
+	steps := newStepper(t, subject, daemon)
 
 	_, created := call(t, subject.ContainerCreate, create)
 	if created != worked {

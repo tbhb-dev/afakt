@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-package runtime //nolint:testpackage // Uses the made-up containerd's types.
+//go:build linux
+
+package runtime
 
 import (
 	"bytes"
@@ -62,12 +64,11 @@ func TestCheckout(t *testing.T) {
 func sameFiles(t *testing.T, workspace, commit string) {
 	t.Helper()
 
-	file, err := os.ReadFile(workspace + "/file")           //nolint:gosec // The test's folder.
-	inner, more := os.ReadFile(workspace + "/folder/inner") //nolint:gosec // The test's folder.
+	file, inner := read(t, workspace, "file"), read(t, workspace, "folder/inner")
 	link, other := os.Readlink(workspace + "/link")
 	run, last := os.Stat(workspace + "/run")
 
-	err = errors.Join(err, more, other, last)
+	err := errors.Join(other, last)
 	if err != nil || run == nil || string(file) != "text\n" || string(inner) != "inner\n" ||
 		link != "file" || run.Mode()&0o100 == 0 {
 		t.Fatal(err, string(file), string(inner), link)
@@ -169,18 +170,15 @@ func TestCheckoutLineEnds(t *testing.T) {
 	git(t, folder, "commit", "-qm", "a")
 	git(t, folder, "update-ref", "refs/heads/copy", "HEAD")
 
-	out := filepath.Join(t.TempDir(), "bundle")
-	git(t, folder, "bundle", "create", "-q", out, "refs/heads/copy")
-	data, err := os.ReadFile(out) //nolint:gosec // Made just now.
-	repo := repository{"sha1", git(t, folder, "rev-parse", "HEAD"), data}
+	repo := bundled(t, folder, "sha1")
 
 	subject, _ := fresh(t, command)
 	subject.Serve = feeds(repo.bundle, sentEnd, nil)
 	_, reason, text := checked(t, subject, repo.params())
-	got, read := os.ReadFile(subject.Workspace + "/crlf.txt")
+	got := read(t, subject.Workspace, "crlf.txt")
 
-	if errors.Join(err, read) != nil || reason != "" || string(got) != "a\r\nb\r\n" {
-		t.Error(reason, text, string(got), err, read)
+	if reason != "" || string(got) != "a\r\nb\r\n" {
+		t.Error(reason, text, string(got))
 	}
 }
 
@@ -334,11 +332,11 @@ func TestCheckoutNeedsEmptyWorkspace(t *testing.T) {
 	_, reason, _ := checked(t, subject, repo.params())
 	_, started := call(t, subject.ContainerStart, `{"name":"main"}`)
 	_, made := daemon.containers()
-	left, read := os.ReadFile(mine) //nolint:gosec // The test's folder.
+	left := read(t, subject.Workspace, bundleFile)
 
-	if errors.Join(err, read) != nil || reason != "workspace_not_empty" ||
+	if err != nil || reason != "workspace_not_empty" ||
 		started != startBlocked || string(left) != "mine" || len(made) != 0 {
-		t.Error(err, read, reason, started, string(left), made)
+		t.Error(err, reason, started, string(left), made)
 	}
 }
 

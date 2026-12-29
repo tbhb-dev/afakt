@@ -62,6 +62,8 @@ type first struct {
 	// fails has what containerd answers to "kill" and "delete". With "wait", it
 	// hasn't noticed the end of a process, and loses the exit status.
 	fails *sync.Map
+	// other makes the containers whose names start with "afakt.", if it's set.
+	other func(context.Context, string, []client.NewContainerOpts) (box, error)
 	// namespace ends all of the program's process group with it, as the kernel
 	// does for a container with process IDs of its own.
 	namespace bool
@@ -85,8 +87,12 @@ type box struct {
 
 //nolint:ireturn // The client's interface.
 func (f *first) NewContainer(
-	ctx context.Context, _ string, opts ...client.NewContainerOpts,
+	ctx context.Context, name string, opts ...client.NewContainerOpts,
 ) (client.Container, error) {
+	if f.other != nil && strings.HasPrefix(name, "afakt.") {
+		return f.other(ctx, name, opts)
+	}
+
 	var meta containers.Container
 
 	for _, opt := range opts {
