@@ -1,0 +1,111 @@
+---
+type: RFC
+title: The integration service
+description: Proposes how events from a forge become reads, who may call the forge and when, and what the operator sees when that fails.
+x-afakt-id: 01mb1wabqhe8abdafhhs6c4ntw
+x-afakt-label: RFC-0011
+x-afakt-rfc-status: draft
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T21:46:00Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-sonnet-5-6
+      at: "2026-12-29T21:46:00Z"
+tags: [github, integrations]
+sidebar: {label: Overview, order: 0}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# The integration service
+
+## Summary
+
+The [integration service](../../engineering/architecture/project-management/integrations.md) keeps afakt's records and a forge in step. The pages on [its workflows](../../engineering/architecture/project-management/workflows/index.md) say how it reads, compares, and writes. This RFC proposes the parts around them.
+
+1. **One reader takes in the events.** It confirms an event only after the database has the entry for the read.
+2. **One gate for each installation sets when a call may go out.** Every caller passes it, whichever workflow it's in. It counts REST and GraphQL apart.
+3. **The port records a refusal of the credentials next to the credential.** A refused key of the App goes on the forge connection, and a refused or suspended installation on the installation.
+4. **Each integration keeps one workflow of each kind.** The gate, not the workflow, keeps the calls of two projects apart.
+5. **The first use is to follow a pull request.** afakt records its head and checks, with its entry in the merge queue and the checks that its target branch requires.
+
+None of this exists yet. The receiver of webhooks is a separate piece of work, which [Receiving](../../engineering/architecture/github-webhooks/receiving.md) describes.
+
+## The parts
+
+![The receiver publishes an external event to NATS. Intake, in the integration service, reads it and adds an entry to the list to read in the database. The Read, Comparison, and Write workflows, and the workflows of work and change management, call the forge only through the forge port. In the port, a gate for each installation makes calls wait when they have to. The work service changes the records.](./parts.d2)
+
+| Part | What it does | Page |
+| --- | --- | --- |
+| Intake | Turns an external event into an entry on the list to read | [Intake](intake.md) |
+| Lists and cursors | Keep what's still to read or to send, and how far each comparison got | [Intake](intake.md#the-services-own-tables) |
+| Forge port | The one way to a forge, with an adapter for GitHub and a stand-in for tests | [Calls](calls.md) |
+| Gate | Holds back a call that the limits or a refusal don't allow | [Calls](calls.md#the-gate) |
+| Workflows | Read, compare, and write | [Workflows of project management](../../engineering/architecture/project-management/workflows/index.md) |
+
+The records that say where to call, and with what, come from the model of [project management](../../engineering/architecture/project-management/integrations.md):
+
+| Record | What it has | Who it belongs to |
+| --- | --- | --- |
+| Forge connection | The kind and address of the forge, the ID and key of the GitHub App, and the webhook secret | The server |
+| Installation | The installation's ID, its account, and its limits for calls | A forge connection |
+| Integration | One installation, and a list of repositories | A project |
+
+A repository belongs to one integration. An event from it then has one project, and one installation makes every call about it.
+
+## Needs and systems
+
+This RFC doesn't add a need or a system. It rests on these records:
+
+| Record | What it has to do with this |
+| --- | --- |
+| [Integration service](../../../../../systems/integration-service.yaml) | The system that this designs |
+| [Server](../../../../../systems/server.yaml) | Runs it |
+| [Work service](../../../../../systems/work-service.yaml) | Changes the records that Read brings in |
+| [afakt keeps running](../../../../../needs/keeps-running.yaml) | Work goes on after lost events and outages |
+| [Finished work is right](../../../../../needs/trust-finished-work.yaml) | A merge waits for the checks that the branch requires |
+
+## For the operator
+
+A command and a screen show these for each integration (proposed):
+
+- **How old each copy is:** the time of the last comparison of each repository that succeeded.
+- **What failed:** the entries of both lists that afakt set aside.
+- **Refusals:** which key or installation the forge refuses, and since when.
+- **What intake dropped,** counted by reason.
+
+Alarms tell the operator about problems that nobody would see in time. One is for [refused credentials](../../../../../alarms/outside-credentials-refused.yaml). Another is for [a comparison that fails again and again](../../../../../alarms/comparison-fails.yaml), and the last for [webhooks that don't arrive](../../../../../alarms/github-webhooks-missing.yaml). This RFC has no fault pages yet: the rules for records want each one to point to the code that handles it. The [order of work](steps.md) adds them with that code.
+
+## Requirements
+
+| Requirement | New here |
+| --- | --- |
+| [Bring in a change whose event didn't arrive](../../../../../requirements/server/integration-service/missed-events.yaml) | No |
+| [Link a record to the original](../../../../../requirements/server/integration-service/link-to-origin.yaml) | No |
+| [Stop the calls with refused credentials](../../../../../requirements/server/integration-service/refused-credentials.yaml) | Its wording changes |
+| [Keep changes while the outside system is down](../../../../../requirements/server/integration-service/outside-system-down.yaml) | No |
+| [Read what an event is about, also after a restart](../../../../../requirements/server/integration-service/event-kept.yaml) | Yes |
+| [Keep calls for merges and writes](../../../../../requirements/server/integration-service/calls-kept-for-merges.yaml) | Yes |
+| [Know which checks a target branch requires](../../../../../requirements/server/integration-service/required-checks.yaml) | Yes |
+
+## Pages
+
+- [Intake](intake.md) follows an event to the list, and names the service's tables and what it may write.
+- [Calls](calls.md) covers the port, the gate, the credentials, the errors, and the facts about GitHub behind them.
+- [Order of work](steps.md) lists the pull requests with their tests, and what's left for later.
+- [What changes elsewhere](changes.md) lists the sentences on other pages that this replaces.
+
+## Questions
+
+Each one has a recommendation. The operator hasn't answered any yet.
+
+| # | Question | Recommendation |
+| --- | --- | --- |
+| 1 | Where do the limits, the one call at a time, and the breaker live? Projects can share an installation, and workflows of other areas call the forge too | In a [gate for each installation](calls.md#the-gate), inside the port. The other way, one workflow for each installation that makes all calls, would send the work of every area through one queue |
+| 2 | Does the gate keep its state in memory, or in the database? | In memory, because the server runs once for each database. Refusals are in the database. After a restart, the gate reads the limits again from the first answer |
+| 3 | Does afakt learn of a changed branch rule from an event, or by reading? | By reading, with each comparison. The events for rules need read access to the administration of repositories, which afakt otherwise doesn't need |
+| 4 | Does the adapter use GitHub's GraphQL API? | Yes, for the merge queue. GitHub's REST API doesn't list it |
+| 5 | May a server have two GitHub Apps on the same address? | Not yet: with one connection for each address, the address and the repository's ID in an event point to one repository |

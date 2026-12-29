@@ -1,0 +1,103 @@
+---
+type: RFC Page
+title: Calls to the forge
+description: The forge port, the gate that holds calls back, the credentials and their refusals, and the facts about GitHub that they rest on.
+x-afakt-id: 01mb1wabrrf2vahzd89f7fe9g1
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T21:46:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [github, integrations]
+sidebar: {label: Calls, order: 2}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Calls to the forge
+
+All calls to a forge use [one port](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge). The adapter for GitHub alone knows GitHub's terms and limits. A stand-in takes its place in tests, and answers as GitHub does, also when GitHub refuses. The calls run in the server (proposed), where one gate sees them.
+
+## The port's reads
+
+The port grows with its callers. Following a pull request takes these reads first:
+
+| Read | Gives |
+| --- | --- |
+| A repository | Its ID, name, and default branch |
+| A pull request | Its state, head, target branch, and merge |
+| The open pull requests that changed since a time | What the comparison needs |
+| The checks of a commit | Check runs, check suites, and statuses, each with its App |
+| The merge queue entry of a pull request | Its state, its position, and the commit that the queue tests |
+| The rules of a branch | The checks that it requires, each with its App |
+
+Each method takes the installation, and returns either a result or one of the [errors below](#errors). Rate numbers and tokens stay inside.
+
+## The gate
+
+A gate inside the port serves one installation. Before a request to GitHub, the adapter gets either “go” or “not before” a time from it.
+
+It holds these:
+
+- **Calls left,** and when they start over, from the headers of each answer. REST and GraphQL count apart.
+- **One request at a time,** because GitHub [asks for that](../../../../../constraints/github-requests-one-after-another.yaml). Writes are at least one second apart.
+- **Limits for a minute and an hour,** such as for [new content](../../../../../constraints/github-content-limit.yaml).
+- **A [breaker](../../engineering/architecture/fdir/resilience.md#circuit-breakers).**
+- **A refusal** of the credentials.
+
+**Who goes first:**
+
+1. Calls that a merge or a person waits for: those of pull, build, and change workflows, and of Write.
+2. The comparison, and the reads for what it found. It's what finds everything that an event missed. Those reads stop when less than a tenth of the hour's calls remains, because events that intake dropped can come back through them.
+3. Reads after events. Their share is at most half of the calls of an hour and 300 a minute, as [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) proposes. They also stop when less than a quarter of the hour's calls remains.
+
+**A caller waits for its turn, but never for a limit.** With another request still open, the gate holds the next caller for up to five seconds. If a limit, the breaker, or a refusal is in the way, it answers at once with the time, and the [workflow keeps that time](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge).
+
+**After a restart,** the gate doesn't know the limits until the first answer. The count of reads after events starts at zero, so a flood right after a restart can use more than half. The floor of a quarter still keeps calls for merges. The gate assumes [one server](../0004-server-on-kubernetes/index.md). More than one would need it in the database, which this RFC doesn't design.
+
+## Credentials
+
+| Credential | Belongs to | Kept in |
+| --- | --- | --- |
+| The private key of the GitHub App | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md) |
+| The webhook secret | Forge connection | The server's settings at first, later the store for secrets |
+| An installation token, which [works for one hour](../../../../../constraints/github-token-one-hour.yaml) | Installation | The server's memory. Never in a record, a log, or a workflow's history |
+
+The server requests each installation token itself. [Credential brokering](../0009-credential-brokering/index.md) covers Git access to GitHub from a workload.
+
+## Errors
+
+The adapter tells the cases apart by the status, the headers, and the message of an answer. The first pull request records real answers for the stand-in.
+
+| What GitHub does | What the port does | What the caller gets |
+| --- | --- | --- |
+| Refuses an installation token | Requests a new one, and tries once more | Nothing, if that works |
+| Refuses the key of the App | Marks the connection, and stops the calls of all its installations | Refused |
+| Refuses the new token too, or has suspended or removed the installation | Marks the installation | Refused |
+| Refuses, because the App lacks a permission | Nothing more | Not allowed, with the permission's name if GitHub says it |
+| Says that there's no such record | Nothing more | Not found, and Read then [checks the repository](../../engineering/architecture/project-management/workflows/read/index.md#moves) |
+| Allows no more calls for now | Closes the gate until the time in the answer | Not before that time |
+| Doesn't answer, or fails on its side | Counts toward the breaker | Not before a time |
+
+**The mark on a connection goes when the operator sets a new key.** For a marked installation, the port requests a token every ten minutes, and removes the mark once one works. An installation that somebody restores on GitHub then comes back without a step in afakt. A missing permission isn't a refusal of the credentials: the other calls go on, and the integration shows what's missing.
+
+## Facts about GitHub
+
+| Fact | Source |
+| --- | --- |
+| A GitHub App reads the rules of a branch with read access to metadata, which every App has. Each required check comes with its App | [Rules for a branch](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) |
+| Events about changed rules need read access to administration | [Webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository_ruleset) |
+| Pull request events report that a pull request entered or left the merge queue | [Webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request) |
+| GraphQL has an entry in the merge queue, with its commit. It has a [budget of points](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api) of its own | [GraphQL reference](https://docs.github.com/en/graphql/reference/pulls#mergequeueentry) |
+
+**Nobody has tried these with afakt yet:**
+
+- What the rules address returns for a branch with only classic branch protection, which has an address of its own.
+- Which permissions the query for the merge queue needs.
+- Whether the commit of a queue entry is the one that the queue's checks run on.
+
+**The queue can rebuild its commit** without an event for the pull request, for example when an entry ahead of it leaves. A check then arrives for a commit that no record has. If a pull of that repository is in the queue, Read reads the queue entries again (proposed).
+
+afakt reads the rules of each target branch with an open pull during the comparison, and the record of the branch keeps the required checks (proposed).
+
+**Unknown isn't none.** If GitHub refuses that read, or the answer has no rule, the record says that the required checks are unknown (proposed). An empty answer counts that way until somebody has tried classic branch protection. afakt never reads unknown as no checks, and the forge still enforces its own rules at a merge.

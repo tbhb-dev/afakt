@@ -1,0 +1,33 @@
+---
+type: RFC Page
+title: What changes elsewhere
+description: Each sentence of today's pages that this proposal replaces, and what takes its place.
+x-afakt-id: 01mb1wabswes8ajgpz775g0tb8
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T21:46:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [github, integrations]
+sidebar: {label: Changes, order: 4}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# What changes elsewhere
+
+After approval, the pages change in the same way.
+
+| Page | It says | It should say |
+| --- | --- | --- |
+| [Workflows](../../engineering/architecture/project-management/workflows/index.md) | The credentials, the limits for calls, and an outage all belong to the integration | Credentials belong to the connection and the installation, and limits and outages to the installation |
+| [Workflows](../../engineering/architecture/project-management/workflows/index.md) | One workflow can keep to one request after the other | The [gate](calls.md#the-gate) keeps to it. That covers each workflow and integration of an installation |
+| [Integrations](../../engineering/architecture/project-management/integrations.md#parts-of-an-integration) | Credentials are a part of an integration | They belong to the forge connection, and each integration refers to its installation |
+| [Common rules](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge) | An adapter never waits by itself | It never waits for a limit or an outage. It can wait some seconds for its turn |
+| [Common rules](../../engineering/architecture/project-management/workflows/common-rules.md#who-calls-the-forge) | The integration's record says that the forge refused the credentials | The connection or the installation says so |
+| [Read](../../engineering/architecture/project-management/workflows/read/index.md#moves) | Read writes the time of a refusal to the integration | The port writes it to the connection or the installation |
+| [Read](../../engineering/architecture/project-management/workflows/read/index.md#moves) | A new event gives a waiting entry a new time | It raises the entry's [generation](intake.md#the-services-own-tables) |
+| [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) | Reads because of webhooks get a share of the calls | The share stays, and those reads also stop when less than a quarter of the calls remains |
+| [Faults](../../engineering/architecture/work-management/faults.md#alarms) | The alarm ends when a call with the credentials of that integration succeeds | It ends when a call with the refused key or installation succeeds |
+
+The words of the requirement on refused credentials change in this pull request, from “its calls to that system” to the calls that use those credentials.

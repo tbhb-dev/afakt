@@ -1,0 +1,41 @@
+---
+type: RFC Page
+title: Order of work
+description: The pull requests that build the integration service up to following a pull request, with their tests and the work for later.
+x-afakt-id: 01mb1wabsdftcawzzrn342me8c
+generated:
+  by: claude-code/claude-sonnet-5-6
+  at: "2026-12-29T21:46:00Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [github, integrations]
+sidebar: {label: Order of work, order: 3}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Order of work
+
+The first goal is that afakt follows a pull request on GitHub. Its record changes with a new head, a check, a queue entry, or a merge, also if the webhook never arrives.
+
+## Pull requests
+
+| # | What it adds | Needs | Proof |
+| --- | --- | --- | --- |
+| 1 | The port, the reads of the [table](calls.md#the-ports-reads), tokens, errors, and the stand-in | A test App on GitHub, to record its answers | The stand-in's answers match recorded ones, and one run reads a real pull request |
+| 2 | The gate | 1 | Properties: an installation never has two requests at once or a call before its time, and calls for merges stay while events flood |
+| 3 | Intake and the list to read | The tables of connections, installations, integrations, and repositories | A server that ends at each point still reads every entry once it's back |
+| 4 | Read of pulls and checks | 3, and the tables of pulls and checks | With the stand-in, the records show a pushed commit and a finished check |
+| 5 | Comparison, for pulls | 4 | The test drops each event, and the records still match within 15 minutes |
+| 6 | Queue entries, merges, and required checks | 5 | A pull that merges through a queue has its tested commit, and the branch has its required checks |
+
+Each one also adds the fault pages for its code, and points the alarms to them.
+
+Pull requests 1 and 2 don't need the model's tables, which lets them start right away. Each one is small enough for one review.
+
+## Later
+
+- **Write,** which needs change events from the outbox.
+- **Reviews, comments, and issues.**
+- **Conditional requests.** GitHub doesn't count an answer that says nothing changed, which makes comparisons cheaper.
+- **A second forge,** which needs only another adapter.
