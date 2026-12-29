@@ -35,8 +35,8 @@ Asking a person to do something is also a question, with “done” as the answe
 | --- | --- | --- | --- |
 | Start | The question is new | `searching` | Runs `FindAnswers` |
 | Start | Somebody has changed an answer | `answered` | Wakes the waiting work again |
-| `searching` | There's an answer about the same subject, and the agent that asked still runs | `offering` | Gives that answer to the agent |
-| `searching` | There's one, but that agent has ended | `open` | Sends the question, with the earlier answer next to it |
+| `searching` | There's an answer about the same subject, and the launch that asked still runs | `offering` | Gives that answer to the agent |
+| `searching` | There's one, but that launch has ended | `open` | Sends the question, with the earlier answer next to it |
 | `searching` | There's none, or a workflow asks because of a limit | `open` | Sends the question |
 | `offering` | The agent replies that this is enough | `withdrawn` | Links the earlier answer as the reason |
 | `offering` | The agent still needs an answer, or 10 minutes are over | `open` | Sends the question |
@@ -72,7 +72,7 @@ Before this workflow hears of an answer, it's in the database. The web UI, the c
 2. If the answer allows something [reserved](../../change-management/permission.md#who-decides) or signs off a goal, there's proof that the person was there. A comment on the forge never has that.
 3. Since the person saw it, the subject hasn't changed.
 
-If the second or third one fails, the question is still `open`, and says what's missing. Whoever waits reads [the person's own words](../questions.md#answers), and never a summary.
+If the second or third one fails, the question is still `open`, and says what's missing. Whoever waits reads [the person's own words](../questions.md#answers), and never a summary. If an agent asked and its launch has ended, the workflow behind that work gives the answer to [the same agent](index.md#who-gets-the-work), in its next launch.
 
 **A newer answer replaces the older one.** The waiting work may have started by then. Its workflow gets a wake and shows the change, but this one doesn't stop anything.
 

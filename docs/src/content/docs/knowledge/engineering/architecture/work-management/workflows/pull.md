@@ -37,7 +37,7 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `checking` | The forge runs its checks on the head |
 | `reviewing` | A [review](review.md) judges the head |
 | `approved` | The verdict is there. The pull merges as soon as the [conditions](#conditions-for-the-merge) hold |
-| `fixing` | A [build](build.md) of the kind `fix` runs, or the person who wrote the pull works on it |
+| `fixing` | A [build](build.md) of the kind `fix` runs with [the maker](build.md#the-maker) of the pull, or the person who wrote the pull works on it |
 | `asking` | A [question](question.md) is open. The diagram leaves this out, because each state can lead there |
 
 **The review waits for the checks** (proposed). No agent then judges a head that a program refuses. The one-hour limit of the verdict begins only when the checks have passed.
@@ -52,7 +52,7 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `checking` | Each check that the merge needs has passed, apart from afakt's own | `reviewing` | Opens a review of this head, the items, and the plan |
 | `checking` | A check failed, or the head conflicts with the target branch | `fixing` | Looks for a [correction on the target branch](#a-check-that-was-wrong) first, and then starts a `fix` |
 | `reviewing` | `approved` | `approved` | Works out the conditions, and reports afakt's check |
-| `reviewing` | `changes-requested` | `fixing` | Starts a `fix` with all findings |
+| `reviewing` | `changes-requested` | `fixing` | Starts a `fix` with all findings. The same maker gets it, or a new one after the second refusal in a row |
 | `approved` | A merge failed, or a conflict appeared | `fixing` | Takes the pull out of the queue, and starts a `fix` with the cause |
 | `approved` | An item, the plan, or a blocker changed so that the verdict no longer counts | `reviewing` | Takes back afakt's check, and opens a review of the same head |
 | `approved` | The forge has merged it | `merged` | Runs `CompareMerge`, and ends |
@@ -63,7 +63,7 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | Any | The pull needs a fix for the third time | `asking` | Asks the operator, with a recommendation |
 | Any | The pull merges or closes on the forge | `merged` or `closed` | Cancels the review or the fix that runs, and ends |
 
-If a person wrote the pull, the workflow doesn't start a `fix`. It waits for them, and they can hand the pull over to an agent.
+If a person wrote the pull, the workflow doesn't start a `fix`. It waits for them, and they can hand the pull over to an agent. The first `fix` then creates the pull's maker.
 
 ## Merges by the forge
 
@@ -98,7 +98,7 @@ Because of that, the workflow looks at the target branch. If the same check has 
 
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
-| `ReadPull` | Reads the pull with its head, checks, verdicts, merges, items, and blockers. Before a step on the forge, it reads the forge as well | It only reads |
+| `ReadPull` | Reads the pull with its head, maker, checks, verdicts, merges, items, and blockers. Before a step on the forge, it reads the forge as well | It only reads |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](work-item.md#activities) | |
 | `SetAutomaticMerge` | Switches merging by the forge on | It's on already |
 | `ReportCheck` | Sets afakt's check on the head to what the conditions say | The check has that value already |
@@ -132,7 +132,7 @@ The [common rules](index.md#pauses-stops-and-cancellation) apply. The pull has a
 
 ## Records
 
-For each merge, it writes the conditions behind it, and which of them were missing. It also writes its questions, the links to its builds, and each review when it opens one. The state of the pull, its merges, and its checks come from the forge, and the integration writes those. Heads come from the integration or the [build](build.md).
+For each merge, it writes the conditions behind it, and which of them were missing. It also writes its questions, the links to its builds, and each review when it opens one. The state of the pull, its merges, and its checks come from the forge, and the integration writes those. Heads come from the integration or the [build](build.md), and the pull's maker from the build.
 
 ## Faults
 
