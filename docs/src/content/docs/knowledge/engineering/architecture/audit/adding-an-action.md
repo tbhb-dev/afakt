@@ -21,7 +21,7 @@ sidebar: {label: Adding an action, order: 8}
 
 # Adding an audited action
 
-This page has the steps for people and agents who build a new part of afakt. tbhb-dev/afakt#308 builds the first half, the statement for each API operation. The whole page is a proposal.
+This page has the steps for people and agents who build a new part of afakt. On `main`, the generator for the API checks a part of the [statement for each API operation](#statement-of-an-api-operation). Everything else here is a proposal.
 
 ## Steps
 
