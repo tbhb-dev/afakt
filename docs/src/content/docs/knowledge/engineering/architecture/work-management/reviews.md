@@ -33,8 +33,9 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Explanation of a problem](../problem-management/causes.md#the-review) | Can the data of the cases refute it? | The version of the explanation |
 | [Acceptance of a problem](../problem-management/problems.md#acceptance) | Is living with it better than the fix? | The version of the proposal |
 | [Release](../release-management/releases.md) | Do its version and its notes fit what's in it? | Its commits and its notes |
+| [Containment](../change-management/permission.md#containment) | Did the damage call for it, and who undoes it? | The operation as it happened, which never changes |
 
-A review exists before anybody has judged anything. afakt opens one as soon as a version needs it, and the subject then waits for the verdict.
+A review exists before anybody has judged anything. afakt opens one as soon as a version needs it, and the subject then waits for the verdict. A containment doesn't wait, because it has already happened.
 
 | Part | Meaning | Number |
 | --- | --- | --- |

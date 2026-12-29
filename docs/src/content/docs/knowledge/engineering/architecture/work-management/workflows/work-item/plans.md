@@ -20,11 +20,11 @@ This page says when the [work item workflow](index.md) needs a plan, and what it
 
 ## Items without a plan
 
-A small fix [doesn't need a plan](../../work-items.md#plan), but the model doesn't say who decides that. The proposal is a field on the item, “needs a plan”, which its author sets. The reviewer can disagree with it in a finding. A program sets it to yes if the item's product has two or more repositories, because the item alone doesn't say which one to change. Every item with a [change](#changes-of-a-plan) needs a plan as well (proposed), because the workflow writes only the changes of an approved one.
+A small fix [doesn't need a plan](../../work-items.md#plan), but the model doesn't say who decides that. The proposal is a field on the item, “needs a plan”, which its author sets. The reviewer can disagree with it in a finding. A program sets it to yes if the item's product has two or more repositories, because the item alone doesn't say which one to change. It leaves out an item whose result is [a person's action](verification.md#a-persons-action). Every item with a [change](#changes-of-a-plan) needs a plan as well (proposed), because the workflow writes only the changes of an approved one.
 
 ## Pulls of a plan
 
-A plan leads to one or more pulls. If the item is too big for that, the plan lists children instead, and says which criteria each of them serves. For each pull, it says (proposed):
+A plan leads to pulls, to [changes](#changes-of-a-plan), or to both. If the item is too big for that, the plan lists children instead, and says which criteria each of them serves. For each pull, it says (proposed):
 
 - the repository and the target branch,
 - what it delivers, and which of the plan's other pulls have to merge first,
