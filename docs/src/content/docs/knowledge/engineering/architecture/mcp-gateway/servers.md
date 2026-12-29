@@ -1,0 +1,101 @@
+---
+type: Architecture
+title: Servers and credentials of the gateway
+description: What afakt stores about each server of the Model Context Protocol (MCP), how the operator accepts its tools, and how a credential gets in and ends.
+x-afakt-id: 01mb1cv6v5efyrxtxya7da4wvb
+x-afakt-architecture-status: draft
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-29T17:30:00Z"
+tags: [afakt, mcp, secrets, architecture]
+sidebar: {label: Servers and credentials, order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../requirements/server/accepted-tools.yaml
+    - ../../../../../../requirements/server/tool-credential-one-address.yaml
+    - ../../../../../../constraints/agy-tool-names.yaml
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Servers and credentials of the gateway
+
+This page is a proposal. An agent can only use servers that the operator has added to the [MCP gateway](index.md). Each one is an object of a project in the API, under `/api/v1/mcp-servers`.
+
+## The stored server
+
+| Field | Meaning |
+| --- | --- |
+| `name` | 1 to 12 lowercase letters and digits. It's part of each tool's name and never changes. afakt keeps `afakt` for itself |
+| `url` | An HTTPS address. For another one, delete the server and add it again |
+| `secret_id` | The credential. Some servers don't need one |
+| `tools` | The accepted tools, each with its name, description, and input schema. Each accepted list has a number, and afakt never changes a stored list |
+| `tools_changed_at` | Since when the server offers something other than the accepted list |
+| `state` | `ready`, `needs-credential`, or `paused` after [errors in a row](protocol.md#limits) |
+
+- **Only the operator adds, changes, or deletes a server.** At first, that goes through the server's Unix socket, as for [secrets](../secrets/access.md#reaching-the-server). A built-in rule denies it to every agent, and other rules can't override that.
+- **The address has to be on the internet.** The gateway uses the same [built-in deny list](../workloads/network-egress.md#built-in-deny-list) as a workload's supervisor. It connects to the address that it checked, and doesn't follow redirects.
+- **The version that a server reports is only its own word.** afakt shows it, and goes by the accepted list.
+
+## Accepted tools
+
+**A server can change its tools at any time, and an agent reads their descriptions as instructions.** For that reason, agents get the accepted text, and never what the server says at that moment.
+
+1. `afakt mcp server create` connects to the server and lists its tools. The list shows how much text each one adds to an agent's context.
+2. The operator accepts the list, or a part of it with `--tools`. A script can use `--yes`.
+3. Once a day, afakt lists the tools again and compares them. `afakt mcp server check NAME` does it at once.
+4. After a change, `list` and `view` say so. `afakt mcp server update NAME --accept-tools` shows the difference and stores a new list.
+
+Until then, agents go on with the old list. They don't see a new tool. For a changed one, they see its old description, and a call that no longer fits gets the server's own error. **If a tool does something else under the same description, afakt can't notice.**
+
+When afakt binds a launch, it notes the number of each server's list. [The launch's tools](calls.md#the-tools-of-a-launch) are then the same until its end, also after a restart of the server.
+
+## Names of tools
+
+A full name such as `github__issue_read` has the server's name, `__`, and the tool's own name. Each harness has other limits, and changes or drops a name that breaks them. The strictest are those of [`agy`](../../../../../../constraints/agy-tool-names.yaml), which leave 54 characters.
+
+| The tool's own name | What afakt does |
+| --- | --- |
+| Fits, and has only letters, digits, and `_` | It keeps the name |
+| Has another character, such as `-` or `.` | It puts `_` there, and adds `_` with 8 characters from the SHA-256 of the original |
+| Is too long | It cuts the name, and adds the same 8 characters |
+| Differs from another one only in upper and lower case | It leaves both out, and says so when the operator accepts the list |
+
+Grants, rules, and records have the original name. To find it, the gateway looks the called name up in the launch's list. Do the harnesses take such names? In a trial, ones of 54 characters arrived whole in all three.
+
+## Credentials
+
+A credential is an ordinary [secret](../secrets/index.md) of one of these new types:
+
+| Type | Value | Renewal |
+| --- | --- | --- |
+| `mcp-token` | A token, which goes out as `Authorization: Bearer`, or in the header that `--header` specifies | The operator [rotates](../secrets/rotation.md#rotation-by-a-person) it |
+| `mcp-login` | A sign-in with OAuth | The server renews it |
+
+**The address is part of the stored value.** With `--url`, it goes into the secret store beside the token. The gateway sends a value to that host and to no other. Somebody who can write to the database could point a server's row at their own computer, and still wouldn't get the token.
+
+- **The gateway needs a [grant](../secrets/access.md#grants) for the value.** Its purpose is `tool-calls` for the calls of a launch through one server, and `tool-list` for listing the tools.
+- **To check a new credential,** its provider lists the server's tools with it.
+- **All agents share the credential.** The other server sees one account, and only afakt's records tell which agent called. Give a token no more rights than the work needs.
+- **The gateway never puts a credential into an answer.** It doesn't search the answers of a server for one either, [as with models](../workloads/network-credentials.md#the-answer).
+
+### Sign-in
+
+Harnesses can't finish a sign-in during a run. Outside a run, the sign-in belongs to the vendor's program, and afakt doesn't act as that. What signs in then? The `afakt` command does, as a client of its own:
+
+1. On their own computer, the operator runs `afakt secret create mcp-login NAME --url URL`. A browser opens with the service's sign-in.
+2. For the client's ID, it takes the one from `--client-id`, or registers itself if the service allows that. The newest standard prefers a client that describes itself at a public address, and afakt doesn't have one.
+3. Afterward, the browser comes back to the command, or the operator pastes the address.
+4. Over the Unix socket, the result goes to the server, and never to the screen.
+
+### Expired credentials
+
+| Situation | What afakt does |
+| --- | --- |
+| A sign-in has less than 5 minutes left | It renews the sign-in before the next call, once for all callers, and first saves the [new version](../secrets/rotation.md#versions) |
+| The service refuses a sign-in with a `401` | It renews once and sends the call again. After a `401`, the service hasn't acted on the call |
+| The renewal fails, or the service refuses a token | The state is `needs-credential`. Calls get an [error that says so](protocol.md#errors), and the operator gets an [alarm](plan.md#faults-and-alarm) |
+| The credential is fine, and may not do this | The agent gets the service's answer |
+
+Tools of other servers go on meanwhile. After `afakt secret rotate`, the next call uses the new version, without a new launch.
