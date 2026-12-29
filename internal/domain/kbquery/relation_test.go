@@ -148,6 +148,8 @@ func TestPlaceErrors(t *testing.T) {
 		{"grows-on:../broken.md", "grows-on" + noTarget + `"../broken.md" or the path broken.md`},
 		{unused + ":x", unused + noTarget + `"x" or the path orchard/x`},
 		{"without:" + unusedKey, `no file has the key "x-unused"`},
+		// Only the unreadable file has the field.
+		{"field." + unusedKey + ":x", `no file has a value to compare in the field "x-unused"`},
 		{"hidden-by:x", `unknown filter "hidden-by". ` +
 			`Filters: code, eaten-by, folder, grows-on, id, status, tag, type, without`},
 	} {

@@ -7,8 +7,6 @@ afakt
 afaktup
 afenc
 afixture
-agentrun
-agentstore
 ahosts
 AIAA
 AIVM
@@ -728,6 +726,7 @@ synoacltool
 synoshare
 synouser
 synowebapi
+syscalls
 sysctls
 syslimits
 sysrq

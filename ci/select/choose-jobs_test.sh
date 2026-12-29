@@ -6,6 +6,7 @@
 set -euo pipefail
 script=$PWD/ci/select/choose-jobs.sh
 workflow=$PWD/.github/workflows/ci.yml
+module=$PWD/MODULE.bazel
 scratch=$(mktemp -d "${TEST_TMPDIR:?}/choose.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 export RUNNER_TEMP=$scratch GITHUB_OUTPUT=$scratch/output GITHUB_EVENT_NAME=pull_request
@@ -19,6 +20,9 @@ bazel() {
   *'labels(srcs,'*)
     echo //images/vm-base:vz.plist
     grep -oE '//cmd/afakt(-server|-worker)?:afakt' <<<"$*" | sed 's/:afakt/:BUILD.bazel/'
+    # A file has no sources, so the query has to name the signer itself.
+    [[ $* != *'//cmd/afakt-workload:sign.sh + kind('* ]] || echo //cmd/afakt-workload:sign.sh
+    [[ $* != *//test/e2e/bundle:bundle_test* ]] || echo //test/e2e/bundle:bundle_test.go
     ;;
   *gitbundle_test*)
     printf '%s\n' //internal/app:{app.go,BUILD.bazel} //internal/adapter/outbound/gitbundle:git.go \
@@ -92,8 +96,12 @@ change() {
   chosen "${@:2}"
 }
 
-# One Go package, in the binary and outside it.
+# One Go package, in the binary and outside it. A job can turn off the setting that
+# its settings file has already.
+BAZEL_CONFIG='' change internal/app/app.go binary
+[[ $(<"$scratch/binary-query") != *--config* ]]
 change internal/app/app.go binary
+[[ $(<"$scratch/binary-query") == 'query --config=ci --output=label '* ]]
 # The query names every test of the job.
 tests=$(awk '/^  [a-z-]*:$/ { job = $1 } job == "binary:"' "$workflow" |
   grep -oE '//[a-z/-]+:[a-z_-]+_test')
@@ -121,38 +129,38 @@ change internal/adapter/inbound/temporalworker/slots.go binary mac
 change internal/adapter/inbound/temporalworker/servertest/agent_test.go binary mac
 # One page.
 change docs/src/content/docs/page.md
-change go.mod binary mac
-change vendor/example.org/mod/mod.go
-# The VM image, the guest in it, the kernel's two builds and the hypervisor's driver.
-change images/vm-base/build.sh kernel amd64_image arm_image
+# The guest in the VM images, and the hypervisor's driver.
 change internal/guest/hostconn/session.go kernel amd64_image arm_image
-change images/kernel/common.config kernel amd64_image arm_image
-change images/kernel/amd64.config kernel amd64_image
-change images/kernel/vz-arm64.config arm_image
 # The host's code boots the kernel, but it isn't in the image.
 change internal/driver/linux/cloudhypervisor/vm.go kernel
 change internal/driver/linux/cloudhypervisor/vm_test.go kernel
-# A test beside the image that isn't in it.
-change images/vm-base/containerd_osv_test.go
 change internal/driver/linux/vmsandbox/launcher.go hostile boot
 change internal/adapter/outbound/cloudhypervisor/boottest/images.txt boot
 change test/e2e/workload/workload_test.go boot
 change cmd/afakt-workload/main.go binary boot
 change internal/adapter/outbound/vmimage/images.txt boot
 change internal/adapter/outbound/vmimage/hyperv/images.txt boot
-change ci/release/vm-images.sh binary
-change MODULE.bazel binary mac kernel amd64_image arm_image hostile boot agents
 change design/a.tsx
-change ci/release/prune.py binary
-# The image with the agents, the bases that its job tests, and their af program.
-change images/workload-agents/version_test.sh agents
-change images/base-alpine/rootfs.sh agents
-change images/af/version_test.sh agents
+# The af program in the image with the agents.
 change cmd/af/main.go binary agents
-# The workflow itself picks everything. So does a push to main, except the images,
-# which other workflows build there.
-change .github/workflows/ci.yml "${checks[@]}"
+# A file outside the listed folders picks everything, also one in a folder that is new.
+for path in .github/workflows/ci.yml .github/actions/remote-cache/action.yml .bazelrc .gitattributes \
+  cmd/afakt/status.sh ci/select/choose-jobs.sh ci/release/macos-sign.sh go.mod files.bzl \
+  third_party/rules_go_cover.patch vendor/example.org/mod/mod.go images/vm-base/build.sh \
+  rules/go/defs.bzl rules/design/{MODULE.bazel,package.json,pnpm-lock.yaml,pnpm-workspace.yaml} \
+  unheard-of/file unheard-of.json; do
+  change "$path" "${checks[@]}"
+done
+# So does each file that a module reads, wherever it is.
+modules=$(sed -nE 's|^[^#]*"//([^":]*):([^":]*\.[^":]*)".*|\1/\2|p' "$module" | sort -u)
+grep -Fxq docs/package.json <<<"$modules"
+while IFS= read -r path; do
+  change "${path#/}" "${checks[@]}"
+done <<<"$modules"
+# No job reads these two.
+change .go-arch-lint.yml
 change README.md
+# A push to main picks everything except the images, which other workflows build there.
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/main \
   chosen binary mac kernel hostile boot agents
 # A push of another branch chooses by its diff and still picks mac.
@@ -210,38 +218,29 @@ change test/e2e/afakt-watchdog/testdata/check.txt mac
 change internal/app/watchdog/watchdog.go
 change internal/driver/linux/programs/programs_linux.go
 change internal/driver/windows/programs/programs_windows.go
-# What signs a Mac program, the rules and the workflows.
-change images/vm-base/vz.plist mac
-change ci/release/macos-sign.sh binary mac
-change ci/release/macos-sign_test.sh binary mac
-change ci/release/bundle.py binary
+# What signs a Mac program, and the workflows.
 change cmd/afakt/BUILD.bazel binary mac
 change cmd/afakt-server/BUILD.bazel binary mac
 change cmd/afakt-worker/BUILD.bazel binary mac
-# In ci/release/BUILD.bazel, only the rule that signs counts.
-printf 'sh_test(\n    name = "signature_test",\n)\n\nsh_test(\n    name = "other",\n)\n' >ci/release/BUILD.bazel
-git add .
-git commit -qm rules
-echo '# other' >>ci/release/BUILD.bazel
-git commit -qam other
-chosen binary
-perl -pi -e 's/"signature_test",/"signature_test", size = "large",/' ci/release/BUILD.bazel
-git commit -qam signature
-chosen binary mac
-# Under rules/, docs, docs rules and lint test data don't count, while build files do.
+change cmd/afakt-workload/sign.sh binary mac
+change test/e2e/bundle/bundle_test.go mac
+# Under rules/, docs, docs and design rules, the agent use test and lint test data don't count.
 change rules/README.md
 change rules/docs/README.md
 change rules/docs/schemas/frontmatter.schema.json
 change rules/lint/tests/okf_docs/testdata/tree/docs/schemas/frontmatter.schema.json
-change rules/go/BUILD.bazel binary mac agents
-change rules/go/defs.bzl binary mac agents
-change rules/go/go.mod binary mac agents
-change rules/go/go.sum binary mac agents
+change rules/design/defs.bzl
+change rules/design/layout.mjs
+change rules/agent_use/run.py
+change design/project.bzl
+# They don't hide what another file in the same change picks.
+echo changed >>rules/design/defs.bzl
+change cmd/afakt-guest-init/linked.bzl binary mac
 change .github/workflows/previews-deploy.yml binary mac
 # A merge group applies the same macOS selection as a pull request.
 GITHUB_EVENT_NAME=merge_group change docs/src/content/docs/other.md
 GITHUB_EVENT_NAME=merge_group change internal/app/app.go binary
-GITHUB_EVENT_NAME=merge_group change images/vm-base/build.sh kernel amd64_image arm_image
+GITHUB_EVENT_NAME=merge_group change images/vm-base/build.sh "${checks[@]}"
 GITHUB_EVENT_NAME=merge_group change internal/byname/shared.go mac
 
 # Without the job in the workflow, the script can't rule it out.
@@ -253,5 +252,28 @@ git commit -qam restore
 # A failed query or a missing base runs everything that it can't rule out.
 change internal/leaf/leaf.go
 FAIL_QUERY=1 chosen binary mac kernel amd64_image arm_image hostile boot agents
+BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
+
+# A pull request leaves these jobs to its merge group, unless it changes files of their
+# own. That needs no query.
+checks=(binary mac kernel amd64_image arm_image agents)
+export OWN_FILES_ONLY=true FAIL_QUERY=1
+change internal/app/app.go
+change internal/guest/hostconn/session.go
+change internal/driver/files/files.go
+change cmd/af/main.go
+change go.mod
+change internal/driver/windows/programs/programs_windows.go binary
+change internal/byname/disk_windows_test.go binary
+change internal/driver/macos/programs/programs_darwin.go binary mac
+change internal/byname/disk_darwin_arm64_test.go binary mac
+change ci/release/macos-sign.sh binary mac
+change internal/driver/linux/cloudhypervisor/vm.go kernel
+change images/vm-base/build.sh kernel amd64_image arm_image
+change images/kernel/hyperv-amd64.config kernel amd64_image arm_image
+change images/base-alpine/BUILD.bazel agents
+change images/workload-agents/BUILD.bazel agents
+change .github/workflows/ci.yml "${checks[@]}"
+change ci/select/choose-jobs.sh "${checks[@]}"
 BASE_SHA=missing chosen "${checks[@]}" 2>/dev/null
 echo 'choose-jobs: every choice matched'

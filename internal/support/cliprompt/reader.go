@@ -11,7 +11,7 @@ import (
 	"errors"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/driver/terminal/host"
+	terminaldriver "go.tbhb.dev/afakt/internal/driver/terminal"
 )
 
 // ErrCanceled reports that the person pressed Ctrl+C, or Ctrl+D without
@@ -43,9 +43,9 @@ type reader struct {
 func newReader(fd int) (reader, error) {
 	var terminal reader
 
-	terminal.fd, terminal.read = fd, host.Read
+	terminal.fd, terminal.read = fd, terminaldriver.Read
 
-	return terminal, host.Check(fd) //nolint:wrapcheck // It says what isn't possible.
+	return terminal, terminaldriver.Check(fd)
 }
 
 // answer gives handle one key at a time until the prompt is done. Ctrl+C ends it
@@ -72,8 +72,6 @@ func (r *reader) answer(ctx context.Context, handle handler) error {
 // decode passes all of chunk through the decoder, also after the prompt is done.
 // Otherwise discard would miss a paste that starts in the same chunk.
 func (r *reader) decode(ctx context.Context, chunk []byte, handle handler) (bool, error) {
-	defer clear(chunk) // It can hold a token.
-
 	done, err := false, error(nil)
 
 	for _, char := range chunk {
@@ -124,7 +122,5 @@ func (r *reader) discard() {
 
 			last = time.Now()
 		}
-
-		clear(r.buf[:count])
 	}
 }

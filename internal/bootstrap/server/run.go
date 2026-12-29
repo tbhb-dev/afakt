@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
@@ -126,7 +127,7 @@ func runLocked(
 ) error {
 	secret, err := webhook.ReadSecret(cfg.WebhookSecretFile)
 	if err != nil {
-		return err //nolint:wrapcheck // ReadSecret already names the setting.
+		return err
 	}
 
 	store, path, err := records.Connect(ctx, open)
@@ -156,15 +157,15 @@ func runLocked(
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)
 
-	api := newAPI(cfg, files)
-	api.Secrets, api.Creator, api.Profiles = service, creator, profiles
-	api.Launches.Profiles = profiles
-	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
+	api, err := newAPI(cfg, files)
+	if err != nil {
+		return err
+	}
 
-	api.Checks.Enable("postgresql", cfg.PostgresURL != "", store.Connected)
-	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
-		return files.Present(ctx, serverfiles.Database)
-	})
+	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
+
+	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
+	enableChecks(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
@@ -183,16 +184,42 @@ func runLocked(
 	return errors.Join(err, unwatch())
 }
 
+// enablePull lets api pull afakt's private image. signed is nil if this server can't.
+func enablePull(api *httpapi.Server, signed *secrets.SignedImages) {
+	if signed != nil {
+		api.Pull, api.OpenPart = signed.Fetch, signed.Open
+	}
+}
+
+// enableChecks adds the checks of the database that the server uses.
+func enableChecks(
+	ctx context.Context, api *httpapi.Server, postgres bool, store records.Store,
+	files *serverfiles.Files, path string,
+) {
+	api.Checks.Enable("postgresql", postgres, store.Connected)
+	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
+		return files.Present(ctx, serverfiles.Database)
+	})
+}
+
 // newAPI returns the API with its settings and without the services behind it.
-func newAPI(cfg config.Config, files *serverfiles.Files) *httpapi.Server {
+func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error) {
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
 	api.Host, api.Port = cfg.Server.API, cfg.Port
+	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
 	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
 
-	return api
+	var err error
+
+	api.Web, err = web.New(cfg.Server.WebOrigin)
+	if err != nil {
+		return api, fmt.Errorf("server: %w", err)
+	}
+
+	return api, nil
 }
 
 // runServer takes no gateway from a server without a usable lock on its database. It
@@ -206,7 +233,7 @@ func runServer(
 		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
 	)
 	if err != nil {
-		return err //nolint:wrapcheck // Open already names what failed in its message.
+		return err
 	}
 	defer srv.Stop()
 

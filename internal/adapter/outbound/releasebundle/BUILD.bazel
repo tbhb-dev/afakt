@@ -20,6 +20,7 @@ go_library(
         "//vendor/github.com/sigstore/sigstore-go/pkg/root",
         "//vendor/github.com/sigstore/sigstore-go/pkg/tuf",
         "//vendor/github.com/sigstore/sigstore-go/pkg/verify",
+        "//vendor/github.com/theupdateframework/go-tuf/v2/metadata",
         "//vendor/github.com/theupdateframework/go-tuf/v2/metadata/fetcher",
     ],
 )

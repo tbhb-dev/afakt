@@ -22,11 +22,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
@@ -37,11 +39,12 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -163,8 +166,16 @@ func createProfile(t *testing.T, folder string, values secrets.ValueStore) {
 
 	deployment := deploymentOf(t, store)
 	service := secrets.New(store, values, store, &fakeLock{nil}, slog.Default(), deployment)
+
+	var record secret.Secret
+
+	record.ProjectID, record.Name = defaultProject, "model"
+	record.Type, record.Expiry = secret.ClaudeCodeOAuthToken, secret.ExpiryUnknown
+	record, err = service.Create(t.Context(), "tester", record, []byte(routeValue))
+	requireOK(t, err)
+
 	_, err = llmprofiles.New(store, store, service).Create(t.Context(), defaultProject,
-		"claude-code", "try", createSecrets(t, service, "model")["model"])
+		"claude-code", "try", record.ID)
 	requireOK(t, errors.Join(err, store.Close()))
 }
 
@@ -355,16 +366,17 @@ func TestFailureDuringSave(t *testing.T) {
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
-	request.Value = port.NewSecretValue([]byte(routeValue))
+	request.Value = secret.NewBytes([]byte(routeValue))
 	saved, done, files := make(chan error, 1), make(chan error, 1), serverfiles.New(nil)
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()
 
 	<-values.started
 
-	go func() {
-		done <- runServer(ctx, log, cfg, nil, creator, gateway, files, newAPI(cfg, files))
-	}()
+	api, err := newAPI(cfg, files)
+	requireOK(t, err)
+
+	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -509,8 +521,8 @@ func TestNoModels(t *testing.T) {
 		}
 
 		addresses := make(chan string, 2)
-		tcp := serveSecrets(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
-			test.api, nil, nil)
+		tcp := serveAPI(t, slog.New(listenerLog{log.Handler(), addresses}), addresses,
+			test.api)
 
 		wantHealthy(t, name, tcp)
 		stop()
@@ -588,6 +600,33 @@ func TestRefusedAddress(t *testing.T) {
 			`error="refused the address of 10.0.0.1: private address" workload_id=`) ||
 		strings.Contains(body+logs.String(), routeValue) {
 		t.Errorf("told %d %s, logged %s", answer.Code, body, &logs)
+	}
+}
+
+// A list never loads a secret, so only the gateway's own load can make it say ready.
+func TestGatewaySharesProfiles(t *testing.T) {
+	t.Parallel()
+
+	const listRoute = "GET /api/v1/llm-profiles"
+
+	var logs bytes.Buffer
+
+	state, values := stateFolder(t), secretstoretest.NewFake(0)
+	createProfile(t, state, values)
+
+	next, upstream := standIn(t)
+	send, stop := startSignIns(t, &logs, state, values, nil, upstream)
+	_, before := send(listRoute, "")
+
+	finish(t, next, supervisor(t, filepath.Join(state, "link.sock"))(http.StatusOK, "one "))
+
+	_, after := send(listRoute, "")
+
+	requireOK(t, stop())
+
+	if !strings.Contains(before, `"state":"not-loaded"`) ||
+		!strings.Contains(after, `"state":"ready"`) {
+		t.Errorf("before a model request: %s, after it: %s", before, after)
 	}
 }
 
@@ -727,5 +766,73 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 			t.Errorf("%s: the provider got\n%q\nwant\n%q\nthe harness got %q",
 				profile, sent, want, body)
 		}
+	}
+}
+
+// reached is a server's link that notes what a workload reaches on it.
+type reached struct{ models, repositories atomic.Int32 }
+
+func (r *reached) Serve(
+	_ context.Context, writer http.ResponseWriter, message io.Reader, _, _ string,
+) {
+	r.models.Add(1)
+
+	_, _ = io.Copy(io.Discard, message)
+	_, _ = io.WriteString(writer, "model")
+}
+
+func (r *reached) Bundle(context.Context, string) (workload.BundleInfo, io.ReadCloser, error) {
+	r.repositories.Add(1)
+
+	return workload.BundleInfo{}, nil, agent.ErrNoRepository
+}
+
+// The repositories of launches are on the same socket as the models. Whatever a program in
+// a workload asks for, it only ever reaches a model.
+func TestWorkloadReachesNoRepository(t *testing.T) {
+	t.Parallel()
+
+	const route = "/v1/agent-launches/launch/repository"
+
+	socket := filepath.Join(stateFolder(t), "link.sock")
+	listener, err := new(net.ListenConfig).Listen(t.Context(), unixNetwork, socket)
+	requireOK(t, err)
+
+	seen, done := new(reached), make(chan error, 1)
+	ctx, stop := context.WithCancel(t.Context())
+
+	go func() {
+		done <- supervisorlink.Serve(ctx, slog.Default(), listener,
+			func(net.Conn) bool { return true }, seen, seen)
+	}()
+
+	send := harness(t, socket, "claude-code:try")
+
+	for _, message := range []string{
+		"GET " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
+		"GET " + route + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
+		"GET http://afakt" + route + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
+		"GET /../.." + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
+		"POST " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
+			"X-Http-Method-Override: GET\r\nContent-Length: 0\r\n\r\n",
+	} {
+		before := seen.models.Load()
+		response := send(message)
+		answer, _ := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+
+		t.Logf("%d %q for %q", response.StatusCode, answer, message)
+
+		if seen.models.Load() == before && response.StatusCode < http.StatusBadRequest {
+			t.Errorf("status %d without a model for %q", response.StatusCode, message)
+		}
+	}
+
+	stop()
+	requireOK(t, <-done)
+
+	if seen.repositories.Load() != 0 || seen.models.Load() == 0 {
+		t.Errorf("the workload reached %d repositories and %d models",
+			seen.repositories.Load(), seen.models.Load())
 	}
 }

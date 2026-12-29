@@ -40,7 +40,8 @@ func TestInstallAfterStops(t *testing.T) {
 		// A repair downloads even a release that's there, but none that no link
 		// would lead to.
 		wanted := host.current <= newest || host.updater < newest
-		host.failAt, host.installed = "", false
+		// It also clears an earlier failure, after whatever download.
+		host.failAt, host.installed, host.saved.Error = "", false, broken
 		install(run, host)
 
 		if host.installed != wanted || !host.ready || !host.updaterReady || host.current < newest ||

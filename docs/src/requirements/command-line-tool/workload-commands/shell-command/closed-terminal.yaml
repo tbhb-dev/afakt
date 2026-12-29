@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mayfstw9e2cv1h1bz3j34v7d
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the person's terminal closes during `shell`
+  system: shell command
+  shall: keep the shell and the programs in it running
+x-afakt-reason: A lost connection closes the terminal too, and that shouldn't cost hours of work. The person can still end these programs with `exec`.
+x-afakt-relations:
+  derived-from:
+    - "../../../../needs/keeps-running.yaml"
+    - "../../../../constraints/linux-closed-terminal-read.yaml"
+x-afakt-verification:
+  window:
+    method: test
+    level: whole
+    shows: A program in the shell goes on after the window closes.
+  read-error:
+    method: test
+    level: part
+    shows: afakt doesn't send a `KILL` after the end of the input, or after another error from the terminal.
+  signal-afterward:
+    method: test
+    level: part
+    shows: A `SIGTERM` that comes after the terminal has closed doesn't end the shell either.

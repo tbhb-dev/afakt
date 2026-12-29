@@ -6,7 +6,7 @@ load("@afakt_rules//testing:defs.bzl", "expect_failure_test")
 load("@bazel_skylib//:bzl_library.bzl", "bzl_library")
 load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load(":linters.bzl", "broken_lint_test", "fixture_lint_test", "outside_lint_test")
+load(":linters.bzl", "fixture_lint_test", "outside_lint_test")
 load(":oracle.bzl", "golangci_lint_oracle", "golangci_lint_parity_test")
 load(":resources_tests.bzl", "resources_test_suite")
 
@@ -99,6 +99,25 @@ sh_test(
     data = ["//private:golangci_lint.bzl"],
 )
 
+# A run that does not complete fails the action, which no test rule can expect.
+# So this runs the action's script.
+sh_test(
+    name = "incomplete_test",
+    srcs = ["incomplete_test.sh"],
+    args = [
+        "$(rootpath //private:golangci_lint.sh)",
+        "$(rootpath //private/report)",
+        "$(rootpath @afakt_rules_golangci_lint//:golangci-lint)",
+        "$(rootpath //tests/golangci/broken:.golangci.yml)",
+    ],
+    data = [
+        "//private:golangci_lint.sh",
+        "//private/report",
+        "//tests/golangci/broken:.golangci.yml",
+        "@afakt_rules_golangci_lint//:golangci-lint",
+    ],
+)
+
 # A clean package passes.
 fixture_lint_test(
     name = "clean_test",
@@ -116,6 +135,8 @@ fixture_lint_test(
         FIXTURE + "/b:repo_files",
         FIXTURE + "/builds:repo_files",
         FIXTURE + "/builds/pure:repo_files",
+        FIXTURE + "/system:repo_files",
+        FIXTURE + "/system/tagged:repo_files",
         FIXTURE + "/targets:repo_files",
     ],
 )
@@ -166,14 +187,6 @@ fixture_lint_test(
     name = "proof_unreached",
     srcs = [FIXTURE + "/clean"],
     expect_linted = [FIXTURE + ":repo_files"],
-    tags = PROOF_TAGS,
-)
-
-# A run that does not complete (here, a config golangci-lint rejects) is a
-# failure, not a clean report.
-broken_lint_test(
-    name = "proof_broken_config",
-    srcs = [FIXTURE + "/clean"],
     tags = PROOF_TAGS,
 )
 
@@ -248,8 +261,38 @@ expect_failure_test(
     test = ":proof_builds",
 )
 
+# Lint for Windows what Linux leaves out: the findings in the files that only
+# Windows builds, and not the one in the shared file.
+fixture_lint_test(
+    name = "proof_system",
+    srcs = [
+        FIXTURE + "/system:system_test",
+        FIXTURE + "/system/tagged",
+    ],
+    linted_build = "linux/amd64/1",
+    platform = "@rules_go//go/toolchain:windows_amd64",
+    tags = PROOF_TAGS,
+)
+
+[
+    expect_failure_test(
+        name = "proof_system_{}_fails".format(name),
+        pattern = "{}.go:[0-9]+:11: Error return value of `os.Remove` is not checked".format(path),
+        test = ":proof_system",
+    )
+    for name, path in {
+        "build_line": "system/tagged/remove",
+        "file_name": "system/system_windows",
+    }.items()
+]
+
+expect_failure_test(
+    name = "proof_system_finding_count",
+    pattern = "reported 2 issues in 2 linted targets",
+    test = ":proof_system",
+)
+
 PROOF_REASONS = {
-    "proof_broken_config": "golangci-lint did not complete: exit status [0-9]+",
     "proof_library_alone": "func testOnly is unused \\(unused\\)",
     "proof_outside_go_mod": "^tests/golangci/outside/outside.go:[0-9]+:[0-9]+: for loop can be changed to use an integer range",
     "proof_outside_parity": "^--- oracle findings \\(0\\) ---$",

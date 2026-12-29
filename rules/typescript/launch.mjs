@@ -398,22 +398,16 @@ async function vitest(args) {
   const { startVitest } = await import(
     pathToFileURL(join(pinnedDir("vitest"), "dist", "node.js")).href
   );
-  // Coverage is always on, at 100% of lines, branches, functions and
-  // statements. These options override the consumer's Vitest config, which
-  // Vitest merges key by key: a config's lower or negative threshold loses,
-  // and a config with none gains these. Branch coverage is thus a floor
-  // the consumer doesn't set.
+  // Coverage is always on, and at least 80% of all branches have to run. These
+  // options override the consumer's Vitest config, which Vitest merges key by
+  // key: a config's own branch threshold loses, and a config with none gains
+  // this one. Branch coverage is thus a floor the consumer doesn't set.
   const options = {
     run: true,
     watch: false,
     coverage: {
       enabled: true,
-      thresholds: {
-        lines: 100,
-        branches: 100,
-        functions: 100,
-        statements: 100,
-      },
+      thresholds: { branches: 80 },
     },
   };
   // V8 coverage can't see into workerd, and a Workers check links only

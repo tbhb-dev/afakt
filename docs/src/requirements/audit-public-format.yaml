@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwt5ejrapmrje1jesjcd
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  system: afakt
+  shall: write each audit record as an event of the Open Cybersecurity Schema Framework (OCSF) 1.10.0
+x-afakt-reason: Other tools can then read the log, and afakt doesn't define again what a public format already has.
+x-afakt-relations:
+  derived-from:
+    - ../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  every-event:
+    method: test
+    level: part
+    shows: A record of each event by each writer, with each of its stages, fits the OCSF schema together with afakt's extension.

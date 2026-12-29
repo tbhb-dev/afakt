@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -22,12 +24,17 @@ import (
 
 const version245 = "git version 2.45.0"
 
-// write writes a file, which a script can run.
-func write(t interface{ Fatal(args ...any) }, path, text string) {
+// write writes a file, which a script can run. Linux can't start a file that another
+// process has open for writing, and a child that a parallel test starts would have it
+// open for a moment.
+func write(test interface{ Fatal(args ...any) }, path, text string) {
+	syscall.ForkLock.RLock()
+	defer syscall.ForkLock.RUnlock()
+
 	//nolint:gosec // Scripts have to be executable.
 	err := os.WriteFile(path, []byte(text), 0o700)
 	if err != nil {
-		t.Fatal(err)
+		test.Fatal(err)
 	}
 }
 
@@ -60,7 +67,7 @@ func TestFindRefusesRelativeEntries(t *testing.T) {
 			t.Setenv("GODEBUG", godebug)
 			t.Setenv("PATH", entry+":"+good)
 
-			_, err := makeBundle(t.Context(), root)
+			_, err := makeBundle(t.Context(), root, "")
 			if !errors.Is(err, exec.ErrDot) || read(calls) != "" {
 				t.Errorf("%q %q: ran %q, error %v", entry, godebug, read(calls), err)
 			}
@@ -105,7 +112,7 @@ func TestFindRefusesOldVersions(t *testing.T) {
 		write(run, calls, "")
 
 		// An accepted Git fails too, because it answers rev-parse with its version.
-		_, err := makeBundle(t.Context(), folder)
+		_, err := makeBundle(t.Context(), folder, "")
 
 		refused := errors.Is(err, errVersion)
 		if refused == accepted || refused != (read(calls) == "version\n") {
@@ -226,7 +233,7 @@ func TestOwner(t *testing.T) { //nolint:paralleltest // repository sets HOME.
 	}
 
 	read := func() error {
-		_, err := found.head(t.Context(), root)
+		_, err := found.head(t.Context(), root, "")
 
 		return err
 	}
@@ -305,20 +312,66 @@ func runCounted(t *testing.T, fake string, size int, stream string) (string, str
 func TestRunEndsWithChildHoldingOutput(t *testing.T) {
 	t.Parallel()
 
+	const childLife = 30 * time.Second
+
 	fake := filepath.Join(t.TempDir(), "git")
 	// set -m puts the child in its own process group, so the group kill misses it.
-	write(t, fake, "#!/bin/bash\nset -m\n/bin/sleep 20 &\nwait")
+	write(t, fake, "#!/bin/bash\nset -m\n/bin/sleep 30 &\nwait")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
 
-	start := time.Now()
-	_, _, err := git{path: fake, dir: "", env: nil}.run(ctx, "/", "rev-parse")
-	took := time.Since(start)
+	deadline, _ := ctx.Deadline()
 
-	// It took longer than the deadline, so the child did hold the output.
-	if !errors.Is(err, context.DeadlineExceeded) || took < 2*time.Second+pipeDelay ||
-		took > 15*time.Second {
-		t.Errorf("after %v: %v", took, err)
+	_, _, err := git{path: fake, dir: "", env: nil}.run(ctx, "/", "rev-parse")
+	late := time.Since(deadline)
+
+	// It returned a pipe delay after the deadline, so the child held the output, and
+	// before the child ended, so the delay cut the wait. Both are measured from the
+	// deadline, not from the start: a busy machine can start the test late.
+	cut := late < childLife-10*time.Second
+	if !errors.Is(err, context.DeadlineExceeded) || late < pipeDelay || !cut {
+		t.Errorf("%v after the deadline: %v", late, err)
+	}
+}
+
+// A program that a test has just written runs at once, while other tests start
+// processes: no child of theirs may keep the file open for writing.
+func TestWrittenProgramRunsWhileOthersStartProcesses(t *testing.T) {
+	t.Parallel()
+
+	var (
+		starters sync.WaitGroup
+		stop     = make(chan struct{})
+	)
+
+	for range 2 {
+		starters.Go(func() {
+			for {
+				select {
+				case <-stop:
+					return
+				default:
+					_ = exec.CommandContext(context.Background(), "/bin/true").Run()
+				}
+			}
+		})
+	}
+
+	defer func() {
+		close(stop)
+		starters.Wait()
+	}()
+
+	folder := t.TempDir()
+
+	for number := range 60 {
+		program := filepath.Join(folder, "program"+strconv.Itoa(number))
+		write(t, program, "#!/bin/sh\nexit 0\n")
+
+		_, _, err := git{path: program, dir: "", env: nil}.run(t.Context(), "/", "rev-parse")
+		if err != nil {
+			t.Fatalf("program %d: %v", number, err)
+		}
 	}
 }

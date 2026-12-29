@@ -7,7 +7,7 @@ sidebar:
 description: Install and update afakt for the current user.
 tags: [afakt, cli, afaktup]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-26"
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -32,6 +32,14 @@ afaktup COMMAND [ARGUMENT...] [OPTION...]
 
 Without a command, `afaktup` prints its help and exits with status 0.
 
+## Time limits
+
+A command has ten minutes to do its work. If it downloads a release, it has ten minutes before that, and ten more after it. The download itself goes on for as long as data keeps coming. It ends after 30 seconds without data, or after six hours in all. An interrupt, such as Ctrl-C, ends it at once. The next run starts the download from the beginning.
+
+## Failed downloads
+
+An error about a failed download has the host of the server that failed. That's the server of the release list, the registry, the registry's storage, or the server with the keys for signatures. It has a port only if that isn't 443. If a firewall or a proxy blocks a server, allow the host in the error.
+
 ## Commands
 
 [`afaktup check`](afaktup-check.1.md)
@@ -39,6 +47,9 @@ Without a command, `afaktup` prints its help and exits with status 0.
 
 [`afaktup install`](afaktup-install.1.md)
 : Install the newest release of `afakt`, or repair it.
+
+[`afaktup service`](afaktup-service.1.md)
+: Turn unattended updates on or off.
 
 [`afaktup update`](afaktup-update.1.md)
 : Move an existing installation to the newest release.
@@ -91,4 +102,4 @@ afaktup version
 
 ## See also
 
-[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-update(1)](afaktup-update.1.md), [afaktup-version(1)](afaktup-version.1.md)
+[afaktup-check(1)](afaktup-check.1.md), [afaktup-install(1)](afaktup-install.1.md), [afaktup-service(1)](afaktup-service.1.md), [afaktup-update(1)](afaktup-update.1.md), [afaktup-version(1)](afaktup-version.1.md)

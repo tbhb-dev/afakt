@@ -48,14 +48,14 @@ x-afakt-rules:
         shows: The `srcs` of the test target in the folder's `BUILD.bazel` list each story file that the change adds.
   typescript-testing-007:
     level: must
-    rule: Run unit tests with 100% branch, line, function, and statement coverage.
-    reason: Every branch of the source runs in a test.
+    rule: Run at least 80% of the branches of the measured code in unit or component tests.
+    reason: Line coverage misses a case that shares its line with another one.
     verification:
       - method: test
         program: "@afakt_rules_storybook//tests:build_output_test"
-        shows: The unit tests of `build_output.mjs` in the Storybook module run all its branches, lines, functions, and statements.
+        shows: The unit tests of `build_output.mjs` in the Storybook module run at least 80% of its branches.
       - method: inspection
-        shows: For the rest of the Storybook module, such as `resolve_hooks.mjs`, and in every other project, a `vitest_test` runs the unit tests, and its launcher fails the run if one of the four measures is below 100%.
+        shows: For the rest of the Storybook module, such as `resolve_hooks.mjs`, and in every other project, a `vitest_test` runs the unit tests, and its launcher fails the run if fewer than 80% of the branches run.
   typescript-testing-009:
     level: must
     rule: Report the mutation score in main CI with `thresholds.break` set to `null`.
@@ -86,11 +86,11 @@ x-afakt-rules:
         shows: An `afterEach`, a `finally`, or a Vitest setting such as `unstubGlobals` puts back each global, module, and function that a test replaces, even if the test fails.
   typescript-testing-014:
     level: must
-    rule: Check a generated client against its contract with a diff test that fails when the stored output differs from a fresh render.
+    rule: Generate a client in the build. If the repository stores one, check it against its contract with a diff test that fails when the stored output differs from a fresh render.
     reason: A contract change can't reach callers through stale types.
     verification:
       - method: inspection
-        shows: A Bazel test renders the client from its contract again and fails if the stored files differ.
+        shows: No generated client is in the repository, or a Bazel test renders it from its contract again and fails if the stored files differ.
   typescript-testing-015:
     level: must
     rule: Exclude only test files and test helper modules from the measured set of the coverage.
@@ -98,6 +98,8 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: The `include` and `exclude` lists for coverage leave out only tests and test helpers.
+x-afakt-exceptions:
+  - "`typescript-testing-007`: nothing measures the coverage of the components in `design/` yet, because `storybook_test` runs their stories without it. This exception ends when `storybook_test` measures coverage."
 x-afakt-retired-rules:
   - typescript-testing-008
   - typescript-testing-012

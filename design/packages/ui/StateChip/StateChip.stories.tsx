@@ -32,6 +32,30 @@ Default.parameters = { layout: 'centered' }
 Default.play = ({ canvasElement }: { canvasElement: HTMLElement }) => {
   expect(within(canvasElement).getByText('Unknown')).toBeInTheDocument()
 }
+export const InGrid = {
+  tags: ['test-case'],
+  parameters: { layout: 'centered' },
+  render: () => (
+    <div style={{ display: 'grid', width: 'var(--afakt-layout-width-lane)' }}>
+      {(['Routine', 'Watch', 'Decision', 'Unknown', 'Ended'] as const).map((state) => (
+        <StateChip key={state} state={state} />
+      ))}
+    </div>
+  ),
+  play: ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const spaces = Array.from(canvasElement.querySelectorAll('.chip'), (chip) => {
+      const box = chip.getBoundingClientRect()
+      expect(box.width).toBeLessThan(chip.parentElement!.getBoundingClientRect().width)
+      const content = document.createRange()
+      content.selectNodeContents(chip)
+      // The border is the colored edge, where a chip has one.
+      const space = box.right - parseFloat(getComputedStyle(chip).borderRightWidth) - content.getBoundingClientRect().right
+      expect(space).toBeGreaterThan(0)
+      return Math.round(space)
+    })
+    expect(new Set(spaces).size).toBe(1)
+  },
+}
 export const Blocked = () => (
   <StateChip state="Watch">
     {issues[1].id} · {issues[1].readiness}

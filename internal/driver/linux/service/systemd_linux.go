@@ -134,8 +134,7 @@ func run(ctx context.Context, program string, args ...string) (string, error) {
 		err := syscall.Lstat(filepath.Join(dir, "bus"), &bus)
 		path, lookupErr := exec.LookPath(systemctl)
 
-		if lookupErr == nil && err == nil && bus.Mode&syscall.S_IFMT == syscall.S_IFSOCK &&
-			int(bus.Uid) == uid {
+		if lookupErr == nil && err == nil && bus.Mode&syscall.S_IFMT == syscall.S_IFSOCK {
 			args = append([]string{"XDG_RUNTIME_DIR=" + dir, path}, args...)
 			program = "/usr/bin/env"
 		}

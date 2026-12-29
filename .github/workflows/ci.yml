@@ -3,14 +3,17 @@
 
 ---
 # Pull requests and merge groups check what the diff touches: the affected
-# targets are built and tested, with the Go linters and the docs in jobs of their
-# own, a file check runs when the diff changes what it reads, and the other
-# systems' jobs, the kernel boot and the VM images run when the diff reaches them.
+# targets are built and tested, with the Go linters and the docs in jobs of their own,
+# and a file check runs when the diff changes what it reads. In a merge group, the
+# other systems' jobs, the kernel boot and the VM images run when the diff reaches them.
+# A pull request runs those only when it changes files of their own, because they rarely
+# fail and take almost half of its machines' time. Every other test belongs in `checks`:
+# ci/workflows/own-jobs.yml lists the jobs that still run tests beside it.
 # ci/select/choose-jobs.sh decides. A push to main checks everything, to catch
 # what a narrow choice missed and what only other systems show. It leaves out the
-# other systems' jobs, the kernel boot and the agents' image when the merge queue
-# passed them on the same commit, and the VM images, which base-images.yml and
-# vz.yml build there.
+# other systems' jobs, the kernel boot and the agents' image when they passed in
+# the last 24 hours and nothing has changed for them since, and the VM images,
+# which base-images.yml and vz.yml build there.
 # A merge needs `conclusion` alone.
 #
 # A new push to a pull request cancels the run before it. On main, a run that's
@@ -41,16 +44,16 @@ env:
   BASE_SHA: >-
     ${{ github.event_name == 'pull_request' && format('{0}^1', github.sha) ||
     github.event.merge_group.base_sha || github.event.before }}
-  # The jobs `lint`, `docs` and `vet` run these targets on machines of their own, so
-  # that they don't compete with the tests. `checks` leaves out exactly these, on main
-  # with the fourth list.
+  # The jobs `lint`, `docs` and `vet` run these targets on machines of their own,
+  # so that they don't compete with the tests. `checks` leaves out exactly these, on main
+  # with the last list.
   LINT_TARGETS: //:deadcode_test //:go_arch_lint_test //:golangci_lint_test
   DOCS_TARGETS: //:cspell_test //:vale_test //docs/...
-  VET_TARGETS: //:nogo_linux_arm64_test //:nogo_windows_amd64_test
+  VET_TARGETS: //:nogo_linux_arm64_test //:golangci_lint_linux_arm64_test //:nogo_windows_amd64_test
   OTHER_TARGETS: >-
     //... -//:deadcode_test -//:go_arch_lint_test -//:golangci_lint_test
     -//:cspell_test -//:vale_test -//docs/...
-    -//:nogo_linux_arm64_test -//:nogo_windows_amd64_test
+    -//:nogo_linux_arm64_test -//:golangci_lint_linux_arm64_test -//:nogo_windows_amd64_test
   # Main's jobs save their disk caches for later runs. A result without its files
   # sends those to the slow remote cache after all, so main downloads every file.
   OUTPUTS: --remote_download_outputs=${{ github.event_name == 'push' && 'all' || 'minimal' }}
@@ -64,6 +67,11 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        # A fetch sometimes gets under 100 KB/s for minutes. Git gives up below this
+        # limit, and the action tries again. Bazel wouldn't, so it's only for checkouts.
+        env: &checkout-limit
+          GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+          GIT_HTTP_LOW_SPEED_TIME: "20"
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -78,11 +86,13 @@ jobs:
         # Nothing here needs Swift. When rules_swift finds the image's compiler, it
         # tries out its features first, and Bazel waits for that. GitHub starts a new
         # machine for each job, so taking the compiler away affects no other job.
+        # With `shell: bash`, a failed printf fails the step too.
+        shell: bash
         run: |
           printf 'common --config=%s\n' cover ci | sudo tee /etc/afakt-ci.bazelrc
           sudo rm -f /usr/local/bin/swiftc
-      # Restoring the disk cache takes minutes, and choosing the targets doesn't need
-      # it, so the two overlap. The cache runs in the background and not the
+      # Restoring the disk cache takes minutes. Neither choosing the targets nor main's
+      # fetch needs it, so they overlap. The cache runs in the background and not the
       # selection: if it fails, the step that waits for it fails the job, and the
       # selection's outputs are the same as without an overlap.
       - name: Configure the remote cache
@@ -107,13 +117,13 @@ jobs:
         id: affected
         uses: ./.github/actions/affected-targets
         with:
-          bazel-opts: --config=ci ${{ env.GO_ACTION_ENV }}
+          bazel-opts: ${{ env.GO_ACTION_ENV }}
           build: 'true'
-      - name: Wait for the caches
-        wait: caches
       - name: Fetch external build and test tools
         if: github.event_name == 'push'
-        run: bazel fetch --config=ci "$GO_ACTION_ENV" //...
+        run: bazel fetch "$GO_ACTION_ENV" //...
+      - name: Wait for the caches
+        wait: caches
       # Bazel builds the targets that aren't tests too. Status 4 says that the
       # build passed and the selection holds no test.
       - name: Build and test affected targets
@@ -126,7 +136,7 @@ jobs:
           # shellcheck disable=SC2086
           printf -- '-%s\n' $LINT_TARGETS $DOCS_TARGETS $VET_TARGETS >>"$TARGETS"
           status=0
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
+          timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short --jobs=32 \
             --skip_incompatible_explicit_targets --target_pattern_file="$TARGETS" || status=$?
           ((status == 4)) || exit "$status"
       - name: Run all tests
@@ -134,16 +144,19 @@ jobs:
         # Bazel builds the targets that aren't tests too. It looks up 32 results at once,
         # and still limits local work by CPU and memory. No Go module may load anymore.
         run: >-
-          timeout -k 30s 80m bazel test --config=ci "$GO_ACTION_ENV" --test_summary=short
+          timeout -k 30s 80m bazel test "$GO_ACTION_ENV" --test_summary=short
           --repo_env=GOPROXY=off --jobs=32 "$OUTPUTS" -- ${{ env.OTHER_TARGETS }}
 
       - name: Choose whether to test the launcher and boot a guest
         id: choose
+        # The settings file turns on `ci`, so the script doesn't have to.
+        env:
+          BAZEL_CONFIG: ""
         run: bash ci/select/choose-jobs.sh hostile boot agents
       - name: Test building the Alpine layer on tmpfs
         if: steps.choose.outputs.agents == 'true'
         run: >-
-          timeout -k 30s 10m bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results
+          timeout -k 30s 10m bazel test "$GO_ACTION_ENV" --nocache_test_results
           --test_output=all //images/base-alpine:tmpfs_amd64_test
       # The hostile program and the guest's boot need what the launcher needs on
       # a real host. Their tests fail when anything is missing, so they never
@@ -165,7 +178,7 @@ jobs:
           # The inner bash expands $(id -u).
           # shellcheck disable=SC2016
           timeout 30 bash -c 'until [[ -S /run/user/$(id -u)/bus ]]; do sleep 1; done'
-          test=(bazel test --config=ci "$GO_ACTION_ENV" --nocache_test_results --test_output=all
+          test=(bazel test "$GO_ACTION_ENV" --nocache_test_results --test_output=all
             --test_arg=-test.v)
           if [[ $HOSTILE == true ]]; then
             "${test[@]}" //internal/driver/linux/vmsandbox/hostile:hostile_test
@@ -174,7 +187,7 @@ jobs:
           if [[ $BOOT == true ]]; then
             boot=//internal/adapter/outbound/cloudhypervisor/boottest:boottest_test
             workload=//test/e2e/workload:workload_test
-            bazel build --config=ci "$GO_ACTION_ENV" "$boot" "$workload"
+            bazel build "$GO_ACTION_ENV" "$boot" "$workload"
             timeout -k 10s 5m "${test[@]}" "$boot" "$workload"
           fi
 
@@ -183,7 +196,7 @@ jobs:
         if: github.event_name != 'push'
         timeout-minutes: 10
         run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          bazel test "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
           --test_env=BASE_SHA //ci/run:coverage_test
       - name: Save Bazel's disk cache
         if: ${{ !cancelled() && github.event_name == 'push' }}
@@ -194,13 +207,14 @@ jobs:
   # These two jobs don't choose targets: what the diff leaves alone comes from
   # the cache, and that's faster than the choice.
   lint:
-    name: Lint Go
+    name: Lint Go and check files
     runs-on: ubuntu-26.04
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 90
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -213,8 +227,44 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # The same settings as Build and test, so that both share the cache.
+      # The file checks are short, and most of their time was a machine's setup. Every step
+      # has the settings of Build and test, so that both share the cache and Bazel
+      # analyzes the packages once.
+      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
+      - name: Check switched-off linters and lone settings
+        if: github.event_name != 'push'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:lint_baselines_test
+      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
+      - name: Check that the list of steps outside Bazel doesn't grow
+        if: github.event_name != 'push'
+        timeout-minutes: 5
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=BASE_SHA //ci/run:outside_growth_test
+      # Commit messages are part of every diff.
+      - name: Check hooks and commit messages
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //ci/run:hooks_test //docs:vale_alerts_check
+      # In this job, it doesn't delay the long tests. The log is redacted.
+      - name: Scan the new commits for secrets
+        timeout-minutes: 20
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_output=all
+          --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
+      - name: Check the pull request's size
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
+        timeout-minutes: 10
+        run: >-
+          bazel test --config=ci --config=cover "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
+          //ci/run:pr_size_test
+      # A finding in the files doesn't hide one in the code.
       - name: Lint Go code
+        if: ${{ !cancelled() }}
         run: |
           read -ra targets <<<"$LINT_TARGETS"
           lint=all # Main checks every package, because its run saves the disk cache.
@@ -238,6 +288,7 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -259,72 +310,28 @@ jobs:
         with:
           passed: ${{ job.status == 'success' }}
 
-  # These read files, not Bazel targets.
-  files:
-    name: Check files
-    runs-on: ubuntu-26.04
-    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
-    timeout-minutes: 30
-    steps:
-      - name: Check out the repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Set up Bazel
-        uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
-      - name: Configure the remote cache
-        uses: ./.github/actions/remote-cache
-        with:
-          cache-url: ${{ secrets.BAZEL_CACHE_URL }}
-          tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
-          main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
-          pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
-      - name: Check switched-off linters and lone settings
-        if: github.event_name != 'push'
-        timeout-minutes: 10
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=BASE_SHA //ci/run:lint_baselines_test
-      # The test runs the merge base's copy of the check, so a pull request can't change its judge.
-      - name: Check that the list of steps outside Bazel doesn't grow
-        if: github.event_name != 'push'
-        timeout-minutes: 5
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=BASE_SHA //ci/run:outside_growth_test
-      # Commit messages are part of every diff.
-      - name: Check hooks and commit messages
-        timeout-minutes: 20
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          --test_env=GITHUB_EVENT_NAME --test_env=BASE_SHA //ci/run:hooks_test //docs:vale_alerts_check
-      # In this job, it doesn't delay the long tests. The log is redacted.
-      - name: Scan the new commits for secrets
-        timeout-minutes: 20
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_output=all
-          --test_env=GITLEAKS_HISTORY_RANGE="$BASE_SHA..$GITHUB_SHA" //:gitleaks_history_test
-      - name: Check the pull request's size
-        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'tbhb-dev-renovate[bot]'
-        timeout-minutes: 10
-        run: >-
-          bazel test --config=ci "$GO_ACTION_ENV" --test_env=GITHUB_WORKSPACE --test_env=GITHUB_SHA
-          //ci/run:pr_size_test
-
   # No other job builds the code for Linux on Arm, and Windows builds only what the
-  # binary job names. Bazel compiles both here, runs nogo, and links nothing. Checks
-  # for other systems wait for main, and nobody waits for them there.
+  # binary job names. Bazel compiles both here, runs nogo, and links nothing. For Arm,
+  # golangci-lint also reads the files that Linux on amd64 with cgo leaves out. Checks
+  # for other systems wait for main, and nobody waits for them there. Without the remote
+  # cache, both systems on one machine took 17 to 21 minutes, all of it compiling.
   vet:
-    name: Vet other systems
+    name: Vet for ${{ matrix.system }}
     if: github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux_arm64, windows_amd64]
+        include:
+          - system: linux_arm64
+            lint: //:golangci_lint_linux_arm64_test
     runs-on: ubuntu-26.04
     environment: cache
     timeout-minutes: 45
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -336,20 +343,22 @@ jobs:
           tailnet-key: ${{ secrets.TS_CI_AUTHKEY }}
           main-token: ${{ secrets.BAZEL_CACHE_TOKEN }}
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
-      - name: Vet the code for Arm and Windows
+      - name: Vet the code for another system
         run: >-
           timeout -k 30s 40m bazel test --config=ci "$GO_ACTION_ENV" --jobs=32
-          --test_summary=short -- ${{ env.VET_TARGETS }}
+          --test_summary=short -- //:nogo_${{ matrix.system }}_test ${{ matrix.lint }}
 
   # Pull requests and merge groups check whether their changes reach the other
-  # systems' jobs and the kernel boot. A push asks what the merge queue passed.
+  # systems' jobs and the kernel boot. A push also asks which of them passed in
+  # the last 24 hours, and leaves out those that nothing has changed for.
   choose:
     name: Choose jobs
     runs-on: ubuntu-26.04
-    environment: ${{ github.event_name == 'merge_group' && 'cache' || '' }}
+    environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     timeout-minutes: 15
     permissions:
       actions: read
+      checks: read
       contents: read
     outputs:
       os: ${{ steps.rest.outputs.os }}
@@ -362,15 +371,16 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
           fetch-depth: 0
-      # On a push, the script chooses without Bazel.
+      # The paths alone decide in a pull request.
       - name: Set up Bazel
-        if: github.event_name != 'push'
+        if: github.event_name != 'pull_request'
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
-        if: github.event_name != 'push'
+        if: github.event_name != 'pull_request'
         uses: ./.github/actions/remote-cache
         with:
           cache-url: ${{ secrets.BAZEL_CACHE_URL }}
@@ -379,8 +389,10 @@ jobs:
           pr-token: ${{ secrets.BAZEL_CACHE_PR_TOKEN }}
       - name: Choose the jobs
         id: choose
+        env:
+          OWN_FILES_ONLY: ${{ github.event_name == 'pull_request' }}
         run: bash ci/select/choose-jobs.sh agents amd64_image arm_image binary kernel mac
-      - name: Leave out what the merge queue passed
+      - name: Leave out what passed already
         if: github.event_name == 'push'
         id: rest
         env:
@@ -390,8 +402,8 @@ jobs:
   binary:
     name: afakt (${{ matrix.os }})
     needs: choose
-    # A push builds every binary that the queue didn't pass, and a failed
-    # choice builds them all.
+    # A push builds every binary that has to pass again, and a failed choice
+    # builds them all.
     if: ${{ !cancelled() && needs.choose.outputs.binary != 'false' }}
     environment: ${{ (github.event_name == 'push' || github.event_name == 'merge_group') && 'cache' || '' }}
     env:
@@ -400,8 +412,8 @@ jobs:
       fail-fast: false
       matrix:
         # Pull requests and merge groups need macOS only when the change can
-        # behave differently there. A push to main runs the ones that the merge
-        # queue didn't pass on that commit.
+        # behave differently there. A push to main runs the ones that have to
+        # pass again.
         os: >-
           ${{ fromJSON(needs.choose.outputs.mac == 'false' && '["ubuntu-26.04","windows-latest"]' ||
           needs.choose.outputs.os || '["ubuntu-26.04","macos-latest","windows-latest"]') }}
@@ -417,6 +429,7 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -493,7 +506,6 @@ jobs:
           //internal/support/cliprompt:cliprompt_test
           //internal/support/program:program_test
           //internal/support/atomicfile:atomicfile_test //internal/support/capture:capture_test
-          ${{ runner.os == 'macOS' && '//internal/adapter/outbound/agentstore:agentstore_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/inbound/temporalworker/servertest:servertest_test' || '' }}
           ${{ runner.os == 'macOS' && '//internal/adapter/outbound/gitbundle:gitbundle_test' || '' }}
           //internal/adapter/outbound/installation:installation_test
@@ -571,6 +583,7 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -614,6 +627,7 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -663,6 +677,7 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -731,7 +746,6 @@ jobs:
       - checks
       - lint
       - docs
-      - files
       - vet
       - binary
       - kernel-boot
@@ -742,14 +756,19 @@ jobs:
     steps:
       - name: Check out the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        env: *checkout-limit
         with:
           persist-credentials: false
+          # 1 MB in place of 52, so a slow connection still gets it in time. Cone mode
+          # would add the files in each folder above.
+          sparse-checkout: /.github/actions/ci-conclusion/
+          sparse-checkout-cone-mode: false
       - name: Require successful checks
         uses: ./.github/actions/ci-conclusion  # zizmor: ignore[self-repository] -- actionlint 1.7.12 requires ./
         with:
           needs: ${{ toJSON(needs) }}
           # Only pushes run the vet. A successful choice rules out other jobs, and
-          # on a push only the Arm image's and those that the merge queue passed.
+          # on a push only the Arm image's and those that passed already.
           skippable: >-
             ${{ format('{0} {1} {2} {3} {4}', github.event_name != 'push' && 'vet' || '',
             needs.choose.outputs.binary == 'false' && 'binary' || '',

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"syscall"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
 )
@@ -71,12 +71,27 @@ func (Cache) Use(ctx context.Context, dir string) (func(), error) {
 		return func() { _ = held.Unlock() }, nil
 	}
 
+	return nil, failed(err)
+}
+
+// Clean is [Clean] down to [Limit]. Its error has no path, because it goes into a log.
+func (Cache) Clean(dir string) error {
+	err := Clean(dir, Limit)
+	if err != nil {
+		return failed(err)
+	}
+
+	return nil
+}
+
+// failed says in fixed words why the cache didn't work.
+func failed(err error) *workload.ImageError {
 	reason := "the cache can't be used"
 	if errors.Is(err, syscall.ENOSPC) {
 		reason = "the disk is full"
 	}
 
-	return nil, &port.ImageError{Kind: port.ErrImagePull, Reason: reason}
+	return &workload.ImageError{Kind: workload.ErrImagePull, Reason: reason}
 }
 
 // Record says that the workload in folder uses the files at these slash-separated paths in the
@@ -270,14 +285,9 @@ func readFolder(name string) (string, error) {
 }
 
 // holds reports whether the workload in folder still needs what it uses. It does while its
-// supervisor holds the lock on its owner file, and a managed one also while it's stopped. An
-// unmanaged workload without a supervisor is lost, and can only be deleted.
+// supervisor holds the lock on its owner file. A workload without one is lost, and can only
+// be deleted.
 func holds(folder string) (bool, error) {
-	_, err := os.Stat(filepath.Join(folder, "managed"))
-	if !errors.Is(err, fs.ErrNotExist) {
-		return true, errors.Join(err)
-	}
-
 	held, err := files.TryLock(filepath.Join(folder, "owner"), files.Shared)
 	if errors.Is(err, files.ErrLocked) {
 		return true, nil

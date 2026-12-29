@@ -27,17 +27,21 @@ type Lint func(ctx context.Context, base string) string
 // Exec runs a program in the current folder.
 type Exec func(ctx context.Context, stdout, stderr io.Writer, name string, args ...string) error
 
+// Tests runs bazelisk test, whose output goes to out. If that fails, it also returns
+// Bazel's events as text.
+type Tests func(ctx context.Context, out io.Writer, args ...string) (string, error)
+
 // NewCmdCheck constructs the check command.
 func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
-	size, coverage Part, lint Lint, run Exec,
+	size, coverage Part, lint Lint, run Exec, runTests Tests,
 ) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "check", "Check a pull request before pushing"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	base := cmd.Flags().String("base", "",
 		"Compare with the merge base of this commit (default $AFAKT_PR_BASE, else origin/main)")
-	hook := cmd.Flags().
-		Bool("hook", false, "Leave out the slow Go linter, and a push of anything but HEAD")
+	hook := cmd.Flags().Bool("hook", false, "Leave out golangci-lint, the prose tests, "+
+		"the check of linter exceptions, and a push of anything but HEAD")
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
 		output, err := mode()
 		if err != nil {
@@ -56,6 +60,7 @@ func NewCmdCheck(deps factory.Factory, mode func() (cmdutil.OutputMode, error),
 			coverage: coverage,
 			lint:     lint,
 			run:      run,
+			runTests: runTests,
 			stderr:   deps.Stderr,
 			hook:     *hook,
 			getenv:   deps.Getenv,

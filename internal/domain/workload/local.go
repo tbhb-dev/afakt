@@ -28,6 +28,8 @@ const (
 type LocalOptions struct {
 	Image string // Empty means the default image.
 	//exhaustruct:optional
+	Disks DiskSizes
+	//exhaustruct:optional
 	LLMProfile string // The profile for model requests, as PROVIDER:NAME. Empty means none.
 	//exhaustruct:optional
 	Repository string // Path to a repository to copy into /workspace. Empty means none.
@@ -35,7 +37,7 @@ type LocalOptions struct {
 	AllowPrivate []netip.AddrPort // Private IPv4 ADDRESS:PORT targets to allow.
 
 	//exhaustruct:optional
-	Worker string // The worker requesting an agent workload.
+	Worker string // The worker that asked for the workload, if any.
 }
 
 // BundleInfo describes a bundle with the files of one commit of a repository.

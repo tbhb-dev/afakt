@@ -19,7 +19,6 @@ import (
 
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
@@ -60,15 +59,17 @@ func (s *starter) Open(context.Context) (Boot, string, error) {
 func (s *starter) Check(_ context.Context, path string) error { return s.pass("check " + path) }
 
 func (s *starter) Prepare(context.Context) (Disk, error) {
-	return Disk{Free: s.free, Template: "/assets/workspace.ext4"}, s.pass("prepare")
+	return Disk{Folder: "/state", Template: "/assets/workspace.ext4"}, s.pass("prepare")
 }
+
+func (s *starter) Free(folder string) (uint64, error) { return s.free, s.pass("free " + folder) }
 
 func (s *starter) Resolve(_ context.Context, image string) (string, error) {
 	return "resolved " + image, s.pass("resolve")
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Launch(_ context.Context, start Start) (port.Guest, error) {
+func (s *starter) Launch(_ context.Context, start Start) (Guest, error) {
 	s.start = start
 
 	return nil, s.pass("launch")
@@ -83,7 +84,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	ctx context.Context, _ string,
+	ctx context.Context, _, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
@@ -93,9 +94,9 @@ func (s *starter) Bundle(
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
+func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
-func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
+func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
@@ -108,7 +109,8 @@ func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFu
 
 func (s *starter) service() Service {
 	return Service{
-		Host: s, ModelSocket: s, Signals: s, Terminal: s, Repository: s, Unavailable: nil,
+		Host: s, ModelSocket: s, DiskSpace: s, Signals: s, Terminal: s, Repository: s,
+		Unavailable: nil,
 	}
 }
 
@@ -130,7 +132,7 @@ func TestCreateSteps(t *testing.T) {
 	rapid.Check(t, func(run *rapid.T) {
 		var opts workload.LocalOptions
 
-		steps := []string{"open", "prepare", "resolve", "launch"}
+		steps := []string{"open", "prepare", "free /state", "resolve", "launch"}
 
 		if rapid.Bool().Draw(run, "profile") {
 			opts.LLMProfile = tryProfile
@@ -161,6 +163,11 @@ func TestCreateSteps(t *testing.T) {
 			(workloadID == "") != failed {
 			run.Errorf("failing at %q gives %q, %v", host.fails, workloadID, err)
 		}
+
+		// Without a number, nobody knows whether the disk has space.
+		if fault, named := faults.Of(err); named {
+			run.Errorf("failing at %q names the fault %q", host.fails, fault)
+		}
 	})
 }
 
@@ -172,7 +179,7 @@ func TestNothingStarted(t *testing.T) {
 	for _, full := range []bool{false, true} {
 		host, command, want := newStarter(""), []string{"\xff"}, []string(nil)
 		if full {
-			host.free, command, want = 0, nil, []string{"open", "prepare"}
+			host.free, command, want = 0, nil, []string{"open", "prepare", "free /state"}
 		}
 
 		var (
@@ -204,7 +211,7 @@ func TestNothingStarted(t *testing.T) {
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
 		check("run", "", err)
 
-		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
+		_, code, err := host.service().RunMain(t.Context(), opts, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -222,7 +229,7 @@ func startOf(workloadID string) Start {
 	var want Start
 
 	want.Profile, want.Spec.ImageRef = tryProfile, "resolved alpine"
-	want.Spec.Command = []string{startCommand}
+	want.Spec.Command, want.Spec.Resources.Disks = []string{startCommand}, startOptions().Disks
 	want.Spec.Labels = map[string]string{workloadLabel: workloadID}
 
 	return want
@@ -232,6 +239,7 @@ func startOptions() workload.LocalOptions {
 	var opts workload.LocalOptions
 
 	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, workerName
+	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	return opts
 }
@@ -290,16 +298,16 @@ func TestRunStart(t *testing.T) {
 	}
 }
 
-// Only a worker's run always removes its workload, and has the worker's name.
+// Only a worker's run always has an input, removes its workload, and has the worker's name.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
 
 	host := newStarter("run")
 
 	workloadID, _, err := host.service().
-		RunMain(t.Context(), startOptions(), []string{startCommand}, io.Discard, io.Discard)
+		RunMain(t.Context(), startOptions(), []string{startCommand}, nil, io.Discard, io.Discard)
 	want := startOf(workloadID)
-	want.Remove, want.Worker = true, workerName
+	want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
 
 	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
 		!reflect.DeepEqual(host.start, want) {
@@ -318,8 +326,8 @@ func TestRunMainEnd(t *testing.T) {
 	close(attached.killed)
 
 	_, code, err := host.service().
-		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
-	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
+		RunMain(t.Context(), startOptions(), nil, nil, io.Discard, io.Discard)
+	if code != workload.KilledStatus || !errors.Is(err, errRepoLocked) ||
 		errors.Is(err, workload.ErrNotStarted) {
 		t.Errorf("the worker's run: %d, %v", code, err)
 	}

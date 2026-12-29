@@ -106,7 +106,7 @@ func startModels(
 		defer close(done)
 
 		err := supervisorlink.Serve(ctx, log, listener, sockets.New().SameUser,
-			countedGateway{gateway, requests})
+			countedGateway{gateway, requests}, nil)
 		// ast-grep-ignore: fault-handling-002 -- The server works without it. See the fault model-socket-missing.
 		if err != nil {
 			log.WarnContext(ctx, "model requests from local workloads ended", "error", err)
@@ -130,7 +130,7 @@ func listenModels(ctx context.Context, cfg config.Config) (net.Listener, error) 
 
 	err = config.PrepareDirectory(filepath.Dir(path))
 	if err != nil {
-		return nil, err //nolint:wrapcheck // Has the path.
+		return nil, err
 	}
 
 	listener, err := sockets.New().Listen(ctx, path)

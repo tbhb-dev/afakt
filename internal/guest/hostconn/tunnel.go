@@ -113,7 +113,7 @@ func (t *Tunnel) Write(data []byte) (int, error) {
 }
 
 // CloseWrite ends the request while allowing the response to be read.
-func (t *Tunnel) CloseWrite() error { return t.send.Close() } //nolint:wrapcheck // as above
+func (t *Tunnel) CloseWrite() error { return t.send.Close() }
 
 // Close ends the upload and unblocks pending operations. The receiver drains
 // the response in the background, for at most drainTimeout.
@@ -145,8 +145,10 @@ func (t *Tunnel) SetReadDeadline(at time.Time) error {
 }
 
 // SetDeadline applies to both directions.
+//
+//nolint:wrapcheck // A connection passes its errors through.
 func (t *Tunnel) SetDeadline(at time.Time) error {
-	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at)) //nolint:wrapcheck // as above
+	return cmp.Or(t.SetReadDeadline(at), t.SetWriteDeadline(at))
 }
 
 // LocalAddr returns the guest's address on the session.
