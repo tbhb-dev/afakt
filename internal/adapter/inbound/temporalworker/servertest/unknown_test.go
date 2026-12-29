@@ -45,10 +45,7 @@ func TestAgentUnknownField(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-unknown")
-	t.Cleanup(srv.Stop)
-
-	conn := srv.GetDefaultClient()
+	conn := startTemporal(t, "agent-unknown").GetDefaultClient()
 
 	for _, path := range []struct {
 		worker, workflow string
