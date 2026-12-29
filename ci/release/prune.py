@@ -36,7 +36,7 @@ SERVER_AGE = timedelta(days=30)
 # A release pushes its Git tag last, so a younger package may still get one.
 UNTAGGED_AGE = timedelta(days=1)
 # The most that the blobs of one package's releases take, in bytes.
-CEILING = 250_000_000_000
+CEILING = 20_000_000_000
 # Git tags have a + before the commit and registry tags a _.
 RELEASE = re.compile(r"v\d+\.\d+\.0-dev\.(\d+)[+_]([0-9a-f]{7,40})")
 
@@ -130,6 +130,10 @@ def numbers_of(version: Version) -> list[int]:
     return [int(m[1]) for name in tags_of(version) if (m := RELEASE.fullmatch(name))]
 
 
+def describe(version: Version) -> str:
+    return f"{' '.join(sorted(tags_of(version)))} of {version['created_at']}"
+
+
 def over_ceiling(
     package: str, staying: dict[str, Version], tagged: dict[str, str], known: Manifests
 ) -> list[str]:
@@ -145,11 +149,20 @@ def over_ceiling(
         held |= blobs(with_listed(package, [digest], known), known)
         if sum(held.values()) > CEILING:
             over.append(digest)
-    left = blobs(with_listed(package, numbers.keys() - set(over), known), known)
+    kept = sorted(numbers.keys() - set(over), key=numbers.__getitem__)
+    left = blobs(with_listed(package, kept, known), known)
     sys.stdout.write(
         f"{package}: {len(numbers)} releases with {sum(held.values())} bytes, and "
-        f"{len(numbers) - len(over)} with {sum(left.values())} within the ceiling\n"
+        f"{len(kept)} with {sum(left.values())} within the ceiling\n"
     )
+    if over:
+        sys.stdout.write(
+            f"{package}: the ceiling takes {len(over)}, "
+            f"the newest {describe(staying[over[0]])}\n"
+        )
+    if kept:
+        oldest = describe(staying[kept[0]])
+        sys.stdout.write(f"{package}: the oldest release that stays is {oldest}\n")
     return over
 
 
@@ -225,9 +238,10 @@ def prune(
     else:
         try:
             known: Manifests = {}
-            if dry_run:
-                count_leftovers(package, listed, staying, known)
             over = over_ceiling(package, staying, tagged, known)
+            if dry_run:
+                stays = {d: v for d, v in staying.items() if d not in over}
+                count_leftovers(package, listed, stays, known)
         except (subprocess.CalledProcessError, ValueError) as error:
             faults.append(f"{package}: {error}")
     for digest in reversed(over):
@@ -255,7 +269,7 @@ def main() -> None:
             ref = f"repos/tbhb-dev/afakt/git/refs/tags/{tag}"
             delete(ref, tag, dry_run=dry_run)
     if faults:
-        msg = "The ceiling took nothing where a read failed:\n" + "\n".join(faults)
+        msg = "Reading these packages failed:\n" + "\n".join(faults)
         raise SystemExit(msg)
 
 

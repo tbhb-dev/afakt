@@ -13,8 +13,9 @@ permissions: {}
 jobs:
   prune:
     runs-on: ubuntu-26.04
-    # The script reads the manifest of each release that stays.
-    timeout-minutes: 10
+    # A run that has hundreds of releases to delete takes minutes. One that's
+    # cut off goes on with the next release.
+    timeout-minutes: 20
     concurrency: prune-afakt
     permissions:
       contents: write

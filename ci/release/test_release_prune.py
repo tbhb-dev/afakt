@@ -111,11 +111,11 @@ def untag(*counts: int) -> list[str]:
 @pytest.mark.parametrize(
     ("releases", "size", "shared", "goes"),
     [
-        (25, 10 * GB, 0, []),  # Exactly the ceiling.
-        (26, 10 * GB, 0, [1]),
-        (15, 20 * GB, 0, [1, 2, 3]),
-        (15, 30 * GB, 0, [1, 2, 3, 4, 5]),  # The newest ten alone are over it.
-        (15, GB, 200 * GB, []),  # What releases share counts once.
+        (20, GB, 0, []),  # Exactly the ceiling.
+        (21, GB, 0, [1]),
+        (15, 16 * GB // 10, 0, [1, 2, 3]),
+        (15, 3 * GB, 0, [1, 2, 3, 4, 5]),  # The newest ten alone are over it.
+        (15, GB // 10, 16 * GB, []),  # What releases share counts once.
     ],
 )
 def test_the_oldest_releases_over_the_ceiling_go(
@@ -134,7 +134,10 @@ def test_the_oldest_releases_over_the_ceiling_go(
         manifests[100 + count] = image(**blobs) | {
             "config": {"digest": f"config{count}", "size": 1}
         }
-    packages = {"afakt-server": [*found, *(untagged(100 + c) for c in counts)]}
+    # A leftover that no list names counts toward no ceiling.
+    manifests[999] = image(leftover=100 * GB)
+    platforms = [*(untagged(100 + c) for c in counts), untagged(999)]
+    packages = {"afakt-server": [*found, *platforms]}
     deleted = run(monkeypatch, git_refs(counts), packages, manifests=manifests)
     assert deleted == gone("afakt-server", *goes) + untag(*reversed(goes))
 
@@ -145,7 +148,7 @@ def test_the_ceiling_takes_no_release_that_the_age_rules_keep_for_good(
     # 1 has another tag, and 20 has no Git tag yet. Both count, so 2 goes.
     found = [version(1, 1, "keep"), version(20, 0.1)]
     found += [version(count, 1) for count in range(2, 13)]
-    manifests = {v["id"]: image(**{f"own{v['id']}": 20 * GB}) for v in found}
+    manifests = {v["id"]: image(**{f"own{v['id']}": 16 * GB // 10}) for v in found}
     packages = {"afakt-bundle": found}
     deleted = run(monkeypatch, git_refs(range(1, 13)), packages, manifests=manifests)
     assert deleted == gone("afakt-bundle", 2) + untag(2)
@@ -158,7 +161,7 @@ def test_a_tag_stays_while_the_bundle_or_the_server_image_does(
         "afakt-server": [version(count, 1) for count in (1, 2)],
         "afakt-bundle": [version(count, 1) for count in range(1, 12)],
     }
-    manifests = {count: image(**{f"own{count}": 30 * GB}) for count in range(3, 12)}
+    manifests = {count: image(**{f"own{count}": 3 * GB}) for count in range(3, 12)}
     manifests[1] = image(a=GB)
     refs = git_refs(range(1, 13))
     deleted = run(monkeypatch, refs, packages, manifests=manifests)
@@ -204,6 +207,28 @@ def test_leftovers_are_counted_and_never_deleted(
     assert "afakt-server: 1 releases with 100 bytes, and 1 with 100 within" in out
 
 
+def test_a_dry_run_shows_what_the_ceiling_takes_and_leaves_behind(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Release 1 is over the ceiling. Once it's gone, no list names image 101.
+    counts = range(1, 12)
+    found = [version(count, 1) for count in counts]
+    found += [untagged(100 + count) for count in counts]
+    manifests = {count: index(100 + count) for count in counts}
+    for count in counts:
+        manifests[100 + count] = image(**{f"own{count}": 2 * GB})
+    packages = {"afakt-server": found}
+    refs = git_refs(counts)
+    assert not run(monkeypatch, refs, packages, "--dry-run", manifests=manifests)
+    lines = capsys.readouterr().out.splitlines()
+    for expected in (
+        f"afakt-server: the ceiling takes 1, the newest {release(1)} of ",
+        f"afakt-server: the oldest release that stays is {release(2)} of ",
+        "afakt-server: 1 leftover versions with 2000000000 bytes",
+    ):
+        assert any(line.startswith(expected) for line in lines), expected
+
+
 @pytest.mark.parametrize(
     ("manifest", "unlisted"), [(None, []), ("half an ans", []), (image(), [None])]
 )
@@ -213,7 +238,7 @@ def test_a_package_that_cannot_be_read_loses_nothing_to_the_ceiling(
     # Release 1 of the server is over the age limit, and 2 is over the ceiling.
     found = [version(1, 31), *(version(count, 1) for count in range(2, 13))]
     bundles = [version(count, 1) for count in range(2, 12)]
-    manifests = {count: image(**{f"own{count}": 30 * GB}) for count in range(2, 13)}
+    manifests = {count: image(**{f"own{count}": 3 * GB}) for count in range(2, 13)}
     manifests[12] = manifest
     packages = {"afakt-server": [*found, *unlisted], "afakt-bundle": bundles}
     deleted: list[str] = []
