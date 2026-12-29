@@ -1,0 +1,14 @@
+---
+type: Event
+title: A record of a validation changed
+description: A validation is new, or its record has changed.
+tags:
+  - work
+x-afakt-id: 01mb1svaw6fsptdwnq7gng15qd
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.validation.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a validation commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

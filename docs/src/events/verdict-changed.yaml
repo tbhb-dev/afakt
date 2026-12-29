@@ -1,0 +1,14 @@
+---
+type: Event
+title: A verdict changed
+description: A verdict is new or has changed. A change to one of its findings counts too.
+tags:
+  - work
+x-afakt-id: 01mb1svaw8f80bpw02pay0zbeg
+x-afakt-event-status: draft
+x-afakt-event-type: dev.afakt.verdict.changed
+x-afakt-event-stream: AFAKT_EVENTS
+x-afakt-event-sent-when: a change to the record of a verdict commits
+x-afakt-relations:
+  sent-by:
+    - "../systems/work-service.yaml"

@@ -252,6 +252,7 @@ RECORDS = glob(
         "src/alarms/*",
         "src/attributes/*",
         "src/calls-to-action/*",
+        "src/events/*",
         "src/constraints/*",
         "src/needs/*",
         "src/objects/*",
