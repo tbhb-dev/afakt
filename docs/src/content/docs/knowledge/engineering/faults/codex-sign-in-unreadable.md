@@ -46,13 +46,11 @@ A failing disk or another program can damage the saved value. Probability is 1, 
 
 ## Prevention
 
-The server saves a Codex sign-in only if it can read it and the access token hasn't expired. Nobody can skip that check.
+The server saves a Codex sign-in only if it can read it. Nobody can skip that check.
 
 ## Detection
 
 Codex gets a message with `secret-needs-rotation`, the profile's name, and `its secret is broken`. The server's log has a line `model request` with the status 403 and the reason `secret-needs-rotation`. Neither has any part of the secret.
-
-An [expired access token](provider-refuses-secret.md) gives the same answer, but the state of the profile is then needs-rotation.
 
 ## Handling
 

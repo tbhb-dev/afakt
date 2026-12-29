@@ -6,9 +6,9 @@ x-afakt-id: 01maxh0bhheevvgft0getgyxy8
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - somebody has paused a work item or a pull
+    - somebody has paused a work item, a pull, a change, a problem, or an incident
   system: work service
-  shall: hold back each new launch and merge for whatever the pause covers, which includes the items below it, and a pull with its reviews if the pause covers each item of the pull
+  shall: hold back launches, merges, and attempts for whatever the pause covers, also for items below it and for pulls whose every item it covers
 x-afakt-reason: Whoever pauses a goal means the work for it, and may not know each item.
 x-afakt-relations:
   derived-from:
@@ -22,6 +22,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: A pull is in the merge queue when the operator pauses its only work item. It leaves the queue, and afakt puts it back after the pause.
+  stopped-launch:
+    method: test
+    level: part
+    shows: The operator stops a launch that builds a work item. afakt pauses the item in their name, and no other launch for it starts. An agent can't end that pause.
   clock:
     method: test
     level: part

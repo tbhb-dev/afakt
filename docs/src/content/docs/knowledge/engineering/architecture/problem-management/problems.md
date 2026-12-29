@@ -51,7 +51,8 @@ A program first looks for a problem with the same failure, in any state. If ther
 | Sign | When |
 | --- | --- |
 | An incident without a known cause | When it's [`restored`](../incident-management/incidents.md#states) |
-| Any other incident | When its time to watch is over, unless somebody other than the responder has approved a work item against the cause |
+| Any other incident | When its time to watch is over, unless somebody other than the responder has approved a `defect` for the cause |
+| The same failure again, although its cause has a `defect` | At once, even while that one is still open |
 | A failed launch, check, or merge | The second time within 90 days that it looks the same for another subject |
 | A failure that a finished work item should have ended | At once |
 | The budget of an [objective](../service-levels/budgets.md#when-afakt-acts) runs out, or would within a week or two | At once |

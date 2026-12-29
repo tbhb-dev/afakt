@@ -33,9 +33,9 @@ This page is a planned design, and a proposal except for the [settled points](..
 | Incidents and problems | Any number | [Incidents](../incident-management/incidents.md) and [problems](../problem-management/problems.md) |
 | Secrets and LLM profiles | Any number | [Secrets architecture](../secrets/index.md) |
 
-The [subject of an event](../08-crosscutting-concepts.md) contains the project, so a client can follow one project.
+Each [event](../events/envelope.md#names) contains its project, so the server can send a client only those of one project.
 
-Workers don't belong to a project. They're the computers that run the workloads of all projects.
+Workers don't belong to a project. They're the computers that run the workloads of all projects. The server doesn't belong to one either, because it keeps them all.
 
 ## Work across repositories and integrations
 

@@ -99,7 +99,7 @@ const plainP, plainQ = "\x10", "\x11"
 // interact runs a shell in the guest on a real terminal.
 func interact(
 	ctx context.Context, guest app.Guest, stdin *os.File, stdout, stderr io.Writer,
-	signals <-chan os.Signal,
+	signals <-chan workload.Signal,
 ) (int, error) {
 	code, err := app.Shell(ctx, inside{guest}, terminaltool.Terminal{}, "", xterm,
 		stdin, stdout, stderr, signals)
@@ -265,13 +265,13 @@ func TestShellInterruptedDuringStart(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	signals, ended := make(chan os.Signal), make(chan struct{})
+	signals, ended := make(chan workload.Signal), make(chan struct{})
 	guest := shellGuest{
 		Guest: nil,
 		start: func(ctx context.Context, _ workload.Command, _ io.Writer) (app.Process, error) {
 			defer close(ended)
 
-			signals <- os.Interrupt
+			signals <- workload.Interrupt
 
 			<-ctx.Done()
 
@@ -301,8 +301,8 @@ type goneTerminal struct {
 }
 
 //nolint:ireturn // Terminal.Raw returns the console.
-func (g goneTerminal) Raw(ctx context.Context, _ int) (app.Console, error) {
-	console, err := g.Terminal.Raw(ctx, int(g.file.Fd()))
+func (g goneTerminal) Raw(ctx context.Context, _ io.Reader) (app.Console, error) {
+	console, err := g.Terminal.Raw(ctx, g.file)
 
 	return console, errors.Join(err)
 }

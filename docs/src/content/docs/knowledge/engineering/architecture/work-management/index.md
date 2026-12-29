@@ -83,6 +83,7 @@ At any step, an agent that can't go on writes a question. That also happens when
 | Source | Where it began: in afakt or in an outside system. Has the author, the time, a link to an original outside, and the [session](../../../terms/agent-session.md) if it began in one. Never changes |
 | [External records](../project-management/integrations.md#external-records) | What stands for it in outside systems |
 | History | Each change, with who made it, when, and why |
+| Revision | A number that goes up with each change, also with one to a part, such as a new head or a pause |
 | Comments | What people and agents said about it |
 
 **A comment never decides anything.** Answers, verdicts, and verifications do that, and each is a record of its own. A program then never has to guess whether a friendly comment was an approval.

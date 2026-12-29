@@ -36,7 +36,7 @@ Programs come first: a part of the product [repairs itself](../fdir/recovery.md)
 
 ## Rights of the responder
 
-**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm.
+**An incident gives nobody more rights.** The responder can read everything about the product, but not alter it by itself. It starts with the [procedures](../alarms/definitions.md#the-procedure) of its alarms, and may take the `actions` in their definitions. For the `actions` of a later alarm, a new agent takes over, because the rights of an agent never grow. It can also [contain damage](../change-management/permission.md#access-for-one-attempt). For every other step, it requests a change or the withdrawal of a release, and the usual rules decide. A log can contain a stranger's text with orders for an agent, and this limits the harm.
 
 | Step | Who decides |
 | --- | --- |
@@ -60,7 +60,7 @@ If the operator has to decide something, they get a [question](../work-managemen
 
 ## Agents that may be the cause
 
-**An agent never responds to an incident that it may have caused.** afakt compares the responder with the launches and sessions behind each suspect. If one of them is the same, a different agent starts.
+**An agent never responds to an incident that it may have caused.** afakt compares the responder with the agents behind each suspect. If one of them is the same, a different agent starts.
 
 It's worse if an agent may have done something without permission. That's [one of the five cases](../alarms/index.md#levels) with the level `now`. afakt ends the launch and its access, and an agent from another provider responds, if there's one.
 
@@ -72,9 +72,9 @@ It's worse if an agent may have done something without permission. That's [one o
 
 ## Reports from strangers
 
-In a public tracker, anybody can write. Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For an incident, that can be too late.
+In a public tracker, anybody can write. Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For a report about a release, that wait is late after a day (proposed).
 
-The proposal is one exception, for a launch that can do no harm. It installs the product in an empty workload without secrets, and tries to cause the effect from the report there. That works for a library or an app. It never tries anything on a service in use, so a report about one waits for the operator. Its result isn't a text but a form with fixed choices, such as the release, the kind of effect, and whether it happened.
+Then a launch tries to cause the same effect. It installs the product in an empty workload without secrets. That works for a library or an app. It never tries anything on a service in use, where a responder looks at the measurements instead. The result is a form with fixed choices, such as the release, the kind of effect, and whether it happened.
 
 **Only an effect that this launch has seen opens an incident.** Otherwise one false report could have a release withdrawn. The responder gets the form and not the report.
 
@@ -82,7 +82,7 @@ The proposal is one exception, for a launch that can do no harm. It installs the
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. The report becomes an open work item. Nobody has accepted it yet. A `reproduce` launch follows the report with that version, and loses its files.
+1. The report becomes an open work item, and somebody with access accepts its text. A `reproduce` launch follows the report with that version, and loses its files.
 2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and an agent starts.
 3. After the agent has withdrawn the release, new installs get the version before it. More `reproduce` launches try the older versions, and find none with the fault.
 4. Users learn from a notice which version is bad and what they have to do. The agent has seen which line deletes the files, and writes a `defect`. Another agent approves it, and there's no need for a problem.
@@ -94,8 +94,8 @@ A user reports in the tracker that the newest version of a library deletes files
 | What's left | Record |
 | --- | --- |
 | Nobody knows the cause, or it happened before | A [problem](../problem-management/problems.md) |
-| The cause is clear, and another agent agrees | A `defect` |
-| Something temporary is still in place, such as a hold on new releases | A change or a work item that ends it |
+| The cause is clear, and another agent agrees | A `defect`, under the [standing intent](../work-management/work-items.md#intent) for repairs |
+| Something temporary is still in place, such as a hold on an environment | A change or a work item that ends it |
 | afakt noticed it late, or a step was missing | A work item for the alarm, the check, or the step |
 | None of these | Nothing new. An example is an outage outside that a problem already covers |
 
@@ -105,7 +105,7 @@ A user reports in the tracker that the newest version of a library deletes files
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `reproduce` (new) | A report that nobody has accepted yet, and again before the incident ends | The form, which can open an incident or show that it's over |
+| `reproduce` (new) | An accepted report, and again before the incident ends | The form, which can open an incident or show that it's over |
 | `respond` (new) | An incident | Notes, requests for changes and withdrawals, work items, a workaround, and the summary |
 | `verify` | An end condition that no program can check | A verification |
 
@@ -114,5 +114,3 @@ If a `respond` launch ends without a result, the next one gets the timeline.
 ## Open questions
 
 1. **May an agent publish a notice about a bad release by itself?** The proposal is yes, with a fixed form for the versions, the effect, and the way out. The operator writes everything else that strangers read.
-2. **May a `reproduce` launch read a stranger's text?** Without the exception above, every report waits for the operator.
-3. **Who approves a `defect` from an incident?** It needs an [intent](../work-management/work-items.md#intent) from a person. The proposal is one standing intent for each product: what worked before has to work again.

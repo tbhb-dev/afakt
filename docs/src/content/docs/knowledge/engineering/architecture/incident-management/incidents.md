@@ -36,8 +36,9 @@ A **signal** is what points to an incident. The first one opens it.
 
 | Signal | Who opens the incident |
 | --- | --- |
-| An [alarm](../alarms/index.md) whose [definition](../alarms/definitions.md) says that it affects users | A program, at once |
-| Any other alarm | The agent that answers it, if users have trouble. It goes on as the responder |
+| An [alarm](../alarms/index.md) whose [definition](../alarms/definitions.md) says that it affects users | A program, at once. It opens the incident in the transaction that stores the alarm, and doesn't wait for an [event](../events/index.md) |
+| Any other alarm | The agent that answers it, if users have trouble. Then its launch ends, and a new agent becomes the responder, with its notes |
+| A check of an [environment](../change-management/environments.md#environments) that keeps failing | A program, at once |
 | Something that an agent notices during other work | That agent |
 | What the operator says | The agent that they said it to, or a command |
 | An alarm or an incident in an outside tool | The [integration](../project-management/integrations.md) |
@@ -128,7 +129,7 @@ Copies that people installed earlier still have the fault. afakt can't replace t
 afakt closes a `restored` incident as soon as it meets these conditions:
 
 1. The time to watch is over.
-2. There's a [problem](../problem-management/problems.md) for the cause, or a `defect` that somebody other than the responder has approved. A sentence in a note isn't enough.
+2. There's a [problem](../problem-management/problems.md) for the cause, or a `defect` that somebody other than the responder has approved. A sentence in a note isn't enough. If the same thing happens again, afakt opens a problem anyway.
 3. Each temporary step has a change or a work item that ends it.
 4. It has a summary.
 

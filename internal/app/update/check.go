@@ -95,6 +95,7 @@ type Updater struct {
 	Verifier     Verifier
 	Installation Installation
 	State        State
+	Schedule     Schedule
 	Notices      Notices
 	Platform     string // This system, as the list names it.
 	Path         string // The value of PATH.

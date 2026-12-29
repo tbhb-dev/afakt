@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 An **incident** is a time in which a product fails its users, or is about to. These pages say how afakt notices one, who acts, and what shows that it's over. That holds for hosted services, apps, and libraries.
 
-This page is a proposal. Nobody has built any of it. The only decision so far is that incidents, problems, changes, and releases each get a design of their own.
+This page is a proposal. Nobody has built any of it. The operator has decided this much so far: incidents, problems, changes, and releases each get a design of their own, and an incident can [end with a `defect`](incidents.md#conditions-for-closed) in place of a problem if its cause is clear.
 
 ## The model in one picture
 
@@ -71,4 +71,5 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 - **Incidents across projects.** Each project has its own record for now, even if one outage affects two of them.
 - **A public status page** for products with users outside.
+- **Reports without a wait.** A `reproduce` launch could read a stranger's report before anybody has accepted it, because it has no secrets and answers only with a form. That loosens a [protection](../../../../../../requirements/server/work-service/text-from-strangers.yaml), so it needs a yes from the operator.
 - **Exercises.** A test could cause an incident on purpose, as [alarms](../alarms/definitions.md#trying-out-a-new-alarm) already plan for their faults.

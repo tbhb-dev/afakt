@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://www.rfc-editor.org/rfc/rfc8785
+    title: RFC 8785, JSON Canonicalization Scheme
+x-afakt-id: 01mayhfwjnechbqr6aa885k58y
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: the JSON Canonicalization Scheme
+  fact: allows only numbers that fit into a 64-bit floating-point number
+x-afakt-consequence: Whole numbers above 2 to the power of 53 can change on the way, and the hash of the record then doesn't fit. afakt has to refuse them, or write them as text.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A successor of RFC 8785

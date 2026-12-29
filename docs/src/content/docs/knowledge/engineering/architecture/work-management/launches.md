@@ -32,7 +32,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | `build` | A work item | A [head](pulls.md#heads), and a pull for the first one |
 | `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
 | `review` | A [review](reviews.md), whatever its [subject](reviews.md#reviews) | Its [verdict](reviews.md#verdicts) |
-| `verify` | A [criterion](work-items.md#criteria), or one of the verifications that a requirement expects | A [verification](requirements.md#verifications) |
+| `verify` | A [criterion](work-items.md#criteria), one of the verifications that a requirement expects, or the [end condition](../incident-management/incidents.md#end-condition) of an incident | A [verification](requirements.md#verifications) |
 | `validate` | A goal | A [validation](requirements.md#validations). If a person has to sign the goal off, a recommendation for them |
 
 Work outside the code has more kinds, for [incidents](../incident-management/response.md#launches), [problems](../problem-management/causes.md#launches), [changes](../change-management/index.md#launches), and [releases](../release-management/publishing.md#launches).
@@ -43,7 +43,7 @@ After a review of a work item or a plan asked for changes, `write` and `plan` ca
 
 Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
 
-Some launches end without a result. Then the subject shows the failure. It still needs the work.
+Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping a launch also [pauses](waiting.md#pauses) the work behind it.
 
 ## Parts of the link
 
@@ -76,6 +76,6 @@ An [agent session](../../../terms/agent-session.md) has no subject, because one 
 
 ## Open questions
 
-1. **How do subjects and work keys fit together?** A [work key](../../../terms/work-key.md) keeps two launches from doing the same work at once. The proposal is the subject and the kind of work. A build also needs the repository, because one item can have a build in each of two repositories.
+1. **How do subjects and work keys fit together?** A [work key](../../../terms/work-key.md) keeps two launches from doing the same work at once. The proposal is the subject and the kind of work. A build also needs the repository and the target branch, because one item can have a build in each of two repositories, and one for each line of releases.
 2. **Where does a report go?** The proposal is a file that comes in through a pull, or a comment on the work item if it's short.
 3. **Do people's tasks need the same link?** A person can also plan, build, or review. The proposal is no, because each result already has its author.

@@ -53,11 +53,13 @@ This page is a proposal.
 
 **Nobody can take back the first publication.** Until then, afakt can still drop a release, for example because its build failed. After that, only a [withdrawal](publishing.md#withdrawals) is possible.
 
+**A failed build gets one more try.** If that fails too, afakt drops the release and opens a `defect` (proposed). Later releases often fail in the same way. Until somebody has fixed the `defect`, afakt adds them to it and doesn't open another one.
+
 **“Partly out” isn't a state,** because the publications show it.
 
 ## Versions
 
-A version stands for the same artifacts forever. afakt never builds it twice, and never uses the version of a dropped release again.
+A version stands for the same artifacts forever. After a successful build, afakt never builds it again. It never uses the version of a dropped release for another one.
 
 | Setting | What the number says | How afakt finds the next one |
 | --- | --- | --- |
@@ -72,7 +74,7 @@ For `semantic`, each pull says whether it breaks something for users or adds som
 
 | Setting | A release starts by itself |
 | --- | --- |
-| `merge` | After each merge that changes one of the product's artifacts |
+| `merge` | When the branch of a line has a merge that changes one of the product's artifacts, and no release contains it yet |
 | `schedule` | At a set time, if there's something new |
 | `request` | Never |
 
@@ -95,11 +97,11 @@ afakt publishes a release only under these conditions:
 
 ## Who decides
 
-**Releases don't need a person.** Other agents have reviewed each pull, and programs check the rest. If an agent requests a release, that's enough.
+**Releases don't need a person.** Other agents have reviewed each pull, and programs check the rest. If an agent requests a release, that's enough. That's also true for the first release of a product, and for a new public place.
 
 A person decides only in these cases:
 
-- **A channel can require a yes.** For an app in a store, that makes sense, because another company judges it under the operator's name. afakt gets it with a [question](../work-management/questions.md), and the answer is for this one release.
+- **An app for everybody in a store needs a yes,** because another company judges it under the operator's name. Any other channel can require one too. afakt gets it with a [question](../work-management/questions.md), and the answer is for this one release.
 - **Only the operator can remove that condition.** An agent that did it would give itself their authority.
 - **Only the operator can delete a version that people may use, or take a whole app out of a store.** Nobody can bring back a deleted version.
 
@@ -115,14 +117,14 @@ A **line** is a series of versions that gets fixes of its own, such as version 4
 
 - **An older line gets its branch with its first fix.** The branch starts at the newest release of that line.
 - **Each line needs a pull of its own.** The fix goes to the main branch first, or the next major version would have the defect again. If the code exists only in the old line, the pull goes straight there.
-- **It's still one work item,** with a criterion for each line.
+- **It's still one work item,** with a criterion for each line. Each of them [holds](../work-management/requirements.md#verifications) once the fix works on the branch of its line.
 - **A new major version can end the support of the oldest line.** Its notes say so. Nobody withdraws the old releases for that.
 
 **Who still uses an old version?** For the factory's own products, the contained products answer that. afakt can't know it about people outside, and only has the notes to tell them.
 
 ## Work items and releases
 
-For each [work item](../work-management/work-items.md), afakt works out where its result is out already. An item is out in a channel when the newest release there contains its merged pulls. With two lines, each counts its own pulls.
+For each [work item](../work-management/work-items.md), afakt works out where its result is out already. An item is out in a channel when the newest release there contains its merged pulls. It runs in an [environment](../change-management/environments.md#deployments) when the running deployment there has such a release. With two lines, each counts its own pulls.
 
 - **Nobody stores that as a state.** The answer can change, for example after a withdrawal.
 - **`done` doesn't wait for a release by itself.** Better tests are useful without one.

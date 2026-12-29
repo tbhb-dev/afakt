@@ -78,7 +78,7 @@ An **attempt** is one try to change what a destination has. It can put a release
 
 - **A review by a store is part of the attempt.** It's `running` until the store answers. After a no, it has `failed`, with the store's reasons.
 - **Each attempt uses the same artifacts.** If one of them is wrong, only a new release helps.
-- **After a lost answer, afakt looks first.** If the destination has this version with the same digest, the attempt succeeded. With another digest, afakt stops and tells the operator, because somebody else may have published there. Stores make [files of their own](https://developer.android.com/guide/app-bundle) from an upload, so there afakt compares the version and the number of the build.
+- **After a lost answer, afakt looks first.** If the destination has this version with the same digest, the artifacts are there. For a channel or a withdrawal, afakt also reads the tag, the list, or the mark. With another digest, afakt stops and tells the operator, because somebody else may have published there. Stores make [files of their own](https://developer.android.com/guide/app-bundle) from an upload, so there afakt compares the version and the number of the build.
 - **A channel moves last.** At each destination, the artifacts are there before the channel points to them.
 
 ## When only a part gets out
@@ -104,11 +104,11 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 3. **Tell the users.** The notes of the bad release and of its replacement both say what's wrong and what to do.
 4. **Find who contains it.** Each product of the factory whose newest release contains the bad code gets a `defect`. Other releases with it need a withdrawal too.
 
-**An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps.
+**An agent may withdraw a release alone.** It only stops the spread. Somebody can undo it. Deleting a version can break the builds of others. That's [up to the operator](releases.md#who-decides), as is taking a whole app out of a store. Even a leaked password is no reason, since only a new password helps. A withdrawal doesn't need an incident either. A library runs in the programs of other people, and its defects often arrive as reports.
 
 **A withdrawal doesn't stop what already runs.** No new deployment can use the release, and afakt [opens a change](../change-management/environments.md#environments) wherever it runs. Going back in one environment isn't a withdrawal, because the release may be fine elsewhere.
 
-**It doesn't need an incident.** A library runs in the programs of other people, and its defects often arrive as reports.
+**A withdrawal that fails is urgent.** If a destination still offers the release after 15 minutes (proposed), the operator gets a message with its address and the reason. A withdrawal also goes first there, ahead of every other attempt.
 
 ## Launches
 
@@ -118,12 +118,11 @@ Most releases need only programs, which can also write the notes from the titles
 | --- | --- | --- |
 | `notes`, a new kind | An `open` release with a `semantic` version, or with news that users have to understand | Its notes |
 | `review` | A release, if a channel requires a verdict | A verdict on its version and its notes |
-| `write` | A withdrawn release, or a publication that a destination refused | Work items, or a question |
+| `write` | A withdrawn release, one whose build failed twice, or a publication that a destination refused | Work items, or a question |
 | `verify` | A criterion about something that has to be out | A verification of the release |
 
 A `build` for an older line starts from the branch of that line, so a work item can have one for each line.
 
 ## Open questions
 
-1. **Who decides that a product goes to a new public place?** The proposal is the operator, once for each destination, because nobody can take that back. After that, releases go there without asking.
-2. **How long do old artifacts stay?** The proposal is forever for `semantic` versions. For `counted` ones, afakt keeps the newest ones and whatever still runs somewhere.
+1. **How long do old artifacts stay?** The proposal is forever for `semantic` versions. For `counted` ones, afakt keeps the newest ones and whatever still runs somewhere.

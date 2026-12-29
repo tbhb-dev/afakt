@@ -36,7 +36,7 @@ Everything in the knowledge base is a file in a repository, and afakt keeps the 
 | Requirement | System | What has to meet it | 1 |
 | System | Product | The system is one part of how it's built | 1 |
 | System | System | The bigger part that contains it | 0 or 1 |
-| Verification | Requirement or criterion | One attempt to show that it's met | 1 |
+| Verification | Requirement, criterion, end condition of an incident, or explanation of a problem | One attempt to show that it's met, or that it's right | 1 |
 | Validation | Goal | One judgment of the result | 1 |
 
 ## Systems
@@ -82,7 +82,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 | Part | Meaning |
 | --- | --- |
-| Subject | A criterion, or one of the verifications that a requirement expects. In both cases, it's one version of the text |
+| Subject | A criterion, one of the verifications that a requirement expects, the [end condition](../incident-management/incidents.md#end-condition) of an incident, or the [explanation](../problem-management/causes.md#explanations) of a problem. It's always one version |
 | Object | What it looked at, such as a commit, a release, or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
@@ -91,7 +91,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 
 A [check](reviews.md#checks) gives one result for a whole job. Each test in it that refers to a requirement gives a verification. A skipped test gives none.
 
-- **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item and of the items below it. If these are in two repositories, it looks at one commit from each. After another merge there, afakt starts a new verification, even if the last one passed.
+- **Code counts after the merge.** Before that, a verification of a head only shows whether the change could work. To finish an item, it has to look at the result of a [merge](pulls.md#merges) that contains every merged pull of the item and of the items below it. If these are in two repositories, it looks at one commit from each. If they're for two or more [lines](../release-management/releases.md#lines) of releases, each line counts by itself. The criterion for a line then looks at a merge that contains the pulls for that line. After another merge there, afakt starts a new verification, even if the last one passed.
 - **Missing isn't failed.** Without a verification, the item isn't `done`, but nobody has to build anything again.
 - **A new test has to fail without the change.** If it also passes on the commit before the merge, it doesn't show that the work made a difference.
 - **A requirement can break later.** The old item stays `done`, because its work was right at the time. afakt writes a new `defect` that refers to the requirement and the commit. If somebody changes the text of the requirement later, and the product doesn't meet it, that's new work too.

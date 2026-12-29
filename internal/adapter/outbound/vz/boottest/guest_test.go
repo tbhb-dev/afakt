@@ -66,7 +66,7 @@ func (g guest) call(method string, params any) (*control.Stream, error) {
 
 	err := control.Call(g.t.Context(), near, method, params, nil)
 
-	return control.NewStream(near), err //nolint:wrapcheck // The test prints it as it is.
+	return control.NewStream(near), err
 }
 
 // command has an ID of its own.

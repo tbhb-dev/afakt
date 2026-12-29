@@ -69,6 +69,8 @@ A reviewer needs the intent. It lets them ask whether the result is what the per
 
 Intent is a part of the work item, without a record of its own. Some intents take more than one piece of work. Then the item at the top has the intent, and its children are the pieces.
 
+**Repairs have a standing intent:** what worked before has to work again. The operator gave it once, for every product. It covers a `defect` from an incident, a problem, or a failed check on a target branch, a patch of a dependency, and a security fix. Another agent still has to approve the item. Anything new needs an intent of its own, and so does a major update.
+
 ## Criteria
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
@@ -123,7 +125,7 @@ The plan is a record of its own with versions, because it changes separately fro
 
 ## Progress
 
-A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. The item stores only what isn't recorded anywhere else:
+A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, and the pulls instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
 
 | State | Meaning |
 | --- | --- |

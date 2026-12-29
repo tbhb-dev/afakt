@@ -6,7 +6,6 @@ package shell_test
 import (
 	"context"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -22,7 +21,7 @@ type killed struct {
 }
 
 func (k killed) Shell(
-	context.Context, string, string, *os.File, io.Writer, io.Writer,
+	context.Context, string, string, io.Reader, io.Writer, io.Writer,
 ) (int, error) {
 	return 137, k.reason
 }

@@ -99,7 +99,9 @@ Sometimes that doesn't work, because a way back fails too, or because a step wit
 3. **An agent looks first.** A `prepare` launch reads the targets, because a step can have worked although its answer never arrived.
 4. **New steps lead forward or back,** starting from what's there now. They need a review like any others. An attempt that leads back ends as `undone` and not as `succeeded`, so the change is still `open`.
 
-If users notice something, that's also an incident. After the third failed attempt in a row, afakt stops and asks the operator.
+**Each step needs a [permit](../fdir/responses.md#restrictions) of its own.** After a stop, there are none, and the next step can't start. That holds even without a word about the stop, for example because Temporal is down at that moment.
+
+If users notice something, that's also an incident. After the third failed attempt in a row, afakt stops and asks the operator. As with launches, a failure that [a known fault explains](../work-management/waiting.md#kinds-of-wait) doesn't count.
 
 ## Programs, agents, and people
 

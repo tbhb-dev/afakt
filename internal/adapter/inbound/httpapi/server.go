@@ -16,7 +16,8 @@ import (
 	"sync"
 	"time"
 
-	"go.tbhb.dev/afakt/internal/app/launch"
+	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	sockets "go.tbhb.dev/afakt/internal/driver/sockets/host"
@@ -38,7 +39,8 @@ type Files interface {
 	Watch(service context.Context, interval time.Duration)
 }
 
-// Server is the API with everything behind it. Only Socket, Runtime, and Pull can be empty.
+// Server is the API with everything behind it. Only Socket, Runtime, Pull, OpenPart, and the
+// web UI's two fields can be empty.
 type Server struct {
 	Version, Project string
 
@@ -50,17 +52,22 @@ type Server struct {
 	Secrets  SecretService
 	Creator  SecretCreator
 	Profiles LLMProfileService
-	Launches launch.Service
+	Launches app.Service
 	Webhook  http.Handler
-	Pull     func(ctx context.Context, reference string) (digest string, err error)
+	// Web alone answers at WebAddresses, the web UI's host:port pairs.
+	Web          http.Handler
+	WebAddresses []string
+	Pull         func(ctx context.Context, reference string) (digest string, err error)
+	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
+	OpenPart func(digest string) (workload.ImagePart, error)
 
 	Requests *Requests
 	Checks   Checks
 	Files    Files
 }
 
-// Serve answers on the TCP address and the socket until ctx ends. After SIGHUP, it ends at
-// the first moment without a request.
+// Serve answers on the TCP address, the socket, and the web UI's addresses until ctx ends.
+// After SIGHUP, it ends at the first moment without a request.
 func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -91,7 +98,12 @@ func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 		return err
 	}
 
-	return s.serveAll(ctx, log, listeners, handler)
+	web, err := s.listenWeb(ctx, listeners)
+	if err != nil {
+		return err
+	}
+
+	return s.serveAll(ctx, log, listeners, handler, web)
 }
 
 func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, error) {
@@ -159,6 +171,30 @@ func (s *Server) listen(ctx context.Context, log *slog.Logger) ([]net.Listener, 
 	return listeners, nil
 }
 
+// listenWeb opens all of the web UI's listeners. If one fails, it closes them and api.
+func (s *Server) listenWeb(ctx context.Context, api []net.Listener) ([]net.Listener, error) {
+	var lc net.ListenConfig
+
+	web := make([]net.Listener, 0, len(s.WebAddresses))
+	for _, address := range s.WebAddresses {
+		listener, err := lc.Listen(ctx, "tcp", address)
+		if err != nil {
+			err = fmt.Errorf("listen on %s of server.web_addresses and server.web_port: %w",
+				address, err)
+
+			for _, opened := range append(api, web...) {
+				err = errors.Join(err, opened.Close())
+			}
+
+			return nil, err
+		}
+
+		web = append(web, listener)
+	}
+
+	return web, nil
+}
+
 // prepareFolder makes afakt's own folder private when the socket is in it, and warns when
 // that changed its permissions. It leaves any other folder alone, such as /tmp.
 func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
@@ -170,7 +206,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 
 	err := folders.PrepareDirectory(s.Runtime)
 	if err != nil {
-		return err //nolint:wrapcheck // Has the path.
+		return err
 	}
 
 	after, _ := os.Lstat(s.Runtime)
@@ -186,6 +222,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 // serveAll ends every listener when the first one ends.
 func (s *Server) serveAll(
 	ctx context.Context, log *slog.Logger, listeners []net.Listener, handler http.Handler,
+	web []net.Listener,
 ) error {
 	var watching sync.WaitGroup
 	defer watching.Wait() // After cancel, so that it logs nothing after the server's end.
@@ -195,13 +232,17 @@ func (s *Server) serveAll(
 
 	watching.Go(func() { s.Files.Watch(ctx, fileInterval) })
 
-	done := make(chan error, len(listeners))
+	done := make(chan error, len(listeners)+len(web))
 	for _, listener := range listeners {
 		go func() { done <- ServeListener(ctx, log, listener, handler, s.Checks) }()
 	}
 
+	for _, listener := range web {
+		go func() { done <- serve(ctx, log, listener, httpServer(s.Web), "listening for the web UI") }()
+	}
+
 	var result error
-	for range listeners {
+	for range cap(done) {
 		result = errors.Join(result, <-done)
 
 		cancel()

@@ -166,12 +166,12 @@ def bash(script: str, env: dict[str, str], cwd: Path | None = None) -> tuple[int
 def conclude(event: str, change: dict[str, Any]) -> int:
     """Run the final check of a run whose other jobs passed or stayed out."""
     jobs = ci()["jobs"]
-    off = ["smoke"] if event == "push" else ["vet"]
+    off = [] if event == "push" else ["vet"]
     results = {
         name: {"result": "skipped" if name in off else "success"}
         for name in jobs["conclusion"]["needs"]
     }
-    first = "github.event_name != 'push' && 'vet' || 'smoke'"
+    first = "github.event_name != 'push' && 'vet' || ''"
     assert first in step("conclusion", "Require successful checks")["with"]["skippable"]
     path = Path(".github/actions/ci-conclusion/action.yml")
     run = yaml.safe_load(path.read_text())["runs"]["steps"][-1]["run"]
@@ -190,6 +190,14 @@ def test_every_checkout_gives_up_on_a_slow_connection() -> None:
     assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
 
 
+def test_the_last_job_fetches_only_its_action() -> None:
+    # Every other job has passed by then, and a slow checkout would lose them all.
+    checkout = step("conclusion", "Check out the repository")["with"]
+    action = step("conclusion", "Require successful checks")["uses"]
+    assert checkout["sparse-checkout"] == action.removeprefix(".") + "/"
+    assert checkout["sparse-checkout-cone-mode"] is False
+
+
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
 def test_the_other_jobs_all_count(event: str) -> None:
     jobs = ci()["jobs"]
@@ -199,12 +207,25 @@ def test_the_other_jobs_all_count(event: str) -> None:
     }
     assert conclude(event, {}) == 0
     assert conclude(event, {"checks": {"result": "skipped"}}) == 1
-    only_here = "vet" if event == "push" else "smoke"
-    assert conclude(event, {only_here: {"result": "skipped"}}) == 1
+
+
+def test_only_a_pull_request_leaves_jobs_to_its_merge_group() -> None:
+    assert step("choose", "Choose the jobs")["env"] == {
+        "OWN_FILES_ONLY": "${{ github.event_name == 'pull_request' }}"
+    }
+    skippable = step("conclusion", "Require successful checks")["with"]["skippable"]
+    chosen = {
+        name for name, job in ci()["jobs"].items() if job.get("needs") == "choose"
+    }
+    assert chosen == {"binary", "kernel-boot", "arm-image", "agent-image"}
+    for name in chosen:
+        assert re.search(
+            rf"needs\.choose\.outputs\.\w+ == 'false' && '{name}'", skippable
+        )
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
-@pytest.mark.parametrize("name", ["lint", "docs"])
+@pytest.mark.parametrize("name", ["lint", "docs", "smoke"])
 @pytest.mark.parametrize("result", ["failure", "cancelled", "skipped", "abandoned"])
 def test_a_job_beside_the_tests_must_pass(event: str, name: str, result: str) -> None:
     assert "if" not in ci()["jobs"][name]
@@ -216,6 +237,7 @@ def run_bazel(
     where: tuple[str, str],
     selection: list[str] | None,
     status: int = 0,
+    matrix: dict[str, str] | None = None,
 ) -> tuple[int, list[str]]:
     """Run a job's step that builds and tests, with a stand-in for Bazel.
 
@@ -252,14 +274,34 @@ def run_bazel(
         lambda name: workflow_env[name[1]],
         step(*where)["run"],
     )
+    # As in Actions, a value that a machine's matrix doesn't set is empty.
+    run = re.sub(
+        r"\$\{\{ matrix\.(\w+) \}\}",
+        lambda name: (matrix or {}).get(name[1], ""),
+        run,
+    )
     code = bash(run, env, tmp_path)[0]
     return code, (tmp_path / "got").read_text().splitlines()
+
+
+def vet_targets(tmp_path: Path, selection: list[str] | None) -> list[str]:
+    """List what the machines of the job `vet` test, one after another."""
+    matrix = ci()["jobs"]["vet"]["strategy"]["matrix"]
+    # An `include` entry adds its values to the machine for its system.
+    machines = {system: {"system": system} for system in matrix["system"]}
+    for extra in matrix["include"]:
+        machines[extra["system"]] |= extra
+    return [
+        target
+        for system, machine in machines.items()
+        for target in run_bazel(tmp_path / system, VET, selection, matrix=machine)[1]
+    ]
 
 
 TESTS = ("checks", "Build and test affected targets")
 LINT = ("lint", "Lint Go code")
 DOCS = ("docs", "Build and test the docs")
-VET = ("vet", "Vet the code for Arm and Windows")
+VET = ("vet", "Vet the code for another system")
 SMOKE = ("smoke", "Smoke-test the rules")
 
 
@@ -269,14 +311,15 @@ SMOKE = ("smoke", "Smoke-test the rules")
 def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, selection)
     docs = run_bazel(tmp_path / "docs", DOCS, selection)
-    vet = run_bazel(tmp_path / "vet", VET, selection)
+    vet = vet_targets(tmp_path, selection)
     smoke = run_bazel(tmp_path / "smoke", SMOKE, selection)
     assert "//:golangci_lint_test" in lint[1]
     assert "//docs/..." in docs[1]
-    assert "//:nogo_windows_amd64_test" in vet[1]
+    assert "//:nogo_windows_amd64_test" in vet
+    assert "//:golangci_lint_linux_arm64_test" in vet
     assert smoke == (0, ["//test/rules:rules_smoke"])
     assert "_LINT_PACKAGES=only:a\n" in (tmp_path / "lint/all").read_text()
-    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1] + smoke[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
     got = run_bazel(tmp_path / "tests", TESTS, selection)
     assert got == (0, [*selection, *others])
 
@@ -284,17 +327,18 @@ def test_no_target_falls_between_the_jobs(tmp_path: Path, selection: list[str]) 
 def test_main_tests_every_target_in_one_of_the_jobs(tmp_path: Path) -> None:
     lint = run_bazel(tmp_path / "lint", LINT, None)
     docs = run_bazel(tmp_path / "docs", DOCS, None)
-    vet = run_bazel(tmp_path / "vet", VET, None)
+    vet = vet_targets(tmp_path, None)
+    smoke = run_bazel(tmp_path / "smoke", SMOKE, None)
     assert "//:golangci_lint_test" in lint[1]
     assert "--repo_env=AFAKT_LINT_PACKAGES=all" in (
         (tmp_path / "lint/all").read_text().splitlines()
     )
-    others = [f"-{target}" for target in lint[1] + docs[1] + vet[1]]
+    others = [f"-{target}" for target in lint[1] + docs[1] + smoke[1] + vet]
     got = run_bazel(tmp_path / "tests", ("checks", "Run all tests"), None)
     assert got == (0, ["//...", *others])
 
 
-DISK_JOBS = [("ci.yml", "checks"), ("ci.yml", "lint"), ("ci.yml", "docs")]
+DISK_JOBS = [("ci.yml", name) for name in ("checks", "lint", "docs", "smoke")]
 DISK_JOBS += [("mac-cache.yml", "build"), ("mac-cache.yml", "windows")]
 
 
@@ -317,15 +361,22 @@ def test_only_main_saves_a_disk_cache_for_the_jobs_that_restore_it() -> None:
         for used in action_steps(action)
         if used.get("uses", "").startswith("actions/cache/")
     ]
-    restore, lookup, save = (cache["with"] for cache in caches)
+    restore, *lookups, save = (cache["with"] for cache in caches)
     assert restore["key"] == save["key"]
-    # A lookup with another path finds nothing, and the job passes anyway.
-    assert lookup["path"] == save["path"] == restore["path"]
-    assert lookup["restore-keys"] == "bazel-disk-macOS-"
-    # A real restore would put these files into the cache that gets saved next.
-    assert lookup["lookup-only"] is True
-    # On a Mac, it would keep the old cache in use, too.
-    assert caches[1]["if"] == "runner.os == 'Linux'"
+    # Only with this on both sides can a Linux job find the Windows cache.
+    assert restore["enableCrossOsArchive"] is save["enableCrossOsArchive"] is True
+    assert [lookup["restore-keys"] for lookup in lookups] == [
+        "bazel-disk-macOS-",
+        "bazel-disk-Windows-",
+    ]
+    for cache, lookup in zip(caches[1:], lookups, strict=False):
+        assert lookup["key"] == lookup["restore-keys"] + "${{ github.sha }}"
+        # A lookup with another path finds nothing, and the job passes anyway.
+        assert lookup["path"] == save["path"] == restore["path"]
+        # A real restore would put these files into the cache that gets saved next.
+        assert lookup["lookup-only"] is True
+        # On a Mac, it would keep the old cache in use, too.
+        assert cache["if"] == "runner.os == 'Linux'"
 
 
 def action_steps(name: str) -> list[dict[str, Any]]:
@@ -400,7 +451,7 @@ def builds(job: dict[str, Any], *, by_line: bool = True) -> set[str]:
     return found
 
 
-@pytest.mark.parametrize("job", ["checks", "lint", "files", "choose"])
+@pytest.mark.parametrize("job", ["checks", "lint", "choose"])
 def test_ci_base(job: str) -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     bases = f"{PR_BASE} || {QUEUE_BASE} || {PUSH_BASE}"
@@ -421,7 +472,8 @@ def test_the_tests_wait_for_the_caches() -> None:
     assert caches["uses"] == "./.github/actions/remote-cache"
     assert wait["wait"] == caches["id"]
     assert "continue-on-error" not in caches | wait
-    first = next(step for step in steps if "bazel " in step.get("run", ""))
+    # A fetch uses no results, so main's can overlap with the caches.
+    first = next(s for s in steps if re.search("bazel (?!fetch)", s.get("run", "")))
     order = [caches, step("checks", "Select affected targets"), wait, first]
     assert order == sorted(order, key=steps.index)
 
@@ -456,7 +508,7 @@ def test_new_commits_are_scanned() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/ci.yml").read_text())
     steps = [
         step
-        for step in workflow["jobs"]["files"]["steps"]
+        for step in workflow["jobs"]["lint"]["steps"]
         if "//:gitleaks_history_test" in step.get("run", "")
     ]
     assert len(steps) == 1

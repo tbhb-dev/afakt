@@ -34,7 +34,7 @@ Nobody has to fill in an inventory first. afakt adds a target when a change name
 
 ## Environments
 
-An environment is a place where a product runs, and where the project picks the release. If other people pick it, there's no environment, because afakt neither reaches nor sees their computers.
+An environment is a place where a product runs, and where the project picks the release. In the API, it's a target like any other. If other people pick it, there's no environment, because afakt neither reaches nor sees their computers.
 
 Besides the parts of every target, it has these:
 
@@ -43,10 +43,20 @@ Besides the parts of every target, it has these:
 | [Products](../project-management/products.md) | What runs there | 1 or more |
 | Follows | For each product, the [channel](../release-management/publishing.md#channels) and the [line](../release-management/releases.md#lines) whose newest release belongs here. Without one, somebody picks each release | 0 or 1 for each |
 | Disposable | Nobody depends on it, and afakt can make it again. A preview of a pull is an example | Yes or no |
+| Checks | What shows that the products work there, such as a request to an address. afakt runs them all the time, and not only after a deployment | 1 or more, or none if it's disposable |
 
 **If the newest release there neither runs in the environment nor has a change that brings it there, afakt opens one.** That's the case after a new release, and also after a withdrawal. afakt waits if that release counts as failed, or if somebody went back from it in this environment. Whoever decides what an environment follows has decided that for every later release too.
 
 **The order between environments belongs to the channel.** It can accept only releases that have worked in the test environment, for example. Production follows that channel, and doesn't have to know about the test environment.
+
+**An environment shows why a product isn't up to date there.** Beside the release that runs, it has the newest one that belongs there. If they differ, it lists the reasons, each with its start and whoever can end it:
+
+| Reason | Shown with it |
+| --- | --- |
+| A [hold](#holds) | Its author, and what ends it |
+| The change waits | [What it waits for](../work-management/waiting.md), such as a verdict, an answer, or another attempt |
+| The release has failed here, or somebody went back from it | The deployment and its reason. There's no change, so only the environment shows this |
+| The release isn't in the channel yet | The condition that it doesn't meet |
 
 ## Deployments
 
@@ -65,6 +75,8 @@ A change is what somebody does, and a deployment is what's there afterward.
 | `running` | Its checks passed. In one environment, that's true for at most one deployment of a product |
 | `failed` | A check failed. The one before it stays, or comes back |
 | `ended` | Another one took its place, or somebody removed the product |
+
+**A `running` deployment can break later.** If a check of the environment fails three times in a row (proposed), that opens an [incident](../incident-management/incidents.md). While an attempt runs there, it goes back first, and the incident opens if the check still fails afterward.
 
 Later, going back to an earlier release makes another deployment, with a change of its own.
 

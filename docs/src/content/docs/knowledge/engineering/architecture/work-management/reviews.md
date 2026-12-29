@@ -31,6 +31,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Pull](pulls.md) | Does the change do what the work item and the plan say? | The [head](pulls.md#heads), and the versions of the items and the plan |
 | [Change](../change-management/changes.md) | Does it do what it's for, and would each way back work? | The version of its [steps](../change-management/changes.md#steps) |
 | [Explanation of a problem](../problem-management/causes.md#the-review) | Can the data of the cases refute it? | The version of the explanation |
+| [Acceptance of a problem](../problem-management/problems.md#acceptance) | Is living with it better than the fix? | The version of the proposal |
 | [Release](../release-management/releases.md) | Do its version and its notes fit what's in it? | Its commits and its notes |
 
 A review exists before anybody has judged anything. afakt opens one as soon as a version needs it, and the subject then waits for the verdict.
@@ -66,7 +67,7 @@ Only a verdict lets work go on. If a launch ends without one, the review is stil
 
 **A verdict counts only if the reviewer may judge work in this project.** On a public repository, anybody can write a review. For an approval from a forge, afakt also has to know which versions of the work items and the plan the reviewer saw.
 
-**A reviewer never judges their own work.** For an agent, both the launch and the session have to be different from the ones behind that version. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
+**A reviewer never judges their own work.** For an agent, the reviewer is another agent, on a provider that didn't help write that version, as [Providers](../agents/identity.md#providers) says. Its launch and session differ too. The forge can't enforce this, because it only compares accounts, and all agents can share one. afakt checks it from its own records.
 
 ### Findings
 
@@ -90,7 +91,9 @@ A check has a name, a state, and the commit of a repository that it ran on. It's
 
 Often, the commit is the head of a pull, or the one that the queue tested for a [merge](pulls.md#merges). It can also be any other commit.
 
-**A check doesn't need a pull.** Some run on the target branch after a merge, or once a day. A failure there is a record like any other, so people and agents can hear about it.
+**A check doesn't need a pull.** Some run on the target branch after a merge, or once a day. A failure there is a record like any other.
+
+**A failed check on a target branch stops the merges there** (proposed). First, afakt repeats it on the same commit. If it passes, that's a case for a [problem](../problem-management/problems.md#when-afakt-opens-a-problem). If it fails again, afakt opens a `defect` under the [standing intent](work-items.md#intent) for repairs. Until the check passes, only a pull for that `defect` can merge.
 
 **Sometimes the forge can't even start a check,** for example because of a mistake in the file that describes it. afakt then records a failed check for that commit, which says so in place of a name.
 
