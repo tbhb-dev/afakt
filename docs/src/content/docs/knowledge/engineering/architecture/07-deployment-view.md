@@ -39,7 +39,7 @@ If the machine is to run workloads, an `afakt-worker` runs beside the server, wi
 
 ## Worker hosts
 
-Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. How to install supervisors as services and hand them over in a worker upgrade is open.
+Workers run directly on their hosts, not in containers, because they start lightweight virtual machines. Each workload supervisor is its own process, `afakt-workload`, with a confined child, `afakt-workload-proxy`, that reads what the guest sends. On macOS a custom sandbox profile confines the child. A worker restart leaves the supervisor running. [Supervision](workloads/supervision.md#start) says how it stays on each system, and [how the next worker adopts it](workloads/supervision.md#adoption).
 
 | | macOS | Linux | Windows |
 | --- | --- | --- | --- |
