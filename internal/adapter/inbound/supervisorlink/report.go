@@ -22,7 +22,7 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const reportLimit = 64 << 10
+const reportLimit, unavailable = 64 << 10, http.StatusServiceUnavailable
 
 // reports returns the route and a stop that waits even for a database call
 // that outlasts HTTP shutdown. No handler can start another save after stop.
@@ -52,7 +52,7 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 		defer saves.RUnlock()
 
 		if opts.Reports == nil {
-			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
+			refuse(ctx, log, writer, "", unavailable, "workers-unavailable",
 				"worker reports need a direct connection to PostgreSQL")
 
 			return
@@ -62,8 +62,7 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 		defer end()
 
 		if !admitted || setup != nil {
-			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
-				"try again shortly")
+			refuse(ctx, log, writer, "", unavailable, "workers-unavailable", "try again shortly")
 
 			return
 		}
@@ -84,10 +83,11 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 			refuse(ctx, log, writer, report.ID, http.StatusConflict, "name-in-use",
 				"the worker ID and name conflict")
 		case err != nil:
-			refuse(ctx, log, writer, report.ID, http.StatusServiceUnavailable,
+			refuse(ctx, log, writer, report.ID, unavailable,
 				"database-unavailable", "couldn't save the report")
 		default:
 			writer.Header().Set("Content-Type", "application/json")
+
 			if json.MarshalWrite(writer, serverv1.WorkerReportAnswer{}) != nil {
 				log.DebugContext(ctx, "worker disconnected")
 			}
@@ -108,6 +108,7 @@ func refuse(ctx context.Context, log *slog.Logger, writer http.ResponseWriter,
 	}
 	writer.Header().Set("Content-Type", "application/problem+json")
 	writer.WriteHeader(status)
+
 	err := json.MarshalWrite(writer, problem)
 	log.WarnContext(ctx, "refused worker report", "code", code, "worker_id", identifier,
 		"trace_id", problem.TraceId, "disconnected", err != nil)

@@ -247,6 +247,58 @@ func TestModelRequests(t *testing.T) {
 	}
 }
 
+const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
+	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
+	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+
+func checkReport(t *testing.T, link, body string, status int, want string) {
+	t.Helper()
+
+	got, answer := caller(t, unixNetwork, link)("POST /v1/worker-reports", body)
+	if got != status || !strings.Contains(answer, want) {
+		t.Errorf("report: %d %s, want %d %s", got, answer, status, want)
+	}
+}
+
+func checkReports(t *testing.T, link string, database *sql.DB) {
+	t.Helper()
+
+	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
+	for _, pair := range [][2]string{
+		{`"run":3`, `"run":0`},
+		{"sequence", "other"},
+		{"amd64", "amd64", "x": "x"},
+		{`"sequence":1`, `"sequence":0`},
+		{`"version":"dev",`, ""},
+		{`"run":3`, `"run":"3"`},
+		{`"name"`, `"name":"same","name"`},
+		{"}]}", "}]}!"},
+		{"worker_0", "worker_8"},
+		{"8GiB", "0.5GiB"},
+		{"1MiB", "9223372036854775808B"},
+		{"true", "false"},
+		{`"reason":""`, `"reason":"busy"`},
+		{reportBody, full + " "},
+	} {
+		checkReport(
+			t,
+			link,
+			strings.Replace(reportBody, pair[0], pair[1], 1),
+			400,
+			"invalid-request",
+		)
+	}
+
+	checkReport(t, link, full, 200, "{}")
+	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 409, "name-in-use")
+	checkReport(t, link, strings.Replace(reportBody, "8GiB", "9GiB", 1), 200, "{}")
+
+	const saved = "SELECT 1 FROM workers WHERE name='studio' AND capacity_memory_bytes=9663676416"
+	requireOK(t, database.QueryRowContext(t.Context(), saved).Scan(new(int)))
+}
+
 // A locked database fails one request in words of its own, and the next one after the
 // lock works at once.
 func TestModelRequestsWithLockedDatabase(t *testing.T) {
@@ -258,13 +310,16 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	createProfile(t, state, values)
 
 	next, upstream := standIn(t)
-	ask := supervisor(t, filepath.Join(state, "link.sock"))
-	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
+	link := filepath.Join(state, "link.sock")
+	ask := supervisor(t, link)
+	status, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
 	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
 	requireOK(t, err)
 
 	defer func() { requireOK(t, database.Close()) }()
+
+	checkReports(t, link, database)
 
 	other, err := database.Conn(ctx)
 	requireOK(t, err)
@@ -278,10 +333,30 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	ask(http.StatusServiceUnavailable, refusal)
 
 	_, err = other.ExecContext(ctx, "ROLLBACK")
-	requireOK(t, errors.Join(err, other.Close()))
-
+	requireOK(t, err)
 	finish(t, next, ask(http.StatusOK, "one "))
-	requireOK(t, stop())
+
+	_, err = other.ExecContext(ctx, "BEGIN EXCLUSIVE")
+	requireOK(t, err)
+
+	go checkReport(t, link, reportBody, 503, "database-unavailable")
+
+	for _, body := status("GET /api/v1/server", ""); !strings.Contains(body, `"requests":1,`); {
+		_, body = status("GET /api/v1/server", "")
+	}
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- stop() }()
+
+	waitGone(t, link, values, 1)
+	select {
+	case <-stopped:
+		t.Fatal("stopped during a report")
+	case <-time.After(saveMargin):
+	}
+
+	_, err = other.ExecContext(ctx, "ROLLBACK")
+	requireOK(t, errors.Join(err, other.Close(), <-stopped))
 }
 
 // serveModels answers model requests with the secrets of claude-code:try and

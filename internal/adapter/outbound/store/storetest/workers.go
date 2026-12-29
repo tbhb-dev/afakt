@@ -138,7 +138,7 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 }
 
 // WorkerReports races two connections, then checks the saved row after both close.
-func WorkerReports(t *testing.T, first, second records.Store, database *sql.DB) {
+func WorkerReports(t *testing.T, first, second records.Store, driver, path string) {
 	t.Helper()
 
 	var report worker.Report
@@ -153,6 +153,7 @@ func WorkerReports(t *testing.T, first, second records.Store, database *sql.DB) 
 
 	must(t, <-done)
 
+	database := OpenSQL(t, driver, path)
 	execute(t, database, `UPDATE workers SET revision=3,is_unschedulable=true,user_labels='{"a":1}'
 		WHERE name='studio' AND version='old'`)
 
@@ -172,14 +173,10 @@ func WorkerReports(t *testing.T, first, second records.Store, database *sql.DB) 
 	must(t, first.Close())
 	must(t, second.Close())
 
-	var count int
+	must(t, database.Close())
 
-	const saved = `SELECT count(*) FROM workers WHERE name='studio' AND version='new'
+	const saved = `SELECT 1 FROM workers WHERE name='studio' AND version='new'
 		AND revision=3 AND is_unschedulable AND user_labels='{"a":1}' AND report_sequence=2
 		AND updated_at=reported_at AND removed_at IS NOT NULL`
-	must(t, database.QueryRowContext(ctx, saved).Scan(&count))
-
-	if count != 1 {
-		t.Fatal("lost or changed the worker")
-	}
+	must(t, OpenSQL(t, driver, path).QueryRowContext(ctx, saved).Scan(new(int)))
 }

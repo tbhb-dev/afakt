@@ -95,11 +95,12 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := emptySchema(t)
+	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), "pgx", path)
+
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 
 	storetest.Workers(t, database, storetest.PostgresWorkerColumns)
-	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), database)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, store, database)
 	storetest.LLMProfiles(t, store, store)

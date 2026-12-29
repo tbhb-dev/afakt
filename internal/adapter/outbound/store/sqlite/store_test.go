@@ -32,11 +32,12 @@ func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), "sqlite", path)
+
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
 	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
-	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), database)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
