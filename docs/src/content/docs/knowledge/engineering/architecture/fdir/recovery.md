@@ -103,13 +103,13 @@ The flight software of the National Aeronautics and Space Administration (NASA) 
 
 - **Every action is in the history,** with its fault, its subject, and the result of the checks after it. One that worked is no secret.
 - **The error that refuses new work says that afakt is fixing it,** and what it's doing.
-- **A fault that afakt fixes again and again becomes an issue.** Recovery keeps afakt going, but the cause is still there.
+- **A fault that afakt fixes again and again becomes a [problem](../problem-management/index.md).** Recovery keeps afakt going, but the cause is still there.
 
 ## How it grows
 
 Every fault page has recovery actions, or the reason why afakt can't fix the fault by itself. The index of faults shows both, so the gaps are easy to find.
 
-When an agent has fixed the same fault twice in the same way, that's a candidate for a new action. [Triage](../../../processes/fault-management/triage-a-failure.md) files the issue. This way, there are fewer alarms over time.
+When an agent has fixed the same fault twice in the same way, that's a candidate for a new action. [Triage](../../../processes/fault-management/triage-a-failure.md) files the work item. This way, there are fewer alarms over time.
 
 ## Recovery isn't a fallback
 

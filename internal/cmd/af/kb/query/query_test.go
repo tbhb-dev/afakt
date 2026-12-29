@@ -45,6 +45,8 @@ func execute(t *testing.T, format string, run query.Run, args ...string) (string
 		Changed:  nil,
 		Query:    nil,
 		Assemble: nil,
+		Run:      nil,
+		RunTests: nil,
 	}
 	cmd := query.NewCmdQuery(deps, func() (cmdutil.OutputMode, error) { return mode, nil }, run)
 	cmd.SetArgs(args)
@@ -72,8 +74,8 @@ func TestOutput(t *testing.T) {
 	}{
 		"results": {
 			kbquery.Answer{Read: 3, Unmatched: nil, Unreadable: []string{"bad\x1b.md"}, Results: []kbquery.Result{
-				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long},
-				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: ""},
+				{ID: "id\x1b1", Path: "a.md", Type: "Fruit", Status: "ri\x1bpe", Title: "A\x1bpple", Description: long, Rule: nil},
+				{ID: "", Path: "b.md", Type: "", Status: "", Title: "b.md", Description: "", Rule: nil},
 			}},
 			"2 results. Read 3 files.\n" +
 				"Can't read 1 file. Run `af kb check` to see why.\n  bad\\x1b.md\n" +
@@ -83,6 +85,27 @@ func TestOutput(t *testing.T) {
 				`"unmatched_filters":[],"unreadable_total":1,"unreadable":["bad\u001b.md"],"results":[` +
 				`{"id":"id\u001b1","path":"a.md","type":"Fruit","status":"ri\u001bpe","title":"A\u001bpple","description":"` +
 				long + `"},{"id":"","path":"b.md","type":"","status":"","title":"b.md","description":""}]}` + "\n",
+		},
+		"rules": {
+			kbquery.Answer{Read: 2, Unmatched: nil, Unreadable: nil, Results: []kbquery.Result{
+				{
+					ID: "", Path: "a.yaml", Type: "Rules", Status: "", Title: "A", Description: "",
+					Rule: &kbquery.Rule{ID: "a-002", State: "active", Level: "must", Text: "Do\nit."},
+				},
+				{
+					ID: "", Path: "b.yaml", Type: "Rules", Status: "", Title: "B", Description: "",
+					Rule: &kbquery.Rule{ID: "a-001", State: "retired", Level: "", Text: ""},
+				},
+			}},
+			"2 results. Read 2 files.\n" +
+				"A\n  Rules, no status, no ID\n  a.yaml\n  a-002, active, must: Do\\nit.\n" +
+				"B\n  Rules, no status, no ID\n  b.yaml\n  a-001, retired\n",
+			`{"schema_version":"v1","files_read":2,"results_total":2,"results_shown":2,` +
+				`"unmatched_filters":[],"unreadable_total":0,"unreadable":[],"results":[` +
+				`{"id":"","path":"a.yaml","type":"Rules","status":"","title":"A","description":"",` +
+				`"rule":{"id":"a-002","state":"active","level":"must","text":"Do\nit."}},` +
+				`{"id":"","path":"b.yaml","type":"Rules","status":"","title":"B","description":"",` +
+				`"rule":{"id":"a-001","state":"retired"}}]}` + "\n",
 		},
 		"nothing": {
 			kbquery.Answer{Read: 1, Unmatched: []string{"tag:\x1b"}, Unreadable: nil, Results: nil},
@@ -118,6 +141,7 @@ func numbered(unreadable, results int) kbquery.Answer {
 			Status:      "",
 			Title:       fmt.Sprintf("title-%04d", results-index),
 			Description: strings.Repeat("x", 100),
+			Rule:        nil,
 		})
 	}
 

@@ -37,8 +37,6 @@ var (
 
 // StoreCapabilities describes what a store does with its items.
 type StoreCapabilities struct {
-	// GuardsPrograms says that other programs of the same user are kept out.
-	GuardsPrograms bool
 	// MayPrompt says that a call can open a window and wait for a person.
 	MayPrompt bool
 	// MaxBytes is the size of the largest value, or zero without a known limit.

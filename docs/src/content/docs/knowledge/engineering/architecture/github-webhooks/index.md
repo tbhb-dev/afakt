@@ -1,0 +1,102 @@
+---
+type: Index
+title: GitHub webhooks architecture
+description: The way of a webhook from GitHub into afakt, with the public address, the secret, and the steps to build it, for people and agents who build it.
+status: draft
+updated: "2026-12-28"
+tags: [afakt, events, github, architecture]
+sidebar: {label: Overview, order: 0}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# GitHub webhooks architecture
+
+GitHub sends a webhook, which is a message over HTTPS, when something happens in a repository. afakt turns it into an [external event](../events/index.md), so that a new pull request or a comment can start work within seconds. Most of this is a proposal. [Today](#today) says what exists.
+
+## The whole in five minutes
+
+![GitHub sends a webhook over HTTPS to a public address that passes on only this route. In afakt server, the webhook goes through a size limit, the signature check, a rate limit, and the translation into one external event. The event goes to the stream AFAKT_EXTERNAL_EVENTS, and from there to the integration service.](./delivery-path.d2)
+
+- **A webhook only tells afakt where to look.** The receiver keeps the numbers that identify the record. It throws the rest away, such as titles and comments.
+- **Nobody can make afakt do something with a false webhook.** The receiver refuses one without the right signature.
+- **afakt works without webhooks too.** The integration service compares its records with GitHub from time to time. Webhooks only make it faster, so a home server doesn't need a public address.
+- **The receiver doesn't make decisions.** It can't tell which project a webhook is for, and it doesn't start work.
+
+The table of GitHub's events is in [Translation](translation.md). [Receiving](receiving.md) has the answers to GitHub, the limits, and the faults.
+
+## App and secret
+
+**The operator creates a private GitHub App for their afakt (proposed),** and installs it for the repositories where afakt works. [Its webhook](https://docs.github.com/en/webhooks/types-of-webhooks) covers them all with one address and one secret.
+
+**It has to be private.** Any GitHub user could [install a public one](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private), and GitHub would sign the webhooks from their repositories with the operator's secret. GitHub installs a private one only on the account where somebody registered it. For repositories in two organizations, the operator needs two Apps, and the receiver accepts the secret of each.
+
+| Way | Advantage | Disadvantage |
+| --- | --- | --- |
+| **An App with one secret** | The operator sets it up once, also for repositories that come later | Whoever has the secret can send false webhooks for every repository |
+| A webhook and a secret for each repository | A stolen secret affects one repository | Somebody has to set up each repository. An App doesn't offer this |
+
+A false webhook does little harm, because afakt reads the record at GitHub before it changes anything. The worst case is needless calls to GitHub, so one secret is enough.
+
+**The secret is in afakt's [secret store](../secrets/index.md),** in place of the file that the server reads today (proposed). afakt refuses one with fewer than 32 characters.
+
+**A new secret doesn't lose webhooks.** While the operator changes it, the receiver accepts the old one as well, for a day at most. After a theft, the operator can end the old one at once.
+
+## The way in from the internet
+
+GitHub's servers have to reach the receiver, but afakt's API must not be open to the internet.
+
+**The receiver gets an address of its own in the server (proposed).** It listens on its own port, which has only the one route. A mistake in a proxy then can't expose the API or the web UI. The server doesn't open the port until the operator sets it.
+
+In front of it, the operator puts whatever they already use:
+
+| Way | Good for | Disadvantage |
+| --- | --- | --- |
+| Their own reverse proxy, or a tunnel service | Everyone with a server or a domain | One more thing to set up. It sees titles, comments, and code from private repositories in clear text |
+| No public address | A server at home, or a first try | Changes on GitHub show up only at the next comparison |
+| A separate service that receives webhooks and passes them on through NATS | Companies that already have one | afakt would need a second way in, with other messages |
+
+**This design leaves out the third way,** because afakt would depend on a service that isn't part of it.
+
+**The proxy or tunnel should let in only GitHub's own addresses,** as [GitHub recommends](https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks). On its own, the receiver can't cope with thousands of false requests. Any log of the bodies there should be off, too.
+
+## Security
+
+Comments and titles come from strangers, because anybody can write them in a public repository. The [table of threats](receiving.md#threats) has the details. These are the main points:
+
+- **Text from GitHub doesn't get past the receiver.** The event has numbers, the hash of a commit, times, and for a push the name of a branch. That name [can come from a stranger](translation.md#allowed-values) too.
+- **The receiver reads a webhook only after it has checked the signature.**
+- **Webhooks can't use up afakt's calls to GitHub.** They have [a share of their own](receiving.md#calls-to-github).
+- **It doesn't keep the original,** and doesn't write any of it to a log. GitHub shows the operator each delivery of the last three days.
+
+## Neutral and GitHub's own parts
+
+| Part | For GitHub only? |
+| --- | --- |
+| The route, the signature, and the translation | Yes |
+| The event, its kinds, and its stream | No. A second forge would send the same types, with another `source` |
+| The integration service's reading | Partly. It has an adapter for each forge |
+
+afakt starts with GitHub alone, so this design goes no further.
+
+## Steps
+
+1. **The first kind of event.** The receiver translates webhooks about pull requests, and publishes them. That replaces the log line for a push. It also brings the stream and its settings.
+2. **The first reader.** The integration service reads the pull request at GitHub and updates afakt's record.
+3. **The port and the limits,** before anybody opens the receiver to the internet.
+4. **Pushes, reviews, checks, comments, and issues,** each together with its reader.
+5. **The alarm** for webhooks that stop coming, on servers with an address for them.
+
+## Choices that are open
+
+| Choice | Recommendation |
+| --- | --- |
+| How GitHub reaches afakt's own servers | A tunnel that passes on only this route, after step 3. Until then, they compare with GitHub |
+| Whether afakt keeps the original webhook for a while | No. The integration service reads GitHub anyway, and GitHub keeps each delivery for three days |
+
+## Today
+
+- `POST /webhooks/github` is on the same port as the API. It [checks the signature](../../../../../../../../internal/adapter/inbound/webhook/github.go) with one secret from a file.
+- It reads only pushes to the default branch, and writes a log line for each.
+- afakt doesn't publish events to NATS, and can't read pull requests from GitHub yet.

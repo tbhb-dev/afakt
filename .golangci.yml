@@ -60,10 +60,14 @@ linters:
     nolintlint:
       require-explanation: true
       require-specific: true
+    testpackage:
+      # The default, and _internal_unix_test.go, where test/systems wants _unix for code that Linux and macOS share.
+      skip-regexp: '(export|internal)_test\.go|_internal_unix_test\.go$'
     forbidigo:
       analyze-types: true
       forbid:
-        - pattern: "^time\\.Now$"
+        - pattern: '^time\.(Now|Since|Until|Sleep|After|AfterFunc|Tick|NewTimer|NewTicker)$'
+          pkg: '^time$'
           msg: "Pass the clock into domain code"
         - pattern: '^fmt\.Print(f|ln)?$'
           pkg: '^fmt$'
@@ -207,9 +211,6 @@ linters:
   exclusions:
     paths: ['^vendor/']
     rules:
-      # Reason: the new wrapcheck setting needs fewer comments. The change that removes them ends this.
-      - linters: [nolintlint]
-        text: 'is unused for linter "wrapcheck"'
       - path-except: '(^|/)internal/domain/'
         linters: [forbidigo]
         text: '(Pass the clock into|Return the text from) domain code'

@@ -2,12 +2,9 @@
 description: Concepts that apply across afakt's building blocks.
 generated:
   - role: generated
-    harness: claude-code:2.1.353
-    model: anthropic:claude-opus-5-5
-    effort: medium
-    surface: cli
-    session: sha-256-64:6b1619eb031cf87a
-    at: "2026-12-20T17:00:41Z"
+    harness: claude-code
+    model: anthropic:claude-opus-5-6
+    at: "2026-12-25T04:30:10Z"
 status: draft
 updated: "2026-12-28"
 tags: [afakt, architecture]
@@ -31,13 +28,11 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
 
-`main` isn't there yet: `internal/domain/port` still has some of these values and errors. They move to `internal/domain/<area>`, and the package goes away (planned).
-
 ## Sources of truth
 
 | Owner | Truth |
 | --- | --- |
-| Database | Fenced and queryable state: launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. |
+| Database | Fenced and queryable state: launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
 | JetStream object store | Prompts, inputs, artifacts, and session archives. |
@@ -48,13 +43,16 @@ Independent adapters never import each other. When one adapter needs another's w
 
 A copy that disagrees with its owner is wrong.
 
-## Records, outbox, and events
+## Records and events
 
-- **Outbox.** A change and its outbox row commit in one transaction. The relay workflow for the outbox publishes each row to the event stream, deduplicated by the row's ID.
-- **Events.** An event is a CloudEvents invalidation with the subject `afakt.events.<project>.<kind>.<resource>`. It states what changed and its revision, and a client reads the resource again for its state. Resources with no project use `_operator`.
+- **Events.** A change and its event commit in one transaction, and readers get the event through NATS. The [events architecture](events/index.md) has the details, and the [events standard](../../../../../rules/engineering/events.yaml) has the rules.
 - **State machines.** Each stateful record has a `state` column with a `CHECK` constraint, and history tables record `from_state` and `to_state`. A guarded update refuses a change from a state the record has left.
 - **Content.** The API server writes prompts and inputs to the object store before the record that references them commits.
-- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and model request records last 30 days. afakt trims published outbox rows older than the watch window, the span in which a watch client can resume from its cursor, and never trims unpublished rows. Cleanup runs as Temporal schedules.
+- **Retention.** afakt keeps launches, sessions, and alarm occurrences. Idempotency keys last 24 hours, and records of model requests and tool calls last 30 days. The proposal for [audit records](audit/storage.md#how-long-records-stay) is 90 days for what supervisors write, and a year for the rest. Cleanup runs as Temporal schedules.
+
+## Audit
+
+The [audit log](audit/index.md) says who did what and which rule allowed it. Its records are events in a [public schema](audit/record.md), so that other tools can read them. Whatever gives access waits for its record, and whatever takes access away never does. Each answer from the log says [which writers have reported, and up to when](audit/reading.md#coverage).
 
 ## Leases and fencing
 
@@ -65,7 +63,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
-| Workspace disk generation | Park and resume against stale disks. |
+| Workspace disk generation | Suspend and resume against stale disks. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
 
 Transcript appends also include the stream's expected last sequence and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
@@ -81,7 +79,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- Bootstrap, hydrate, attach actions and transcript appends are idempotent, so retries are safe.
+- The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
 
 ## Configuration
 

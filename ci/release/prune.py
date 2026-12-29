@@ -21,6 +21,9 @@ from datetime import UTC, datetime, timedelta
 PACKAGES = "/orgs/tbhb-dev/packages/container"
 # A host can be locked to a version, so its bundle outlasts the other packages.
 BUNDLE_AGE = timedelta(days=14)
+# A cluster downloads the server's image again when it moves the server to another
+# node, or goes back to an older release.
+SERVER_AGE = timedelta(days=30)
 # A release pushes its Git tag last, so a younger package may still get one.
 UNTAGGED_AGE = timedelta(days=1)
 # Git tags have a + before the commit and registry tags a _.
@@ -97,11 +100,13 @@ def main() -> None:
     dry_run = parser.parse_args().dry_run
 
     tagged = releases()
-    for package in ("afakt", "afakt-workload", "afakt-guest-init", "afakt-server"):
+    for package in ("afakt", "afakt-workload", "afakt-guest-init"):
         prune(package, tagged, dry_run=dry_run)
 
-    # A release keeps its Git tag for as long as it keeps its bundle.
-    kept = prune("afakt-bundle", tagged, BUNDLE_AGE, dry_run=dry_run)
+    # A release keeps its Git tag for as long as it keeps its bundle or its
+    # server's image. Without the tag, either would look like a canceled release's.
+    kept = prune("afakt-server", tagged, SERVER_AGE, dry_run=dry_run)
+    kept |= prune("afakt-bundle", tagged, BUNDLE_AGE, dry_run=dry_run)
     for image, tag in list(tagged.items())[10:]:
         if image not in kept:
             ref = f"repos/tbhb-dev/afakt/git/refs/tags/{tag}"

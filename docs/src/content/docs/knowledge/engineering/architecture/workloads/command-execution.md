@@ -6,15 +6,26 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T08:13:19Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload-commands.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-own-failure.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/stop-command.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/workload/not-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -95,7 +106,7 @@ Options of `attach` and `logs`:
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
 - **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`. A container that doesn't mount `/workspace` has its own working folder as the start (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
-- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
+- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the [audit record](#audit) has the ID of the launch.
 
 ## Path of a command
 
@@ -135,11 +146,11 @@ The first releases don't have policies for the API. Until then, whoever can use 
 
 ### Audit
 
-The server writes a record before a command starts. If it can't, the command doesn't start (proposed).
+The server writes a record before a command starts. If it can't, the command doesn't start (proposed). A `signal` never waits for its record. [Record and effect](../audit/writing.md) has the rule behind both.
 
-- **The record has** the caller, the workload and container, a running launch, the ID, the arguments, and the names of the variables from `-e`. After the end, the server adds the exit code and the time.
-- **It never has** the values of variables, the input, or the output. Arguments are in it, and a password doesn't belong there.
-- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input.
+- **The record has** the caller, the workload and container, a running launch, the ID, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
+- **It never has** the arguments, the values of variables, the input, or the output. Somebody can [type a password](../audit/record.md#what-never-gets-in) into an argument. The command's own row in the database has them, as long as the workload exists.
+- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input. A client that connects again gets a new record.
 - **With `--local`,** the supervisor writes an event log in the workload's folder.
 
 ## The stream
@@ -226,7 +237,7 @@ The commands for agents show something else than these:
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
 - A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
-**A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of the workload. The command also counts as use, which keeps afakt from [stopping](lifecycle.md#suspend-and-resume) the workload. `view --execs` finds it, and `kill --exec` ends it.
+**A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of the workload. The command also counts as use, which keeps afakt from [stopping](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload. `view --execs` finds it, and `kill --exec` ends it.
 
 ## Signals and exit codes
 

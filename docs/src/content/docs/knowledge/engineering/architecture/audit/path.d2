@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    pad: 20
+  }
+}
+
+shape: sequence_diagram
+
+supervisor: afakt-workload
+file: File
+site: Internet
+server: "afakt server\nand database"
+
+supervisor -> file: "1. intent and\ncheckpoint"
+supervisor -> site: 2. connect
+supervisor -> server: "3. signed records,\nthrough the proxy"
+server -> supervisor: 4. signed receipt
+supervisor -> file: "later, the outcome\nand a checkpoint"

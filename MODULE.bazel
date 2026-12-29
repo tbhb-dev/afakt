@@ -142,6 +142,24 @@ http_archive(
     ]
 ]
 
+# The Helm that renders and lints deploy/helm in //test/e2e/chart. It isn't
+# rules_helm, whose 0.39.0 knows Helm only up to 4.3.0, before the security fixes of
+# 4.3.3.
+[
+    http_archive(
+        name = "helm_" + platform.replace("-", "_"),
+        build_file_content = """exports_files(["helm"], visibility = ["//visibility:public"])""",
+        sha256 = sha256,
+        strip_prefix = platform,
+        url = "https://get.helm.sh/helm-v4.3.3-%s.tar.gz" % platform,
+    )
+    for platform, sha256 in [
+        ("darwin-arm64", "f9159afca8952e25e7fd4f9b74b07cb402b11a6c38c5366f930cfd2ef27f5462"),
+        ("linux-amd64", "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"),
+        ("linux-arm64", "4df87b2eb63600185b960efb3eb16524e4cc50a0165555943639fae4ca462637"),
+    ]
+]
+
 # Backport the rules_go #4791 nogo fix for golang.org/x/tools v0.53.0.
 # Remove that patch when the rules_go release includes the fix. The other one
 # lets an ordinary test run collect Go coverage.
@@ -306,6 +324,7 @@ npm.npm_translate_lock(
         "//design/packages/tokens:package.json",
         "//design/packages/ui:package.json",
         "//docs:package.json",
+        "//web:package.json",
     ],
     lifecycle_hooks = {"*": []},
     pnpm_lock = "//:pnpm-lock.yaml",
@@ -393,6 +412,28 @@ http_file(
     url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
 )
 
+# The amd64 boot test adds a disk to a running VM with ch-remote, and boots the
+# kernel under Firecracker too.
+http_file(
+    name = "cloud_hypervisor_remote",
+    downloaded_file_path = "ch-remote",
+    executable = True,
+    sha256 = "2a77651c6a628a5a0edf9ec07b79a2996104577662489ec670ae65511f17ba69",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/ch-remote-static",
+)
+
+http_archive(
+    name = "firecracker",
+    build_file_content = """filegroup(
+    name = "firecracker",
+    srcs = glob(["firecracker-v*-x86_64"]),
+    visibility = ["//visibility:public"],
+)""",
+    sha256 = "400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a",
+    strip_prefix = "release-v1.19.0-x86_64",
+    url = "https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0/firecracker-v1.19.0-x86_64.tgz",
+)
+
 http_file(
     name = "cloud_hypervisor_arm64",
     downloaded_file_path = "cloud-hypervisor",
@@ -413,9 +454,9 @@ http_archive(
 http_archive(
     name = "prek_linux",
     build_file_content = 'exports_files(["prek"])',
-    sha256 = "4b227c3b6c6d0cba663971b1e0ad5a9c10eae0cc40bf5690778201e08be5c9b5",
+    sha256 = "fb79ab5581e7aec52bb13c5e00903c71f8e2e7502af9d4b0a5428229cd735e00",
     strip_prefix = "prek-x86_64-unknown-linux-gnu",
-    urls = ["https://github.com/j178/prek/releases/download/v0.6.1/prek-x86_64-unknown-linux-gnu.tar.gz"],
+    urls = ["https://github.com/j178/prek/releases/download/v0.6.2/prek-x86_64-unknown-linux-gnu.tar.gz"],
 )
 
 http_archive(
@@ -429,9 +470,9 @@ http_archive(
 http_archive(
     name = "prek_mac",
     build_file_content = 'exports_files(["prek"])',
-    sha256 = "eb5fbb30a3e66f0c574dc2aa2459151809a47c5263f9979f20a9a991036441e8",
+    sha256 = "81e19d8896b08786084373f37a85181df9972c7f0cc8ed4efd1f7034e3f64bc5",
     strip_prefix = "prek-aarch64-apple-darwin",
-    urls = ["https://github.com/j178/prek/releases/download/v0.6.1/prek-aarch64-apple-darwin.tar.gz"],
+    urls = ["https://github.com/j178/prek/releases/download/v0.6.2/prek-aarch64-apple-darwin.tar.gz"],
 )
 
 http_archive(

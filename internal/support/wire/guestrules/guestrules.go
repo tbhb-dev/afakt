@@ -185,7 +185,7 @@ func noNUL(lists ...[]string) error {
 }
 
 func invalid(err error) error {
-	return wire.Invalid(err) //nolint:wrapcheck // It is wire.ErrInvalid with the text.
+	return wire.Invalid(err)
 }
 
 //nolint:ireturn // The field's own type.

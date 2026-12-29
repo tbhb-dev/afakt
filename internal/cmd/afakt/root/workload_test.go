@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -42,6 +41,7 @@ type localWorkloads struct {
 
 	profile      string
 	allowPrivate []netip.AddrPort
+	disks        workload.DiskSizes
 	listed       []workload.Local
 	viewed       map[string]workload.LocalView
 }
@@ -52,6 +52,7 @@ func (local *localWorkloads) Create(
 	local.calls++
 	local.id, local.image, local.repo, local.args = exampleID, opts.Image, opts.Repository, command
 	local.profile, local.allowPrivate = opts.LLMProfile, opts.AllowPrivate
+	local.disks = opts.Disks
 
 	if opts.Repository != "" {
 		_, _ = fmt.Fprintln(stderr, "copying")
@@ -87,7 +88,7 @@ func (local *localWorkloads) Shell(
 	context.Context,
 	string,
 	string,
-	*os.File,
+	io.Reader,
 	io.Writer,
 	io.Writer,
 ) (int, error) {
@@ -508,6 +509,28 @@ func TestAllowPrivateCommand(t *testing.T) {
 		if code != test.code || !slices.Equal(local.allowPrivate, test.want) {
 			t.Errorf("%s: status %d, got %v, want %v, stderr %q",
 				test.args, code, local.allowPrivate, test.want, stderr.String())
+		}
+	}
+}
+
+func TestDiskCommand(t *testing.T) {
+	t.Parallel()
+
+	for args, want := range map[string]workload.DiskSizes{
+		"workload create --local":                        workload.DefaultDiskSizes(),
+		"workload create --local --disk workspace=33GiB": {Workspace: 64 << 30, Scratch: 64 << 30},
+	} {
+		var (
+			local localWorkloads
+			errs  strings.Builder
+			deps  factory.Factory
+		)
+
+		deps.LocalWorkloads, deps.Stdout, deps.Stderr = &local, io.Discard, &errs
+
+		code := root.Execute(t.Context(), deps, strings.Fields(args))
+		if code != 0 || local.disks != want {
+			t.Errorf("%s: status %d, got %+v, stderr %q", args, code, local.disks, &errs)
 		}
 	}
 }

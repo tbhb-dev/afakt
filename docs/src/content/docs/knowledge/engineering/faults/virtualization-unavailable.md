@@ -17,7 +17,7 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/driver/linux/cloudhypervisor/driver_linux_test.go#TestMissingFromHost"
     shows: stand-in
-  - test: "internal/driver/linux/vmsandbox/launcher_test.go#TestUntrustedBubblewrap"
+  - test: "internal/driver/linux/vmsandbox/launcher_test.go#TestUnusableBubblewrap"
     shows: stand-in
   - test: "internal/driver/linux/vmsandbox/launcher_test.go#TestUserNamespaceRefused"
     shows: stand-in
@@ -60,7 +60,7 @@ The start fails. The error has `cloud-hypervisor is unavailable`, and then what'
 | --- | --- |
 | Cloud Hypervisor is missing | `cloud-hypervisor is missing beside afakt-workload: install the release again` |
 | Cloud Hypervisor can't run | `check cloud-hypervisor beside afakt-workload`, and `not an executable file` |
-| `bubblewrap` is missing, or other users than root can change it | `install it with: sudo apt-get install --reinstall bubblewrap` |
+| `bubblewrap` is missing, or isn't a regular file | `install it with: sudo apt-get install --reinstall bubblewrap` |
 | No user namespaces | `bubblewrap: create a user namespace`, and `allow unprivileged user namespaces` with the settings to change |
 | The kernel is too old, or Landlock is off | `run Linux 7.0 or later, with landlock in the lsm= boot option` |
 | No right to use KVM | `no access to /dev/kvm: add your user to the kvm group, then log in again (a user service also needs the user manager restarted)` |

@@ -15,6 +15,13 @@ generated:
       at: "2026-12-24T08:13:19Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 1}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/workload-size.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
+    - ../../security/controls/fixed-machine-size.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -46,11 +53,10 @@ All workload pages use these words in this sense.
 | **Sidecar** | An init container with `restart_policy: always`. It keeps running beside the main containers |
 | **Main process** | The program from the image, from `command`, or from a launch. It's the first process of its container, and the container ends with it |
 | **Task** | A process that afakt starts in a container, with its log. The main process is one, and so is each command from `exec` |
-| **Harness** | The program that runs a coding agent, such as Claude Code, Codex, or Antigravity |
-| **Launch** | One run of a harness, as the main process of a workload of type `agent`. It ends with that process. See [Workload lifecycle](lifecycle.md#launches) |
+| **Launch** | A term of the agents layer. See [Agent execution](../agents/execution.md#terms) |
 | **Volume** | Named storage that containers mount |
 | **Scratch** | Storage that ends with the workload. `/tmp` is on it |
-| **Workspace** | The files that afakt keeps after the workload: `/workspace` and `/output`, with the home folder. A separate resource with its own ID |
+| **Workspace** | The files that afakt keeps after the workload: `/workspace` and `/output`, with the home folder. A separate resource with its own ID. See [Workspace architecture](../workspaces/index.md) |
 | **Builder** | A workload that makes an image: the one that later workspaces of a repository start from, or one for a [development container](security-presets.md#development-containers) |
 | **Add-on** | Something in the virtual machine that a container can't bring along, such as Docker. See [Add-ons](add-ons.md) |
 | **Preset** | A named set of security settings for a container. See [Security presets](security-presets.md) |
@@ -79,14 +85,14 @@ All workload pages use these words in this sense.
 | --- | --- |
 | **Lease** | How long a workload may live, and who owns it |
 | **Lease generation** | A number that goes up when a workload gets a new owner. The database and the supervisor refuse an older one, so it's a [fencing token](https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html) |
-| **Disk generation** | A number on the workspace that goes up each time afakt saves its disks. It shows which copy is the newest |
+| **Disk generation** | A number on the workspace that goes up each time afakt saves its disks. It shows which copy is the newest. See [Disk generation](../workspaces/suspend-and-resume.md#disk-generation) |
 | **Warm pool** | Virtual machines that a worker has booted in advance. None of them has a workload yet. See [Workload lifecycle](lifecycle.md#warm-pool) |
 | **Claim** | Take something that's free, so that nobody else can. A worker claims a virtual machine from the warm pool for a workload, and a launch claims a workload |
 | **Adopt** | Take over a running supervisor after a restart of the worker |
 | **`idle`**, **`busy`** | Started workload states: without a launch, and with one |
 | **`exited`** | The state after the end of the command, or after a `stop`. The virtual machine is gone, and the disks are still on the host |
 | **Suspend** | Pack the workspace of an `exited` workload, store it, and terminate the workload. That frees the space on the host |
-| **Resume** | Continue with a suspended workspace, in a new workload |
+| **Resume** | Continue with a suspended workspace, in a new workload. See [Suspend and resume](../workspaces/suspend-and-resume.md) |
 | **Termination** | The planned end of a workload. Its virtual machine goes, and its record stays. The command is `delete` |
 | **`lost`** | The unplanned end of a workload, such as when its guest or its supervisor stops answering |
 
@@ -151,7 +157,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 | `type` | The purpose of the workload. See [Types](#types) | Required |
 | `resources` | `vcpus`, `memory`, `arch` (`arm64` or `amd64`), and `disks` | The worker's defaults. Without `arch`, any worker that has the images |
 | `lease` | `ttl`, counted from creation, and `idle_timeout` | The server's defaults |
-| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit | An empty workspace. Without `ref`, the default branch |
+| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit. See [Workspace contents](../workspaces/contents.md#sources) | An empty workspace. Without `ref`, the default branch |
 | `profile` | An agent profile. See [Profile](#profile) | None |
 | `security` | The confinement of every container. See [Security presets](security-presets.md) | The type decides |
 | `addons` | Names of [add-ons](add-ons.md), up to 16 | None |
@@ -229,11 +235,7 @@ A template is the right place for what a kind of project always needs. One for B
 
 ### Profile
 
-An agent's profile belongs to each launch. It sets the harness, the models, the user, the variables, and the network rules. A workload can reference a profile too:
-
-- **Its defaults apply** to commands, and to launches that don't specify a profile of their own, in every container.
-- **It limits the containers.** No container can have a higher security level than the profile's `max`. A profile can also refuse images that aren't on its list (proposed).
-- **It doesn't replace the profile of a launch.** A launch that specifies its own profile gets its user and its Landlock rules from there.
+An agent's profile belongs to the agents layer. [The agent profile](../agents/execution.md#the-agent-profile) has its rules, and the proposal to replace a workload's reference to it.
 
 ## Types
 
@@ -413,12 +415,7 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 ## Agents that a provider runs
 
-Some providers run the agent themselves, and only send its tool calls to a computer of the customer. [OpenAI](https://developers.openai.com/api/docs/guides/agents-api/environments/self-hosted) and [Anthropic](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes) both call that a self-hosted sandbox. afakt doesn't support this, and nobody has planned it. If it does one day, these rules apply (proposed):
-
-- **Each session of the provider gets a workload of its own.** OpenAI needs one executor for each session anyway. Anthropic also has a [worker](https://platform.claude.com/docs/en/managed-agents/self-hosted-sandboxes-workers) that runs more than one session in one folder. afakt doesn't use that, because sessions could read each other's files.
-- **The part that waits for work runs outside the workloads.** Anthropic puts sessions in a queue. The program that takes them from there has the key for the queue, and starts a workload for each one. The workload only gets the secret for its own session.
-- **The provider's general API key never enters a workload.** The narrow key for a session or an environment is a secret like any other. See [Network credentials](network-credentials.md).
-- **A workload only needs connections to the outside.** Both providers work without a port that's open to the internet.
+[Agent execution](../agents/execution.md#agents-that-a-provider-runs) has the rules, and what needs an answer first.
 
 ## When something is wrong
 
@@ -459,9 +456,3 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 - **May commands and launches connect to the ports that other containers declare?** Otherwise, each launch has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and commands still can't connect to the ports of the guest agent. See [Container hardening](container-hardening.md).
 - **When does a probe run, and when has it failed?** The spec has no fields for the interval and the number of tries. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
 - **How does afakt store templates, and which commands manage them?** The rules under [Templates](#templates) don't cover the table and the commands. Recommendation: design both before the first `create --template`.
-- **Does afakt run the tools of agents that a provider hosts?** Recommendation: not now. Before that, these points need an answer:
-  - which launch a provider's session belongs to, so that audit records and quotas are right,
-  - whether the proxy can add the provider's keys to a request, so that they stay out of the guest,
-  - whether files and processes have to stay between two sessions. At OpenAI, the ID of an environment [doesn't bring back its files](https://developers.openai.com/api/docs/guides/agents-api/environments/lifecycle.md) on another computer, and the app has to keep them,
-  - how afakt notices that nobody takes work from the queue, that work piles up, or that the provider has a fault,
-  - what it costs. These interfaces charge for each token through an API key.

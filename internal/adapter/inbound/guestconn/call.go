@@ -281,7 +281,7 @@ func checkCreate(params any) error {
 		return errParams
 	}
 
-	return guestrules.ContainerCreate(create) //nolint:wrapcheck // Call adds context
+	return guestrules.ContainerCreate(create)
 }
 
 // encode makes the request, within the size of one message. It checks the params

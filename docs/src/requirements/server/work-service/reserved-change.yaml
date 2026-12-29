@@ -1,0 +1,29 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f3qemj9g0x38rpac95h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the steps of a change contain one that's up to the operator, and the operator hasn't said yes to this version
+  system: work service
+  shall: start none of its steps
+x-afakt-reason: Nobody can take these steps back, and they aren't an agent's to decide.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/decide-spending.yaml"
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  each-kind:
+    method: test
+    level: part
+    shows: Another agent approves a change that spends money, and one that deletes data without a backup. Both wait for the operator, like a third one that gives somebody more rights.
+  edited-later:
+    method: test
+    level: part
+    shows: After the operator's yes, somebody edits a step. That needs a new answer.
+  nobody-knows:
+    method: test
+    level: part
+    shows: Nobody can say whether a way back from a step exists. The change waits for the operator too.

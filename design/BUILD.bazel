@@ -4,6 +4,7 @@ load("//design:project.bzl", "site_files")
 # gazelle:js_npm_package_target_name pkg
 # gazelle:resolve js @afakt/tokens //design/packages/tokens
 # gazelle:resolve js @afakt/ui //design/packages/ui
+# gazelle:resolve js @afakt/ui/styles.css //design/packages/ui
 # gazelle:js_validate_import_statements error
 # gazelle:js_test_files {dirname}_tests **/*.stories.tsx
 # gazelle:map_kind ts_project design_project //design:project.bzl
@@ -13,7 +14,7 @@ load("//design:project.bzl", "site_files")
 # Copyright Tony Burns
 
 load("@afakt_rules//repo:defs.bzl", "repo_files")
-load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev")
+load("@afakt_rules_storybook//:defs.bzl", "storybook_build", "storybook_dev", "storybook_test")
 load("@afakt_rules_typescript//:defs.bzl", "biome_test", "depcruise_rules_test", "depcruise_test", "tsc_test")
 load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
 load("@design_npm//:defs.bzl", "npm_link_all_packages")
@@ -54,6 +55,27 @@ storybook_dev(
     framework = "react",
     generated = GENERATED,
     node_modules = ":node_modules",
+)
+
+# Every story. Vitest divides the story files among as many browser pages as
+# there are processors, so the test takes four for itself. It names the packages
+# that stories read, so that a change to another one doesn't run it. The log
+# comes at the end, and a broken token fails so many stories that "long" can cut
+# the test off before that.
+storybook_test(
+    name = "stories_test",
+    timeout = "eternal",
+    srcs = [
+        "package.json",
+        "//design/packages/fixtures:site_files",
+        "//design/packages/tokens:site_files",
+        "//design/packages/ui:site_files",
+        "//design/storybook:site_files",
+    ] + GENERATED,
+    config_dir = "storybook",
+    framework = "react",
+    node_modules = ":node_modules",
+    tags = ["cpu:4"],
 )
 
 js_test(
@@ -103,10 +125,16 @@ depcruise_rules_test(
     name = "boundaries_rules_test",
     srcs = ["tsconfig.json"],
     cases = {
+        "testdata/boundaries/component-file": "package-name-alone-unresolved",
         "testdata/boundaries/cycle": "no-cycle",
         "testdata/boundaries/deep-import": "package-name-alone",
         "testdata/boundaries/deep-import-unresolved": "package-name-alone-unresolved",
+        "testdata/boundaries/fixtures-import": "no-test-imports",
         "testdata/boundaries/relative-import": "no-path-into-another-package",
+        "testdata/boundaries/story-import": "no-test-imports",
+        "testdata/boundaries/storybook-test-import": "no-test-imports",
+        "testdata/boundaries/test-import": "no-test-imports",
+        "testdata/boundaries/testing-library-import": "no-test-imports",
         "testdata/boundaries/tokens-imports-ui": "no-cycle",
     },
 )

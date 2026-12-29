@@ -13,6 +13,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/bootstrap/kb",
+        "//internal/bootstrap/pr",
         "//internal/cmd/af/factory",
         "//internal/cmd/af/root",
         "//internal/cmdutil",

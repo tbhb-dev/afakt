@@ -84,7 +84,7 @@ func (s *starter) Run(_ context.Context, start Start) (Attached, error) {
 }
 
 func (s *starter) Bundle(
-	ctx context.Context, _ string,
+	ctx context.Context, _, _ string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
 	s.booting()
 
@@ -94,9 +94,9 @@ func (s *starter) Bundle(
 }
 
 //nolint:ireturn // As the interface says.
-func (s *starter) Raw(context.Context, int) (Console, error) { return nil, s.pass("raw") }
+func (s *starter) Raw(context.Context, io.Reader) (Console, error) { return nil, s.pass("raw") }
 
-func (*starter) Interrupts() (<-chan os.Signal, func()) { return nil, func() {} }
+func (*starter) Interrupts() (<-chan workload.Signal, func()) { return nil, func() {} }
 
 func (s *starter) Hangup(ctx context.Context) (context.Context, context.CancelFunc, bool) {
 	launching, cancel := context.WithCancel(ctx)
@@ -211,7 +211,8 @@ func TestNothingStarted(t *testing.T) {
 		_, err = host.service().Run(t.Context(), run, nil, &stderr, &stderr)
 		check("run", "", err)
 
-		_, code, err := host.service().RunMain(t.Context(), opts, command, &stderr, &stderr)
+		_, code, err := host.service().
+			RunMain(t.Context(), opts, nil, nil, command, nil, &stderr, &stderr)
 		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 			t.Errorf("the worker's run: %d, %v", code, err)
 		}
@@ -229,7 +230,7 @@ func startOf(workloadID string) Start {
 	var want Start
 
 	want.Profile, want.Spec.ImageRef = tryProfile, "resolved alpine"
-	want.Spec.Command = []string{startCommand}
+	want.Spec.Command, want.Spec.Resources.Disks = []string{startCommand}, startOptions().Disks
 	want.Spec.Labels = map[string]string{workloadLabel: workloadID}
 
 	return want
@@ -239,6 +240,7 @@ func startOptions() workload.LocalOptions {
 	var opts workload.LocalOptions
 
 	opts.Image, opts.LLMProfile, opts.Worker = "alpine", tryProfile, workerName
+	opts.Disks = workload.DiskSizes{Workspace: 64 << 30, Scratch: 32 << 30}
 
 	return opts
 }
@@ -297,39 +299,96 @@ func TestRunStart(t *testing.T) {
 	}
 }
 
-// Only a worker's run always removes its workload, and has the worker's name.
+// Only a worker's run always has an input, removes its workload, and has the worker's name.
+// With a bundle, it also has the command that checks it out.
 func TestRunMainStart(t *testing.T) {
 	t.Parallel()
 
-	host := newStarter("run")
+	command := []string{startCommand}
+	bundle := sized(3)
 
-	workloadID, _, err := host.service().
-		RunMain(t.Context(), startOptions(), []string{startCommand}, io.Discard, io.Discard)
-	want := startOf(workloadID)
-	want.Remove, want.Worker = true, workerName
+	checkout, _, err := runInRepository(workspaceDir, *bundle, allThree(), command, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) || workloadID == "" ||
-		!reflect.DeepEqual(host.start, want) {
-		t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+	for _, test := range []struct {
+		bundle *workload.BundleInfo
+		args   []string
+	}{{nil, command}, {bundle, checkout}} {
+		host := newStarter("run")
+
+		workloadID, _, err := host.service().
+			RunMain(t.Context(), startOptions(), test.bundle, allThree(), command, nil, io.Discard, io.Discard)
+		want := startOf(workloadID)
+		want.Spec.Streams.Input, want.Remove, want.Worker = true, true, workerName
+		want.Spec.Command = test.args
+
+		if !errors.Is(err, errStep) || !errors.Is(err, workload.ErrNotStarted) ||
+			workloadID == "" ||
+			!reflect.DeepEqual(host.start, want) {
+			t.Errorf("%q started %+v, want %+v: %v", workloadID, host.start, want, err)
+		}
 	}
 }
 
 // After the boot, a worker's run has the status of the main process, and the error of a
-// removal that failed.
+// removal that failed. A repository that wasn't checked out has no status of the command.
 func TestRunMainEnd(t *testing.T) {
 	t.Parallel()
 
-	host, attached := newStarter(""), newStubborn(errRepoLocked)
-	host.attached = attached
+	for _, test := range []struct {
+		bundle  *workload.BundleInfo
+		removal error
+		code    int
+		want    error
+	}{
+		{nil, nil, workload.KilledStatus, nil},
+		{nil, errRepoLocked, workload.KilledStatus, errRepoLocked},
+		{sized(3), nil, UnknownStatus, workload.ErrNotCheckedOut},
+		{sized(3), errRepoLocked, UnknownStatus, workload.ErrNotCheckedOut},
+	} {
+		host, attached := newStarter(""), newStubborn(test.removal)
+		host.attached = attached
 
-	close(attached.killed)
+		close(attached.killed)
 
-	_, code, err := host.service().
-		RunMain(t.Context(), startOptions(), nil, io.Discard, io.Discard)
-	if code != killedStatus || !errors.Is(err, errRepoLocked) ||
-		errors.Is(err, workload.ErrNotStarted) {
-		t.Errorf("the worker's run: %d, %v", code, err)
+		_, code, err := host.service().
+			RunMain(t.Context(), startOptions(), test.bundle, allThree(), nil, nil, io.Discard, io.Discard)
+		if code != test.code || !errors.Is(err, test.want) ||
+			test.removal != nil && !errors.Is(err, test.removal) ||
+			errors.Is(err, workload.ErrNotStarted) {
+			t.Errorf("the worker's run: %d, %v, want %d, %v", code, err, test.code, test.want)
+		}
 	}
+}
+
+// Safety: a bundle with another size than its own starts nothing. Its last bytes would
+// come from the input of the command, or go there.
+func TestRunMainBundleSize(t *testing.T) {
+	t.Parallel()
+
+	for size, data := range map[int64]io.ReadSeeker{0: nil, 2: allThree(), 4: allThree()} {
+		host := newStarter("")
+
+		_, code, err := host.service().RunMain(t.Context(), startOptions(), sized(size),
+			data, nil, strings.NewReader("l"), io.Discard, io.Discard)
+		if code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) ||
+			len(host.steps) != 0 {
+			t.Errorf("%d bytes: %d, %v after %q", size, code, err, host.steps)
+		}
+	}
+}
+
+// allThree are the bytes of each bundle in these tests.
+func allThree() io.ReadSeeker { return strings.NewReader("all") }
+
+// sized is a bundle that claims a size.
+func sized(size int64) *workload.BundleInfo {
+	info := new(workload.BundleInfo)
+	info.Size = size
+
+	return info
 }
 
 // If nobody can read the ID, nothing boots.

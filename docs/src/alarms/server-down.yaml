@@ -1,0 +1,28 @@
+---
+type: Alarm
+title: The afakt server is down
+description: The server doesn't run, or it doesn't answer.
+tags:
+  - server
+x-afakt-id: 01mayj7vs2fztsjvmj650fja4z
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
+x-afakt-alarm-raised-by: watchdog
+x-afakt-alarm-ends-when: the server's health check succeeds again
+x-afakt-consequence: No agent can use a model, and nobody can start one. With the built-in Temporal, a server that
+  ended has lost its agent launches and their results.
+x-afakt-relations:
+  detects:
+    - "../content/docs/knowledge/engineering/faults/server-crash.md"
+    - "../content/docs/knowledge/engineering/faults/server-hangs.md"
+    - "../content/docs/knowledge/engineering/faults/postgresql-down.md"
+    - "../content/docs/knowledge/engineering/faults/service-down-at-start.md"
+    - "../content/docs/knowledge/engineering/faults/database-silent.md"
+    - "../content/docs/knowledge/engineering/faults/database-file-damaged.md"
+    - "../content/docs/knowledge/engineering/faults/wrong-database.md"
+    - "../content/docs/knowledge/engineering/faults/built-in-temporal-cannot-start.md"
+    - "../content/docs/knowledge/engineering/faults/server-port-taken.md"
+    - "../content/docs/knowledge/engineering/faults/socket-left-behind.md"
+    - "../content/docs/knowledge/engineering/faults/migration-interrupted.md"
+    - "../content/docs/knowledge/engineering/faults/server-older-than-database.md"

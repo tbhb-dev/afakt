@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"sync"
 	"time"
@@ -16,12 +15,12 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-// Terminal is what a session needs from the terminals on this computer. A terminal
-// is a file descriptor.
+// Terminal is what a session needs from the terminals on this computer. It fails
+// for a stdin that isn't one.
 type Terminal interface {
-	Size(ctx context.Context, terminalFD int) (workload.TerminalSize, error)
+	Size(ctx context.Context, stdin io.Reader) (workload.TerminalSize, error)
 	// Raw puts the terminal in raw mode until Restore. The end of ctx changes nothing.
-	Raw(ctx context.Context, terminalFD int) (Console, error)
+	Raw(ctx context.Context, stdin io.Reader) (Console, error)
 }
 
 // Console is a terminal in raw mode.
@@ -39,7 +38,7 @@ type Console interface {
 // Shell opens a terminal in a live workload. stdin is that terminal. A signal on
 // signals ends the wait for the start of the shell.
 func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (int, error) {
 	// The terminal isn't in raw mode yet, so Ctrl-C cancels ctx.
 	guest, err := enter(ctx, local, workloadID)
@@ -48,7 +47,7 @@ func Shell(ctx context.Context, local Local, terminal Terminal, workloadID, term
 	}
 
 	code, err := interact(ctx, guest, terminal, terminalType, stdin, stdout, stderr, signals)
-	if err != nil || code != killedStatus {
+	if err != nil || code != workload.KilledStatus {
 		return code, err
 	}
 
@@ -69,7 +68,7 @@ exec "$shell" -l`
 func shellCommand(terminalType string, size workload.TerminalSize) workload.Command {
 	return workload.Command{
 		TTY:  true,
-		Args: []string{"/bin/sh", "-c", loginShell, "sh", terminalType},
+		Args: []string{shellPath, "-c", loginShell, "sh", terminalType},
 		Env:  nil,
 		Dir:  workspaceDir,
 		Size: &size,
@@ -77,11 +76,9 @@ func shellCommand(terminalType string, size workload.TerminalSize) workload.Comm
 }
 
 func interact(caller context.Context, guest Guest, terminal Terminal, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer, signals <-chan os.Signal,
+	stdin io.Reader, stdout, stderr io.Writer, signals <-chan workload.Signal,
 ) (_ int, err error) {
-	terminalFD := int(stdin.Fd())
-
-	size, err := terminal.Size(caller, terminalFD)
+	size, err := terminal.Size(caller, stdin)
 	if err != nil {
 		return 0, errors.Join(err)
 	}
@@ -100,7 +97,7 @@ func interact(caller context.Context, guest Guest, terminal Terminal, terminalTy
 
 	var inputErr error
 
-	restore, err := console(ctx, terminal, terminalFD, proc, new(keyWatch), func(failed error) {
+	restore, err := console(ctx, terminal, stdin, proc, new(keyWatch), func(failed error) {
 		inputErr = failed
 		cancel(failed)
 	})
@@ -133,10 +130,10 @@ func interact(caller context.Context, guest Guest, terminal Terminal, terminalTy
 // input that ends by itself goes to failed. The returned function ends both and
 // restores the terminal.
 func console(
-	ctx context.Context, terminal Terminal, terminalFD int, proc Process, keys *keyWatch,
+	ctx context.Context, terminal Terminal, stdin io.Reader, proc Process, keys *keyWatch,
 	failed func(error),
 ) (func() error, error) {
-	raw, err := terminal.Raw(ctx, terminalFD)
+	raw, err := terminal.Raw(ctx, stdin)
 	if err != nil {
 		return nil, errors.Join(err)
 	}
@@ -157,7 +154,7 @@ func console(
 	go func() {
 		defer close(sizing)
 
-		followSize(ctx, terminal, terminalFD, raw.Changes(), proc)
+		followSize(ctx, terminal, stdin, raw.Changes(), proc)
 	}()
 
 	return sync.OnceValue(func() error {
@@ -177,8 +174,8 @@ func console(
 
 // usableSize is the window's size, or nil if there's none to send. The guest would
 // end the program's input after a zero.
-func usableSize(ctx context.Context, terminal Terminal, terminalFD int) *workload.TerminalSize {
-	size, err := terminal.Size(ctx, terminalFD)
+func usableSize(ctx context.Context, terminal Terminal, stdin io.Reader) *workload.TerminalSize {
+	size, err := terminal.Size(ctx, stdin)
 	if err != nil || size.Rows == 0 || size.Columns == 0 {
 		return nil
 	}
@@ -190,11 +187,11 @@ func usableSize(ctx context.Context, terminal Terminal, terminalFD int) *workloa
 // ends. The window can already have changed while the shell started. A size that's out
 // of date when its turn comes is never sent.
 func followSize(
-	ctx context.Context, terminal Terminal, terminalFD int, changed <-chan struct{},
+	ctx context.Context, terminal Terminal, stdin io.Reader, changed <-chan struct{},
 	proc Process,
 ) {
 	for ctx.Err() == nil { // A change can wait beside the end of ctx.
-		if size := usableSize(ctx, terminal, terminalFD); size != nil {
+		if size := usableSize(ctx, terminal, stdin); size != nil {
 			_ = proc.Resize(*size) // The program also works with the old size.
 		}
 

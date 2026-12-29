@@ -10,10 +10,9 @@
 #          It leaves out a job that passed on this commit or an earlier one, in
 #          the queue or on main, when nothing since then changes it. A job has
 #          to pass once in 24 hours, because the choice of jobs can miss a file.
-#          os=[...] holds the runners of the binary job, and binary=false,
-#          kernel=false and agents=false leave out a whole job. An incomplete
-#          answer from GitHub, a failed comparison in Git, and a failed query
-#          leave nothing out.
+#          os=[...] holds the runners of the binary job, and binary=false and
+#          agents=false leave out a whole job. An incomplete answer from GitHub,
+#          a failed comparison in Git, and a failed query leave nothing out.
 #        merge-queue.sh wait
 #          Returns once every merge group's macOS job has a runner, or after
 #          half an hour. A failed read doesn't hold anyone up.
@@ -148,7 +147,6 @@ rest)
     echo "os=[${os#,}]"
     [[ -n $os ]] || echo binary=false
   } | tee -a "${GITHUB_OUTPUT:?}"
-  ! spare kernel 'Boot the kernel on both hypervisors' || echo kernel=false | tee -a "$GITHUB_OUTPUT"
   ! spare agents "Test the agents' image (ubuntu-26.04)" "Test the agents' image (ubuntu-26.04-arm)" ||
     echo agents=false | tee -a "$GITHUB_OUTPUT"
   ;;

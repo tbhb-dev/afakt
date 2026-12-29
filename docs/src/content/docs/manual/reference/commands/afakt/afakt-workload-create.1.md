@@ -27,7 +27,7 @@ afakt-workload-create - create a workload and print its ID
 ## Synopsis
 
 ```text
-afakt workload create --local [--image REF] [--llm-profile NAME] [--repo PATH] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
+afakt workload create --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--repo PATH] [--allow-private ADDRESS:PORT]... [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -42,9 +42,9 @@ The command keeps every download by digest in `~/Library/Caches/dev.afakt/` and 
 
 The virtual machine's image belongs to the installed `afakt`: each version boots the one that its tests used, and a newer one comes with an update of `afakt`. It's one part of about 82 MB, so the first workload after such an update downloads the whole image. If neither the cache nor the registry has that image anymore, `create` fails and says to install a newer `afakt`.
 
-`create` tries again if there's no connection, if it breaks, if no byte arrives for 30 seconds, or after the status 408, 429, or any from 500 on. It makes at most three tries for each part of an image. Each one continues where the last one stopped, if the registry supports that. If the registry accepts connections but doesn't send any data, that takes about 90 seconds. `create` then fails with `image-registry-unreachable` or `image-download-slow`. The whole download can take longer. The next run continues where a cut download stopped, unless another `create` or `run` has cleaned the cache since then.
+`create` tries again if there's no connection, if it breaks, if no byte arrives for 30 seconds, or after the status 408, 429, or any from 500 on. It makes at most three tries for each part of an image. Each one continues where the last one stopped, if the registry supports that. If the registry accepts connections but doesn't send any data, that takes about 90 seconds. `create` then fails with `image-registry-unreachable` or `image-download-slow`. The whole download can take longer. The next run continues where a cut download stopped, unless another `create`, `run`, or [pull by the server](afakt-server-start.1.md) has cleaned the cache since then.
 
-That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes unused files in order of when `afakt` last used them, starting with the oldest, until the rest fits. A local workload protects its cached image disks and VM images while its supervisor runs. Once the supervisor ends, a later cleanup can delete those files if no other workload uses them. `create` skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on.
+That folder has a limit of 50 GB, which you can't change. Once the new workload's disks are in place, `create` cleans the folder. It deletes what broken downloads left. If the folder is over the limit, it then deletes unused files in order of when `afakt` last used them, starting with the oldest, until the rest fits. A local workload protects its cached image disks and VM images while its supervisor runs. Once the supervisor ends, a later cleanup can delete those files if no other workload uses them. `create` skips the cleanup while another `create` or `run` is fetching. If the cleanup fails, `create` prints a warning and goes on. `afakt server` cleans its user's folder in the same way after each successful pull of afakt's private image.
 
 Each time, `create` sets the mode of the workloads folder, its state folder, and the cache folder to `0700`, so other accounts can't open them. It does the same to the log folder, unless `AFAKT_STORAGE_ASSETS` or `storage.assets` names the workloads folder. That includes a folder that you name, and the command fails if it can't change a mode.
 
@@ -87,15 +87,18 @@ An error of the server's secret store, such as `secret-store-locked`, has the im
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. Together they must be UTF-8 and at most 32 KiB. `afakt` counts the size in JSON, where a quote, a backslash, or a line break takes two bytes, and `<`, `>`, `&`, and most other control characters take six. That way, a shorter command can be over the limit too. `create` then fails at once with `the command must be UTF-8 and at most 32 KiB: invalid argument`, and makes nothing. The limit for the number of words is 4,096. `afakt` keeps them in the workload's private state, where [`view --show-command`](afakt-workload-view.1.md) reads them, but they're visible in the Mac's process list while `create` runs.
 
 ## Options
+
+`--disk NAME=SIZE`
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. Give the option once per disk. Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB. The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`. The home folder uses `scratch`.
 
 `--allow-private ADDRESS:PORT`
 : Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The Mac's own addresses, private IPv6, `100.64.0.0/10`, loopback, and link-local addresses stay refused.
 
 `--image REF`
-: Use the container image `REF` instead of afakt's Alpine base image. It has to be public, unless it's [afakt's private image](#afakts-private-image). Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`.
+: Use the container image `REF` instead of afakt's Alpine base image. It has to be public, unless it's [afakt's private image](#afakts-private-image). Names without a registry default to `docker.io`, single names there get `library/`, and no tag defaults to `latest`. A `REF` that isn't a valid name fails with `invalid image reference; e.g. debian:stable: invalid argument`. No workload is left, only the folders and empty disks that a first start makes.
 
 `--llm-profile NAME`
 : Let programs in the workload use a model through the afakt server. A plain `NAME`, such as `primary`, selects the Claude Code profile `claude-code:NAME`. `codex:NAME`, such as `codex:primary`, selects a Codex profile, and `agy:NAME`, such as `agy:primary`, selects an `agy` profile. First, `create` asks the server to load the profile's secret. The keychain can show a prompt for that, so `create` gives the server up to 45 seconds. Without a ready profile, it stops before it makes a folder or downloads an image. afakt never gives the workload the credential. The model connection is apart from the connections to public addresses, which work with or without this option. With it, programs can also send the model provider [everything that they can read](../../../../knowledge/engineering/security/threats/data-sent-out-by-a-guest.md), even to somebody else's account there. [`afakt workload`](afakt-workload.1.md#description) describes what its programs get.
@@ -128,7 +131,7 @@ An error of the server's secret store, such as `secret-store-locked`, has the im
 `1`
 : The workload didn't start. The error has the reason, unless something killed the workload's supervisor. If the workload's supervisor had started, the error also has the path of its log, which [stays for a while](afakt-workload.1.md#files). The workload's folder is gone, or the error says which command deletes it. `create` also refuses to start a workload when the disk for workloads has less than 10 GiB free. The error is then `mac-disk-full` and says how much is free, and `create` hasn't downloaded anything. `afakt` counts only the space that's free right now. Finder can show more, because it includes what macOS expects to reclaim.
 
-  With `--llm-profile`, `server-unreachable` means that no server answers, `profile-not-found` that it has no such profile, and `profile-not-ready` that it can't use the profile's secret. That last error ends with the reason, such as `secret-store-locked`. `model-socket-missing` means that the local `run` folder or `link.sock` is missing or not private to you, so restart the server with the same `AFAKT_STORAGE_ASSETS` as `create`. `version-mismatch` means that the server and `afakt` have different versions, and `afakt` can't read the server's answer. The message says what to do.
+  With `--llm-profile`, `server-unreachable` means that no server answers, `profile-not-found` that it has no such profile, and `profile-not-ready` that it can't use the profile's secret. That last error ends with the reason, such as `secret-store-locked`. `model-socket-missing` means that the local `run` folder or `link.sock` is missing or not private to you. Leave the server running, and run `create` with the server's value of `AFAKT_STORAGE_ASSETS`, or without the variable if the server has none. [The fault page](../../../../knowledge/engineering/faults/model-socket-missing.md#what-to-do) covers the other causes. `version-mismatch` means that the server and `afakt` have different versions, and `afakt` can't read the server's answer. The message says what to do.
 
 `2`
 : An interrupt or `SIGTERM` stopped `create`, which deleted the workload.

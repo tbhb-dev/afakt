@@ -175,26 +175,43 @@ main_ends_first() (
 main_ends_first || status=1
 cleaned
 
-# exec names its folder itself, because a workload without a main process has none.
-starts_in_workspace() {
+# exec starts in /workspace. The guest and view each report the custom disk sizes.
+# afakt never grows a disk that has a file system, so this folder has no
+# workspace disk, and create makes an empty one, as on a new Mac.
+sized=$dir/sized
+mkdir "$sized"
+prepare "$sized" pinned.tar
+rm "$sized/workspace.ext4"
+starts_in_workspace() (
+  export AFAKT_STORAGE_ASSETS=$sized
   local id folder=
-  if ! id=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload create --local \
+  if ! id=$("$dir/afakt" workload create --local --disk workspace=64GiB --disk scratch=32GiB \
     </dev/null 2>"$dir/err"); then
     echo "afakt workload create: $(<"$dir/err")" >&2
-    status=1
-    return
+    return 1
   fi
-  folder=$(AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload exec --local "$id" -- pwd \
+  folder=$("$dir/afakt" workload exec --local "$id" -- pwd \
     </dev/null 2>"$dir/err") || status=1
   if [[ $folder != /workspace ]]; then
     echo "afakt workload exec started in \"$folder\", errors \"$(<"$dir/err")\"" >&2
     status=1
   fi
-  AFAKT_STORAGE_ASSETS=$assets "$dir/afakt" workload delete --local "$id" </dev/null || status=1
-  echo "afakt workload exec pwd: $folder"
-}
-starts_in_workspace
-cleaned
+  "$dir/afakt" workload exec --local "$id" -- df -k /workspace /tmp </dev/null |
+    tee "$dir/df" | awk 'NR == 2 { work = $2 } NR == 3 { scratch = $2 }
+      END { exit !(work > 60*1024*1024 && work <= 64*1024*1024 &&
+        scratch > 30*1024*1024 && scratch <= 32*1024*1024) }' || status=1
+  "$dir/afakt" workload view --local --json "$id" </dev/null |
+    tee "$dir/view" | jq -e '
+      (.workload.disks | map(.name) | sort) == ["scratch", "workspace"] and
+      any(.workload.disks[]; .name == "scratch" and .size_bytes == 34359738368) and
+      any(.workload.disks[]; .name == "workspace" and .size_bytes == 68719476736)
+    ' >/dev/null || status=1
+  "$dir/afakt" workload delete --local "$id" </dev/null || status=1
+  printf 'afakt workload exec pwd: %s\n%s\n%s\n' "$folder" "$(<"$dir/df")" "$(<"$dir/view")"
+  return "$status"
+)
+starts_in_workspace || status=1
+cleaned "$sized/local"
 
 # Print each file of a folder, with its mode, time, link target and content.
 snapshot() (
@@ -401,9 +418,8 @@ rm -f "$dir/full.sparseimage"
 assets=$dir
 df -k "$dir"
 # TestShutdownWhileWriting and TestEmptyInput boot another image, further below.
-# TestTerminateFence can't fetch its image: #1933.
 run internal/adapter/outbound/vmprovider/boottest "$dir/provider_test" except \
-  TestShutdownWhileWriting TestEmptyInput TestTerminateFence
+  TestShutdownWhileWriting TestEmptyInput
 # TestUnsupported is for systems without local workloads, and skips itself on a Mac.
 run internal/bootstrap/localworkload "$dir/bin/localworkload_test" except \
   TestUnsupported

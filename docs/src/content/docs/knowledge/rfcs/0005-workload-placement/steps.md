@@ -1,0 +1,107 @@
+---
+type: RFC Page
+title: Order of work and alternatives
+description: The steps with their tests, the texts and requirements that change, and the options set aside.
+x-afakt-id: 01mazgtpp8fvavzm8432dba79y
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-28T23:47:33Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-28T23:47:33Z"
+x-afakt-relations: {part-of: [index.md]}
+tags: [workloads, agents, server]
+sidebar: {label: Order of work, order: 4}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Order of work and alternatives
+
+## Steps
+
+| Step | Contents | Needs |
+| --- | --- | --- |
+| 1. Workers | A new table with an object for each worker. A worker reports on `link.sock`. `afakt worker` has the commands `list`, `label`, `cordon`, `uncordon`, and `remove`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
+| 2. Placement | A Temporal worker in the server, with the dispatcher. The waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1, and a Temporal history that's still there after a restart of the server. Today, the built-in Temporal keeps it in memory |
+| 3. Launches from workflows | `ExecuteAgentLaunch`, and a first workflow that uses it for a build and a review of the result | 2 |
+| 4. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows, and of the overhead of a virtual machine |
+| 5. More than one workload on a worker | Workers report a higher number of `workloads`, and reservations decide | 4 |
+
+Nobody names a worker anymore after step 2, and that doesn't have to wait for the trial.
+
+**Only step 4 completes an approved requirement.** [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory or disk is full because of other programs. After step 2, the scheduler knows only what workloads have reserved.
+
+Preferences, closeness to a cached image, and quotas come when somebody needs them.
+
+## Tests
+
+- **The scheduler is a function** from the list, the workers, and the reservations to new reservations. Tests with random input check that it never reserves more than a worker offers, that every need matches, and that a workload that could start isn't left behind.
+- **A busy worker beside a free one:** the next launch starts on the free one.
+- **One Mac and one Linux computer:** a launch that needs macOS waits for the Mac. A launch that runs anywhere goes to the Linux computer meanwhile.
+- **A worker stops between the reservation and the claim:** the launch runs once, on another worker. After its return, the first worker boots nothing.
+- **A worker loses only its connection to Temporal** and still reports: after one missed claim, the launch starts on another worker. The first one gets work again once it's connected.
+- **A report between the claim and the boot:** the reservation is still there afterwards.
+- **A second scheduler on the same database:** the same room never goes to two workloads.
+- **A restart of the worker** at each point between the claim and the end: it never has two workloads in one place, and no room stays reserved for a workload that's gone.
+- **A restart of the server** while launches wait: they start in the same order as without it.
+- **A restart of the server** during a call of `ExecuteAgentLaunch`: the agent runs once, and the workflow gets its result.
+- **Somebody cancels a workflow** while its launch waits, and another one while its agent runs. Each workflow ends only after its launch has left the list or its workload has stopped.
+
+## What changes in approved texts
+
+Before step 1, the content of this proposal moves to a page of its own in the [workload architecture](../../engineering/architecture/workloads/index.md), `scheduling.md`. [Launches from workflows](launches.md) moves to [agent execution](../../engineering/architecture/agents/execution.md) instead, because the workloads layer doesn't know agents. The same pull request changes these texts and archives the proposal:
+
+| Text | Today | Proposed |
+| --- | --- | --- |
+| [`no-worker-fits`](../../../../../requirements/server/no-worker-fits.yaml), its check `never-enough-memory` | A worker with 32 GB can take a launch that needs 32 GB | The check compares with what the worker offers, which is less than its memory |
+| The requirements that speak of a slot: [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml), [`launch-order`](../../../../../requirements/server/launch-order.yaml), [`waiting-launch`](../../../../../requirements/server/waiting-launch.yaml), [`change-launch-priority`](../../../../../requirements/server/change-launch-priority.yaml), [`drop-waiting-launch`](../../../../../requirements/server/drop-waiting-launch.yaml), [`spare-the-only-mac`](../../../../../requirements/server/spare-the-only-mac.yaml), and [`nothing-starts`](../../../../../requirements/server/nothing-starts.yaml) | A free slot | Room for the launch, because a slot has no size |
+| [Workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload) | `resources` has `arch`, and its defaults come from the worker. A caller's value always replaces the template's | `worker_selector` and `priority` are new, and `arch` goes. The defaults come from the server, and selectors add up |
+| `ttl` in [workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) and in the row `lease` of the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload) | Counts from creation | Counts from the moment when the workload has a worker, so waiting doesn't use it up |
+| [Placement](../../terms/placement.md), [agent dispatcher](../../terms/agent-dispatcher.md), and [agent launcher](../../terms/agent-launcher.md) | The dispatcher picks the worker | The scheduler picks it, for every workload |
+| [Agents](../../engineering/architecture/agents/index.md#the-boundary), the table of the boundary | The agents layer picks the worker | The scheduler in the workloads layer picks it |
+| [Agent launch slot](../../terms/agent-launch-slot.md) | A launch gets a slot first and then a worker | The term goes. A reservation already includes its worker |
+| [Agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), step 2, and the [runtime view](../../engineering/architecture/06-runtime-view.md) | The same order | The dispatcher waits for the scheduler |
+| [Agent execution](../../engineering/architecture/agents/execution.md#workers-on-linux), workers on Linux | The launcher runs on the server's queue, and the worker gets only workload operations | The launcher runs on the worker. Only the workflows around it run in the server |
+| [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) | Begins with `provisioning`. `create` prints the ID when a worker has the workload. The warm pool counts against what a worker can run | Begins with `waiting`, and `create` prints the ID at once. The worker gives up machines of the pool when a workload needs their memory |
+| `--worker` in [agent execution](../../engineering/architecture/agents/execution.md) and [`agent-request-check`](../../../../../requirements/command-line-tool/agent-commands/agent-request-check.yaml) | A required option of `afakt agent exec` | `--worker-selector`, `--priority`, and the options for the size. The digest of an image becomes optional too, because afakt's image with the harnesses is the default |
+
+## Differences from earlier drafts
+
+| Earlier | Here | Why |
+| --- | --- | --- |
+| Task queues for each capability, which every matching worker polls | One task queue for each worker | Temporal gives a task to whichever worker asks first. It can't compare workers, keep the only Mac free, or refuse what fits nowhere |
+| Dispatchers request a place, and repeat that later | One list with one order | Otherwise, the first dispatcher after a worker becomes free gets it, even if an older one waits |
+| The worker changes its number of slots with its load | Each workload reserves its own size | One slot can't stand for both 2 GB and 32 GB |
+| One state for each worker: active, cordoned, draining, or revoked | `unschedulable`, and conditions beside it | One is what a person wants, and the other is what the computer reports. Both can be true at once. `cordon` already lets the running workload finish, and that's what draining was for. Revoking comes with the worker's certificate |
+| A workload without a reservation can still take a slot | Only the scheduler reserves | It would jump the queue |
+
+## Alternatives
+
+| Option | Why not |
+| --- | --- |
+| The scheduler as one endless workflow | It would need the whole list and all reports in its history, and has to start over whenever that gets too long. The database already has them |
+| The resource-based worker tuning of Temporal | A worker stops asking for work when its own computer is full. That protects a computer, but it doesn't choose one |
+| Priorities in a Temporal task queue | They order the tasks of one queue, but this order has to cover all workers |
+| Separate sizes by name, like the [instance types](https://kubevirt.io/user-guide/user_workloads/instancetypes/) of KubeVirt | A template already has a size, a name, and versions |
+| Kubernetes itself | Its nodes run on Linux and Windows, not on macOS, and workers stay [outside a cluster](../0004-server-on-kubernetes/workers.md) |
+| Building the worker link first | It needs certificates and a network port. Placement can start on the connection that exists |
+
+## What comes from Kubernetes, and what doesn't
+
+| Kubernetes or KubeVirt | afakt |
+| --- | --- |
+| Node, with labels, `unschedulable`, `capacity`, `allocatable`, and conditions | [Worker](placement.md#a-worker-is-like-a-kubernetes-node) |
+| Pod spec, with `nodeSelector` | Workload spec, with `worker_selector` |
+| Job with the template of a pod | [Launch request](launches.md#the-request) with a workload spec |
+| Filter, rank, and reserve in the [scheduler](https://kubernetes.io/docs/concepts/scheduling-eviction/scheduling-framework/) | [A pass of the scheduler](placement.md#a-pass-of-the-scheduler) |
+| Memory of the guest and overhead of the virtual machine (KubeVirt) | [Size of the guest and room on the worker](placement.md#size-of-the-guest-and-room-on-the-worker) |
+
+afakt departs from them on purpose here:
+
+- **afakt refuses what no worker could ever run.** In Kubernetes, such a pod waits.
+- **afakt never stops a workload to make room,** because the agent would lose its work.
+- **afakt never starts a second copy because a worker is silent.** The first may still be working.

@@ -6,15 +6,19 @@ x-afakt-id: 01mag7aztdecca811fcgk5xv2m
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T08:13:18Z"
+  at: "2026-12-25T04:30:10Z"
   x-afakt-contributors:
     - role: generated
       harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: medium
-      at: "2026-12-23T06:34:53Z"
+      at: "2026-12-25T04:30:10Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 19}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../constraints/cookies-shared-by-ports.yaml
+    - ../../../../../../constraints/http2-client-starts.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -202,7 +206,8 @@ The supervisor gets its copy with the signed revisions that [Network policies](n
 
 - **Each connection is a WebSocket** to the server, `GET /api/v1/workloads/ID/ports/PORT/forward`, with `afakt.tcp.v1` as its protocol.
 - **The command creates a published port of the kind `forward`** if none exists yet. It deletes the port when it ends. Only the owner can use it. That way, a forward passes the same checks and leaves the same records as a preview.
-- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, which would let a program in a workload read or overwrite the dashboard cookie.
+- **The command binds to `127.0.0.1` only,** printing that address instead of `localhost`. Browsers send cookies for `localhost` to each of its ports, so a page that someone opens there would get the cookies of other programs there right away.
+- **The address alone doesn't protect the dashboard's cookie.** A page from the workload can send the browser to the dashboard's host name on its own port. The program in the workload then receives the cookie, also with `SameSite=Strict`. For that reason, the cookie [isn't enough to use the API](../web-ui/auth.md#the-halves-of-a-session) (proposed).
 - **This is the simplest way for one person to see a page,** because the browser doesn't need to sign in.
 - **Authentication comes later.** Once the API has it, this route takes a token like every other one.
 - **UDP support (later)** adds `--udp` with the protocol `afakt.udp.v1`, where each binary message contains one packet.
@@ -232,16 +237,16 @@ The preview proxy is Go's [`ReverseProxy`](https://pkg.go.dev/net/http/httputil#
 
 **A name such as `PORT--WORKLOAD` would be easier to read, but unsafe.** Browsers store data per host name, including storage, cookies, and caches. They also keep service workers, which are programs that can answer later requests. If the next program on port 5173 got the same name, the old one's service worker could read its traffic. In a test, a service worker still answered after the server had withdrawn the page behind it. A new name had no such problem.
 
-**If a browser doesn't open `*.preview.localhost`,** local previews use `127.0.0.1` with a port for each. Their stored data remains separate, but they share their cookies. The dashboard is on `localhost`, so its cookie isn't among them.
+**If a browser doesn't open `*.preview.localhost`,** local previews use `127.0.0.1` with a port for each. Their stored data remains separate, but they share their cookies. The [dashboard](../web-ui/index.md) has a name of its own, `afakt.localhost`. A browser sends its cookie there only after a page did what [port forwards](#port-forwards) describe.
 
 ### Opening a preview
 
 By itself, the address opens nothing. For each request, the server verifies the caller, yet a preview must never receive the dashboard's cookie. To handle this, the dashboard passes a one-time code:
 
 1. Opening the preview in the dashboard triggers `POST /api/v1/published-ports/ID/handoffs`.
-2. After checking the dashboard's session and the rules, the server writes an audit record and returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
+2. After checking the dashboard's session and the rules, the server returns a code. It's valid for 30 seconds, and only for this preview's host and this dashboard session. The server stores only its hash.
 3. In a form body, the dashboard posts the code to `/_afakt/enter` on the preview's host in a new tab with `noopener noreferrer`. The code never appears in URLs, browser history, `Referer` headers, or logs. The dashboard's content security policy must list preview hosts under `form-action`.
-4. The server exchanges the code for a cookie valid only for this host and responds with a `303` redirect to `/`. That cookie is `__Host-afakt-pv`, with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. With `Strict`, browsers wouldn't send it on the redirect following a cross-site form.
+4. The server exchanges the code for a cookie valid only for this host and responds with a `303` redirect to `/`. That cookie is `__Host-afakt-pv`, with `Secure`, `HttpOnly`, `SameSite=Lax`, and `Path=/`. Without HTTPS, it needs a name without `__Host-`, because WebKit refuses that one. With `Strict`, browsers wouldn't send it on the redirect following a cross-site form.
 5. Thereafter, the server checks each request (including images, scripts, and WebSockets) for the cookie and viewer permission. It caches the answer for up to 30 seconds.
 
 **Someone who opens the address directly,** from a bookmark or a chat, goes to the dashboard first, at `/previews/enter?to=HOST/PATH`. Passing `to` grants nothing. After sign-in, the dashboard redirects back with a code. People already signed in don't notice the detour.
@@ -259,8 +264,8 @@ By itself, the address opens nothing. For each request, the server verifies the 
 
 | Between | What separates them |
 | --- | --- |
-| Preview and dashboard | Different hosts. The dashboard's cookie starts with `__Host-`, so a preview can't read, set, or replace it. The API refuses requests from a preview's page |
-| Preview and afakt's cookie for it | `HttpOnly`, and the `__Host-` name. The server removes the cookie on the way to the program |
+| Preview and dashboard | Different hosts. With HTTPS, the dashboard's cookie starts with `__Host-`, so a preview can't read, set, or replace it. Without HTTPS, only the different host separates them, and a page can set a second cookie with the same name. The API refuses requests from a preview's page |
+| Preview and afakt's cookie for it | `HttpOnly`, and the `__Host-` name with HTTPS. The server removes the cookie on the way to the program. A page on a forwarded port can still get the cookie of a preview whose name it knows. It opens only that preview |
 | Stored data and service workers of two previews | Unique hosts that afakt never reuses |
 | Requests from one preview to another | The server refuses them, as described below. `SameSite` doesn't help, because all previews are under one domain |
 | Cookies of two previews | Nothing. A page can set a cookie for `preview.example.com` and every host under it. It can't change afakt's own cookie, but it can confuse another program |
@@ -376,6 +381,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 ### Address of the editor
 
 - **Its host name comes from the workload:** `workload` and the ID, such as `workload01kd2y8m3zf5s9q7v4x6n0t1ab`. Only this workload's editor ever uses it, because IDs of workloads aren't used again. A restarted editor keeps its address.
+- **The workload can know this name,** because it can know its own ID. A page on a forwarded port can then send the browser to that name on its own port, and gets the editor's cookie. The [open questions](#open-questions) have a way to prevent that.
 - **The command opens a page of the dashboard,** `/previews/enter?to=HOST/`, and not the editor's address. The dashboard makes the code and sends it on, so no address has a credential in it.
 - **Its domain has a setting of its own,** `editor_domain`, such as `editor.localhost` or `editor.example.com`. A cookie that a preview sets for `preview.example.com` never reaches it that way. Only a domain that isn't under the same parent as the others separates it fully.
 - **It uses the same checks as a preview:** the code and cookie, plus the rule for each request. Unlike previews, a preview of the same workload can't send requests to the editor. An agent could otherwise control it with a page.
@@ -384,7 +390,7 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 ### End of the editor
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
-- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](lifecycle.md#suspend-and-resume) the workload because of the time (proposed).
+- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload because of the time (proposed).
 - **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
 - **A launch doesn't stop it.** The editor isn't a launch, so the workload isn't `busy` because of it. During a launch, its traffic counts as the launch's, like that of every program in the workload.
 
@@ -447,7 +453,7 @@ The calls count as the launch's. The server finds out which launch it's, and the
 3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
 4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
-Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an audit record.
+Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/events.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
 ### MCP servers
 
@@ -481,20 +487,21 @@ Both sides have a say that way. B's rules can forbid the connection, and A's pub
 | Record | Written | Without it |
 | --- | --- | --- |
 | Publishing or confirming a port | Before the change | It fails |
-| A published port follows a restart or becomes `disabled`, or the server deletes it | Before the change | It happens anyway |
+| A published port follows a restart | Before the port opens again | It becomes `disabled` |
+| A published port becomes `disabled`, or the server deletes it | At the time | It happens anyway |
 | A share starts | Before the change | It fails |
-| A share ends | At the time | It ends anyway |
+| A share ends, also by itself | At the time | It ends anyway |
 | A preview session starts | Before the server sets the cookie | It fails |
 | A preview session ends | At the time | It ends anyway |
-| A connection opens | Before the first byte | It fails |
-| A connection closes | At its end | It closes anyway |
+| A port forward connects | Before the first byte | It fails |
+| It closes | At its end | It closes anyway |
 | A refusal | After the decision | It's refused anyway |
 
-**A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed.
+**A missing record can stop a grant, and never a refusal or an end.** A full disk must not keep a preview open that somebody has closed. [Record and effect](../audit/writing.md) has this rule for the whole of afakt.
 
-**The record of a connection** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, it gets the bytes in both directions, the duration, and the reason. The supervisor also records what happened in the guest: connected, refused, timed out, or stale.
+**The record of a session or a port forward** has the person or launch, the published port, the generation, `via`, the decision with its policy IDs, and the versions of rules and data. At the end, a [second one](../audit/record.md#intent-and-outcome) has the bytes in both directions, the duration, and the reason. It also has what happened in the guest: connected, refused, timed out, or stale. That's a [claim](../audit/claims.md), because the guest says it. The supervisor reports that to the server, and doesn't write a record itself.
 
-There's one record for each connection. Single HTTP requests only show up in telemetry, because a page can make thousands of them with the same rights.
+There's one pair of records for each session and each port forward (proposed). Connections and HTTP requests inside a session only show up in telemetry, because a page can make thousands of them with the same rights.
 
 ## Limits
 
@@ -580,7 +587,8 @@ The parts come in this order:
 - **May the editor request a terminal from the host?** Recommendation: yes, if it has its own container, as the only exception to the rule that a guest can't start anything on the host. The server decides and writes the record before the terminal starts. If the answer is no, the editor runs in the workload's container, and no request from a guest starts anything. Checking terminals can't limit what the editor's tasks and extensions run. The exception gains little for that reason. Starting the editor would then need the same permission as `exec`, and `workloads.exec-busy` during a launch. The call and the kind `editor` stay out of the schemas until this question has a decision.
 - **How do language servers in the editor get the workload's tools?** Recommendation: not at first. Tasks and debugging go through `afakt-term`. Nobody has tested debugging between two containers yet.
 - **Can previews of different people share a domain?** They could set cookies for each other. Recommendation: accept that while afakt runs for one person. Before more people use a server, give previews a domain on the Public Suffix List. Renaming the programs' cookies in the proxy would break pages that read them.
-- **Do all browsers open `*.preview.localhost`?** On a Mac, Chromium, Firefox, and Safari did in a test, and sent a `Secure` cookie without HTTPS. Recommendation: use it, and test the `__Host-` cookie, Linux, and Windows before relying on it.
+- **Do all browsers open `*.preview.localhost`?** On a Mac, Chromium, Firefox, and Safari did in a test, and sent a `Secure` cookie without HTTPS. WebKit refused a cookie named `__Host-` there. Recommendation: use these names with a cookie that has no such prefix, and test Linux and Windows before relying on it.
+- **How does the editor keep its cookie from its own workload?** Recommendation: give each editor a random host name that nothing in the workload gets to see, in place of the workload's ID.
 - **Are 32 connections enough?** In tests with an earlier form of the two connections, a page used 6 at most, and commands remained fast with all 32 in use. An idle connection took about 200 KiB of memory. Recommendation: repeat that with the final ones, adding live reload and a large upload before fixing the numbers.
 - **What happens with a request without `Sec-Fetch` headers?** Recommendation: refuse it, unless it has an afakt token. Current browsers send the headers, and scripts have a token.
 - **Which tunnel service comes first?** Recommendation: start with Cloudflare Tunnel, after a test in public with WebSockets, paths, and the end of a share.

@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  elsewhere: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+product: Product {
+  class: elsewhere
+}
+line: Line
+channel: Channel
+destination: Destination
+release: Release {
+  style.bold: true
+}
+pull: Pull {
+  class: elsewhere
+}
+item: Work item {
+  class: elsewhere
+}
+artifact: Artifact
+publication: Publication
+attempt: Attempt
+environment: Environment {
+  class: elsewhere
+}
+deployment: Deployment {
+  class: elsewhere
+}
+
+product -> line: has
+product -> channel: has
+product -> destination: has
+line -> release: has
+item <-> pull: "any number,\nboth ways"
+pull <- release: contains
+release -> artifact: has
+release -> channel: goes into
+release -> publication: "has one for each\ndestination"
+publication -> destination: is at
+publication -> attempt: has
+release <- deployment: "puts into an\nenvironment"
+deployment -> environment: is in
+environment -> channel: can follow
