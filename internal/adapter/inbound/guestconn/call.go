@@ -39,7 +39,7 @@ var (
 	// ErrSessionEnded is a call that the end of its session cut off.
 	ErrSessionEnded = errors.New("guest session ended")
 
-	errParams = errors.New("not the params of container.create")
+	errParams = errors.New("not the params of the method")
 )
 
 // GuestError is the guest's answer to a call that failed. Its Reason and Message
@@ -70,9 +70,13 @@ var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothi
 	"syncClock":        {quick, result[guestv1.SyncClockResult]("SyncClockResult")},
 	"container.create": {0, result[guestv1.ContainerCreateResult]("ContainerCreateResult")},
 	"container.start":  {0, result[guestv1.ContainerStartResult]("ContainerStartResult")},
-	"exec":             {0, result[guestv1.ExecResult]("ExecResult")},
-	"attach":           {0, result[guestv1.AttachResult]("AttachResult")},
-	"signal":           {0, result[guestv1.SignalResult]("SignalResult")},
+	// The guest ends a checkout at its time limit, and answers once it has.
+	"workspace.checkout": {
+		0, result[guestv1.WorkspaceCheckoutResult]("WorkspaceCheckoutResult"),
+	},
+	"exec":   {0, result[guestv1.ExecResult]("ExecResult")},
+	"attach": {0, result[guestv1.AttachResult]("AttachResult")},
+	"signal": {0, result[guestv1.SignalResult]("SignalResult")},
 	// Its grace period comes on top.
 	"shutdown": {save, result[guestv1.ShutdownResult]("ShutdownResult")},
 }
@@ -93,9 +97,9 @@ func newID(prefix string) string {
 // Call runs one method in the guest, and decodes the answer into result, which
 // may be nil. params is the method's generated type. ctx, the end of the
 // session, or the time limit of health, syncClock, or shutdown ends the wait.
-// If ctx ends while a sent exec still needs an answer, the host tells the guest
-// to cancel it. At most 16 calls run at once, beside 16 of health and any
-// shutdown. A canceled exec counts until its notice is written.
+// If ctx ends while a sent exec or workspace.checkout still needs an answer, the
+// host tells the guest to cancel it. At most 16 calls run at once, beside 16 of
+// health and any shutdown. A canceled one counts until its notice is written.
 //
 //nolint:cyclop // one branch for each way that a call can end
 func (c *Control) Call(ctx context.Context, name string, params, result any) error {
@@ -228,7 +232,7 @@ func (c *Control) forget(callID string, why error) error {
 
 // abandon moves a sent call that nobody waits for into abandoned so one late
 // answer is accepted. It reports whether the writer takes over its slot to
-// cancel an exec that still needs an answer.
+// cancel an exec or a checkout that still needs an answer.
 func (c *Control) abandon(callID, name string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -239,7 +243,7 @@ func (c *Control) abandon(callID, name string) bool {
 		c.abandoned.add(callID)
 	}
 
-	if !open || name != "exec" {
+	if !open || name != "exec" && name != "workspace.checkout" {
 		return false
 	}
 
@@ -273,25 +277,43 @@ func (a answer) into(result any) error {
 	return a.err
 }
 
-// checkCreate refuses what the guest would. The host has to check first, because a
-// private key beside the certificate must never reach the guest.
-func checkCreate(params any) error {
-	create, ok := params.(guestv1.ContainerCreateParams)
+// check refuses what the guest would, for the methods that the host checks. It
+// has to check container.create first, because a private key beside the
+// certificate must never reach the guest.
+func check(name string, params any) error {
+	var (
+		ok  = true
+		err error
+	)
+
+	switch name {
+	case "container.create":
+		var create guestv1.ContainerCreateParams
+
+		create, ok = params.(guestv1.ContainerCreateParams)
+		err = guestrules.ContainerCreate(create)
+	case "workspace.checkout":
+		var checkout guestv1.WorkspaceCheckoutParams
+
+		checkout, ok = params.(guestv1.WorkspaceCheckoutParams)
+		err = guestrules.WorkspaceCheckout(checkout)
+	}
+
 	if !ok {
 		return errParams
 	}
 
-	return guestrules.ContainerCreate(create)
+	return err
 }
 
 // encode makes the request, within the size of one message. It checks the params
-// of container.create.
+// of container.create and of workspace.checkout.
 func (c *Control) encode(callID, name string, params any) ([]byte, error) {
 	var message []byte
 
 	body, err := json.Marshal(params)
-	if err == nil && name == "container.create" {
-		err = checkCreate(params)
+	if err == nil {
+		err = check(name, params)
 	}
 
 	if err == nil {
