@@ -621,6 +621,59 @@ def test_a_shrunk_golangci_file_and_another_setting_pass_alone(repo: Path) -> No
     assert check(repo, base, commit(repo)) == []
 
 
+RELEASES = "https://github.com/errata-ai"
+GOOGLE = f"{RELEASES}/Google/releases/download/v0.7.2/Google.zip"
+PROSELINT = f"{RELEASES}/proselint/releases/download/v0.4.1/proselint.zip"
+VALE_INI = (
+    "StylesPath = .vale\nMinAlertLevel = warning\n"
+    f"Packages = \\\n  {GOOGLE}, \\\n  {PROSELINT}\n\n"
+    "[*.md]\nBasedOnStyles = Google\nGoogle.We = error\n"
+)
+BUMPED_GOOGLE = GOOGLE.replace("v0.7.2", "v0.8.0")
+BUMPED_PROSELINT = PROSELINT.replace("v0.4.1", "v0.10.0")
+BUMPED = VALE_INI.replace(GOOGLE, BUMPED_GOOGLE).replace(PROSELINT, BUMPED_PROSELINT)
+
+
+@pytest.mark.parametrize(
+    ("after", "refused"),
+    [
+        (BUMPED, False),
+        (BUMPED + "Google.Will = NO\n", True),
+        (BUMPED.replace("= error", "= warning"), True),
+        (BUMPED.replace("[*.md]", "[docs/*.md]"), True),
+        (BUMPED.replace("errata-ai/Google", "other/Google"), True),
+        (BUMPED.replace("errata-ai/Google", "errata-ai/Other"), True),
+        (BUMPED.replace("Google.zip", "Other.zip"), True),
+        (BUMPED.replace("github.com", "example.com", 1), True),
+        (BUMPED.replace("v0.8.0", "latest"), True),
+        (BUMPED.replace("v0.8.0", "v0.8.0/../other"), True),
+        # A package that's gone, one that's new, and two that changed places.
+        (BUMPED.replace(f", \\\n  {BUMPED_PROSELINT}", ""), True),
+        (BUMPED.replace("\n\n[", f", \\\n  {GOOGLE}\n\n["), True),
+        (
+            BUMPED.replace(BUMPED_GOOGLE, "first")
+            .replace(BUMPED_PROSELINT, BUMPED_GOOGLE)
+            .replace("first", BUMPED_PROSELINT),
+            True,
+        ),
+    ],
+)
+def test_only_package_versions_of_vale_may_change_beside_code(
+    repo: Path, after: str, refused: bool
+) -> None:
+    modules = ("MODULE.bazel", "rules/MODULE.bazel")
+    write(repo, ".vale.ini", VALE_INI)
+    for module in modules:
+        write(repo, module, f'url = "{GOOGLE}"\n')
+    base = commit(repo)
+    write(repo, ".vale.ini", after)
+    for module in modules:
+        write(repo, module, f'url = "{BUMPED_GOOGLE}"\n')
+    errors = check(repo, base, commit(repo))
+    assert bool(errors) == refused
+    assert not errors or errors[0] == "settings go alone: .vale.ini"
+
+
 def test_a_new_pyproject_with_ignores_goes_alone(repo: Path) -> None:
     write(repo, "main.go", "package main\n")
     base = commit(repo)
