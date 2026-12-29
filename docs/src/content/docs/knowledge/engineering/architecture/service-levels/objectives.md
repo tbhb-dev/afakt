@@ -82,7 +82,7 @@ x-afakt-openslo:
 
 ## Indicators
 
-An indicator is code in the server with a name, such as `agent-starts`. For each result, it returns the time, the subject, and either good or bad. A definition can only choose an indicator and its limit. There's no query in it. That way, each indicator has tests like other code.
+An indicator is code in the server with a name, such as `agent-starts`. For each result, it returns the time, the subject, its kind, and either good or bad. Results of one **kind** share what could make them fail alike, such as the provider and the computer of a launch. A definition can only choose an indicator and its limit. There's no query in it. That way, each indicator has tests like other code.
 
 **The numbers come from afakt's records first.** The database has every launch with its times, and it [doesn't lose any](../observability/index.md#kinds-of-records). Telemetry has gaps when the collector fails. An indicator uses it only for what no record has.
 

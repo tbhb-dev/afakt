@@ -21,6 +21,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: One in five starts takes too long, and nothing reports a fault. One alarm comes, with the number of slow starts and the time that the budget lasts.
+  slow-kind-among-quick-ones:
+    method: test
+    level: part
+    shows: Every start with one provider takes too long, in groups between quick starts with another. One alarm comes, and it doesn't end while the slow starts go on.
   quiet-night:
     method: test
     level: part

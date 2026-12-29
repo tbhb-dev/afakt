@@ -76,7 +76,7 @@ Suppose that a factory starts 400 agents a day, and 99 of 100 have to start with
 
 1. A new release goes out, and one in five agents now takes minutes to start. No detector looks for that, because every agent does start in the end.
 2. After about two hours, 6 of the last 100 starts were too slow. That's six times what the target allows. No active fault explains it, so afakt raises an alarm with the level `today`.
-3. The alarm has the number of slow starts and the time of the first one. At this rate, it says, the budget lasts for little more than a day. An agent answers it, and finds that the release is the only change since then.
+3. The alarm has the number of slow starts and the time of the first one. At the rate of the last half hour, with one slow start in five, it says, the budget lasts for little more than a day. An agent answers it, and finds that the release is the only change since then.
 4. Users notice, so it's an [incident](../incident-management/index.md). The agent has the earlier release put back.
 5. Starts are fast again. After about 50 good ones in a row, the alarm ends, and the incident is `restored`. It cost 10 of the 110.
 6. Why was the release slow? Nobody knows yet, and a [problem](../problem-management/index.md) opens. Its investigation finds that the release copies the image each time. A work item repairs that, and slow copies get a fault page and a detector.

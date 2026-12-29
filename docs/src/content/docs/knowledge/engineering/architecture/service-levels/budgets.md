@@ -75,9 +75,9 @@ Any other fault that was active then is only a suspect. The alarm lists it. Othe
 There's one [alarm record](../alarms/definitions.md) for all objectives. It isn't for a fault, and it says why.
 
 - **Its level is `today`.** Whatever is [always `now`](../alarms/index.md#levels) doesn't depend on a budget.
-- **It says how long the budget lasts at this rate.** An agent needs less time than that, or the operator hears about it at once. In fault management, that's the [time to criticality](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf): how long until a failure does its worst harm.
+- **It says how long the budget lasts** at the rate of the shorter period that set it off. An agent needs less time than that, or the operator hears about it at once. In fault management, that's the [time to criticality](https://www.nasa.gov/wp-content/uploads/2015/04/636372main_NASA-HDBK-1002_Draft.pdf): how long until a failure does its worst harm.
 - **It starts an investigation, and never a recovery.** The number says that something is wrong, and not what. If the agent finds a fault, that fault's recovery actions apply.
-- **It ends after enough good results in a row.** afakt counts the results from the fifth-last failure to the last one. Twice that number has to be good, and never fewer than 10. If one in five failed, that's about 50. The budget can still be low then.
+- **It ends after enough good results in a row, for each kind that failed.** Only results of the same [kind](objectives.md#indicators) count, so that quick starts with one provider don't end the alarm of a slow one. For each kind, afakt counts its results from its fifth-last failure, or its first if it has fewer, to its last one. Twice that number has to be good, and never fewer than 10. If one in five failed, that's about 50. A kind without any result for seven days no longer counts. The budget can still be low then.
 - **The next alarm counts only what came after this one.** Otherwise, one failure after the repair could raise it again.
 
 A lower number isn't enough. In the simulation, a first version ended the alarm as soon as the last half hour looked fine. With one failure in five, the same trouble then raised about 25 alarms in two days. With this rule, there are one or two, and they end about two hours after the repair.
