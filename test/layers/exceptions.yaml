@@ -12,9 +12,6 @@
     internal/bootstrap/server/doc.go: [is one file too many]
     internal/bootstrap/server/handover_internal_test.go: [is one file too many]
     internal/bootstrap/server/imagepulls_internal_test.go: [is one file too many]
-    internal/bootstrap/server/models.go: [
-      has the method countedGateway.Serve, is one file too many, uses net.Listener,
-      uses net/http.HandlerFunc, uses net/http.Request, uses net/http.ResponseWriter]
     internal/bootstrap/server/models_internal_test.go: [is one file too many]
     internal/bootstrap/server/run.go: [is one file too many]
     internal/bootstrap/server/secretroutes_internal_test.go: [is one file too many]

@@ -412,6 +412,28 @@ http_file(
     url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/cloud-hypervisor-static",
 )
 
+# The amd64 boot test adds a disk to a running VM with ch-remote, and boots the
+# kernel under Firecracker too.
+http_file(
+    name = "cloud_hypervisor_remote",
+    downloaded_file_path = "ch-remote",
+    executable = True,
+    sha256 = "2a77651c6a628a5a0edf9ec07b79a2996104577662489ec670ae65511f17ba69",
+    url = "https://github.com/cloud-hypervisor/cloud-hypervisor/releases/download/v55.0/ch-remote-static",
+)
+
+http_archive(
+    name = "firecracker",
+    build_file_content = """filegroup(
+    name = "firecracker",
+    srcs = glob(["firecracker-v*-x86_64"]),
+    visibility = ["//visibility:public"],
+)""",
+    sha256 = "400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a",
+    strip_prefix = "release-v1.19.0-x86_64",
+    url = "https://github.com/firecracker-microvm/firecracker/releases/download/v1.19.0/firecracker-v1.19.0-x86_64.tgz",
+)
+
 http_file(
     name = "cloud_hypervisor_arm64",
     downloaded_file_path = "cloud-hypervisor",
