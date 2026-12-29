@@ -31,7 +31,11 @@ go_test(
     name = "patch_test",
     srcs = ["patch_linux_test.go"],
     # A failure then prints its seed, and no file that ends with the sandbox.
-    args = ["-rapid.nofailfile"],
+    # Elsewhere the test has no sources, so the flag doesn't exist.
+    args = select({
+        "@platforms//os:linux": ["-rapid.nofailfile"],
+        "//conditions:default": [],
+    }),
     visibility = ["//:__pkg__"],
     deps = select({
         "@rules_go//go/platform:android": [

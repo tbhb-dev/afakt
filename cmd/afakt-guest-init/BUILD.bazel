@@ -42,6 +42,7 @@ linked_test(
     name = "linked_test",
     allowed_packages = [
         "go.tbhb.dev/afakt/api/guest/v1",
+        "go.tbhb.dev/afakt/internal/support/capture",
         "go.tbhb.dev/afakt/internal/support/errs",
         "go.tbhb.dev/afakt/internal/support/guestconn",
         "go.tbhb.dev/afakt/internal/support/safego",
