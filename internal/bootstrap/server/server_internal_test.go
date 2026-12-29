@@ -10,14 +10,24 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"go.temporal.io/sdk/client"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
 	"go.tbhb.dev/afakt/internal/config"
+	"go.tbhb.dev/afakt/internal/domain/agent"
+	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const unixNetwork = "unix"
@@ -186,4 +196,232 @@ func TestServerStartsWithoutStream(t *testing.T) {
 	if !strings.Contains(logs.String(), "fault=event-stream-unavailable") {
 		t.Error("no report of the fault:", logs.String())
 	}
+}
+
+// Run adds the Temporal coordinates to the log before it starts the listeners.
+type temporalLog struct {
+	slog.Handler
+
+	opts *client.Options
+}
+
+func (l temporalLog) WithAttrs(attrs []slog.Attr) slog.Handler {
+	for _, attr := range attrs {
+		switch attr.Key {
+		case "temporal":
+			l.opts.HostPort = attr.Value.String()
+		case "namespace":
+			l.opts.Namespace = attr.Value.String()
+		}
+	}
+
+	return temporalLog{l.Handler.WithAttrs(attrs), l.opts}
+}
+
+// Each Run needs its own Temporal, even though TestMain started one for the other tests.
+// Only a new connection to the real listener can show which history the server opened.
+func withServer(ctx context.Context, t *testing.T, cfg config.Config, use func(client.Client)) {
+	t.Helper()
+
+	cfg.TemporalAddress, cfg.TemporalNamespace = "", ""
+	addresses, done := make(chan string, 1), make(chan error, 1)
+
+	var opts client.Options
+
+	handler := temporalLog{slog.NewTextHandler(t.Output(), nil), &opts}
+	log := slog.New(listenerLog{handler, addresses})
+
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+
+	go func() { done <- Run("")(run, log, cfg) }()
+
+	select {
+	case <-addresses:
+	case err := <-done:
+		t.Fatalf("server stopped before listening: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	defer func() {
+		stop()
+
+		select {
+		case err := <-done:
+			requireOK(t, err)
+		case <-ctx.Done():
+			t.Fatal("waiting for the server to stop:", ctx.Err())
+		}
+	}()
+
+	if opts.HostPort == "" || opts.Namespace == "" {
+		t.Fatal("the server did not report its Temporal address and namespace")
+	}
+
+	conn, err := client.DialContext(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+
+		return
+	}
+
+	defer conn.Close()
+
+	use(conn)
+}
+
+// Bazel supplies the NATS test program. Only that package has the connection to
+// the broker, which has no listener. Open its files only between runs of afakt.
+func externalEvent(ctx context.Context, t *testing.T, state, action string) {
+	t.Helper()
+
+	cmd := exec.CommandContext(ctx, "internal/adapter/outbound/nats/nats_test_/nats_test",
+		"-test.run=^TestStreamSurvivesRestart$", "-test.v", "-test.timeout=20s")
+
+	cmd.Env = append(os.Environ(), "AFAKT_TEST_STREAM="+filepath.Join(state, "nats"),
+		"AFAKT_TEST_ACTION="+action)
+
+	output, err := cmd.CombinedOutput()
+	if err != nil || !bytes.Contains(output, []byte(action+" external event")) {
+		t.Errorf("%s external event: %v\n%s", action, err, output)
+	}
+}
+
+func restartContext(t *testing.T) context.Context {
+	t.Helper()
+
+	home := t.TempDir()
+	for _, key := range []string{"USERPROFILE", "TMPDIR", "TEMP", "TMP"} {
+		t.Setenv(key, home)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	t.Cleanup(cancel)
+
+	return ctx
+}
+
+// A clean restart with the same folder keeps the profile, the waiting workflow
+// and the external event. This covers the stop in records-after-restart.
+func TestServerRestart(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	ctx := restartContext(t)
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = stateFolder(t)
+
+	var runID, profileID string
+
+	withServer(ctx, t, cfg, func(conn client.Client) {
+		profileID = saveProfile(ctx, t, cfg.Folders.Store, secretstoretest.NewFake(0))
+		runID = startWaiting(ctx, t, conn)
+	})
+	externalEvent(ctx, t, cfg.Folders.Store, "publish")
+
+	withServer(ctx, t, cfg, func(conn client.Client) {
+		store, _, err := sqlite.Folder{State: cfg.Folders.Store, Log: nil}.Open(ctx)
+		requireOK(t, err)
+
+		var key llmprofile.Lookup
+
+		key.ID = profileID
+		_, err = store.ReadLLMProfile(ctx, defaultProject, key)
+		requireOK(t, errors.Join(err, store.Close()))
+
+		_, err = conn.DescribeWorkflowExecution(ctx, waitingID, runID)
+		if err != nil {
+			t.Error("workflow after restart:", err)
+		}
+	})
+	externalEvent(ctx, t, cfg.Folders.Store, "read")
+}
+
+const (
+	waitingLaunch = "restart"
+	waitingID     = "agent-launch/" + waitingLaunch
+)
+
+// No worker polls this queue. Temporal confirms the start before ExecuteWorkflow returns.
+func startWaiting(ctx context.Context, t *testing.T, conn client.Client) string {
+	t.Helper()
+
+	var opts client.StartWorkflowOptions
+
+	opts.ID, opts.TaskQueue = waitingID, "restart"
+
+	run, err := conn.ExecuteWorkflow(ctx, opts, "Wait")
+	if err != nil {
+		t.Fatal(err)
+
+		return ""
+	}
+
+	return run.GetRunID()
+}
+
+// A hosted server has PostgreSQL and no data folder. Start it before the
+// servers that use the same database through PgBouncer.
+func checkHostedServer(t *testing.T, direct string) {
+	t.Helper()
+
+	ctx := restartContext(t)
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.PostgresURL = direct
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
+	entry.Version, entry.Actor = 1, "tester"
+
+	for start := range 2 {
+		var folder string
+
+		withServer(ctx, t, cfg, func(conn client.Client) {
+			folder = temporaryNATS(t)
+			store, err := postgres.Open(ctx, direct)
+			requireOK(t, err)
+
+			if start == 0 {
+				requireOK(t, errors.Join(store.AppendSecretAudit(ctx, entry), store.Close()))
+				startWaiting(ctx, t, conn)
+
+				return
+			}
+
+			found, err := store.HasSecretCreation(ctx, entry.SecretID)
+			requireOK(t, errors.Join(err, store.Close()))
+
+			if !found {
+				t.Error("audit entry missing after restart")
+			}
+
+			// The adapter distinguishes a missing workflow from an unavailable server.
+			read, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
+
+			_, err = (temporalserver.AgentStarter{Client: conn}).Result(read, waitingLaunch)
+			if !errors.Is(err, agent.ErrLaunchNotFound) {
+				t.Errorf("workflow after restart: %v, want not found", err)
+			}
+		})
+
+		_, err := os.Stat(folder)
+		if !os.IsNotExist(err) {
+			t.Errorf("NATS left %s after stop: %v", folder, err)
+		}
+	}
+}
+
+func temporaryNATS(t *testing.T) string {
+	t.Helper()
+
+	folders, err := filepath.Glob(filepath.Join(os.TempDir(), "afakt-nats-*"))
+	if err != nil || len(folders) != 1 {
+		t.Fatalf("temporary NATS folders: %v, %v", folders, err)
+
+		return ""
+	}
+
+	return folders[0]
 }

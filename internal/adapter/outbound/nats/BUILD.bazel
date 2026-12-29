@@ -30,7 +30,10 @@ go_test(
         "streams_internal_test.go",
     ],
     embed = [":nats"],
-    visibility = ["//:__pkg__"],
+    visibility = [
+        "//:__pkg__",
+        "//internal/bootstrap/server:__pkg__",
+    ],
     deps = [
         "//vendor/github.com/nats-io/nats.go/jetstream",
         "//vendor/github.com/nats-io/nats-server/v2/server",

@@ -108,7 +108,7 @@ A webhook has no change in afakt's database yet, so it doesn't use the outbox. T
 | Temporal | The relay doesn't run, and the rows wait |
 | The server, after the commit | The row is there, and the relay publishes it after the restart |
 | The server, before it marks a published row | The relay publishes the row again. NATS drops the repeat, or the readers ignore it |
-| The power, in embedded mode | The last external events can be missing. The integration service finds what changed when it next compares its records with GitHub |
+| The power, in embedded mode | External events that NATS hasn't confirmed yet can be missing. The integration service finds what changed when it next compares its records with GitHub |
 | The oldest events, in a flood | The integration service finds those changes in the same way. A browser gets a `reset` |
 
 **The server never stops trying to reach NATS.** At the moment, it [gives up after about two minutes](../../faults/nats-down.md).
@@ -122,4 +122,4 @@ A webhook has no change in afakt's database yet, so it doesn't use the outbox. T
 | NATS | Part of the server, with its files beside the database | A cluster of its own |
 | Servers | One | More than one. Each one reads all change events |
 | Relay | One | One for all servers |
-| After a power cut | The last events can be missing | They're missing only if two of the cluster's computers fail at once |
+| After a power cut | Events that NATS hasn't confirmed yet can be missing | They're missing only if two of the cluster's computers fail at once |

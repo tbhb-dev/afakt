@@ -209,14 +209,14 @@ func checkRefused(t *testing.T, cfg config.Config) {
 // CI runs this beside the store contracts. The server takes the database it's
 // given, so it can't share theirs.
 func TestPooledStart(t *testing.T) {
-	t.Parallel()
+	t.Setenv("HOME", t.TempDir())
 
 	direct, pooler := os.Getenv("AFAKT_TEST_SERVER_POSTGRES"), os.Getenv("AFAKT_TEST_PGBOUNCER")
 	if direct == "" {
 		t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
 	}
 
-	checkHostedServer(t, direct)
+	t.Run("hosted", func(t *testing.T) { checkHostedServer(t, direct) })
 
 	if pooler == "" {
 		t.Skip("set AFAKT_TEST_PGBOUNCER")
@@ -452,30 +452,5 @@ func TestPostgresWithoutFolder(t *testing.T) {
 	err := tryStart(t, cfg)
 	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
 		t.Fatalf("without a folder the server didn't reach PostgreSQL: %v", err)
-	}
-}
-
-// A hosted server has PostgreSQL and no home or folder. Start it before the
-// servers that use the same database through PgBouncer.
-func checkHostedServer(t *testing.T, direct string) {
-	t.Helper()
-
-	cfg := listenerConfig("127.0.0.1", "")
-	cfg.PostgresURL = direct
-
-	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
-	defer stop()
-
-	addresses, done := make(chan string, 1), make(chan error, 1)
-	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
-
-	go func() { done <- Run("")(ctx, log, cfg) }()
-
-	select {
-	case <-addresses:
-		stop()
-		requireOK(t, <-done)
-	case err := <-done:
-		t.Fatalf("server stopped before listening: %v", err)
 	}
 }
