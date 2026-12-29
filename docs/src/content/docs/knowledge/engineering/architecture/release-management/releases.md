@@ -93,7 +93,7 @@ afakt publishes a release only under these conditions:
 5. The notes say what to do about each break.
 6. The release meets the conditions of a [channel](publishing.md#channels).
 
-**An agent never builds, signs, or publishes.** Programs do that, such as a job in CI. No launch ever gets the credentials for it.
+**An agent never builds, signs, or publishes.** Programs do that, such as a job in CI. No agent ever gets the credentials for it.
 
 ## Who decides
 

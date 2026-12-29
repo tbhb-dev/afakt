@@ -45,7 +45,7 @@ The agent that makes the code is the maker. It stays from the first build to the
 | One of the [four cases](index.md#who-gets-the-work) for a new maker is true, for example a changed plan | `CreateAgent` and `Wait`. The new maker takes the place of the earlier one in the record |
 
 - **The record has the maker's ID from the start.** As soon as `CreateAgent` returns, `RecordAgent` writes the agent's ID to the item, or to the pull for a `fix`. When the build opens a pull, that gets the ID too. Each `fix` finds the maker there. Another build of the item takes the maker of its last pull on that branch, because a `fix` may have created a new one.
-- **One agent can do every kind.** `build` and `fix` have [the same rights](../launches.md#rights-of-each-kind). The fix of a report needs no more than `research` has.
+- **One agent can do every kind.** `build` and `fix` have [the same rights](../agents.md#rights-of-each-kind). The fix of a report needs no more than `research` has.
 - **Its workspace has to be at the start commit.** The maker still has its files from last time, but the branch may have moved, for example because the pull workflow merged the target branch. Before the launch, afakt brings the start commit into the workspace and keeps what the maker hasn't delivered yet. Otherwise, the next patch would take back somebody else's change.
 
 ## States
@@ -113,7 +113,7 @@ A patch or a report with a secret never leaves the server. The build ends as `fa
 | `MayStart` | Says whether [the launch can begin](index.md#before-each-launch) | It only reads |
 | `FixInputs` | Reads the newest commit of the branch, and the versions of the item, the plan, and the findings | The first answer stays in the workflow's history |
 | `CreateAgent`, `Wait`, `Send` | The [calls for the maker](index.md#agents-and-their-launches) | They find the agent or the launch of that step |
-| `RecordAgent` | Writes the maker's ID to the item or the pull, and the [link between the launch and its subject](../launches.md#parts-of-the-link) | It finds the ID and the link |
+| `RecordAgent` | Writes the maker's ID to the item or the pull, and the [link between the launch and its subject](../agents.md#parts-of-the-link) | It finds the ID and the link |
 | `CheckResult` | Runs the checks from the last section | It only reads |
 | `Commit` | Makes one signed commit. The workflow fixes its author, time, and parent before the first try | It makes the same commit again, with the same ID |
 | `Push` | Moves the source branch to that commit, if the branch is where the build expects it | The branch is there already |
@@ -152,7 +152,7 @@ It writes the head, the pull, and the pull's links to the work items. The maker'
 | The patch contains a secret | It could get out with the push | The check before the commit | Push nothing, and tell the operator | 4 × 2 = 8, critical |
 | The launch ends without its patch, because its worker never came back | Hours of work are missing | The fault [An agent run's result is incomplete](../../../faults/agent-result-incomplete.md) | End as `failed`. The next build gives [the same maker](index.md#after-a-failed-launch) the work again | 4 × 1 = 4, critical |
 | The maker's workspace is behind the start commit | Its patch takes back somebody else's change | `CheckResult` compares the workspace's commit with the start commit | End as `failed`, before the commit | 3 × 2 = 6, critical |
-| The build fails after `CreateAgent` and before the record has the ID | The next build doesn't find the maker, and creates a second one | The [work key](../launches.md#open-questions) of the first launch, while that one is open | Wait for the end of that launch | 1 × 1 = 1 |
+| The build fails after `CreateAgent` and before the record has the ID | The next build doesn't find the maker, and creates a second one | The [work key](../agents.md#open-questions) of the first launch, while that one is open | Wait for the end of that launch | 1 × 1 = 1 |
 | The forge's answer to the push or to the new pull never arrives | A second pull for the same work | The search for the source branch, before every try | Go on with the pull that's there | 1 × 2 = 2 |
 | The pull is open, but the server ends before it has a record | The pull belongs to no item | `StoreHead` runs again after the restart. Without the workflow, the comparison with the forge finds the pull | Record it with the item from its source branch | 2 × 2 = 4 |
 | The search finds somebody else's pull with the same branch name | A stranger's code counts as the agent's | The pull has to come from afakt's own account, and from the same repository | Refuse it, and end as `failed` | 3 × 2 = 6, critical |

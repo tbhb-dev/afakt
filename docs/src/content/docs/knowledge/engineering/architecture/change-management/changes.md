@@ -96,7 +96,7 @@ Sometimes that doesn't work, because a way back fails too, or because a step wit
 
 1. **The change can't be over.** It can't be `dropped` until a check shows that nothing breaks if its targets stay the same.
 2. **The attempt keeps its targets.** Other changes can't start there, unless they belong to an incident. An older one that's `halfway` too can also go on.
-3. **An agent looks first.** A `prepare` launch reads the targets, because a step can have worked although its answer never arrived.
+3. **An agent looks first.** Its work is `prepare`, and it reads the targets, because a step can have worked although its answer never arrived.
 4. **New steps lead forward or back,** starting from what's there now. They need a review like any others. An attempt that leads back ends as `undone` and not as `succeeded`, so the change is still `open`.
 
 **Each step needs a [permit](../fdir/responses.md#restrictions) of its own.** After a stop, there are none, and the next step can't start. That holds even without a word about the stop, for example because Temporal is down at that moment.
@@ -108,7 +108,7 @@ If users notice something, that's also an incident. After the third failed attem
 | Who | How | How afakt knows what happened |
 | --- | --- | --- |
 | Program | afakt runs it in a workflow, or asks an outside system such as Argo CD through an [integration](../project-management/integrations.md) | From its answers |
-| Agent | An `operate` launch, for steps that need judgment | From the requests that afakt passed on |
+| Agent | afakt creates one for `operate`, for steps that need judgment | From the requests that afakt passed on |
 | Person | They get a [question](../work-management/questions.md) with the request. An example is a sign-in at a provider | From their answer |
 
 One attempt can have steps of all three kinds. The check is the same for each, and a step by hand is as certain as one by a program. A step for a person has a time limit too. After that, it has failed, and the attempt goes back. Agents get only the steps that a program can't do.

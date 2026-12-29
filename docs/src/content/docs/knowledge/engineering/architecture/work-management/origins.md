@@ -69,9 +69,9 @@ Each improvement has a criterion with the measurement that should get better, be
 
 Agents try whatever works. These rules keep the risk and the limits in force:
 
-- **Whoever approves an item isn't part of the loop.** Another launch of the same loop doesn't count as another agent.
+- **Whoever approves an item isn't part of the loop.** Another agent of the same loop can't do it either.
 - **A part of an item has the same origin.** Suppose that an item from a loop gets children. They wait like the item itself, although a goal can otherwise start its children.
-- **The loop can't add a second origin.** What one of its launches reports doesn't count as one. A message from a person does.
+- **The loop can't add a second origin.** What one of its agents reports doesn't count as one. A message from a person does.
 
 ## Limits for improvements
 

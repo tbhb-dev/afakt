@@ -100,17 +100,17 @@ If the last one isn't true, the operator gets a question. For the others, the wo
 
 A second build of the same item needs an ID of its own. Its number is one more than the earlier attempts that are over, which means that they have a result or that their workflow no longer runs. Suppose that the starter had to begin again while an attempt runs. It gets the same number as before, and finds that attempt.
 
-The [link between a launch and its record](../launches.md#parts-of-the-link) keeps the number and the end of an attempt (proposed). Launches count in the same way.
+The [link between a launch and its record](../agents.md#parts-of-the-link) keeps the number and the end of an attempt (proposed). Launches count in the same way.
 
 ## Agents and their launches
 
 An [agent](../../../../terms/agent.md) lasts, and a launch is one run of it. A workflow creates an agent, or gives an existing one more work. It never creates a launch. afakt does that in both cases.
 
-These are the calls that the design of agents proposes. That design isn't on `main` yet:
+These are the calls from the [design of agents](../../agents/execution.md#agents-in-a-workflow). None of them has code yet:
 
 | Call | What it does |
 | --- | --- |
-| `CreateAgent` | Creates an agent with its first launch, and returns the agent's ID at once |
+| `CreateAgent` | Creates an agent with its first launch, and returns the agent's ID without waiting for the launch. If afakt refuses to create the agent, it returns an error with the reason |
 | `Wait` | Waits for the end of the agent's open launch, and returns its result |
 | `Send` | Gives the same agent more work, which makes a new launch. It returns the result after the end of that launch |
 | `ExecuteAgent` | `CreateAgent` and `Wait` in one call |
@@ -118,6 +118,7 @@ These are the calls that the design of agents proposes. That design isn't on `ma
 - **These workflows use `CreateAgent` and `Wait`, and not `ExecuteAgent`.** Between the two, an activity called `RecordAgent` writes the agent's ID to the record that the work belongs to. A build and its pull have separate workflows, and the later one finds the agent only there.
 - **Whoever has the agent's ID can read its launches,** also while one of them runs. A record can then show a launch from its start.
 - **An agent has at most one launch that hasn't ended.**
+- **In the first build, an agent has one launch.** `Send` comes with [later launches](../../agents/spec/later-launches.md). Until then, a new agent gets the work each time, with all the records (proposed).
 - **Prompts and results are references.** Their text never goes into the history of a workflow.
 
 ### Who gets the work
@@ -145,12 +146,12 @@ After a third refusal, there's a question, whoever the maker is. Each new maker 
 
 ### What carries over
 
-An agent's spec sets a default level, and each launch can choose another one. The levels belong to the design of agents:
+Each launch after the first can choose a level with [`carry_over`](../../agents/spec/later-launches.md#home-folder). Without a choice, the value from the agent's spec counts. The levels belong to the design of agents:
 
 | Level | What the next launch finds |
 | --- | --- |
-| `reset` | The harness's state and settings, built again from the spec |
-| `memory` | The same, and the harness's memory files |
+| `none` | A new start from the spec |
+| `memory` | The same, and what the harness noted for itself |
 | `session` | The same as with `memory`, and the conversation |
 
 Settings, hooks, and servers for the Model Context Protocol (MCP) always come from the spec. `/workspace` and `/output` stay at every level.
@@ -257,8 +258,6 @@ The workflows need more than the model has today. Each is a proposal, with its r
 | Which kind of work completes an item [without an intent or criteria](work-item.md#states)? | `write`, as after a review that asked for changes |
 | Where are the [number and the end of an attempt](#numbers-for-attempts)? | In the link between the launch and its record |
 | Where does the next workflow find [the maker](#who-gets-the-work)? | The item has a field for the agent of each kind of work, and for `build` one for each target branch. The pull has one for its maker. Next to the agent is the version of the plan that it started with |
-| Which agent [judges a review](review.md#who-may-review)? | The reviewer in its record is a person or an agent, and no longer a launch |
-| What does somebody [stop](../waiting.md#pauses)? | The agent. The page about waits still says that it's a launch |
 | Who asks for a merge if [the forge merges by itself](pull.md#merges-by-the-forge)? | Nobody. afakt's check on the head says that the pull may merge, and covers blockers and pauses too |
 | Does a stop of everything reach [an approved pull outside the queue](pull.md#pauses-and-stops)? | Yes. afakt takes back its check on every open pull |
 | When does the [clock of a verdict](pull.md#states) start? | When the checks have passed, because the review waits for them |
@@ -270,7 +269,6 @@ These pages also need something from the design of agents:
 
 | Gap | Proposal |
 | --- | --- |
-| How does a workflow choose [what carries over](#what-carries-over)? | `Send` takes the level. Without one, the default from the agent's spec counts |
 | How does a maker get [the start commit of its next work](build.md#the-maker)? | `Send` takes the commit. Before the launch, afakt brings it into the workspace |
 | What's left [after a lost workload](#after-a-failed-launch)? | At least the workspace, `/output`, and the conversation as they were at the last copy. Somebody has to test it |
 

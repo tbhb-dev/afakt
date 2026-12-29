@@ -13,7 +13,7 @@ sidebar: {label: Overview, order: 0}
 
 # Project management
 
-A **project** is the container for everything that belongs together. It has the repositories, the work items, the agent launches, and the secrets that they need. No two projects have the same name.
+A **project** is the container for everything that belongs together. It has the repositories, the work items, the agents, and the secrets that they need. No two projects have the same name.
 
 This page is a planned design, and a proposal except for the [settled points](../work-management/index.md#settled-points). The code covers only workspaces, workloads, secrets, and LLM profiles today.
 
@@ -26,7 +26,8 @@ This page is a planned design, and a proposal except for the [settled points](..
 | Work items and their plans | Any number | [Work items](../work-management/work-items.md) |
 | Pulls and their merges | Those of its repositories | [Pulls](../work-management/pulls.md) |
 | Reviews and checks | Those of its work items, plans, and pulls | [Reviews and checks](../work-management/reviews.md) |
-| Workloads, workspaces, and agent launches | Any number | [Workload architecture](../workloads/index.md) |
+| Agents, with their launches | Any number | [Agent architecture](../agents/index.md) |
+| Workloads and workspaces | Any number | [Workload architecture](../workloads/index.md) |
 | Products, with their knowledge bases | Any number | [Products](products.md) |
 | Releases | Those of its products | [Releases](../release-management/releases.md) |
 | Changes and their targets | Any number | [Changes](../change-management/changes.md) |
@@ -52,9 +53,9 @@ One piece of work can need changes in two or more repositories, and these can be
 That works because of these rules:
 
 - **Work items, plans, and questions don't belong to a repository.** Only pulls do, with their heads, merges, and checks.
-- **A build changes one repository.** Because of that, the example needs a launch for each pull.
+- **A build changes one repository.** Because of that, the example needs an agent for each pull.
 - **No merge covers two repositories.** For some time, the product has only the first half of the change. The plan gives the order, and the product has to work after each merge.
-- **Reviews, launches, and lists are the same for every forge and tracker.** Only the integration knows the difference.
+- **Reviews, agents, and lists are the same for every forge and tracker.** Only the integration knows the difference.
 
 ## Differences from similar terms
 

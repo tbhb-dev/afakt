@@ -29,7 +29,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | Choices | Answers to pick from. The person can always write their own | Any |
 | Subject | What it's about, such as a goal, a plan, or a pull, each in the version that the asker saw | Any |
 | Waiting work | The records that stop until there's an answer, such as a work item, a pull, or a [change](../change-management/changes.md) | Any, and often none |
-| Asker | The [launch](launches.md) that asks, or afakt itself | 1 |
+| Asker | The [agent](agents.md) that asks, with the launch in which it does, or afakt itself | 1 |
 | Addressee | The person who has to answer. For now, that's always the operator | 1 |
 | [Answers](#answers) | What the person said | Any, and the newest counts |
 
@@ -55,9 +55,9 @@ An answer is a record of its own, because it can come from somewhere else than t
 
 **The newest answer counts.** People change their minds, and afakt keeps every answer. Work may have started from an earlier one by then, so everything that waited for it shows the change.
 
-**An agent reads the answer and not a summary of it.** The launch that goes on with the work gets the question and the answer as the person gave it.
+**An agent reads the answer and not a summary of it.** The agent that goes on with the work gets the question and the answer as the person gave it.
 
-**The subject can change while a question is open.** If the asker still runs, it checks whether the question makes sense, and withdraws it if not. An agent's launch has often ended by then. afakt then withdraws the question itself, and the next launch asks again if it has to. The same happens when everything that waits for the answer is over.
+**The subject can change while a question is open.** If the asker is still at work, it checks whether the question makes sense, and withdraws it if not. An agent's launch has often ended by then. afakt then withdraws the question itself, and an agent asks again in the next launch if it has to. The same happens when everything that waits for the answer is over.
 
 ## While a question is open
 

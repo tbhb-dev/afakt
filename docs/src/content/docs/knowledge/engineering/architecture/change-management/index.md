@@ -3,7 +3,7 @@ type: Index
 title: Change management
 description: How agents, programs, and people alter what isn't a file in a repository, such as a deployment, a credential, or a DNS record. For people and agents who build afakt.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, change-management, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -72,9 +72,9 @@ These are exceptions to the rule that whatever alters something outside a reposi
 
 Whatever else an agent or a person does to a target is a change, even a restart.
 
-## Launches
+## Work for agents
 
-`prepare` and `operate` are new kinds of work, and `review` gets another subject. The [other kinds](../work-management/launches.md#kinds-of-work) stay the same.
+`prepare` and `operate` are new kinds of work, and `review` gets another subject. The [other kinds](../work-management/agents.md#kinds-of-work) stay the same.
 
 | Kind | Subject | Result |
 | --- | --- | --- |
@@ -83,7 +83,7 @@ Whatever else an agent or a person does to a target is a change, even a restart.
 | `review` | A review of one version of the steps | Its verdict |
 
 - **Of these, only `operate` alters a target.** `prepare` can read it, and that's all.
-- **A step for a program doesn't need a launch.** A deployment often has only such steps.
+- **A step for a program doesn't need an agent.** A deployment often has only such steps.
 
 ## Around this design
 

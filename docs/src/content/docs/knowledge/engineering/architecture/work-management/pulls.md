@@ -54,7 +54,7 @@ The forge has the last word about the state. A pull in the merge queue is still 
 
 ## Heads
 
-The **head** is the commit that a pull proposes right now. Each push makes a new one, which also ends a queued merge. afakt keeps every head that it has seen, with the time and the [launch](launches.md) behind it, if there was one.
+The **head** is the commit that a pull proposes right now. Each push makes a new one, which also ends a queued merge. afakt keeps every head that it has seen, with the time and the [launch](agents.md) behind it, if there was one.
 
 An agent never pushes. After the launch has ended, afakt makes the signed commit and pushes it. Then it opens the pull. That way, afakt knows which launch a head came from, and doesn't have to believe what an agent wrote.
 

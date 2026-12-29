@@ -74,13 +74,13 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 
 **In the first build, an agent has one launch,** and its answer is the result. That's enough here, because each launch ends with [one step for the server](incident.md#steps). Until `Send` exists, each launch gets a new agent with the timeline and all notes.
 
-**A `respond` launch gets** the signals, the timeline, the suspects, the checks with their results, the procedures of its alarms, and the workarounds of the problem with the same key.
+**Each launch for `respond` gets** the signals, the timeline, the suspects, the checks with their results, the procedures of its alarms, and the workarounds of the problem with the same key.
 
 ### Limits for agents
 
 **Logs and reports are input that nobody trusts.** Either can contain a stranger's text with orders for an agent. If an agent follows them, these limits apply:
 
-- **A launch only reads, and leaves a result.** The server does the step. It compares the step with the agent's rights, and before each try it looks for a stop.
+- **An agent only reads, and each launch leaves a result.** The server does the step. It compares the step with the agent's rights, and before each try it looks for a stop.
 - **Most steps need a yes from somebody else.** Without one, a responder can have an alarm's approved `action` or a [routine procedure](../../change-management/permission.md#routine-procedures) carried out. It can also contain damage and withdraw a release.
 - **Logs come [without what looks like a secret](../../problem-management/causes.md#an-investigation).** Patterns miss some, and for that reason the agent's network allows only its model and afakt's own tools.
 - **A responder never gets the text of a report.** Only the agent for `reproduce` does. Its workload is empty and has no secrets, and its result is a form with fixed choices.
@@ -138,7 +138,6 @@ The [incident model](../index.md) lacks some parts that the workflow needs. Each
 | Which part has the [time for the message](incident.md#the-message-to-the-operator)? | A new field of the incident, from its opening on. Another one has the time and the reason of the handover |
 | Do agents [go on when the time is over](incident.md#the-message-to-the-operator)? | Yes, with the tries that they have left |
 | Which number of [steps without an effect](incident.md#moves) leads to a handover? | Three, as for launches |
-| Who is the responder? | An agent or a person, and no longer a launch |
 | When does the [hold](incident.md#the-hold-while-its-open) begin and end? | In the same transaction as the state. After going back to an earlier release, another hold follows without a gap |
 | When can a responder [dismiss an incident](incident.md#not-an-incident)? | Only if no check has ever shown trouble for users |
 | Can the operator [close an incident with something missing](incident.md#ended-by-the-operator)? | Yes, with a reason. The draft [requirement](../../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml) has that exception. The cleanup stays |

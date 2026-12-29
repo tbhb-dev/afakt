@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Finding causes
-description: How an agent finds the causes of a problem, which evidence is enough, and who judges it. Covers explanations, investigations, reviews, launches, and what a product learns from them.
+description: How an agent finds the causes of a problem, which evidence is enough, and who judges it. Covers explanations, investigations, reviews, the work for agents, and what a product learns from them.
 x-afakt-id: 01mayqnsygf25tx9way54cvq0z
 x-afakt-architecture-status: wip
 generated:
@@ -105,7 +105,7 @@ These are work items as well, but the problem doesn't wait for them. â€œNothingâ
 
 **Not every problem belongs on a fault page.** That page is for a [condition that can come back even if the code is right](../../../processes/fault-management/fault-pages.md#fault-or-defect). A test that fails by chance doesn't get one, not even if somebody accepts the problem.
 
-## Launches
+## Work for agents
 
 | Kind | Subject | Result |
 | --- | --- | --- |
@@ -113,7 +113,7 @@ These are work items as well, but the problem doesn't wait for them. â€œNothingâ
 | `review` | A review of an explanation, or of the proposal to accept a problem | Its verdict |
 | `verify` | An explanation with a fix in use, if a test decides and not the watch | A verification |
 
-The [kinds that exist](../work-management/launches.md#kinds-of-work) do the rest, such as the plan and the build. Programs open problems, count cases, and run the watch.
+The [kinds that exist](../work-management/agents.md#kinds-of-work) do the rest, such as the plan and the build. Programs open problems, count cases, and run the watch.
 
 ## Open questions
 

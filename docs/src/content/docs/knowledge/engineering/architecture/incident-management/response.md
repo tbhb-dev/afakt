@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Response to incidents
-description: Who works on an incident, in which order, and with which rights. Covers the handover to the operator, reports from strangers, outages, the bad release of a library, and launches.
+description: Who works on an incident, in which order, and with which rights. Covers the handover to the operator, reports from strangers, outages, the bad release of a library, and the work for agents.
 x-afakt-id: 01mayqjx0xf6ybsx53fw1t1yqr
 x-afakt-architecture-status: wip
 generated:
@@ -62,11 +62,11 @@ If the operator has to decide something, they get a [question](../work-managemen
 
 **An agent never responds to an incident that it may have caused.** afakt compares the responder with the agents behind each suspect. If one of them is the same, a different agent starts.
 
-It's worse if an agent may have done something without permission. That's [one of the five cases](../alarms/index.md#levels) with the level `now`. afakt ends the launch and its access, and an agent from another provider responds, if there's one.
+It's worse if an agent may have done something without permission. That's [one of the five cases](../alarms/index.md#levels) with the level `now`. afakt stops that agent and ends its access, and an agent from another provider responds, if there's one.
 
 ## Outages outside
 
-- **The product depends on a service that's down.** If there's a way around it, that's a step. Otherwise the incident waits, without a launch. The checks go on, and the operator gets a message after an hour (proposed).
+- **The product depends on a service that's down.** If there's a way around it, that's a step. Otherwise the incident waits, without an agent at work. The checks go on, and the operator gets a message after an hour (proposed).
 - **The model provider is down.** An agent that uses another provider responds. If there's none, afakt hands over to the operator at once. Programs still do their part, such as the checks and the undo of a deployment.
 - **afakt itself is down.** The [watchdog](../fdir/watchdog.md) handles that without the server. Later, the server writes the incident from the watchdog's report.
 
@@ -74,19 +74,19 @@ It's worse if an agent may have done something without permission. That's [one o
 
 In a public tracker, anybody can write. Before an agent [gets such a text](../project-management/integrations.md#edits-from-outside), somebody with access has to accept it. For a report about a release, that wait is late after a day (proposed).
 
-Then a launch tries to cause the same effect. It installs the product in an empty workload without secrets. That works for a library or an app. It never tries anything on a service in use, where a responder looks at the measurements instead. The result is a form with fixed choices, such as the release, the kind of effect, and whether it happened.
+Then an agent tries to cause the same effect. It installs the product in an empty workload without secrets. That works for a library or an app. It never tries anything on a service in use, where a responder looks at the measurements instead. The result is a form with fixed choices, such as the release, the kind of effect, and whether it happened.
 
-**Only an effect that this launch has seen opens an incident.** Otherwise one false report could have a release withdrawn. The responder gets the form and not the report.
+**Only an effect that this agent has seen opens an incident.** Otherwise one false report could have a release withdrawn. The responder gets the form and not the report.
 
 ## A library with a bad release
 
 A user reports in the tracker that the newest version of a library deletes files.
 
-1. The report becomes an open work item, and somebody with access accepts its text. A `reproduce` launch follows the report with that version, and loses its files.
-2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and an agent starts.
-3. After the agent has withdrawn the release, new installs get the version before it. More `reproduce` launches try the older versions, and find none with the fault.
-4. Users learn from a notice which version is bad and what they have to do. The agent has seen which line deletes the files. afakt adds that to the report's work item, which is the `defect` for the cause. Another agent approves it, and there's no need for a problem.
-5. Another `reproduce` launch installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
+1. The report becomes an open work item, and somebody with access accepts its text. An agent for `reproduce` follows the report with that version, and loses its files.
+2. afakt opens an incident for this release. Because nobody can bring the files back, the level is `now`. The operator gets a message, and another agent starts as the responder.
+3. After the responder has withdrawn the release, new installs get the version before it. More agents for `reproduce` try the older versions, and find none with the fault.
+4. Users learn from a notice which version is bad and what they have to do. The responder has seen which line deletes the files. afakt adds that to the report's work item, which is the `defect` for the cause. Another agent approves it, and there's no need for a problem.
+5. Another agent for `reproduce` installs the library as a new user would, and follows the report again. This time, it keeps its files. With the notice up too, the incident is `restored`.
 6. The report's work item stays `open` for the repair. A day later, there's no new report, and the incident is `closed`. It doesn't wait for the release with the repair.
 
 ## Afterward
@@ -101,7 +101,7 @@ A user reports in the tracker that the newest version of a library deletes files
 
 **Nobody writes a separate report.** An analysis belongs to the problem.
 
-## Launches
+## Work for agents
 
 | Kind | Subject | Result |
 | --- | --- | --- |
@@ -109,7 +109,7 @@ A user reports in the tracker that the newest version of a library deletes files
 | `respond` (new) | An incident | Notes, requests for changes and withdrawals, work items, a workaround, and the summary |
 | `verify` | An end condition that no program can check | A verification |
 
-If a `respond` launch ends without a result, the next one gets the timeline.
+If a launch for `respond` ends without a result, the next one gets the timeline.
 
 ## Open questions
 
