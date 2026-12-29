@@ -149,7 +149,7 @@ Agents never act on GitHub themselves, and they can't have a pull merged. afakt 
 | `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
 
 - **For a fetch, a push, or something that afakt writes for an agent, the actor is the launch.** `afakt.grant_uid` leads to the credential.
-- **For a merge that afakt starts by itself, the actor is [the server](record.md#the-actor),** because no agent may ask for one. The same goes for taking a pull out of the queue, unless the operator asked for that.
+- **For a merge, the actor is [the server](record.md#the-actor),** which decides about it by its rules. No launch has a part in that. If the operator takes a pull out of the queue, they're the actor, and otherwise the server is.
 - **A push has its commits as objects,** so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
 - **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
 
