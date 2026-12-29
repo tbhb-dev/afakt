@@ -93,8 +93,8 @@ People can get a text with the hold. The workload shows it as the reason why it 
 
 ## Exclusive use
 
-A launcher can start a workload for its use alone. Until that start has ended, `exec`, `shell`, `debug`, `stop`, and `restart` from anybody else fail with `workload-busy`. With `--allow-busy`, they work anyway, and the record of the command says so. Everybody can still read, with `attach` without input, `logs`, and `view`.
+A launcher can start a workload for its use alone. Until that start has ended, `exec`, `shell`, `debug`, `stop`, and `restart` from anybody else fail with `workload-busy`. With `--force`, they work anyway, and the record of the command says so. Everybody can still read, with `attach` without input, `logs`, and `view`.
 
 The agents layer uses this for every launch, because a command from a person would change the same files as the agent, and its network traffic would count as the agent's. The workloads layer only knows that somebody uses the workload alone, and shows the launcher's text about it.
 
-**This protects against mistakes.** It isn't a security boundary. Policy decides who may use `--allow-busy`. Terminating a workload always works, so nobody can keep one alive this way.
+**This protects against mistakes.** It isn't a security boundary. Policy decides who may use `--force`. Terminating a workload always works, so nobody can keep one alive this way.
