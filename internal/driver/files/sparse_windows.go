@@ -31,7 +31,45 @@ func markSparse(file *os.File) error {
 	))
 }
 
+// Windows leaves out data that's written but not on the disk yet. So a hole counts only
+// after a flush, and without one the file is read from offset.
 func nextData(file *os.File, offset int64) (int64, error) {
+	next, err := allocated(file, offset)
+	if err == nil && next == offset || err != nil && !errors.Is(err, io.EOF) {
+		return next, err
+	}
+
+	info, err := file.Stat()
+	if err != nil {
+		return 0, fmt.Errorf("find data: %w", err)
+	}
+
+	if offset < info.Size() && flush(file) != nil {
+		return offset, nil
+	}
+
+	return allocated(file, offset)
+}
+
+// flush writes to the disk what Windows still has of file in memory. That takes the
+// right to write, so it opens the file once more. Until it's done, a program that opens
+// the file without sharing it for writing gets a sharing violation.
+func flush(file *os.File) error {
+	// golang.org/x/sys doesn't have this function.
+	reopen := windows.NewLazySystemDLL("kernel32.dll").NewProc("ReOpenFile")
+	handle, _, err := reopen.Call(file.Fd(), windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, 0)
+	if windows.Handle(handle) == windows.InvalidHandle {
+		return errors.Join(err)
+	}
+
+	return errors.Join(
+		windows.FlushFileBuffers(windows.Handle(handle)), windows.CloseHandle(windows.Handle(handle)),
+	)
+}
+
+// allocated returns where the next part of file starts that has room on the disk.
+func allocated(file *os.File, offset int64) (int64, error) {
 	info, err := file.Stat()
 	if err != nil {
 		return 0, fmt.Errorf("find data: %w", err)
