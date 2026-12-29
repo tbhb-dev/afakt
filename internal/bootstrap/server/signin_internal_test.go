@@ -374,13 +374,12 @@ func TestSecretProviders(t *testing.T) {
 		got[kind] = fmt.Sprintf("%T", provider)
 	}
 
-	//nolint:exhaustive // The other types have no provider here yet.
-	want := map[secret.Type]string{
-		secret.AgyLogin:             "*agylogin.Provider",
-		secret.ClaudeCodeOAuthToken: "*claudecode.Provider",
-		secret.CodexLogin:           "*codexlogin.Provider",
-		secret.GitHubPackagesToken:  "*githubpackages.Provider",
-	}
+	want := make(map[secret.Type]string)
+	want[secret.AgyLogin] = "*agylogin.Provider"
+	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
+	want[secret.CodexLogin] = "*codexlogin.Provider"
+	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
+
 	if !maps.Equal(got, want) {
 		t.Errorf("providers %v, want %v", got, want)
 	}
