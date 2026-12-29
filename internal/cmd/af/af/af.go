@@ -64,7 +64,25 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 		err = &cmdutil.CancelError{}
 	}
 
+	if err != nil && ran.Name() == "check-command" {
+		return hookExit(err, stderr, output)
+	}
+
 	return cmdutil.Exit(err, stderr, output)
+}
+
+// A full pipe on standard error mustn't keep the hook alive after its deadline.
+func hookExit(err error, stderr io.Writer, output cmdutil.OutputMode) int {
+	done := make(chan int, 1)
+
+	go func() { done <- cmdutil.Exit(err, stderr, output) }()
+
+	select {
+	case status := <-done:
+		return status
+	case <-time.After(time.Millisecond):
+		return cmdutil.Exit(err, io.Discard, output)
+	}
 }
 
 // interrupted reports whether a failed command was cancelled. Ctrl+C also

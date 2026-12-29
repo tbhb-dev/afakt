@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
-env AFAKT_ALLOWED_COMMANDS='[{"command":"cat"},{"command":"bash"},{"command":"xargs"}]'
+env AFAKT_ALLOWED_COMMANDS='[{"command":"cat"}]'
 stdin good
 af agent check-command
 ! stdout .
@@ -9,7 +9,7 @@ af agent check-command
 
 stdin bad
 af agent check-command
-stdout '^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"af: refused: make test"}}$'
+stdout '^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"af: refused: env A=1 bash -c ''make test''"}}$'
 ! stderr .
 stdin skill
 af agent check-command
@@ -41,9 +41,9 @@ stdin good
 stderr 'check-failed: .*list of allowed commands is missing or invalid'
 
 -- good --
-{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a | xargs cat; bash file.sh"}}
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a | xargs -n1 cat; bash -c 'cat b'"}}
 -- bad --
-{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a; make test"}}
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a; env A=1 bash -c 'make test'"}}
 -- skill --
 {"hook_event_name":"PreSkillShellCommand","tool_name":"Bash","tool_input":{"command":"make test"}}
 -- incomplete --

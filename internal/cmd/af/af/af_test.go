@@ -6,11 +6,13 @@ package af_test
 import (
 	"context"
 	"embed"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/cmd/af/af"
@@ -169,4 +171,34 @@ func TestGitEndsFirst(t *testing.T) {
 	if code != 2 {
 		t.Errorf("exit %d, want 2 (stdout %q, stderr %q)", code, &stdout, &stderr)
 	}
+}
+
+func TestBlockedHookDiagnostic(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		reader, writer := io.Pipe()
+		defer func() {
+			_ = reader.Close()
+			_ = writer.Close()
+		}()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		start := time.Now()
+		code := af.Main(
+			ctx,
+			[]string{"agent", "check-command", "--bad"},
+			io.Discard,
+			writer,
+			"test",
+		)
+
+		synctest.Wait()
+
+		if code != 2 || time.Since(start) != time.Millisecond {
+			t.Fatalf("exit %d after %v with blocked standard error", code, time.Since(start))
+		}
+	})
 }
