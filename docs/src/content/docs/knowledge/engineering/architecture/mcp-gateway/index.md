@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 The **MCP gateway** is the part of `afakt server` that gives agents their tools. The tools belong to servers that speak the Model Context Protocol, such as GitHub's or [afakt's own](../mcp/index.md). To an agent, they look like one server with the tools that it may use. For each call, the gateway first decides. Then it writes a record, and adds the credential on the way out.
 
-**These pages are a proposal, and nobody has built any of this.** The operator has approved the design, with these [decisions](#decisions-of-the-operator).
+**These pages are a proposal, and nobody has built any of this.** The operator has approved the design, and the table of [decisions](#decisions-of-the-operator) says for each question what the other answer would have meant for the gateway and its users.
 
 | Page | Covers |
 | --- | --- |

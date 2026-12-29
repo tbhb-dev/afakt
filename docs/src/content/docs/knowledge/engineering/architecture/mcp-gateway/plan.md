@@ -58,7 +58,7 @@ Approvals follow later, once the web UI has a place for the answer.
 
 ## Changes to other designs
 
-The operator has approved the design, so these pages change next:
+The operator has approved the design. These pages change next:
 
 | Page | Change |
 | --- | --- |
@@ -81,7 +81,7 @@ The operator has approved the design, so these pages change next:
 
 ## Draft records
 
-**Requirements** for the server: a call [outside the agent's rights](../../../../../../requirements/server/tool-outside-rights.yaml) or [its limits](../../../../../../requirements/server/tool-argument-limits.yaml) fails, a tool that leaves [an MCP profile](../../../../../../requirements/server/mcp-profile-change.yaml) stops working at once, and each one has [a record first](../../../../../../requirements/server/tool-call-record.yaml). Agents get [the accepted tools](../../../../../../requirements/server/accepted-tools.yaml). A credential goes to [its own address](../../../../../../requirements/server/tool-credential-one-address.yaml), and [only through the gateway](../../../../../../requirements/server/tool-credential-only-gateway.yaml). The gateway answers [in time](../../../../../../requirements/server/tool-call-time-limit.yaml), and sends a call [once](../../../../../../requirements/server/tool-call-once.yaml). afakt's own tools [act as the agent](../../../../../../requirements/server/tool-acts-as-agent.yaml).
+**Requirements** for the server: a call [outside the agent's rights](../../../../../../requirements/server/tool-outside-rights.yaml) or [its limits](../../../../../../requirements/server/tool-argument-limits.yaml) fails, and each one has [a record first](../../../../../../requirements/server/tool-call-record.yaml). A change to [an MCP profile](../../../../../../requirements/server/mcp-profile-change.yaml) applies at the next call. Agents get [the accepted tools](../../../../../../requirements/server/accepted-tools.yaml). A credential goes to [its own address](../../../../../../requirements/server/tool-credential-one-address.yaml), and [only through the gateway](../../../../../../requirements/server/tool-credential-only-gateway.yaml). The gateway answers [in time](../../../../../../requirements/server/tool-call-time-limit.yaml), and sends a call [once](../../../../../../requirements/server/tool-call-once.yaml). afakt's own tools [act as the agent](../../../../../../requirements/server/tool-acts-as-agent.yaml).
 
 **Constraints:** [names of tools in `agy`](../../../../../../constraints/agy-tool-names.yaml), and [Codex's version of MCP](../../../../../../constraints/codex-mcp-session.yaml). Also the [time limits of the harnesses](../../../../../../constraints/harness-tool-time-limits.yaml).
 

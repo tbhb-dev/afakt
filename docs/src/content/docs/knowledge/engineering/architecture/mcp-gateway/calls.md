@@ -70,7 +70,7 @@ mcpProfiles:
 
 - **The profile can have the limits itself.** A spec can then leave them out, or take some of them away. If a server needs limits and neither has them, the answer is `400`.
 - **Everything adds up.** An agent gets the tools of all its MCP profiles, and those in `mcpServers` and `afaktTools`. If two of them list the same tool, a call has to fit the limits of one. When one of them loses the tool, the other still gives it.
-- **afakt writes the profile out into the agent's rights** at its creation, as it does with groups. The spec stays as it is, and the rights also have the profile's ID and version.
+- **afakt writes the profile out into the agent's rights** at its creation, as it does with groups. That doesn't change the spec. The rights also have the profile's ID and version.
 - **A change can only take something away from existing agents.** If the operator removes a tool or a limit's entry, the next call fails. A tool that joins is only for new agents. After a deletion, the profile gives nobody a right.
 - **Only the operator creates, changes, or deletes one,** as with [servers](servers.md#the-stored-server). Each change goes into the audit log.
 - **A profile doesn't name other profiles.** One look at it shows everything that it gives.
