@@ -67,9 +67,9 @@ A launch request embeds a workload spec, as a Kubernetes Job embeds the template
 | `afakt-server`, on a task queue of its own | The workflows that don't run a workload themselves, with their activities. That includes the factory's workflows, scheduled work, and the agent dispatcher |
 | `afakt-worker`, on the task queue of its computer | The workflows that run a workload on this computer, with their activities. For an agent, that's the agent launcher. A workload without an agent has a workflow of its own |
 
-**An `afakt-worker` serves workloads,** and an agent launch is something that runs on top of one. With or without an agent, the workload waits in the same list. The worker claims and boots it in the same way, and gives the room back afterwards. The part that waits for a place is always in the server, because until then there's no worker.
+**An `afakt-worker` serves workloads.** An agent launch is something that runs on top of one, so the list, the claim, and the room on the worker are the same whether there's an agent inside or not. Waiting always happens in the server. Until the scheduler has picked one, there's no worker.
 
-The server's part is a Temporal worker, but not an [`afakt-worker`](../../terms/afakt-worker.md). It never boots a virtual machine, and doesn't register or count as a place for workloads.
+Although the server's part is a Temporal worker, it isn't an [`afakt-worker`](../../terms/afakt-worker.md). It never boots a virtual machine, and doesn't register or count as a place for workloads.
 
 ## The call
 
