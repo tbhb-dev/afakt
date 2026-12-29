@@ -66,12 +66,23 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         # A fetch sometimes gets under 100 KB/s for minutes. Git gives up below this
         # limit, and the action tries again. Bazel wouldn't, so it's only for checkouts.
         env: &checkout-limit
           GIT_HTTP_LOW_SPEED_LIMIT: "500000"
           GIT_HTTP_LOW_SPEED_TIME: "20"
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # A slow runner failed all three tries, which took pull requests out of the merge
+      # queue. So the last try has no limit.
+      - &checkout-all-again
+        name: Check out the repository without a limit
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
@@ -226,11 +237,14 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
         with:
           persist-credentials: false
           fetch-depth: 0
+      - *checkout-all-again
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
@@ -300,8 +314,16 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
+        with:
+          persist-credentials: false
+      - &checkout-again
+        name: Check out the repository without a limit
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - name: Set up Bazel
@@ -343,10 +365,13 @@ jobs:
     timeout-minutes: 45
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
         with:
           persist-credentials: false
+      - *checkout-again
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
@@ -381,11 +406,14 @@ jobs:
       arm_image: ${{ steps.choose.outputs.arm_image }}
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
         with:
           persist-credentials: false
           fetch-depth: 0
+      - *checkout-all-again
       # The paths alone decide in a pull request.
       - name: Set up Bazel
         if: github.event_name != 'pull_request'
@@ -439,10 +467,13 @@ jobs:
       id-token: write
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
         with:
           persist-credentials: false
+      - *checkout-again
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:
@@ -596,10 +627,13 @@ jobs:
       contents: read
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
         with:
           persist-credentials: false
+      - *checkout-again
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
       - name: Configure the remote cache
@@ -646,10 +680,13 @@ jobs:
       contents: read
     steps:
       - name: Check out the repository
+        id: checkout
+        continue-on-error: true
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         env: *checkout-limit
         with:
           persist-credentials: false
+      - *checkout-again
       - name: Set up Bazel
         uses: bazel-contrib/setup-bazel@f34d6a05eae3c24acab7fa54587492daeaeffdab  # 0.19.2
         with:

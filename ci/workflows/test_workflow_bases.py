@@ -114,8 +114,16 @@ AGENT_JOB: dict[str, Any] = {
     "steps": [
         {
             "name": "Check out the repository",
+            "id": "checkout",
+            "continue-on-error": True,
             "uses": "actions/checkout",
             "env": CHECKOUT_LIMIT,
+            "with": {"persist-credentials": False},
+        },
+        {
+            "name": "Check out the repository without a limit",
+            "if": "steps.checkout.outcome == 'failure'",
+            "uses": "actions/checkout",
             "with": {"persist-credentials": False},
         },
         {
@@ -179,15 +187,36 @@ def conclude(event: str, change: dict[str, Any]) -> int:
     return bash(run, env)[0]
 
 
+def is_checkout(step: dict[str, Any]) -> bool:
+    return step.get("uses", "").startswith("actions/checkout@")
+
+
 def test_every_checkout_gives_up_on_a_slow_connection() -> None:
-    steps = [
-        (name, step)
+    first = {
+        name: next(s for s in job["steps"] if is_checkout(s))
         for name, job in ci()["jobs"].items()
-        for step in job["steps"]
-        if step.get("uses", "").startswith("actions/checkout@")
-    ]
-    assert steps
-    assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
+        if any(is_checkout(s) for s in job["steps"])
+    }
+    assert first
+    assert [name for name, s in first.items() if s.get("env") != CHECKOUT_LIMIT] == []
+
+
+def test_a_checkout_that_gave_up_gets_a_last_try_without_a_limit() -> None:
+    for name, job in ci()["jobs"].items():
+        steps = job["steps"]
+        checkouts = [i for i, s in enumerate(steps) if is_checkout(s)]
+        # The last job fetches almost nothing.
+        if not checkouts or name == "conclusion":
+            continue
+        at, again = checkouts
+        first, last = steps[at], steps[again]
+        assert again == at + 1, name
+        assert first["id"] == "checkout", name
+        assert first["continue-on-error"] is True, name
+        assert last["if"] == "steps.checkout.outcome == 'failure'", name
+        assert "env" not in last, name
+        assert "continue-on-error" not in last, name
+        assert (last["uses"], last["with"]) == (first["uses"], first["with"]), name
 
 
 def test_the_last_job_fetches_only_its_action() -> None:
