@@ -37,7 +37,7 @@ The order of steps 2 and 3 matters. If the server ends between them, NATS sends 
 | The database doesn't answer | Doesn't confirm. It asks NATS to send the event again later, and takes no new ones meanwhile |
 | The stream dropped the event before intake read it | Nothing. The comparison finds the change |
 
-The receiver [doesn't publish events about installations](../../engineering/architecture/github-webhooks/translation.md), so the port learns of a suspended or removed one at its next call. The events of an organization's webhook name no installation. Calls use the installation of the integration that has the repository. Intake drops the events of a repository that no integration has.
+The receiver [doesn't publish events about installations](../../engineering/architecture/github-webhooks/translation.md), so the port learns of a suspended or removed one at its next call. An event from an organization's webhook doesn't include an installation. Calls use the installation of the integration that has the repository. Intake drops the events of a repository that no integration has.
 
 ## The service's own tables
 

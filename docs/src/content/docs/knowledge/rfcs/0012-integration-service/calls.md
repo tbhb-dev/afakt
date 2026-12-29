@@ -63,11 +63,15 @@ It holds these:
 | The webhook secret | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md), with the new type `github-webhook-secret` |
 | An installation token, which [works for one hour](../../../../../constraints/github-token-one-hour.yaml) | Installation | The server's memory. Never in a record, a log, or a workflow's history |
 
-**Both secrets are in the store from the start.** The type `github-app` of [RFC-0010](../0010-secret-types/index.md) has the App's ID, which can't change, and its key. The webhook secret gets a new type, `github-webhook-secret`, with one field, `secret`, of at least 32 characters, as [App and secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret) requires. The folder of this RFC in the repository has its schema, `schema/github-webhook-secret.json`. No entry of a workload takes that type. The receiver and the port get each value from the secrets service with a [grant](../../engineering/architecture/secrets/access.md#grants) (proposed). A rotation [deletes the version before](../../engineering/architecture/secrets/rotation.md#versions), so the receiver keeps the old webhook secret in memory for the day in which it still accepts it, and a restart ends that early (proposed).
+**Both secrets belong in the store** (proposed). The App's ID and key make a secret of the type `github-app`, which [RFC-0010](../0010-secret-types/index.md) defines. For the webhook secret, `github-webhook-secret` is a new type with one field, `secret`. Following [the rules for the App and its secret](../../engineering/architecture/github-webhooks/index.md#app-and-secret), afakt refuses fewer than 32 characters. No entry in a workload's spec takes this type, and the file `schema/github-webhook-secret.json` beside this page is its schema.
 
-**A workload can't use a secret that a forge connection names** (proposed). Without this rule, a [`gitPush` entry](../0009-credential-brokering/signing.md#gitpush) could get write access from the App's key. A connection's record has the names of its secrets, and never their values. Its address and App ID never change, and it refuses a secret with another App ID. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
+With a [grant](../../engineering/architecture/secrets/access.md#grants), the secrets service hands each value to the receiver or the port (proposed). A rotation [deletes the version before](../../engineering/architecture/secrets/rotation.md#versions). The receiver accepts the old webhook secret for a day, so it keeps that value in memory. A restart ends the overlap sooner (proposed).
 
-**A token of the port never leaves the server.** [Credential brokering](../0009-credential-brokering/index.md) requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only, and Write requests its own when it comes.
+**A connection's record has the names of its secrets, and never their values.** Its address and App ID never change, and it refuses a secret with another App ID. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
+
+**A workload's spec can refer to the App's secret too.** [Credential brokering](../0009-credential-brokering/signing.md#gitpush) uses the type `github-app` for a push. The key stays outside the workload, and each entry says which repository it covers.
+
+**A token of the port never leaves the server.** Brokering requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only, and Write requests its own when it comes.
 
 ## Errors
 
@@ -90,7 +94,6 @@ The adapter tells the cases apart by the status, the headers, and the message of
 | Fact | Source |
 | --- | --- |
 | A GitHub App reads the rules of a branch with read access to metadata, which every App has. A required check can have the ID of the one App that it has to come from. Without one, any source counts | [Rules for a branch](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch) |
-| Events about changed rules need read access to administration | [Webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#repository_ruleset) |
 | Pull request events report that a pull request entered or left the merge queue | [Webhook events](https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request) |
 | GraphQL has an entry in the merge queue, with its commit. It has a [budget of points](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api) of its own | [GraphQL reference](https://docs.github.com/en/graphql/reference/pulls#mergequeueentry) |
 

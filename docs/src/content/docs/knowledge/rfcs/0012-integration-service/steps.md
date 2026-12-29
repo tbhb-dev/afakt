@@ -31,7 +31,7 @@ The first goal is that afakt follows a pull request on GitHub. Its record change
 
 Each one also adds the fault pages for its code, and points the alarms to them.
 
-The receiver reads its secret from a file at first. Before [its way in from the internet](../../engineering/architecture/github-webhooks/index.md#the-way-in-from-the-internet) opens, one more pull request moves it to the store, with the type `github-webhook-secret`, and removes the file setting. It builds on the secret types of [RFC-0010](../0010-secret-types/index.md).
+The receiver reads its secret from a file at first. A later pull request replaces that setting with a `github-webhook-secret` from the store, on top of the secret types of [RFC-0010](../0010-secret-types/index.md), before [the way in from the internet](../../engineering/architecture/github-webhooks/index.md#the-way-in-from-the-internet) opens.
 
 Pull requests 1 and 2 don't need the model's tables, which lets them start right away. Each one is small enough for one review.
 
@@ -39,5 +39,6 @@ Pull requests 1 and 2 don't need the model's tables, which lets them start right
 
 - **Write,** which needs change events from the outbox.
 - **Reviews, comments, and issues.**
+- **Version history of project and work records,** a design of its own. A read then has to hand over the full text of a description at each change, and not only that it changed (proposed).
 - **Conditional requests.** GitHub doesn't count an answer that says nothing changed, which makes comparisons cheaper.
 - **A second forge,** which needs only another adapter.
