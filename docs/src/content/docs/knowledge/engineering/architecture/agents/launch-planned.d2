@@ -19,8 +19,8 @@ dispatcher -> workloads: start a workload on hold
 dispatcher -> server: bind the launch, unless it's stopped
 dispatcher -> workloads: release the hold
 workloads -> guest: find a worker, boot, run the harness
-workloads -> dispatcher: the harness runs
-dispatcher -> server: the launch is running
+workloads -> dispatcher: the harness runs, or the end without it
+dispatcher -> server: the launch is running, if the harness ran
 guest -> server: model and tool requests
 workloads -> dispatcher: the end, with the stored output
 dispatcher -> server: store the result

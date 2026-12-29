@@ -7,7 +7,7 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   when: a worker has room for some of the waiting launches, but not for every one
   system: server
-  shall: start the launch with the highest priority first, and of equal priority the one that was ready to start first
+  shall: start the launch with the highest priority first, and of equal priority the oldest one
 x-afakt-reason: Urgent work otherwise waits behind a report that could run at night.
 x-afakt-relations:
   derived-from:

@@ -178,6 +178,24 @@ An [agent spec](../../../terms/agent-spec.md) can contain a workload spec, as a 
 
 The settings of the harness, such as the model or its tools, have [a design of their own](../../../rfcs/0006-agent-spec/index.md). It also says which of them can differ between two launches of an agent.
 
+**Until the scheduler exists, the caller names a worker.** The [second step](../workloads/scheduling.md#the-split) has no `worker_selector` or `priority`, and takes a repository as `main` does:
+
+```json
+{
+  "harness": "claude",
+  "llm_profile": "PROVIDER:NAME",
+  "prompt": "Find dead links in the docs.",
+  "time_limit": "30m",
+  "workload": {
+    "worker": "studio",
+    "repository": {"folder": "/Users/me/src/example", "commit": "FULL_COMMIT_ID"},
+    "containers": [{"name": "main", "image": "ghcr.io/example/agent@sha256:DIGEST"}]
+  }
+}
+```
+
+The third step drops `worker`, without support for the old field. From then on, the example further up applies.
+
 Compared with the request on `main`, `worker` goes and `image_digest` becomes the `image` of the main container. `time_limit_seconds` becomes `time_limit`, with its unit in the value. The result still says on which worker the agent ran, like `nodeName` of a pod.
 
 #### From the agent to the result
@@ -186,7 +204,7 @@ Compared with the request on `main`, `worker` goes and `image_digest` becomes th
 2. **Check.** The agent dispatcher checks the work key, the caller's name for the work, and that the model account isn't blocked. A project allows one live launch for each work key. A second one ends as `refused` with the reason `twin`. If the account is at its limit, the launch [waits](#an-account-at-its-limit).
 3. **Prepare.** It gets a workspace from the workspaces layer, if the work has a repository. Then it writes the workload's spec, with the harness's command, the LLM profile, and the prompt as the input. The launch's `time_limit` becomes `active_deadline`.
 4. **Bind.** It [starts the workload on hold](../workloads/launchers.md#a-hold), and then [binds the launch](#the-binding) to it. It calls `Release` only after that. Otherwise, a model request could arrive before the server knows its agent.
-5. **Wait.** The [workload dispatcher](../../../terms/workload-dispatcher.md) finds a worker for the workload. Meanwhile, the launch shows as `queued`, with the workload's reason. The agent dispatcher waits in `WaitRunning` until the harness runs, and changes the launch to `running`. A launch over ACP then gets its [session owner](#sessions-and-agent-start). After that, the dispatcher waits for the end.
+5. **Wait.** The [workload dispatcher](../../../terms/workload-dispatcher.md) finds a worker for the workload. Meanwhile, the launch shows as `queued`, with the workload's reason. The agent dispatcher waits in `WaitRunning` until the harness runs, and changes the launch to `running`. A launch over ACP then gets its [session owner](#sessions-and-agent-start). After that, the dispatcher waits for the end. If the start ends before the harness ran, for example because the guest doesn't boot, the launch is never `running`. The dispatcher goes straight on to the next step, and the launch ends with that reason.
 6. **Collect.** After the workload's end, the harness's adapter reads the stored output. The agents layer checks the declared drafts and records whether the workspace changed. It ends the launch's access to the gateway. Then it stores the result, with one outcome: `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `refused`.
 7. **Read.** The caller reads the result, the diff, and the drafts. afakt applies the workspace's patch to its own copy of the repository at the start commit, and makes any signed commit there, outside the guest.
 
@@ -213,7 +231,7 @@ A launch is bound once its row has the workload and the start that belong to it.
 
 - **Each binding has a number,** which the agent dispatcher writes into the launch's row before it creates the workload. The launch's ID and this number are the key of the creation. If a step repeats, or a new dispatcher takes over, the key finds the workload that's already there.
 - **One transaction binds.** It writes the workload's ID and the ID of the start, unless somebody has stopped the launch meanwhile. In that case, the dispatcher stops the held workload. Nothing of it has run.
-- **A stop is a mark in the launch's row,** as for [the start of a workload](../workloads/scheduling.md#the-states-of-a-start). It never goes away. Each step of the dispatcher checks it, and so does the server before it replaces a missing dispatcher. If the launch is bound, the dispatcher also stops the start.
+- **A stop is a mark in the launch's row,** as for [the start of a workload](../workloads/scheduling.md#the-states-of-a-start). It never goes away. Each step of the dispatcher checks it, and so does the server before it replaces a missing dispatcher. If the launch is bound, whoever sets the mark also stops the start right after that. The dispatcher can't do it, because it's waiting for the start's end. If the server crashes between the two, its check of every minute finds the stopped launch and stops the start.
 
 ##### An account at its limit
 
@@ -256,9 +274,9 @@ On `main`, `RunHarness` and `Runner.Launch` do both sides on the worker. Each pa
 | Check of the launch | Agent dispatcher |
 | Check that the launch is for this worker | None. The [claim](../workloads/scheduling.md#from-the-reservation-to-the-start) replaces it |
 | Command of the harness, image, and LLM profile | The agents layer writes them into the spec. Both harnesses of `main` stay |
-| Prompt | The agents layer stores it, and the workload runner passes it on as the input |
-| Repository | The spec has the workspace with its commit. The worker gets it with the workload's ID, and the route `/v1/agent-launches/{launch}/repository` goes |
-| Heartbeat, boot, and removal with its check | Workload runner |
+| Prompt | The agents layer stores it, and the worker's program passes it on as the input |
+| Repository | The workload spec has its folder and commit. The worker gets the commit with the ID of the start, and the route `/v1/agent-launches/{launch}/repository` goes. Later, a workspace takes the place of these two fields |
+| Boot, and removal with its check | The worker's program, after the claim of the workload runner |
 | Time limit | Supervisor, as `active_deadline` |
 | Output | The worker sends it to the server while the process runs, and the server stores it |
 | Meaning of the output, and its limits in the result | Adapter of the harness, in the server. Each one keeps its rule from `main` for when a turn counts as complete |
