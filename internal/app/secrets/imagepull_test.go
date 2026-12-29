@@ -286,6 +286,25 @@ func TestGrantImagePullFails(t *testing.T) {
 	}
 }
 
+// The error of a store can quote a value. The pull passes it on to its caller, which keeps it
+// out of the answer, and logs none of it.
+func TestPullStoreErrorStaysOutOfLog(t *testing.T) {
+	t.Parallel()
+
+	token := imageToken("a", 1)
+	fix, _ := newImageFixture(token)
+	quoting := fmt.Errorf("%sa from the vendor: %w", madeUpValue, errors.ErrUnsupported)
+	fix.values.Fail(quoting)
+
+	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
+
+	digest, err := fake.pull(t.Context())
+	if digest != "" || !errors.Is(err, errors.ErrUnsupported) || fake.steps != nil ||
+		strings.Contains(fix.output.String(), madeUpValue) {
+		t.Errorf("%q, %v, %q, log %s", digest, err, fake.steps, fix.output)
+	}
+}
+
 // pulls notes what a pull does, in order. It stands for the cache and the images.
 type pulls struct {
 	fixture
