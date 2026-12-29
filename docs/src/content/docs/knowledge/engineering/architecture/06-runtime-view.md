@@ -28,13 +28,26 @@ A caller creates an agent, and afakt creates each of its launches. [Agent execut
 
 ## Workload input and output
 
-The server stores what a workload reads and what it writes. Each piece of content has a record in the database and an object in the NATS object store. A write has four steps: a record with the state `writing`, the object, a check of the stored bytes, and the state `available`. Only then does the server answer. The server's owner uploads an input with its size and SHA-256 digest to `POST /api/v1/workload-inputs`, and gets a reference. No route creates a workload on the server yet, so nothing reads an input.
+Each piece of content has two parts: an object in the NATS object store, and a record of it in the database. To store one, the server writes the record with the state `writing`, then puts the object and reads it back. After that it sets the state to `available`, and only then does it answer.
 
-A start has two output streams, `stdout` and `stderr`. Each is `open` until it's sealed. A sealed stream is `complete` if it has the size that it should have, or `empty` if that size is zero. It's `missing` if a part is gone for good, and that never changes back. `GET /api/v1/workloads/{id}/starts/{start}` shows both streams, and `output_missing` for the start.
+Owners upload an input through `POST /api/v1/workload-inputs`, together with its size and SHA-256 digest, and receive a reference. Reading an input comes later, with a route that creates a workload on the server.
 
-A worker sends one part at a time to `POST /v1/starts/{id}/output` on `link.sock`, with its ID, its run, the reservation number, the stream, the offset and the digest. The server takes it only from the worker that has claimed the start, and each part has to follow directly on the last one. The same part again gets the same answer. A part has at most 128 KiB, a stream 320 parts and 8 MiB, and a start 12 MiB. A part beyond a limit marks its stream as missing, and the answer says to stop sending it. No worker sends output yet. The results of agent launches go their own way.
+Every start has two output streams, `stdout` and `stderr`, and each is in one of these states:
 
-The server's owner reads a stream with `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` and an offset and size, also after the worker is gone. One answer has at most 1 MiB of raw bytes. Its `Afakt-Output-End` header says where it ends, and `Afakt-Output-State` whether the stream is open, complete, empty or missing something. The server checks the size and digest of every part before the first byte goes out. A part that's damaged or gone gives `content-damaged`, never a shorter answer. The bytes come from a guest, so the answer is `application/octet-stream` with `nosniff`, and no log line has any of them.
+| State | Meaning |
+| --- | --- |
+| `open` | More output can arrive. |
+| `complete` | No more arrives, and the stream has the size that it should have. |
+| `empty` | As `complete`, with a size of zero. |
+| `missing` | Some of the stream can't come back anymore. |
+
+`GET /api/v1/workloads/{id}/starts/{start}` returns the state of both, and `output_missing` for the whole start.
+
+To send output, a worker posts one part at a time to `/v1/starts/{id}/output` on `link.sock`. It names itself, its run, and the reservation number, and it gives the stream, offset, and digest of the part. Only the worker that has claimed the start gets through, and each part has to follow directly on the last one. Sending the same part again gets the same answer.
+
+A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them together at most 12 MiB. Going beyond one of these marks the stream as `missing`, and the answer tells the worker to stop. Today's workers don't send output yet, and agent launches return their results another way.
+
+For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
 
 ## Model request
 

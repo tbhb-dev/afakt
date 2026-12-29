@@ -230,7 +230,7 @@ The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when
 : Take the server's lock over this address, which reaches the database of `--postgres-url` without a pooler. The server refuses to start if this address leads through a pooler. It has no effect without `--postgres-url`. `afakt` rejects a URL that contains a password.
 
 `--nats-url URL`
-: Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `AFAKT_CONTENT`. In the bucket, it also writes and reads objects, creates and deletes consumers, and purges messages from its stream `OBJ_AFAKT_CONTENT`. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
+: Use this NATS server. The server needs JetStream and the rights to read, create, and update the stream `AFAKT_EXTERNAL_EVENTS` and the bucket `AFAKT_CONTENT`. In the bucket, the server also writes and reads objects. On its stream `OBJ_AFAKT_CONTENT`, it also creates consumers and purges messages. If it can't set up [the stream](../../../../knowledge/engineering/faults/event-stream-unavailable.md) or [the bucket](../../../../knowledge/engineering/faults/content-store-unavailable.md), it logs the error and starts anyway. `afakt` rejects a URL that contains credentials.
 
 `--no-user-config`
 : Skip the system and user configuration files.
