@@ -21,3 +21,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: A check fails on a pull that the operator wrote, and a pause of theirs is past its limit. Their list has both.
+  handed-over:
+    method: test
+    level: part
+    shows: An agent hands an incident over to the operator. It's in their list above every question, and its alarm isn't there a second time.

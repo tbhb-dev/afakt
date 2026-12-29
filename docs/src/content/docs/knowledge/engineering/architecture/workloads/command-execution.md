@@ -237,7 +237,7 @@ The commands for agents show something else than these:
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
 - A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
-**A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of the workload. The command also counts as use, which keeps afakt from [stopping](lifecycle.md#suspend-and-resume) the workload. `view --execs` finds it, and `kill --exec` ends it.
+**A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of the workload. The command also counts as use, which keeps afakt from [stopping](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload. `view --execs` finds it, and `kill --exec` ends it.
 
 ## Signals and exit codes
 

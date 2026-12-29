@@ -21,4 +21,4 @@ x-afakt-verification:
       - macOS
       - Linux
       - Windows
-    shows: The files in the workspace, `/output` and the home folder are the same, byte for byte, as in the last confirmed save. The new computer isn't the old one.
+    shows: For the same agent, the files in the workspace, `/output` and the home folder are the same, byte for byte, as in the last confirmed save. The new computer isn't the old one.

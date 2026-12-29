@@ -207,7 +207,7 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here.** The supervisor's connection to the server isn't safe enough for them. The proxy reads what arrives there, and a guest that controls the proxy could drop or forge a request. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 
-**A suspend has no call.** The worker packs the disks once the supervisor has exited. See [Workload lifecycle](lifecycle.md#suspend).
+**A suspend has no call.** The worker packs the disks once the supervisor has exited. See [Suspend](../workspaces/suspend-and-resume.md#suspend).
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 

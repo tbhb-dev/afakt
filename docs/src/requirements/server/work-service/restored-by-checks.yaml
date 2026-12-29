@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17ezve0z9r4qtfdf232vm
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a check of an incident's end condition fails or has no result
+  system: work service
+  shall: refuse to call the incident restored
+x-afakt-reason: Whoever repaired something wants to believe that it works.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  early-claim:
+    method: test
+    level: part
+    shows: A check still fails when the responder says that it's over. The incident stays `open`, and shows that check.
+  fails-again:
+    method: test
+    level: part
+    shows: The product works again, and then one check fails during the time to watch. That opens the incident again.
+  no-result:
+    method: test
+    level: part
+    shows: One check never reports, and afakt doesn't count that as passed.

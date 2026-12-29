@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mayhcxqbeedayh02be7myd0c
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody deletes a workspace during a launch, or while it's `suspending` or `resuming`
+  system: server
+  shall: refuse the delete with an error that gives the reason
+x-afakt-reason: A delete during a launch or a move would leave a workload without its files, or a copy without a record.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  during-a-launch:
+    method: test
+    level: whole
+    shows: A delete during a launch fails with `workload-busy`, and the launch goes on.
+  during-a-suspend:
+    method: test
+    level: part
+    shows: A delete while the workspace is `suspending` fails with `workspace-busy`, and the suspend ends as usual.

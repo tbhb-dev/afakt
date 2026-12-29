@@ -16,7 +16,7 @@ sidebar: {order: 1}
 
 # Work items
 
-A **work item** is something that somebody wants done. It belongs to one [project](../project-management/index.md). It doesn't belong to a repository, because an item can need changes in two of them or in none.
+A **work item** describes one result that a project should deliver, and why. It belongs to one [project](../project-management/index.md). It doesn't belong to a repository, because an item can need changes in two of them or in none.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -27,7 +27,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Type](#types) | The kind of result | 1 |
 | Title | What's different at the end | 1 |
 | Description | The facts that somebody needs for the work | 1 |
-| [Intent](#intent) | What a person wants and why | 1, or the parent's |
+| [Intent](#intent) | What should be different, why, and where that comes from | 1, or the parent's |
 | [Criteria](#criteria) | Statements that show when the item is `done` | 1 or more |
 | [Parent](#parents-and-children) | The bigger item that this one is part of | 0 or 1 |
 | [Products](../project-management/products.md) | What it's about. None if the work is only for the project itself | Any |
@@ -63,13 +63,11 @@ Milestones and cycles aren't goals, because they group work by time and across t
 
 ## Intent
 
-The intent is what a person wants and why, in their own words, with a link to where they said it. Every approved work item leads back to one: its own, or the one of its nearest parent that has any.
+The intent says what should be different, and why. Every approved work item leads back to one, which is either its own or the one of its nearest parent that has any. It isn't a record of its own.
 
-A reviewer needs the intent. It lets them ask whether the result is what the person wanted. The description can't answer that, because an agent may have written it.
+**An intent can come from anywhere.** It links to its [origin](origins.md), such as what a person said, an incident, or a measurement. What an origin can start without the operator depends on its kind, and for improvements also on the risk.
 
-Intent is a part of the work item, without a record of its own. Some intents take more than one piece of work. Then the item at the top has the intent, and its children are the pieces.
-
-**Repairs have a standing intent:** what worked before has to work again. The operator gave it once, for every product. It covers a `defect` from an incident, a problem, or a failed check on a target branch, a patch of a dependency, and a security fix. Another agent still has to approve the item. Anything new needs an intent of its own, and so does a major update.
+A reviewer compares the item with that origin and not only with its description, which an agent may have written. If no person asked for the work, the reviewer also judges whether the product needs it. The item then has to name the [need](requirements.md) or the target that it serves.
 
 ## Criteria
 
@@ -129,11 +127,11 @@ A work item doesn't repeat what its pulls already say. Suppose that it has one i
 
 | State | Meaning |
 | --- | --- |
-| `open` | Somebody wants it, and it isn't over |
+| `open` | The project should deliver it, and it isn't over |
 | `done` | The item meets [the conditions](#conditions-for-done) |
 | `dropped` | Nobody is going to do it. The item says why, and names the one that replaces it, if there is one |
 
-**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then. After a change to one of these, even a small one, the item needs another approval before anything new starts.
+**Ready isn't a state,** because it follows from the verdicts. An open item is ready when somebody else has [approved](reviews.md#verdicts) its current intent, description, and criteria. Work can start then, unless the item also [waits for the operator](origins.md). After a change to one of these, even a small one, the item needs another approval before anything new starts.
 
 **Paused isn't one either.** A [pause](waiting.md#pauses) holds back the work on an item, which is still `open`.
 
