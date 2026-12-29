@@ -20,20 +20,29 @@ then stays for good, because only a request for each untagged version finds it.
 """
 
 import argparse
-import json
 import os
 import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from itertools import accumulate
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
-from prune import PACKAGES, RELEASE, delete, output
+from prune import (
+    PACKAGES,
+    RELEASE,
+    children,
+    delete,
+    list_versions,
+    output,
+    read_manifests,
+    tags_of,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
+
+    from prune import Version
 
 IMAGES = (
     "base-alpine",
@@ -50,7 +59,6 @@ SIGNATURE_AGE = timedelta(days=1)
 # With the requests for the list, a run stays well below GitHub's 1,000 per hour.
 MAX_DELETIONS = 300
 
-type Version = dict[str, Any]
 type Versions = dict[str, Version]  # By digest.
 # A version to delete: what it is, the image that it belongs to, and itself.
 type Entry = tuple[str, str, Version]
@@ -90,10 +98,6 @@ def released() -> set[str]:
     return pins
 
 
-def tags_of(version: Version) -> list[str]:
-    return version["metadata"]["container"]["tags"]
-
-
 def last_published(listed: Versions) -> Dates:
     """Return the later of a version's creation and its newest tag's commit."""
     log = output("git", "log", "--all", "--format=%H %ct").splitlines()
@@ -115,14 +119,9 @@ def last_published(listed: Versions) -> Dates:
     return dates
 
 
-def list_versions(image: str) -> Versions:
+def list_all(image: str) -> Versions:
     """Return all versions of the package."""
-    path = f"{PACKAGES}/afakt-{image}"
-    count = int(output("gh", "api", path, "--jq", ".version_count"))
-    query = f"{path}/versions?per_page=100"
-    pages = json.loads(output("gh", "api", "--paginate", "--slurp", query))
-    # A push during the listing can repeat a version on the next page.
-    listed = {version["name"]: version for page in pages for version in page}
+    listed, count = list_versions(f"afakt-{image}")
     if len(listed) < count:
         msg = f"GitHub listed {len(listed)} of {count} versions. Deleting nothing."
         raise SystemExit(msg)
@@ -131,15 +130,8 @@ def list_versions(image: str) -> Versions:
 
 def read_indexes(image: str, digests: Iterable[str]) -> dict[str, list[str]]:
     """Return the digests that each manifest lists, none for a single image."""
-
-    def read(digest: str) -> list[str]:
-        ref = f"ghcr.io/tbhb-dev/afakt-{image}@{digest}"
-        manifest = json.loads(output("oras", "manifest", "fetch", ref))
-        return [entry["digest"] for entry in manifest.get("manifests", [])]
-
-    digests = list(digests)
-    with ThreadPoolExecutor(8) as pool:
-        return dict(zip(digests, pool.map(read, digests), strict=True))
+    found = read_manifests(f"afakt-{image}", digests)
+    return {digest: children(manifest) for digest, manifest in found.items()}
 
 
 def find_stale(
@@ -268,7 +260,7 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true", help="delete nothing")
     args = parser.parse_args()
     pins = pinned() | released()
-    listed = list_versions(args.image)
+    listed = list_all(args.image)
     dates = last_published(listed)
     entries, counts = make_plan(args.image, listed, pins, dates, now)
     title = f"afakt-{args.image}: {len(entries)} of {len(listed)} versions are old"

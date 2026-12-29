@@ -71,6 +71,14 @@ x-afakt-rules:
         shows: "`push-tag.sh` succeeds if the tag is already there for the same commit, and fails if it names another one."
       - method: inspection
         shows: No other script or workflow pushes a version tag, or it compares the commits in the same way.
+  releases-and-versioning-012:
+    level: must
+    rule: Keep the releases that each release package keeps in the registry within 250 GB of blobs, and keep the newest ten whatever their size.
+    reason: A limit on age alone doesn't bound the disk space that releases take.
+    verification:
+      - method: test
+        program: //ci/release:release_prune_test
+        shows: The oldest releases of a package over 250 GB go until the rest fit, and the newest ten stay. A package that can't be read loses none to this limit.
 x-afakt-retired-rules:
   - releases-and-versioning-006
   - releases-and-versioning-007
