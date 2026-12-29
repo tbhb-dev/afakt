@@ -6,6 +6,7 @@ package temporalserver
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -98,7 +99,7 @@ func Start(ctx context.Context, version string) (*Server, error) {
 
 	server.Client, err = client.DialContext(dial, opts)
 	if err != nil {
-		return nil, fmt.Errorf("dial: %w", err)
+		return nil, errors.Join(fmt.Errorf("dial: %w", err), server.service.Stop())
 	}
 
 	return server, nil
