@@ -97,10 +97,10 @@ When an activity has used up its tries, the launch ends as `failed` with the fau
 | The server restarts | The history is still there. A `headless` agent doesn't notice. Over ACP, the restart [interrupts the turn](../execution.md#a-lost-session-owner), and the launch ends as `failed` with `session-owner-lost` (proposed) |
 | A worker restarts | The agent dispatcher goes on waiting. On the worker, the [workload runner](../../workloads/workflows/workload-runner.md) takes the workload over |
 | The worker stops reporting after the claim | It keeps waiting. No time limit starts a second agent |
-| It fails or goes missing | Every minute, and at its start, the server compares open launches with open agent dispatchers, and starts the missing ones, unless a stop mark is there. The same check stops the start of a stopped launch, after a crash between the mark and the stop |
+| It fails or goes missing | Every minute, and at its start, the server compares open launches with open agent dispatchers, and starts the missing ones. For a launch with a stop mark, the new dispatcher first looks for a start with the key of the binding. If there is one, it stops it and waits for its end. The launch's end comes after that |
 | An update of the server | The update ends the open ones, and the server starts them again. Each step first looks for what an earlier try stored (proposed) |
 
-**An agent dispatcher that starts again reads the launch's row** and goes on from there. With a binding number and no binding, it creates under that key. With a binding, it releases or waits.
+**An agent dispatcher that starts again reads the launch's row** and goes on from there. With a binding number and no binding, it creates under that key, unless a stop mark is there. With a binding, it releases or waits.
 
 ## Waiting in a calling workflow
 
@@ -136,3 +136,4 @@ These are proposals, apart from the requirements that they name.
 - An account that reaches its limit at each point before the claim. The launch waits or switches, and keeps its age.
 - A silent worker never leads to a second agent.
 - Somebody terminates the agent dispatcher, and a new one brings the launch to its end.
+- The dispatcher vanishes after it has created the workload and before it binds, and then somebody stops the agent. The launch ends only after the workload has.
