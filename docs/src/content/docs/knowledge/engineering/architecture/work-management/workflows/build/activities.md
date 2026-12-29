@@ -41,7 +41,8 @@ A build doesn't listen to `wake`. It keeps the inputs that it started with, so a
 
 | It waits for | Limit |
 | --- | --- |
-| A place for the workload, and then the agent | The launch's own time limit |
+| A place for the workload | [1 hour](../../waiting.md#kinds-of-wait). Then afakt tells somebody, and the build goes on waiting |
+| The agent | The launch's own time limit, which counts only [after a worker has claimed the workload](../../../agents/workflows/agent-dispatcher/activities.md#activities) |
 | The forge, for example during the push | [10 minutes for all tries](../common-rules.md#time-limits). Then it goes on when the forge answers again |
 
 ## Records

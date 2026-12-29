@@ -51,7 +51,7 @@ These are the calls from the [design of agents](../../agents/execution.md#agents
 
 1. Since the maker got its first work, the plan has changed.
 2. Its next work needs other rights or another agent profile. An agent's rights [never widen](../../agents/identity.md).
-3. Somebody has deleted the maker, or its retention time has passed.
+3. Somebody has deleted the maker.
 4. Its last two reviews have both asked for changes.
 
 After a third refusal, there's a question, whoever the maker is. Each new maker gets the records, with all findings and answers, but not the conversation of the earlier one. It uses the same provider if that one is free, because each further provider that helps [can't review the pull](../../agents/identity.md#providers).
