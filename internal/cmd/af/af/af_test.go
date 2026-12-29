@@ -197,7 +197,7 @@ func TestBlockedHookDiagnostic(t *testing.T) {
 
 		synctest.Wait()
 
-		if code != 2 || time.Since(start) != time.Millisecond {
+		if code != 2 || time.Since(start) != 10*time.Millisecond {
 			t.Fatalf("exit %d after %v with blocked standard error", code, time.Since(start))
 		}
 	})

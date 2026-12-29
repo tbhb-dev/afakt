@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"time"
 
 	bootagent "go.tbhb.dev/afakt/internal/bootstrap/agent"
@@ -73,16 +74,24 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 
 // A full pipe on standard error mustn't keep the hook alive after its deadline.
 func hookExit(err error, stderr io.Writer, output cmdutil.OutputMode) int {
-	done := make(chan int, 1)
+	const writeLimit = 10 * time.Millisecond
 
-	go func() { done <- cmdutil.Exit(err, stderr, output) }()
+	var diagnostic strings.Builder
+
+	status := cmdutil.Exit(err, &diagnostic, output)
+	done := make(chan struct{})
+
+	go func() {
+		_, _ = io.WriteString(stderr, diagnostic.String())
+		close(done)
+	}()
 
 	select {
-	case status := <-done:
-		return status
-	case <-time.After(time.Millisecond):
-		return cmdutil.Exit(err, io.Discard, output)
+	case <-done:
+	case <-time.After(writeLimit):
 	}
+
+	return status
 }
 
 // interrupted reports whether a failed command was cancelled. Ctrl+C also
