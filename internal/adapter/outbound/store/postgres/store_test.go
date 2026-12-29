@@ -99,6 +99,7 @@ func TestStore(t *testing.T) {
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "pgx", path)
 
+	storetest.WorkerList(t, store, database)
 	storetest.Workers(t, database, storetest.PostgresWorkerColumns)
 	storetest.Workloads(t, store, database, true)
 	storetest.SecretAudit(t, store, database)

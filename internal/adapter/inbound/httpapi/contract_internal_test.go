@@ -96,6 +96,7 @@ func otherAnswers() map[string][]asked {
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
+		"listWorkers": common,
 		"listLLMProfiles": append([]asked{
 			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
 		}, common...),
@@ -181,6 +182,7 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server := new(Server)
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
+	server.Workers = workerFixture{ask.fails}
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
 	server.Requests, server.Checks = new(Requests), Checks{}
 	server.Webhook = http.NotFoundHandler()

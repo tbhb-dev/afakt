@@ -193,6 +193,7 @@ func runLocked(
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
 	reports := workers.New(store)
+	api.Workers = workers.NewDirectory(store, cfg.Version)
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())

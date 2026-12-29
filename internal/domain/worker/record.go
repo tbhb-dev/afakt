@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package worker
+
+import (
+	"maps"
+	"time"
+)
+
+// Silence is how long a worker may go without a report and still count as reporting.
+const Silence = 30 * time.Second
+
+// The values of the Ready condition.
+const (
+	ReadyTrue    = "true"
+	ReadyFalse   = "false"
+	ReadyUnknown = "unknown"
+)
+
+// The reasons that the server gives. A worker's own reason comes from its report.
+const (
+	NoReports       = "NoReports"
+	VersionMismatch = "VersionMismatch"
+)
+
+// Condition says whether a worker is ready, and why it isn't. A ready one has no reason.
+type Condition struct{ Status, Reason string }
+
+// Record is what the server knows about a worker that nobody has removed. Its report is
+// the last one, without the numbers that order reports.
+type Record struct {
+	Report
+
+	Revision      uint64 // Grows when a person changes the worker. A report leaves it alone.
+	Unschedulable bool
+	UserLabels    map[string]string // The ones that people set.
+	ReportedAt    time.Time
+}
+
+// Labels joins the labels that people set with the ones that describe the computer.
+// The worker's own win.
+func (r Record) Labels() map[string]string {
+	all := make(map[string]string)
+	maps.Copy(all, r.UserLabels)
+	all["os"], all["architecture"], all["hypervisor"] = r.OS, r.Architecture, r.Hypervisor
+
+	return all
+}
+
+// VersionMatches reports whether a worker of this version works with a server of that
+// one. They have to be the same, so dev matches only dev.
+func VersionMatches(worker, server string) bool { return worker == server }
+
+// ConditionAt returns whether a worker is ready at now, on a server with this version.
+// After more than [Silence] without a report, nobody knows. A worker of another version
+// isn't ready. Otherwise, its own reason counts.
+func (r Record) ConditionAt(now time.Time, serverVersion string) Condition {
+	switch {
+	case now.Sub(r.ReportedAt) > Silence:
+		return Condition{ReadyUnknown, NoReports}
+	case !VersionMatches(r.Version, serverVersion):
+		return Condition{ReadyFalse, VersionMismatch}
+	case r.NotReadyReason != "":
+		return Condition{ReadyFalse, r.NotReadyReason}
+	default:
+		return Condition{ReadyTrue, ""}
+	}
+}

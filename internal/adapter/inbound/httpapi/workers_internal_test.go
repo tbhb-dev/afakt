@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package httpapi
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+)
+
+const fixtureWorker = "worker_01kc000000e008000000000001"
+
+// workerFixture has one worker with every field, and fails with err.
+type workerFixture struct{ err error }
+
+func (f workerFixture) worker() workers.Worker {
+	var one workers.Worker
+
+	one.ID, one.Name, one.Version, one.Revision = fixtureWorker, "studio", "dev", 1
+	one.OS, one.Architecture, one.Hypervisor = "macos", "arm64", "vz"
+	one.Capacity = worker.Resources{CPUs: 12, MemoryBytes: 64 << 30, Workloads: 1}
+	one.Allocatable = worker.Resources{CPUs: 12, MemoryBytes: 56 << 30, Workloads: 1}
+	one.OverheadMemoryBytes = 512 << 20
+	one.UserLabels = map[string]string{"network": "home", "os": "plan9"}
+	one.ReportedAt = time.Date(2026, 12, 28, 21, 14, 10, 5, time.FixedZone("", 3600))
+	one.Ready = worker.Condition{Status: "false", Reason: "VersionMismatch"}
+
+	return one
+}
+
+func (f workerFixture) List(context.Context) ([]workers.Worker, error) {
+	return []workers.Worker{f.worker()}, f.err
+}
+
+// askWorkers sends a request to the worker routes, as the user with the ID uid on the
+// socket, or over TCP without one.
+func askWorkers(
+	t *testing.T, service WorkerService, uid *int, method, target string,
+) (int, string) {
+	t.Helper()
+
+	mux := http.NewServeMux()
+	RegisterWorkers(mux, slog.New(slog.DiscardHandler), service, os.Geteuid())
+
+	ctx := t.Context()
+	if uid != nil {
+		ctx = context.WithValue(ctx, callerKey{}, *uid)
+	}
+
+	recorder := httptest.NewRecorder()
+	mux.ServeHTTP(recorder, httptest.NewRequestWithContext(ctx, method, target, nil))
+
+	return recorder.Code, recorder.Body.String()
+}
+
+// workerRoutes are all the routes of workers.
+var workerRoutes = []struct{ method, target string }{
+	{http.MethodGet, "/api/v1/workers"},
+}
+
+// Safety: another user and a TCP caller get 403, also on a server without the lock, and
+// without the lock the owner gets 503. Neither reaches the service.
+func TestWorkerRoutesRefused(t *testing.T) {
+	t.Parallel()
+
+	own, other := os.Geteuid(), os.Geteuid()+1
+
+	for _, route := range workerRoutes {
+		for _, service := range []WorkerService{nil, untouched{t}} {
+			for _, uid := range []*int{nil, &other} {
+				status, body := askWorkers(t, service, uid, route.method, route.target)
+				if status != http.StatusForbidden || !strings.Contains(body, `"not-allowed"`) {
+					t.Errorf("%s %s by a stranger: %d %s", route.method, route.target, status, body)
+				}
+			}
+		}
+
+		status, body := askWorkers(t, nil, &own, route.method, route.target)
+		if status != http.StatusServiceUnavailable ||
+			!strings.Contains(body, `"code":"workers-unavailable"`) {
+			t.Errorf("%s %s without the lock: %d %s", route.method, route.target, status, body)
+		}
+	}
+}
+
+// untouched fails the test if a route calls it.
+type untouched struct{ t *testing.T }
+
+func (u untouched) List(context.Context) ([]workers.Worker, error) {
+	u.t.Error("a refused caller reached the table")
+
+	return nil, nil
+}
+
+func TestWorkerList(t *testing.T) {
+	t.Parallel()
+
+	own := os.Geteuid()
+	status, body := askWorkers(t, workerFixture{nil}, &own, http.MethodGet, "/api/v1/workers")
+
+	const want = `{"workers":[{"id":"worker_01kc000000e008000000000001",` +
+		`"labels":{"architecture":"arm64","hypervisor":"vz","network":"home","os":"macos"},` +
+		`"name":"studio","spec":{"unschedulable":false},"status":{` +
+		`"allocatable":{"cpus":12,"memory":"56GiB","workloads":1},` +
+		`"capacity":{"cpus":12,"memory":"64GiB","workloads":1},` +
+		`"conditions":[{"reason":"VersionMismatch","status":"false","type":"Ready"}],` +
+		`"reported_at":"2026-12-28T20:14:10Z","version":"dev",` +
+		`"workload_overhead":{"memory":"512MiB"}}}]}`
+
+	if status != http.StatusOK || !sameJSON(t, body, want) {
+		t.Errorf("got %d %s, want %s", status, body, want)
+	}
+}
+
+func sameJSON(t *testing.T, got, want string) bool {
+	t.Helper()
+
+	var left, right any
+
+	err := errors.Join(json.Unmarshal([]byte(got), &left), json.Unmarshal([]byte(want), &right))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return reflect.DeepEqual(left, right)
+}

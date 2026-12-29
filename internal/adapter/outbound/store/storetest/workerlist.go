@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package storetest
+
+import (
+	"database/sql"
+	"maps"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+)
+
+// WorkerList checks what a read of workers returns. It leaves the table empty.
+func WorkerList(t *testing.T, store records.Store, database *sql.DB) {
+	t.Helper()
+
+	ctx := t.Context()
+	execute(t, database, "DELETE FROM workers")
+
+	found, err := store.ListWorkers(ctx)
+	must(t, err)
+
+	if len(found) != 0 {
+		t.Fatalf("in an empty table: %+v", found)
+	}
+
+	want := sample(workerPrefix+"1", "studio")
+	must(t, store.SaveWorkerReport(ctx, want))
+	must(t, store.SaveWorkerReport(ctx, sample(workerPrefix+"2", "gone")))
+	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='gone'")
+	execute(t, database, `UPDATE workers SET revision=3,is_unschedulable=true,
+		user_labels='{"network":"home"}' WHERE name='studio'`)
+
+	found, err = store.ListWorkers(ctx)
+	must(t, err)
+
+	if len(found) != 1 || found == nil {
+		t.Fatalf("got %+v, want the worker that nobody removed", found)
+
+		return // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	got := found[0]
+	// Neither number is part of what people see.
+	want.Run, want.Sequence = 0, 0
+
+	if got.Report != want || got.Revision != 3 || !got.Unschedulable ||
+		!maps.Equal(got.UserLabels, map[string]string{"network": "home"}) ||
+		time.Since(got.ReportedAt).Abs() > time.Minute {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+
+	execute(t, database, "DELETE FROM workers")
+}
+
+// sample is a first report with a value of its own in every field.
+func sample(identifier, name string) worker.Report {
+	return worker.Report{
+		ID: identifier, Name: name, Version: "v0.1.0", OS: "macos", Architecture: "arm64",
+		Hypervisor: "vz", Run: 4, Sequence: 5,
+		Capacity:            worker.Resources{CPUs: 12, MemoryBytes: 64 << 30, Workloads: 2},
+		Allocatable:         worker.Resources{CPUs: 10, MemoryBytes: 56 << 30, Workloads: 1},
+		OverheadMemoryBytes: 512 << 20, NotReadyReason: "NoHypervisor",
+	}
+}
