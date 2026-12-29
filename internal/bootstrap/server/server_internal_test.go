@@ -138,7 +138,7 @@ func listenerConfig(host, socket string) config.Config {
 		PostgresPasswordFile: "", NATSCredsFile: "", WebhookSecretFile: "",
 		Version: "test",
 
-		Port: 0, Source: "test", WorkerName: "",
+		Port: 0, Source: "test", WorkerName: "", Worker: unset.Worker,
 		Server: config.Server{
 			API: host, Socket: socket,
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
