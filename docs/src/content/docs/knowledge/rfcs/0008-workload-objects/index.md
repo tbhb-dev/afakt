@@ -24,6 +24,8 @@ sidebar: {label: Overview, order: 0}
 3. **A change of a workload's spec** either applies to the running instance or waits for the next one, depending on the field.
 4. **`AgentTask` and `AgentConversation` are separate types** that share `AgentProfileSpec`. Nobody can change a task's profile. For a conversation, somebody can, and the change may add rights.
 5. **After an idle stop or a crash, the files come back.** That covers each container's root filesystem and every volume on a disk. Volumes in memory start empty.
+6. **No folder is special to a workload.** `/input`, `/context`, and `/output` are no longer part of its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
+7. **A workload's spec lists its `credentials`:** the ones that afakt adds to matching requests on their way out.
 
 The operator decided these points. **Everything else in these pages is a proposal,** except where it describes what exists today. afakt hasn't built any of this yet.
 
@@ -50,11 +52,12 @@ The next instance of a workload gets these from the one before:
 | What | Next instance: idle stop, change, or crash | New image | Host lost | Workload deleted |
 | --- | --- | --- | --- | --- |
 | Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | New from the image | As in the last stored copy | Gone |
-| Volumes on a disk, such as the home folder, `/workspace`, and `/output` | The same | The same | As in the last stored copy | Gone. A workspace can stay |
+| Volumes on a disk, such as the home folder and `/workspace` | The same | The same | As in the last stored copy | Gone. A workspace can stay |
 | Data of an add-on, such as Docker's images | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
 | Volumes in memory: `/run`, `/dev/shm` | Empty | Empty | Empty | Gone |
 | Processes and memory | Gone | Gone | Gone | Gone |
-| [Files that afakt takes fresh](security.md#files-that-a-boot-takes-fresh), such as `af`, the harness, and `/input` | New | New | New | Gone |
+| [Files that afakt takes fresh](security.md#files-that-a-boot-takes-fresh), such as `af` and the harness | New | New | New | Gone |
+| [Output of the containers](workloads.md#output), for `logs` | Kept for the old instance. The new one starts its own | The same | What the server had received | Gone |
 | Results, patches, and transcripts on the server | Kept | Kept | Kept | Kept until somebody deletes the task or conversation |
 
 After a crash, *the same* means the disks as the crash left them, so they can lack a write that a program didn't sync. If the harness wrote its conversation in that way, you can lose the last turn.
@@ -74,7 +77,7 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 
 Short of time? Read the questions first.
 
-This RFC says which storage survives and who owns it. A second RFC defines the fields for disks, volumes, mounts, and config maps. Until then, they stay as the designs have them today.
+This RFC says which storage survives and who owns it. A second RFC defines the fields for disks, volumes, mounts, and config maps. Until then, they stay as the designs have them today. It also says what agents get in place of `/input`, `/context`, and `/output`. Another RFC defines the entries of `credentials`, and how the proxy uses them.
 
 `Job` and `ScheduledJob` come later, and this RFC doesn't design them. Both fit these objects, because each creates workloads from a `WorkloadTemplate` and is their owner.
 
@@ -91,4 +94,4 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 | 5 | Does afakt need an `Agent` object beside `AgentTask` and `AgentConversation`? | No. Each task and each conversation is one agent, which has its own ID and rights |
 | 6 | Root can change the programs that enforce a restriction, and the next boot now keeps those changes. [What then?](security.md#programs-from-the-kept-layer) | For a profile with restrictions, the server refuses root, the `privileged` preset, the Docker add-on, and a setting without `no_new_privileges` |
 | 7 | Does a one-off workload get another instance after its command ends? | No. `exec` and `shell` refuse it, and a new workload starts the next piece of work |
-| 8 | Does anything delete a workload by time? | No. A lease ends an instance. Only a delete removes disks. A retention time can come later, with numbers on disk use |
+| 8 | Does anything delete a workload by time? | No. A lease ends an instance. Only a delete removes disks and the output of its instances. A retention time can come later, with numbers on disk use |

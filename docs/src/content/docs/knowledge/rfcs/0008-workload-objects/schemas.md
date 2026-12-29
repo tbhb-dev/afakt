@@ -39,7 +39,7 @@ An example validates against the definition in its row.
 | `examples/agent-task-list.json` | `AgentTaskList` |
 | `examples/agent-conversation-list.json` | `AgentConversationList` |
 
-Some fields are open objects here: disks, volumes, mounts, `files`, `run_files`, probes, and the security setting of a spec, which the second RFC and the existing pages define. For the same reason, `Workspace` has no schema yet.
+Some fields are open objects here: disks, volumes, mounts, `files`, `credentials`, probes, and the security setting of a spec. The second RFC, the one on credentials, and the existing pages define them. For the same reason, `Workspace` has no schema yet.
 
 The server also checks rules that the schemas can't express:
 

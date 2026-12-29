@@ -20,6 +20,7 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 
 | Part of today's design | What happens | Reason |
 | --- | --- | --- |
+| `/input`, `/context`, and `/output` as fixed folders of each workload, with their mounts, variables, Landlock paths, and `run_files` | Dropped. The agents layer can mount ordinary volumes instead, and the second RFC says which | The operator decided that these folders are no special cases for workloads |
 | `carry_over` | Dropped | The disks keep the conversation and the harness's notes. A new task or conversation gives a fresh start |
 | A new home folder for each launch | Replaced by [fresh read-only files](security.md) and a trial for each harness | The home folder is one of the volumes that come back |
 | `other_llm_profiles` | Dropped | Somebody changes a conversation's profile instead, and a task needs only one |

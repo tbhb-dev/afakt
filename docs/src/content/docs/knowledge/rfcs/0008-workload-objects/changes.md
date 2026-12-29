@@ -27,6 +27,8 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `lost` for instances. Workload types and `start` and `stop` for people go away |
 | `workloads/spec/index.md`, `fields.md`, `rules.md`, `templates.md` | `WorkloadSpec` without `type`, what a change of each field does, and workload defaults |
 | `workloads/spec/volumes.md`, `resources.md`, `container-filesystem.md`, `vm-disks.md` | Disks and root filesystems come back, and the home folder belongs to the workload |
+| `workloads/container-filesystem.md`, `container-init.md`, `command-execution.md`, and `agents/spec/` | The three folders, their variables, and the way that files leave a workload, once the second RFC is there |
+| `workloads/spec/fields.md`, `network-credentials.md` | The field `credentials`, once its RFC is there |
 | `workloads/container-hardening.md`, `container-init.md`, `container-images.md`, `security-presets.md` | [The fresh mounts](security.md) and the refusals for restrictions |
 | `workloads/scheduling.md`, `launchers.md`, `workflows/` | An instance replaces the start row, and `StartAgain` and exclusive use change |
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
@@ -59,6 +61,7 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `worker/second-start` | A new instance. Empty disks only for new disks |
 | `workload/not-root` | Root for one launch gives a new instance. `max` can rise in a conversation |
 | `ended-workload-files` | No `start`. A finished workload keeps its files, and a conversation's next instance has them |
+| `server/run-files-limit`, `server/drafts-in-result`, `workload/run-files-read-only`, `worker/files-of-this-launch` | Volumes of the agents layer in place of `/input`, `/context`, and `/output`, as the second RFC has them |
 | `supervisor/time-limit` | The lease ends the instance, and the disks stay |
 | `supervisor/patch-at-end`, `files-at-end`, `no-part-of-a-patch`, `no-part-of-the-files` | The end of an instance |
 | `command-line-tool/workload-commands/start-command/start-keeps-files`, `stop-workload` | Removed with `start` and `stop` |
@@ -70,6 +73,8 @@ afakt needs new requirements for these:
 - A workload with an owner refuses changes from anybody else.
 - The next instance has the root filesystem and each volume on a disk.
 - A disk never has a second writer.
+- The output of an earlier instance stays readable until somebody deletes the workload.
+- A removed credential stops working under the running instance.
 - A task continues once after a crash, and a conversation waits.
 - Only the operator or the creator changes a conversation's profile, and grants no more than they have.
 

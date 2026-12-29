@@ -104,6 +104,12 @@ An ended command can't start again. The existing [design of the first process](.
 
 `run --rm` deletes the workload, as before. A workload without a command waits with `catatonit` until a `delete` or the end of its lease.
 
+## Output
+
+The server keeps the output of each instance's containers apart, with the same limit for each as today. `logs` shows the newest instance, and `--instance NUMBER` an earlier one (proposed).
+
+**All of it stays until somebody deletes the workload** (proposed), also for a conversation with a hundred instances. After the delete, it goes at the time that the existing design gives logs. What an agent said is in its transcript instead, which belongs to the task or conversation.
+
 ## Counters
 
 | Name | Counts | Goes up |
@@ -139,7 +145,9 @@ Which one applies depends on the field, and the caller has no choice in it.
 | `security` and `addons` of the workload | New instance |
 | `default_container` | In place |
 | `volumes` | Refused, until the second RFC |
-| `run_files`, `files` | New instance, because afakt writes them before the main process starts |
+| `files` | New instance, because afakt writes them before the main process starts |
+| `credentials`, a new entry or one that covers more | New instance (proposed). A program that already runs never gains access |
+| `credentials`, an entry removed or one that covers less | In place, from the next request |
 | A new entry in `init_containers` or `containers` | New instance |
 | A removed container | New root, which drops that container's root filesystem and keeps volumes |
 | A renamed container | Refused. The name identifies its root filesystem |
@@ -150,7 +158,7 @@ Which one applies depends on the field, and the caller has no choice in it.
 
 A change of more than one field gets the strictest of their results. From the strictest, the order is a refusal, a new root, a new instance, and a change in place.
 
-**A change that takes rights away acts at once.** Examples are a stricter `security`, a removed add-on, or a removed LLM profile. Where the host enforces the right, such as the model gateway or the network, it changes under the running instance. Where only the guest enforces it, the server ends the instance, and a running turn becomes `interrupted`. A change that both adds and takes away also acts at once.
+**A change that takes rights away acts at once.** Examples are a stricter `security`, a removed add-on, a removed credential, or a removed LLM profile. Where the host enforces the right, such as the model gateway or the network, it changes under the running instance. Where only the guest enforces it, the server ends the instance, and a running turn becomes `interrupted`. A change that both adds and takes away also acts at once.
 
 **A caller sees a waiting change** in two places. The workload has the condition `RestartRequired`, like KubeVirt's, and `status.pending_changes` lists the fields. `status.observed_generation` is the newest version that the running instance has. An owner's layer acts on the condition. A one-off workload never gets a next instance. For such a workload, the server refuses a change that needs one.
 

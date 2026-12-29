@@ -34,7 +34,7 @@ Each file in the list comes from outside the kept disks, and is read-only in the
 | System settings of `agy` | afakt knows of no such path | [A trial](trials.md) has to find one |
 | afakt's entries that a harness reads from the home folder, such as `config.toml` and `auth.json` of Codex, the files of `agy` under `.gemini`, and `.claude.json` | In the home folder | Stored content and the image. The guest agent replaces each file before the harness starts, without following a link. **It isn't read-only,** and no restriction rests on it |
 | Files of a launcher with owner `root` | As the spec gives them | Stored content, in memory |
-| `/input` and `/context` | As today | Stored content, on the guest's own disk |
+| Read-only volumes that the server fills, such as an agent's input | Where the spec mounts them | Stored content. The second RFC says on which disk |
 | `/.afakt`, `passwd`, `group`, `hosts`, `resolv.conf`, and the certificates | As today | Memory, as today |
 
 `agy` is the gap. The guest's own system, with its kernel and agent, is new at every boot too, and kept disks have only the files of containers.
@@ -71,6 +71,10 @@ The home folder now remains from one instance to the next, with its settings, ho
 - **A restriction works for a harness and mode only after a trial** of the real program. The trial plants settings, hooks, plugins, and shell startup files in one instance, also as root, and checks every restriction in the next one. Until a harness passes, afakt refuses that restriction for a conversation and for a task's continuation.
 
 That extends the existing [`unshown-restriction`](../../../../../requirements/server/unshown-restriction.yaml) requirement. Today's trials don't change, and they count only for the first launch of a new workload.
+
+## Credentials
+
+An entry of `credentials` puts no secret into the workload. The server adds it to a request that matches, so nothing of it is on a kept disk. **What an instance can reach with it, any program in that instance can,** also one that an earlier instance left behind. The RFC on credentials has the limits for each entry.
 
 ## Added rights
 

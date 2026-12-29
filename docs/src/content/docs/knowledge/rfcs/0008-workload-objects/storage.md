@@ -25,7 +25,7 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 | Root filesystem of each container, with `/tmp` and `/var/tmp` | Workload | Never |
 | Home folder | Workload | Never |
 | Other volumes on a disk, and data of add-ons | Workload | Never |
-| The project's files, `/workspace` and `/output` | A workspace | With the workspace |
+| The project's files in `/workspace` | A workspace | With the workspace |
 | Volumes in memory | The instance | With the instance |
 
 A **workspace** is the project's files on one disk, with their source, the record of the hydration, and the patch. It has a start commit only if it comes from a repository. Only one workload at a time can use it.
@@ -47,7 +47,7 @@ The [stored format](../../engineering/architecture/workspaces/suspend-and-resume
 A workload for a task or conversation makes a new workspace, unless its template gives the `id` of an existing one. It lets the workspace go when somebody deletes the workload without `--discard`, or when its task has ended. For a conversation, that happens only with the delete.
 
 - **A free workspace waits for a reviewer or a person,** also after its task or conversation is gone. No worker has to keep it.
-- **Another workload that takes a free workspace gets `/workspace` only,** with an empty `/output`. Its home folder and root filesystem are its own.
+- **Another workload that takes a free workspace gets `/workspace` only.** Its home folder and root filesystem are its own.
 - **`lost` means that no copy of the disk exists.** The loss of an instance doesn't make a workspace `lost`.
 
 The workspace has no schema here, because its fields depend on the disks of the second RFC.
@@ -58,7 +58,7 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 
 | Statement today | With this RFC |
 | --- | --- |
-| A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk, with `/workspace` and `/output`. The home folder stays with the workload |
+| A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk, with `/workspace`. The home folder stays with the workload, and `/output` is [no longer part of this layer](replaced.md) |
 | A workload has a workspace attached for a while, and a later one continues with it | The same workload keeps it across instances. Another workload takes it once it's free |
 | A workload knows its disks, and the workspace knows their contents, generation, key, and copies | The workload saves and stores. The disk has its version, key, and copy |
 | The states `preparing`, `attached`, `suspending`, `suspended`, `resuming`, `deleted`, and `lost` | `preparing`, `held`, `free`, `deleted`, and `lost` |
@@ -80,7 +80,8 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | The stored format uses one key for each workspace | One for each disk |
 | A suspend drops changes to the root filesystem, `/tmp`, scratch volumes, and Docker's data | Everything comes back |
 | Caches that a resume has to keep go in the workspace | Volumes on a disk come back. To keep caches out of copies, the second RFC needs a field |
-| The patch compares with the workspace's start commit, and `/output` stays on the workspace disk | Unchanged |
+| The patch compares with the workspace's start commit | Unchanged |
+| `/output` stays on the workspace disk, and its files leave as an archive at the end | Dropped. The second RFC collects files from paths that the spec names (proposed) |
 | Workspace images, their build, and the rules for trust | Unchanged. A suspended workspace becomes a free or idle one |
 | Without a server, `delete` removes all files | Unchanged |
 
