@@ -12,6 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/ownership"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 // unwatched has no files to watch.
@@ -81,5 +84,41 @@ func TestFailedListener(t *testing.T) {
 	err = errors.Join(client.Close(), other.Close())
 	if !errors.Is(err, net.ErrClosed) {
 		t.Errorf("the other listener is still open: %v", err)
+	}
+}
+
+// The driver knows why the socket isn't free. The person also needs to know what to do,
+// and the fault page socket-left-behind has these words.
+func TestKeptSocketWords(t *testing.T) {
+	t.Parallel()
+
+	want := "nothing answers on this socket, but afakt deletes only yours, in a folder of yours " +
+		"with mode 0700: check that no server uses it, then delete it"
+	if got := explain(sockets.ErrKept).Error(); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestSocketOfRunningServer(t *testing.T) {
+	t.Chdir(t.TempDir()) // A socket's path has little room, and a relative one is short.
+
+	other, err := net.ListenUnix("unix", &net.UnixAddr{Name: "s", Net: "unix"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	t.Cleanup(func() { _ = other.Close() })
+
+	server := new(Server)
+	server.Host, server.Socket, server.Runtime = "127.0.0.1", "s", "."
+
+	_, err = server.listen(t.Context(), slog.New(slog.DiscardHandler))
+	if !errors.Is(err, ownership.ErrServerRunning) {
+		t.Fatalf("another error than for a server's lock: %v", err)
+	}
+
+	want := "listen on s: server-already-running: a program answers on this socket"
+	if err.Error() != want {
+		t.Errorf("got %v, want %s", err, want)
 	}
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+//go:build unix
+
 package sockets
 
 import (
@@ -32,17 +34,8 @@ func place(t *testing.T) string {
 
 	//nolint:usetesting // A test's own folder is too long for a socket on macOS.
 	folder, err := os.MkdirTemp("/tmp", "afakt")
-	if errors.Is(err, fs.ErrNotExist) {
-		t.Skip("no /tmp, as on Windows, where Listen doesn't fit")
-	}
-
 	check(t, err)
 	t.Cleanup(func() { check(t, os.RemoveAll(folder)) })
-
-	info, err := os.Lstat(folder)
-	if err != nil || info.Mode().Perm() != folderMode {
-		t.Skipf("no private folders by mode here, so Listen doesn't fit: %v", err)
-	}
 
 	return filepath.Join(folder, "s")
 }
@@ -72,7 +65,7 @@ func TestLeftoverSocket(t *testing.T) {
 	path := place(t)
 	leave(t, path)
 
-	listener, err := Listen(t.Context(), path, everything)
+	listener, err := listenOwned(t.Context(), path, everything)
 	if err != nil {
 		t.Fatal(err)
 
@@ -103,14 +96,14 @@ func TestSocketInUse(t *testing.T) {
 	t.Parallel()
 
 	path := place(t)
-	first, err := Listen(t.Context(), path, everything)
+	first, err := listenOwned(t.Context(), path, everything)
 	check(t, err)
 
 	defer func() { _ = first.Close() }()
 
 	before := inspect(t, path)
 
-	_, err = Listen(t.Context(), path, everything)
+	_, err = listenOwned(t.Context(), path, everything)
 	if !errors.Is(err, ErrInUse) || !os.SameFile(before, inspect(t, path)) {
 		t.Errorf("a second program on the same socket: %v", err)
 	}
@@ -168,7 +161,7 @@ func TestSocketKept(t *testing.T) {
 			cancel()
 		}
 
-		_, err := Listen(ctx, path, test.owned)
+		_, err := listenOwned(ctx, path, test.owned)
 
 		cancel()
 
@@ -232,7 +225,7 @@ func TestUnreadablePath(t *testing.T) {
 	file := place(t)
 	check(t, os.WriteFile(file, nil, socketMode))
 
-	_, err := Listen(t.Context(), filepath.Join(file, "s"), everything)
+	_, err := listenOwned(t.Context(), filepath.Join(file, "s"), everything)
 	if !errors.Is(err, syscall.ENOTDIR) {
 		t.Errorf("a socket below a file: %v", err)
 	}
@@ -243,7 +236,7 @@ func TestUnsecuredSocketCloses(t *testing.T) {
 
 	path := place(t)
 
-	listener, err := Listen(t.Context(), path, everything)
+	listener, err := listenOwned(t.Context(), path, everything)
 	if err != nil {
 		t.Fatal(err)
 
@@ -258,5 +251,19 @@ func TestUnsecuredSocketCloses(t *testing.T) {
 	_, err = listener.Accept()
 	if !errors.Is(err, net.ErrClosed) {
 		t.Errorf("the listener is still open: %v", err)
+	}
+}
+
+func TestOwned(t *testing.T) {
+	t.Parallel()
+
+	mine, err := os.Lstat(t.TempDir())
+	if err != nil || !owned(mine) {
+		t.Errorf("a folder of this user: %v", err)
+	}
+
+	root, err := os.Lstat("/")
+	if err != nil || owned(root) != (os.Geteuid() == 0) {
+		t.Errorf("the root folder: %v", err)
 	}
 }
