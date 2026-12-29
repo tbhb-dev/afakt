@@ -56,8 +56,21 @@ Each entry has these fields:
 - The check skips assignments, `[[ … ]]`, `(( … ))`, `time`, and redirections. The commands inside them need entries. Shell commands such as `cd` and `echo` need entries.
 - The program and the words of the entry can't come from a variable or a substitution.
 - Refused options count in every later word, also after `--`. Write a file with such a name as `./-O`. If the entry refuses any option, a word with a variable, a substitution, or braces fails the check.
-- For `git`, the subcommand has to come first. The check refuses options before it, such as `-C` or `-c`.
-- `env`, `command`, `xargs`, `sh`, and `bash` need entries of their own. Such an entry lets them run any other command.
+- Before a fixed Git subcommand, the check skips `-C DIR` with a fixed folder, `--no-pager`, `-P`, `-p`, `--paginate`, `--no-optional-locks`, and `--literal-pathspecs`. It refuses other options there, even with an entry for `git`.
+- The check refuses an extended pattern such as `@($(make))` that contains a dollar sign or a backtick.
+
+### Programs that run a program
+
+A matching entry stops the search. Without a matching entry, `af` checks the command inside, even in a call such as `env A=1 bash -c 'git diff'`. Other options or a missing command fail the check.
+
+| Program | What can come before the command |
+| --- | --- |
+| `env` | `-i`, `-u NAME`, and assignments such as `A=1` |
+| `command` | Nothing |
+| `sh`, `bash` | `-e`, `-u`, `-x`, `-l`, and `-o pipefail`, then `-c`. Options can share a group, as in `bash -lc 'git diff'`. The check parses the fixed text after `-c` as Bash. Later words are arguments |
+| `xargs` | `-0`, `--null`, `-r`, `--no-run-if-empty`, and `-t`, or a group such as `-0r`. The options `-n`, `-I`, `-P`, `-L`, and `-d` take a value, as in `-n 1` or `-n1` |
+
+Write the program and any Git subcommand as fixed words after `xargs`. A word with the placeholder of `-I` isn't fixed. Since the input can supply options, `af` refuses calls through `xargs` when the entry refuses any option.
 
 ## Exit status
 
@@ -68,7 +81,7 @@ Each entry has these fields:
 : The command has an argument or an unknown flag.
 
 `2`
-: The check itself failed. The harness blocks the call. The list or the hook call is missing or invalid, or `af` couldn't write the answer. Look on standard error for the reason.
+: The harness blocks the call if the list or hook call is missing or invalid, or if `af` can't write the answer. After 5 seconds, `af` ends the check with status 2. This limit includes reads and writes. Look on standard error for the reason if that stream works.
 
 On each JSON refusal, `af` tries to append one line to the workload's standard error through `/proc/1/fd/2`. The line starts with `af: refused:` and has the refused command. A failed write leaves the decision in place.
 

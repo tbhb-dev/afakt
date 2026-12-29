@@ -137,7 +137,7 @@ The check refuses text that isn't valid Bash, and calls of every tool except `Ba
 
 **The check fails closed.** Both the JSON with `deny` and an exit status of 2 refuse the command. The hook's command is `/usr/local/bin/af agent check-command || exit 2`, with `onFailure: "block"`. A trial showed that a missing program, or an exit status of 1, then refuses the command in both harnesses. Without `onFailure`, a missing program let the command run. An image with an older `af` refuses every command.
 
-**Time limit (proposed).** The hook gets 10 seconds in both harnesses, and the check ends itself with status 2 after 5. Claude Code's documentation says that `onFailure: "block"` covers a hook that takes too long. For Codex, [trial 1](steps.md#trials) has to show it.
+**Time limit.** After 5 seconds, `af` ends the check with status 2. For the hook itself, the proposal is 10 seconds in both harnesses. Claude Code's documentation says that `onFailure: "block"` covers a hook that takes too long. For Codex, [trial 1](steps.md#trials) has to show it.
 
 ## The refusal line
 
