@@ -20,6 +20,7 @@ const (
 	slowest         = time.Minute
 	longest         = time.Hour
 	checkout        = 5 * time.Minute
+	diff            = 10 * time.Minute
 	save            = 10 * time.Second
 	shutdownLimit   = 70 * time.Second
 )
@@ -36,6 +37,11 @@ type Calls struct {
 	WorkspaceCheckout func(
 		context.Context, guestv1.WorkspaceCheckoutParams,
 	) (guestv1.WorkspaceCheckoutResult, error)
+	// WorkspaceDiff returns only once it has deleted its files, also after its
+	// context ends.
+	WorkspaceDiff func(
+		context.Context, guestv1.WorkspaceDiffParams,
+	) (guestv1.WorkspaceDiffResult, error)
 	Exec     func(context.Context, guestv1.ExecParams) (guestv1.ExecResult, error)
 	Attach   func(context.Context, guestv1.AttachParams) (guestv1.AttachResult, error)
 	Signal   func(context.Context, guestv1.SignalParams) (guestv1.SignalResult, error)
@@ -90,6 +96,7 @@ func (c Calls) table() map[guestv1.Method]method {
 		methodCheckout: settling(
 			bind(checkout, longest, c.WorkspaceCheckout, guestrules.WorkspaceCheckout),
 		),
+		methodDiff: settling(bind(diff, longest, c.WorkspaceDiff, nil)),
 		methodExec: bind(unlimited, slowest, c.Exec, guestrules.Exec),
 		"attach":   bind(unlimited, quickest, c.Attach, guestrules.Attach),
 		"signal":   bind(unlimited, quickest, c.Signal, guestrules.Signal),

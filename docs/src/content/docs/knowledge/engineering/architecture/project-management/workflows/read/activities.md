@@ -24,7 +24,7 @@ This page lists what the [read workflow](index.md) calls, what it waits for, and
 | --- | --- | --- |
 | `NextToRead` | Reads the integration and its list, and works out the next entry and the rest of the share | It only reads |
 | `ReadRecord` | Gets one record from the forge, and stores the answer for `StoreRecord`. For a merged pull, the names of its files come along | It only reads there, and the newer answer counts |
-| `StoreRecord` | Compares the versions, and changes afakt's records and the link. It also adds what has to go back, and takes the entry off the list. A [merge of configuration files](storing.md#merges-of-configuration-files) can add a new change. It's one transaction | The versions are the same already |
+| `StoreRecord` | Compares the versions, and changes afakt's records and the link. It also adds what has to go back, and takes the entry off the list. A [merge of configuration files](storing.md#merges-of-configuration-files) can add a new change, with the pull's targets and permission. It's one transaction | The versions are the same already |
 | `CheckRepository` | Reads the repository once, to tell a fault of one record from an outage | It only reads |
 | `SetAside` | Gives an entry a later time, and adds one to its failures | The time is there already |
 | `NoteRefusal` | Writes the time of the refusal to the integration | The time is there already |

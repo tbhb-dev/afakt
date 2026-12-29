@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/guest/v1/transfer-status.json",
+  "title": "The status of a transfer, on its stream",
+  "$defs": {
+    "TransferStatus": {
+      "description": "The last message of a transfer that has all its bytes. A stream that ends without it is no whole transfer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "bytes", "sha256"],
+      "properties": {
+        "type": {"$ref": "#/$defs/TransferStatusType"},
+        "bytes": {
+          "description": "The number of bytes that the guest sent.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "sha256": {"$ref": "conventions.json#/$defs/Checksum"}
+      }
+    },
+    "TransferStatusType": {
+      "description": "end is the only one.",
+      "type": "string",
+      "enum": ["end"]
+    }
+  }
+}

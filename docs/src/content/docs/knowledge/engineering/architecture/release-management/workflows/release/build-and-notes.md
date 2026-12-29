@@ -43,7 +43,7 @@ After the second failure, `DropRelease` does this in one transaction:
 
 1. It sets the release to `dropped`, with the reason. Nobody gets this version again.
 2. It looks for an open `defect` about failed builds of this line, and adds the release there. Without one, it writes a new item, with the two logs as its origin.
-3. It opens the next release if the [start of the product](../index.md#who-opens-a-release) calls for one. With `merge`, something has to have merged since. With `request`, only another request counts.
+3. It opens the next release if the [start of the product](../index.md#who-opens-a-release) calls for one. With `merge`, one of the product's artifacts has to have changed since. With `request`, only another request counts.
 
 The [work item workflow](../../../work-management/workflows/work-item/index.md) takes the item from there, and work on it [waits for the operator's yes](../index.md#work-items-from-these-workflows). A program writes it, and not an agent, so a failure of this workflow can't leave a dropped release without its `defect`.
 

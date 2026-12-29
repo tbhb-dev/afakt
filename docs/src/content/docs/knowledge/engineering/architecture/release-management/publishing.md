@@ -74,7 +74,7 @@ For a program that updates itself, these conditions are the last chance to stop 
 
 ## Attempts
 
-An **attempt** is one try to change what a destination has. It can put a release there or add it to a channel, and a withdrawal needs one too. Each is `running`, `succeeded`, or `failed`, and a failed one has its cause.
+An **attempt** is one try to change what a destination has. It can put a release there or add it to a channel. A withdrawal needs one too, and so does undoing it. Each is `running`, `succeeded`, or `failed`, and a failed one has its cause.
 
 - **A review by a store is part of the attempt.** It's `running` until the store answers. After a no, it has `failed`, with the store's reasons.
 - **Each attempt uses the same artifacts.** If one of them is wrong, only a new release helps.

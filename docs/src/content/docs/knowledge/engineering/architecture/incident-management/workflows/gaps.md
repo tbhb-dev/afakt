@@ -47,9 +47,6 @@ The [incident model](../index.md) lacks some parts that the workflow needs. Each
 | Releases | What ends the hold after going back? | The first release that contains the pulls of the `defect` |
 | Problems | Who writes the problem for an incident? | Only `AddCase`, a call of the problem area. The incident workflow calls it [at two moments](incident/end.md#after-the-product-works-again): when the product works again and nobody knows the cause, and after the time to watch if no `defect` has an approval. How it compares two failures is up to the problem area, and so is everything after that |
 | Problems | What happens to a case if its incident turns out to be a false alarm or a duplicate? | It no longer counts. For a duplicate, the earlier incident is the case |
-| Problems | Where does the use of a workaround go? | The incident workflow writes it to the problem, with what it did. The problem area only reads it |
-| Work items | Does an item [lose its origin](../../work-management/origins.md#rights-of-each-origin) when its incident closes? | No. The incident must not be over when somebody writes the item |
-| Reviews | Can a containment be the [subject of a review](../../work-management/reviews.md#reviews)? | Yes, with the question whether the damage called for it, and who undoes it |
-| Waits | Which [rows](../../work-management/waiting.md#kinds-of-wait) are missing? | The operator, for an incident that they have: 1 day. A step of an incident: none, because the change or the release has its own |
-| Saved logs | How does afakt keep [what the workflow saves](incident/steps.md#evidence-before-a-step), for how long, and how do secrets come out of it? | Still to come, in a design of its own |
+| Problems | Where do a new workaround from a responder and the use of one go? | The incident workflow writes both to the problem, and for a use also what it did. The problem area only reads them |
+| Saved logs | How does afakt keep [what the workflow saves](incident/steps.md#evidence-before-a-step), for how long, and how do secrets come out of it? What saves the logs before a restart that this workflow doesn't start, such as after a crash? | Still to come, in a design of its own |
 | Alarms | Who starts an agent for an alarm? | Only the alarm area, and only for an alarm without an incident |

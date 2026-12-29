@@ -72,8 +72,8 @@ The [target](../../change-management/environments.md#targets) of a change can be
 | A change workflow reads a target, or an attempt does something there, such as a step, its check, or the end of a step after a stop | The adapter makes the call for that workflow at once. Write and its list have no part in it, because an attempt has to know the result before its next step |
 | Somebody has to know what a step does, and who may allow it | The adapter has a list of its operations. For each one, it says what change management needs to decide that. An operation that isn't on the list is up to the operator |
 | A target reports something, or a comparison finds it different | Read stores what's there now |
-| That target belongs to an attempt at the moment | The work service wakes the attempt, which judges it with its own check. Read doesn't write a change |
-| No attempt has left it like that | Read writes a change that's [already `done`](../../change-management/changes.md#changes-from-outside), in the same transaction. It starts nothing |
+| A `running` attempt has that target | The work service wakes the attempt, which judges it with its own check. Read doesn't write a change |
+| No `running` attempt has it, and none has left it like that | Read writes a change that's [already `done`](../../change-management/changes.md#changes-from-outside), in the same transaction. It starts nothing. A target that a `halfway` attempt still has is no exception, because that attempt has ended and can't run a check |
 
 - **Such an integration has Read and the comparison.** It has a Write workflow only if records of afakt's sync there. In the comparison, a target takes the place of a repository, and doesn't need a cursor, because afakt always reads the whole state.
 - **The rules for calls are the same as at a forge.** An adapter never waits, and a refusal of the credentials counts for every caller.

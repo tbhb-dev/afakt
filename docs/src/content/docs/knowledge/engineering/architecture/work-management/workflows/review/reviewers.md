@@ -34,11 +34,17 @@ This page says who judges in the [review workflow](index.md), with which inputs,
 | It gets | It doesn't get |
 | --- | --- |
 | The version that it judges, unchanged until the end | A later version |
-| The intent and its origin, word for word | A summary by the maker |
-| The item, the plan, and the requirements behind them | The maker's prompt, session, or notes |
+| What the next table has for its subject | A summary, a list of files, the prompt, the session, or the notes of the maker |
 | All earlier findings about this subject, with their answers | A hint about the verdict that somebody hopes for |
-| For a pull, the whole difference from the target branch, worked out by a program | A list of files from the maker |
-| A workload with a copy of the repository, for trials | A way to change what it judges |
+| A workload for trials, with a copy of the repository if there is one | A way to change what it judges |
+
+| Subject | Inputs |
+| --- | --- |
+| Work item, plan, or pull | The intent and its origin, word for word. The item, the plan, and the requirements behind them. For a pull, also the whole difference from the target branch, worked out by a program |
+| Change | Its reason and its steps, what the targets looked like and who saw it, what else uses them, the results of earlier attempts, the procedure, and who wrote the change |
+| Explanation of a problem | First every case with the data that's still there, and then the explanation. The order is only an instruction, because both come in the same launch |
+| Release | The version and the one before it, the notes, the pulls with their work items, and for a library, the comparison of its interface |
+| Containment (proposed) | The operation, and the incident with its timeline |
 
 Each kind of subject has one text with instructions. It's the same for every review of that kind, and nobody adds to it by hand.
 

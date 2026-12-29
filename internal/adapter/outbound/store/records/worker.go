@@ -13,7 +13,8 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
-// SaveWorkerReport keeps the newest report of a live worker, including its name.
+// SaveWorkerReport keeps the newest report of a live worker, including its name. It
+// fails with worker.ErrRemoved for a removed one.
 func (s Store) SaveWorkerReport(ctx context.Context, report worker.Report) error {
 	key, err := s.databaseID("worker", report.ID)
 	if err != nil {
@@ -78,8 +79,9 @@ func (s Store) writeReport(
 		return err
 	}
 
+	// Before anything else, so that no report brings a removed worker back.
 	if last.removed {
-		return worker.ErrNameInUse
+		return worker.ErrRemoved
 	}
 
 	if !worker.Newer(int64(report.Run), int64(report.Sequence), last.run, last.sequence) {
@@ -87,6 +89,20 @@ func (s Store) writeReport(
 	}
 
 	return writeOne(transaction.QueryRowContext(ctx, refresh, args...), sql.ErrNoRows)
+}
+
+// RemoveWorker keeps the row of a worker and frees its name. It fails with
+// worker.ErrStale unless the worker with this ID is at this revision and not removed.
+func (s Store) RemoveWorker(ctx context.Context, identifier string, revision uint64) error {
+	key, err := s.databaseID("worker", identifier)
+	if err != nil {
+		return err
+	}
+
+	query := "UPDATE workers SET removed_at=" + s.now() + ",updated_at=" + s.now() +
+		" WHERE id=$1 AND revision=$2 AND removed_at IS NULL RETURNING id"
+
+	return writeOne(s.db.QueryRowContext(ctx, query, key, revision), worker.ErrStale)
 }
 
 type lastReport struct {
