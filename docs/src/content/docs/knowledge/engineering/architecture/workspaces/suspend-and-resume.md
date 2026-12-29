@@ -105,7 +105,7 @@ The database allows one live workload for each workspace. If two people resume t
 | Path | Disk | `exited`, then `start` | Suspend and resume | `delete` |
 | --- | --- | --- | --- | --- |
 | `/workspace`, `/output` | Workspace | Kept | Kept | Kept without `--discard` |
-| The home folder | Home | Kept | Kept | Kept without `--discard` |
+| The home folder | Home | Kept, but [new for each launch](../agents/spec/later-launches.md#home-folder) of an agent | Kept, but new for each launch of an agent | Kept without `--discard` |
 | Scratch volumes | Scratch | Kept | Start again from the image | Gone |
 | `/tmp`, `/var/tmp` | Scratch | Kept | Empty | Gone |
 | Changes to a container's root, such as an installed package | Scratch | Kept | Gone | Gone |
@@ -117,7 +117,7 @@ The database allows one live workload for each workspace. If two people resume t
 
 A restart of one container in a running virtual machine keeps all this except `/run`, `/dev/shm`, and the processes of that container. With `--local`, there's no workspace resource, and `delete` removes all files.
 
-Caches that a program needs after a resume go in the home folder or the workspace. For a project that sends more than 2 GiB at each suspend, a [scratch volume](../workloads/container-filesystem.md#scratch-volumes) can take that folder instead, as [Measurements for the defaults](../workloads/vm-disks.md#measurements-for-the-defaults) proposes.
+Caches that a program needs after a resume go in the workspace. Without an agent, the home folder works too. For a project that sends more than 2 GiB at each suspend, a [scratch volume](../workloads/container-filesystem.md#scratch-volumes) can take that folder instead, as [Measurements for the defaults](../workloads/vm-disks.md#measurements-for-the-defaults) proposes.
 
 ## The stored format
 

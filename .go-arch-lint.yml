@@ -478,7 +478,7 @@ deps:
     canUse: [rapid]
 
   out_temporalserver:
-    mayDependOn: [domain_agent, domain_typeid, out_temporalserver, s_idbytes]
+    mayDependOn: [domain_agent, domain_typeid, out_temporalserver, s_atomicfile, s_idbytes]
     canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
   out_imagecache: {mayDependOn: [out_imagecache, domain_workload, drv_files, s_atomicfile]}
   out_imagedisk:
