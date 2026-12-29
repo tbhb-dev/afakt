@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Build workflow
-description: How one attempt turns an agent's work into a signed commit on a pull, with the kinds, states, and results of the workflow.
+description: How one attempt turns an agent's work into a signed commit on a pull, with or without a work item. Covers the record of a build, and the kinds, states, and results of the workflow.
 x-afakt-id: 01mazymnndeb8828bamt53en7m
 x-afakt-architecture-status: wip
 generated:
@@ -16,11 +16,12 @@ sidebar: {label: Overview, order: 0}
 
 # Build workflow
 
-One run of this workflow is one attempt at the code of an item, or at the fix of a pull. An agent writes the code. The workflow then checks what it left, and makes the commit, the push, and the pull itself, because [an agent never pushes](../../pulls.md#heads). Everything here is a proposal.
+One run of this workflow is one attempt at the code for a work item or for a [request without one](#a-build-without-a-work-item), or at the fix of a pull. An agent writes the code. The workflow then checks what it left, and makes the commit, the push, and the pull itself, because [an agent never pushes](../../pulls.md#heads). Everything here is a proposal.
 
 | | |
 | --- | --- |
-| Started by | The [work item workflow](../work-item/index.md) or the [pull workflow](../pull/index.md), as a child of theirs |
+| Started by | The [work item workflow](../work-item/index.md) or the [pull workflow](../pull/index.md), as a child of theirs. For a [request without a work item](#a-build-without-a-work-item), the [work service](../index.md#who-starts-what) |
+| ID | `build/BUILD`, with the ID of the [build's record](#the-record-of-a-build) |
 | Ends | With one of the [results](#results). It doesn't wait for reviews, checks, or the merge |
 | Starts | One launch of [the maker](maker.md#the-maker), and a second one only to repair a draft |
 
@@ -32,13 +33,44 @@ These pages have the rest:
 
 ## Kinds
 
-| Kind | Started by | ID | What the agent leaves |
+| Kind | Started by | Key | What the agent leaves |
 | --- | --- | --- | --- |
-| `build` | Work item workflow | `build/ITEM/BRANCH/NUMBER` | A patch for a new pull, and the pull's title and description |
-| `research` | Work item workflow | `research/ITEM/NUMBER` | A report. It becomes a pull with one file, or a comment if it's short |
-| `fix` | Pull workflow | `fix/PULL/NUMBER` | A patch for the same pull, or an answer to each finding |
+| `build` | Work item workflow | The item, the target branch, and the number | A patch for a new pull, and the pull's title and description |
+| `research` | Work item workflow | The item and the number | A report. It becomes a pull with one file. A short one becomes a comment on the item |
+| `build` or `research` without a work item | Work service | From the caller | The same. A short report stays in the build's record |
+| `fix` | Pull workflow | The pull and the number | A patch for the same pull, or an answer to each finding |
 
-`BRANCH` is the ID of the target branch's record. The [number](../common-rules.md#numbers-for-attempts) says which attempt this is.
+The [number](../common-rules.md#numbers-for-attempts) says which attempt this is.
+
+## The record of a build
+
+Each build has a record. The starter writes it before the workflow begins, together with the key from the table. A second try with the same key finds the same record, and so the same workflow. No build starts twice that way.
+
+| Part | Meaning | Number |
+| --- | --- | --- |
+| Kind | One of the [three kinds](#kinds) | 1 |
+| Repository and target branch | Where the change goes. The project follows from the repository | 1 |
+| Source branch | Where the build pushes | 1, or none for a report without a pull |
+| Requester | The person who asked, or the workflow that started it | 1 |
+| Request | What the person wrote about the change, word for word | 1 for a build without a work item that a person asked for, and otherwise none |
+| Agent profile | What the [maker](maker.md#the-maker) may do, and on which provider | 1 |
+| Work item | What it's for | 0 or 1 |
+| Maker | The agent behind the code or the report | 1, once afakt has created it |
+| Pull | The one that it opens or fixes | 0 or 1 |
+| Result | One of the [results](#results), with its reason | 1, once it's over |
+
+One pull can have more than one build, because each `fix` is one too.
+
+## A build without a work item
+
+A person can [ask for a build directly](../../../../../../../../requirements/server/work-service/build-without-an-item.yaml). Suppose that somebody types “Sort the output of `afakt worker list` by name,” and picks a repository, the branch `main`, and an agent profile. The agent gets this text in place of an item and a plan. The build ends with an open pull. From there, the [pull workflow](../pull/index.md) takes over, as for any other pull.
+
+- **Only a person can ask,** or a program that acts for them, such as a script. The server [refuses it](../../../../../../../../requirements/server/work-service/no-unasked-build.yaml) from an agent, a loop, or any other automation. Those write a work item, so that the operator's [yes](../../origins.md#rights-of-each-origin) still counts.
+- **Nobody reviews the request first,** unlike a work item. The review of the pull compares the change with the person's own words.
+- **The request stays in afakt.** The pull's description on the forge says what changes and why, in the maker's words. It doesn't quote the request, because everybody can read a public repository.
+- **For a work item, only its workflow starts builds.** Otherwise, two makers could work on one item without knowing it.
+
+Nobody waits for such a build, so nothing starts another one after a failure. The record has the [result](#results), and whoever asked can look at it and ask again.
 
 ## States
 
@@ -51,17 +83,19 @@ These pages have the rest:
 | `checking` | The patch is good, but a draft is missing or invalid | `working` | Gives the same agent the drafts alone, once, with `Send`. It ignores any change to the code from then on |
 | `checking` | There's a usable patch | `committing` | Makes the commit in afakt's own copy of the repository |
 | `checking` | A `fix` has no patch, but an answer to each finding or a reason outside the pull | `explained` | Stores the answers |
-| `checking` | A `research` has no patch, but a [short report](#open-questions) | `delivered` | Stores the report as a comment on the item |
+| `checking` | A `research` has no patch, but a [short report](#open-questions) | `delivered` | Stores the report as a comment on the item, or in the build's record if there's no item |
 | `checking` | The patch is [over the limit for its size](maker.md#before-the-commit) | `too-big` | Keeps the patch with the launch, and pushes nothing |
 | `checking` | None of these | `failed` | Stores the reason. [A launch that ends without its patch](../../../../faults/agent-result-incomplete.md) can end the workflow here, and so can [other faults](faults.md#faults) |
 | `committing` | The commit is there | `pushing` | Pushes it |
 | `pushing` | The source branch isn't where the build started | `outdated` | Pushes nothing |
 | `pushing` | The pull exists | `delivered` | Records the head with its launch |
 | `pushing` | It's the first head | `opening` | Opens the pull |
-| `opening` | The pull is open | `delivered` | Records the pull and its head, and links the work items |
+| `opening` | The pull is open | `delivered` | Records the pull and its head, and links the build and its work item |
 | `opening` | The search for the source branch finds [somebody else's pull with the same name](faults.md#faults) | `failed` | Refuses that pull |
 
 ## Results
+
+This is what happens next if another workflow started the build:
 
 | Result | What the starter does next |
 | --- | --- |
@@ -73,6 +107,15 @@ These pages have the rest:
 | `cancelled` | Whoever stopped the agent has also paused the work. After the pause, the starter begins another build |
 
 An agent may also end with a question, because it can't go on without the answer. In that case, the build ends as `failed` with a link to the question, and the starter waits. After the answer, the next build gives it to the same maker. This doesn't count as one of the three failures.
+
+**Without a work item,** there's no starter to do any of this:
+
+| Result | What the requester gets |
+| --- | --- |
+| `delivered` | The pull, or the short report. The [pull workflow](../pull/index.md) goes on with the pull, and gives each `fix` to the same maker |
+| `too-big` | The measured size and the limit. The patch stays with the launch. They can ask for a smaller part |
+| `failed`, `outdated` | The reason, or the agent's question. They can ask again, with the answer in the new request |
+| `cancelled` | Nothing more. Whoever stops the agent ends the build |
 
 ## Open questions
 
