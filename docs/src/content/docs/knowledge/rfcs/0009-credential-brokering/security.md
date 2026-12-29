@@ -53,7 +53,7 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 
 ## A token with more rights
 
-Suppose that a `git` volume has a token that can write to every repository of its owner. The entry's two requests still limit it:
+Suppose that an entry of the kind `githubPersonalAccessToken` names one repository, and its token can write to every repository of the owner. The entry's two requests still limit it:
 
 | Request | Token added |
 | --- | --- |

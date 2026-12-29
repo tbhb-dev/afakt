@@ -34,7 +34,8 @@ The operator decided these points:
 - One proxy brokers credentials for the network traffic of a workload.
 - A limit to paths is a part of brokering, for every credential.
 - Git works over HTTPS only.
-- A `git` volume has a secret of its own. It gets a read-only credential for as long as its virtual machine runs, and only for the two addresses that Git uses to read that repository.
+- The caller writes `credentials`, as every other field of the spec. The server never makes an entry from something else, such as a volume.
+- A `git` volume doesn't have a field for a secret. An entry covers its clone, for as long as the virtual machine runs.
 - A secret never enters the virtual machine, as a file, a variable, or in any other way.
 - The spec's section for this is `credentials`. An entry has one field for its kind, and `http` is the first kind.
 - A program in a workload signs through an SSH agent outside it. The key doesn't enter the virtual machine. Each GitHub account has one signing key, in a secret of the type `ssh-key`.
@@ -43,7 +44,7 @@ The operator decided these points:
 - An entry may allow a write, such as a `POST` to GitHub's API. Only a person with the right to use the secret can write an entry, and an agent doesn't have that right. A push over Git needs the kind [`gitPush`](signing.md#gitpush).
 - With `githubPersonalAccessToken` and `githubAppInstallationToken`, a workload can only [read with Git](rules.md#kinds-for-github). For one address of the API, an `http` entry works. Agents work on issues with tools.
 - A secret for `http` has a fixed list of hosts. Otherwise, whoever may use a secret in a workload could [send its value to a server of their own](rules.md#limits-of-each-part). The price is one more option when a person stores the secret.
-- A `git` volume may use a token that could also write. afakt can't check reliably what a token may do, so [the two addresses are the limit](security.md#a-token-with-more-rights). The manual recommends a token that only reads.
+- An entry that only reads with Git may use a token that could also write. afakt can't check reliably what a token may do, so [the two addresses that Git reads from are the limit](security.md#a-token-with-more-rights). The manual recommends a token that only reads.
 - Open egress comes first and a filter for addresses second, so brokering must not need the policy language.
 
 **Everything else in these pages is a proposal.** afakt hasn't built any of it.
@@ -62,27 +63,22 @@ A program in the guest opens a connection as it always does. It doesn't need a p
 
 ## An example
 
-A workload has a `git` volume of a private repository, with a secret that can read it:
+A workload has a `git` volume of a private repository. Its `credentials` name the secret that can read it:
 
 ```yaml
 volumes:
-  - {name: widgets, git: {repository: "https://github.com/acme/widgets.git", secret: widgets-read}}
-```
-
-The server makes one entry of `credentials` from it, and the instance's resolved spec shows it:
-
-```yaml
-credentials:
   - name: widgets
-    git:
-      volume: widgets
-      repository: https://github.com/acme/widgets.git
-      secretName: widgets-read
+    git: {repository: "https://github.com/acme/widgets.git"}
+credentials:
+  - name: widgets-read
+    githubPersonalAccessToken:
+      secretName: github-reader
+      repositories: [acme/widgets]
 ```
 
-The guest's `init` then clones as user 1000, and the agent can later run `git fetch`. Both requests match. The requests of `git push` don't, so GitHub gets them without the token and refuses the push.
+The caller writes both parts. A `git` volume doesn't have a field for a secret, and the server doesn't make an entry from it. The guest's `init` clones as user 1000, and the agent can later run `git fetch`. Both are ordinary requests, and the entry covers them. It doesn't cover those of `git push`, so GitHub gets them without the token and refuses the push.
 
-The design of volumes defines the fields of a `git` volume. Only the secret and the address matter here. An **instance** is one boot of a workload, as the draft of RFC-0008 has it.
+The design of volumes defines the fields of a `git` volume. Only the address matters here. An **instance** is one boot of a workload, as the draft of RFC-0008 has it.
 
 ## Pages
 

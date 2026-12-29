@@ -123,7 +123,7 @@ The entry covers two requests:
 | `GET /OWNER/REPO.git/info/refs?service=git-receive-pack` | No other query |
 | `POST /OWNER/REPO.git/git-receive-pack` | The body starts with this change alone |
 
-As with reading, the name without `.git` works too. **The query keeps reading and pushing apart.** A `git` volume of the same repository can have a secret that only reads, and the push gets its own.
+As with reading, the name without `.git` works too. **The query keeps reading and pushing apart.** Another entry for the same repository can have a secret that only reads, and the push gets its own.
 
 ### The start of a push
 
