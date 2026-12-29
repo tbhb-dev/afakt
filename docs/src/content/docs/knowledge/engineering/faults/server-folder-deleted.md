@@ -92,9 +92,9 @@ If the file no longer exists, the server has to restart. Stopping it breaks off 
 
 If `server.sock` is still in place, first read the results that you need. Without the database file, also save the answers of `GET /api/v1/secrets` and `GET /api/v1/llm-profiles`, which have the names. Without `server.sock`, neither is possible.
 
-With the built-in Temporal, the workers have to restart after the server, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends.
+With the built-in Temporal, the workers have to restart after the server if someone deleted `builtin-temporal.db` or `builtin-temporal.port`. That ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends.
 
-Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also [restart the workers](agent-result-lost.md#what-to-do). Its address is new if `builtin-temporal.port` was gone, and its namespace is always `afakt`. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
+Then stop the server, or both if two run in the same folder, and start one again. It makes the missing files. With the built-in Temporal, also follow [the steps after a restart](agent-result-lost.md#what-to-do). Its address is new if `builtin-temporal.port` was gone, and its namespace is always `afakt`. A new database is empty, but the [keychain keeps the values](secrets-database-mismatch.md) of the old secrets.
 
 ### Not built yet
 
