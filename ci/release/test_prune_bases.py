@@ -5,6 +5,7 @@
 
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -472,9 +473,10 @@ def test_the_cut_takes_an_image_with_its_manifests_or_not_at_all(
     assert set(registry.versions) == set(images[34])
 
 
-def test_each_package_has_its_turn() -> None:
-    now = datetime.now(UTC)
-    assert {due(now + timedelta(hours=hour)) for hour in range(5)} == set(IMAGES)
+# The five starts are every place in the turns, and the last is a later round.
+@pytest.mark.parametrize("first", [1, 2, 3, 4, 5, 998])
+def test_five_runs_in_a_row_take_each_package_once(first: int) -> None:
+    assert sorted(map(due, range(first, first + 5))) == sorted(IMAGES)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -604,7 +606,8 @@ def test_each_pin_file_counts(
     assert len(pinned()) == count
 
 
-def test_the_script_runs_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def run_script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the script as the job does, with stand-ins for git and gh."""
     git_answer = (
         "case $1 in rev-parse) echo false ;; tag) echo v1 ;; "
         "ls-tree) echo 'b1 images.txt' | tr '\\n' '\\0' ;; "
@@ -616,8 +619,33 @@ def test_the_script_runs_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         tool.write_text(f"#!/bin/sh\n{answer}\n")
         tool.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     real_argv, sys.argv = sys.argv, ["prune_bases.py"]
     try:
         runpy.run_path(prune_bases.__file__, run_name="__main__")
     finally:
         sys.argv = real_argv
+
+
+def test_the_script_takes_the_package_of_its_run_number(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for run in range(17, 22):
+        monkeypatch.setenv("GITHUB_RUN_NUMBER", str(run))
+        run_script(tmp_path, monkeypatch)
+    listed = re.findall(r"^## afakt-(\S+):", capsys.readouterr().out, re.MULTILINE)
+    assert sorted(listed) == sorted(IMAGES)
+
+
+def test_without_a_run_number_the_script_asks_for_an_image(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("GITHUB_RUN_NUMBER", raising=False)
+    with pytest.raises(SystemExit) as stop:
+        run_script(tmp_path, monkeypatch)
+    assert stop.value.code == 2
+    assert "the argument image is required" in capsys.readouterr().err
