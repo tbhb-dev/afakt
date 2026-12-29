@@ -34,7 +34,6 @@ A spec has to name `harness`, `llm_profile`, and `prompt`. Each other one has a 
 | `time_limit` | A duration from `1m` to `2h`, for each launch | `30m` |
 | `harness_settings` | See the next table | Every default |
 | `carry_over` | `none`, `memory`, or `session`. The first build answers `400` to the last two. See [Later stages](index.md#later-stages) | `none` |
-| `repository` | `{"folder": …, "commit": …}`: an absolute path on the server's computer and a whole commit ID, as a launch has them today | An empty workspace |
 | `workload` | A workload spec with the accepted keys below | The defaults of the agent |
 
 Files for `/input` or `/context` and a work key aren't part of the first build. They join the spec with [the run's folders](../../engineering/architecture/agents/execution.md#the-runs-folders) and with work management. Put the task in `prompt`.
@@ -47,7 +46,13 @@ Files for `/input` or `/context` and a work key aren't part of the first build. 
 | `mcp_servers` | Names of Model Context Protocol (MCP) servers at the gateway. A list with names gets `400` until afakt has a gateway | None |
 | `repository_settings` | `all` or `none` | `all`, but `none` with `allowed_commands`. The server refuses `all` together with `allowed_commands` |
 
-`workload` accepts `resources`, `worker_selector`, `priority`, and one container with `name` and `image` (proposed). Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. Without `image`, the agent gets [afakt's image with the harnesses](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses). Until afakt publishes that image, a spec has to name one by its digest (proposed). The fields and their meaning are those of the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload).
+`workload` accepts these keys (proposed):
+
+- `resources`, `worker_selector`, and `priority`. Until [the scheduler exists](../../engineering/architecture/workloads/scheduling.md#the-split), a spec has `worker` in place of the last two.
+- `repository`, as `{"folder": …, "commit": …}`: an absolute path on the server's computer and a whole commit ID. Without it, the workspace is empty.
+- One container with `name` and `image`.
+
+Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. Without `image`, the agent gets [afakt's image with the harnesses](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses). Until afakt publishes that image, a spec has to name one by its digest (proposed). The fields and their meaning are those of the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload).
 
 ## What can change later
 
@@ -95,6 +100,6 @@ Your spec decides one part of the home folder, the **files of afakt**, which afa
 
 New disks come first. Each launch of an agent starts with a home disk that's new from the image. A hook that an agent writes never reaches its next launch. In the first build, the state of the harness ends with its launch too.
 
-To write those files, the workloads layer needs one general operation. Its spec gets `files`, with up to 32 entries and 1 MiB together (proposed). Each entry has a `path`, a reference to stored content, and an `owner`, which is `run` or `root`. The guest writes them before the main process starts and replaces what's there. The field isn't open to callers, and the workloads layer doesn't know which harness reads the files.
+To write those files, the workloads layer needs one general operation. Its spec gets `files`, with up to 32 entries and 1 MiB together (proposed). Each entry has a `path`, a reference to stored content, and an `owner`, which is `run` or `root`. The harness runs as `run` and can't change a file or folder of `root`. Claude Code's settings belong to `root`. The guest writes them before the main process starts and replaces what's there. The field isn't open to callers, and the workloads layer doesn't know which harness reads the files.
 
 A launch records the SHA-256 of each file and of the command's arguments, so you can tell later what the harness got.

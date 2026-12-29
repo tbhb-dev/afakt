@@ -58,7 +58,7 @@ In the first build, tests cover the restrictions for headless Claude Code and Co
 
 | Harness and mode | What the workload starts |
 | --- | --- |
-| Claude headless | `env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --dangerously-skip-permissions --strict-mcp-config --mcp-config /home/ubuntu/.claude/afakt/mcp.json --settings /home/ubuntu/.claude/afakt/settings.json`, with the prompt as the input |
+| Claude headless | `env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p --dangerously-skip-permissions --strict-mcp-config --mcp-config /etc/afakt/claude/mcp.json --settings /etc/afakt/claude/settings.json`, with the prompt as the input |
 | Claude ACP | The adapter `claude-agent-acp`, with `CLAUDE_CODE_EXECUTABLE` set to the image's `claude` |
 | Codex headless | `codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox -`, with the prompt as the input |
 | Codex ACP | The adapter `codex-acp`, with `CODEX_PATH` set to the image's `codex` |
@@ -66,7 +66,7 @@ In the first build, tests cover the restrictions for headless Claude Code and Co
 | agy ACP | `agy acp --stdio --dangerously-skip-permissions --sandbox=false` |
 
 - **Every path is absolute,** because these commands don't go through a shell. The variable in front of `claude` is the one that launches have today. It lets a headless run wait for its background tasks.
-- **afakt always writes `mcp.json` and `settings.json`** for headless Claude Code, also when they're empty.
+- **afakt always writes `mcp.json` and `settings.json`** for headless Claude Code, also when they're empty. Their folder belongs to `root`, so the agent can't change the settings of the harness that runs it.
 - **Headless Codex loses `--ignore-user-config`** with the files. That option skips `$CODEX_HOME/config.toml`, where afakt's settings are. The home folder is new for each launch, so no other user's file is there.
 - **Headless `agy` takes the prompt as an argument.** Linux limits one argument to 128 KiB. For that reason, the server refuses a longer prompt for headless `agy` and names `prompt` (proposed), unless a trial shows that `agy` reads it from its input.
 - **The Claude ACP adapter gets its options in `session/new`,** in `_meta.claudeCode.options`. Below, *options* means that object.
@@ -95,7 +95,7 @@ Leave a value out, and afakt passes nothing. The harness then picks its own. The
 
 | Harness and mode | Where the text goes |
 | --- | --- |
-| Claude headless | `--append-system-prompt-file ~/.claude/afakt/instructions.md` |
+| Claude headless | `--append-system-prompt-file /etc/afakt/claude/instructions.md` |
 | Claude ACP | `_meta.systemPrompt.append` in `session/new` |
 | Codex, both | `developer_instructions` in `~/.codex/config.toml` |
 | agy, both | `~/.gemini/GEMINI.md` |
@@ -132,7 +132,7 @@ The harness gets at most one Model Context Protocol (MCP) server from afakt. Its
 
 | Harness and mode | Where the server goes | Time limit for a tool |
 | --- | --- | --- |
-| Claude headless | `~/.claude/afakt/mcp.json`, with `--strict-mcp-config` | Progress from the gateway keeps a call open |
+| Claude headless | `/etc/afakt/claude/mcp.json`, with `--strict-mcp-config` | Progress from the gateway keeps a call open |
 | Claude ACP | `mcpServers` of `session/new`, with `strictMcpConfig` in the options | The same |
 | Codex, both | `[mcp_servers.afakt]` in `~/.codex/config.toml` | `tool_timeout_sec = 960` |
 | agy, both | `~/.gemini/config/mcp_config.json` | `timeoutSeconds: 960` |
@@ -165,7 +165,7 @@ The workload writes these [files](fields.md#home-folder-and-files) before the ma
 
 | Harness | Files |
 | --- | --- |
-| Claude | `~/.claude/afakt/settings.json`, `instructions.md`, and `mcp.json` |
+| Claude | `/etc/afakt/claude/settings.json`, `instructions.md`, and `mcp.json` |
 | Codex | `~/.codex/config.toml`, and `/etc/codex/requirements.toml` if the image doesn't have the allowlist |
 | agy | `~/.gemini/GEMINI.md`, `~/.gemini/config/mcp_config.json`, and `~/.gemini/antigravity-cli/settings.json` |
 

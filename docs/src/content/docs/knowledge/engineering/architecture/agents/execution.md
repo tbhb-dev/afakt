@@ -171,9 +171,9 @@ An [agent spec](../../../terms/agent-spec.md) can contain a workload spec, as a 
 
 | Fixed when afakt creates the agent | Recorded for each launch |
 | --- | --- |
-| The agent profile | Harness, mode, and LLM profile, which has to be on the agent's list |
+| The agent profile, and the mode | Harness and LLM profile, which has to be on the agent's list |
 | [Rights](identity.md#rights-fixed-at-creation), with the list of LLM profiles and the allowed commands | Model and effort |
-| Whom the agent acts for | Workload and workspace |
+| Whom the agent acts for, and the time limit of each launch | Workload and workspace |
 | | The settings that the harness got, with the commands that it could use |
 
 The settings of the harness, such as the model or its tools, have [a design of their own](../../../rfcs/0006-agent-spec/index.md). It also says which of them can differ between two launches of an agent.
@@ -231,7 +231,7 @@ A launch is bound once its row has the workload and the start that belong to it.
 
 - **Each binding has a number,** which the agent dispatcher writes into the launch's row before it creates the workload. The launch's ID and this number are the key of the creation. If a step repeats, or a new dispatcher takes over, the key finds the workload that's already there.
 - **One transaction binds.** It writes the workload's ID and the ID of the start, unless somebody has stopped the launch meanwhile. In that case, the dispatcher stops the held workload. Nothing of it has run.
-- **A stop is a mark in the launch's row,** as for [the start of a workload](../workloads/scheduling.md#the-states-of-a-start). It never goes away. Each step of the dispatcher checks it, and so does the server before it replaces a missing dispatcher. If the launch is bound, whoever sets the mark also stops the start right after that. The dispatcher can't do it, because it's waiting for the start's end. If the server crashes between the two, its check of every minute finds the stopped launch and stops the start.
+- **A stop is a mark in the launch's row,** as for [the start of a workload](../workloads/scheduling.md#the-states-of-a-start). It never goes away. Each step of the dispatcher checks it. If the dispatcher of a stopped launch is missing, the server still starts a new one, which only writes the end. If the launch is bound, whoever sets the mark also stops the start right after that. The dispatcher can't do it, because it's waiting for the start's end. If the server crashes between the two, its check of every minute finds the stopped launch and stops the start.
 
 ##### An account at its limit
 

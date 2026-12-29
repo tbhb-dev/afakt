@@ -41,9 +41,11 @@ Each of these needs its own trial before anybody builds it. None is part of the 
 
 ### Memory and sessions across launches
 
-`carry_over` sets what a new launch of an agent keeps from the one before. The levels build on each other: `none` (a new start from the spec), `memory` (also what the harness noted for itself), and `session` (also the conversation). The workspace always stays. At every level, settings, hooks, and servers come from the spec again. A conversation or memory never moves from one harness to another, and each launch records what it got.
+`carry_over` sets what a new launch of an agent keeps from the one before. The levels build on each other: `none` (a new start from the spec), `memory` (also what the harness noted for itself), and `session` (also the conversation). The workspace always stays. At every level, settings, hooks, and servers come from the spec again. Conversations and memory never move from one harness to another, and each launch records what it got.
 
-**The first build accepts only `none`.** Later, the workload saves named files of the home folder to the server at the end of each turn, and puts them back at the next start. A lost virtual machine then costs at most the turn that was running. Before that, one trial for each harness has to end the machine in the middle of a turn and load the conversation in a new one from those files alone. A trial that restored a whole home folder after a clean stop doesn't show that.
+**The first build accepts only `none`.** Once the others exist, `session` becomes the default, because a long task or one that lost its machine needs its conversation. For a new start, a caller asks for `none`. afakt keeps the files on the server only, and deletes them with the agent.
+
+Later, the workload saves named files of the home folder to the server at the end of each turn, and puts them back at the next start. Losing the virtual machine then costs at most the turn that was running. Before that, one trial for each harness has to end the machine in the middle of a turn and load the conversation in a new one from those files alone. A trial that restored a whole home folder after a clean stop doesn't show that.
 
 ### Skills
 
@@ -62,7 +64,7 @@ The plan is that a spec can also add hooks. A trial has to show, for each harnes
 | Now | Then |
 | --- | --- |
 | `POST /api/v1/agent-launch-requests` and one launch for each call | `POST /api/v1/agents`, with launches below the agent |
-| The caller picks the worker | `workload.worker_selector`, as in [workload scheduling](../../engineering/architecture/workloads/scheduling.md) |
+| The caller picks the worker | First `workload.worker`, and with the scheduler `workload.worker_selector`. See [the order of work](../../engineering/architecture/workloads/scheduling.md#order-of-work) |
 | No model, effort, or limits | The fields of this design |
 | An agent keeps its home folder | A new home folder for each launch, until [carry-over](#memory-and-sessions-across-launches) exists |
 | A review and a build run with the same settings | A spec narrows each one |
@@ -70,9 +72,3 @@ The plan is that a spec can also add hooks. A trial has to show, for each harnes
 The [agent execution](../../engineering/architecture/agents/execution.md) and [agent identity](../../engineering/architecture/agents/identity.md) pages still say that the same agent keeps its home folder. They change with the build.
 
 New draft requirements cover [restrictions without a test](../../../../../requirements/server/unshown-restriction.yaml), [restrictions of later launches](../../../../../requirements/server/later-launch-keeps-restrictions.yaml), and [the files at each start](../../../../../requirements/worker/fresh-harness-files.yaml).
-
-## Questions
-
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | What should a new launch carry over when the caller says nothing, once carry-over exists? A long task, or one that idled out or lost its machine, needs the conversation. A new task is better without it | `session`, with `none` for a new start. Keep the files on the server only, and delete them with the agent |

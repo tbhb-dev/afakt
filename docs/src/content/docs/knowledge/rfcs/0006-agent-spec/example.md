@@ -40,10 +40,10 @@ For another harness, change `harness`, `llm_profile`, and `model`.
 ```text
 env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p
   --dangerously-skip-permissions --strict-mcp-config
-  --mcp-config /home/ubuntu/.claude/afakt/mcp.json
-  --settings /home/ubuntu/.claude/afakt/settings.json
+  --mcp-config /etc/afakt/claude/mcp.json
+  --settings /etc/afakt/claude/settings.json
   --setting-sources user,project,local --model M --effort high
-  --append-system-prompt-file /home/ubuntu/.claude/afakt/instructions.md
+  --append-system-prompt-file /etc/afakt/claude/instructions.md
 ```
 
 `mcp.json` is `{"mcpServers": {}}`, `settings.json` is `{}`, and `instructions.md` is `Run the tests before you finish.`
@@ -72,7 +72,7 @@ agy --dangerously-skip-permissions --sandbox=false --output-format stream-json
 
 ## A spec with restrictions
 
-A review gets this `harness_settings` and `prompt` in place of those above. Its repository has the commit to review.
+A review gets this `harness_settings` and `prompt` in place of those above. `workload.repository` has the commit to review.
 
 ```json
 {
@@ -94,8 +94,8 @@ In both cases below, `AFAKT_ALLOWED_COMMANDS` has the list as JSON, set with `en
 ```text
 env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AFAKT_ALLOWED_COMMANDS=LIST claude -p
   --dangerously-skip-permissions --strict-mcp-config
-  --mcp-config /home/ubuntu/.claude/afakt/mcp.json
-  --settings /home/ubuntu/.claude/afakt/settings.json
+  --mcp-config /etc/afakt/claude/mcp.json
+  --settings /etc/afakt/claude/settings.json
   --setting-sources "" --model M --effort high
 ```
 
