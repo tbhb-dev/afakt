@@ -1,0 +1,53 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+forge: Forge {
+  class: other
+}
+service: Integration service {
+  class: other
+}
+compare: Comparison
+to-read: List to read {
+  shape: cylinder
+}
+to-send: List of changes to send {
+  shape: cylinder
+}
+read: Read
+send: Send
+forge-there: Forge {
+  class: other
+}
+records: afakt's records {
+  shape: cylinder
+}
+work: Work service {
+  class: other
+}
+
+forge -> service: "external event"
+forge -> compare: lists
+service -> to-read: adds
+service -> to-send: adds
+compare -> to-read: "new there"
+compare -> to-send: "new here"
+to-read -> read
+to-send -> send
+read -> records: changes
+send -> forge-there: changes
+records -> work: change
