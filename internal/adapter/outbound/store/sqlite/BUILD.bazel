@@ -73,7 +73,6 @@ go_test(
         "//internal/adapter/outbound/store/storetest",
         "//internal/app/ownership",
         "//internal/app/secrets",
-        "//internal/domain/llmprofile",
         "//internal/domain/ownership",
         "//internal/domain/secret",
         "//internal/support/idbytes",
