@@ -27,16 +27,24 @@ sidebar: {label: Order of work, order: 4}
 | --- | --- | --- |
 | 1. Workers | A new table with an object for each worker. A worker reports on `link.sock`. `afakt worker` has the commands `list`, `label`, `cordon`, `uncordon`, and `remove`. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
 | 2. Split | A Temporal worker in the server, with the two dispatchers. The workload runner replaces `AgentLauncher` and `RunHarness` on the worker, and [each part of `RunHarness`](#what-happens-to-runharness) gets its new place. The step also builds the [operations](launchers.md#operations) that a headless launch needs: `StartWorkload`, the stored input, the stored output, `active_deadline`, `stop`, and the outcome. The live stream comes with the first launches over the Agent Client Protocol. The launch request keeps the field `worker` | Nothing. On a Mac, `link.sock` is already there, and the worker already gets repositories through it |
-| 3. Placement | The waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1, 2, and a Temporal history that's still there after a restart of the server. Today, the built-in Temporal keeps it in memory |
+| 3. Placement | [A Temporal history in a file](#a-temporal-history-in-a-file), the waiting list, the scheduler, the reservations, and the claim. The launch request gets the field `workload` with a part of the spec, and loses the field `worker` | 1 and 2. The history can also come first |
 | 4. Launches from workflows | `ExecuteAgentLaunch`, and a first workflow that uses it for a build and a review of the result | 3 |
 | 5. Free memory | Workers also report the memory and disk space that are free, with the conditions `MemoryPressure` and `DiskPressure`. The scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows, and of the overhead of a virtual machine |
 | 6. More than one workload on a worker | Workers report a higher number of `workloads`, and reservations decide | 5 |
 
-Nobody names a worker anymore after step 3, and that doesn't have to wait for the trial.
+Nobody names a worker anymore after step 3, and that doesn't have to wait for the trial. Agent runs that find their own worker need steps 1 to 3. The factory's workflows also need step 4.
 
 **Only step 5 completes an approved requirement.** [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) also covers a worker whose memory or disk is full because of other programs. After step 3, the scheduler knows only what workloads have reserved.
 
 Preferences, closeness to a cached image, and quotas come when somebody needs them.
+
+## A Temporal history in a file
+
+Today, a restart of the server loses every workflow, because the built-in Temporal keeps its history in memory. The waiting list stays in the server's database. But without the workflows, nothing would start what's on it.
+
+Step 3 begins with a history in an SQLite file beside the server's database. Temporal supports that, but the package with which `main` starts it always chooses memory. The server needs code of its own for the start. It also has to stop Temporal properly before it exits.
+
+An external Temporal already keeps its history.
 
 ## What happens to RunHarness
 

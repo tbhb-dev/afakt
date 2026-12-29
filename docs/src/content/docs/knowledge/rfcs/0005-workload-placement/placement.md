@@ -88,7 +88,7 @@ The server keeps an object for each worker, shaped like a [Kubernetes node](http
 | `status.workload_overhead` | The worker | What each workload takes besides its guest's memory. The number in the example is a placeholder |
 | `status.conditions` | The worker, and the server when reports stop or a claim doesn't come | `Ready` is `true`, `false` with a reason, or `unknown` after 30 seconds without a report. `MemoryPressure` and `DiskPressure` come with [step 5](steps.md#steps) |
 
-**A worker registers itself with its first report,** which it sends when it can take work. After that, it reports every 10 seconds (proposed). The report has its part of the object, and the workloads on it, including one that it's about to claim. If its version isn't the server's or the one before, `Ready` is `false` with that reason.
+**A worker registers itself with its first report,** which it sends when it can take work. After that, it reports every 10 seconds. The report has its part of the object, and the workloads on it, including one that it's about to claim. If its version isn't the server's or the one before, `Ready` is `false` with that reason.
 
 **People change their part on the server,** so nobody has to sign in to the worker's computer for a label:
 
@@ -123,7 +123,7 @@ People can see why a workload waits and since when. The workload's [condition `P
 
 ## A pass of the scheduler
 
-The scheduler makes a pass when a workload arrives, a reservation ends, or a report changes something, and also every five seconds (proposed). One pass:
+The scheduler makes a pass when a workload arrives, a reservation ends, or a report changes something, and also every five seconds. One pass:
 
 1. **Order.** It takes all waiting workloads that nothing holds back, by priority, and by age within the same priority.
 2. **Filter.** For the first one, a worker fits if it has room and every label. Its condition `Ready` also has to be `true`, and it can't be `unschedulable`.
@@ -156,7 +156,7 @@ If a worker gives room back with an old number, the server ignores that, because
 | What happens | What afakt does |
 | --- | --- |
 | The worker stops reporting before the claim | The server withdraws the reservation after 30 seconds, and the workload waits again. If the worker comes back, its claim has an old number, and the server refuses it |
-| The worker still reports, but doesn't claim within two minutes (proposed) | The same, because the worker may have lost its connection to Temporal. The server also sets its `Ready` to `false` with the reason `NotPolling`. The next pass then picks another worker that fits. Temporal knows when each worker last asked its queue for work. Once that's later than the withdrawal, `Ready` is `true` again |
+| The worker still reports, but doesn't claim within two minutes | The same, because the worker may have lost its connection to Temporal. The server also sets its `Ready` to `false` with the reason `NotPolling`. The next pass then picks another worker that fits. Temporal knows when each worker last asked its queue for work. Once that's later than the withdrawal, `Ready` is `true` again |
 | The worker stops reporting after the claim | The workload stays there, and so does its reservation. After a minute, it shows as unreachable |
 | The worker can't boot the workload, for example because its disk is full | Instead of a claim, it sends the reason and a new report. The server withdraws the reservation, and the workload waits again |
 | The server restarts | The list, the reservations, and the workers are in the database. The scheduler makes a pass at the start |
