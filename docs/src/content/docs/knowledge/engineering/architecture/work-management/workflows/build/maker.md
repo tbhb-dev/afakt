@@ -1,0 +1,58 @@
+---
+type: Architecture
+title: The maker in the build workflow
+description: Which agent makes the code of a build, what it gets, and what a program checks before the commit.
+x-afakt-id: 01mb12wmj3feqrw69cngsp8tkj
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-29T03:49:00Z"
+tags: [afakt, work-management, workflows, architecture]
+sidebar: {label: The maker, order: 1}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# The maker in the build workflow
+
+This page says who makes the code in the [build workflow](index.md), and what happens to it before the commit.
+
+## The maker
+
+The agent that makes the code is the maker. It stays from the first build to the last fix:
+
+| Situation | What the build calls |
+| --- | --- |
+| The item has no maker for this target branch, or the pull has none, such as one that a person hands over | `CreateAgent` and `Wait` |
+| The maker is there, as for most fixes and for each repair of a draft | `Send`, at the level [`session`](../agents.md#what-carries-over) |
+| One of the [four cases](../agents.md#who-gets-the-work) for a new maker is true, for example a changed plan | `CreateAgent` and `Wait`. The new maker takes the place of the earlier one in the record |
+
+- **The record has the maker's ID from the start.** As soon as `CreateAgent` returns, `RecordAgent` writes the agent's ID to the item, or to the pull for a `fix`. When the build opens a pull, that gets the ID too. Each `fix` finds the maker there. Another build of the item takes the maker of its last pull on that branch, because a `fix` may have created a new one.
+- **One agent can do every kind.** `build` and `fix` have [the same rights](../../agents.md#rights-of-each-kind). The fix of a report needs no more than `research` has.
+- **Its workspace has to be at the start commit.** The maker still has its files from last time, but the branch may have moved, for example because the pull workflow merged the target branch. Before the launch, afakt brings the start commit into the workspace and keeps what the maker hasn't delivered yet. Otherwise, the next patch would take back somebody else's change.
+
+## Inputs for the agent
+
+- **The current item and the approved plan,** each in the version that the review was about.
+- **For a `fix`, everything that's wrong at once.** That includes the findings, each failed check, and the cause of a failed merge, so that one fix can settle them together.
+- **Each question with its answer,** in the person's own words.
+- **After a lost launch, the order to look first** at [what's already there](../agents.md#after-a-failed-launch).
+- **The command that runs the repository's checks.** The agent runs it before it ends, so that CI has nothing new to say. Its word for that isn't proof. The [checks](../../reviews.md#checks) on the head are.
+- **The limit for the size, and what to do there:** leave out a part that works without the rest, and say so.
+
+It doesn't get credentials for the forge.
+
+## Before the commit
+
+A program checks what came back, because so far it's only the agent's claim:
+
+1. The patch applies to the start commit.
+2. It leaves the files alone that this kind of work [may not change](../../origins.md#risk-of-an-improvement).
+3. It doesn't contain a secret.
+4. The title, the description, and the commit message have the form that the project's settings require.
+5. Its size, counted from the patch itself, is at most twice the estimate. Without a plan, the project's limit for one pull takes the place of the estimate. If the operator has allowed more in an answer, that number counts.
+
+A short report only has to pass the third check, because it never becomes a commit.
+
+A patch or a report with a secret never leaves the server. The build ends as `failed`, and the operator gets a message with the name of the file and the kind of secret, but without the secret itself.

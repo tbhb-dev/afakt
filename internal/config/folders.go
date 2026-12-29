@@ -30,6 +30,8 @@ func (l Loader) Local(
 ) (folders.Folders, error) {
 	var cfg Config
 
+	cfg.Worker = defaultWorker() // A file's [worker] table is checked here too.
+
 	override, _ := lookup(assetsEnv)
 	if override == "" {
 		skip, err := skipUserConfig(nil, lookup)

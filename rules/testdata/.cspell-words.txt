@@ -394,7 +394,6 @@ mrap
 msgfile
 msvc
 MSYS
-multiarch
 multitenancy
 mutmut
 nakedret

@@ -96,6 +96,18 @@ On Windows, the system and user files are `%ProgramData%\afakt\config.toml` and 
 `assets`
 : The workload data folder. On macOS, it defaults to `~/Library/Application Support/dev.afakt/`, and local workloads require an absolute `HOME` even when you set this folder. On Linux, set an absolute path. Set this key only in a private file. The server on Linux stores its built-in database in `run/server.db` under the folder you set. A Mac keeps that database in `~/Library/Application Support/dev.afakt/run/server.db`, and only `AFAKT_STORAGE_ASSETS` moves it, not this key. [afakt-server-start(1)](afakt-server-start.1.md#files) says how to delete it. `AFAKT_STORAGE_ASSETS` takes precedence over this key. See [afakt-workload(1)](afakt-workload.1.md#files). On Windows, the loader accepts a folder for workload data. Windows services don't need a default folder for workload data, and Windows workload commands don't use the one you set yet.
 
+## The worker table
+
+In `[worker]`, you set aside processors and memory of a worker's computer that workloads don't get. A named worker takes this reserve off what the computer has, and reports the rest as its room for workloads, never less than zero. afakt doesn't yet use that room to place launches.
+
+`reserved_memory`
+: The memory to keep, as a whole number with `B`, `KiB`, `MiB`, `GiB`, or `TiB`, such as `"16GiB"`. The default is `"8GiB"`, which leaves a computer with 8 GiB of memory without any for workloads.
+
+`reserved_cpus`
+: The processors to keep, from 0 to 65535. The default is 0.
+
+Committed files under `.afakt/` can't set this table. For any other value, the error gives the key, also in a program that doesn't use the table. Restart a worker after a change.
+
 ## The server table
 
 The `[server]` table sets where the server listens. With `web_origin`, the server also has a [web UI](#the-web-ui) on a listener of its own. The variables [`AFAKT_SERVER_API_ADDRESS` and `AFAKT_SERVER_UNAUTHENTICATED_BINDS`](afakt-server-start.1.md#environment) replace `api_address` and `unauthenticated_binds`.
@@ -137,6 +149,14 @@ port = 9090
 
 [server]
 socket = "/tmp/afakt.sock"
+```
+
+Keep 16 GiB of memory and two processors of a worker's computer out of its room for workloads:
+
+```toml
+[worker]
+reserved_memory = "16GiB"
+reserved_cpus = 2
 ```
 
 Serve the web UI at `http://afakt.localhost:8082` on this computer:

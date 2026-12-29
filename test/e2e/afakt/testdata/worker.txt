@@ -30,9 +30,9 @@ stderr '^error: failure: afakt-worker is missing from .+: install the release ag
 env AFAKT_CONFIG=
 env AFAKT_TEMPORAL_ADDRESS=
 env AFAKT_TEMPORAL_NAMESPACE=
-[!darwin] ! afakt-worker --no-user-config --name=alpha --temporal-address=127.0.0.1:7233 --temporal-namespace=ns
-[!darwin] ! stdout .
-[!darwin] stderr '^error: failure: worker: named workers need macOS for now$'
+[windows] ! afakt-worker --no-user-config --name=alpha --temporal-address=127.0.0.1:7233 --temporal-namespace=ns
+[windows] ! stdout .
+[windows] stderr '^error: failure: worker: this platform doesn''t support a named worker$'
 
 ! afakt-worker --no-user-config --name=alpha
 ! stdout .

@@ -47,6 +47,7 @@ exports_files(
 exports_files([
     "actions/ci-conclusion/action.yml",
     "actions/remote-cache/action.yml",
+    "schemas/pull-request-draft.schema.json",
 ])
 
 # The security pages name the tests that it runs with a real guest.
