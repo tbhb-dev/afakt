@@ -116,7 +116,7 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harness_settings.denied_tools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
-- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, the workflow takes the launch as raw bytes and decodes them strictly before anything else. It passes the same bytes to the activity, which does that again. A worker and a guest do the same with the fields of a workload, such as `files`.
+- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything. A worker and a guest do the same with the fields of a workload, such as `files`.
 
 ## Files that afakt writes
 

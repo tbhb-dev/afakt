@@ -22,7 +22,7 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 
 | Step | What it adds | Waits for |
 | --- | --- | --- |
-| 1 | `model` and `effort` for headless Claude Code and Codex. The workflow on the worker takes a launch as raw bytes and [refuses a field that it doesn't know](fields.md#refused-requests), before the harness starts. A test sends an unknown field through the workflow. Every worker needs this version before a server sends the new fields | Nothing |
+| 1 | `model` and `effort` for headless Claude Code and Codex. The workflow on the worker [refuses a field that it doesn't know](fields.md#refused-requests), before the harness starts. A test sends an unknown field through the workflow. Every worker needs this version before a server sends the new fields | Nothing |
 | 2 | [`af agent check-command`](allowed-commands.md) | Nothing |
 | 3 | `allowed_commands` for headless Claude Code and Codex. Trials 1 and 2 are its tests | Steps 1 and 2 |
 | 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
