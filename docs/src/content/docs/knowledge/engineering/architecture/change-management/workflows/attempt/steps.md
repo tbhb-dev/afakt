@@ -69,7 +69,7 @@ Each try has the same key, also after the workflow had to start again. A step an
 - **Each step gets a new agent** (proposed), with rights for this step alone. The launch has to end after its step, because the check and the next permit come before anything else happens.
 - **It gets** the step, the reason for the change, and the results so far. It doesn't get a credential.
 - **The server passes its requests on,** if the grant allows them for the step that's under way. The record of these requests is the evidence, and not what the agent says.
-- **Its launch has a time limit,** which is what's left of the step's time.
+- **The workflow keeps the step's deadline itself.** Once the step's time is over, it ends the grant for this step, and then the launch. That includes a launch that still waits for a worker. The launch's `time_limit` isn't enough, because it begins with the claim and stays the same for each `Send`.
 - **If afakt refuses to create the agent,** `CreateAgent` returns the reason, and there's no launch to wait for. The step has failed without altering anything. A way back has failed too, so the attempt is `halfway`.
 - **If the launch fails before the server has passed on a request,** nothing has happened. That includes a launch that afakt refuses. The same agent then gets the step again with `Send`, after a new `MayStart` and a new permit, while the step's time lasts. In the first build, without `Send`, the step has failed.
 - **If it fails after that,** the result is `unknown` until the check has looked at the target.
@@ -84,7 +84,7 @@ If the worker stops reporting, nobody knows whether the agent still works. Its l
 3. **The attempt doesn't end before that launch has ended,** also if every way back has worked. Otherwise, the next `prepare` would start beside it.
 4. **After an hour, afakt tells somebody,** who can end the launch.
 
-A step for an agent that still answers doesn't need this, because its launch ends with the step's time.
+A step for an agent that still answers doesn't need this, because the workflow itself can end the launch as soon as the step's time is over.
 
 ## Checks
 

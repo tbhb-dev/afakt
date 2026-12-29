@@ -21,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
@@ -140,6 +141,14 @@ var secretProblems = []struct {
 	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
 	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
+	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
+	{worker.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the worker " +
+		"changed or was replaced, so read it again"},
+	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
+		"needs the ETag from a read of the worker"},
+	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
+		"database, so it has no workers. Behind a connection pooler, start it with " +
+		"--postgres-direct-url"},
 	{llmprofile.ErrNotFound, http.StatusNotFound, "profile-not-found", "no such LLM profile"},
 	{llmprofile.ErrInvalidID, http.StatusNotFound, "id-prefix-mismatch", "not an LLM profile's ID"},
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},

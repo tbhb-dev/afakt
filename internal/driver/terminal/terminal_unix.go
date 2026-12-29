@@ -53,29 +53,6 @@ func read(terminal int, wait time.Duration, buf []byte) (int, error) {
 	return count, nil
 }
 
-func poll(terminal int, wait time.Duration, buf []byte) (int, error) {
-	//nolint:gosec // The system itself keeps a descriptor in 32 bits.
-	fds := []unix.PollFd{{Fd: int32(terminal), Events: unix.POLLIN, Revents: 0}}
-
-	ready, err := unix.Poll(fds, int(wait.Milliseconds()))
-	if err == nil && ready > 0 {
-		ready, err = unix.Read(terminal, buf)
-		if err == nil && ready == 0 {
-			return 0, io.EOF
-		}
-	}
-
-	if errors.Is(err, unix.EINTR) {
-		return 0, nil
-	}
-
-	if err != nil {
-		return 0, errors.Join(err)
-	}
-
-	return ready, nil
-}
-
 func keepLines(terminal int) error {
 	state, err := unix.IoctlGetTermios(terminal, getLines)
 	if err == nil {

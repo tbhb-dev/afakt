@@ -70,6 +70,8 @@ components:
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
+  afakt_worker_list: {in: internal/cmd/afakt/worker/list}
+  afakt_worker_remove: {in: internal/cmd/afakt/worker/remove}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
@@ -146,6 +148,7 @@ components:
   prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
+  supervisor_boottest: {in: internal/adapter/supervisor/boottest}
   supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}
   supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
@@ -246,6 +249,7 @@ components:
   s_faults: {in: internal/support/faults}
   s_faultstest: {in: internal/support/faults/faultstest}
   s_faults_around: {in: internal/support/faults/testdata/around}
+  s_privatefolder: {in: internal/support/privatefolder}
   s_safego: {in: internal/support/safego}
   s_telemetry: {in: internal/support/telemetry}
   s_guestconn: {in: internal/support/guestconn}
@@ -461,20 +465,24 @@ deps:
     mayDependOn: [supervisor, control, in_guestconn, domain_llm, domain_llmprofile, domain_network, s_guestconn,
                   s_program, s_wire, api_guest]
     canUse: [rapid]
+  supervisor_boottest:
+    mayDependOn: [supervisor, supervisor_boottest, control, drv_hypervisor, domain_workload, s_guestconn, api_guest]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress,
                   guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
+    mayDependOn: [in_httpapi, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
-                  app_agent, app_secrets, api_server]
+                  app_agent, app_secrets, app_workers, domain_worker, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
-  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders,
-                                    domain_worker, domain_typeid, app_workers, api_server, s_wirecheck]}
+  in_supervisorlink:
+    mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders, domain_worker,
+                  domain_typeid, app_workers, api_server, s_wirecheck]
+    canUse: [rapid]
   in_temporalworker:
     mayDependOn: [in_temporalworker, domain_agent, domain_workload, workflow, activities]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
@@ -499,7 +507,7 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, drv_folders, s_atomicfile, s_idbytes]
+                  out_sqlite, out_storetest, drv_files, s_atomicfile, s_idbytes, s_privatefolder]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
@@ -630,12 +638,12 @@ deps:
     mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_workload, s_capture]
     canUse: [xsys]
   out_cloudhypervisor_boot:
-    mayDependOn: [driver_linux_cloudhypervisor, drv_hypervisor, out_vmimage, out_imagedisk, supervisor, control,
-                  domain_workload, s_guestconn, api_guest]
+    mayDependOn: [driver_linux_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, supervisor_boottest,
+                  domain_workload, s_guestconn]
     canUse: [oci_registry, xsys]
   driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
   out_vz_boot:
-    mayDependOn: [driver_macos_vz, drv_hypervisor, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
+    mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, supervisor_boottest, domain_workload, s_guestconn,
                   api_guest]
     canUse: [xsys]
   driver_windows_hcs: {mayDependOn: [driver_windows_hcs, drv_hypervisor, domain_workload], canUse: [winio, xsys]}
@@ -649,6 +657,7 @@ deps:
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
   s_faultstest: {mayDependOn: [s_faults], canUse: [otel]}
   s_faults_around: {mayDependOn: [s_faults_around]}
+  s_privatefolder: {mayDependOn: [s_privatefolder, drv_folders]}
   s_safego: {mayDependOn: [s_safego]}
   s_atomicfile: {mayDependOn: [s_atomicfile]}
   s_capture: {mayDependOn: [s_capture]}
@@ -740,7 +749,13 @@ deps:
     canUse: [cobra, pty, term]  # Only a test can use pty.
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view: {mayDependOn: [afakt_factory, cmdutil, domain_workload, afakt_workload_view], canUse: [cobra]}
-  afakt_worker: {mayDependOn: [afakt_worker_start, service], canUse: [cobra]}
+  afakt_worker:
+    mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_remove, afakt_worker_start]
+    canUse: [cobra]
+  afakt_worker_remove:
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    canUse: [cobra, rapid]
+  afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}
@@ -791,7 +806,7 @@ deps:
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
-                  out_serverfiles, out_records, driver_signals, driver_sockets]
+                  out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets]
     canUse: [temporal_client]  # Only TestLaunchHistory uses it.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:

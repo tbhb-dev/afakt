@@ -357,22 +357,26 @@ def summarize(
     return "\n".join(lines)
 
 
-def due(now: datetime) -> str:
-    """Return the image whose turn it is in this hour."""
-    return IMAGES[int(now.timestamp()) // 3600 % len(IMAGES)]
+def due(run: int) -> str:
+    """Return the image whose turn it is in this run of the workflow."""
+    # Not by the time: GitHub skips some schedules, and those take no run number.
+    return IMAGES[run % len(IMAGES)]
 
 
 def main() -> None:
-    now = datetime.now(UTC)
+    run = os.environ.get("GITHUB_RUN_NUMBER")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", nargs="?", choices=IMAGES, default=due(now))
+    turn = due(int(run)) if run else None
+    parser.add_argument("image", nargs="?", choices=IMAGES, default=turn)
     parser.add_argument("--dry-run", action="store_true", help="delete nothing")
     args = parser.parse_args()
+    if not args.image:
+        parser.error("the argument image is required without GITHUB_RUN_NUMBER")
     # A pull request can merge during the run. Read the open ones before main.
     pins = proposed() | pinned() | released()
     listed = list_all(args.image)
     dates = last_published(listed)
-    entries, counts = make_plan(args.image, listed, pins, dates, now)
+    entries, counts = make_plan(args.image, listed, pins, dates, datetime.now(UTC))
     title = f"afakt-{args.image}: {len(entries)} of {len(listed)} versions go"
     summary = summarize(title, entries, dates, counts)
     sys.stdout.write(f"{summary}\n")

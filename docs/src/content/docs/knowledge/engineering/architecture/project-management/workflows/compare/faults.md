@@ -27,7 +27,7 @@ As [the common rules](../common-rules.md#pauses-stops-and-cancellation) say, it 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
 | The cursor moves although a change is missing | afakt never hears about it, unless the record is open or changes again | A test for each way to fail between the list and the entries | The cursor and the entries are one transaction | 3 × 1 = 3 |
-| No comparison finishes for an hour | Records get out of date | The time of the last one | Raise [the alarm](../../../work-management/faults.md#alarms), if the forge answers | 2 × 2 = 4 |
+| No comparison finishes for an hour | Records get out of date | The time of the last one | Raise [the alarm](../../../work-management/faults.md#alarms), if the forge answers and the integration has a repository | 2 × 2 = 4 |
 | A comparison and its reads take longer than 5 minutes | A missed change comes in after the 15 minutes | Both times in the record | Show it with the integration | 1 × 2 = 2 |
 | Webhooks have stopped, and nobody notices | Each change arrives up to 15 minutes late | Changes older than 5 minutes that came without an event | Count them for the [alarm of the receiver](../../../github-webhooks/receiving.md#faults) | 1 × 3 = 3 |
 | Somebody has removed the rule that requires afakt's check | Pulls could merge without a review | `ReadRules`, up to a day later | Ask the operator. Until the next look, only `CompareMerge` [finds such a merge](../../../work-management/workflows/pull/faults.md#faults) | 3 × 2 = 6, critical |

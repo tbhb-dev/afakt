@@ -49,7 +49,7 @@ The end isn't in the diagram, because the removal of the integration can follow 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
 | Start | The integration is there | `waiting` | Reads when the last comparison began |
-| `waiting` | That was 10 minutes ago, or a repository has come that no comparison has tried yet, or the forge answers again after an outage, or a person asks for it | `listing` | Begins with the repository that has waited longest |
+| `waiting` | The last comparison began 10 minutes ago, or a repository has come that no comparison has tried yet, or the forge answers again after an outage, or a person asks for it. The integration also needs [a repository](requests.md#afakts-side) | `listing` | Begins with the repository that has waited longest |
 | `waiting` | Another workflow got a refusal of the credentials | `locked-out` | Doesn't call the forge |
 | `listing` | The lists are complete | `noting` | Compares them with afakt's records |
 | `listing` | Only this repository fails, or the forge no longer has it | `noting` | Notes the failure, and leaves the old cursor |

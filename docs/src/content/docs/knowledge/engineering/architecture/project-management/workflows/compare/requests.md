@@ -47,6 +47,8 @@ After the last repository, `NoteOwnChanges` looks at afakt's own records, withou
 
 **It looks once for the whole integration,** because work items and questions don't belong to a repository. A round for each repository could find them twice or never. If a repository has failed, this look still happens. After an outage in the middle, it waits for the next comparison, because nothing could go out before that anyway.
 
+**Without a repository, there's nothing to compare yet.** Before an integration gets its first repository, both the comparison and this look wait (proposed), because an issue needs a repository too. The first one starts a comparison at once, and the look then finds everything from before.
+
 **It leaves out a `refused` version.** That one is due again after a change to the record, or when a person sends it again.
 
 ## The cursor

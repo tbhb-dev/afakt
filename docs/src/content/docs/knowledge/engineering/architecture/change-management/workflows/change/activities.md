@@ -37,14 +37,14 @@ This page lists what the [change workflow](index.md) calls, what it waits for, a
 
 ### The end of a halfway change
 
-`DropChange` accepts a change with a `halfway` attempt only under these conditions, and checks them in its transaction:
+While a `halfway` attempt still has targets, `DropChange` accepts the change only under these conditions, and checks them in its transaction:
 
 1. The newest version says `stay`, and covers each target that the change has altered.
 2. That version has the verdict `approved`.
 3. Each of its checks has passed, after the end of the last attempt at these targets. That can also be one for an incident.
 4. No attempt is `running` there.
 
-The targets are then free for others. The attempt stays `halfway` in the history.
+The targets are then free for others. The attempt stays `halfway` in the history. After a later attempt has led back, no attempt has targets any more, and somebody can drop the change without `stay`.
 
 ## Signals and waits
 
@@ -59,7 +59,7 @@ The targets are then free for others. The attempt stays `halfway` in the history
 | What a person sees at a target | A wake after their answer | 1 day |
 | A blocker | A wake after its end | None |
 | A target | A wake when it's free | 1 hour |
-| The end of a hold | A wake after it | 1 day |
+| The end of a hold, or the saved logs if it's the hold of its own incident | A wake after it | 1 day |
 | The attempt | The end of its workflow | None. Its steps have limits of their own |
 
 After a limit, afakt tells somebody, and the wait goes on. No limit lets a change start without its permission.

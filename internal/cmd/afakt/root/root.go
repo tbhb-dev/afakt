@@ -47,7 +47,7 @@ func NewCmdRoot(deps factory.Factory) *cobra.Command {
 	cmd.SetHelpCommand(help)
 
 	cmd.AddCommand(server.NewCmdServer(deps))
-	cmd.AddCommand(worker.NewCmdWorker(deps.StartWorker))
+	cmd.AddCommand(worker.NewCmdWorker(deps))
 	cmd.AddCommand(configcmd.NewCmdConfig(deps))
 	cmd.AddCommand(llm.NewCmdLLM(deps))
 	cmd.AddCommand(workload.NewCmdWorkload(deps))
@@ -100,12 +100,16 @@ func cutError(err error) error {
 	return &service.SafeError{Text: cutURLs(err.Error()), Err: err}
 }
 
-// runsService reports whether ran belongs to the server or the worker. The root
+// runsService reports whether ran belongs to the server, or starts a worker. The root
 // command counts too, because it doesn't tell which command was meant.
 func runsService(ran *cobra.Command) bool {
 	path := strings.Fields(ran.CommandPath())
+	if len(path) < 2 || path[1] == service.Server {
+		return true
+	}
 
-	return len(path) < 2 || path[1] == service.Server || path[1] == service.Worker
+	// The other commands below worker call the server, and start nothing.
+	return path[1] == service.Worker && (len(path) == 2 || path[2] == "start")
 }
 
 var (

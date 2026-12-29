@@ -81,7 +81,7 @@ The queue can test two or more pulls together. Their merges then have the same t
 
 The forge does the merging. afakt asks for it, and then reads what happened. The request contains the head that the verdicts are about. If somebody has pushed another one since then, GitHub [refuses it](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request). A merge that somebody starts on the forge gets a record too.
 
-**afakt can't undo a merge.** On GitHub, administrators can [merge without an approval](../../../../../../constraints/github-merge-without-approval.yaml). Suppose that somebody does that although a verdict asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
+**afakt can't undo a merge.** On GitHub, administrators can [merge without an approval](../../../../../../constraints/github-merge-without-approval.yaml). Suppose that somebody does that although a verdict asked for changes. Then the pull is `merged` with a record of what was missing, and afakt tells the operator. A finding that blocks becomes a `defect`, and a head without a verdict [still gets its review](workflows/pull/index.md#moves). That doesn't hold up its work items, which only have to meet [their conditions](work-items.md#conditions-for-done).
 
 ## Work items of a pull
 
