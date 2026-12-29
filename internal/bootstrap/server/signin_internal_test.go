@@ -401,6 +401,8 @@ func TestSignInSurvivesRestart(t *testing.T) {
 	)
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
+	// A group can write above the data folder, and the server still creates the secret.
+	requireOK(t, os.Chmod(filepath.Dir(state), 0o775)) // #nosec G302 -- A group writes above it.
 	send, stop := startSignIns(t, &logs, state, values, func(folder string) {
 		info, err := os.Stat(folder)
 		if err == nil {
