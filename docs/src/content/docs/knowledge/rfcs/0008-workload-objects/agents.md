@@ -75,10 +75,10 @@ A workload template must fit within its profile. A level above `max` gets `400`,
 
 ## LLM profiles
 
-An LLM profile is one account at a provider, such as `claude-code:primary`. The agent's profile has a list of them in `llmProfiles`, all for its harness, and **the server picks one from the list for each new instance.** Suppose that a conversation started on `claude-code:primary` and then went idle. By the time of the next message, that account has reached its limit. The server starts the next instance on `claude-code:secondary`.
+An LLM profile is one account at a provider, such as `claude-code:primary`. The agent's profile has a list of them in `llmProfiles`, all for its harness, and **the server picks one from the list for each new instance.** Suppose that a conversation started on `claude-code:primary` and then went idle. By the time of the next message, that account has reached its limit. For the next instance, the server picks `claude-code:secondary`.
 
 - **The list is a limit.** An agent never gets an account that isn't on it. A profile for security work can have a list of one.
-- **A task or conversation can ask for a certain one** in `spec.agent.llmProfile`, which has to be on the list. The server then never takes another, and waits while that account is at its limit.
+- **A task or conversation can ask for one account** in `spec.agent.llmProfile`, which has to be on the list. The server then never takes another, and waits while that account is at its limit.
 - **The choice isn't in any spec.** The instance's `status.llmProfile` has the name and the reason, and `status.agent.llmProfile` has the name for the newest launch. A workload template with an `llmProfile` gets `400` in a task or conversation.
 
 The server keeps the last account while it has room, because the harness's own conversation works best there. [An account at its limit](../../engineering/architecture/agents/execution.md#an-account-at-its-limit) has the rules for picking one. For now, a list only has accounts for one harness.
