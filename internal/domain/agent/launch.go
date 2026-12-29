@@ -116,48 +116,37 @@ func (l *Launch) UnmarshalJSON(data []byte) error {
 	options := jsontext.AllowDuplicateNames(true)
 
 	err := json.Unmarshal(data, (*fields)(l), options)
-	if err == nil {
-		l.unknownField, err = unknownField(data, options)
-	}
-
 	if err != nil {
 		return fmt.Errorf("decode launch: %w", err)
 	}
+
+	l.unknownField = unknownField(data, options)
 
 	return nil
 }
 
 // unknownField returns the first name in data that no field of a [Launch] has, quoted
 // and cut short, or nothing. It reads the names in their order, so it gives the same one
-// each time, as a replay of a workflow needs.
-func unknownField(data []byte, options jsontext.Options) (string, error) {
+// each time, as a replay of a workflow needs. The data has already decoded with these
+// options, so no read of it fails.
+func unknownField(data []byte, options jsontext.Options) string {
 	decoder := jsontext.NewDecoder(bytes.NewReader(data), options)
-
-	opening, err := decoder.ReadToken()
-	if err != nil || opening.Kind() != jsontext.KindBeginObject {
-		return "", err //nolint:wrapcheck // The caller wraps it.
-	}
+	_, _ = decoder.ReadToken() // The object's brace, or a null.
 
 	for decoder.PeekKind() == jsontext.KindString {
-		name, err := decoder.ReadToken()
-		if err != nil {
-			return "", err //nolint:wrapcheck // The caller wraps it.
-		}
+		name, _ := decoder.ReadToken()
 
 		switch text := name.String(); text {
 		case "launch_id", "worker", "harness", "llm_profile", "image_digest", "prompt",
 			"time_limit_seconds", "repository_commit", "model", "effort":
 		default:
-			return strconv.QuoteToASCII(text[:min(len(text), maxFieldName)]), nil
+			return strconv.QuoteToASCII(text[:min(len(text), maxFieldName)])
 		}
 
-		err = decoder.SkipValue()
-		if err != nil {
-			return "", err //nolint:wrapcheck // The caller wraps it.
-		}
+		_ = decoder.SkipValue()
 	}
 
-	return "", nil
+	return ""
 }
 
 // Result is how a [Launch] ended.
