@@ -51,7 +51,7 @@ Some of these pulls are the work of an attempt, because one of its steps or ways
 | --- | --- | --- |
 | Who opens it | The build of a work item, or a person | The attempt workflow |
 | Does the merge wait for the target? | Yes, for its turn. The pull takes the target as the last condition, right before afakt's check passes | No, because its attempt has the target already |
-| Does it wait for a [hold](../environments.md#holds)? | Yes, unless it's for an incident | No |
+| Does it wait for a [hold](../environments.md#holds)? | Yes. One for an incident waits only until afakt [has saved the logs](../../incident-management/workflows/incident/steps.md#evidence-before-a-step) | No |
 | Does it wait for a pause? | Yes, like every pull | No, and neither does its review. Otherwise, a pause could leave the attempt in the middle (proposed) |
 | What follows `changes-requested`, a failed check, a conflict, or a failed merge? | The pull workflow starts a `fix` | The pull workflow [returns the failure](../../work-management/workflows/pull/index.md#pulls-of-an-attempt), and the step has failed. A `fix` would alter what somebody has approved (proposed). A failed check gets one repeat first, because the reason can be outside the pull |
 | What follows the merge? | A change with one step, which has the target from the beginning | The check of the step. There's no second change |

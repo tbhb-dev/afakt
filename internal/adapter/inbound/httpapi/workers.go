@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -29,6 +30,14 @@ type WorkerService interface {
 	Get(ctx context.Context, ref string) (workers.Worker, error)
 	// Remove fails with worker.ErrStale unless the worker still has this ID and revision.
 	Remove(ctx context.Context, ref, id string, revision uint64) error
+	// Label changes the labels of people, under the same condition.
+	Label(
+		ctx context.Context, ref, id string, revision uint64, changes []worker.LabelChange,
+	) (workers.Worker, error)
+	// Cordon closes a worker to new workloads or opens it, under the same condition.
+	Cordon(
+		ctx context.Context, ref, id string, revision uint64, unschedulable bool,
+	) (workers.Worker, error)
 }
 
 // RegisterWorkers adds the routes of workers, for the same callers as RegisterSecrets.
@@ -46,6 +55,9 @@ func RegisterWorkers(mux *http.ServeMux, log *slog.Logger, service WorkerService
 	handle("GET /api/v1/workers", listWorkers(service))
 	handle("GET /api/v1/workers/{ref}", viewWorker(service))
 	handle("DELETE /api/v1/workers/{ref}", removeWorker(service))
+	handle("PATCH /api/v1/workers/{ref}", labelWorker(service))
+	handle("POST /api/v1/workers/{ref}/cordon", cordonWorker(service, true))
+	handle("POST /api/v1/workers/{ref}/uncordon", cordonWorker(service, false))
 }
 
 func withoutWorkers(http.ResponseWriter, *http.Request) (int, any, error) {
@@ -74,23 +86,21 @@ func viewWorker(service WorkerService) secretHandler {
 			return 0, nil, err
 		}
 
-		writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
-
-		return http.StatusOK, workerBody(found), nil
+		return showWorker(writer, found)
 	}
+}
+
+// showWorker answers with a worker and the tag that a change to it needs.
+func showWorker(writer http.ResponseWriter, found workers.Worker) (int, any, error) {
+	writer.Header().Set("ETag", entityTag(found.ID, found.Revision))
+
+	return http.StatusOK, workerBody(found), nil
 }
 
 // removeWorker removes the worker that the caller last saw, which If-Match names.
 func removeWorker(service WorkerService) secretHandler {
 	return func(_ http.ResponseWriter, request *http.Request) (int, any, error) {
-		tags := request.Header.Values(tagField)
-		if len(tags) == 0 {
-			return 0, nil, errNoWorkerTag
-		}
-
-		given := strings.Join(tags, ", ") // parseEntityTag refuses a list.
-
-		identifier, revision, err := parseEntityTag("worker", given)
+		identifier, revision, err := seenWorker(request)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -103,6 +113,42 @@ func removeWorker(service WorkerService) secretHandler {
 
 		return http.StatusNoContent, nil, err
 	}
+}
+
+// cordonWorker closes the worker that If-Match names to new workloads, or opens it. The
+// request has no body.
+func cordonWorker(service WorkerService, unschedulable bool) secretHandler {
+	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
+		identifier, revision, err := seenWorker(request)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		// Nothing but the end of the body, and no query, as in readBody.
+		given, err := io.ReadFull(request.Body, make([]byte, 1))
+		if given != 0 || !errors.Is(err, io.EOF) || request.URL.RawQuery != "" {
+			return 0, nil, errInvalidRequest
+		}
+
+		found, err := service.Cordon(
+			request.Context(), request.PathValue("ref"), identifier, revision, unschedulable,
+		)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		return showWorker(writer, found)
+	}
+}
+
+// seenWorker returns the ID and revision that the caller of a change saw last.
+func seenWorker(request *http.Request) (string, uint64, error) {
+	tags := request.Header.Values(tagField)
+	if len(tags) == 0 {
+		return "", 0, errNoWorkerTag
+	}
+
+	return parseEntityTag("worker", strings.Join(tags, ", ")) // It refuses a list.
 }
 
 // workerBody turns a worker into the answer of every route that shows one.

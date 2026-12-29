@@ -39,6 +39,7 @@ func TestStore(t *testing.T) {
 	storetest.WorkerList(t, store, database)
 	storetest.WorkerRemoval(t, store, openStore(t, path), database)
 	storetest.WorkerRemovalOrders(t, store, database)
+	storetest.WorkerChanges(t, store, openStore(t, path), database)
 	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
 	storetest.Workloads(t, store, database, false)
 	storetest.StartStatus(t, store, database, false)

@@ -1,1 +1,31 @@
-{ "all": "0e2d2c416ce204d6152460e9c897a0a4ce68513f", "except": {} }
+{
+  "all": "acd55060d006ff1081bc8dabb37d989c6c24ac9f",
+  "except": {
+    "configuration-037": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "database-029": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "dependencies-007": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/changes": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/go": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/go/boundaries": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/go/security": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/go/service": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "engineering/security": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "events-003": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "fault-handling-013": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-boundaries-002": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-boundaries-010": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-layout-006": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-observability-003": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-security-012": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-service-007": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-testing-005": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "go-testing-007": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "naming-004": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "python-security-005": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "releases-and-versioning-005": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "security-004": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "security-007": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "ux-cli-agent-012": "0e2d2c416ce204d6152460e9c897a0a4ce68513f",
+    "ux-cli-human-024": "0e2d2c416ce204d6152460e9c897a0a4ce68513f"
+  }
+}
