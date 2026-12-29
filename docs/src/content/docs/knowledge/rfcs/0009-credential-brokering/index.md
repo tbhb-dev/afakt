@@ -39,6 +39,7 @@ The operator decided these points:
 - A secret never enters the virtual machine, as a file, a variable, or in any other way.
 - The spec's section for this is `credentials`. An entry has one field for its kind, and `http` is the first kind.
 - A program in a workload signs through an SSH agent outside it. The key doesn't enter the virtual machine. Each GitHub account has one signing key, in a secret of the type `ssh-key`.
+- An `ssh-key` isn't limited to Ed25519. A person can have afakt generate it or store one that they already have, with `afakt secret create` or in the web UI.
 - The repository's hooks run in a workload without credentials, and the push has a [workload of its own](signing.md#in-a-workflow). Both start from a snapshot of the agent's workload.
 - Private clones pass through the server, so the host of a workload doesn't get a token. A [measurement](trials.md) comes before the build for workers. If the way through the server is too slow, the supervisor gets a [token that lasts an hour for one repository](proxy.md#alternatives).
 - An entry may allow a write, such as a `POST` to GitHub's API. Only a person with the right to use the secret can write an entry, and an agent doesn't have that right. A push over Git needs the kind [`gitPush`](signing.md#gitpush).
