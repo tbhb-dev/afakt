@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-28"
+updated: "2026-12-29"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -321,7 +321,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `OTEL_TRACES_EXPORTER`
-: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces. An empty value counts as unset.
+: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. When the server stops, Temporal sends traces that it still holds, but it can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces. An empty value counts as unset.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
