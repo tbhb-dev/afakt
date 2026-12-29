@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+merged: merged {
+  style.double-border: true
+}
+
+start -> draft: "a draft, or a\nstranger's pull"
+start -> checking: open
+draft -> checking: "ready, or\naccepted"
+checking -> reviewing: "all checks\npassed"
+checking -> fixing: "a check failed,\nor a conflict"
+reviewing -> approved: approved
+reviewing -> fixing: changes requested
+approved -> reviewing: "an item or\nplan changed"
+approved -> fixing: the merge failed
+approved -> merged: "the forge\nhas merged it"
+fixing -> checking: "new head, or\ncheck repeated"
+fixing -> reviewing: "answers to\nthe findings"

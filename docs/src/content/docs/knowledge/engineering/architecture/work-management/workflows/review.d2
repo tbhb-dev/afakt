@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+finished: finished {
+  style.double-border: true
+}
+outdated: outdated {
+  style.double-border: true
+}
+
+start -> choosing: a version needs a verdict
+choosing -> judging: "a launch started, or\na person took it"
+judging -> checking: "the reviewer\nhas ended"
+judging -> choosing: "the person's\nday is over"
+checking -> choosing: no usable verdict
+checking -> finished: "a verdict for the\ncurrent version"
+choosing -> outdated: the subject changed
+judging -> outdated: the subject changed

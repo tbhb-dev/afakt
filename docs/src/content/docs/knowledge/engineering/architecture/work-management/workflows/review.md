@@ -1,0 +1,144 @@
+---
+type: Architecture
+title: Review workflow
+description: How afakt gets one version judged by somebody who didn't make it, with the rules for reviewers, the states and moves of the workflow, its activities, waits, faults, and records.
+x-afakt-id: 01mazympc0e6qss3s99d7ks376
+x-afakt-architecture-status: wip
+generated:
+  by: claude-code/claude-opus-5-6
+  at: "2026-12-29T03:49:00Z"
+tags: [afakt, work-management, workflows, architecture]
+sidebar: {label: Review, order: 5}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Review workflow
+
+One run gets one version of something judged, by a reviewer who didn't make it. It ends with a [verdict](../reviews.md#verdicts), or as outdated if the version isn't current any more. Everything here is a proposal.
+
+| | |
+| --- | --- |
+| Started by | The workflow of the subject, as a child: [work item](work-item.md), [goal](goal.md), or [pull](pull.md). The [overview](index.md#who-starts-what) says which one |
+| ID | `review/REVIEW`, with the ID of the review's record. The record has the subject and its version |
+| Ends | With the review `finished` or `withdrawn` |
+| Starts | One launch of the kind `review` at a time |
+
+It doesn't know what comes next. From the verdict, the starter works out whether there's a fix, a new version, or a question.
+
+A review that somebody writes on the forge doesn't need this workflow, because its verdict is there from the beginning. The integration stores both records.
+
+## States
+
+![A review starts in choosing. Once a launch has started or a person has taken it, judging begins. After a day without a verdict from that person, choosing comes again. When the reviewer has ended, checking looks at the verdict, and goes back to choosing if it isn't usable. With a verdict for the current version, the review is finished. During choosing and judging, a change to the subject makes it outdated.](./review.d2)
+
+| From | When | To | What the workflow does |
+| --- | --- | --- | --- |
+| Start | The version is current | `choosing` | Works out who [may judge it](#who-may-review) |
+| `choosing` | A provider is free, and `MayStart` says yes | `judging` | Starts the launch with the [fixed inputs](#inputs-for-the-reviewer) |
+| `choosing` | A person takes the review | `judging` | Waits for them |
+| `judging` | The launch has ended, or the person has judged | `checking` | Reads the verdict |
+| `judging` | A person hasn't judged within a day | `choosing` | Gives the review to a launch |
+| `checking` | The verdict is valid, and the version is still current | `finished` | Stores the verdict and closes the review, in one transaction |
+| `checking` | There's no verdict, or an invalid one | `choosing` | Counts a failed launch. After the third, it asks the operator |
+| `choosing`, `judging` | The subject has a new version | `outdated` | Marks the review as `withdrawn` at once. If an agent is at work, the workflow stays for its verdict |
+
+**An outdated review doesn't stop its agent.** The starter opens the next review at once and doesn't wait. The agent can finish, and its verdict stays in the history without counting. If the pull or the item is over, the starter cancels the review instead, and the agent stops.
+
+## Who may review
+
+- **Never the maker.** For an agent, that means another agent, another session, and [a provider that didn't help](../../agents/identity.md#providers) with this version.
+- **The records say who made it.** A plan or an item has no commit, so afakt takes the provider from the link to the launch. It never reads that from a signature or a text.
+- **The workflow picks the reviewer.** Neither the maker nor the starter has a say in that.
+- **There's no fallback.** If every other provider is busy or down, the review waits. If each of them helped with the version, or if afakt doesn't know who made it, the operator gets a question.
+- **afakt checks this before the launch,** and again before it stores the verdict.
+
+## Inputs for the reviewer
+
+| It gets | It doesn't get |
+| --- | --- |
+| The version that it judges, unchanged until the end | A later version |
+| The intent and its origin, word for word | A summary by the maker |
+| The item, the plan, and the requirements behind them | The maker's prompt, session, or notes |
+| All earlier findings about this subject, with their answers | A hint about the verdict that somebody hopes for |
+| For a pull, the whole difference from the target branch, worked out by a program | A list of files from the maker |
+| A workload with a copy of the repository, for trials | A way to change what it judges |
+
+Each kind of subject has one text with instructions. It's the same for every review of that kind, and nobody adds to it by hand.
+
+## Rules for every review
+
+The [model](../reviews.md#reviews) has one question for each kind of subject. These come on top:
+
+| Subject | The reviewer also asks |
+| --- | --- |
+| Work item | Could every criterion hold while the thing still doesn't work? |
+| Plan | Which parts did nobody ask for, and does the gain justify this much code? If something gets weaker, such as a security check, is that allowed? |
+| Head | Does it do more than the item says? Would its new tests fail without the change? |
+| Head with a design | Is there a choice in it that somebody has to make before the merge? |
+| Head that only rewords text | Does each sentence still say the same? |
+
+- **A design is a pull like any other.** Its text gets a review as code does, by somebody who tries out what a builder would have to rely on. If the operator has to decide something first, that becomes a [question](question.md) that holds up the pull. Other open points can stay in the text.
+- **A plan's reviewer tests its claims.** They can build a small part of it, or measure what the plan only estimates.
+- **A finding says what goes wrong, and when.** It blocks only if the version can't go on without a correction. Everything else is a remark.
+- **“I didn't test this” is a valid statement.** A verdict keeps it apart from “this failed”.
+- **A later approval doesn't remove an earlier finding.** The verdict has to say for each open one why it no longer stands.
+
+## Activities
+
+| Activity | What it does | If it runs twice |
+| --- | --- | --- |
+| `ReadReview` | Reads the review, its subject, and whether that version is still current | It only reads |
+| `ChooseReviewer` | Lists the providers that didn't help, and picks one with room | It may pick another one, as long as no launch has started |
+| `MayStart` | Says whether [the launch can begin](index.md#before-each-launch) | It only reads |
+| `ExecuteAgentLaunch` | Runs the reviewer | It finds the launch with the same ID |
+| `CheckVerdict` | Compares the draft with the rules in the next list | It only reads |
+| `StoreVerdict` | Stores the verdict with its findings, if the version is still current. Otherwise, it stores the verdict and withdraws the review | It finds the verdict of that launch |
+
+A verdict is invalid in each of these cases:
+
+- It names another review or another version.
+- It asks for changes, but has no finding.
+- It approves the version, but a finding that blocks is still open.
+- It leaves out an earlier finding.
+- Its author isn't somebody who may judge this.
+
+An agent's verdict is a draft in its launch's result until `StoreVerdict` accepts it. The integration then [shows it on the forge](../../../../../../../requirements/server/integration-service/verdicts-on-the-forge.yaml).
+
+## Signals and waits
+
+A `wake` comes when the subject has changed, or when a person has taken the review or judged. A launch returns its result directly.
+
+| It waits for | Ends with | Limit |
+| --- | --- | --- |
+| A reviewer with room | Another look, every minute | 1 hour, together with the launch. Then afakt says that it's late |
+| The agent | The launch's result | The launch's own time limit |
+| A person | A wake after their verdict | 1 day, and then a launch takes over |
+
+## Pause, cancel, and failure
+
+A review has no pause of its own. If one [covers its subject](index.md#pauses-stops-and-cancellation), no reviewer starts, and one that's at work can finish. Its verdict counts after the pause.
+
+- **After a cancellation,** the workflow waits until the agent has stopped and withdraws the review.
+- **If this workflow fails,** the agent finishes. The review is still `open`. Its starter then runs the workflow again, with the same ID.
+
+## Records
+
+It writes the verdict and its findings, the outcome of earlier findings, the reviewer, the state of the review, and the link to the launch. The review itself comes from the starter. This workflow never changes the subject.
+
+## Faults
+
+| Fault | Effect | What shows it | Response | Score |
+| --- | --- | --- | --- | --- |
+| The reviewer approves something with a mistake in it | The mistake gets into the target branch | Nothing before the merge. A failed verification or an incident shows it later | The finding becomes a `defect` | 3 × 3 = 9, critical |
+| A verdict counts for a version that nobody judged | Unread code merges | `StoreVerdict` compares the versions in its transaction | Keep it, and don't count it | 3 × 2 = 6, critical |
+| The reviewer helped to make the version | It overlooks its own mistakes | The second check of the author | Refuse the verdict, and choose somebody else | 3 × 2 = 6, critical |
+| The maker's text gives the reviewer orders | An approval that means nothing | Nothing certain. The instructions treat the subject as data | Another review, if somebody doubts the verdict | 3 × 2 = 6, critical |
+| No other provider can take the work | The version waits | The wait is past its limit | Wait, and tell somebody. Never use the maker's provider | 2 × 3 = 6, critical |
+| Launches end without a verdict | Nobody has judged, and the cost grows | `CheckVerdict` | Try again, and ask after the third | 1 × 3 = 3 |
+
+## Open questions
+
+1. **Should a risky change get two reviewers?** The proposal is one for everything at first. The first row of the faults shows the price of that. afakt should count how often it happens.
+2. **Can an approval come with exact edits?** It would save a round for a plan with one wrong word. The proposal is no, because the reviewer would then approve their own text.
