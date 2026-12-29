@@ -3,7 +3,7 @@
   "$id": "https://schemas.afakt.dev/secret/v1/http-basic.json",
   "title": "A user name and a password for sites with HTTPS",
   "$defs": {
-    "HttpBasic": {
+    "HTTPBasic": {
       "description": "The data of a secret of the type http-basic.",
       "type": "object",
       "additionalProperties": false,

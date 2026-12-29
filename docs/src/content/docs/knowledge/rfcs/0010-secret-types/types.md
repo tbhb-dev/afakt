@@ -28,7 +28,7 @@ This is the main part of the one for `ssh-key`:
 
 ```json
 {
-  "SshKey": {
+  "SSHKey": {
     "type": "object",
     "additionalProperties": false,
     "required": ["privateKey"],
@@ -38,7 +38,7 @@ This is the main part of the one for `ssh-key`:
       "use": {"type": "string", "enum": ["GitSigning"], "default": "GitSigning", "x-afakt-public": true}
     }
   },
-  "SshKeyOptions": {
+  "SSHKeyOptions": {
     "type": "object",
     "additionalProperties": false,
     "properties": {

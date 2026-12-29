@@ -60,5 +60,5 @@ sidebar: {label: "Dropped, replaced, later", order: 3}
 | Requirements | [`sign-ins-after-restart.yaml`](../../../../../requirements/server/sign-ins-after-restart.yaml), whose case for an update doesn't cover [this one change](index.md#saved-sign-ins). `secrets-stay-inside.yaml`, and new ones: afakt hides a field without a marker, and refuses a computed or fixed field that a caller sends |
 | Object and experience | [`secret.yaml`](../../../../../objects/secret.yaml), which never shows the value, and the [Secrets screen](../../product/experiences/secrets.md), for its action to create one |
 | Terms | [Secret](../../terms/secret.md) and [secret provider](../../terms/provider-secret.md), and a new one for a generator |
-| Manual | `afakt-secret-create.1.md`, `afakt-secret-rotate.1.md`, `afakt-secret-view.1.md`, and `afakt-secret-reveal.1.md` |
+| Manual | `afakt-secret-create.1.md`, `afakt-secret-rotate.1.md`, a new page for `afakt secret activate`, `afakt-secret-view.1.md`, and `afakt-secret-reveal.1.md` |
 | RFC-0009 | The types, with their fields |

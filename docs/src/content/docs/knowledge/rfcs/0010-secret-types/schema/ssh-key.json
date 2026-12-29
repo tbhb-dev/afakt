@@ -3,7 +3,7 @@
   "$id": "https://schemas.afakt.dev/secret/v1/ssh-key.json",
   "title": "A key for SSH, with which the server signs",
   "$defs": {
-    "SshKey": {
+    "SSHKey": {
       "description": "The data of a secret of the type ssh-key.",
       "type": "object",
       "additionalProperties": false,
@@ -30,7 +30,7 @@
         }
       }
     },
-    "SshKeyOptions": {
+    "SSHKeyOptions": {
       "description": "The options of the generator.",
       "type": "object",
       "additionalProperties": false,
