@@ -315,15 +315,14 @@ A workload with `--local` doesn't go through the server, so the scheduler doesn'
 
 **This design counts on data that stays after a restart:** the server's database and the history in Temporal, and also the inputs and outputs in the object store of NATS JetStream. By default, these are in files on every system. With an external Temporal, NATS, or PostgreSQL, that service keeps the data.
 
-The server can also run with everything in memory, for example to try it out. The same setting applies to the three of them, so that a workflow never refers to a row that's gone. A restart then has further effects:
+**A server without a folder needs PostgreSQL.** With neither, it doesn't start. That way, a workflow never refers to a row that's gone. Without a folder, a built-in Temporal and a built-in NATS have their data only in memory. A restart then has further effects:
 
 | What was there before the restart | What happens to it |
 | --- | --- |
-| Waiting workloads | They're gone, and nobody gets an error for them |
-| Running workloads | They're unknown to the server. The worker stops them and cleans up |
-| Ends and outputs of workloads | They're gone |
-| Workflows that started workloads | They're gone too, and don't continue |
-| Workers | They register again with their next report. People have to set their labels again |
+| Waiting and running workloads | They go on. Their rows are in PostgreSQL, and the server starts a new workload dispatcher for each |
+| Inputs and outputs of workloads | They're gone. A workload that waits with an input can't start anymore, and ends with an error |
+| Workflows that started workloads | They're gone, and don't continue |
+| Workers | They stay registered, with the labels that people set |
 
 ## Order of work
 

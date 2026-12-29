@@ -26,6 +26,8 @@ components:
   af: {in: internal/cmd/af/af}
   af_root: {in: internal/cmd/af/root}
   af_factory: {in: internal/cmd/af/factory}
+  af_agent: {in: internal/cmd/af/agent}
+  af_check_command: {in: internal/cmd/af/agent/check-command}
   af_kb: {in: internal/cmd/af/kb}
   af_kb_assemble: {in: internal/cmd/af/kb/assemble}
   af_kb_check: {in: internal/cmd/af/kb/check}
@@ -162,6 +164,7 @@ components:
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_kbcue: {in: internal/adapter/outbound/kbcue}
   out_devtool: {in: internal/adapter/outbound/devtool}
+  out_shellguard: {in: internal/adapter/outbound/shellguard}
   out_gitbundle: {in: internal/adapter/outbound/gitbundle}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot}
   out_imagecache: {in: internal/adapter/outbound/imagecache}
@@ -260,6 +263,7 @@ components:
   guest_tasklog: {in: internal/guest/tasklog}
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
+  boot_agent: {in: internal/bootstrap/agent}
   boot_kb: {in: internal/bootstrap/kb}
   boot_pr: {in: internal/bootstrap/pr}
   boot_server: {in: internal/bootstrap/server}
@@ -316,6 +320,7 @@ vendors:
   cue: {in: [cuelang.org/go/**]}
   toml: {in: github.com/pelletier/go-toml/v2}
   jsonschema_go: {in: github.com/google/jsonschema-go/**}
+  shell_syntax: {in: mvdan.cc/sh/v3/syntax}
   scc: {in: github.com/boyter/scc/v4/processor}
   testscript: {in: github.com/rogpeppe/go-internal/testscript}
   modfile: {in: golang.org/x/mod/modfile}
@@ -360,12 +365,14 @@ deps:
   release_root_factory: {mayDependOn: [release_root_factory]}
   release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
-  af: {mayDependOn: [af, af_factory, af_root, boot_kb, boot_pr, cmdutil, s_idbytes]}
+  af: {mayDependOn: [af, af_factory, af_root, boot_agent, boot_kb, boot_pr, cmdutil, s_idbytes]}
   af_root:
-    mayDependOn: [af_factory, af_kb, af_pr, af_version, domain_kblint, domain_kblint_rules, cmdutil, af_root,
+    mayDependOn: [af_factory, af_agent, af_kb, af_pr, af_version, domain_kblint, domain_kblint_rules, cmdutil, af_root,
                   cmdutiltest]
     canUse: [cobra]
   af_factory: {mayDependOn: [af_factory, domain_kb, domain_kblint, domain_kbquery]}
+  af_agent: {mayDependOn: [af_factory, af_check_command, cmdutil], canUse: [cobra]}
+  af_check_command: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   af_kb:
     mayDependOn: [af_factory, af_kb_assemble, af_kb_check, af_kb_generate_id, af_kb_query, cmdutil, domain_kblint]
     canUse: [cobra]
@@ -496,6 +503,7 @@ deps:
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}
+  out_shellguard: {mayDependOn: [domain_agent, out_shellguard], canUse: [shell_syntax]}
   out_gitbundle:
     mayDependOn: [app_workload, domain_workload, driver_process,
                   out_gitbundle, s_capture]
@@ -753,6 +761,7 @@ deps:
   afaktup_standin: {mayDependOn: [afaktup, boot_afaktup, out_releasetest, s_program]}
 
   boot_kb: {mayDependOn: [app_kb, out_gitsnapshot, out_kbmarkdown, out_kbcue]}
+  boot_agent: {mayDependOn: [out_shellguard]}
   boot_pr: {mayDependOn: [out_devtool]}
   boot_server:
     anyProjectDeps: false

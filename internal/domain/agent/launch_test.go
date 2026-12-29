@@ -16,6 +16,8 @@ import (
 
 	"pgregory.net/rapid"
 
+	_ "embed"
+
 	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
@@ -261,6 +263,33 @@ func TestLaunchValidateProvider(t *testing.T) {
 			if got != want {
 				t.Errorf("%s with %s: %s, want %s", asked, profile, got, want)
 			}
+		}
+	}
+}
+
+//go:embed testdata/commands.json
+var commandCases []byte
+
+// Safety: a broken list is an error, and a call that no entry permits is refused.
+func TestAllows(t *testing.T) {
+	t.Parallel()
+
+	var cases []struct {
+		List    string   `json:"list"`
+		Call    []string `json:"call"`
+		Allowed bool     `json:"allowed"`
+		Broken  bool     `json:"broken"`
+	}
+
+	if json.Unmarshal(commandCases, &cases) != nil || len(cases) == 0 {
+		t.Fatal("no cases")
+	}
+
+	for _, item := range cases {
+		// JSON can't hold a byte that isn't UTF-8, so BYTE stands for one.
+		list, err := agent.ParseAllowedCommands(strings.ReplaceAll(item.List, "BYTE", "\xff"))
+		if (err != nil) != item.Broken || agent.Allows(list, item.Call) != item.Allowed {
+			t.Errorf("%q with %.99s: want %v, got %v", item.Call, item.List, item.Allowed, err)
 		}
 	}
 }

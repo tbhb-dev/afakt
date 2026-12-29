@@ -1,0 +1,24 @@
+load("//:vendor.bzl", "vendored_library")
+
+vendored_library(
+    name = "syntax",
+    srcs = [
+        "braces.go",
+        "doc.go",
+        "lexer.go",
+        "nodes.go",
+        "parser.go",
+        "parser_arithm.go",
+        "printer.go",
+        "quote.go",
+        "simplify.go",
+        "token_string.go",
+        "tokens.go",
+        "tokens_parse.go",
+        "walk.go",
+    ],
+    importmap = "go.tbhb.dev/afakt/vendor/mvdan.cc/sh/v3/syntax",
+    importpath = "mvdan.cc/sh/v3/syntax",
+    visibility = ["//visibility:public"],
+    deps = ["//vendor/mvdan.cc/sh/v3/fileutil"],
+)
