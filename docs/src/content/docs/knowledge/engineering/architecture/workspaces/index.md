@@ -88,6 +88,15 @@ They have to know each other at these points (proposed):
 
 Only a server has workspaces. With `--local`, the files belong to the workload, and `delete` removes them. The commands are `afakt workspace delete`, and `list` and `view` (proposed).
 
+## Workflows
+
+In afakt's first design, workspaces had workflows of their own. These pages keep what they did, but don't design their states, activities, and faults in Temporal yet. That comes with the step that builds each of them.
+
+| Earlier workflow | Now |
+| --- | --- |
+| `ParkWorkload` | The [suspend](suspend-and-resume.md#suspend). The guest saves its disks at the end of each workload now, so a suspend is work for the host alone |
+| `WorkspaceBuild` | The [build of a workspace image](contents.md#the-build). As before, there's one build for each commit and CPU architecture. The first design also dropped a waiting build when the branch got a newer commit, and these pages don't decide that yet |
+
 ## How far along
 
 | Part | State |
