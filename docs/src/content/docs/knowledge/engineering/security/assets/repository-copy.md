@@ -29,7 +29,7 @@ The files of the commit that `create --repo` copies into a workload, or that an 
 
 ## Location
 
-On the computer, `afakt` builds the copy in a private temporary folder and deletes that folder before the virtual machine starts. After that, the copy is in an open file without a name, until `create` ends. Agent runs differ. The server builds their copy when a worker requests it, and the worker then keeps its download in another open file without a name until the workload has the files.
+On the computer, `afakt` builds the copy in a private temporary folder and deletes that folder before the virtual machine starts. After that, the copy is in an open file without a name, until `create` ends. Agent runs differ. The server builds their copy when a worker requests it, and the worker then keeps its download in another open file without a name until the run ends.
 
 In the guest, the files are on the workspace disk. The copied file `.git/copy.bundle` is there too while the guest unpacks it.
 
