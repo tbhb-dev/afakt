@@ -60,7 +60,7 @@ The server refuses a prompt over the limit, and the worker checks it again. afak
 
 Shorten the prompt. To give an agent more material, commit it to a repository and name that commit in `repository`. Then ask the agent in the prompt to read the files.
 
-If an answer of `agy` skips the end of a task under the limit, move the material into the repository in the same way, and start a new launch.
+If an answer of `agy` skips the end of a task under the limit, move the material into the repository in the same way, and send the request again.
 
 ### Not built yet
 
