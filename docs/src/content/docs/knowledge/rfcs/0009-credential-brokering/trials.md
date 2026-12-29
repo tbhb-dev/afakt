@@ -1,14 +1,14 @@
 ---
 type: RFC Page
 title: Trials for brokered credentials
-description: What earlier trials and three small ones showed, and each unknown with what it blocks.
+description: what earlier trials and small new ones showed, and each unknown with what it blocks.
 x-afakt-id: 01mb1eqr8gf2pr4wyd4hkjhvkz
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T17:55:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, secrets]
-sidebar: {label: Trials, order: 6}
+sidebar: {label: Trials, order: 7}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -29,7 +29,7 @@ These ran in October and November 2026, for a design with other parts.
 
 ## Trials for this RFC
 
-These ran on 2026-12-29, on one Linux host, with neither a virtual machine nor the proposed proxy.
+These ran on 2026-12-29, with neither a virtual machine nor the proposed proxy. The ones for signing and pushing ran on one Mac against local servers, and the others on one Linux host.
 
 | Trial | Result |
 | --- | --- |
@@ -37,6 +37,10 @@ These ran on 2026-12-29, on one Linux host, with neither a virtual machine nor t
 | The same first request with other capitals, and without `.git` | GitHub answered each with `200` |
 | `npm install` and `npm ci` of a scoped package with npm 11.21.3, against a test registry | The description came from `/@acme%2fwidgets`, the file from `/@acme/widgets/-/widgets-1.0.0.tgz`, and `npm ci` asked for no description. npm also sent audit requests. Without a token in its settings, npm didn't send `Authorization` |
 | One page of GitHub's list of issues | The next page's address used `/repositories/NUMBER/` |
+| Git 2.56.0 signs a commit through a filter in front of an SSH agent, and through a small program with Go's package | Both signatures passed `git verify-commit`. Both programs refused another namespace, and the removal of keys |
+| `ssh` with OpenSSH 10.5 logs in to two hosts through that filter, which allows one | The login to that host worked, and the filter refused the other. The request had the host's key in it |
+| Pushes through a small proxy that allows one change | Only the right one passed. The proxy refused another commit, another branch, two changes at once, a tag, a deletion, an option, and a way back with `--force` |
+| A push to a new branch and one to an existing branch, from a shallow clone, through the same proxy | It refused both, because Git sent a `shallow` line first. The [rules](signing.md#the-start-of-a-push) now accept such lines, and nobody has tried them yet |
 
 ## Unknowns
 
@@ -51,3 +55,8 @@ These ran on 2026-12-29, on one Linux host, with neither a virtual machine nor t
 | Whether 16 connections for each host are enough, when npm alone opens up to 15 | The limits |
 | A rotation and a removed entry during a running clone | The table of changes |
 | Whether the server's dialer refuses each private address from the server's own position | Brokering with a server that shares a network with others |
+| Whether GitHub shows a commit as verified that a workload signed this way | `gitSigning` |
+| Whether programs and hooks in both base images find the socket and Git's options, and whether the images have `ssh-keygen` | `gitSigning` |
+| A push to the real GitHub through the server, also of a new branch, from a shallow clone, and with large files | `gitPush` |
+| Running a `pre-commit` hook on a finished commit. It reads the staged files, so the branch has to go back to the start commit first, with the files unchanged | The workload for the hooks |
+| Whether a GitHub App's token needs another permission for a commit that changes a file in `.github/workflows` | `gitPush` with a `github-app` |

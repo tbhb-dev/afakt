@@ -18,7 +18,7 @@ sidebar: {label: Requests, order: 2}
 
 ## Matching a path
 
-These rules are for the kind `http`. The kinds for Git and GitHub compare whole addresses, and treat an unusual path the same way.
+These rules are for the kind `http`. The kinds for Git and GitHub compare whole addresses, also the query of Git's first request, and treat an unusual path the same way. `gitSigning` doesn't add a header, and [works without this proxy](signing.md#gitsigning).
 
 **afakt compares the path as it sends it on.** It never decodes or cleans it, because the site might read the cleaned path differently.
 
@@ -44,11 +44,11 @@ A request with a space, a control character, a broken escape, or a whole URL in 
 
 ### Git's two addresses
 
-A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OWNER/REPO.git/git-upload-pack`. A trial of both with Git 2.53.0 and GitHub used only these. afakt doesn't read the query of the first one, which is `service=git-upload-pack`. With `service=git-receive-pack` in its place, the same address is also the start of a push, and the request gets the credential there too, although its answer only lists the references, which a reader may see anyway.
+A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OWNER/REPO.git/git-upload-pack`. A trial of both with Git 2.53.0 and GitHub used only these. The query of the first one is `service=git-upload-pack`. With `service=git-receive-pack` in its place, the same address is the start of a push. The kinds that read need the first query, and [`gitPush`](signing.md#gitpush) needs the second. An `http` entry doesn't look at the query, so it can cover the start of a push, whose answer only lists the references.
 
 - **A renamed repository.** GitHub [says](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository) that the old address keeps working after a rename, and the entry has only the old paths. If GitHub answers with a redirect, Git asks at the new path without a credential, and a private repository fails. Somebody then changes the address in the spec, which needs a new instance.
 - **A name without `.git`.** In a trial, GitHub answered `/OWNER/REPO/info/refs` too, and also other capital letters. The kinds for Git cover both names. An `http` entry covers what its paths say.
-- **The upload of a push** can't get a credential, even if an entry covers it. For this one test, afakt decodes every escape and resolves `.`, `..`, and repeated slashes, without regard to the case of letters. A path that has a segment `git-receive-pack` before or after that goes without a credential. Without this check, a prefix would cover a push too. Pushing is [later](changes.md#work-left-out).
+- **The upload of a push** gets a credential only from a `gitPush` entry, even if another one covers it. For this one test, afakt decodes every escape and resolves `.`, `..`, and repeated slashes, without regard to the case of letters. A path that has a segment `git-receive-pack` before or after that goes without the credential of any other kind. Without this check, a prefix would cover a push too.
 
 ## A request that doesn't match
 
@@ -125,6 +125,6 @@ When somebody deletes a [secret that a model profile uses](../../engineering/arc
 
 ## Records
 
-**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value leaves the store for that instance, and refuses the request if it can't. A new version of the secret, or a restart of the server, makes a new grant. Each token that the server requests with a `github-app` counts as a refresh. The record has the instance, entry, host, secret, and version.
+**The audit ledger records each grant, and not each request.** A grant says that one instance may use one version of one secret for one entry. The server writes it before the value leaves the store for that instance, and refuses the request if it can't. A new version of the secret, or a restart of the server, makes a new grant. Each token that the server requests with a `github-app` counts as a refresh. For signatures, it's different: [each one gets a record](signing.md#meaning-of-a-signature). The record has the instance, entry, host, secret, and version.
 
 **The ordinary log has one line for each matching request** with these fields: time, instance, entry, grant ID, method, host, path, status or reason, bytes in each direction, and duration. It leaves out the query, the headers, and the body, and a request that doesn't match appears only in the supervisor's line for its connection.

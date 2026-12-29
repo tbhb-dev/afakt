@@ -37,6 +37,9 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 | A request that keeps running after somebody takes the right away | The server ends it |
 | Requests faster than the server can serve them | Limits for each instance, and separate counts from model requests, so that brokering can't starve them |
 | `TRACE`, to get its headers back | An entry can't allow it |
+| Another commit, branch, or tag in a push, or a second change beside the right one | The server reads the list of changes before it connects, and [accepts only the entry's one](signing.md#the-start-of-a-push) |
+| A login or another kind of signature with the signing key | The server signs only data with the namespace `git` |
+| A signature for a commit that the agent didn't show anybody | Possible, and [the audit ledger has it](signing.md#meaning-of-a-signature) |
 | A copied key, or an instance that ended | Each boot has its own key, and the server refuses the key of an ended one |
 | Plain HTTP to a brokered host | The request goes without a credential |
 
@@ -54,14 +57,15 @@ Suppose that a `git` volume has a token that can write to every repository of it
 
 | Request | Token added |
 | --- | --- |
-| `GET /acme/widgets.git/info/refs` | Yes |
+| `GET /acme/widgets.git/info/refs?service=git-upload-pack` | Yes |
+| `GET /acme/widgets.git/info/refs?service=git-receive-pack` | No. That's the start of a push |
 | `POST /acme/widgets.git/git-upload-pack` | Yes |
 | `POST /acme/widgets.git/git-receive-pack` | No. The entry doesn't have it, and afakt refuses that ending |
 | `POST /acme/widgets.git/git-receive-pac%6b` | No. Unusual, and the same ending once decoded |
-| `GET /acme/other.git/info/refs` | No. Another path |
-| `GET /acme/widgets.git/../other.git/info/refs` | No. Unusual |
-| `GET /acme/widgets/info/refs` | Yes. The same repository without `.git` |
-| `GET /ACME/widgets.git/info/refs` | Yes on GitHub, where it's the same repository. No for another forge |
+| `GET /acme/other.git/info/refs?service=git-upload-pack` | No. Another path |
+| `GET /acme/widgets.git/../other.git/info/refs?service=git-upload-pack` | No. Unusual |
+| `GET /acme/widgets/info/refs?service=git-upload-pack` | Yes. The same repository without `.git` |
+| `GET /ACME/widgets.git/info/refs?service=git-upload-pack` | Yes on GitHub, where it's the same repository. No for another forge |
 | `POST /acme/widgets.git/info/lfs/objects/batch` | No. Another path |
 | `DELETE https://api.github.com/repos/acme/widgets` | No. That host doesn't have an entry |
 
@@ -80,7 +84,7 @@ This is new exposure. The server now reads requests that a guest wrote for any s
 | Upload | 30 seconds without progress, or 5 minutes in total |
 | Answer | A head within 4 minutes and 45 seconds, and gaps of up to 5 minutes. Its size has no limit |
 
-A reader's request body is small. A push or a publish with a large body is [later](changes.md#work-left-out).
+A reader's request body is small. A push [has limits of its own](signing.md#the-start-of-a-push), and a publish with a large body is [later](changes.md#work-left-out).
 
 ## The link to the server
 

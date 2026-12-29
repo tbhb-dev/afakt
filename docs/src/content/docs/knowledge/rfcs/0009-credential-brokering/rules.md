@@ -26,6 +26,8 @@ sidebar: {label: The entry, order: 1}
 | `githubPersonalAccessToken` | Reading Git repositories on GitHub with a stored token | `github-token` |
 | `githubAppInstallationToken` | The same, with short-lived tokens that the server requests | `github-app` |
 | `git` | A `git` volume. [Only the server writes it](#git-volumes) | `github-token`, `github-app`, or `http-basic` |
+| [`gitSigning`](signing.md#gitsigning) | Signatures for commits and tags | `ssh-key` |
+| [`gitPush`](signing.md#gitpush) | One push of one commit to one branch | `github-token`, `github-app`, or `http-basic` |
 
 The `name` is unique in the list. It has lowercase letters, digits, and hyphens, starts with a letter, and is up to 63 characters long. Records and errors use it.
 
@@ -87,7 +89,7 @@ credentials:
 
 | Request | Path |
 | --- | --- |
-| `GET` | `/OWNER/REPO/info/refs` and `/OWNER/REPO.git/info/refs` |
+| `GET` | `/OWNER/REPO/info/refs` and `/OWNER/REPO.git/info/refs`, with the query `service=git-upload-pack` and nothing else in it |
 | `POST` | `/OWNER/REPO/git-upload-pack` and `/OWNER/REPO.git/git-upload-pack` |
 
 - **`repositories` has 1 to 32 entries.** Each is `OWNER/REPO`, or `OWNER/*` for all repositories of one owner. The owner is never a wildcard.
@@ -115,7 +117,7 @@ Start with the secret. **Its record says which hosts may get it.** An entry can 
 
 ### Secret types
 
-This adds four [types](../../engineering/architecture/secrets/types.md#types):
+This adds five [types](../../engineering/architecture/secrets/types.md#types):
 
 | Type | Stored | Hosts |
 | --- | --- | --- |
@@ -123,6 +125,7 @@ This adds four [types](../../engineering/architecture/secrets/types.md#types):
 | `http-token` | One token | The ones on the secret's record |
 | `github-token` | A fine-grained or classic token for GitHub | `github.com` and `api.github.com` |
 | `github-app` | `appId` and `privateKeyBase64` | The same |
+| [`ssh-key`](signing.md#the-secret-type-ssh-key) | One Ed25519 key that the server created | None. The server signs with it, and never sends it |
 
 - **`http-basic` and `http-token` need their hosts** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another host later.
 - **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. The entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights).
@@ -131,7 +134,7 @@ This adds four [types](../../engineering/architecture/secrets/types.md#types):
 
 ## Overlaps
 
-An overlap is ordinary: a `git` volume of `acme/widgets`, and an entry for `acme/*`. **When both use the same secret, the first entry in the list counts.** The entries of the `git` volumes come first, in the order of the volumes, and the written ones follow. For a `github-app`, the first entry's token goes along, which covers only the repositories of that entry. With different secrets, afakt doesn't create the workload, and the error shows both entries. A change of the order can't send a site another secret.
+An overlap is ordinary: a `git` volume of `acme/widgets`, and an entry for `acme/*`. **When both use the same secret, the first entry in the list counts.** The entries of the `git` volumes come first, in the order of the volumes, and the written ones follow. For a `github-app`, the first entry's token goes along, which covers only the repositories of that entry. With different secrets, afakt doesn't create the workload, and the error shows both entries. A change of the order can't send a site another secret. A `gitPush` doesn't overlap with an entry that reads, because Git's first request says which of the two it's for.
 
 ## More examples
 

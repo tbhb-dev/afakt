@@ -57,7 +57,7 @@ Start with what runs today, a local workload with the server on the same compute
 | 5 | Entries from `git` volumes, once volumes exist |
 | 6 | The kind `githubAppInstallationToken`, with the type `github-app` |
 
-Workers on other hosts follow with their certificates, and only after the [measurement](trials.md).
+Workers on other hosts follow with their certificates, and only after the [measurement](trials.md). [Signing and pushing](signing.md) come after RFC-0008 has settled how a commit leaves a workload.
 
 ## Alternatives
 

@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T17:55:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, secrets]
-sidebar: {label: Changes, order: 5}
+sidebar: {label: Changes, order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -25,7 +25,7 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 | The forge proxy or forge broker | [Network credentials](../../engineering/architecture/workloads/network-credentials.md#git), [building blocks](../../engineering/architecture/05-building-block-view.md), [context](../../engineering/architecture/03-context-and-scope.md), `workspace.dsl`, [workspaces](../../engineering/architecture/workspaces/contents.md) | **Replaced by** the one proxy |
 | The decision that the forge token stays in the forge broker | [Architecture decisions](../../engineering/architecture/09-architecture-decisions.md) | **Replaced by:** tokens stay in the server |
 | The route that opens only during a fetch that afakt starts | Network credentials, [workspace trust](../../engineering/architecture/workspaces/trust.md#reading-from-the-forge), [VM control API](../../engineering/architecture/workloads/vm-control-api.md) | **Replaced by** an entry for as long as the virtual machine runs. `workspace.hydrate` no longer closes anything |
-| The first request has to have `service=git-upload-pack` in its query | Network credentials | **Dropped.** The path decides alone, and [the start of a push](requests.md#gits-two-addresses) only lists references |
+| The first request has to have `service=git-upload-pack` in its query | Network credentials | **Kept** for the kinds that read with Git. [`gitPush`](signing.md#gitpush) needs the other query |
 | The token itself reads one repository and can't write | Network credentials | **Replaced by** the entry as the limit. A token may have more rights, and [the entry's requests don't use them](security.md#a-token-with-more-rights). This is question 5 of the [overview](index.md#questions) |
 | `403` for everything else on the forge's host | Network credentials | **Replaced by** passing the request on without a credential |
 | At other times, the forge's host is an ordinary site | Network credentials | **Replaced by** decrypting it whenever the instance has an entry for it |
@@ -40,26 +40,27 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 | The audit action `forge.fetch` | [Actions](../../engineering/architecture/audit/actions.md) | **Replaced by** the grant |
 | The gateway believes the workload's ID in a header | Network credentials | **Replaced by** [a key for each boot](security.md#the-link-to-the-server) |
 | [`repository-from-the-record`](../../../../../requirements/server/repository-from-the-record.yaml) | Requirements | **Replaced.** The server still decides only by its own record. Its reason and its case `clone-inside` speak of the forge's read route. They then say that a repository outside the record doesn't get a token |
-
-The server's pushes after a run don't change.
+| A guest never pushes, and doesn't get a credential for it | [Architecture decisions](../../engineering/architecture/09-architecture-decisions.md), [introduction](../../engineering/architecture/01-introduction-and-goals.md), [pulls](../../engineering/architecture/work-management/pulls.md) | **Replaced by** [`gitPush`](signing.md#gitpush) for one commit, in a workload without an agent. The agent's own workload still can't push |
+| The Committer applies a patch to its own copy of the repository. It then pushes the one signed commit | [Building blocks](../../engineering/architecture/05-building-block-view.md), `workspace.dsl`, Network credentials, [agent execution](../../engineering/architecture/agents/execution.md), [the build workflow](../../engineering/architecture/work-management/workflows/build/index.md) | **Replaced by** a commit that the agent makes and [the server signs](signing.md#gitsigning). This waits for RFC-0008, as [explained there](signing.md#in-a-workflow), and until then the Committer stays the plan |
 
 ## Work left out
 
 | What | When | Reason |
 | --- | --- | --- |
-| Pushing | Later | The server pushes after a run and checks the patch first. A brokered push would skip that |
+| Pushing more than one commit ID or branch with one entry | No | A new entry costs only a new workload, and a wider one is hard to check |
+| Logins with SSH | Later | [The same way fits](signing.md#logins-with-ssh), but afakt can't see what happens after the login |
 | Git over SSH | No | The operator decided on HTTPS, and SSH needs another proxy |
 | Git Large File Storage in the kinds for Git | Later | It needs one more path, `POST /OWNER/REPO.git/info/lfs/objects/batch`, and its files come from another host. The [answer](https://github.com/git-lfs/git-lfs/blob/70ab27b7190ed1ff46675cee08bcac90390f5072/docs/api/batch.md) gives the program that address. It can also give headers, which may have a short-lived credential. That needs its own review |
 | GitHub's API in the two kinds for GitHub | Later | Commands such as `gh issue list` use GraphQL, which paths can't limit |
 | Other permissions for a token from a GitHub App | Later | `contents: read` is enough for Git |
 | Submodules in other repositories | Later | A `git` volume makes an entry only for its own repository. A person can write one for each other repository |
-| Protocols other than HTTP | Later | Each one gets a kind and a parser of its own |
+| Protocols other than HTTP and the one for SSH agents | Later | Each one gets a kind and a parser of its own |
 | Secrets as files or variables | No | The operator decided that secrets stay outside the virtual machine |
 | Wildcards in hosts | Later | Nobody has needed one |
 | HTTP/2 to a brokered host | Later | The first version reads one protocol |
 | Private addresses | Later | They wait for the filter for addresses, which lets a person allow one |
 | Registries that trade a password for a token | Later | Each one needs a handler |
-| Matching a query, a header, or a body | No | Such rules are easy to get wrong |
+| Matching a query, a header, or a body in an `http` entry | No | Such rules are easy to get wrong. Only the kinds for Git do it, for two fixed requests |
 
 ## After approval
 
