@@ -207,6 +207,8 @@ func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
 	expect(http.MethodGet, list, "", http.StatusOK)
 	tag := expect(http.MethodGet, one, "", http.StatusOK)
 	tag = expect(http.MethodPatch, one, tag, http.StatusOK)
+	tag = expect(http.MethodPost, one+"/cordon", tag, http.StatusOK)
+	tag = expect(http.MethodPost, one+"/uncordon", tag, http.StatusOK)
 	expect(http.MethodDelete, one, tag, http.StatusNoContent)
 }
 

@@ -48,6 +48,38 @@ func (f workerFixture) Label(
 	return one, f.err
 }
 
+// Cordon marks the fixture's worker, which is open, and answers at revision 2 if that
+// changes it.
+func (f workerFixture) Cordon(
+	_ context.Context, ref, identifier string, revision uint64, unschedulable bool,
+) (workers.Worker, error) {
+	var none workers.Worker
+
+	switch {
+	case ref != fixtureName && ref != fixtureWorker:
+		return none, worker.ErrNotFound
+	case identifier != fixtureWorker || revision != 1:
+		return none, worker.ErrStale
+	}
+
+	one := f.worker()
+	if unschedulable {
+		one.Unschedulable, one.Revision = true, 2
+	}
+
+	return one, f.err
+}
+
+func (u untouched) Cordon(
+	context.Context, string, string, uint64, bool,
+) (workers.Worker, error) {
+	u.t.Error("a refused caller reached the table")
+
+	var none workers.Worker
+
+	return none, nil
+}
+
 func (u untouched) Label(
 	context.Context, string, string, uint64, []worker.LabelChange,
 ) (workers.Worker, error) {
@@ -162,17 +194,65 @@ func TestWorkerLabelTarget(t *testing.T) {
 		tags         []string
 	}{
 		{fixtureRoute + "?dry_run=true", badRequest, 400, nil, []string{fixtureTag}},
-		{fixtureRoute, "precondition-required", 428, nil, nil},
-		{fixtureRoute, "revision-mismatch", 412, nil, []string{`"` + fixtureWorker + `:2"`}},
+		{fixtureRoute, noTag, 428, nil, nil},
+		{fixtureRoute, staleTag, 412, nil, []string{`"` + fixtureWorker + `:2"`}},
 		{fixtureRoute, badRequest, 400, nil, []string{"W/" + fixtureTag}},
 		{fixtureRoute, badRequest, 400, nil, []string{fixtureTag, fixtureTag}},
-		{"/api/v1/workers/gone", "worker-not-found", 404, nil, []string{fixtureTag}},
+		{"/api/v1/workers/gone", noWorker, 404, nil, []string{fixtureTag}},
 		{fixtureRoute, "internal-error", 500, io.ErrClosedPipe, []string{fixtureTag}},
 	} {
 		status, tag, body := change(t, workerFixture{test.fails}, http.MethodPatch,
 			test.target, addRoom, test.tags...)
 		if status != test.status || tag != "" || !strings.Contains(body, test.code) {
 			t.Errorf("%s %q: %d %q %s", test.target, test.tags, status, tag, body)
+		}
+	}
+}
+
+// Safety: cordon and uncordon take no body, need the tag of this worker at this
+// revision, and answer with the worker and its tag.
+func TestWorkerCordonStatuses(t *testing.T) {
+	t.Parallel()
+
+	const (
+		closed = `"spec":{"unschedulable":true}`
+		open   = `"spec":{"unschedulable":false}`
+		next   = `"` + fixtureWorker + `:2"`
+		old    = next
+	)
+
+	for action, shows := range map[string][2]string{"cordon": {closed, next}, "uncordon": {open, fixtureTag}} {
+		route := fixtureRoute + "/" + action
+
+		for _, test := range []struct {
+			target, body, says, tag string
+			status                  int
+			fails                   error
+			match                   []string
+		}{
+			{route, "", shows[0], shows[1], 200, nil, []string{fixtureTag}},
+			{route, "{}", badRequest, "", 400, nil, []string{fixtureTag}},
+			{route, " ", badRequest, "", 400, nil, []string{fixtureTag}},
+			{route + "?dry_run=true", "", badRequest, "", 400, nil, []string{fixtureTag}},
+			{route, "", noTag, "", 428, nil, nil},
+			{route, "", staleTag, "", 412, nil, []string{old}},
+			{route, "", badRequest, "", 400, nil, []string{fixtureTag, fixtureTag}},
+			{"/api/v1/workers/gone/" + action, "", noWorker, "", 404, nil, []string{fixtureTag}},
+			{route, "", "internal-error", "", 500, io.ErrClosedPipe, []string{fixtureTag}},
+		} {
+			status, tag, body := change(t, workerFixture{test.fails}, http.MethodPost,
+				test.target, test.body, test.match...)
+			if status != test.status || tag != test.tag || !strings.Contains(body, test.says) {
+				t.Errorf(
+					"%s %q %q: %d %q %s",
+					test.target,
+					test.body,
+					test.match,
+					status,
+					tag,
+					body,
+				)
+			}
 		}
 	}
 }

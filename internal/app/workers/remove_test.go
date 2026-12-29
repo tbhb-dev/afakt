@@ -59,7 +59,7 @@ func (t *table) RemoveWorker(_ context.Context, id string, revision uint64) erro
 func (t *table) SetWorkerLabels(
 	_ context.Context, id string, revision uint64, labels map[string]string,
 ) (worker.Record, error) {
-	_, err := t.write(id, revision)
+	err := t.write(id, revision)
 	if err != nil {
 		return worker.Record{}, err
 	}
@@ -69,20 +69,33 @@ func (t *table) SetWorkerLabels(
 	return t.row, nil
 }
 
+func (t *table) SetWorkerUnschedulable(
+	_ context.Context, id string, revision uint64, unschedulable bool,
+) (worker.Record, error) {
+	err := t.write(id, revision)
+	if err != nil {
+		return worker.Record{}, err
+	}
+
+	t.row.Unschedulable = unschedulable
+
+	return t.row, nil
+}
+
 // write runs what every change of the worker does before it writes.
-func (t *table) write(id string, revision uint64) (worker.Record, error) {
+func (t *table) write(id string, revision uint64) error {
 	if t.fails != nil {
-		return worker.Record{}, t.fails
+		return t.fails
 	}
 
 	if t.gone || id != t.row.ID || revision != t.row.Revision {
-		return worker.Record{}, worker.ErrStale
+		return worker.ErrStale
 	}
 
 	t.writes++
 	t.row.Revision++
 
-	return t.row, nil
+	return nil
 }
 
 func oneWorker() *table {

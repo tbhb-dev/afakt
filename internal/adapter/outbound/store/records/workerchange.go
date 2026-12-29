@@ -27,6 +27,14 @@ func (s Store) SetWorkerLabels(
 	return s.changeWorker(ctx, identifier, revision, "user_labels", string(encoded))
 }
 
+// SetWorkerUnschedulable closes the worker to new workloads, or opens it, under the
+// same condition as SetWorkerLabels. It changes nothing else about the worker.
+func (s Store) SetWorkerUnschedulable(
+	ctx context.Context, identifier string, revision uint64, unschedulable bool,
+) (worker.Record, error) {
+	return s.changeWorker(ctx, identifier, revision, "is_unschedulable", unschedulable)
+}
+
 // changeWorker writes one column that belongs to people, and raises the revision. One
 // statement checks the worker and writes, and no report writes these columns.
 func (s Store) changeWorker(

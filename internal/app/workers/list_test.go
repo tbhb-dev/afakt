@@ -45,6 +45,12 @@ func (r registry) SetWorkerLabels(
 	return worker.Record{}, r.err
 }
 
+func (r registry) SetWorkerUnschedulable(
+	context.Context, string, uint64, bool,
+) (worker.Record, error) {
+	return worker.Record{}, r.err
+}
+
 func record(name, version, reason string) worker.Record {
 	var found worker.Record
 

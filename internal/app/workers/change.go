@@ -39,6 +39,26 @@ func (d *Directory) Label(
 	return Worker{current, current.ConditionAt(time.Now(), d.version)}, nil
 }
 
+// Cordon closes the worker that ref names to new workloads, or opens it, if it still has
+// this ID and revision, and returns it as it is then. What runs there, and whether the
+// worker is ready, stay as they are. Asking for the state that it has keeps the
+// revision. It fails like Remove.
+func (d *Directory) Cordon(
+	ctx context.Context, ref, identifier string, revision uint64, unschedulable bool,
+) (Worker, error) {
+	current, err := d.seen(ctx, ref, identifier, revision)
+	if err == nil && current.Unschedulable != unschedulable {
+		current, err = d.registry.SetWorkerUnschedulable(ctx, identifier, revision, unschedulable)
+		err = d.orGone(ctx, identifier, err)
+	}
+
+	if err != nil {
+		return Worker{}, fmt.Errorf("cordon worker: %w", err)
+	}
+
+	return Worker{current, current.ConditionAt(time.Now(), d.version)}, nil
+}
+
 // seen returns the worker that ref names, if it has this ID and revision. It fails with
 // worker.ErrStale if it changed or ref now means another worker, and with
 // worker.ErrNotFound if ref means none.

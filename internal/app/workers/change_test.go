@@ -8,6 +8,7 @@ import (
 	"io"
 	"maps"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -106,5 +107,42 @@ func checkAnswer(t *testing.T, got workers.Worker, rows *table) {
 	if got.Revision != rows.row.Revision || !maps.Equal(got.UserLabels, rows.row.UserLabels) ||
 		got.Ready.Status == "" {
 		t.Errorf("answered %+v", got)
+	}
+}
+
+// Safety: cordon and uncordon write only to the worker with this ID at this revision,
+// keep the revision if the worker is in that state, and leave its readiness alone.
+func TestCordon(t *testing.T) {
+	t.Parallel()
+
+	rows := labeled()
+	rows.row.Version, rows.row.ReportedAt = "dev", time.Now()
+	directory := workers.NewDirectory(rows, "dev", nil)
+
+	for _, step := range []struct {
+		cordon          bool
+		revision, after uint64
+		want            error
+	}{
+		{false, 1, 1, nil}, // It's open already.
+		{true, 1, 2, nil},
+		{true, 2, 2, nil}, // Twice.
+		{false, 1, 2, worker.ErrStale},
+		{false, 2, 3, nil},
+		{false, 3, 3, nil},
+	} {
+		got, err := directory.Cordon(t.Context(), studio, "a", step.revision, step.cordon)
+		if !errors.Is(err, step.want) || rows.row.Revision != step.after ||
+			err == nil && (got.Unschedulable != step.cordon || got.Revision != step.after ||
+				got.Ready.Status != worker.ReadyTrue) {
+			t.Errorf("cordon %t at %d: %v, %+v", step.cordon, step.revision, err, got)
+		}
+	}
+
+	rows.between = func() { rows.gone = true }
+
+	_, err := directory.Cordon(t.Context(), "a", "a", 3, true)
+	if !errors.Is(err, worker.ErrNotFound) || rows.row.Revision != 3 {
+		t.Errorf("removed since the read: %v", err)
 	}
 }

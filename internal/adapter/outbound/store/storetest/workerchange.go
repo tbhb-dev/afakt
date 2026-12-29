@@ -53,6 +53,10 @@ func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) 
 	must(t, err)
 	wantPeople(t, read, changedOnce, labels)
 
+	cordonBeside(t, first, second, read, report)
+
+	read, err = first.ReadWorker(ctx, report.ID)
+	must(t, err)
 	changesBeside(t, first, second, read)
 
 	// A removed worker keeps its row as it was.
@@ -62,11 +66,45 @@ func WorkerChanges(t *testing.T, first, second records.Store, database *sql.DB) 
 
 	_, err = second.SetWorkerLabels(ctx, report.ID, read.Revision, nil)
 	wantError(t, err, worker.ErrStale)
+	_, err = second.SetWorkerUnschedulable(ctx, report.ID, read.Revision, true)
+	wantError(t, err, worker.ErrStale)
 
 	const kept = "SELECT 1 FROM workers WHERE revision=$1 AND removed_at IS NOT NULL"
 
 	must(t, database.QueryRowContext(ctx, kept, read.Revision).Scan(new(int)))
 	execute(t, database, "DELETE FROM workers")
+}
+
+// cordonBeside closes the worker and opens it, with a report in between. Neither
+// touches what the other one wrote.
+func cordonBeside(
+	t *testing.T, first, second records.Store, seen worker.Record, report worker.Report,
+) {
+	t.Helper()
+
+	ctx := t.Context()
+
+	for _, closed := range []bool{true, false} {
+		changed, err := first.SetWorkerUnschedulable(ctx, seen.ID, seen.Revision, closed)
+		must(t, err)
+
+		report.Sequence++
+		must(t, second.SaveWorkerReport(ctx, report))
+
+		read, err := second.ReadWorker(ctx, seen.ID)
+		must(t, err)
+		wantPeople(t, read, seen.Revision+1, seen.UserLabels)
+
+		if changed.Unschedulable != closed || read.Unschedulable != closed {
+			t.Errorf("closed %t: wrote %t, read %t", closed, changed.Unschedulable,
+				read.Unschedulable)
+		}
+
+		_, err = second.SetWorkerUnschedulable(ctx, seen.ID, seen.Revision, !closed)
+		wantError(t, err, worker.ErrStale)
+
+		seen = read
+	}
 }
 
 // changesBeside lets two people change the same revision at once. One of them wins.

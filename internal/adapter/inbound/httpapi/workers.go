@@ -6,6 +6,7 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -33,6 +34,10 @@ type WorkerService interface {
 	Label(
 		ctx context.Context, ref, id string, revision uint64, changes []worker.LabelChange,
 	) (workers.Worker, error)
+	// Cordon closes a worker to new workloads or opens it, under the same condition.
+	Cordon(
+		ctx context.Context, ref, id string, revision uint64, unschedulable bool,
+	) (workers.Worker, error)
 }
 
 // RegisterWorkers adds the routes of workers, for the same callers as RegisterSecrets.
@@ -51,6 +56,8 @@ func RegisterWorkers(mux *http.ServeMux, log *slog.Logger, service WorkerService
 	handle("GET /api/v1/workers/{ref}", viewWorker(service))
 	handle("DELETE /api/v1/workers/{ref}", removeWorker(service))
 	handle("PATCH /api/v1/workers/{ref}", labelWorker(service))
+	handle("POST /api/v1/workers/{ref}/cordon", cordonWorker(service, true))
+	handle("POST /api/v1/workers/{ref}/uncordon", cordonWorker(service, false))
 }
 
 func withoutWorkers(http.ResponseWriter, *http.Request) (int, any, error) {
@@ -105,6 +112,32 @@ func removeWorker(service WorkerService) secretHandler {
 		err = service.Remove(request.Context(), request.PathValue("ref"), identifier, revision)
 
 		return http.StatusNoContent, nil, err
+	}
+}
+
+// cordonWorker closes the worker that If-Match names to new workloads, or opens it. The
+// request has no body.
+func cordonWorker(service WorkerService, unschedulable bool) secretHandler {
+	return func(writer http.ResponseWriter, request *http.Request) (int, any, error) {
+		identifier, revision, err := seenWorker(request)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		// Nothing but the end of the body, and no query, as in readBody.
+		given, err := io.ReadFull(request.Body, make([]byte, 1))
+		if given != 0 || !errors.Is(err, io.EOF) || request.URL.RawQuery != "" {
+			return 0, nil, errInvalidRequest
+		}
+
+		found, err := service.Cordon(
+			request.Context(), request.PathValue("ref"), identifier, revision, unschedulable,
+		)
+		if err != nil {
+			return 0, nil, err
+		}
+
+		return showWorker(writer, found)
 	}
 }
 

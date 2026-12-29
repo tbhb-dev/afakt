@@ -26,6 +26,10 @@ type Registry interface {
 	SetWorkerLabels(
 		ctx context.Context, id string, revision uint64, labels map[string]string,
 	) (worker.Record, error)
+	// SetWorkerUnschedulable does the same for the mark that closes a worker.
+	SetWorkerUnschedulable(
+		ctx context.Context, id string, revision uint64, unschedulable bool,
+	) (worker.Record, error)
 }
 
 // Directory answers what people ask about workers, on the server that holds the
