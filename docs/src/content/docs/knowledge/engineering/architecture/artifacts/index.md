@@ -46,7 +46,7 @@ The main choices:
 - **A version never changes.** It's a list of files, with one entry file. Everyone who opens version 1 sees the same thing.
 - **The files go first, and then the version.** A crash can leave files without a version, and never a version without its files.
 - **A command moves the content, and tools do the rest.** Text that goes through a tool costs the agent tokens, and a command can also send an image.
-- **Each artifact has a host name of its own.** Its page is in a frame that can't use the network, cookies, or stored data. The agent may have read something hostile, so afakt treats each page as a stranger's.
+- **Each artifact has a host name of its own.** Its page is in a frame without cookies, stored data, or files from the network, and with [three known gaps](serving.md#gaps-that-stay). The agent may have read something hostile, so afakt treats each page as a stranger's.
 - **The harnesses are the same as before.** The command and the tools belong to afakt, and don't alter a vendor's program.
 
 ## Compared with other parts
@@ -104,7 +104,7 @@ These pages describe artifacts only. After an approval, each of the following ge
 | [Audit](../audit/actions.md#by-area) | The [actions for artifacts](access.md#audit-records), all in the class API Activity |
 | [Secrets](../secrets/types.md#types) | The type `s3-access-key`, with the server itself as its user |
 | [Workspaces](../workspaces/index.md) | `/output`, its archive, and their faults go away for agents (proposed) |
-| [Agent execution](../agents/execution.md#the-runs-folders) | [The run's folders](../agents/execution.md#the-runs-folders) lose `/output` and declared drafts. The request to delete an agent says what becomes of its artifacts. The [agent profile](../agents/execution.md#the-agent-profile) gets the [two rights](access.md#rights-of-an-agent) |
+| [Agent execution](../agents/execution.md#the-runs-folders) | [The run's folders](../agents/execution.md#the-runs-folders) lose `/output` and declared drafts. The request to delete an agent says what becomes of its artifacts. The [agent profile](../agents/execution.md#the-agent-profile) gets the [two rights](access.md#rights-of-an-agent), and afakt's review profiles set `read: own` |
 | [Agent spec](../agents/spec/fields.md) | `artifacts` in the spec of a task, and in the result. [Rendering](../agents/spec/rendering.md#instructions) adds one sentence to the instructions |
 | [Workload spec](../workloads/spec/index.md) | The neutral field [`collect`](publishing.md#files-that-a-task-names), and in the [VM control API](../workloads/vm-control-api.md#files-and-repository-operations) the use of `fs.list` and `fs.read` for it at the end of a workload |
 | [Project management](../project-management/index.md#parts-of-a-project) | A row for artifacts among the parts of a project |
@@ -180,7 +180,7 @@ For every other fault, somebody sees the error at once, and doesn't need an alar
 Each has a recommendation, and the pages describe that one.
 
 1. **Which address do artifacts have?** Recommendation: [a name for each artifact](serving.md#the-address), with the page in a closed frame.
-2. **May a click in a page lead to another site?** Recommendation: yes, in a new tab. Reports need links to their sources. A hostile page could use that one click to send out what it contains.
+2. **May a click in a page lead to another site?** Recommendation: yes, in a new tab. Reports need links to their sources. A hostile page could use that one click to send out what it contains, but [two gaps](serving.md#gaps-that-stay) work without a click anyway.
 3. **May agents of a project change each other's artifacts by default?** Recommendation: [yes](access.md#rights-of-an-agent). Every earlier version stays, and a profile can forbid it.
 4. **What happens to artifacts that nobody promoted, when somebody deletes their agent?** Recommendation: [the request has to say it](access.md#deletion-of-an-agent), and without an answer the deletion fails.
 5. **Does `/output` go away for agents?** Recommendation: yes, with [named paths](publishing.md#files-that-a-task-names) in its place.

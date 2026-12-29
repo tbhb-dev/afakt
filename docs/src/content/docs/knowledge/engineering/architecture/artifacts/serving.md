@@ -30,7 +30,7 @@ x-afakt-relations:
 
 # Serving artifacts
 
-A person opens an artifact in the browser that they use for everything else. An agent wrote the page, and that agent may have read something hostile. For that reason, the page gets access only to its own files. The web UI, other artifacts, the previews, and the internet are out of its range. The operator has decided that the server sends the files itself, from an address apart from the web UI and the API. The rest of this page is a proposal.
+A person opens an artifact in the browser that they use for everything else. An agent wrote the page, and that agent may have read something hostile. For that reason, the page gets access only to its own files. The web UI, other artifacts, the previews, and the internet are out of its range, with [three gaps](#gaps-that-stay). The operator has decided that the server sends the files itself, from an address apart from the web UI and the API. The rest of this page is a proposal.
 
 ## The address
 
@@ -49,13 +49,13 @@ The alternatives:
 | --- | --- | --- | --- |
 | Address | `ID.artifacts.example.com` | The same | `artifacts.example.com/ID/` |
 | Keeps two artifacts apart | The host name and the frame | The host name only | The frame only. One wrong header, and every artifact can read every other |
-| Keeps a page from sending out what it contains | Yes, except for [two gaps](#gaps-that-stay) | No. A script can move the whole tab to another site, with the data in the address | As with the first |
+| Keeps a page from sending out what it contains | Yes, except for [three gaps](#gaps-that-stay) | No. A script can move the whole tab to another site, with the data in the address | As with the first |
 | Data that an older version stored in the browser | None, because the frame can't store any | Stays, and a newer version runs with it | None |
 | Shows who made the page, and updates it | afakt's own page around it | Only a script in the agent's page could | afakt's own page around it |
 | A page can use the browser's storage | No | Yes | No |
 | On a host | An entry in DNS and a certificate for `*.artifacts.example.com` | The same | One name, and an ordinary certificate |
 
-**The frame alone would be enough if nobody ever made a mistake.** With a name for each artifact, such a mistake affects one artifact, and not all. The third way is the one to take for a host that can't get a certificate for `*`. With and without a frame, the address is the same. Links still work if that part ever changes.
+**The frame alone would be enough if nobody ever made a mistake.** With a name for each artifact, such a mistake affects only one. The third way is for a host that can't get a certificate for `*`. The address is the same without a frame, so links still work if that part ever changes.
 
 ### Trials in browsers
 
@@ -65,7 +65,9 @@ Chromium 160, Firefox 162, and Playwright's build of WebKit 27.2 each opened a t
 | --- | --- | --- |
 | `fetch`, an image, `sendBeacon`, a prefetch, a form, or a frame from another site | Refused in all three | Refused in all three |
 | Moving to another site, with a script, a link, or a refresh in a `meta` tag | **Worked in all three** | Refused in all three |
-| A connection for calls between browsers (WebRTC) | Worked in Chromium and WebKit, and not in Firefox | The same |
+| A connection for calls between browsers (WebRTC) | **Worked in all three** | **Worked in all three** |
+| `dns-prefetch`, which looks up a name, and `preconnect`, which also connects | **Worked in all three,** though in WebKit `dns-prefetch` not every time | **Worked in all three.** `X-DNS-Prefetch-Control: off` only stopped `dns-prefetch` in Firefox |
+| Using the new tab again after a click | Not tried | Refused in all three, but only with the viewer's [`Cross-Origin-Opener-Policy`](#headers) |
 | Storage, reading cookies, and a service worker | Storage worked. A service worker did too, because that policy had no `worker-src`. The cookie has `HttpOnly`, so scripts couldn't read it | Refused in all three |
 | Its own images, scripts, fonts, data files, and relative links | Worked | Worked, with [the headers below](#headers) |
 
@@ -73,7 +75,7 @@ The frame only works with these details. WebKit refuses to load a data file if t
 
 A page of one artifact could send a request to another, and the browser added that one's cookie. Requests from the web UI's name or from a preview didn't get it. In WebKit, some requests from inside the frame had the cookie too. The [checks](#requests-that-the-server-allows) refuse each of these requests.
 
-**Nobody has tried the frame in Safari itself yet, or in any browser on macOS or Windows.** That comes before the [build of the listener](index.md#order-of-the-builds). If the frame fails there, the second way is what's left, with its gap.
+**Nobody has tried the frame in Safari itself yet, or in any browser on macOS or Windows.** That comes before the [build of the listener](index.md#order-of-the-builds). If the frame fails in Safari, Safari only gets downloads, and this design comes back for a new approval.
 
 A variant with a second host name for the files lost. The page could then keep its storage, but WebKit didn't send the cookie from inside the frame.
 
@@ -82,10 +84,10 @@ A variant with a second host name for the files lost. The page could then keep i
 The address shows the **viewer**, a small page from afakt. It has one line with the title, the version, and its maker, and below that a frame with the artifact.
 
 1. The browser requests `/` with the cookie of [its session](#signing-in).
-2. It gets the viewer. The frame's address in there starts with `/_afakt/files/GRANT/`. `GRANT` is a random value of 128 bits for this session and this version.
+2. It gets the viewer. The frame's address in there starts with `/_afakt/files/GRANT/`. `GRANT` is a random value of 128 bits for this session and this version. It counts only at the host name of this artifact.
 3. Inside the frame, the entry file loads its images and scripts with relative addresses. These are below the same `GRANT`.
 
-**The value in the path takes the place of a cookie.** The frame has the attribute `sandbox` without `allow-same-origin`. The browser then treats its page as a stranger to every site, afakt's own included, and [a cookie doesn't come with each request](../../../../../../constraints/sandboxed-page-cookies.yaml) from it. Chromium and Firefox left it out for all files in the trial, and WebKit for modules and data files. The page can read the value in its own address. That gives it nothing new, because the value opens only the files of its own version, and only for as long as the session lasts.
+**The value in the path takes the place of a cookie.** The frame has the attribute `sandbox` without `allow-same-origin`. The browser then treats its page as a stranger to every site, and [a cookie doesn't come with each request](../../../../../../constraints/sandboxed-page-cookies.yaml) from it. Chromium and Firefox left it out for all files in the trial, and WebKit for modules and data files. The page can read the value in its own address. That gives it nothing new, because the value opens only the files of its own version, and only during the session.
 
 **The frame is also what keeps the page in place.** A browser's policy [has no rule for where a page moves itself](../../../../../../constraints/csp-page-navigation.yaml). But the viewer's policy says which addresses its frame may have. The browser checks each move inside the frame against that.
 
@@ -98,7 +100,7 @@ What the viewer does with an entry file depends on its [media type](model.md#med
 | Markdown, text, tables, JSON | As plain text in the frame. Markdown as a formatted page comes later |
 | Everything else, also PDF | A button to download it |
 
-**An open page updates itself.** In a visible tab, the viewer checks for a newer version every 5 seconds. If it finds one, it loads the frame again, and the line at the top shows the new number. Whatever somebody typed into the page disappears with that. A person who opened [a fixed version](#paths) keeps seeing that one.
+**An open page updates itself.** In a visible tab, the viewer checks for a newer version every 5 seconds. If it finds one, it loads the frame again, and the line at the top shows the new number. That clears whatever somebody typed there. A person who opened [a fixed version](#paths) keeps seeing that one.
 
 ### Paths
 
@@ -108,8 +110,9 @@ What the viewer does with an entry file depends on its [media type](model.md#med
 | `/data/tests.csv` | The viewer, with that file |
 | `/?version=2`, `/data/tests.csv?version=2` | The same for version 2, also after a newer one |
 | `/_afakt/files/GRANT/…` | A file, for the frame only. As a whole page, it leads to the viewer |
-| `/_afakt/download/…` | A file as a download, with the session's cookie |
-| `/_afakt/…` | The viewer's own files, the sign-in, and the question for the newest version |
+| `/_afakt/download/…` | A file as a download, with the session's cookie. It never opens as a page |
+| `/_afakt/viewer/…` | The viewer's own files, and the question for the newest version |
+| `/_afakt/enter` | The sign-in |
 
 - **A relative link between two files works,** because the paths below `GRANT` are the paths of the version. The address at the top doesn't change with it.
 - **An anchor such as `#results` works too.** The viewer passes it on to the frame.
@@ -149,22 +152,22 @@ The listener has a router and a port of its own, with nothing of the API on it. 
 | --- | --- |
 | `Host` is the name of an artifact below the domain in the settings | A page that points its own name at the server |
 | The viewer and the downloads need the cookie. `Sec-Fetch-Site` is `same-origin` or `none`, except for a link that opens a whole page with `GET` | Requests from another artifact's page |
-| A file needs a valid `GRANT`, and its page only opens in a frame (`Sec-Fetch-Dest`) | A file as a page of its own, outside the frame |
+| A file needs a valid `GRANT` of this artifact, and its page only opens in a frame (`Sec-Fetch-Dest`) | A file as a page of its own, outside the frame |
 | `POST` only to `/_afakt/enter` | Everything that would change something |
 
 The other direction needs a check too. The web UI's backend already [refuses each request from another page](../web-ui/bff.md#checks-of-each-request), and an artifact's page is one.
 
 ## Headers
 
-The viewer:
+`HOST` is the artifact's own address, such as `https://ID.artifacts.example.com`. The viewer:
 
 | Header | Value |
 | --- | --- |
-| `Content-Security-Policy` | `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
+| `Content-Security-Policy` | `default-src 'none'; script-src HOST/_afakt/viewer/; style-src HOST/_afakt/viewer/; connect-src HOST/_afakt/viewer/; frame-src HOST/_afakt/files/; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` |
 | `Cross-Origin-Opener-Policy` | `same-origin` |
 | `Cache-Control` | `no-store` |
 
-A file, where `HOST` is the artifact's own address, such as `https://ID.artifacts.example.com`:
+A file in the frame:
 
 | Header | Value |
 | --- | --- |
@@ -174,10 +177,14 @@ A file, where `HOST` is the artifact's own address, such as `https://ID.artifact
 | `Cache-Control` | `private, no-cache`, with the digest as `ETag` |
 | `Content-Type` | The [stored type](model.md#media-types), and `charset=utf-8` for text |
 
-Both also have `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`. The second keeps the `GRANT` out of requests to other sites.
+A download has the same policy, `Cache-Control`, and `Content-Type`. It also has `Content-Disposition: attachment`. Without that, an HTML file would open under afakt's own address as a page that looks trusted, right beside the viewer.
 
-- **The policy repeats the sandbox of the frame.** If a file ever opened outside the frame, it would still be a stranger there.
-- **Scripts inside the page are fine.** In other places, such a policy keeps strangers' scripts out of a trusted page. Here, the whole page is the stranger.
+All three also have `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: off`, and `Referrer-Policy: no-referrer`. The last one keeps the `GRANT` out of requests to other sites.
+
+- **The viewer's policy names paths,** because `'self'` would also allow the agent's files. The title, the note, and filenames come from an agent too. The viewer inserts them as text.
+- **`Cross-Origin-Opener-Policy` limits a click to one address.** Without it, the page gets a handle to the new tab, and can send content through it again and again. With it, a frame of another origin gets none, as a note in [the HTML standard](https://html.spec.whatwg.org/multipage/document-sequences.html#the-rules-for-choosing-a-navigable) says.
+- **A file's policy repeats the sandbox of the frame.** If a file ever opened outside the frame, it would still be a stranger there.
+- **Scripts inside the page are fine,** because the whole page is a stranger here.
 - **The browser may keep a file, but has to ask each time.** The server then answers `304` without the content, or `410` after a deletion.
 - **Go's `net/http` does the rest,** such as parts of a video and conditional requests.
 
@@ -185,7 +192,7 @@ Both also have `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referr
 
 | A page can | [A page can't](../../../../../../requirements/server/artifact-page-no-network.yaml) |
 | --- | --- |
-| Run scripts, and show whatever they draw | Load or send anything over the network by itself |
+| Run scripts, and show whatever they draw | Load or send anything over the network by itself. The exceptions are [WebRTC and lookups of names](#gaps-that-stay) |
 | Load every file of its own version | Read another version, another artifact, or a preview |
 | Open a link in a new tab after a click | Move its own tab to another site, or submit a form |
 | | [Call afakt](../../../../../../requirements/server/artifact-page-no-access.yaml), see the web UI, or act for the person |
@@ -193,19 +200,14 @@ Both also have `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referr
 
 ### Libraries
 
-**They have to come along as files.** An agent puts a library for charts into the folder and refers to it with a relative path. Other systems for such pages allow some well-known hosts for scripts. afakt doesn't (proposed):
-
-- A request there tells somebody else that a person reads this page now.
-- The library's host could change what a version shows.
-- Without the internet, the page would be empty.
-
-Equal files take room only once in a project. A library that builds code from text with `eval` doesn't work.
+**They have to come along as files.** An agent puts a library for charts into the folder and refers to it with a relative path. Other systems for such pages allow some well-known hosts for scripts. afakt doesn't (proposed). A request there tells somebody else that a person reads this page now. The library's host could change what a version shows. Without the internet, the page would be empty. Equal files take room only once in a project. A library that builds code from text with `eval` doesn't work.
 
 ### Gaps that stay
 
-- **A click.** A page can make its whole area a link. With one click, it can then open another site, with its content in the address. In return, links to sources work. A page's content is what its agent knew, so this matters most for an agent that can't send anything out itself, because of its [network rules](../workloads/network-policies.md).
-- **WebRTC.** The policy has `webrtc 'block'` from [the draft standard](https://www.w3.org/TR/CSP3/#directive-webrtc), but Chromium and WebKit ignored it in the trial. A page can use it to send some bytes to a server of its choice.
-- **A page can lie.** It can look like afakt's sign-in, for example. The line at the top always says that an agent made it, and what somebody types has no way out except for the two above.
+- **A click.** A page can make its whole area a link. With one click, it can then open another site, with its content in the address. In return, links to sources work. All three gaps matter most for an agent that can't send anything out itself, because of its [network rules](../workloads/network-policies.md).
+- **WebRTC.** The policy has `webrtc 'block'` from [the draft standard](https://www.w3.org/TR/CSP3/#directive-webrtc), but all three browsers ignored it in the trial. A page can use it without a click to send some bytes to a server of its choice.
+- **Lookups of names.** The policy didn't stop `dns-prefetch` and `preconnect` in any of the three browsers. A page can put pieces of its content into the names that it looks up, also without a click.
+- **A page can lie.** It can look like afakt's sign-in, for example. The line at the top always says that an agent made it, and what somebody types has no way out except for the three above.
 - **Popups without a click** depend on the browser's own blocker. The trial only covered the frame with a click.
 
 ### Later capabilities
@@ -234,10 +236,13 @@ Each would be off, and a person would allow it for one artifact:
 
 ## Tests that have to pass
 
-- The [trial](#trials-in-browsers) as a test in Chromium, Firefox, and WebKit, with each way out as a case of its own. A new version of a browser that opens one of them fails it.
+- The [trial](#trials-in-browsers) as a test in Chromium, Firefox, and WebKit, with each way out as a case of its own, also the known gaps. A new version of a browser that opens or closes one of them fails it.
 - The same by hand in Safari on a Mac, before the first release that has the listener.
-- A page of one artifact requests another one's files. It gets `403`, also with that artifact's cookie.
+- A page of one artifact requests another one's files. It gets `403`, also with that artifact's cookie, or with its own `GRANT`.
 - A file's address opens as a whole page, and leads to the viewer.
 - The one-time code works once, not after 30 seconds, and not for another artifact.
 - An artifact goes while its page is open. The next question of the viewer gets `410`, and so does each file.
 - An HTML file whose name ends in `.txt` opens as text.
+- The download address of an HTML file saves the file, and no page opens.
+- The viewer shows a title, a note, and a filename with HTML in them as plain characters.
+- After a click, `window.open` in the page returns `null`.
