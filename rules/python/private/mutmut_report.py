@@ -342,8 +342,6 @@ def max_children() -> list[str]:
     CPU quota can be far below. The count is the quota over its period,
     rounded up, at least 1. Nothing is returned when no quota is set, the
     files don't hold integers, or the count is not below the CPU count.
-    cpu_quota.sh in setup-bazel-ci implements the same rule: keep the two in
-    step.
     """
     fields = read_text(CPU_MAX).split()
     if not fields:
