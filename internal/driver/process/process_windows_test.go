@@ -5,7 +5,6 @@ package process_test
 
 import (
 	"bufio"
-	"errors"
 	"os"
 	"os/exec"
 	"strconv"
@@ -97,15 +96,8 @@ func TestDetachInJob(t *testing.T) {
 	}
 }
 
-func TestSignatureCapabilityMatrix(t *testing.T) {
+func TestGroups(t *testing.T) {
 	t.Parallel()
-
-	for _, requirement := range []string{"", "anchor apple"} {
-		signed, err := process.Signed(t.Context(), os.Args[0], requirement)
-		if signed || !errors.Is(err, errors.ErrUnsupported) {
-			t.Errorf("requirement %q gave %t, %v; want unsupported", requirement, signed, err)
-		}
-	}
 
 	if process.Groups() {
 		t.Error("Windows can't end a process group")

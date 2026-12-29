@@ -84,7 +84,7 @@ First, the client connects to `control` and sends 33 bytes: the 32-byte key, the
 
 - **The key** is 32 random bytes, made by `create` for this workload. The supervisor gets it on standard input, so it isn't in the arguments or the environment. The comparison takes constant time.
 - **After a wrong key,** the supervisor closes the connection without an answer.
-- **A client has 1 second** to send the 33 bytes. At most 64 connections can be in that state, and others wait in the socket's backlog.
+- **A client has 1 second** to send the 33 bytes.
 - **`R` waits until the guest is ready,** because the socket exists before the guest has booted. `S` and `K` work during the boot too.
 
 For `R`, the client then sends one JSON-RPC request of at most 64 KiB, and has 5 seconds for it. The supervisor checks it against the schema of the call. It refuses a command with more than 4,096 words. After an `exec` or `attach`, input and output use the same connection. For a main process that starts with `attach`, the provider sets `stdin`, `tty`, and `TERM` in `container.create` from `WorkloadSpec.Streams` (refusing `tty` without `stdin` before boot), and `attach` forwards an optional `tty_size` to `container.start` when the container has a terminal.

@@ -22,7 +22,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -47,7 +46,7 @@ func (f fakeCreator) Prepare(
 	ctx context.Context, record secret.Secret, skipTool bool,
 ) (string, error) {
 	_, err := f(ctx, secrets.NewSecret{
-		Record: record, Value: port.NewSecretValue(nil), SkipCheck: skipTool, Actor: "",
+		Record: record, Value: secret.NewBytes(nil), SkipCheck: skipTool, Actor: "",
 	})
 
 	return fmt.Sprintf("/%s/%s/%t", record.ProjectID, record.Name, skipTool), err
@@ -222,7 +221,6 @@ func answerTests(good string) []answerTest {
 		{dryRun, newSecret + "}", secret.ErrNoSecretStore, 503, "Mac's keychain so far"},
 		{dryRun, newSecret + "}", secrets.ErrPostgres, 503, "postgres_url in its"},
 		{dryRun, newSecret + "}", secrets.ErrMemoryDatabase, 503, "only in memory"},
-		{dryRun, newSecret + "}", secrets.ErrOpenFolder, 503, "chmod go-w"},
 		{"", good, secret.ErrSecretStoreUnavailable, 503, "see the server's log"},
 		{"", good, secrets.ErrAuditUnavailable, 503, "audit-unavailable"},
 	}

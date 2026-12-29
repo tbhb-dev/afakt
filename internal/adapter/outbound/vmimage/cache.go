@@ -171,33 +171,21 @@ func untilDone(ctx context.Context, source io.Reader) io.Reader {
 
 // openRegular opens a regular file, creating it when opened for writing.
 func openRegular(path string, flags int) (*os.File, error) {
-	before, err := os.Lstat(path)
-	create := errors.Is(err, os.ErrNotExist) && flags == os.O_RDWR
+	info, err := os.Lstat(path)
 
 	switch {
-	case create:
+	case errors.Is(err, os.ErrNotExist) && flags == os.O_RDWR:
 		flags |= os.O_CREATE | os.O_EXCL
 	case err != nil:
 		return nil, errors.Join(err)
-	case !before.Mode().IsRegular() || !os.SameFile(before, before):
-		// SameFile loads the file ID on Windows before the open.
+	case !info.Mode().IsRegular():
 		return nil, ErrMismatch
 	}
 
 	//nolint:gosec // A cache file, or a copy of one.
 	file, err := os.OpenFile(path, flags, privateFile)
-	if err != nil || create {
-		return file, errors.Join(err)
-	}
 
-	after, err := file.Stat()
-	if err != nil || !os.SameFile(before, after) {
-		_ = file.Close()
-
-		return nil, errors.Join(err, ErrMismatch)
-	}
-
-	return file, nil
+	return file, errors.Join(err)
 }
 
 func verify(ctx context.Context, path string, blob Blob) error {

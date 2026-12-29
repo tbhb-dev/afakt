@@ -72,7 +72,7 @@ Cloud Hypervisor, which is part of a release for Linux, has [an error of its own
 
 It starts nothing. A program somewhere else on the computer doesn't count, because it could be from another version.
 
-If a new release fails its trial, `afaktup update` tries it again after 10, 20, 40, and then every 60 minutes. Only the second try downloads it again. A newer release doesn't wait. Once `afakt` and `afaktup` are both on the newest release, `afaktup update` reports success, even if a program is missing. Only `afaktup install` repairs that.
+If a new release fails its trial, `afaktup update` tries it again after 10, 20, 40, and then every 60 minutes. Only the second try downloads it again. A newer release doesn't wait. Once `afakt` and `afaktup` are both on the newest release, `afaktup update` reports success, even if a program is missing. Only `afaktup install` repairs that. On a Mac, `afaktup service enable updater` lets the system run `afaktup update` every five minutes.
 
 ### What to do
 

@@ -31,6 +31,10 @@ This page is a proposal, except for the [settled points](../work-management/inde
 | [Knowledge base](#knowledge-bases) | The files with its needs and requirements, among others | 0 or 1 |
 | [Systems](../work-management/requirements.md#systems) | How it's built. They come from the knowledge base | Any |
 | [Work items](../work-management/work-items.md) | The work on it | Any |
+| [Release settings](../release-management/index.md#settings-of-a-product) | When, how, and where it comes out | 5 |
+| [Releases](../release-management/releases.md) | Its versions | Any |
+| [Environments](../change-management/environments.md#environments) | Where it runs | Any |
+| [Incidents](../incident-management/incidents.md) and [problems](../problem-management/problems.md) | When it failed its users, and why | Any |
 
 **The record is in afakt and not in a repository.** A new product starts with a name and a description. Its repository and its knowledge base follow from the first work items.
 
@@ -53,4 +57,4 @@ A **knowledge base** says what a product is and what it has to do. It has the pr
 
 ## Later
 
-More can belong to a product as the model grows, such as releases, environments, health, and a roadmap.
+More can belong to a product as the model grows, such as health and a roadmap.

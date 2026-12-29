@@ -107,7 +107,7 @@ func clientTo(path string) *http.Transport {
 
 func serving(own func(net.Conn) bool, to gateway) func(context.Context, net.Listener) error {
 	return func(ctx context.Context, listener net.Listener) error {
-		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, own, to)
+		return supervisorlink.Serve(ctx, slog.New(slog.DiscardHandler), listener, own, to, nil)
 	}
 }
 

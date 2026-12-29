@@ -16,6 +16,7 @@ import (
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -130,14 +131,15 @@ var secretProblems = []struct {
 	{secret.ErrNotFound, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{typeid.ErrID, http.StatusNotFound, "secret-not-found", "no such secret"},
 	{llmprofile.ErrNotReady, unprocessable, "profile-not-ready", "the LLM profile is not ready"},
-	{workload.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
-	{workload.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
+	{agent.ErrLaunchNotFound, http.StatusNotFound, "launch-not-found", "no such agent launch"},
+	{agent.ErrLaunchUnacknowledged, unavailable, "temporal-unavailable", "Temporal did not " +
 		"acknowledge the launch. The workflow may have started. Read the result at Location " +
 		"before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
-	{workload.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
-	{errRequestTooLarge, tooLarge, "request-too-large", "the request is over 64 KiB"},
+	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
 	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},
 	{secret.ErrInvalidName, unprocessable, "invalid-name", nameRule},
 	{secrets.ErrUnknownType, unprocessable, "unknown-type", "afakt has no such secret type"},
@@ -160,7 +162,7 @@ var secretProblems = []struct {
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
-	{workload.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
+	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
 		"create secrets, because afakt can only keep them in a Mac's keychain so far"},
@@ -170,13 +172,9 @@ var secretProblems = []struct {
 	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
 		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
 		"a folder of your own, and start it again"},
-	{secrets.ErrOpenFolder, unavailable, storeDown, "this server can't create " +
-		"secrets, because another user could change its data folder or one above it. The " +
-		"warning at the start of its log names that folder. Make it yours, take away the " +
-		"others' write permission with chmod go-w, and start the server again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
-	{secrets.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
+	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +
 		"the previous record still exists."},

@@ -32,12 +32,13 @@ var logAnswer = regexp.MustCompile("^([0-9a-f]{40}|[0-9a-f]{64}) (-?[0-9]+)\n$")
 // Repository reads the repositories on this computer.
 type Repository struct{}
 
-// Bundle makes a bundle with the files of the checked-out commit in folder and
-// nothing else. The caller closes the bundle's file, which has no name.
+// Bundle makes a bundle with the files of one commit of the repository in folder and
+// nothing else. commit is a whole ID, or "" for the checked-out commit. The caller closes
+// the bundle's file, which has no name.
 func (Repository) Bundle(
-	ctx context.Context, folder string,
+	ctx context.Context, folder, commit string,
 ) (workload.BundleInfo, io.ReadCloser, error) {
-	made, err := makeBundle(ctx, folder)
+	made, err := makeBundle(ctx, folder, commit)
 	if err != nil {
 		var none workload.BundleInfo
 
@@ -54,13 +55,13 @@ type packed struct {
 	file *os.File // At its start.
 }
 
-func makeBundle(ctx context.Context, folder string) (*packed, error) {
+func makeBundle(ctx context.Context, folder, commit string) (*packed, error) {
 	found, err := find(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	head, err := found.head(ctx, folder)
+	head, err := found.head(ctx, folder, commit)
 	if err != nil {
 		return nil, fmt.Errorf("read the repository in %q: %w", folder, err)
 	}

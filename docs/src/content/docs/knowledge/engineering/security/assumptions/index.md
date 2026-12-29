@@ -7,7 +7,7 @@ sidebar:
 description: "What the threat model takes as true, and what happens if it isn't."
 tags: [afakt, security, threat-model, maestro]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-28"
 ---
 
 # Assumptions
@@ -16,7 +16,7 @@ The model depends on these. Each page says what follows if the assumption is wro
 
 | ID | Assumption |
 | --- | --- |
-| [A1](one-person-per-account.md) | One person uses the account that runs afakt |
+| [A1](trusted-computers.md) | The user trusts their own computers, and every account on them |
 | [A2](no-secrets-in-guests.md) | The user doesn't put secrets into a guest, by hand or in a commit that they copy |
 | [A3](hypervisor-isolation.md) | The hypervisor isolates a guest from the computer and from other guests |
 | [A4](registry-serves-published-images.md) | GitHub's container registry serves what afakt's CI published |

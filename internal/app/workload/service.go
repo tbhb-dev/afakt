@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
+// Package workload creates, runs, enters, and deletes workloads.
 package workload
 
 import (
 	"context"
 	"errors"
 	"io"
-	"os"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
@@ -107,7 +107,7 @@ func (s Service) Exec(ctx context.Context, workloadID string, args []string,
 
 // Shell opens a terminal in a live local workload.
 func (s Service) Shell(ctx context.Context, workloadID, terminalType string,
-	stdin *os.File, stdout, stderr io.Writer,
+	stdin io.Reader, stdout, stderr io.Writer,
 ) (int, error) {
 	if s.Unavailable != nil {
 		return 0, s.Unavailable

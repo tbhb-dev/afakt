@@ -107,7 +107,7 @@ On all three, a workload's process gets files of its own workload only. These ru
 
 - **Nothing that one workload can write is the input of another.** Kernels, base disks, and images are read-only for the hypervisor process. On Windows, the grant for a file always includes writing. To prevent sharing a writable file, each workload gets its own copy there (proposed for the read-only disks).
 - **The workload's folder has two parts.** The hypervisor process has access to the one with its disks. The workload's configuration, the quarantine flag, and the control key are in the other one. The control socket is outside the folder.
-- **On Linux, `bubblewrap` comes from `/usr/bin/bwrap`** and from nowhere else, and only root may be able to change it. A program in the user's `PATH` could otherwise replace the sandbox.
+- **On Linux, `bubblewrap` comes from `/usr/bin/bwrap`** and from nowhere else. A program in the user's `PATH` could otherwise replace the sandbox.
 - **The filter around `cloud-hypervisor` refuses new namespaces,** even though `bubblewrap` does so too. The hypervisor's own filter allows them, and one layer isn't enough for something that opens so much of the kernel.
 
 ## Proxy
