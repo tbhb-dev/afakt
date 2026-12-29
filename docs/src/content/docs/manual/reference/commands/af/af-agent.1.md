@@ -20,7 +20,7 @@ af-agent - check agent actions
 ## Synopsis
 
 ```text
-af agent check-command --hook NAME --list FILE
+af agent check-command
 ```
 
 ## Commands

@@ -42,7 +42,10 @@ func FuzzHook(f *testing.F) {
 
 		status := cmdutil.Exit(cmd.Execute(), io.Discard, mode)
 		denied := status == 0 && strings.Contains(out.String(), `"permissionDecision":"deny"`) &&
-			log.String() == "af: refused: make\\ntest\n"
+			strings.HasPrefix(
+				log.String(),
+				"af: refused: ",
+			) && strings.Count(log.String(), "\n") == 1
 
 		if !denied && (status != 2 || out.Len() != 0) {
 			t.Errorf("exit %d, output %q, log %q", status, out.String(), log.String())

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -55,51 +56,26 @@ func call(node syntax.Node) []string {
 	case *syntax.CallExpr:
 		words := make([]string, len(cmd.Args))
 		for i, word := range cmd.Args {
-			words[i] = value(word)
+			syntax.SplitBraces(word)
+
+			words[i] = value(word.Parts, escaped)
 		}
 
 		return words
 	case *syntax.DeclClause:
-		return declaration(cmd)
+		// With assignments alone, export and its like need no entry.
+		if len(cmd.Args) == 0 ||
+			slices.ContainsFunc(cmd.Args, func(arg *syntax.Assign) bool { return arg.Naked }) {
+			return []string{cmd.Variant.Value, agent.Unfixed}
+		}
 	case *syntax.LetClause:
 		return []string{"let", agent.Unfixed}
-	default:
-		return nil
 	}
+
+	return nil
 }
 
-// An assignment can't be an option, so only the other words count. With
-// assignments alone, export and its like need no entry.
-func declaration(cmd *syntax.DeclClause) []string {
-	words := []string{cmd.Variant.Value}
-
-	for _, arg := range cmd.Args {
-		switch {
-		case arg.Naked && arg.Value != nil:
-			words = append(words, value(arg.Value))
-		case arg.Naked:
-			words = append(words, arg.Name.Value)
-		}
-	}
-
-	if len(words) == 1 && len(cmd.Args) != 0 {
-		return nil
-	}
-
-	return words
-}
-
-func value(word *syntax.Word) string {
-	// SplitBraces changes the word, and the walk still needs the original.
-	split := *word
-	if syntax.SplitBraces(&split) {
-		return agent.Unfixed
-	}
-
-	return join(word.Parts, escaped)
-}
-
-func join(parts []syntax.WordPart, escape *regexp.Regexp) string {
+func value(parts []syntax.WordPart, escape *regexp.Regexp) string {
 	var word strings.Builder
 
 	for _, part := range parts {
@@ -114,7 +90,7 @@ func join(parts []syntax.WordPart, escape *regexp.Regexp) string {
 				word.WriteString(agent.Unfixed)
 			}
 		case *syntax.DblQuoted:
-			word.WriteString(join(part.Parts, quotedEscaped))
+			word.WriteString(value(part.Parts, quotedEscaped))
 		default:
 			word.WriteString(agent.Unfixed)
 		}

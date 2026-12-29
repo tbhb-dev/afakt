@@ -1,3 +1,0 @@
-go test fuzz v1
-string("cat")
-string("[{\"command\":\"cat\",\"refused_options\":42}]")

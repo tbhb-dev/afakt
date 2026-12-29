@@ -20,8 +20,8 @@ x-afakt-tests:
 x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
 x-afakt-code:
-  - file: internal/adapter/outbound/shellguard/shellguard.go
-    names: [readList, Refusal]
+  - file: internal/domain/agent/commands.go
+    names: [ParseAllowedCommands]
 ---
 
 # The hook has no usable command list
@@ -30,7 +30,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Command-line tool](../../../../../systems/command-line-tool.yaml) | Fail | 2 | 2 | 4 | Reproduced | Stand in |
 
-[The shell hook](../../../manual/reference/commands/af/af-agent-check-command.1.md) needs a file with the commands that the caller allows. It reads the file on each call.
+[The shell hook](../../../manual/reference/commands/af/af-agent-check-command.1.md) reads the commands that the caller allows from the variable `AFAKT_ALLOWED_COMMANDS`, on each call.
 
 ## Effect
 
@@ -38,25 +38,25 @@ The agent can't run a shell command through the hook until the caller fixes the 
 
 ## Cause
 
-At `d22cf3a92` on Linux, a missing file, a directory, a file without read permission, broken JSON and an empty array all gave the same refusal. The test uses a directory for a read error. Probability is 2, a guess.
+In the tests, a missing variable, broken JSON, an unknown field, a repeated command and a list over 8 KiB all give status 2. An empty array is a valid list that allows nothing. Probability is 2, a guess.
 
 ## Prevention
 
-The caller can check the file as the user who runs the hook before starting the agent.
+The caller can try the list with one hook call before starting the agent.
 
 ## Detection
 
-The answer says `The command list is missing, unreadable or empty.`
+Standard error says `the list of allowed commands is missing or invalid`.
 
 ## Handling
 
 ### What afakt does
 
-It refuses the call. The next call reads the file again.
+It returns 2 to block the call.
 
 ### What to do
 
-Check the path after `--list` and the file's permissions. Give the hook a JSON array with at least one entry. Each entry needs a program name in `command`.
+Give the hook's environment a JSON array in `AFAKT_ALLOWED_COMMANDS`. Each entry needs a program name in `command`, and each command stands in the list once.
 
 ### Not built yet
 

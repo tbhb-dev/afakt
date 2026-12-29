@@ -24,68 +24,70 @@ af-agent-check-command - check every Bash command against a list
 ## Synopsis
 
 ```text
-af agent check-command --hook NAME --list FILE
+AFAKT_ALLOWED_COMMANDS=LIST af agent check-command
 ```
 
 ## Description
 
 Before running a shell tool, Claude Code or Codex can send one JSON object to `af` on standard input. If any command in the Bash text fails the check, the harness refuses the whole call before the first command starts.
 
-`af` checks both sides of a pipe, conditions, loops, groups such as `(cd src && cat a)`, and assignments. It finds command and process substitutions, including commands inside `[[ … ]]` and in a here document that the shell expands. With a quoted delimiter such as `<<'EOF'`, the body is data.
+From that object, `af` needs `hook_event_name`, `tool_name`, and `tool_input.command`. The event is `PreToolUse`, or `PreSkillShellCommand` for commands inside a skill of Claude Code. `af` refuses every tool except `Bash`.
+
+`af` checks both sides of a pipe, conditions, loops, functions, and groups such as `(cd src && cat a)`. It also finds command and process substitutions, including those inside `[[ … ]]` and in a here document that the shell expands. With a quoted delimiter such as `<<'EOF'`, the body is data.
 
 This check helps an agent avoid mistakes. It can't stop a hostile agent or make a review read-only. Redirections can write files, and an assignment can change `PATH`. An allowed program can start other programs. Codex leaves its choice of shell and any input to a running program out of the hook call.
 
-## Options
+## Environment
 
-`--hook NAME`
-: Use `claude` for Claude Code or `codex` for Codex. Both send `PreToolUse` in `hook_event_name`. Claude Code can also send `PreSkillShellCommand`. Set `tool_name` to `Bash` and put the shell text in `tool_input.command`.
+`AFAKT_ALLOWED_COMMANDS`
+: A JSON array of at most 8 KiB with the allowed commands. With `[]`, the check refuses every command.
 
-`--list FILE`
-: Read a JSON array of allowed commands from this file. A missing, unreadable, invalid, or empty list refuses every call.
-
-## List
-
-Each entry needs a command and can also restrict its options.
+Each entry has these fields:
 
 `command`
-: The program name and any words that must follow it, separated by spaces. `git diff` allows `git diff HEAD`, and `git` alone allows every Git subcommand. A variable in place of the program name fails the check.
+: The program name and any words that must directly follow it, with one space between them. `git diff` allows `git diff HEAD`, and `git` alone allows every Git subcommand. `/usr/bin/git` needs its own entry. Each command can stand in the list once.
 
 `refused_options`
-: An optional array of options that rule out this match. `--output` also matches `--output=a`, and `-i` matches `-ni`. The check stops looking for options at `--`. It doesn't recognize shortened long options.
+: An optional array of options that the command may not have. `--output` also matches `--output=a`, and `-i` matches every group of short options with that letter, such as `-ni`. A longer option with one dash, such as `-exec`, matches only the whole word. The check doesn't recognize shortened long options.
 
-Each command must match at least one entry. Words have to occur in order, so `git -C repo diff` doesn't match `git diff`.
+## Matching
 
-The check treats `env`, `command`, `xargs`, `sh`, and `bash` as programs in their own right. Listing one can let it run other commands. For example, `command -v` allows a lookup, while `command` alone also allows execution.
+- If more than one entry matches, the one with the most words decides.
+- The check skips assignments, `[[ … ]]`, `(( … ))`, `time`, and redirections. The commands inside them need entries. Shell commands such as `cd` and `echo` need entries.
+- The program and the words of the entry can't come from a variable or a substitution.
+- Refused options count in every later word, also after `--`. Write a file with such a name as `./-O`. If the entry refuses any option, a word with a variable, a substitution, or braces fails the check.
+- For `git`, the subcommand has to come first. The check refuses options before it, such as `-C` or `-c`.
+- `env`, `command`, `xargs`, `sh`, and `bash` need entries of their own. Such an entry lets them run any other command.
 
 ## Exit status
 
 `0`
-: With empty standard output, the harness continues its other checks. For a refusal, including a Bash syntax error, `af` writes one JSON object to standard output. Its `hookSpecificOutput` field contains `permissionDecision` set to `deny`, the reason in `permissionDecisionReason`, and the original event in `hookEventName`.
+: With empty standard output, the harness continues its other checks. For a refusal, `af` writes one JSON object to standard output. Its `hookSpecificOutput` field contains `permissionDecision` set to `deny`, the reason in `permissionDecisionReason`, and the original event in `hookEventName`. Invalid Bash gets a refusal, too.
 
 `2`
-: Block the call because of a usage error, bad hook input, or a failure to write the answer. Look on standard error for the reason.
+: The check itself failed. The harness blocks the call. The list or the hook call is missing or invalid, the command has an argument, or `af` couldn't write the answer. Look on standard error for the reason.
 
-On each JSON refusal, `af` tries to append one line to the workload's standard error through `/proc/1/fd/2`. It writes `af: refused:` followed by the shell text. A failed write leaves the decision in place.
+On each JSON refusal, `af` tries to append one line to the workload's standard error through `/proc/1/fd/2`. The line starts with `af: refused:` and has the refused command. A failed write leaves the decision in place.
 
 ## Examples
 
-Allow a file read and a Git diff without an output file. The caller supplies the list.
+Allow a file read and a Git diff without an output file.
 
 ```sh
-printf '%s\n' '[{"command":"cat"},{"command":"git diff","refused_options":["--output"]}]' >commands.json
+export AFAKT_ALLOWED_COMMANDS='[{"command":"cat"},{"command":"git diff","refused_options":["--output"]}]'
 echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"git diff HEAD"}}' |
-  af agent check-command --hook claude --list commands.json
+  af agent check-command
 ```
 
 The harness blocks this whole pipeline because the list leaves out `make test`.
 
 ```sh
 echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a | make test"}}' |
-  af agent check-command --hook codex --list commands.json
+  af agent check-command
 ```
 
 ```json
-{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The list does not permit make test."}}
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"af: refused: make test"}}
 ```
 
 ## See also

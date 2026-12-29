@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -16,66 +17,50 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
-const (
-	block  = 2
-	failed = "check-failed"
-)
+const block = 2
 
 var errInput = errors.New("expected a hook call for a shell command on standard input")
-
-type answer struct {
-	event, refused string
-	err            error
-}
 
 // NewCmdCheckCommand constructs the hook command.
 func NewCmdCheckCommand(deps factory.Factory) *cobra.Command {
 	cmd := new(cobra.Command)
-	cmd.Use = "check-command"
-	cmd.Short = "Check every Bash command against a list"
+	cmd.Use, cmd.Short = "check-command", "Check every Bash command against a list"
 	cmd.Long = cmd.Short + ". Exit 0 for silence or a JSON denial, and 2 to block on error."
 	cmd.Example = `  echo '{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a"}}' |
     AFAKT_ALLOWED_COMMANDS='[{"command":"cat"}]' af agent check-command`
-	cmd.Args = func(command *cobra.Command, args []string) error {
-		return blocked("usage", cobra.NoArgs(command, args))
-	}
-	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return blocked("usage", err) })
+	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
 	cmd.RunE = func(command *cobra.Command, _ []string) error {
-		return blocked(failed, reply(deps, check(deps, command.InOrStdin())))
+		err := answer(deps, command.InOrStdin())
+		if err != nil {
+			return cmdutil.ChildExit(block, cmdutil.NewCodeError("check-failed", err.Error()))
+		}
+
+		return nil
 	}
 
 	return cmd
 }
 
-func blocked(code string, err error) error {
-	if err == nil {
-		return nil
+func answer(deps factory.Factory, input io.Reader) error {
+	event, refused, err := check(deps, input)
+	if err != nil || refused == "" {
+		return err
 	}
 
-	return cmdutil.ChildExit(block, cmdutil.NewCodeError(code, err.Error()))
-}
-
-func reply(deps factory.Factory, result answer) error {
-	if result.err != nil || result.refused == "" {
-		return result.err
-	}
-
-	reason := "af: refused: " + cmdutil.Escape(result.refused)
+	reason := "af: refused: " + cmdutil.Escape(refused)
 	deps.LogRefusal(reason + "\n")
 
 	return cmdutil.WriteJSON(deps.Stdout, map[string]any{"hookSpecificOutput": map[string]string{
-		"hookEventName":            result.event,
-		"permissionDecision":       "deny",
-		"permissionDecisionReason": reason,
+		"hookEventName": event, "permissionDecision": "deny", "permissionDecisionReason": reason,
 	}})
 }
 
-func check(deps factory.Factory, input io.Reader) answer {
+func check(deps factory.Factory, input io.Reader) (string, string, error) {
 	var call map[string]any
 
 	data, err := io.ReadAll(input)
 	if err != nil || !utf8.Valid(data) || json.Unmarshal(data, &call) != nil {
-		return answer{event: "", refused: "", err: errInput}
+		return "", "", errInput
 	}
 
 	event, _ := call["hook_event_name"].(string)
@@ -83,9 +68,9 @@ func check(deps factory.Factory, input io.Reader) answer {
 	tool, _ := call["tool_input"].(map[string]any)
 	text, found := tool["command"].(string)
 
-	if event != "PreToolUse" && event != "PreSkillShellCommand" || name == "" ||
+	if !slices.Contains([]string{"PreToolUse", "PreSkillShellCommand"}, event) || name == "" ||
 		name == "Bash" && !found {
-		return answer{event: "", refused: "", err: errInput}
+		return "", "", errInput
 	}
 
 	refused, err := deps.Refused(deps.Getenv("AFAKT_ALLOWED_COMMANDS"), text)
@@ -93,5 +78,5 @@ func check(deps factory.Factory, input io.Reader) answer {
 		refused = name
 	}
 
-	return answer{event: event, refused: refused, err: err}
+	return event, refused, err
 }

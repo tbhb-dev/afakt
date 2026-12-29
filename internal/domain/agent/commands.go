@@ -28,7 +28,7 @@ var (
 // AllowedCommand permits the calls that start with the words of Command.
 type AllowedCommand struct {
 	Command        string   `json:"command"`
-	RefusedOptions []string `json:"refused_options"`
+	RefusedOptions []string `json:"refused_options"` //nolint:tagliatelle // The API has snake_case fields.
 }
 
 // ParseAllowedCommands reads the JSON list of a launch. An empty list allows nothing.
@@ -73,18 +73,18 @@ func Allows(list []AllowedCommand, call []string) bool {
 
 	for _, entry := range list {
 		words := strings.Split(entry.Command, " ")
-		if len(words) > longest && len(words) <= len(call) &&
-			slices.Equal(words, call[:len(words)]) {
+		if len(words) > longest && slices.Equal(words, call[:min(len(words), len(call))]) {
 			longest, refused = len(words), entry.RefusedOptions
 		}
 	}
 
-	return longest > 0 && !slices.ContainsFunc(call[longest:], func(word string) bool {
-		return slices.ContainsFunc(
-			refused,
-			func(option string) bool { return couldBe(word, option) },
-		)
-	})
+	for _, word := range call[longest:] {
+		if slices.ContainsFunc(refused, func(option string) bool { return couldBe(word, option) }) {
+			return false
+		}
+	}
+
+	return longest > 0
 }
 
 func couldBe(word, option string) bool {
@@ -96,8 +96,7 @@ func couldBe(word, option string) bool {
 		return strings.HasPrefix(word, option+"=")
 	}
 
-	const short = 2
-
-	return len(option) == short && strings.HasPrefix(word, "-") && !strings.HasPrefix(word, "--") &&
+	return len(option) == len("-o") && strings.HasPrefix(word, "-") &&
+		!strings.HasPrefix(word, "--") &&
 		strings.Contains(word, option[1:])
 }

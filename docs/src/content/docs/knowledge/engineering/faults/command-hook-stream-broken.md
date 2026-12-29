@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/command-line-tool.yaml]
 x-afakt-code:
   - file: internal/cmd/af/agent/check-command/check_command.go
-    names: [read, NewCmdCheckCommand]
+    names: [check, answer]
 ---
 
 # The shell hook can't read a call or write its answer
@@ -44,7 +44,7 @@ Close the input after one complete JSON object and keep the reader of the answer
 
 ## Detection
 
-Look for `expected a Bash hook on standard input` or `write JSON` on standard error.
+Look for `expected a hook call for a shell command on standard input` or `write JSON` on standard error.
 
 ## Handling
 
