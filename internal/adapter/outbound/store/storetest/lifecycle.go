@@ -6,7 +6,6 @@ package storetest
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"testing"
 	"time"
 
@@ -52,11 +51,6 @@ func (l *lifecycle) worker(t *testing.T) *testWorker {
 	must(t, l.records.SaveWorkerReport(t.Context(), report))
 
 	return &testWorker{id: report.ID, key: l.key("worker", report.ID), report: report}
-}
-
-// Register adds a worker with this ID, as its first report does.
-func Register(ctx context.Context, store records.Store, id string) error {
-	return errors.Join(store.SaveWorkerReport(ctx, firstReport(id, "studio")))
 }
 
 // firstReport is the report that registers a worker.

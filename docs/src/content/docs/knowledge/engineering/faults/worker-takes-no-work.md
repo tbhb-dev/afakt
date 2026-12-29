@@ -16,7 +16,7 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 2
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/server_internal_test.go#TestNotPollingAgainstTemporal"
+  - test: "internal/adapter/outbound/temporalserver/polling_test.go#TestLastPoll"
     shows: real-service
   - test: "internal/adapter/outbound/store/sqlite/store_test.go#TestStore"
     shows: stand-in

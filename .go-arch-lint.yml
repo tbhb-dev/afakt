@@ -829,8 +829,7 @@ deps:
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets]
-    # Only tests use them: TestLaunchHistory, and TestNotPollingAgainstTemporal for a poller.
-    canUse: [temporal_client, temporal_sdk]
+    canUse: [temporal_client]  # Only TestLaunchHistory uses it.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,

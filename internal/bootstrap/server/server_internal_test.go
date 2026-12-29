@@ -7,7 +7,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
@@ -28,8 +27,6 @@ import (
 	"time"
 
 	"go.temporal.io/sdk/client"
-
-	sdkworker "go.temporal.io/sdk/worker"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
@@ -1025,117 +1022,4 @@ func awaitTag(ctx context.Context, t *testing.T, api http.RoundTripper, path str
 	}
 
 	return tag
-}
-
-// Safety: against the built-in Temporal, only a poll of the worker's own poller
-// after the mark clears NotPolling: not no poll or an older one. While Temporal
-// is away, nothing gets marked or cleared.
-func TestNotPollingAgainstTemporal(t *testing.T) {
-	t.Parallel()
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-
-	marks := newMarks(ctx, t)
-	requireOK(t, storetest.InsertReserved(ctx, marks.database, "1", markedWorker))
-
-	first, again := marks.look(ctx, t), marks.look(ctx, t)
-	if !first || !again {
-		t.Fatal("a worker without a poller isn't marked")
-	}
-
-	stopPolling := marks.poll(ctx, t)
-
-	for marks.look(ctx, t) && ctx.Err() == nil {
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	stopPolling()
-	requireOK(t, storetest.InsertReserved(ctx, marks.database, "2", markedWorker))
-
-	if !marks.look(ctx, t) {
-		t.Error("an older poll cleared the mark")
-	}
-
-	marks.stop()
-	requireOK(t, storetest.InsertReserved(ctx, marks.database, "3", markedWorker))
-
-	var state string
-
-	marked := marks.look(ctx, t)
-	requireOK(t, marks.database.QueryRowContext(ctx,
-		"SELECT state FROM workload_starts WHERE request_key='3'").Scan(&state))
-
-	if !marked || state != "reserved" {
-		t.Errorf("without Temporal: marked %t, %s", marked, state)
-	}
-}
-
-const markedWorker = "worker_01kc000000e008000000000001"
-
-// marks is a server's watcher with a built-in Temporal and one worker.
-type marks struct {
-	database *sql.DB
-	temporal temporalserver.Running
-	watcher  *workers.Watcher
-	read     func(context.Context, string) (worker.Record, error)
-	stop     func()
-}
-
-func newMarks(ctx context.Context, t *testing.T) marks {
-	t.Helper()
-
-	quiet := slog.New(slog.DiscardHandler)
-	store, path, err := sqlite.Folder{State: t.TempDir(), Log: quiet}.Open(ctx)
-	requireOK(t, err)
-	t.Cleanup(func() { requireOK(t, store.Close()) })
-
-	temporal, err := temporalserver.Open(ctx, "", "", "dev", "", quiet)
-	requireOK(t, err)
-
-	stop := sync.OnceFunc(temporal.Stop)
-	t.Cleanup(stop)
-
-	requireOK(t, storetest.Register(ctx, store, markedWorker))
-
-	watcher := workers.NewWatcher(store, temporal, time.Now().Add(-time.Hour))
-
-	return marks{storetest.OpenSQL(t, "sqlite", path), temporal, watcher, store.ReadWorker, stop}
-}
-
-// look runs the watcher once, and says whether the worker is marked then.
-func (m marks) look(ctx context.Context, t *testing.T) bool {
-	t.Helper()
-
-	requireOK(t, m.watcher.Look(ctx, time.Now()))
-
-	record, err := m.read(ctx, markedWorker)
-	requireOK(t, err)
-
-	return !record.NotPollingSince.IsZero()
-}
-
-// poll starts the worker's poller, and returns what stops it.
-func (m marks) poll(ctx context.Context, t *testing.T) func() {
-	t.Helper()
-
-	var opts client.Options
-
-	opts.HostPort, opts.Namespace = m.temporal.Address(), m.temporal.Namespace()
-
-	conn, err := client.DialContext(ctx, opts)
-	if err != nil || conn == nil {
-		panic(err) // The analyzer needs a terminating path.
-	}
-
-	t.Cleanup(conn.Close)
-
-	var options sdkworker.Options
-
-	options.Identity = markedWorker
-	poller := sdkworker.New(conn, worker.PollQueue(markedWorker), options)
-	poller.RegisterActivity(func(context.Context) error { return nil })
-	requireOK(t, poller.Start())
-
-	return poller.Stop
 }

@@ -166,26 +166,6 @@ const (
 	digest      = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 )
 
-// InsertReserved adds a workload of its own with a start that's reserved for the
-// worker since long ago. The number tells it from others, and is its request
-// key. It takes IDs in SQLite's spelling.
-func InsertReserved(ctx context.Context, database *sql.DB, number, workerID string) error {
-	parent, start := workloadPrefix+number, startPrefix+number
-
-	err := InsertWorkload(ctx, database, parent, defaultProject, "", "{}")
-	if err == nil {
-		err = InsertStart(ctx, database, start, parent, number, `["true"]`)
-	}
-
-	if err == nil {
-		_, err = database.ExecContext(ctx, `UPDATE workload_starts SET state='reserved',
-			worker_id=$2, reservation_no=1, reserved_at='2026-01-01T00:00:00.000000Z'
-			WHERE id=$1`, start, workerID)
-	}
-
-	return errors.Join(err)
-}
-
 // InsertStart takes IDs in the database's spelling, like InsertWorkload.
 func InsertStart(ctx context.Context, database *sql.DB, start, parent, key, command string) error {
 	const insert = `INSERT INTO workload_starts

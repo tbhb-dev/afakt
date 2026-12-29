@@ -55,12 +55,26 @@ func TestLastPoll(t *testing.T) {
 
 	pollOnce(ctx, t, run, queue, identity)
 
-	if last := lastPoll(identity); last.Before(began.Add(-time.Second)) || last.After(time.Now()) {
-		t.Errorf("after a poll: %s", last)
+	// What the server does with a mark: only a later poll counts.
+	mark := time.Now()
+
+	old := lastPoll(identity)
+	if old.Before(began.Add(-time.Second)) || old.After(mark) {
+		t.Errorf("after a poll: %s, marked at %s", old, mark)
 	}
 
 	if last := lastPoll("another"); !last.IsZero() {
 		t.Errorf("another identity: %s", last)
+	}
+
+	pollOnce(ctx, t, run, queue, identity)
+
+	for !lastPoll(identity).After(mark) && ctx.Err() == nil {
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	if later := lastPoll(identity); !later.After(mark) {
+		t.Errorf("after another poll: %s, marked at %s", later, mark)
 	}
 
 	stop()
@@ -104,13 +118,15 @@ func pollOnce(
 
 	defer poller.Stop()
 
+	began := time.Now()
+
 	for ctx.Err() == nil {
 		last, err := run.LastPoll(ctx, queue, identity)
 		if err != nil {
 			t.Fatal(err)
 		}
 
-		if !last.IsZero() {
+		if last.After(began.Add(-time.Second)) {
 			return
 		}
 
