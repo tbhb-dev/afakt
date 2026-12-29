@@ -133,6 +133,10 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 		err = errors.Join(err, RegisterImagePulls(ctx, mux, log, s.Pull, uid))
 	}
 
+	if s.Content != nil {
+		s.registerContent(ctx, mux, log, uid)
+	}
+
 	// The status route has its own mux, because its requests don't count.
 	status, routes := http.NewServeMux(), http.NewServeMux()
 	RegisterStatus(status, log, s.Version, s.Requests, uid)

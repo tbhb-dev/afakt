@@ -251,6 +251,7 @@ func TestLeftoversKeepUploadInProgress(t *testing.T) {
 	requireOK(t, store.records.BeginContent(t.Context(), row))
 
 	ctx := limit(t)
+
 	client, err := jetstream.New(store.bus.conn)
 	if err != nil {
 		t.Fatal(err)

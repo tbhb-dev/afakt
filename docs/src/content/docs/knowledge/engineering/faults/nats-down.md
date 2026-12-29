@@ -21,6 +21,10 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect, Connected]
+  - file: internal/adapter/outbound/nats/objects.go
+    names: [contentError]
+  - file: internal/app/workload/content/sweep.go
+    names: [Sweep]
   - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
@@ -41,7 +45,7 @@ This page is about a server that's running. While afakt's server starts, a NATS 
 
 ## Effect
 
-`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works, except for the [content of workloads](#the-bucket-for-workload-content). After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart can end a running agent launch, and without a folder for data it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 In the Docker deployment, an update can make it worse. The updater also installs a newer release on a server that isn't healthy. If NATS is still away, neither the new version nor the old one [can start](service-down-at-start.md), and the server is down until NATS is back. This comes from reading the code.
 
@@ -82,6 +86,14 @@ The limit between the two comes from the NATS client's default settings, about 1
 3. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it can also end the launches that run. For that reason, first [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Without a folder for data, the restart loses [all launches of the built-in Temporal and their results](agent-result-lost.md).
 4. Restart the server. It can't start until NATS answers. With the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do).
 5. In the Docker deployment, run `systemctl start afakt-update.timer`. If an update failed because of the outage, delete `/etc/afakt/server/failed-tag` first, or the updater skips that release.
+
+### The bucket for workload content
+
+The server keeps the inputs and outputs of workloads in the `AFAKT_CONTENT` bucket. A write counts only once the database says that the content is available, so nothing that the server has confirmed gets lost by these failures.
+
+- **The bucket is missing or NATS doesn't answer.** An upload answers 503 with `content-store-unavailable`, and a worker's output gets the same code. The server opens the bucket at each request, so it works again as soon as the bucket is back. It only creates the bucket [at its start](content-store-unavailable.md). The content of a bucket that somebody deleted is gone, and a read of it answers `content-damaged`.
+- **The bucket is full.** A write answers 507 with `content-store-full`, and leaves nothing that anybody can refer to. Room comes back by itself: the [sweep](../architecture/08-crosscutting-concepts.md) deletes content that was never completed within five minutes, content that nothing has referred to for 24 hours, and what failed writes left an hour before. It removes messages from the stream directly, so it works without room for a delete marker. Content that a workload refers to stays, so a bucket that's full of it stays full. Nobody has built a way to delete it yet.
+- **A sweep fails.** The server logs `couldn't clean up workload content, and tries again` once for each change of the error, and `cleaned up workload content again` when a sweep works. It tries again after five minutes.
 
 ### Not built yet
 

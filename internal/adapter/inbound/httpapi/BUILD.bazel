@@ -10,6 +10,7 @@ go_library(
     name = "httpapi",
     srcs = [
         "agent.go",
+        "content.go",
         "doc.go",
         "health.go",
         "imagepulls.go",
@@ -46,6 +47,7 @@ go_test(
     name = "httpapi_test",
     srcs = [
         "agent_test.go",
+        "content_internal_test.go",
         "contract_internal_test.go",
         "health_test.go",
         "imagepulls_test.go",
@@ -66,6 +68,7 @@ go_test(
         "//api/server/v1",
         "//internal/app/agent",
         "//internal/app/secrets",
+        "//internal/app/workload/content",
         "//internal/domain/agent",
         "//internal/domain/llmprofile",
         "//internal/domain/ownership",

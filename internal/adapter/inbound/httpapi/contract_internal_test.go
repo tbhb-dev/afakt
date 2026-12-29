@@ -96,6 +96,19 @@ func otherAnswers() map[string][]asked {
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
+		"createWorkloadInput": append([]asked{
+			{"?size=x&digest=" + emptyDigest, false, false, nil, http.StatusBadRequest},
+			{
+				"?size=8388609&digest=" + emptyDigest,
+				false,
+				false,
+				nil,
+				http.StatusRequestEntityTooLarge,
+			},
+			{"", false, false, workload.ErrContentBusy, http.StatusTooManyRequests},
+			{"", false, false, workload.ErrContentStoreFull, http.StatusInsufficientStorage},
+			{"", false, false, workload.ErrContentStoreUnavailable, down},
+		}, common...),
 		"listLLMProfiles": append([]asked{
 			{"?secret_id=x", false, false, nil, http.StatusBadRequest},
 		}, common...),
@@ -183,6 +196,7 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
+	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
 	server.Requests, server.Checks = new(Requests), Checks{}
 	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
@@ -210,6 +224,10 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 		id, start, _ := strings.Cut(ask.query, "/")
 		target = strings.Replace(route, "{id}", cmp.Or(id, parentID), 1)
 		target = strings.Replace(target, "{start}", cmp.Or(start, startID), 1)
+	}
+
+	if route == "/api/v1/workload-inputs" && ask.query == "" {
+		target += "?size=0&digest=" + emptyDigest
 	}
 
 	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(caller, verb, target, nil))
@@ -288,7 +306,8 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 	}
 
 	for _, given := range contract.Parameters {
-		if given.In != "query" {
+		// The other query parameters have tests of their own routes.
+		if given.In != "query" || given.Name != filter.Name {
 			continue
 		}
 

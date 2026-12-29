@@ -25,7 +25,10 @@ go_library(
 
 go_test(
     name = "content_test",
-    srcs = ["sweep_test.go"],
+    srcs = [
+        "input_test.go",
+        "sweep_test.go",
+    ],
     deps = [
         ":content",
         "//internal/domain/workload",

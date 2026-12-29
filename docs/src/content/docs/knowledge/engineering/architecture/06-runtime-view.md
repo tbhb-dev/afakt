@@ -26,6 +26,10 @@ A caller creates an agent, and afakt creates each of its launches. [Agent execut
 2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
 3. The [workload runner](../../terms/workload-runner.md) on that worker claims the workload. The worker's program then boots it, and cleans up after its end.
 
+## Workload input and output
+
+The server stores what a workload reads and what it writes. Each piece of content has a record in the database and an object in the NATS object store. A write has four steps: a record with the state `writing`, the object, a check of the stored bytes, and the state `available`. Only then does the server answer. The server's owner uploads an input with its size and SHA-256 digest to `POST /api/v1/workload-inputs`, and gets a reference. No route creates a workload on the server yet, so nothing reads an input.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)
