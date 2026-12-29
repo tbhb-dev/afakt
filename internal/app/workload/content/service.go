@@ -153,6 +153,7 @@ func (s *Service) release(ctx context.Context, content workload.Content, cause e
 	defer cancel()
 
 	err := s.records.DiscardContent(ctx, content.ID, s.now())
+	// ast-grep-ignore: fault-handling-002 -- The sweep deletes the record once its write time ends.
 	if err != nil {
 		s.log.WarnContext(ctx, "couldn't discard the record of a failed write, and the sweep "+
 			"deletes it later", "content", content.ID, "error", err)
