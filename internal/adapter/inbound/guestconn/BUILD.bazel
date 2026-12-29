@@ -48,6 +48,7 @@ go_test(
         "input_test.go",
         "property_test.go",
         "serve_test.go",
+        "transfer_internal_test.go",
         "violation_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

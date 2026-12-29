@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -145,25 +146,20 @@ func TestDiffWhole(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(run *rapid.T) {
-		faults := slices.Sorted(func(yield func(string) bool) {
-			for name := range transferFaults {
-				if !yield(name) {
-					return
-				}
-			}
-		})
+		faults := slices.Sorted(maps.Keys(transferFaults))
 		fault := rapid.SampledFrom(faults).Draw(run, "fault")
 		seed := rapid.SliceOfN(rapid.Byte(), 1, 64).Draw(run, "seed")
 		data := bytes.Repeat(seed, rapid.IntRange(1, 2000).Draw(run, "times"))
 		size := rapid.IntRange(1000, shared.MaxPayload).Draw(run, "frame")
 		at := rapid.IntRange(0, 1<<20).Draw(run, "at")
 
-		synctest.Test(t, func(t *testing.T) {
-			problem := playTransfer(t, fault, data, size, at)
-			if problem != "" {
-				run.Fatal(problem)
-			}
-		})
+		problem := ""
+
+		synctest.Test(t, func(t *testing.T) { problem = playTransfer(t, fault, data, size, at) })
+
+		if problem != "" {
+			run.Fatal(problem)
+		}
 	})
 }
 
