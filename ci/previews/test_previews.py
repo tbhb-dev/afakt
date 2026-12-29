@@ -47,15 +47,17 @@ def test_configs_name_only_allowed_workers() -> None:
 
 def test_workflows_use_allowed_sites_and_preview_calls() -> None:
     assert len(WORKFLOWS) == 4
+    sites: set[str] = set()
     for path in WORKFLOWS:
         text = path.read_text()
         assert "awrel" not in text, path
         for worker in re.findall(r"afakt-preview-[a-z-]+", text):
             assert worker in ALLOWED.values(), (path, worker)
-        for site in re.findall(r"^\s*-?\s*site:\s*(\S+)", text, re.MULTILINE):
-            assert site in ALLOWED, (path, site)
+        for line in re.findall(r"^\s*SITES:\s*(.+)$", text, re.MULTILINE):
+            sites.update(entry.split("=")[0] for entry in line.split())
         for call in re.findall(r"wrangler\s+([^\n]+)", text):
             assert PREVIEW_CALL.match(call), (path, call)
+    assert sites == set(ALLOWED)
 
 
 def test_only_main_reaches_the_latest_workers() -> None:
