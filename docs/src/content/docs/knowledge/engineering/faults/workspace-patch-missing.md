@@ -61,7 +61,7 @@ The caller doesn't get the change. The files stay on the workload's disk until s
 - A full scratch disk, where the guest can't make its temporary Git folder.
 - A main process that may still run, because nobody knows how it ended.
 
-At commit `990ebe50a`, tests reproduced all but the full disk, a socket, and a device. A trial in a real virtual machine, with the guest's own Git as root, also reproduced a patch over 8 MiB, the pipe, and a link in each place. The full disk comes from reading the code. The probability is a guess.
+At commit `8ae5b2030`, tests reproduced all but the full disk, a socket, and a device. A trial in a real virtual machine, with the guest's own Git as root, also reproduced a patch over 8 MiB, the pipe, and a link in each place. The full disk comes from reading the code. The probability is a guess.
 
 ## Prevention
 
@@ -75,7 +75,7 @@ None, because no supervisor makes the call yet. The guest's error has one of the
 
 ### What afakt does
 
-The call fails, and the host takes no part of the patch for a whole one. Meanwhile, the guest deletes its temporary folder and leaves the workspace as it was. Another call can succeed once the cause is gone.
+The call fails, and the host takes no part of the patch for a whole one. Meanwhile, the guest deletes its temporary folder. It never changes the workspace, so another call can succeed once the cause is gone.
 
 ### What to do
 

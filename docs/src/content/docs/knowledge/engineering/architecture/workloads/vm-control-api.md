@@ -426,13 +426,13 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 
 | Part | Now |
 | --- | --- |
-| `from` | Only the full ID of a commit. It's 40 or 64 hex digits long. The host picks the commit, because the guest hasn't recorded one yet. The error is `bad_from` if the workspace's own objects don't have it, or if anything in the way is a link |
+| `from` | Only the full ID of a commit, which the host picks because the guest hasn't recorded one yet. It's 40 or 64 hex digits long. Expect `bad_from` if the workspace's own objects don't have it, or if anything in the way is a link |
 | `stat`, `name_only` | Not in the schema. They come with the command that needs them |
-| `nested_repositories` | Up to 256 folders, and at most 48 KiB of names, because the answer has to fit into one message. The guest leaves out the rest |
+| `nested_repositories` | Up to 256 folders, and at most 48 KiB of names, because the answer has to fit into one message. Any others are missing |
 
-**It works once the main process has run and ended,** and nothing can start in the workload after that. The guest makes the patch as root. A program that still ran could swap a file for a link, and root would then read a file from outside the workspace into the patch. Before the start, the error is `workspace_not_ready`. While the container runs, and also when nobody knows how it ended, it's `container_running`.
+**It works once the main process has run and ended,** and nothing can start in the workload after that. As root makes the patch, a program that still ran could swap a file for a link. Root would then read a file from outside the workspace into the patch. Before the start, the error is `workspace_not_ready`. While the container runs, and also when nobody knows how it ended, it's `container_running`.
 
-**The host's own limits** are 8 MiB and 1 minute, whatever its caller asks for. It gives the guest a second less, so that the guest can say that its time is over. The host counts and hashes what arrives. The call succeeds only if both numbers match the status of the tunnel and the answer. After any error, what the host has written is no patch, and it writes nothing more.
+**The host's own limits** are 8 MiB and 1 minute, whatever its caller asks for. It gives the guest a second less, so that the guest can say that its time is over. While the bytes arrive, the host counts and hashes them, and the call succeeds only if both numbers match the status of the tunnel and the answer. After any error, what the host has written is no patch, and it writes nothing more.
 
 #### `workspace.checkout`
 
