@@ -228,11 +228,8 @@ func TestPooledStart(t *testing.T) {
 	cfg.PostgresURL = direct + " " + pooler // The pooler's keys win.
 
 	// The server without the lock goes first, because the other one saves a worker's report.
-	for _, server := range []struct {
-		directURL string
-		warnings  int
-	}{{"", 1}, {direct, 0}} {
-		cfg.PostgresDirectURL = server.directURL
+	for position, directURL := range []string{"", direct} {
+		cfg.PostgresDirectURL = directURL
 		ctx, stop := context.WithCancel(t.Context())
 		reader, writer := io.Pipe()
 		done := make(chan error, 1)
@@ -259,11 +256,11 @@ func TestPooledStart(t *testing.T) {
 		links, _ := filepath.Glob(cfg.Folders.Link)
 		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
 
-		if got != [2]int{server.warnings, 1} {
-			t.Errorf("direct %q: %d warnings and sockets, log %s", server.directURL, got, &logged)
+		if got != [2]int{1 - position, 1} { // Only the first one warns.
+			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
 		}
 
-		if server.directURL == "" {
+		if directURL == "" {
 			checkNoGateway(t, cfg.Folders.Link)
 		} else {
 			checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
