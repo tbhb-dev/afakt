@@ -19,7 +19,25 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-keeps-workspace.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-stuck.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/remove-ended.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/run-command/run-new-workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/same-as-server.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/stop-workload.yaml
     - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/run-rm.yaml
+    - ../../../../../../requirements/server/interrupted-create.yaml
+    - ../../../../../../requirements/server/one-resume.yaml
+    - ../../../../../../requirements/supervisor/computer-sleep.yaml
+    - ../../../../../../requirements/supervisor/own-machine.yaml
+    - ../../../../../../requirements/supervisor/run-disconnect.yaml
+    - ../../../../../../requirements/supervisor/time-limit.yaml
+    - ../../../../../../requirements/worker/disks-until-saved.yaml
+    - ../../../../../../requirements/worker/incomplete-changes.yaml
+    - ../../../../../../requirements/worker/resume-with-files.yaml
     - ../../../../../../requirements/worker/second-start.yaml
 ---
 
@@ -202,7 +220,7 @@ Before the main process starts, `run` connects to it (proposed). That way, the p
 
 ## Launches
 
-A workload's main process can be any program. When it runs an agent, that's a launch, and [Agent execution](../agents/execution.md#a-repository-and-more-than-five-minutes) has its steps. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
+A workload's main process can be any program. When it runs an agent, that's a launch, and [Agent execution](../agents/execution.md#a-repository) has its steps. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
 
 ## Stop and pause
 

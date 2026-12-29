@@ -24,9 +24,7 @@ const (
 	folderPerm, filePerm   = 0o700, 0o600
 	signInLimit, readTime  = 32 << 10, 2 * time.Second
 	configDir, errNotRenew = ".codex", "Codex didn't renew the sign-in"
-	requirement            = `anchor apple generic and certificate ` +
-		`leaf[subject.OU] = "2DC432GLL2" and identifier "codex"`
-	codexConfig = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
+	codexConfig            = "cli_auth_credentials_store = \"file\"\ncheck_for_update_on_startup = false\n"
 )
 
 var versionRe = regexp.MustCompile(`^codex-cli ([0-9]+\.[0-9]+\.[0-9]+)$`)
@@ -35,7 +33,7 @@ var versionRe = regexp.MustCompile(`^codex-cli ([0-9]+\.[0-9]+\.[0-9]+)$`)
 func Codex(personHome string) vendortool.Vendor {
 	return vendortool.Vendor{
 		Name: "codex", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
-		Oldest: "v0.171.0", Before: "v1.0.0", Requirement: requirement,
+		Oldest: "v0.171.0", Before: "v1.0.0",
 	}
 }
 
@@ -57,7 +55,6 @@ func (p *Provider) Refresh(
 	ctx context.Context, home string, value secret.Bytes,
 ) (secret.Result, error) {
 	raw := value.Reveal()
-	defer clear(raw)
 
 	old, err := readSignIn(raw)
 	if err != nil {
@@ -82,8 +79,7 @@ func (p *Provider) Refresh(
 		defer stop()
 	}
 
-	out, _, runErr := tool.Output(run, home, []string{"RUST_LOG=off"}, "mcp", "list", "--json")
-	clear(out)
+	_, _, runErr := tool.Output(run, home, []string{"RUST_LOG=off"}, "mcp", "list", "--json")
 
 	_ = runErr
 
@@ -135,7 +131,6 @@ func renewed(home string, old signIn) (secret.Result, error) {
 	}
 
 	best, bestExp, unusable := newest(dir, entries, old)
-	defer clear(best)
 
 	switch {
 	case best != nil:
@@ -161,7 +156,6 @@ func newest(dir *os.Root, entries []os.DirEntry, old signIn) ([]byte, time.Time,
 	for _, entry := range entries {
 		data, exp := readRenewed(dir, entry.Name(), old)
 		if exp.After(bestExp) {
-			clear(best)
 			best, bestExp = data, exp
 
 			continue
@@ -170,7 +164,6 @@ func newest(dir *os.Root, entries []os.DirEntry, old signIn) ([]byte, time.Time,
 		// Codex has spent the saved refresh token if it wrote another one.
 		fresh := refreshToken(data)
 		unusable = unusable || len(data) > signInLimit || fresh != "" && fresh != old.refresh
-		clear(data)
 	}
 
 	return best, bestExp, unusable
@@ -261,7 +254,6 @@ func (*Provider) Check(
 	var account secret.Account
 
 	raw := value.Reveal()
-	defer clear(raw)
 
 	_, err := readSignIn(raw)
 

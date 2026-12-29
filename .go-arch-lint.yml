@@ -387,13 +387,15 @@ deps:
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
   chart_e2e: {mayDependOn: [s_testkit], canUse: [testscript, yaml]}
   bundle_e2e:
-    mayDependOn: [domain_release, driver_process, driver_programs, driver_programs_host, drv_files,
+    mayDependOn: [domain_release, driver_programs, driver_programs_host, drv_files,
                   out_installation, s_program, s_testkit]
   workload_e2e: {mayDependOn: [s_testkit], canUse: [pty, testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.
-  domain_agent: {mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]}
+  domain_agent:
+    mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
+    canUse: [rapid]
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
@@ -519,7 +521,7 @@ deps:
                   driver_process, driver_terminal]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [app_secrets, domain_secret, drv_files, drv_folders, out_vendortool,
+    mayDependOn: [app_secrets, domain_secret, drv_folders, out_vendortool,
                   driver_process, s_capture, s_testkit]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
