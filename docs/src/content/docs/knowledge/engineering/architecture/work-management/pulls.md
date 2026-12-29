@@ -22,7 +22,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Repositories
 
-A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change. On GitHub, that's the numeric `repository.id`. In the whole database, a forge connection has each of these IDs only once.
+A repository belongs to one [project](../project-management/index.md). It comes from one [integration](../project-management/integrations.md), so a project can have repositories in two or more forges. afakt keeps the ID that the forge gave it, because the name can change. On GitHub, that's the numeric `repository.id`. Across all projects, afakt takes each pair of a forge's address and such an ID only once, even if two connections lead to that forge.
 
 Branches have records too, with an ID of their own. The record has the name and the newest commit. A new commit there can start other work, such as the build of a workspace image.
 
