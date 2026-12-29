@@ -9,13 +9,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"os"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/ownership"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 // unwatched has no files to watch.
@@ -90,56 +89,36 @@ func TestFailedListener(t *testing.T) {
 
 // The driver knows why the socket isn't free. The person also needs to know what to do,
 // and the fault page socket-left-behind has these words.
-func TestTakenSocket(t *testing.T) {
+func TestKeptSocketWords(t *testing.T) {
 	t.Parallel()
 
-	//nolint:usetesting // A test's own folder is too long for a socket.
-	folder, err := os.MkdirTemp("/tmp", "afakt")
+	want := "nothing answers on this socket, but afakt deletes only yours, in a folder of yours " +
+		"with mode 0700: check that no server uses it, then delete it"
+	if got := explain(sockets.ErrKept).Error(); got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestSocketOfRunningServer(t *testing.T) {
+	t.Chdir(t.TempDir()) // A socket's path has little room, and a relative one is short.
+
+	other, err := net.ListenUnix("unix", &net.UnixAddr{Name: "s", Net: "unix"})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _ = os.RemoveAll(folder) })
-
-	path := filepath.Join(folder, "s")
-
-	other, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
-	if err != nil {
-		t.Fatal(err)
-
-		return
-	}
-
-	other.SetUnlinkOnClose(false)
+	t.Cleanup(func() { _ = other.Close() })
 
 	server := new(Server)
-	server.Host, server.Socket = "127.0.0.1", path
+	server.Host, server.Socket = "127.0.0.1", "s"
 
-	expect := func(want string) error {
-		t.Helper()
-
-		_, err := server.listen(t.Context(), slog.New(slog.DiscardHandler))
-		if err == nil || err.Error() != "listen on "+path+": "+want {
-			t.Errorf("got %v, want %s", err, want)
-		}
-
-		return err
-	}
-
-	err = expect("server-already-running: a program answers on this socket")
+	_, err = server.listen(t.Context(), slog.New(slog.DiscardHandler))
 	if !errors.Is(err, ownership.ErrServerRunning) {
-		t.Errorf("another error than for a server's lock: %v", err)
+		t.Fatalf("another error than for a server's lock: %v", err)
 	}
 
-	_ = other.Close()
-
-	err = os.Chmod(folder, 0o755) // #nosec G302 -- The server must keep a socket in this folder.
-	if err != nil {
-		t.Fatal(err)
+	want := "listen on s: server-already-running: a program answers on this socket"
+	if err.Error() != want {
+		t.Errorf("got %v, want %s", err, want)
 	}
-
-	_ = expect(
-		"nothing answers on this socket, but afakt deletes only yours, in a folder of yours " +
-			"with mode 0700: check that no server uses it, then delete it",
-	)
 }
