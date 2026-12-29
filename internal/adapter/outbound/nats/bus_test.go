@@ -14,7 +14,7 @@ import (
 func TestConnectAndStop(t *testing.T) {
 	t.Parallel()
 
-	bus, err := nats.Connect("", "")
+	bus, err := nats.Connect("", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

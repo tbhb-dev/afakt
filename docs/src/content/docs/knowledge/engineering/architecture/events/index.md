@@ -89,6 +89,6 @@ Everything else on these pages is a proposal.
 
 ## Today
 
-- The server starts a NATS server of its own, or connects to one. It only checks the connection, and has no streams. It also accepts a connection without encryption or credentials.
+- The server starts a NATS server of its own, or connects to one. At its start, it checks the connection and sets up the stream for external events. It has no other streams. It also accepts a connection without encryption or credentials.
 - The [webhook receiver](../../../../../../../../internal/adapter/inbound/webhook/github.go) checks the signature of a push and writes a log line.
 - afakt doesn't send or read events, and the catalog doesn't exist yet.

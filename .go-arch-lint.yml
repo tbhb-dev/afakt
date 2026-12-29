@@ -487,7 +487,7 @@ deps:
     mayDependOn: [app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership, domain_secret,
                   domain_typeid, s_idbytes]
     canUse: [rapid]
-  out_nats: {mayDependOn: [out_nats], canUse: [nats]}
+  out_nats: {mayDependOn: [out_nats, s_faults], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}

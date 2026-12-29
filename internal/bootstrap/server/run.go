@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
@@ -49,6 +50,7 @@ import (
 const (
 	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
 	lockCheckInterval = 15 * time.Second
+	streamLimit       = 5 * time.Second
 )
 
 // Run returns what starts the server with its resolved configuration. The programs of vendors
@@ -245,7 +247,7 @@ func runServer(
 	}
 	defer srv.Stop()
 
-	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
+	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile, natsFolder(cfg.Folders.Store))
 	if err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
@@ -256,6 +258,8 @@ func runServer(
 
 	api.Checks.Enable("temporal", cfg.TemporalAddress != "", srv.Healthy)
 	api.Checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
+
+	ensureStreams(ctx, log, bus)
 
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
@@ -277,6 +281,32 @@ func runServer(
 	}
 
 	return nil
+}
+
+// natsFolder is where the embedded NATS keeps its streams. Without a folder of its own,
+// the server has none for NATS either.
+func natsFolder(store string) string {
+	if store == "" {
+		return ""
+	}
+
+	return filepath.Join(store, "nats")
+}
+
+// ensureStreams sets up the stream for external events. A failure doesn't stop the
+// server, which also runs the agents.
+func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
+	limited, cancel := context.WithTimeout(ctx, streamLimit)
+	defer cancel()
+
+	err := bus.EnsureStreams(limited)
+	if err == nil {
+		return
+	}
+
+	log.ErrorContext(ctx, "the stream for external events isn't set up: webhooks may not become "+
+		"events until you repair the cause and restart the server", "error", err)
+	nats.ReportNoStream(ctx, faults.LogReporter{Log: log}, err)
 }
 
 // modelOptions say where the server takes model requests from local workloads, and the
