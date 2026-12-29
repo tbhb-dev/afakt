@@ -31,6 +31,8 @@ x-afakt-relations:
 
 # Suspend and resume
 
+**None of this page is in [the first part](index.md#the-first-part).** A build there is one launch, and its change leaves as a patch. Suspend and resume wait for workspaces with an ID, the home disk, and a final stored format.
+
 An `exited` workload doesn't use memory, but its disks take up space on one host, and only that host can start it. Suspending the workspace packs and stores the files, then terminates the workload. Resuming creates a new workload on the same workspace, which can happen days later and on another host. As with a suspended Kubernetes [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/#suspending-a-job), what ran is gone, and nothing keeps its memory. Here, though, the files stay. [Workspace architecture](index.md#life-of-a-workspace) has the states of the workspace.
 
 ## Auto-suspend delay

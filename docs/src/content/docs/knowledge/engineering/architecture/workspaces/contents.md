@@ -20,6 +20,11 @@ x-afakt-relations:
     - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
     - ../../../../../../requirements/server/keep-workspace-images.yaml
     - ../../../../../../requirements/worker/no-image-after-tracked-change.yaml
+    - ../../../../../../requirements/supervisor/patch-at-end.yaml
+    - ../../../../../../requirements/supervisor/no-part-of-a-patch.yaml
+    - ../../../../../../requirements/worker/patch-until-stored.yaml
+    - ../../../../../../requirements/server/patch-after-the-workload.yaml
+    - ../../../../../../constraints/git-nested-repository.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -28,6 +33,8 @@ x-afakt-relations:
 # Workspace contents
 
 This page says what's on a workspace's disks, where it comes from, and how changes leave. [VM disks](../workloads/vm-disks.md) describes the disks themselves, and [Container filesystem](../workloads/container-filesystem.md) what a container sees of them.
+
+For [the first part](index.md#the-first-part), read about [the toolchain of a build](#the-toolchain-of-a-build), its [disk and memory](#disk-and-memory-for-a-build), and [the patch](#the-patch). The rest is for later.
 
 ## What's on the disks
 
@@ -115,6 +122,47 @@ A repository can have an executable `.afakt/setup.sh` at its root. It's for what
 - **It has no forge credential.** Its network follows the rules of the workload.
 - **Its output goes to `/context/setup.log`** at a fill, and the last 4 KiB go into the report.
 
+## The toolchain of a build
+
+A build changes files and runs the repository's checks. For afakt, that takes `mise`, the tools that `mise.toml` pins, and what Bazel downloads and builds.
+
+| Way | To build in afakt first | What each launch pays |
+| --- | --- | --- |
+| Today's agents' image, and `.afakt/setup.sh` | Nothing | The download of the tools, and a build from an empty Bazel cache |
+| An ordinary image with the tools and a filled Bazel cache | Build rules that install the pinned tools and fill a cache, and a new image when a lock file changes | The build of what changed since the image |
+| A home disk that the image fills | A home disk, which `main` doesn't have, its [first contents](#first-contents-of-the-home-folder), and the image of the row above | The same as with that image. It only has what's in the home folder |
+| A workspace image with a setup script | A builder, the export, the registry record, the fill, and the overlay | The same as today, for afakt: the image keeps what the script made in the tree, and `mise` and Bazel write into the home folder |
+
+**The first part takes today's agents' image** (proposed), because nobody has to build anything for it. The image has `mise` and Git. The launch has the repository's copy, and the prompt tells the agent to run `.afakt/setup.sh` first. That script installs `bazel` and the tools of the commit hooks, and sets `origin/main`, which `af pr check` compares with. The installed tools aren't on `PATH`. For that reason, the prompt also says to run them with `mise exec --`.
+
+- **The agent runs the script, and not afakt.** A setup script is code from the repository, which the agent can run anyway.
+- **Downloads go over the public connections** that each local workload [has](../workloads/network-egress.md).
+- **There's no remote cache.** A workload has no token for one, and this design doesn't give it one.
+- **A caller sets `time_limit` to `2h`,** the longest one, because the setup counts against it.
+
+**What a cold build costs.** One trial of a local workload on an arm64 Mac, with 4 virtual CPUs and 6 GiB of memory, built `//cmd/afakt` in 137 seconds, then ran the tests of `//internal/domain/...` in 104 seconds. Afterwards, 4.4 GiB of the scratch disk were in use ([tbhb-dev/afakt#1787](https://github.com/tbhb-dev/afakt/pull/1787)). It used a Debian build image. It didn't run the setup script or the whole check.
+
+**`UNPROVEN`: the time, disk, and memory of `af pr check` on a small change in the agents' image,** after the setup script, and whether the image lacks a program that the build needs. One trial on a Mac can measure them, with today's `main`:
+
+1. From a checkout of afakt, create a local workload from the agents' image with `--repo .`.
+2. In it, time `.afakt/setup.sh`.
+3. Change one line of Go code, commit it, and time `mise exec -- bazelisk run //cmd/af -- pr check`.
+4. Read the disks from `afakt workload view`. For memory, watch for a program that the guest's kernel ends.
+
+If the setup and the first check take more than 15 minutes (proposed), the next step is an image with the tools and a filled cache. The [published workspace image](#workspace-images) stays the destination, and [How far along](index.md#how-far-along) says what it waits for.
+
+## Disk and memory for a build
+
+| | A local workload on `main` | A build of afakt |
+| --- | --- | --- |
+| Virtual CPUs | 4 | The same |
+| Memory | 6 GiB, of which the guest keeps 384 MiB from the container | The trial above built and tested a part with it. The whole check is `UNPROVEN` |
+| `/workspace` disk | 32 GiB | A copy of the repository with its checkout took 481 MiB on a Linux host |
+| Scratch disk, with the home folder and `/tmp` | 64 GiB | 4.4 GiB in the trial above. The whole check is `UNPROVEN` |
+| Free space on the host at the start | 10 GiB | The same. The disks are sparse, and the host needs room for what the build writes |
+
+**The first part changes none of these** (proposed). If the trial runs out of memory, the agent's `workload.resources` asks for more, which comes with [step 4](../agents/spec/steps.md#steps) of the agent design. A full scratch disk breaks a workload, as [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) explains, so the trial watches that disk too.
+
 ## Filling
 
 The workspace picks the mode of `workspace.populate`. The [VM control API](../workloads/vm-control-api.md#workspace) has the call, its fields, and what the guest does in each mode.
@@ -168,13 +216,51 @@ Agents may commit as often as they like. These commits are checkpoints, and neve
 
 1. As root, the guest makes a temporary Git folder on scratch. It borrows the objects of the workspace, and has an index of its own.
 2. It runs `git read-tree` with the start commit, and then `git add -A`. The workspace's ignore rules apply.
-3. `git diff --cached` compares the two: with `--quiet` for `workspaceStatus`, and with `--binary` for `workspaceDiff`.
-4. It deletes the temporary folder.
+3. From that index, it takes out each nested repository that the start commit doesn't have.
+4. `git diff --cached --ignore-submodules=none` compares the two: with `--quiet` for `workspaceStatus`, and with `--binary` for `workspaceDiff`.
+5. It deletes the temporary folder.
 
 - **The agent's Git settings have no effect,** and nothing of the agent's runs.
-- **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them.
+- **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without step 3, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml).
 - **`from`** has to be a commit that the guest recorded when it filled the workspace, or a [launch tree](#launch-trees). For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
 - **The host sets the limit for a patch,** and enforces it as for every [tunnel](../workloads/vm-control-api.md#frames).
+
+### The patch in the first part
+
+In a build, one patch from the start commit to the final files in `/workspace` brings the change back (proposed).
+
+| Question | Choice | Why |
+| --- | --- | --- |
+| Who makes it | The guest agent, with `workspaceDiff`, when the supervisor asks | The guest has its own Git. It doesn't run a program or a setting of the image, and the host doesn't read a disk |
+| When | At the end of each start from a commit, after the last main container and before `shutdown`. Also after a `stop` and after the deadline | The agent's programs have ended by then, and a person can still use work from a failed run |
+| How large | 8 MiB and 1 minute. A larger or later patch doesn't count, not even in part | The limit is far above a change that a person reviews. A part of a patch can still apply |
+| Where it goes | The supervisor writes it to the workload's folder, unread. The worker sends it to the server's content store before it reports the end, and keeps it until the server confirms | It's an output, and [content stays out of workflows](../workloads/launchers.md#content-stays-out-of-workflows) |
+| How a caller reads it | The result has its size and SHA-256 digest, and `GET /api/v1/agents/{id}/launches/{launch}/patch` returns it | Its callers are those of the result. With a route of its own, the patch doesn't make a read of the result larger |
+| How long the server keeps it | As long as the launch's output | One rule for both |
+
+**There's no fill call yet.** For that reason, `from` is the commit of the copy, which the host names, and `workspaceDiff` doesn't wait for `workspace.populated`. That's the one difference from [the VM control API](../workloads/vm-control-api.md#files-and-repository-operations). The copy's commit has another ID than the caller's, and the same tree. The patch then applies to the caller's commit.
+
+| The launch | Outcome | Patch |
+| --- | --- | --- |
+| The harness succeeds | `succeeded` | Yes. It's empty if nothing changed |
+| The harness fails | `failed`, with the harness's reason | Yes |
+| Somebody stops it | `cancelled` | Yes |
+| It reaches its time limit | `timed-out` | Yes |
+| The harness succeeds, and the patch is over the limit | `failed` with `patch-too-large` | No |
+| The harness succeeds, and no whole patch arrives | `failed` with `patch-missing` | No |
+| Nobody can tell how the harness ended | `lost` | No |
+
+A review that starts from a commit gets a patch too, and can fail for these two reasons as well.
+
+**Without a whole patch, a `delete` of the workload loses the work,** because the first part doesn't keep disks. If the harness didn't succeed, the launch keeps the harness's reason, and the result doesn't have a `patch`.
+
+**A trial of the steps** on a one-commit copy of afakt's repository, made by `repository.sh`, ran them on a Linux host, outside a workload. It changed the copy with a checkpoint commit, uncommitted edits, a deletion, a binary file, a program, and a nested repository. After 1.5 seconds, there was a patch of 4.7 KB. In a new clone, `git apply` on the source commit then gave the same tree as the temporary index.
+
+**Set aside:**
+
+- **The diff in the answer.** The model types it again, and can get it wrong.
+- **A script around the harness prints the patch.** It mixes with the harness's output, and a `stop` ends the script too.
+- **The patch in the result of today's route,** through Temporal. It would let builds run before the [split](../workloads/scheduling.md#the-split), with code that the split deletes.
 
 ### Launch trees
 
@@ -196,6 +282,8 @@ What becomes of the patch and the archive of `/output` belongs to the design for
 
 - **With a yes,** a new commit starts after a fetch and the setup script, and the forge's token also serves a fill, only while afakt's own fetch runs.
 - **With a no,** each new commit waits for a whole build, and the refs that a launch fetches beside its commit have to be in the image, which makes images for each launch and not for each commit.
+
+[The first part](index.md#the-first-part) doesn't depend on the answer, because it has no workspace images and no fetch.
 
 ## Later
 

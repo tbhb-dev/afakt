@@ -21,6 +21,28 @@ A **workspace** is the files that afakt keeps for a piece of work after its work
 | [Suspend and resume](suspend-and-resume.md) | What afakt saves when nobody uses a workspace, where it keeps it, how it encrypts it, disk generations, when another host may resume it, and what's lost |
 | [Trust](trust.md) | What a hostile guest can do with a workspace, and why the host never mounts or reads the file system on a disk that a guest wrote |
 
+## The first part
+
+**The first part is what one real build of afakt's own repository needs** (proposed). It's small. An agent changes the code and runs the checks in one launch on one worker, which starts from a copied commit and today's agents' image, and the caller then gets the change as a patch. Workspaces with an ID, home disks, and workspace images are [later](#how-far-along), like the rest of these pages.
+
+- [The toolchain](contents.md#the-toolchain-of-a-build) comes from the repository's setup script, which the agent runs. Each launch builds from an empty cache.
+- [Disk and memory](contents.md#disk-and-memory-for-a-build) stay as a local workload has them today.
+- [The patch](contents.md#the-patch-in-the-first-part) comes from the guest at the end of the workload, and the server keeps it.
+- It doesn't depend on [the open question](contents.md#open-question).
+
+### Order of the pull requests
+
+First comes [the trial of a cold build](contents.md#the-toolchain-of-a-build), which needs a Mac and no code. Each pull request is meant to add at most 400 lines of code, tests included. Nobody has measured these estimates.
+
+| # | Pull request | Layer | Waits for |
+| --- | --- | --- | --- |
+| 1 | `workspaceDiff` in the guest, and the host's call for it | Workloads | Nothing |
+| 2 | The supervisor keeps the patch at the end of a workload that started in a commit | Workloads | 1 |
+| 3 | The worker sends the patch, the server stores it, and the end of the start refers to it | Workloads | 2, and parts 2 and 3 of [the split](../workloads/scheduling.md#the-split) |
+| 4 | The agent's result gets the field `patch` with a route, and two new reasons. That's [step 6](../agents/spec/steps.md#steps) of the agent design | Agents | 3, and step 4 of the agent design, which ends the split |
+
+A change to the agents' image follows only if the trial finds a need for one. It doesn't wait for the rows above. No pull request of the workloads layer waits for one of the agents layer. An agent's build runs from start to end after the fourth. Until then, a person can build in a local workload and [take the work out](../../../../manual/guides/workloads/take-work-out.md) by hand.
+
 ## Compared with other parts
 
 | Part | Meaning | Relation to a workspace |
@@ -99,16 +121,18 @@ In afakt's first design, workspaces had workflows of their own. These pages keep
 
 ## How far along
 
-| Part | State |
-| --- | --- |
-| A local workload's disk for `/workspace`. It starts empty or with a copied commit | On main |
-| A workspace with an ID and a record that remains after its workload | Planned |
-| The home disk, and its first contents from the image | Planned |
-| Workspace images, their build, and filling a workspace from one | Planned |
-| The patch and the `/output` archive at the end of a workload | Planned |
-| Suspend and resume, with encrypted copies | Planned |
-| A fill from an older image, with a fetch from the forge | [Open](contents.md#open-question) |
-| Another agent that takes over a workspace | Planned |
+| Part | State | When, and what it waits for |
+| --- | --- | --- |
+| A local workload's disk for `/workspace`. It starts empty or with a copied commit | On main | The first part builds on it |
+| The patch at the end of a workload | Planned | [First part](#the-first-part) |
+| The `/output` archive, `workspaceStatus`, launch trees, commits as patches, and a command that lists [what changed](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml) | Planned | Later. The archive waits for declared drafts of the agent design, and launch trees for a second launch |
+| A workspace with an ID and a record that remains after its workload | Planned | Later. It waits for a second workload that needs the same files, such as a [later launch](../agents/spec/later-launches.md) or a resume |
+| The home disk, and its first contents from the image | Planned | Later. It waits for workspaces. A build doesn't need a saved home folder. Its own is on the scratch disk |
+| Suspend and resume, with encrypted copies | Planned | Later. It waits for workspaces, the home disk, a final [stored format](suspend-and-resume.md#the-stored-format), and the workspace's key in the secret store |
+| Another agent that takes over a workspace | Planned | Later. It waits for workspaces with a home disk, and [step 9](../agents/spec/steps.md#steps) of the agent design |
+| Workspace images, their build, and filling a workspace from one | Planned | Later. It waits for the trial to show that a cold build is too slow, and for builder workloads |
+| Attaching a published image to a virtual machine that already runs | Planned | Later. It waits for workspace images and a [warm pool](../workloads/lifecycle.md#warm-pool). It stays the primary way then |
+| A fill from an older image, with a fetch from the forge | [Open](contents.md#open-question) | Later. It waits for the operator's answer, and for workspace images |
 
 ## On main
 
@@ -132,6 +156,10 @@ These records belong to this design, and all have the status `draft`.
 - [The server keeps each workspace image](../../../../../../requirements/server/keep-workspace-images.yaml) that a workspace started from.
 - [The worker doesn't publish an image](../../../../../../requirements/worker/no-image-after-tracked-change.yaml) when the setup script changed a file that Git tracks.
 - [afakt reads a guest's disk only as bytes](../../../../../../requirements/disks-read-as-bytes.yaml), and never its file system.
+- [The supervisor keeps a patch](../../../../../../requirements/supervisor/patch-at-end.yaml) at the end of a workload that started in a commit (first part).
+- [The supervisor drops a patch](../../../../../../requirements/supervisor/no-part-of-a-patch.yaml) that it doesn't get as a whole (first part).
+- [The worker keeps a patch](../../../../../../requirements/worker/patch-until-stored.yaml) until the server has stored it (first part).
+- [The server gives the patch](../../../../../../requirements/server/patch-after-the-workload.yaml) of an ended launch, also after a `delete` of the workload (first part).
 
 These pages also describe approved requirements:
 
@@ -142,7 +170,7 @@ These pages also describe approved requirements:
 - [The changed files](../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml)
 - [A copy of a local repository](../../../../../../requirements/command-line-tool/workload-commands/copy-repository-in.yaml)
 
-**Constraints:** [AES in Galois/Counter Mode (GCM) never repeats a nonce under one key](../../../../../../constraints/aes-gcm-unique-nonce.yaml). It shapes the [stored format](suspend-and-resume.md#the-stored-format).
+**Constraints:** [AES in Galois/Counter Mode (GCM) never repeats a nonce under one key](../../../../../../constraints/aes-gcm-unique-nonce.yaml). It shapes the [stored format](suspend-and-resume.md#the-stored-format). [Git leaves the files of a nested repository out of a diff](../../../../../../constraints/git-nested-repository.yaml). It shapes [the patch](contents.md#the-patch).
 
 **Needs:** none. The existing needs already cover what a workspace is for, such as work that keeps running, and finished work that people can trust.
 
@@ -162,6 +190,19 @@ These pages also describe approved requirements:
 | No worker has the workspace's CPU architecture | Work blocked | Server | Fail with `platform-mismatch`. The workspace stays `suspended` | 2 | 2 | 4 |
 | A worker's host swaps to a disk without encryption | Exposed | Worker | Stop. The worker doesn't take any data keys | 2 | 1 | 2 |
 
+**Faults of the first part,** as rows in the same way:
+
+| Fault | Leads to | Handled by | Response | Severity | Probability | Criticality |
+| --- | --- | --- | --- | --- | --- | --- |
+| The guest stops or hangs while it makes or sends the patch | Work lost | Supervisor | Fail. It drops what arrived, and the launch has `patch-missing` | 3 | 2 | 6 |
+| The patch is over 8 MiB | Work lost | Supervisor | Fail with `patch-too-large` | 3 | 1 | 3 |
+| Git can't make the patch, because the agent removed the objects of the start commit, or filled the scratch disk | Work lost | Supervisor | Fail with `patch-missing` | 3 | 1 | 3 |
+| The server can't store the patch, because it's down or its content store is full | Work blocked | Worker | Retry. The worker keeps the patch | 2 | 2 | 4 |
+| The setup and the build don't fit into the launch's time limit | Work blocked | Supervisor | Fail. The launch is `timed-out`, with its patch | 2 | 3 | 6 |
+| A build uses up the guest's memory | Work blocked | Workload | None. The guest's kernel ends a program of the container, and the agent sees that | 2 | 2 | 4 |
+
+For a download that fails during the setup, see [Destination unreachable](../../faults/destination-unreachable.md).
+
 Existing faults that get another result with workspaces: after [the last save fails](../../faults/last-save-fails.md), afakt doesn't suspend. With [a locked keychain](../../faults/keychain-locked.md), suspends and resumes wait.
 
 **Alarms,** with the fields of [alarm definitions](../alarms/definitions.md), as a proposal:
@@ -171,3 +212,4 @@ Existing faults that get another result with workspaces: after [the last save fa
 | A workspace has no files left | `today` | No stored disks, image deleted | 0 | `2h` | 1 | Look for another copy | The operator has restored or deleted the workspace | `workspace-lost` |
 | Suspends wait | `today` | The worker stops while packing, `keychain-locked` | `1h` | `4h` | 3 | Repeat the suspend, pause the worker | No workspace has waited for its suspend for more than 1 hour | `suspend-stuck` |
 | A stored copy failed its checks | `today` | A stored copy fails a check | 0 | `4h` | 1 | Compare the copies in the cache and in the registry | The next resume of that workspace passes its checks | `stored-copy-damaged` |
+| A patch waits for the server (first part) | `today` | The server can't store the patch | `1h` | `4h` | 3 | Check the server's content store, and restart the server | No patch has waited for more than 1 hour | `patch-stuck` |

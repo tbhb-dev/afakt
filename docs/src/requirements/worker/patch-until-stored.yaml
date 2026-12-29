@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - workloads
+x-afakt-id: 01mb11e1atfmgv8ttnhwbaj99g
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the server hasn't confirmed that it stored a patch
+  system: worker
+  shall: keep that patch
+x-afakt-reason: A server that's down or full at the end of a launch would otherwise cost the whole work.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/keeps-running.yaml"
+x-afakt-verification:
+  server-away:
+    method: test
+    level: part
+    shows: The server is down when the workload ends. The worker restarts meanwhile. After the server is back, the whole patch arrives.

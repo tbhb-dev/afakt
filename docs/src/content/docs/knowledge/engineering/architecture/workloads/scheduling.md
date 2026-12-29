@@ -354,7 +354,7 @@ Step 2 works on macOS and Linux from the start, and comes in this order:
 
 **Until step 3, the caller names the worker,** and `AwaitPlacement` makes the reservation. It tries every five seconds, in the same transaction that the scheduler uses later. Its checks are the same too. For example, a worker that isn't `Ready` or doesn't have the room gets nothing. While an older start that's ready waits for the same worker, a newer one has to wait too. Otherwise, small workloads could keep passing a large one.
 
-**A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later.
+**A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later. [The first part of workspaces](../workspaces/index.md#the-first-part) also ends such a start with a patch (proposed).
 
 Step 2 has the start, the hold, the input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
 

@@ -27,6 +27,12 @@ x-afakt-relations:
 
 The security boundary is the virtual machine. A guest, or code from the repository, wrote everything in a workspace, so afakt treats it all as hostile. This page says what a hostile guest can do with its workspace, and what the host does so that the damage stays in that workspace. The [threat model](../../security/threat-model/index.md) has the assets, the controls, and the guarantees that it cites.
 
+## In the first part
+
+[The first part](index.md#the-first-part) keeps each trust rule of this page. A build there has less to attack. Workspace images, stored copies of disks, and fetches from the forge come later, so the attacks that need them don't exist yet.
+
+The server now keeps the patch, and a hostile guest can put any text into it. A program that shows or applies it has to treat it like a change from a stranger. [Take work out of a local workload](../../../../manual/guides/workloads/take-work-out.md) does that.
+
 ## Attacks from a hostile guest
 
 | It can | What happens | Why that's enough |

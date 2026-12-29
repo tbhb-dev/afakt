@@ -91,6 +91,7 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 | `GET /api/v1/agents/{id}` | | The spec as sent, and with every default filled in. Also the entry of its newest launch |
 | `GET /api/v1/agents/{id}/launches` | | The agent's launches, the newest first |
 | `GET /api/v1/agents/{id}/launches/{launch}` | | The entry of the list of launches, and after the end also [the result](#the-result) |
+| `GET /api/v1/agents/{id}/launches/{launch}/patch` | | From [step 6](steps.md#steps): the launch's patch unchanged, or `404` if it has none |
 | `GET /api/v1/agent-launches` | | The [list of launches](states.md#the-list-of-launches) of all agents |
 
 A stop before the claim takes the launch off the waiting list, and nothing of it ever runs. A stop after that ends the workload. The outcome is `cancelled` in both cases, unless the harness had already ended.
@@ -104,12 +105,13 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 | `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
 | `exit_code`, `stderr` | The harness's own. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. |
 | `ran_with` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
+| `patch` | From [step 6](steps.md#steps): the size and SHA-256 digest of [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Missing without a `repository`, or without a whole patch |
 
 **A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
 
 **The server stores the complete output,** up to the workload's limit. For Codex and `agy` that's every event, so it's the transcript too. For Claude Code, it's only the answer in this mode.
 
-**Changes of files aren't in the result of the first build.** It's for work whose result is an answer, such as a review, an audit, or a plan. Builds come with [the patch](steps.md#steps).
+**Changes of files come with [step 6](steps.md#steps),** as [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Before that step, a launch is for work whose result is an answer, such as a review, an audit, or a plan.
 
 ## Refused requests
 
