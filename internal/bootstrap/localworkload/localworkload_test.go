@@ -405,6 +405,7 @@ func TestRunMain(t *testing.T) {
 			run,
 			opts,
 			nil,
+			nil,
 			[]string{"sh", "-c", script},
 			strings.NewReader(prompt),
 			stdout,

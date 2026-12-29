@@ -5,7 +5,6 @@
 package workload
 
 import (
-	"io"
 	"net/netip"
 	"time"
 )
@@ -48,13 +47,6 @@ type BundleInfo struct {
 	Commit     string   // The commit in the bundle, which has no parent.
 	Format     string   // sha1 or sha256
 	Submodules []string // Their paths. The bundle doesn't have their files.
-}
-
-// Bundle is a bundle whose Data has exactly Size bytes.
-type Bundle struct {
-	BundleInfo
-
-	Data io.ReadSeeker
 }
 
 // LocalRun describes a workload launched for a foreground run.
