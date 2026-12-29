@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package afakt_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/support/testkit"
+)
+
+// listed is what this test reads of a worker in the list.
+type listed struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Status struct {
+		Conditions []struct {
+			Status string `json:"status"`
+		} `json:"conditions"`
+	} `json:"status"`
+}
+
+// ready returns the status of the worker's one condition.
+func (w listed) ready() string {
+	for _, condition := range w.Status.Conditions {
+		return condition.Status
+	}
+
+	return ""
+}
+
+// workerSetup is a real server, and what a real worker and command need to reach it.
+type workerSetup struct {
+	folder, afakt, config string
+	server                testkit.ServiceLog
+}
+
+// startWithSocket runs a server with the API's socket in a short folder, which it shares
+// with its workers through AFAKT_STORAGE_ASSETS.
+func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
+	t.Helper()
+
+	var setup workerSetup
+
+	setup.folder = shortFolder(t)
+	setup.afakt = testkit.Binary(t, os.Getenv("AFAKT_TEST_BINARY"))
+	setup.config = filepath.Join(setup.folder, "afakt.toml")
+
+	err := os.WriteFile(setup.config,
+		[]byte("[server]\nsocket = '"+filepath.Join(setup.folder, "api.sock")+"'\n"), 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	program := testkit.Binary(t, os.Getenv("AFAKT_SERVER_TEST_BINARY"))
+	server := serverCommand(ctx, program, setup.folder, "0")
+	server.Env = append(server.Env, "AFAKT_CONFIG="+setup.config)
+	setup.server, _ = startService(t, server, io.Discard)
+
+	return setup
+}
+
+// startWorker runs a named worker until the function that it returns stops it.
+func (s workerSetup) startWorker(ctx context.Context, t *testing.T, name string) func() {
+	t.Helper()
+
+	program := testkit.Binary(t, os.Getenv("AFAKT_WORKER_TEST_BINARY"))
+	worker := serverCommand(ctx, program, s.folder, "0", "--name="+name,
+		"--temporal-address="+s.server.Temporal, "--temporal-namespace="+s.server.Namespace)
+	_, ended := startService(t, worker, io.Discard)
+
+	return func() {
+		// The kill closes the log, and then the wait reports it.
+		err := errors.Join(worker.Process.Kill(), <-ended)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		_ = worker.Wait()
+	}
+}
+
+// command runs afakt as a person on the server's computer does, and returns its status
+// and both outputs as one text.
+func (s workerSetup) command(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+
+	// Not exec.Command, which the linter refuses for a path in a variable.
+	cmd := new(exec.Cmd)
+
+	cmd.Path, cmd.Args = s.afakt, append([]string{s.afakt}, args...)
+	cmd.Env = []string{"AFAKT_CONFIG=" + s.config, "HOME=" + s.folder}
+
+	output, err := cmd.CombinedOutput()
+	if cmd.ProcessState == nil {
+		t.Fatal(err)
+
+		return 0, "" // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	return cmd.ProcessState.ExitCode(), string(output)
+}
+
+// awaitWorker lists the workers until ok says so, and returns the one with this name.
+func (s workerSetup) awaitWorker(
+	ctx context.Context, t *testing.T, name string, match func(listed) bool,
+) listed {
+	t.Helper()
+
+	for {
+		status, output := s.command(t, "worker", "list", "--json")
+
+		var list struct {
+			Workers []listed `json:"workers"`
+		}
+
+		err := json.Unmarshal([]byte(output), &list)
+		if status != 0 || err != nil {
+			t.Fatalf("afakt worker list: %d %s %v", status, output, err)
+		}
+
+		for _, worker := range list.Workers {
+			if worker.Name == name && match(worker) {
+				return worker
+			}
+		}
+
+		select {
+		case <-ctx.Done():
+			t.Fatalf("no worker %s in time: %s", name, output)
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
+}
+
+func anyWorker(listed) bool { return true }
+
+// A named worker shows up in the list after it starts, on a Mac and on Linux.
+func TestWorkerList(t *testing.T) {
+	t.Parallel()
+
+	if isWindows {
+		t.Skip("Windows has no named worker.")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel) // Ends the programs first.
+
+	setup := startWithSocket(ctx, t)
+	setup.startWorker(ctx, t, "alpha")
+
+	found := setup.awaitWorker(ctx, t, "alpha", anyWorker)
+
+	want, ready := "false (TakesNoLaunchesYet)", "false"
+	if isDarwin {
+		want, ready = "true", "true"
+	}
+
+	if got := found.ready(); got != ready {
+		t.Errorf("ready = %s, want %s: %+v", got, ready, found)
+	}
+
+	status, table := setup.command(t, "worker", "list")
+	if status != 0 || !strings.Contains(table, "LAST REPORT") ||
+		!strings.Contains(table, "alpha") || !strings.Contains(table, want) {
+		t.Errorf("table: %d %s", status, table)
+	}
+}
