@@ -14,7 +14,10 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/opencontainers/go-digest"
 	"oras.land/oras-go/v2/errdef"
+
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/registryhttp"
 	"go.tbhb.dev/afakt/internal/domain/secret"
@@ -44,15 +47,18 @@ type Private struct {
 
 // Fetch puts the image for this computer's CPU type into the folder cache. The caller keeps the
 // cleanup away from it. The reference is a tag or a digest. Fetch returns the digest that it
-// stands for, whose signature Verify has checked. Its errors have only fixed words, because the
-// cause can quote the registry, a certificate, or an address.
+// stands for, whose signature Verify has checked, and the digests of the image's files. Its
+// errors have only fixed words, because the cause can quote the registry, a certificate, or an
+// address.
 func (p Private) Fetch(
 	ctx context.Context, token secret.Bytes, cache, reference string,
-) (string, error) {
+) (workload.SignedImage, error) {
+	var none workload.SignedImage
+
 	// Only the cache is wanted, and not the image's layout.
 	layout, err := os.MkdirTemp("", "afakt-image-*")
 	if err != nil {
-		return "", p.failure(err)
+		return none, p.failure(err)
 	}
 	defer func() { _ = os.RemoveAll(layout) }()
 
@@ -74,10 +80,51 @@ func (p Private) Fetch(
 
 	_, err = fetcher.Image(ctx, workload.PrivateImage+separator+reference, runtime.GOARCH, layout)
 	if err != nil {
-		return "", p.failure(err)
+		return none, p.failure(err)
 	}
 
-	return signed, nil
+	// The layout has a copy of each file of the image, named by its digest.
+	files, err := os.ReadDir(filepath.Join(layout, "blobs", "sha256"))
+	if err != nil {
+		return none, p.failure(err)
+	}
+
+	image := workload.SignedImage{Digest: signed, Parts: make([]string, len(files))}
+	for i, file := range files {
+		image.Parts[i] = "sha256:" + file.Name()
+	}
+
+	return image, nil
+}
+
+// Open opens a file of an image in the folder cache. part is a checked digest, because it names
+// the file, and Open checks neither it nor the content again. It needs no lock of the cache:
+// an open file stays readable after a cleanup removed it.
+func (p Private) Open(cache, part string) (workload.ImagePart, error) {
+	var none workload.ImagePart
+
+	entry := Cache{Dir: cache}.entry(part)
+
+	file, err := openRegular(entry, os.O_RDONLY)
+	if errors.Is(err, fs.ErrNotExist) {
+		return none, &workload.ImageError{Kind: workload.ErrImageNotFound, Reason: ""}
+	}
+
+	if err != nil {
+		return none, p.failure(err)
+	}
+
+	mediaType := ""
+
+	info, err := file.Stat()
+	if err == nil && info.Size() <= manifestLimit {
+		var desc ocispec.Descriptor
+
+		desc.Digest, desc.Size = digest.Digest(part), info.Size()
+		mediaType = cachedMediaType(entry, desc)
+	}
+
+	return workload.ImagePart{ReadSeekCloser: file, MediaType: mediaType}, nil
 }
 
 func (p Private) failure(err error) *workload.ImageError {

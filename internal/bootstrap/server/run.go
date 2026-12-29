@@ -163,8 +163,8 @@ func runLocked(
 	}
 
 	api.Secrets, api.Creator, api.Profiles, api.Launches.Profiles = service, creator, profiles, profiles
-	api.Pull = images.Route(service, defaultProject, cfg.Folders.Cache)
 
+	enablePull(api, images.Signed(service, defaultProject, cfg.Folders.Cache))
 	enableChecks(ctx, api, cfg.PostgresURL != "", store, files, path)
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
@@ -182,6 +182,13 @@ func runLocked(
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api)
 
 	return errors.Join(err, unwatch())
+}
+
+// enablePull lets api pull afakt's private image. signed is nil if this server can't.
+func enablePull(api *httpapi.Server, signed *secrets.SignedImages) {
+	if signed != nil {
+		api.Pull, api.OpenPart = signed.Fetch, signed.Open
+	}
 }
 
 // enableChecks adds the checks of the database that the server uses.

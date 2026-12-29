@@ -8,10 +8,10 @@ x-afakt-ears:
   if: a program sends a control request to a workload without the workload's key
   system: supervisor
   shall: refuse the request
-x-afakt-reason: Control means running commands in the workload and stopping it, and another account on the computer must not have that.
+x-afakt-reason: Control means running commands in the workload and stopping it, and a virtual machine process that a guest took over must not have that.
 x-afakt-relations:
   derived-from:
-    - "../../content/docs/knowledge/engineering/security/threats/control-from-another-account.md"
+    - "../../content/docs/knowledge/engineering/security/threats/virtual-machine-process-takeover.md"
 x-afakt-verification:
   no-key:
     method: test
