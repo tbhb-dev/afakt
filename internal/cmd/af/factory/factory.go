@@ -17,7 +17,7 @@ import (
 // Factory holds the streams, environment lookup, build label, random bytes of new IDs,
 // reader of the knowledge base, and runners of programs for one invocation.
 type Factory struct {
-	Refusal        func(path, text string) string
+	Refused        func(list, text string) (string, error)
 	LogRefusal     func(line string)
 	Stdout, Stderr io.Writer
 	Getenv         func(string) string

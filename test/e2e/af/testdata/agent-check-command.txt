@@ -1,50 +1,52 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+env AFAKT_ALLOWED_COMMANDS='[{"command":"cat"},{"command":"bash"},{"command":"xargs"}]'
 stdin good
-af agent check-command --hook claude --list list
-! stdout .
-! stderr .
-stdin good
-af agent check-command --hook codex --list list
+af agent check-command
 ! stdout .
 ! stderr .
 
 stdin bad
-af agent check-command --hook codex --list list
-stdout '^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The list does not permit make test\."}}$'
+af agent check-command
+stdout '^{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"af: refused: make test"}}$'
 ! stderr .
 stdin skill
-af agent check-command --hook claude --list list
+af agent check-command
 stdout '"hookEventName":"PreSkillShellCommand","permissionDecision":"deny"'
-! stderr .
-
-stdin good
-af agent check-command --hook codex --list missing
-stdout '"permissionDecision":"deny"'
-stdin good
-af agent check-command --hook codex --list .
-stdout '"permissionDecision":"deny"'
-stdin good
-af agent check-command --hook codex --list empty
-stdout '"permissionDecision":"deny"'
-stdin good
-af agent check-command --hook codex --list bad
-stdout '"permissionDecision":"deny"'
-
 stdin incomplete
-af agent check-command --hook claude --list list
+af agent check-command
 stdout '"permissionDecision":"deny"'
+stdin other
+af agent check-command
+stdout '"permissionDecisionReason":"af: refused: PowerShell"'
 
--- incomplete --
-{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat $("}}
--- list --
-[{"command":"export"},{"command":"cat"},{"command":"bash"},{"command":"xargs"}]
--- empty --
-[]
+stdin event
+! af agent check-command
+! stdout .
+stderr 'check-failed: expected a hook call'
+! af agent check-command --list a
+stderr 'usage: unknown flag'
+
+env AFAKT_ALLOWED_COMMANDS=[]
+stdin good
+af agent check-command
+stdout '"permissionDecision":"deny"'
+env AFAKT_ALLOWED_COMMANDS=
+stdin good
+! af agent check-command
+! stdout .
+stderr 'check-failed: .*list of allowed commands is missing or invalid'
+
 -- good --
 {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a | xargs cat; bash file.sh"}}
 -- bad --
 {"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat a; make test"}}
 -- skill --
 {"hook_event_name":"PreSkillShellCommand","tool_name":"Bash","tool_input":{"command":"make test"}}
+-- incomplete --
+{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"cat $("}}
+-- other --
+{"hook_event_name":"PreToolUse","tool_name":"PowerShell","tool_input":{}}
+-- event --
+{"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":"cat a"}}

@@ -1,9 +1,9 @@
 [
   {"command": "cat a.py | head -40; rg -n 'go test|bazel' docs 2>/dev/null", "allowed": true},
-  {"command": "git diff $(git merge-base origin/main HEAD) HEAD -- src 2>&1 | tail -5", "allowed": true},
-  {"command": "git show \"$(git rev-parse HEAD)\":a.py", "allowed": true},
+  {"command": "git diff $(git merge-base origin/main HEAD) HEAD -- src 2>&1 | tail -5", "allowed": false},
+  {"command": "git show \"$(git rev-parse HEAD)\":a.py", "allowed": false},
   {"command": "git -C repo --no-pager log --oneline -3", "allowed": true, "needs": "look-through"},
-  {"command": "for f in a b; do echo \"== $f\"; sed -n '1,20p' $f; done", "allowed": true},
+  {"command": "for f in a b; do echo \"== $f\"; sed -n '1,20p' $f; done", "allowed": false},
   {"command": "while read -r f; do wc -l \"$f\"; done < list", "allowed": true},
   {"command": "if test -f a; then cat a; else echo none; fi", "allowed": true},
   {"command": "git ls-files | xargs -n 1 -I {} grep -l x {}", "allowed": true, "needs": "look-through"},

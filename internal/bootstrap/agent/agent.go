@@ -7,6 +7,6 @@ package agent
 import "go.tbhb.dev/afakt/internal/adapter/outbound/shellguard"
 
 // Guard supplies the command check and the workload's log writer.
-func Guard() (func(path, text string) string, func(line string)) {
-	return shellguard.Refusal, shellguard.Log
+func Guard() (func(list, text string) (string, error), func(line string)) {
+	return shellguard.Refused, shellguard.Log
 }

@@ -374,7 +374,7 @@ deps:
     canUse: [cobra]
   af_factory: {mayDependOn: [af_factory, domain_kb, domain_kblint, domain_kbquery]}
   af_agent: {mayDependOn: [af_factory, af_check_command, cmdutil], canUse: [cobra]}
-  af_check_command: {mayDependOn: [af_factory, cmdutil, domain_agent], canUse: [cobra]}
+  af_check_command: {mayDependOn: [af_factory, cmdutil], canUse: [cobra]}
   af_kb:
     mayDependOn: [af_factory, af_kb_assemble, af_kb_check, af_kb_generate_id, af_kb_query, cmdutil, domain_kblint]
     canUse: [cobra]

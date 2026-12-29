@@ -26,7 +26,6 @@ go_library(
 go_test(
     name = "agent_test",
     srcs = [
-        "commands_test.go",
         "launch_test.go",
         "limits_test.go",
     ],

@@ -1,3 +1,2 @@
 go test fuzz v1
-string("codex")
 string("{\"hook_event_name\": \"PostToolUse\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"make\\ntest\"}}")

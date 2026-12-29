@@ -1,3 +1,2 @@
 go test fuzz v1
-string("claude")
 string("{\"hook_event_name\": \"PreSkillShellCommand\", \"tool_name\": \"Bash\", \"tool_input\": {\"command\": \"make\\ntest\"}}")

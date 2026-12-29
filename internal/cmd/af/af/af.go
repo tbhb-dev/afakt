@@ -33,9 +33,9 @@ func Main(ctx context.Context, args []string, stdout, stderr io.Writer, version 
 	}
 
 	reader := bootkb.New()
-	refusal, logRefusal := bootagent.Guard()
+	refused, logRefusal := bootagent.Guard()
 	cmd, mode := root.NewCmdRoot(factory.Factory{
-		Refusal: refusal, LogRefusal: logRefusal,
+		Refused: refused, LogRefusal: logRefusal,
 		Stdout:   stdout,
 		Stderr:   stderr,
 		Getenv:   os.Getenv,

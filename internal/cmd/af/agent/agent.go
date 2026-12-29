@@ -17,7 +17,7 @@ func NewCmdAgent(deps factory.Factory) *cobra.Command {
 	cmd := new(cobra.Command)
 	cmd.Use, cmd.Short = "agent", "Check agent actions"
 	cmd.Args = cmdutil.WrapArgs(cobra.NoArgs)
-	cmd.AddCommand(checkcommand.NewCmdCheckCommand(deps, deps.Refusal))
+	cmd.AddCommand(checkcommand.NewCmdCheckCommand(deps))
 
 	return cmd
 }
