@@ -38,6 +38,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
@@ -356,7 +357,10 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 // serveModels answers model requests with the secrets of claude-code:try and
 // codex:try until the test ends, and returns the path of the socket.
 func serveModels(
-	t *testing.T, upstream llmupstream.Options, requests *httpapi.Requests,
+	t *testing.T,
+	upstream llmupstream.Options,
+	requests *httpapi.Requests,
+	reports *workers.Service,
 ) string {
 	t.Helper()
 
@@ -373,9 +377,11 @@ func serveModels(
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
-	t.Cleanup(supervisorlink.Start(t.Context(), log, modelOptions(
+	opts := modelOptions(
 		cfg, requests, serverfiles.New(log), httpapi.Checks{}, new(reached),
-	), gateway))
+	)
+	opts.Reports = reports
+	t.Cleanup(supervisorlink.Start(t.Context(), log, opts, gateway))
 
 	return cfg.Folders.Link
 }
@@ -387,7 +393,7 @@ func TestModelRequestsCount(t *testing.T) {
 	var requests httpapi.Requests
 
 	next, upstream := standIn(t)
-	ask := supervisor(t, serveModels(t, upstream, &requests))
+	ask := supervisor(t, serveModels(t, upstream, &requests, nil))
 	answer := ask(http.StatusOK, "one ")
 	during := requests.Running()
 
@@ -841,7 +847,7 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 	} {
 		seen := make(chan string, 1)
 		ask := harness(t, serveModels(t, recordProvider(t, test.provider, reply, seen),
-			new(httpapi.Requests)), profile)
+			new(httpapi.Requests), nil), profile)
 		want := strings.NewReplacer(
 			"Bearer placeholder", "Bearer "+test.token,
 			"account-id: placeholder", "account-id: "+test.account,

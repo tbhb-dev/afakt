@@ -5,15 +5,21 @@ package serverapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
 const (
@@ -190,4 +196,125 @@ func TestLaunchRepositoryTime(t *testing.T) {
 			}
 		})
 	}
+}
+
+const nameConflict = `{"code":"name-in-use"}`
+
+func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request) {
+	t.Helper()
+
+	const body = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"v1.2.3",
+		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
+		"capacity":{"cpus":0,"memory":"0B","workloads":0},
+		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"0B"},
+		"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+
+	var want serverv1.WorkerReport
+
+	raw, read := io.ReadAll(req.Body)
+	err := errors.Join(read, json.Unmarshal([]byte(body), &want))
+	got, invalid := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", raw)
+
+	if req.Method != http.MethodPost || req.RequestURI != "/v1/worker-reports" ||
+		req.ProtoMajor != 2 || err != nil || invalid != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("%s %s %s: %s, %v, %v", req.Method, req.RequestURI, req.Proto, raw, err, invalid)
+	}
+}
+
+func TestReport(t *testing.T) {
+	t.Parallel()
+
+	var report worker.Report
+
+	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
+	report.OS, report.Architecture, report.Hypervisor = "macos", "arm64", "vz"
+	report.Run, report.Sequence = 3, 1
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	for _, test := range []struct {
+		status       int
+		answer, code string
+	}{
+		{200, "{}", ""},
+		{409, nameConflict, "conflict"},
+		{409, `{"code":"other"}`, "other"},
+		{503, nameConflict, "name-in-use"},
+		{503, `{"code":"workers-unavailable"}`, "workers-unavailable"},
+	} {
+		listener := listen(t)
+		client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
+
+		var server http.Server
+
+		server.Protocols = client.protocols
+		server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			checkReport(t, checker, req)
+			writer.WriteHeader(test.status)
+			_, _ = io.WriteString(writer, test.answer)
+		})
+
+		go func() { _ = server.Serve(listener) }()
+
+		err = client.Report(t.Context(), report)
+
+		switch test.code {
+		case "":
+			requireOK(t, err)
+		case "conflict":
+			if !errors.Is(err, worker.ErrNameInUse) {
+				t.Errorf("conflict: %v", err)
+			}
+		default:
+			requireCode(t, err, test.code+":", "")
+		}
+	}
+}
+
+func TestReportConnection(t *testing.T) {
+	t.Parallel()
+
+	var report worker.Report
+
+	listener := listen(t)
+	client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
+
+	listener.SetUnlinkOnClose(false)
+	requireOK(t, listener.Close())
+	requireCode(t, client.Report(t.Context(), report), unreached, "")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	_, path := serve(t, func(net.Conn) { cancel() })
+	client = NewLink(func() (string, error) { return path, nil })
+
+	err := client.Report(ctx, report)
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled: %v", err)
+	}
+}
+
+func TestReportLimit(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		var report worker.Report
+
+		client := NewLink(nil)
+		client.open = func(ctx context.Context) (net.Conn, error) {
+			<-ctx.Done()
+
+			return nil, ctx.Err()
+		}
+
+		start := time.Now()
+
+		requireCode(t, client.Report(t.Context(), report), "server-timeout:", "")
+
+		if took := time.Since(start); took != 20*time.Second {
+			t.Errorf("report took %s", took)
+		}
+	})
 }

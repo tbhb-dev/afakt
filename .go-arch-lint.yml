@@ -443,7 +443,7 @@ deps:
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
-  app_workerreport: {mayDependOn: [s_faults]}
+  app_workerreport: {mayDependOn: [domain_worker, s_faults], canUse: [rapid]}
   app_workers: {mayDependOn: [domain_worker]}
   app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
@@ -533,7 +533,7 @@ deps:
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
-                  s_errs, domain_secret]
+                  s_errs, domain_secret, domain_worker, s_wirecheck]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
     mayDependOn: [out_terminaltool, app_workload, domain_workload,
@@ -776,7 +776,7 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
-                  domain_agent, domain_workload, app_agent, app_workers,
+                  domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
@@ -807,5 +807,5 @@ deps:
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
-                  boot_worker, domain_agent, drv_files, driver_programs_host, out_serverapi, out_temporalserver,
-                  out_vmprovider, app_workerreport, out_workeridentity, s_testkit]
+                  boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
+                  out_temporalserver, out_vmprovider, app_workerreport, out_workeridentity, s_testkit]

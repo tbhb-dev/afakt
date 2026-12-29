@@ -70,7 +70,7 @@ type Server struct {
 }
 
 // Serve answers on the TCP address, the socket, and the web UI's addresses until ctx ends.
-// After SIGHUP, it ends at the first moment without a request.
+// After SIGHUP, it ends at the first moment without a counted request.
 func (s *Server) Serve(ctx context.Context, log *slog.Logger) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()

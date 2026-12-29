@@ -334,7 +334,7 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories, Reports: nil, Begin: requests.Begin,
+		Repositories: repositories, Reports: nil, AdmitReport: requests.AdmitReport,
 	}
 }
 

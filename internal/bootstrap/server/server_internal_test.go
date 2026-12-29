@@ -6,8 +6,10 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json/jsontext"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -21,15 +23,21 @@ import (
 
 	"go.temporal.io/sdk/client"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/serverfiles"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/postgres"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
+	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -532,5 +540,316 @@ func checkMissingWorkload(t *testing.T, send func(string, string) (int, string),
 	}
 	if missing("2") != missing("9") {
 		t.Error("another project's workload gave a different answer")
+	}
+}
+
+type reportSave func(context.Context, worker.Report) error
+
+func (save reportSave) SaveWorkerReport(ctx context.Context, report worker.Report) error {
+	return save(ctx, report)
+}
+
+const reportRoute = "POST /v1/worker-reports"
+
+// Each worker starts its next report while the other's is still open. Removing
+// the socket after the first report leaves only the original HTTP/2 connection.
+func TestReportDrain(t *testing.T) {
+	t.Parallel()
+
+	var requests httpapi.Requests
+
+	ctx := t.Context()
+	store, path, err := sqlite.Folder{State: stateFolder(t), Log: nil}.Open(ctx)
+	requireOK(t, err)
+	t.Cleanup(func() { requireOK(t, store.Close()) })
+
+	started := make(chan struct{}, 2)
+	resume := map[string]chan struct{}{"studio": make(chan struct{}), "other": make(chan struct{})}
+	save := delayedReports(store, started, resume)
+	next, upstream := standIn(t)
+	link := serveModels(t, upstream, &requests, &workers.Service{Records: save})
+	answer := supervisor(t, link)(http.StatusOK, "one ")
+	send := caller(t, unixNetwork, link)
+	done := make(chan int, 4)
+	worker := func(body string) {
+		status, _ := send(reportRoute, body)
+		done <- status
+
+		status, _ = send(reportRoute, strings.Replace(body, `"sequence":1`, `"sequence":2`, 1))
+		done <- status
+	}
+
+	go worker(reportBody)
+
+	waitForReport(t, started)
+	requireOK(t, os.Remove(link))
+
+	go worker(strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody))
+
+	waitForReport(t, started)
+
+	drained := make(chan struct{})
+
+	requests.Drain(func() { close(drained) })
+
+	for _, permit := range resume {
+		permit <- struct{}{}
+
+		waitForReport(t, started)
+	}
+
+	if running := requests.Running(); running != 1 {
+		t.Errorf("one model and two reports count as %d requests", running)
+	}
+
+	finish(t, next, answer)
+
+	waitForReport(t, drained)
+
+	for _, permit := range resume {
+		close(permit)
+	}
+
+	checkRefusedReport(t, send, path, done)
+}
+
+func waitForReport(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker report or server stop took more than five seconds")
+	}
+}
+
+func checkRefusedReport(
+	t *testing.T,
+	send func(string, string) (int, string),
+	path string,
+	done <-chan int,
+) {
+	t.Helper()
+
+	for range 4 {
+		if status := <-done; status != http.StatusOK {
+			t.Fatalf("report returned %d", status)
+		}
+	}
+
+	latest := strings.Replace(reportBody, `"sequence":1`, `"sequence":3`, 1)
+	status, body := send(reportRoute, latest)
+
+	if status != http.StatusServiceUnavailable || !strings.Contains(body, "workers-unavailable") {
+		t.Errorf("after drain: %d %s", status, body)
+	}
+
+	db := storetest.OpenSQL(t, "sqlite", path)
+
+	const unchanged = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE report_sequence=2)=2"
+	requireOK(t, db.QueryRowContext(t.Context(), unchanged).Scan(new(int)))
+}
+
+// Block a real save until shutdown cancels it, leaving the other connection
+// locked throughout. The server tests have their own PostgreSQL database in CI.
+func TestStopDuringReport(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SQLite", func(t *testing.T) {
+		t.Parallel()
+
+		store, path, err := sqlite.Folder{State: stateFolder(t), Log: nil}.Open(t.Context())
+		requireOK(t, err)
+		stopDuringReport(t, store, "sqlite", path)
+	})
+	t.Run("PostgreSQL", func(t *testing.T) {
+		t.Parallel()
+
+		path := os.Getenv("AFAKT_TEST_SERVER_POSTGRES")
+		if path == "" {
+			t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
+		}
+
+		store, err := postgres.Open(t.Context(), path)
+		requireOK(t, err)
+		stopDuringReport(t, store, "pgx", path)
+	})
+}
+
+func stopDuringReport(t *testing.T, store records.Store, driver, path string) {
+	t.Helper()
+
+	ctx, state := t.Context(), stateFolder(t)
+	cfg := listenerConfig("127.0.0.1", filepath.Join(state, "api.sock"))
+	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
+	files := serverfiles.New(nil)
+	api, err := newAPI(cfg, files)
+	requireOK(t, err)
+
+	barrier := failTracking{files, make(chan struct{}), make(chan struct{})}
+	api.Files = barrier
+	resume, saved := make(chan struct{}), make(chan error, 1)
+	save := reportSave(func(ctx context.Context, report worker.Report) error {
+		err := store.SaveWorkerReport(ctx, report)
+		if report.Sequence == 2 {
+			saved <- err
+
+			<-resume // Hold the save past the end of HTTP shutdown.
+		}
+
+		return err
+	})
+	done := make(chan error, 1)
+
+	go func() {
+		creator := secrets.NewCreator(nil, nil, nil, nil)
+		done <- runServer(ctx, slog.Default(), cfg, secret.Bytes{}, creator, nil, files, api,
+			&workers.Service{Records: save})
+	}()
+
+	waitForReport(t, barrier.listening)
+	db := storetest.OpenSQL(t, driver, path)
+	checkReport(t, cfg.Folders.Link, reportBody, 200, "{}")
+
+	lock, err := db.BeginTx(ctx, nil)
+	requireOK(t, err)
+
+	defer func() { requireOK(t, lock.Rollback()) }()
+
+	_, err = lock.ExecContext(ctx, "UPDATE workers SET name=name WHERE name='studio'")
+	requireOK(t, err)
+
+	answered := postReport(t, cfg.Folders.Link)
+	waitForBlockedReport(t, store, driver, lock)
+
+	close(barrier.fail)
+	checkReportStop(t, cfg.Folders.Link, answered, saved, done, resume)
+	requireOK(t, store.Close())
+}
+
+func checkReportStop(t *testing.T, link string, answered <-chan struct{}, saved, done <-chan error,
+	resume chan struct{},
+) {
+	t.Helper()
+
+	// Only a real connection shows that a save outlives HTTP shutdown.
+	deadline := time.After(5 * time.Second)
+	select {
+	case err := <-saved:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("blocked save: %v, want cancellation", err)
+		}
+	case <-deadline:
+		t.Fatal("the API failure didn't cancel the blocked save")
+	}
+
+	waitForReport(t, answered)
+
+	_, err := os.Stat(link)
+	if !os.IsNotExist(err) {
+		t.Errorf("the socket stayed open during the save: %v", err)
+	}
+
+	select {
+	case err := <-done:
+		t.Fatalf("the server left a save behind: %v", err)
+	case <-time.After(saveMargin):
+		close(resume)
+	}
+
+	select {
+	case err := <-done:
+		if !errors.Is(err, io.ErrClosedPipe) {
+			t.Errorf("API failure: %v", err)
+		}
+	case <-deadline:
+		t.Fatal("stop took more than five seconds")
+	}
+}
+
+func waitForBlockedReport(t *testing.T, store records.Store, driver string, lock *sql.Tx) {
+	t.Helper()
+
+	// SQLite has one connection, which the blocked writer holds. PostgreSQL
+	// can tell us directly when another transaction waits for this one.
+	wait, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	if driver == "pgx" {
+		const blocked = `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`
+
+		var waiting bool
+		for !waiting {
+			requireOK(t, lock.QueryRowContext(wait, blocked).Scan(&waiting))
+		}
+	} else {
+		for wait.Err() == nil {
+			probe, end := context.WithTimeout(wait, 20*time.Millisecond)
+			busy := !store.Connected(probe)
+
+			end()
+
+			if busy {
+				break
+			}
+		}
+
+		requireOK(t, wait.Err())
+	}
+}
+
+// A stop can close the real connection before there's an answer.
+func postReport(t *testing.T, link string) <-chan struct{} {
+	t.Helper()
+
+	body := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://localhost/v1/worker-reports", strings.NewReader(body))
+	requireOK(t, err)
+	client := clientTransport(t, unixNetwork, link)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		resp, err := client.RoundTrip(req)
+		if err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+
+	return done
+}
+
+// Fail startup when the API tries to track its socket, with a report already
+// saving on link.sock and the parent context still live.
+type failTracking struct {
+	httpapi.Files
+
+	listening, fail chan struct{}
+}
+
+func (f failTracking) Add(string, string) error {
+	close(f.listening)
+	<-f.fail
+
+	return io.ErrClosedPipe
+}
+
+func delayedReports(
+	store records.Store,
+	started chan<- struct{},
+	resume map[string]chan struct{},
+) reportSave {
+	return func(ctx context.Context, report worker.Report) error {
+		started <- struct{}{}
+
+		select {
+		case <-resume[report.Name]:
+		case <-ctx.Done():
+		}
+
+		return store.SaveWorkerReport(ctx, report)
 	}
 }

@@ -22,8 +22,11 @@ import (
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
-// Path errors from atomicfile are always pointers.
-var _ error = (*os.PathError)(nil)
+// File and rename errors from atomicfile are always pointers.
+var (
+	_ error = (*os.PathError)(nil)
+	_ error = (*os.LinkError)(nil)
+)
 
 type record struct {
 	ID  string `json:"id"`
@@ -74,6 +77,8 @@ func open(ctx context.Context, log *slog.Logger, folder string,
 		// A different temporary name each time would look like a new failure.
 		if cause, ok := errors.AsType[*os.PathError](err); ok {
 			err = fmt.Errorf("save: %w", cause.Err)
+		} else if rename, ok := errors.AsType[*os.LinkError](err); ok {
+			err = fmt.Errorf("save: %w", rename.Err)
 		}
 	}
 

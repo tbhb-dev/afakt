@@ -109,7 +109,7 @@ Between steps 2 and 5, nobody answers.
 
 **If the new server doesn't start,** the outage lasts until someone acts, because the old pod no longer exists. Argo CD shows the state `Degraded`. The test environment has to catch such a release before production gets it.
 
-**`SIGHUP` isn't used at first.** With it, the server continues until no request is open, without a time limit. Today, each request ends within seconds and `SIGTERM` is enough. Model requests through a network port change that. The server then needs a time limit for this, and the image can specify `SIGHUP` as its stop signal.
+**`SIGHUP` isn't used at first.** With it, the server waits without a time limit for the first moment with no counted API or model request. Today, each request ends within seconds and `SIGTERM` is enough. Model requests through a network port change that. The server then needs a time limit for this, and the image can specify `SIGHUP` as its stop signal.
 
 ## Going back
 

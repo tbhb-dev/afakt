@@ -69,9 +69,9 @@ A big change goes through these steps, and somebody checks each result before th
 | Check the head | A review of the head, the work item, and the plan | Checks and a verdict |
 | Fix | Findings, and checks that failed | A new head, which needs new checks and a new review |
 | Merge | The verdicts and checks of the head | A merge |
-| Verify | The result of the merge, and the criteria | Verifications |
+| Verify | The result of the merges and the changes, and the criteria | Verifications |
 | Judge a goal | The intent, and the result in use | A validation |
-| Finish | The verifications, the children, the pulls, the blockers, and the validation of a goal | The state `done` |
+| Finish | The verifications, the children, the pulls, the changes, the blockers, and the validation of a goal | The state `done` |
 
 Planned [workflows](workflows/index.md) take the work from step to step. At any step, an agent that can't go on writes a question. That also happens when something needs a fix for the third time, whether because of a verdict, a check, or a merge.
 

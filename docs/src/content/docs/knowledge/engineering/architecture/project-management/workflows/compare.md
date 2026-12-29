@@ -83,7 +83,7 @@ A list of what has changed doesn't contain a comment that's gone. afakt has to g
 
 ### afakt's side
 
-After the last repository, `NoteOwnChanges` looks at afakt's own records, without a call to the forge. It takes each kind that the integration syncs in that direction. A record whose version is newer than the last one that Write has stored goes onto the list of changes to send, and so does one without a link that should be outside, such as a new question. That makes up for a lost change event.
+After the last repository, `NoteOwnChanges` looks at afakt's own records, without a call to the forge. It takes each kind that the integration syncs in that direction. A record whose version is newer than the last one that Write has stored goes onto the list of changes to send, and so does one without a link that should be outside, such as a new question or the repeat of a check. That makes up for a lost change event.
 
 **It looks once for the whole integration,** because work items and questions don't belong to a repository. A round for each repository could find them twice or never. If a repository has failed, this look still happens. After an outage in the middle, it waits for the next comparison, because nothing could go out before that anyway.
 
