@@ -11,7 +11,7 @@ import markdown from "remark-parse"
 import { unified } from "unified"
 import { preview } from "vite"
 import { parse } from "yaml"
-import { matches } from "./src/records/filter.ts"
+import { matches, matchingRows } from "./src/records/filter.ts"
 import { fold } from "./src/terms/filter.ts"
 
 const runfiles = process.env.RUNFILES_DIR ?? process.env.TEST_SRCDIR
@@ -63,7 +63,14 @@ try {
     assert.deepEqual(violations.map(({ id, nodes }) => [id, nodes[0].html]), [])
   }
 
+  // A long group shows seven values. This shows the others.
+  const expand = async () => {
+    const more = page.getByRole("button", { name: /^Show \d+ more$/ })
+    while (await more.count()) await more.first().click()
+  }
+
   await page.goto(list)
+  await expand()
   assert.deepEqual(await shown(), paths(() => true))
   assert.ok(await page.locator(".page-title-band").getByText(`${active} faults`, { exact: true }).isVisible())
   assert.deepEqual(await page.locator(".catalog legend").allTextContents(), ["Leads to", "System", "Response", "Criticality", "Tested"])
@@ -89,7 +96,7 @@ try {
     await box(group, name).uncheck()
   }
 
-  // The address keeps an effect and a system, by the keyboard alone, and "Clear filters" brings every fault back.
+  // The address keeps an effect and a system, by the keyboard alone, and "Clear" brings every fault back.
   await search.focus()
   for (const [group, name] of [["Leads to", /^A workload doesn't start/], ["System", /^Server/]]) {
     const wanted = await box(group, name).elementHandle()
@@ -104,9 +111,9 @@ try {
   assert.equal(page.url(), address)
   assert.deepEqual(await shown(), both)
   assert.equal(await result.textContent(), `${both.length} of ${active} faults`)
-  assert.deepEqual(await page.locator(".catalog h2:visible").allTextContents(), ["Server"])
+  assert.deepEqual(await page.locator(".catalog h2:visible").allTextContents(), [`Server ${both.length}`])
   await accessible()
-  await page.getByRole("button", { name: "Clear filters" }).press("Enter")
+  await page.getByRole("button", { name: "Clear", exact: true }).press("Enter")
   assert.deepEqual(await shown(), paths(() => true))
   await page.waitForURL(url => url.href === list)
 
@@ -119,7 +126,7 @@ try {
   await result.filter({ hasText: `${both.length} of ${active} faults` }).waitFor()
   assert.deepEqual(await shown(), both)
   assert.ok(await box("System", /^Server/).isChecked())
-  await page.getByRole("button", { name: "Clear filters" }).click()
+  await page.getByRole("button", { name: "Clear", exact: true }).click()
 
   // What people see finds a fault: words of its sections "Effect" and "Detection", an error's name, and a cell of a table.
   for (const [words, name] of [["disk full", "mac-disk-full"], ["mac-disk-full", "mac-disk-full"], ["the VM ended before its guest signed in", "guest-boot-fails"]]) {
@@ -128,9 +135,12 @@ try {
   }
   // Each row has the messages that its page quotes under "Detection". A page without one says "None".
   await fill("")
-  const built = await page.locator(".catalog li").evaluateAll(rows => rows.map(row => ({
-    path: row.querySelector("a").pathname, text: `${row.textContent} ${row.dataset.search}`, values: JSON.parse(row.dataset.values), messages: JSON.parse(row.dataset.messages ?? "[]"),
-  })))
+  const built = await page.locator(".catalog li").evaluateAll(rows => rows.map(row => {
+    // What only the best matches show isn't searched.
+    const own = row.cloneNode(true)
+    for (const extra of own.querySelectorAll("[data-best]")) extra.remove()
+    return { path: row.querySelector("a").pathname, names: [row.querySelector("a").textContent], text: `${own.textContent} ${row.dataset.search}`, values: JSON.parse(row.dataset.values), messages: JSON.parse(row.dataset.messages ?? "[]") }
+  }))
   const current = faults.filter(({ retired }) => !retired)
   for (const { path, detection, quotes } of current) {
     assert.deepEqual(built.find(row => row.path === path).messages, quotes, path)
@@ -169,14 +179,16 @@ try {
     assert.deepEqual(await listed(), [], line)
     assert.equal(await result.textContent(), "No faults match", line)
   }
-  // One or two words find what they found before, also with a filter.
+  // One or two words find what they found before, also with a filter. The best match comes first.
   const some = built.filter(({ values }) => values.system.includes("server"))
   assert.ok(some.length > 0 && some.length < built.length)
+  await expand()
   for (const chosen of [{}, { system: ["server"] }, { system: ["server"], response: ["fail"] }]) {
     for (const [name, [value]] of Object.entries(chosen)) await page.locator(`.catalog input[name="${name}"][value="${value}"]`).check()
     for (const words of ["", "disk", "disk full", "server-already-running", "mac-disk-full", "listen on", "doesn't", "doesn’t", "zzz quasar"]) {
       await fill(words)
-      assert.deepEqual(await listed(), built.filter(row => matches(row, { q: words, chosen })).map(({ path }) => path), `${words} ${JSON.stringify(chosen)}`)
+      assert.deepEqual(await shown(), built.filter(row => matches(row, { q: words, chosen })).map(({ path }) => path).sort(), `${words} ${JSON.stringify(chosen)}`)
+      assert.deepEqual(await listed(), matchingRows(built, { q: words, chosen }).map(({ path }) => path), `${words} ${JSON.stringify(chosen)}`)
     }
     for (const input of (await page.locator(".catalog input:checked").all()).reverse()) await input.uncheck()
   }
@@ -201,7 +213,7 @@ try {
   await page.waitForURL(list)
 
   // What someone searched for stays out of the address. The filters stay in it, and clearing brings the whole list back.
-  const clear = page.getByRole("button", { name: "Clear filters" })
+  const clear = page.getByRole("button", { name: "Clear", exact: true })
   const view = async () => [await listed(), await page.locator(".catalog section:visible > :is(h2, h3, h4, h5, h6)").allTextContents(), await page.locator(".catalog fieldset span").allTextContents()]
   const whole = await view()
   for (const words of ["disk", "error: disk full quasar /tmp/private", "address already in use", "disk full"]) {

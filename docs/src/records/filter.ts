@@ -3,7 +3,7 @@
 
 // The filter of a catalog. The page's script uses it, so it can't import the records.
 
-import { fold } from "../terms/filter.ts"
+import { fold, rank } from "../terms/filter.ts"
 
 /** The values in each group, by the group's name in the address. */
 type Values = Record<string, string[]>
@@ -13,6 +13,8 @@ export interface Filter {
   chosen: Values
 }
 export interface Row {
+  /** What the row is called. A match in a name ranks before one elsewhere. */
+  names: string[]
   text: string
   values: Values
   /** Messages that a line from a terminal can have in it. */
@@ -20,17 +22,31 @@ export interface Row {
 }
 
 /** Any chosen value in a group matches, every group has to match, and so does every word. */
-export function matches(row: Row, { q, chosen }: Filter): boolean {
+export function matches(row: Pick<Row, "text" | "values">, { q, chosen }: Filter): boolean {
   const text = fold(row.text)
   return fold(q).split(" ").every(word => text.includes(word)) &&
     Object.entries(chosen).every(([name, values]) => !values.length || values.some(value => row.values[name]?.includes(value)))
 }
 
-/**
- * The rows that a search and the filters choose. A search of three words or more that no text matches, such as a pasted
- * line, chooses the rows that quote the longest message in it.
- */
+/** The rows that a search and the filters choose, the best match first. */
 export function matchingRows<T extends Row>(rows: T[], filter: Filter): T[] {
+  // A row that only quotes a message has no tier, and those rows keep the order of the list.
+  const tier = ({ names, text }: Row) => {
+    const found = rank({ names, text, areas: [] }, filter.q, [])
+    return found < 0 ? 4 : found
+  }
+  return chosenRows(rows, filter).toSorted((a, b) => tier(a) - tier(b))
+}
+
+/** Finds the words of a search in the text of a row, in any case, and with straight or curly quotation marks. */
+export function wordPattern(q: string): RegExp {
+  const words = fold(q).split(" ").filter(Boolean).sort((a, b) => b.length - a.length)
+    .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['‘’]").replace(/"/g, '["“”]'))
+  return new RegExp(words.join("|") || "(?!)", "giu")
+}
+
+/** A search of three words or more that no text matches, such as a pasted line, chooses the rows that quote the longest message in it. */
+function chosenRows<T extends Row>(rows: T[], filter: Filter): T[] {
   const { q, chosen } = filter
   if (q.trim().split(/\s+/).length <= 2) return rows.filter(row => matches(row, filter))
   // The filters come last, so that they can't turn up a weaker match.
