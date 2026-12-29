@@ -27,7 +27,7 @@ Pictures go stale. They also can't show what happens when a person opens a row. 
 4. **Readers see one frame for each state** on the experience page of the screen, and one at the width of a phone.
 5. **A mockup doesn't send requests.** The web app doesn't import it either, and whoever builds the screen starts from the experience page and its records.
 
-The experience page and the catalog records stay the record of each screen. The pull request of the RFC adds or changes them as drafts, beside the mockup.
+The experience page and the catalog records stay the record of each screen. The pull request of the RFC adds or changes them as drafts, beside the mockup. The pull request also gets a preview of the docs site, where a reviewer uses the frames. A pull request from a fork gets none.
 
 ## A part that the design system lacks
 
@@ -41,4 +41,3 @@ Every mockup of an open RFC has to keep building, also after a change to a compo
 
 - **Where the line is.** This proposal covers new screens and every change to a layout or a state. A narrower line, new screens only, means less writing, but nobody sees a later change before it's built.
 - The example has its own style sheet for rows and boxes. The design system may need a component for each.
-- A reviewer sees the frames only on a built site. A preview for each pull request would help.

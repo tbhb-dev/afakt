@@ -15,9 +15,9 @@ type Profile = { key: string; provider: string; name: string; state: string; why
 
 const NOW = '2026-01-15T18:12:00Z'
 const PROFILES: Profile[] = [
-  { key: 'codex-primary', provider: 'Codex', name: 'primary', state: 'Needs a new secret', why: 'The secret no longer works.', secret: 'codex-login', created: '2026-01-06T15:20:00Z', changed: '2026-01-06T15:20:00Z' },
   { key: 'claude-code-overnight', provider: 'Claude Code', name: 'overnight', state: 'Not loaded yet', secret: 'claude-second', created: '2026-01-14T01:05:00Z', changed: '2026-01-14T01:05:00Z' },
   { key: 'anthropic-api-trials', provider: 'Anthropic API', name: 'trials', state: 'Not loaded yet', secret: 'anthropic-key', created: '2026-01-09T14:41:00Z', changed: '2026-01-11T09:12:00Z' },
+  { key: 'codex-primary', provider: 'Codex', name: 'primary', state: 'Needs a new secret', why: 'The secret no longer works.', secret: 'codex-login', created: '2026-01-06T15:20:00Z', changed: '2026-01-06T15:20:00Z' },
   { key: 'claude-code-primary', provider: 'Claude Code', name: 'primary', state: 'Ready', secret: 'claude', created: '2026-01-05T20:30:00Z', changed: '2026-01-05T20:30:00Z' },
 ]
 
