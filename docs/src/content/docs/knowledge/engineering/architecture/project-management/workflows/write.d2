@@ -11,10 +11,10 @@ start: "" {
 
 start -> waiting: "an integration\nis there"
 waiting -> comparing: "due"
-comparing -> sending: "the forge has\nan older version"
+comparing -> writing: "the forge has\nan older version"
 comparing -> waiting: "not now, or\nnot needed"
-sending -> waiting: "sent, refused,\nor no answer"
+writing -> waiting: "written, refused,\nor not now"
 comparing -> locked-out: "credentials\nrefused"
-sending -> locked-out: "credentials\nrefused"
+writing -> locked-out: "credentials\nrefused"
 waiting -> locked-out: "refused\nelsewhere"
 locked-out -> waiting: new credentials

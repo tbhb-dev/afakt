@@ -29,7 +29,7 @@ to-send: List of changes to send {
   shape: cylinder
 }
 read: Read
-send: Send
+write: Write
 forge-there: Forge {
   class: other
 }
@@ -47,7 +47,7 @@ service -> to-send: adds
 compare -> to-read: "new there"
 compare -> to-send: "new here"
 to-read -> read
-to-send -> send
+to-send -> write
 read -> records: changes
-send -> forge-there: changes
+write -> forge-there: changes
 records -> work: change
