@@ -16,12 +16,18 @@ import (
 
 const reportsPath = "/v1/worker-reports"
 
-// Report sends a named worker's first report on link.sock. The worker can take
-// launches, but hasn't measured its room yet.
+// Report sends one report of a named worker on link.sock. The worker is ready
+// unless the report has a reason.
 func (c *Client) Report(ctx context.Context, report worker.Report) error {
 	const limit = 20 * time.Second
 
-	zero := serverv1.WorkerResources{Cpus: 0, Memory: "0B", Workloads: 0}
+	ready := serverv1.WorkerReportCondition{
+		Type:   serverv1.WorkerReportConditionTypeReady,
+		Status: serverv1.WorkerReportConditionStatusTrue, Reason: report.NotReadyReason,
+	}
+	if ready.Reason != "" {
+		ready.Status = serverv1.WorkerReportConditionStatusFalse
+	}
 
 	body, err := json.Marshal(serverv1.WorkerReport{
 		Id: report.ID, Name: report.Name, Version: report.Version,
@@ -29,12 +35,11 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 		Labels: serverv1.WorkerReportLabels{
 			Os: report.OS, Architecture: report.Architecture, Hypervisor: report.Hypervisor,
 		},
-		Capacity: zero, Allocatable: zero,
-		WorkloadOverhead: serverv1.WorkerOverhead{Memory: "0B"},
-		Conditions: []serverv1.WorkerReportCondition{{
-			Type:   serverv1.WorkerReportConditionTypeReady,
-			Status: serverv1.WorkerReportConditionStatusTrue, Reason: "",
-		}},
+		Capacity: resources(report.Capacity), Allocatable: resources(report.Allocatable),
+		WorkloadOverhead: serverv1.WorkerOverhead{
+			Memory: worker.FormatBytes(report.OverheadMemoryBytes),
+		},
+		Conditions: []serverv1.WorkerReportCondition{ready},
 	})
 	if err != nil {
 		return errors.Join(err)
@@ -43,4 +48,11 @@ func (c *Client) Report(ctx context.Context, report worker.Report) error {
 	ask := call{http.MethodPost, reportsPath, body, limit, maxAnswer, true}
 
 	return c.do(ctx, ask, &serverv1.WorkerReportAnswer{})
+}
+
+// resources puts a size of the worker into its form on the wire.
+func resources(size worker.Resources) serverv1.WorkerResources {
+	return serverv1.WorkerResources{
+		Cpus: size.CPUs, Memory: worker.FormatBytes(size.MemoryBytes), Workloads: size.Workloads,
+	}
 }

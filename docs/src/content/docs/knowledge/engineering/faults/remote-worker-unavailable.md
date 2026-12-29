@@ -70,7 +70,7 @@ If the worker goes away during a run, the caller loses the agent's output and ex
 
 ## Cause
 
-- No worker polls the selected queue. A stopped worker, a [Mac that sleeps](mac-sleeps.md), or a mismatched queue name or namespace can leave a launch waiting.
+- No worker polls the selected queue. A stopped worker, a [Mac that sleeps](mac-sleeps.md), or a mismatched queue name or namespace can leave a launch waiting. A worker on Linux takes no launches yet, and one that names it waits too.
 - The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if the worker is still busy an hour after its submission. One run can last longer than that.
 - The activity runs past its deadline or stops sending heartbeats. A worker crash or lost connection can keep Temporal from receiving them.
 - The server with the built-in Temporal is away for more than some seconds, after [a crash](server-crash.md) or a stop, while the worker keeps running. The worker sends a heartbeat every 10 seconds, and the Temporal library in it ends the agent if one doesn't get through within about 5 seconds. A heartbeat may take 10 seconds, but the library gives its call only half of the time that's left. A trial with version 1.44.0 of the library and a stand-in for Temporal showed the 5 seconds. It also gives up on a result that it can't deliver within some seconds.

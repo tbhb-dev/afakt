@@ -30,7 +30,7 @@ func TestNamedWorkerLog(t *testing.T) {
 	t.Parallel()
 
 	if !isDarwin {
-		t.Skip("A named worker needs a Mac.")
+		t.Skip("Only a named worker on a Mac polls Temporal.")
 	}
 
 	folder := shortFolder(t)
