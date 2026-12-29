@@ -212,7 +212,7 @@ All three also have `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: 
 
 ### Artifacts of an agent that can't send anything out
 
-The network filter brings this rule with it. As long as egress is open, an agent can send out its content directly, and the gaps don't add anything. With a profile whose [network rules](../workloads/network-policies.md) close egress, the viewer only shows what can't make a request: plain text, and images made of pixels, such as PNG. Markdown and tables appear as plain text. HTML and SVG stay stored, and the viewer doesn't show them, because both can contain scripts or links.
+The network filter brings this rule with it. As long as egress is open, an agent can send out its content directly, and the gaps don't add anything. With a profile whose [network rules](../workloads/network-policies.md) close egress, the viewer only shows files that can't make a request. That means plain text and images made of pixels, such as PNG. Markdown and tables appear as plain text. HTML and SVG stay stored, and the viewer doesn't show them, because both can contain scripts or links.
 
 A person can download such a file. Before that, the viewer says that the page can send out its content once it's open. A download has no frame and none of the policy's headers, so it isn't a safer way to look at the file. The operator can allow HTML for one profile.
 
