@@ -34,6 +34,15 @@ func (r *Requests) Begin() (func(), bool) {
 	return sync.OnceFunc(func() { r.change(-1, nil) }), true
 }
 
+// AdmitReport checks admission without adding work that would delay Drain.
+// The supervisor link waits for admitted saves before the store closes.
+func (r *Requests) AdmitReport() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	return !r.closed
+}
+
 // Count counts the requests that next handles. It answers 503 once admission is
 // closed.
 func (r *Requests) Count(next http.Handler) http.Handler {

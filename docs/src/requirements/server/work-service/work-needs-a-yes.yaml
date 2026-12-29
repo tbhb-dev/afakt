@@ -8,7 +8,7 @@ x-afakt-ears:
   while:
     - no origin of a work item may start work of this risk alone, and the operator hasn't said yes to it at this risk
   system: work service
-  shall: hold back all work on it, and show it in the operator's list
+  shall: hold back all work on it except for completing and reviewing its text, and show it in the operator's list
 x-afakt-reason: A program that looks for improvements can find more work than anybody needs.
 x-afakt-relations:
   derived-from:

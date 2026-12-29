@@ -93,7 +93,7 @@ The first step that's [up to the operator](change.md#how-long-a-permission-count
 
 Each step has a time limit in its version. An answer or a merge after that doesn't count as success. The attempt has turned around by then, and its way back begins by [looking at what happened](#going-back).
 
-**A pull of a step never gets a `fix`** (proposed). If its reviewer asks for changes, one of its checks fails, or it has a conflict, the step has failed. The next version of the steps can then bring a better one.
+**A pull of a step never gets a `fix`** (proposed). If its reviewer asks for changes, a check fails again after [one repeat](../../work-management/workflows/pull.md#pulls-of-an-attempt), it has a conflict, or its merge fails, the step has failed. This workflow learns of it through a wake, and closes the pull. The next version of the steps can then bring a better one.
 
 ### One key for each action
 
@@ -150,7 +150,7 @@ Nobody has to approve this, because the reviewer has seen each [way back](../cha
 
 **The workflow closes a pull that hasn't merged yet.** If it has merged, the outside system stops applying the files and returns to the earlier state. A second pull then corrects them, and the attempt isn't over before that one [has merged](../environments.md#configuration-files). After that, the system applies the files again.
 
-**That second pull belongs to the attempt too.** As with every [pull of an attempt](index.md#pulls-with-configuration-files), its merge doesn't wait for the target, a hold, or a pause, and doesn't lead to another change. It still needs a verdict. If its reviewer asks for changes, this way back has failed, and the attempt is `halfway`.
+**That second pull belongs to the attempt too.** As with every [pull of an attempt](index.md#pulls-with-configuration-files), its merge doesn't wait for the target, a hold, or a pause, and doesn't lead to another change. It still needs a verdict. If the pull workflow [returns a failure](../../work-management/workflows/pull.md#pulls-of-an-attempt), such as a reviewer who asks for changes, this way back has failed. The workflow closes the pull, and the attempt is `halfway`.
 
 ## After a halfway attempt
 
@@ -198,7 +198,7 @@ Then the attempt ends at once. What's left to do decides its state, and the firs
 
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
-| `ReadAttempt` | Reads the attempt with its version, results, and targets, and the mark of a stop | It only reads |
+| `ReadAttempt` | Reads the attempt with its version, results, targets, and the failures of its pulls, and the mark of a stop | It only reads |
 | `MayStart` | Says whether [a launch can begin](index.md#agents), without the condition about pauses | It only reads |
 | `MayStep` | Gives the [permit](#before-each-step) for one try, and stores the start of the step | It gives a new permit for the same step |
 | `OpenGrant` | Allows the operations of this version at its targets | It finds the grant of this attempt |
@@ -222,7 +222,7 @@ Then the attempt ends at once. What's left to do decides its state, and the firs
 | --- | --- | --- |
 | A step by an outside system or a person | The answer | The step's own time limit, and then the attempt goes back |
 | A step by an agent | The launch's result | The launch's time limit, which is the rest of the step's time. If its worker doesn't report, [the open launch comes first](#an-agent-on-an-unreachable-worker) |
-| The merge of a pull | A wake after it | The step's own time limit, and then the attempt goes back |
+| The merge of a pull | A wake after it, or after the pull workflow has [returned a failure](../../work-management/workflows/pull.md#pulls-of-an-attempt) | The step's own time limit, and then the attempt goes back |
 | A check | A look with a clear answer, or a person's observation | The same |
 | The end of a restriction | Another look, every minute | 1 hour, and then afakt tells somebody |
 | A freed target, on the way back | A wake when it's free | 1 hour, and then afakt tells somebody |

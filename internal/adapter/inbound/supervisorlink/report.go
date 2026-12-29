@@ -59,10 +59,7 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 			return
 		}
 
-		end, admitted := opts.Begin()
-		defer end()
-
-		if !accepting || !admitted {
+		if !accepting || !opts.AdmitReport() {
 			refuse(ctx, log, writer, "", http.StatusServiceUnavailable,
 				"workers-unavailable", "try again shortly")
 
@@ -89,7 +86,7 @@ func answerReport(ctx context.Context, log *slog.Logger, writer http.ResponseWri
 	switch {
 	case errors.Is(err, worker.ErrNameInUse):
 		refuse(ctx, log, writer, identifier, http.StatusConflict, "name-in-use",
-			"the worker ID and name conflict")
+			"another worker has that name")
 	case err != nil:
 		refuse(ctx, log.With("error", err), writer, identifier, http.StatusServiceUnavailable,
 			"database-unavailable", "couldn't save the report")

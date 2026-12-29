@@ -83,7 +83,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 | Part | Meaning |
 | --- | --- |
 | Subject | A criterion, one of the verifications that a requirement expects, the [end condition](../incident-management/incidents.md#end-condition) of an incident, or the [explanation](../problem-management/causes.md#explanations) of a problem. It's always one version |
-| Object | What it looked at, such as a commit, a release, or the product in use over some time |
+| Object | What it looked at, such as a commit, a release, the [target of a change](../change-management/changes.md#work-items-of-a-change), a [person's answer](workflows/work-item.md#a-persons-action), or the product in use over some time |
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
 | Evidence | The check, the measurement, or the text that shows it |
@@ -108,7 +108,7 @@ An agent that validates a goal had no part in the work. It gets the intent, the 
 
 - **A goal without a parent needs one from a person.** An agent looks at the evidence first and recommends an answer. The person's yes counts even if they did some of the work.
 - **A goal inside another goal gets one from an agent.** The agent can also leave the answer to a person with a [question](questions.md), and the goal then waits for it.
-- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, the pulls, and the blockers.
+- **Other work items don't need one.** Their [conditions](work-items.md#conditions-for-done) are the criteria, the children, the pulls, the changes, and the blockers.
 - **After a negative one, the goal isn't `done`.** Somebody first corrects what was wrong, such as a criterion or a requirement. Often, the goal then gets another child. afakt asks for the next validation only after the goal or something below it has changed.
 
 ## Open questions

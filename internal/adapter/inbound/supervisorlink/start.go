@@ -38,17 +38,17 @@ type Options struct {
 	Add     func(key, path string) error
 	Present func(ctx context.Context, keys ...string) bool
 	// Count wraps a handler to count the requests that it answers, and to refuse new ones
-	// while the server drains.
+	// once the server has drained.
 	Count func(http.Handler) http.Handler
 	// Checks gets the socket's readiness check, which is false until the socket is open
 	// and tracked.
 	Checks map[string]func(context.Context) bool
 	// Repositories has the repositories of the launches that wait for a worker.
 	Repositories Repositories
-	// Reports is nil without the database lock. Begin counts a report in the same
-	// way as Count, but lets the handler return a JSON error while draining.
+	// Reports is nil without the database lock.
 	Reports *workers.Service
-	Begin   func() (func(), bool)
+	// AdmitReport checks the same admission as Count without delaying a restart.
+	AdmitReport func() bool
 }
 
 // counted counts each model request until its answer ends, and refuses it as count does.

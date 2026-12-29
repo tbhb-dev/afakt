@@ -37,6 +37,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A free computer | afakt | The launch could start | 1 hour |
 | Another work item | Whoever that one waits for | Somebody adds the blocker, or the other one opens again | None |
 | Another pull | Whoever that one waits for | Somebody adds the blocker | None |
+| A [change](../change-management/changes.md) | Whoever that one waits for | Somebody writes it, or adds it as a blocker | None |
 | A [target](../change-management/environments.md#changes-to-the-same-target) that another attempt has | Whoever works on that attempt | The change or the pull could start | 1 hour |
 | The end of a [hold](../change-management/environments.md#holds) | Whoever has to meet its condition, or else its author | The hold starts | 1 day |
 | A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
@@ -67,7 +68,7 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
 
-- **No new launch starts, and no attempt of a change.** What runs already can finish.
+- **No new launch starts, and no attempt of a change.** What runs already can finish. An attempt goes on together with [its pulls](workflows/pull.md#pulls-of-an-attempt), and so do their reviews and merges.
 - **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
 - **Verdicts, checks, and answers still arrive.** They count after the pause as they would have before.
 - **Some clocks stand still.** Launches, fixes, and merges can't go on during a pause, so the time doesn't count for them.

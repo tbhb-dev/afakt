@@ -176,10 +176,10 @@ Each one begins with a look at the destination, so a lost answer doesn't lead to
 
 ### After a refusal
 
-`OpenItem` writes a work item with the reasons of the destination as its origin. Work on it [waits for the operator's yes](index.md#work-items-from-these-workflows). After that, its [own workflow](../../work-management/workflows/work-item.md) has an agent complete it. That agent finds out whether the code needs a repair, or whether somebody has to do something, such as accept new terms. In the second case, it asks a question.
+`OpenItem` writes a work item with the reasons of the destination as its origin. In its [own workflow](../../work-management/workflows/work-item.md), an agent completes the text. Does the code need a repair, or does somebody have to do something, such as accept new terms? The agent finds that out. After a review of the text, the item [waits for the operator's yes](index.md#work-items-from-these-workflows).
 
 - **If it's the code,** the repair gets into a newer release. This publication ends once that one takes its place.
-- **If it's something else,** the item is `done` without a pull. The workflow then tries once more, and needs all conditions again.
+- **If a person has to do something,** the result of the item is [their action](../../work-management/workflows/work-item.md#a-persons-action). They get a question for it. After the answer “done”, the item only needs its verification, and is `done` without a pull. This workflow then tries once more, and needs all conditions again.
 
 A withdrawal that a destination refuses goes to the operator at once, and not to an item. They can take the release out by hand, or leave it there.
 
