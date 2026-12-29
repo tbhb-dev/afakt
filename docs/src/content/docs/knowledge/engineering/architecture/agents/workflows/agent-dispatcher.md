@@ -57,11 +57,11 @@ A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `re
 
 ### A switch to another account
 
-The [LLM profile of a workload is final](../execution.md#an-account-at-its-limit), so another account needs another workload. Only one of the two may ever run. The proposed way there has five steps, and a dispatcher that fails between two of them can go on later:
+The [LLM profile of a workload is final](../execution.md#an-account-at-its-limit), so another account needs another workload. Only one of the two may ever run. This has five steps (proposed):
 
 1. **Hold.** The dispatcher sets a hold on the old start. If a worker has claimed that start in the meantime, the hold fails with `already-started`, and the launch stays with its account.
 2. **Note the switch.** It writes the new LLM profile into the launch's row as the next one. From here on, the end of the old start isn't the end of the launch.
-3. **Stop.** The dispatcher stops the old start and waits for its end.
+3. **Stop.** It stops the old start, and waits.
 4. **Unbind.** One transaction removes the old binding and raises the binding number. The next profile becomes the current one. With a stop mark, the transaction fails, and the launch ends as `cancelled`.
 5. **Start again.** The dispatcher goes on in `binding`, with the new number.
 
