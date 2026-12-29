@@ -3,6 +3,7 @@
 
 import { getCollection, getEntry, type CollectionEntry } from "astro:content"
 import { status } from "@afakt/starlight-theme/status.mjs"
+import { once } from "./once"
 import { target } from "./target"
 import { text } from "./text"
 import { how } from "./verification"
@@ -31,7 +32,7 @@ const SYSTEMS = "/knowledge/engineering/systems/"
 type System = { id: string; path: string; title: string; description: string; state: string; href: string; page: string; part: { id: string; title: string; href: string; page: string }[] }
 
 /** Each system, with the ones that it's a part of. A system comes right before its own parts. */
-export async function systems(): Promise<System[]> {
+export const systems = once(async (): Promise<System[]> => {
   const all = await getCollection("systems")
   const partsOf = (up?: string, above?: System): System[] => all
     .filter(({ data }) => data["x-afakt-relations"]?.["part-of"][0]?.replace(/\.yaml$/, "") === up)
@@ -44,11 +45,14 @@ export async function systems(): Promise<System[]> {
       return [system, ...partsOf(id, system)]
     })
   return partsOf()
-}
+})
+
+/** Every requirement, joined. */
+const requirements = once(async () => Promise.all((await getCollection("requirements")).map(requirement)))
 
 /** What the index of a system shows: its requirements, then those of each system below it. Level 1 is the system itself. */
 export async function index({ href, part }: System) {
-  const rows = await Promise.all((await getCollection("requirements")).map(requirement))
+  const rows = await requirements()
   const within = (whole: string, { part }: Pick<System, "part">) => part.some(system => system.href === whole)
   return (await systems())
     .filter(system => within(href, system) && (system.href === href || rows.some(row => within(system.href, row))))
@@ -95,8 +99,8 @@ export async function requirement(entry: Requirement) {
 
 /** Finds the requirements that come from the record at an address. */
 async function causes() {
-  const requirements = await Promise.all((await getCollection("requirements")).map(requirement))
-  return (href: string) => requirements.filter(({ origins }) => origins.some(origin => origin.href === href))
+  const all = await requirements()
+  return (href: string) => all.filter(({ origins }) => origins.some(origin => origin.href === href))
 }
 
 /** Every need by title, each with the requirements that come from it. */

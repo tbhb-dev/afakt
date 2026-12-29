@@ -11,6 +11,7 @@ import { unified } from "unified"
 import { critical, criticality, tested, word } from "./fault-cells"
 import { link } from "./markdown"
 import { capital, systems } from "./model"
+import { once } from "./once"
 import { target } from "./target"
 
 export const FAULTS_DESCRIPTION = "The failure conditions that afakt can meet, and what it does about each one today."
@@ -64,7 +65,7 @@ function seen(body: string) {
 type System = Awaited<ReturnType<typeof systems>>[number]
 
 /** Every fault, the most critical first. */
-export async function faults() {
+export const faults = once(async () => {
   const all = await systems()
   return (await getCollection("docs")).flatMap(({ id, data, filePath, body }) => {
     if (data.type !== "Fault") return []
@@ -95,7 +96,7 @@ export async function faults() {
       },
     }]
   }).sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))
-}
+})
 
 export type Fault = Awaited<ReturnType<typeof faults>>[number]
 

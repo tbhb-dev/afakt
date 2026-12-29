@@ -104,8 +104,10 @@ for (const [from, list, id] of [
 
 // The copy of a term has the text and links that the page adds around the term's own text, in the same order.
 const letters = text => text.replace(/[^\p{L}\p{N}]/gu, "")
-for (const [file, { data, tree, html }] of copies) {
+for (const [file, copy] of copies) {
   if (!/^\/knowledge\/terms\/.+\/index\.md$/.test(file) || file === "/knowledge/terms/drafts/index.md") continue
+  // Only the pages of terms, because reading `html` parses the page.
+  const { data, tree, html } = copy
   const blocks = nodes(html).find(node => node.childNodes?.some(hasClass("sl-markdown-content"))).childNodes
     .filter(({ tagName }) => tagName && !["script", "footer"].includes(tagName))
   const own = blocks.findIndex(hasClass("sl-markdown-content"))
