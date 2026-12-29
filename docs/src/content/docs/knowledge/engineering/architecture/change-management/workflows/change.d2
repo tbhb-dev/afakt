@@ -8,6 +8,12 @@ start: "" {
   width: 20
   height: 20
 }
+preparing: preparing {
+  width: 640
+}
+asking: asking {
+  width: 260
+}
 done: done {
   style.double-border: true
 }
@@ -21,7 +27,7 @@ checking -> ready: "approved, or nobody\nhas to decide"
 deciding -> ready: yes
 deciding -> preparing: no
 ready -> checking: "permission no\nlonger counts"
-ready -> preparing: "targets look\ndifferent"
+ready -> preparing: "targets\ndiffer"
 ready -> running: "conditions hold"
 running -> preparing: "undone\nor halfway"
 running -> done: succeeded
