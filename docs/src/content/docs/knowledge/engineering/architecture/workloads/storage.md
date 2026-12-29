@@ -1,14 +1,14 @@
 ---
-type: RFC Page
+type: Architecture
 title: Storage
 description: Which disk belongs to whom, how the server stores copies, what gets deleted by age, and what that changes in the workspace designs.
 x-afakt-id: 01mb1aazfhf7585exmjwf3bz7x
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [workloads, workspaces]
-sidebar: {order: 3}
+tags: [afakt, workloads, storage, architecture]
+sidebar: {order: 1.6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -16,7 +16,7 @@ sidebar: {order: 3}
 
 # Storage
 
-The [workspace designs](../../engineering/architecture/workspaces/index.md) give the workspace its own suspend, resume, disk generation, stored copy, and home folder, and a resume creates a new workload. Now the workload lasts and moves between workers. **Suspend and resume belong to the workload.**
+The [workspace designs](../workspaces/index.md) give the workspace its own suspend, resume, disk generation, stored copy, and home folder, and a resume creates a new workload. Now the workload lasts and moves between workers. **Suspend and resume belong to the workload.**
 
 ## Ownership
 
@@ -27,20 +27,20 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 | Other volumes on a disk, and data of add-ons | Workload | The same |
 | [Output](input-output.md) | Workload | Its files, as a stored image. A snapshot leaves the disk out |
 | [Input](input-output.md#input) | The instance | Never |
-| The [workspace](workspaces.md) | Workload | Only as a copy, in a snapshot |
-| Volumes in memory, and [saved memory](workloads.md#idle-conversations) | The instance | With the instance |
+| The [workspace](../workspaces/volume.md) | Workload | Only as a copy, in a snapshot |
+| Volumes in memory, and [saved memory](instances.md#idle-conversations) | The instance | With the instance |
 
 ## Stored copies
 
 Each lasting disk has its own stored copy, version, and data key.
 
-- **A workload saves all its disks together as one set.** Every writer stops, the guest syncs and unmounts, and the worker stores every disk before it publishes the list of the set. Without every disk on it, a list doesn't count. [A trial](trials.md) has used this method with one machine and a local store, and hasn't tried afakt's own disks.
-- **The set has one `disksVersion`,** and [each disk](workloads.md#counters) keeps the number of the last set that included it.
+- **A workload saves all its disks together as one set.** Every writer stops, the guest syncs and unmounts, and the worker stores every disk before it publishes the list of the set. Without every disk on it, a list doesn't count. [A trial](instance-trials.md) has used this method with one machine and a local store, and hasn't tried afakt's own disks.
+- **The set has one `disksVersion`,** and [each disk](instances.md#counters) keeps the number of the last set that included it.
 - **The worker stores them at the end of each instance with a confirmed save.** For a suspended instance, the save comes once its memory goes. The worker's copy remains for a day after that, so that the next instance can start there without a transfer.
 - **Only the newest copy ties a workload to a worker.** After the server confirms that copy, any fitting worker can run the next instance. The scheduler prefers the last one while it has a free slot and still has its copy.
-- **The next instance may run on another hypervisor,** as the operator decided. It needs the same CPU architecture, because the programs on the disks only run on that one. Each pair of hypervisors needs [a trial](trials.md) before the scheduler uses it.
+- **The next instance may run on another hypervisor,** as the operator decided. It needs the same CPU architecture, because the programs on the disks only run on that one. Each pair of hypervisors needs [a trial](instance-trials.md) before the scheduler uses it.
 
-The [stored format](../../engineering/architecture/workspaces/suspend-and-resume.md#the-stored-format) changes in one way. The key, the tag, and the associated data of each chunk use the ID of the disk in place of the workspace's.
+The [stored format](../workspaces/suspend-and-resume.md#the-stored-format) changes in one way. The key, the tag, and the associated data of each chunk use the ID of the disk in place of the workspace's.
 
 ## Deletion by age
 
@@ -69,12 +69,12 @@ Before a build adds one of these deletions, those files wait for somebody to del
 
 ## Changes to the workspace designs
 
-[Workspaces](workspaces.md) replaces the pages under `workspaces/`. These statements from them concern storage:
+[Workspaces](../workspaces/volume.md) replaces the pages under `workspaces/`. These statements from them concern storage:
 
 | Statement today | With this RFC |
 | --- | --- |
 | A workspace keeps `/workspace`, `/output`, and the home folder, on two writable disks | One disk for `/workspace`. The home folder and the [output](input-output.md) have disks of their own |
-| The server suspends a workspace after the auto-suspend delay | An idle conversation [goes through stages](workloads.md#idle-conversations), and the server gets its disks at the third |
+| The server suspends a workspace after the auto-suspend delay | An idle conversation [goes through stages](instances.md#idle-conversations), and the server gets its disks at the third |
 | A resume creates a new workload with a new ID | The same workload gets a new instance |
 | The server suspends an `exited` workload of type `empty`, or one whose creator asked for it | Only a conversation stops when idle. A one-off workload keeps its disks [for a while](#deletion-by-age) |
 | The workflow `ParkWorkload` | Dropped. The workload stores its disks |
@@ -84,7 +84,7 @@ Before a build adds one of these deletions, those files wait for somebody to del
 | An attached workspace is `lost` with its workload | The workload becomes `Blocked`, and a person decides |
 | The stored format uses one key for each workspace, and a delete of the workspace deletes it | One key for each disk. A delete of the workload deletes them all |
 | A resume may run on any hypervisor | Unchanged, for the next instance. Saved memory only works on the same one |
-| Files that a guest left run in the next workload of the same workspace, with the same rights | They run in the next instance of the same workload, and a conversation's rights can grow. See [Security](security.md#added-rights) |
+| Files that a guest left run in the next workload of the same workspace, with the same rights | They run in the next instance of the same workload, and a conversation's rights can grow. See [Security](kept-files.md#added-rights) |
 | A suspend drops changes to the root filesystem, `/tmp`, scratch volumes, and Docker's data | Everything on a disk comes back |
 | Caches that a resume has to keep go in the workspace | Volumes on a disk come back. To keep caches out of copies, the second RFC needs a field |
 | `/output` stays on the workspace disk, and its files leave as an archive at the end | The [output](input-output.md) has its own disk. Its files leave as an archive after each turn or at the end |

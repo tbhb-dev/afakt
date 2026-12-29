@@ -1,20 +1,20 @@
 ---
-type: RFC Page
-title: Trials
+type: Architecture
+title: Trials for workloads and instances
 description: What nobody knows yet about resuming disks and restrictions, and what each unknown blocks.
 x-afakt-id: 01mb1ab4pqepfstq0nc0shbmc3
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-29T16:31:28Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [workloads, agents, workspaces]
-sidebar: {order: 11}
+tags: [afakt, workloads, architecture]
+sidebar: {order: 27}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Trials
+# Trials for workloads and instances
 
 This RFC promises none of these. Each needs a trial first.
 
@@ -38,8 +38,8 @@ This RFC promises none of these. Each needs a trial first.
 | Freeze the file systems, save the memory, throw it away, and start a new machine from the disks | A conversation whose saved memory has expired |
 | Restore after an update of the hypervisor | Whether the worker has to delete saved memory at each update |
 | Move stored disks between Cloud Hypervisor and each other hypervisor | An instance on another hypervisor than the one before |
-| Change a conversation from Claude Code to Codex and back, with the file of the turns that each one missed | [`continuationPolicy`](agents.md#continuation-policy) between harnesses |
-| Continue a conversation of Claude Code, Codex, and `agy` under a second account of the same provider, headless and over the Agent Client Protocol, in a workload with afakt's placeholder for the sign-in | [Going on with the harness's own conversation](agents.md#between-two-accounts) after a switch. The transcript works without it |
+| Change a conversation from Claude Code to Codex and back, with the file of the turns that each one missed | [`continuationPolicy`](../agents/tasks-and-conversations.md#continuation-policy) between harnesses |
+| Continue a conversation of Claude Code, Codex, and `agy` under a second account of the same provider, headless and over the Agent Client Protocol, in a workload with afakt's placeholder for the sign-in | [Going on with the harness's own conversation](../agents/tasks-and-conversations.md#between-two-accounts) after a switch. The transcript works without it |
 | Crash a machine with more than one disk while it writes, and check that the disks fit together | The statement that a crash leaves them usable, and each saved set |
 | Start containerd in a new machine on a disk with its data and the changes to the root file tree | Kept root filesystems on any hypervisor |
 | Start Docker on kept data in a new machine | Docker's data coming back |

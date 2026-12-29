@@ -54,7 +54,7 @@ The server also checks rules that the schemas can't express:
 - Each workload in `input.workloads` has stored output, and no two entries have the same folder.
 - No other volume has the name `workspace`, or a mount at or below `/mnt/workload`.
 - Callers can't set `status`, `id`, `generation`, `owner`, or `parent`.
-- A workload's spec changes only as [the table of fields](workloads.md#effect-of-a-change) allows.
+- A workload's spec changes only as [the table of fields](../../../engineering/architecture/workloads/instances.md#effect-of-a-change) allows.
 
 ## Names and values
 

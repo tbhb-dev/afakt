@@ -1,14 +1,14 @@
 ---
-type: RFC Page
+type: Architecture
 title: Input and output
 description: How a workload gets parameters and files, how it hands back results and files, and how a workflow passes them from one workload to the next.
 x-afakt-id: 01mb1q9xgbfzbbj3wzx115qbzc
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T20:19:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [workloads]
-sidebar: {order: 6}
+tags: [afakt, workloads, architecture]
+sidebar: {order: 1.8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -22,11 +22,11 @@ The operator decided on both fields, the two folders, `required`, a schema for r
 
 ## The unit of execution
 
-**Whatever afakt runs without trusting it runs in a workload.** Agents are one case. A repository's hooks are another, and so is a push from files that an agent wrote. The machine that [unpacks a container image](../../engineering/architecture/workloads/container-images.md#unpacking) fits too. If a workflow or another part of the server needs a sandbox, it creates a workload instead of building a mechanism of its own, even for a job of two seconds that no person ever sees.
+**Whatever afakt runs without trusting it runs in a workload.** Agents are one case. A repository's hooks are another, and so is a push from files that an agent wrote. The machine that [unpacks a container image](container-images.md#unpacking) fits too. If a workflow or another part of the server needs a sandbox, it creates a workload instead of building a mechanism of its own, even for a job of two seconds that no person ever sees.
 
 Code of the server that only checks data doesn't need one. Comparing JSON with a schema is an example, where a virtual machine would only cost time.
 
-**There's one way to do it from a workflow:** [`ExecuteWorkload`](../../engineering/architecture/workloads/launchers.md#start-a-workload-and-wait-for-it), or `StartWorkload` and `Wait`. What they return now includes `status.output`, and through it the results and the digest of the files. A repeated step finds the same workload by its key, and doesn't start a second one.
+**There's one way to do it from a workflow:** [`ExecuteWorkload`](launchers.md#start-a-workload-and-wait-for-it), or `StartWorkload` and `Wait`. What they return now includes `status.output`, and through it the results and the digest of the files. A repeated step finds the same workload by its key, and doesn't start a second one.
 
 ## The folders
 
@@ -88,7 +88,7 @@ Every container in `containers` gets the folders that the spec enables. The inpu
 | `OutputTooLarge` | The files are larger than the disk, which holes in a file make possible |
 | `OutputLost` | The worker lost the files before the server had them |
 
-**The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `Succeeded` then. For an agent that ended without an error, a failed output fails the launch with that reason, because it can stop [without its work](../../../../../requirements/server/launch-without-result.yaml). If the launch ended by a time limit, a `stop`, or an error, that remains the reason, and the output shows beside it.
+**The exit code stays a separate fact.** A command can end with 0 and still have a failed output, and the instance is `Succeeded` then. For an agent that ended without an error, a failed output fails the launch with that reason, because it can stop [without its work](../../../../../../requirements/server/launch-without-result.yaml). If the launch ended by a time limit, a `stop`, or an error, that remains the reason, and the output shows beside it.
 
 ### When afakt collects it
 
@@ -100,7 +100,7 @@ afakt collects the output once the main containers have ended, also after an err
 4. The server stores the archive. It never opens it. It parses only `results.json`, after a check of its size.
 5. The server writes the status and confirms the output to the worker. At this point, the next step can start, even if the virtual machine still exists.
 
-**The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `Pending`. A delete of the workload waits for the confirmation too. **The wait can also end without files.** Either the worker reports that the disk is gone or that nobody can read it, or a person [ends the workload by force](../../engineering/architecture/workloads/scheduling.md#commands-for-workers). The server then sets `OutputLost`. A silent worker alone doesn't do that, because it can come back.
+**The worker keeps the disk until that confirmation.** While it can't reach the server, it tries again, and the output stays `Pending`. A delete of the workload waits for the confirmation too. **The wait can also end without files.** Either the worker reports that the disk is gone or that nobody can read it, or a person [ends the workload by force](scheduling.md#commands-for-workers). The server then sets `OutputLost`. A silent worker alone doesn't do that, because it can come back.
 
 **`Wait` and `ExecuteWorkload` return once the output isn't `Pending` anymore.** Without `output` in the spec, they return as they do today.
 
@@ -131,7 +131,7 @@ An entry in `workloads` has the ID of the `workload`, and can have a `name` for 
 - **The caller needs the right to read that workload's output.** The server checks it at the creation.
 - **A failed output works too,** because the step that repairs something needs it. While the newest output is `Pending`, or if there's none, the server refuses with `OutputNotReady`. That doesn't apply to an entry with a `digest`.
 - **Nobody can change `input` later.** A conversation gets new material with its next message.
-- **Never put a secret into `parameters`.** They're in the spec, which everybody with read access sees, and in the history of the workflow. [`credentials`](index.md#summary) are for secrets.
+- **Never put a secret into `parameters`.** They're in the spec, which everybody with read access sees, and in the history of the workflow. [`credentials`](../../../rfcs/0009-credential-brokering/index.md) are for secrets.
 
 **The new workload's own guest unpacks the archives.** Before the first container starts, the guest agent writes the files to the empty input disk. It accepts only regular files and folders below the target. With a link or a device in the archive, the start fails with `InputInvalid`, because afakt's own guest leaves those out. This way, the host never unpacks an archive or mounts a disk that a guest wrote. It also saves the boot of a second machine.
 
@@ -147,7 +147,7 @@ An entry in `workloads` has the ID of the `workload`, and can have a `name` for 
 - **The agents layer tells the agent about both folders,** with the schema, so a caller doesn't have to repeat it in each prompt. It also lets each harness write to the output, which lies outside the project's folder.
 - **The final message stays the `answer`.** A task's `status.result.output` has the same fields as `status.output`. In a conversation, it's in `output` of the message.
 - **Declared drafts go.** There's one schema for `results.json` instead of one for each draft, and the server checks no other file. It also no longer says which files this launch changed.
-- **A template can enable both,** as with [every other field](workloads.md#the-template) of a workload.
+- **A template can enable both,** as with [every other field](instances.md#the-template) of a workload.
 
 ## Nobody trusts what comes out
 

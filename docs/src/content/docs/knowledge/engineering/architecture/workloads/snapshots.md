@@ -1,14 +1,14 @@
 ---
-type: RFC Page
+type: Architecture
 title: Snapshots
 description: A copy of a workload's lasting disks, how the next step of a workflow starts from it, and how the server and workflows get at a workload's files.
 x-afakt-id: 01mb1n65bjeqdr32v2mt3scj4b
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T19:37:00Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [workloads]
-sidebar: {order: 5}
+tags: [afakt, workloads, storage, architecture]
+sidebar: {order: 1.7}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -18,7 +18,7 @@ sidebar: {order: 5}
 
 Often, the next step of a workflow needs its own workload with the files of the step before. For that, it starts from a **snapshot**: a copy of the lasting disks of one workload at one moment, without its [output](input-output.md). It never changes.
 
-The operator decided that later steps start from a snapshot, and approved the rest with this RFC. The [workspace](workspaces.md) is one volume of a workload, and a snapshot copies it with the others.
+The operator decided that later steps start from a snapshot, and approved the rest with this RFC. The [workspace](../workspaces/volume.md) is one volume of a workload, and a snapshot copies it with the others.
 
 ## The object
 
@@ -34,7 +34,7 @@ The operator decided that later steps start from a snapshot, and approved the re
 
 The condition `Stored` is true once the server has the disks too. Before that, `status.worker` is the only place with them.
 
-**A snapshot only has files.** Command, environment, credentials, owner, and lease come from the new workload's own spec. A one-off workload's spec names its LLM profile too. For a task or conversation, [the server picks one](agents.md#llm-profiles), as for any other instance. Memory isn't part of it, nor is any volume in memory.
+**A snapshot only has files.** Command, environment, credentials, owner, and lease come from the new workload's own spec. A one-off workload's spec names its LLM profile too. For a task or conversation, [the server picks one](../agents/tasks-and-conversations.md#llm-profiles), as for any other instance. Memory isn't part of it, nor is any volume in memory.
 
 **It leaves out the disks of [input and output](input-output.md).** The new workload has its own.
 
@@ -47,12 +47,12 @@ Nothing may write to the disks during the copy. The server accepts these sources
 | Source | How |
 | --- | --- |
 | A conversation between two turns, with a running instance | The guest writes everything to its disks and freezes their file systems. The worker copies the disks. After that, the guest goes on |
-| A suspended conversation | The worker copies the disks, which the guest [froze before](workloads.md#idle-conversations) |
+| A suspended conversation | The worker copies the disks, which the guest [froze before](instances.md#idle-conversations) |
 | A workload whose last instance ended with a confirmed save | The worker copies the saved disks. If only the server has them, any worker that fits fetches them first |
 
 In the middle of a turn, or while the command of a one-off workload runs, the answer is `StillRunning`. After a crash, a snapshot has to wait for the next instance to save its disks, because nobody has repaired their file systems yet.
 
-**The copy shares its data with the original.** The file systems of macOS and Windows workers can do that, and so can XFS on Linux. `ext4` can't, and [copies all data](../../../../../constraints/linux-shared-copies.yaml). A conversation then waits, frozen, for as long as the copy takes. Linux workers should keep their disks on XFS.
+**The copy shares its data with the original.** The file systems of macOS and Windows workers can do that, and so can XFS on Linux. `ext4` can't, and [copies all data](../../../../../../constraints/linux-shared-copies.yaml). A conversation then waits, frozen, for as long as the copy takes. Linux workers should keep their disks on XFS.
 
 **It's usable at once on its worker.** In the background, the worker encrypts the disks with the snapshot's key and uploads them to the server. A worker that disappears before the end of the upload takes the snapshot with it. Any step that still needs it fails, and its workflow says what to repeat.
 
@@ -70,7 +70,7 @@ As today, an agent never gets the conversations and settings in another one's ho
 - **In a one-off workload, containers match by name.** One with the same name as in the source gets that root filesystem. Its image then comes from the snapshot, and the server refuses another. One with a new name starts from its own image.
 - **Its volumes match by name too.** The copy leaves out any volume that the new spec doesn't have.
 - **The project's files are the new workload's own.** The source keeps its own, because this is a copy. A spec can't have both `fromSnapshot` and `workspace`.
-- **The CPU architecture has to be the same,** because programs on the disks run on no other. Another hypervisor works once [its trial](trials.md) passes.
+- **The CPU architecture has to be the same,** because programs on the disks run on no other. Another hypervisor works once [its trial](instance-trials.md) passes.
 - **After a failed start, the next one gets a fresh copy,** as long as no instance has run a command yet.
 
 **The scheduler prefers the worker that has the snapshot.** If no slot is free there, that worker first suspends an idle conversation, starting with the snapshot's source. Any other worker has to fetch the disks from the server, which works only once the snapshot is `Stored`.
@@ -121,5 +121,5 @@ Whoever reads one of these treats it as input that nobody checked, because it co
 ## Not in this RFC
 
 - **Back to an earlier snapshot.** KubeVirt can restore a machine in place. afakt starts a new workload instead.
-- **A snapshot with memory.** Saved memory works [once, on its worker](workloads.md#idle-conversations).
+- **A snapshot with memory.** Saved memory works [once, on its worker](instances.md#idle-conversations).
 - **A snapshot by an agent** of its own workload, or on a schedule.

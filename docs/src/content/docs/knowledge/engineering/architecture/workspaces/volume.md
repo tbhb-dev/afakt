@@ -1,20 +1,20 @@
 ---
-type: RFC Page
-title: Workspaces
+type: Architecture
+title: The workspace volume
 description: The volume for a workload's project files, with its sources, its owner, other volumes inside it, the patch, and its deletion.
 x-afakt-id: 01mb207ezmepvayt6a6ccb0zqd
+x-afakt-architecture-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-29T22:41:43Z"
-x-afakt-relations: {part-of: [index.md]}
-tags: [workloads, workspaces]
-sidebar: {order: 4}
+tags: [afakt, workspaces, architecture]
+sidebar: {order: 0.5}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- Copyright Tony Burns -->
 
-# Workspaces
+# The workspace volume
 
 A **workspace** is the volume of a workload for the project's files, at `/workspace`. It has a disk of its own, and starts empty or from Git. Like any other volume, it belongs to its workload. The next instance has the same files, and a delete of the workload deletes them. A workspace doesn't have an ID.
 
@@ -22,11 +22,11 @@ The operator decided these semantics. **This design replaces everything that `ma
 
 ## The volume
 
-- **It's mounted at `/workspace`** in every container of `containers`. `/mnt/workload/workspace` is a symbolic link to it, beside [`input` and `output`](input-output.md). The mount is at `/workspace` because Git and other tools record the path without links. It also hides a folder of that name in an image, which a link couldn't replace.
+- **It's mounted at `/workspace`** in every container of `containers`. `/mnt/workload/workspace` is a symbolic link to it, beside [`input` and `output`](../workloads/input-output.md). The mount is at `/workspace` because Git and other tools record the path without links. It also hides a folder of that name in an image, which a link couldn't replace.
 - **Init containers and sidecars mount it only if they ask for it.** The volume's name is `workspace`, and no other volume can have that name.
 - **It belongs to the user and group of the default container's main process.** The guest sets that once, before the first command. Files keep their owners when somebody later changes the container's `user`.
 - **Its disk has a size in `resources.disks`,** as today.
-- **A [snapshot](snapshots.md) has it like every other disk.**
+- **A [snapshot](../workloads/snapshots.md) has it like every other disk.**
 
 ## Sources
 
@@ -65,7 +65,7 @@ The fields resemble `git worktree add`, for the main worktree of a new clone. A 
 | Given, without `createBranch` | No | Fails with `BranchNotFound` |
 | Missing | | Has `ref` itself. A tag or a commit gives a detached `HEAD` |
 
-**The guest clones, as the user of the default container.** For a private repository, an entry of [`credentials`](../0009-credential-brokering/index.md) covers the clone. The workspace's own fields don't refer to a secret.
+**The guest clones, as the user of the default container.** For a private repository, an entry of [`credentials`](../../../rfcs/0009-credential-brokering/index.md) covers the clone. The workspace's own fields don't refer to a secret.
 
 ### `folder`
 
@@ -100,7 +100,7 @@ The server reads this commit with its history from the repository, and the guest
 
 ## The patch
 
-The patch at the end of an instance covers the workspace only. For it, the guest reads the workspace's own disk, so other volumes inside don't change the patch, even if they hide files that Git tracks. Changes in another `git` volume leave through the [output](input-output.md) or a push.
+The patch at the end of an instance covers the workspace only. For it, the guest reads the workspace's own disk, so other volumes inside don't change the patch, even if they hide files that Git tracks. Changes in another `git` volume leave through the [output](../workloads/input-output.md) or a push.
 
 An empty start has no commit to compare with. Then the files leave as an archive, as planned for work without a repository.
 
@@ -110,13 +110,13 @@ An empty start has no commit to compare with. Then the files leave as an archive
 
 `afakt workload delete` asks first in a terminal, and says that the workspace goes too. `--force` skips the question. The option `--discard` goes.
 
-**A delete can take a [snapshot](snapshots.md) first:** `afakt workload delete ID --snapshot`, or `snapshot: true` in the request.
+**A delete can take a [snapshot](../workloads/snapshots.md) first:** `afakt workload delete ID --snapshot`, or `snapshot: true` in the request.
 
 1. The server ends the instance, if one runs, and waits for its last save.
 2. It takes the snapshot, and the answer has the snapshot's ID.
 3. It deletes the workload once the snapshot is `Stored`.
 
-If the snapshot fails, the workload stays, and the caller learns why. The snapshot remains for [its usual time](storage.md#deletion-by-age), unless the caller gives another. To go on with the files, start a new workload from it.
+If the snapshot fails, the workload stays, and the caller learns why. The snapshot remains for [its usual time](../workloads/storage.md#deletion-by-age), unless the caller gives another. To go on with the files, start a new workload from it.
 
 Deletion by age takes no snapshot.
 
