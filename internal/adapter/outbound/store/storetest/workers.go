@@ -5,8 +5,12 @@ package storetest
 
 import (
 	"database/sql"
+	"errors"
 	"strings"
 	"testing"
+
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 // Each query gives the name, type, nullability and default for every worker column.
@@ -132,4 +136,46 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 
 	_, err = database.ExecContext(ctx, insert, second, name)
 	must(t, err)
+}
+
+// WorkerReports races two connections, then checks the saved row after both close.
+func WorkerReports(t *testing.T, first, second records.Store, driver, path string) {
+	t.Helper()
+
+	var report worker.Report
+
+	report.ID, report.Name = "worker_01kc000000e008000000000001", "studio"
+	report.OS, report.Architecture = "macos", "arm64"
+	report.Version, report.Run, report.Sequence = "old", 1, 1
+	ctx, done := t.Context(), make(chan error, 1)
+
+	go func() { done <- first.SaveWorkerReport(ctx, report) }()
+
+	must(t, second.SaveWorkerReport(ctx, report))
+
+	must(t, <-done)
+
+	database := OpenSQL(t, driver, path)
+	execute(t, database, `UPDATE workers SET revision=3,is_unschedulable=true,user_labels='{"a":1}'
+		WHERE name='studio' AND version='old'`)
+
+	report.Version, report.Sequence = "new", 2
+	must(t, first.SaveWorkerReport(ctx, report))
+
+	other := report
+	other.Name = "renamed"
+	wantError(t, first.SaveWorkerReport(ctx, other), worker.ErrNameInUse)
+	other.ID, other.Name = "worker_01kc000000e008000000000002", report.Name
+	wantError(t, second.SaveWorkerReport(ctx, other), worker.ErrNameInUse)
+
+	execute(t, database, "UPDATE workers SET removed_at=reported_at WHERE name='studio'")
+
+	report.Version = "removed"
+	wantError(t, first.SaveWorkerReport(ctx, report), worker.ErrNameInUse)
+	must(t, errors.Join(first.Close(), second.Close(), database.Close()))
+
+	const saved = `SELECT 1 FROM workers WHERE name='studio' AND version='new'
+		AND revision=3 AND is_unschedulable AND user_labels='{"a":1}' AND report_sequence=2
+		AND updated_at=reported_at AND removed_at IS NOT NULL`
+	must(t, OpenSQL(t, driver, path).QueryRowContext(ctx, saved).Scan(new(int)))
 }

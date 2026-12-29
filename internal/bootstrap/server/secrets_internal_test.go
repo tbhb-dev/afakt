@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -189,6 +190,13 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 
 	if cfg.PostgresDirectURL == "" {
+		checkReport(t, cfg.Folders.Link, reportBody, 503, "workers-unavailable")
+
+		database, err := sql.Open("pgx", cfg.PostgresURL)
+		requireOK(t, err)
+		requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
+		requireOK(t, database.Close())
+
 		return
 	}
 

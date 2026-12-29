@@ -44,6 +44,7 @@ go_library(
         "//internal/app/llmprofiles",
         "//internal/app/ownership",
         "//internal/app/secrets",
+        "//internal/app/workers",
         "//internal/config",
         "//internal/domain/secret",
         "//internal/driver/signals",

@@ -259,6 +259,56 @@ func TestModelRequests(t *testing.T) {
 	}
 }
 
+const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
+	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
+	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+
+func checkReport(t *testing.T, link, body string, status int, want string) {
+	t.Helper()
+
+	got, answer := caller(t, unixNetwork, link)("POST /v1/worker-reports", body)
+	if got != status || !strings.Contains(answer, want) {
+		t.Errorf("report: %d %s, want %d %s", got, answer, status, want)
+	}
+}
+
+const noWorkers = "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workers)"
+
+func checkReports(t *testing.T, link string, database *sql.DB) {
+	t.Helper()
+
+	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
+	for _, pair := range [][2]string{
+		{`"run":3`, `"run":0`},
+		{`"sequence":1`, `"sequence":1,"other":1`},
+		{`"amd64"`, `"amd64","x":"x"`},
+		{`"sequence":1`, `"sequence":0`},
+		{`"version":"dev",`, ""},
+		{`"run":3`, `"run":"3"`},
+		{`"name"`, `"name":"same","name"`},
+		{"}]}", "}]}!"},
+		{"worker_0", "worker_8"},
+		{"8GiB", "0.5GiB"},
+		{"1MiB", "9223372036854775808B"},
+		{"true", "false"},
+		{`"reason":""`, `"reason":"busy"`},
+		{reportBody, full + " "},
+	} {
+		body := strings.Replace(reportBody, pair[0], pair[1], 1)
+		checkReport(t, link, body, 400, "invalid-request")
+	}
+
+	requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
+	checkReport(t, link, full, 200, "{}")
+	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 409, "name-in-use")
+	checkReport(t, link, strings.Replace(reportBody, "8GiB", "9GiB", 1), 200, "{}")
+
+	const saved = "SELECT 1 FROM workers WHERE name='studio' AND capacity_memory_bytes=9663676416"
+	requireOK(t, database.QueryRowContext(t.Context(), saved).Scan(new(int)))
+}
+
 // A locked database fails one request in words of its own, and the next one after the
 // lock works at once.
 func TestModelRequestsWithLockedDatabase(t *testing.T) {
@@ -277,6 +327,8 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	requireOK(t, err)
 
 	defer func() { requireOK(t, database.Close()) }()
+
+	checkReports(t, filepath.Join(state, "link.sock"), database)
 
 	other, err := database.Conn(ctx)
 	requireOK(t, err)
@@ -389,7 +441,7 @@ func TestFailureDuringSave(t *testing.T) {
 	api, err := newAPI(cfg, files)
 	requireOK(t, err)
 
-	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api) }()
+	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api, nil) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -861,8 +913,10 @@ func TestWorkloadReachesNoRepository(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 
 	go func() {
-		done <- supervisorlink.Serve(ctx, slog.Default(), listener,
-			func(net.Conn) bool { return true }, seen, seen)
+		var opts supervisorlink.Options
+
+		opts.Own, opts.Repositories = func(net.Conn) bool { return true }, seen
+		done <- supervisorlink.Serve(ctx, slog.Default(), listener, opts, seen)
 	}()
 
 	send := harness(t, socket, "claude-code:try")

@@ -65,7 +65,9 @@ Before that, while PostgreSQL is away, `/readyz` answers 503 with `"postgresql":
 
 The server's lock on the database lasts as long as one connection. The server checks that connection every 15 seconds, and a check takes 5 seconds at most. If the connection is gone, the server stops on purpose, because another server could have the lock by now. Docker starts it again. On a Mac, nothing does.
 
-There's one exception. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. It then keeps running and connects again. A stand-in showed that at `202186ead`.
+If the server can't save a worker report, it answers 503 with `database-unavailable` if the connection is still open. From reading the code, a save can still finish after the server loses its lock because the check runs separately.
+
+There's one exception to the stop. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. A stand-in showed at `202186ead` that the server keeps running and connects again. Without the lock it still refuses worker reports with `workers-unavailable`.
 
 ### What to do
 
