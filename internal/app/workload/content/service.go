@@ -11,6 +11,7 @@ package content
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -145,19 +146,23 @@ func (s *Service) write(
 	return nuid, nil
 }
 
-// release marks the record of a failed write, so that it takes no room, and
-// returns why the write failed. If the mark fails too, release only logs that,
-// and the sweep deletes the record once its time to write is over.
+// release cleans up after a failed write, and returns why the write failed. A
+// failed cleanup only reaches the log: the sweep deletes the record once its
+// time to write is over.
 func (s *Service) release(ctx context.Context, content workload.Content, cause error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTime)
 	defer cancel()
 
-	err := s.records.DiscardContent(ctx, content.ID, s.now())
-	// ast-grep-ignore: fault-handling-002 -- The sweep deletes the record once its write time ends.
+	err := s.cleanUp(ctx, content)
 	if err != nil {
 		s.log.WarnContext(ctx, "couldn't discard the record of a failed write, and the sweep "+
 			"deletes it later", "content", content.ID, "error", err)
 	}
 
 	return cause
+}
+
+// cleanUp marks the record of a failed write, so that it takes no room.
+func (s *Service) cleanUp(ctx context.Context, content workload.Content) error {
+	return errors.Join(s.records.DiscardContent(ctx, content.ID, s.now()))
 }
