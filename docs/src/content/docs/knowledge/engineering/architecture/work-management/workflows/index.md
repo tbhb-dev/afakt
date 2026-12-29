@@ -41,7 +41,7 @@ Each kind of start has one starter, and no other workflow does it:
 | Review of a goal or its plan | The goal workflow | A version needs a verdict |
 | Review of a head | The pull workflow | The head has passed its checks |
 | Build of the kind `build` or `research` | The work item workflow | An approved item needs a pull that it doesn't have, or a report |
-| Build of the kind `fix` | The pull workflow | A verdict, a check, or a merge calls for one |
+| Build of the kind `fix` | The pull workflow | A verdict, a check, or a merge calls for one, and the pull [doesn't belong to an attempt](pull.md#pulls-of-an-attempt) |
 | Work of the kind `write`, `plan`, or `verify` | The workflow of the item, or of the goal | Its page says when |
 | Work of the kind `validate` | The goal workflow | Everything else about the goal holds |
 | Work of the kind `build`, `fix`, or `research` | The build workflow | Once for each build, and once more to repair a draft |
@@ -54,6 +54,18 @@ Reviews of changes, problems, and releases come from the workflows of [change](.
 
 - **An open pull belongs to the pull workflow.** While an item has one for a target branch, the work item workflow doesn't start a build there.
 - **An open child belongs to its own workflow.** The one above only watches it.
+
+### A failed check on a target branch
+
+A check can fail on a target branch when no pull is open, so no pull workflow could answer for it. The work service does that (proposed), when it sees the result and at each look at everything open:
+
+| The records say | What the work service does |
+| --- | --- |
+| A check has failed on the newest commit of a target branch, and nobody has repeated it there | Records one repeat for this commit and this check. The [write workflow](../../project-management/workflows/write.md) sends it to the forge |
+| The repeat has passed | Reports the failure to problem management, with [`AddCase`](../../problem-management/workflows/index.md#the-first-case) |
+| The repeat has failed too, or the forge refuses it, and the check hasn't passed on a newer commit | Writes a `defect` with this check as its [origin](../origins.md#rights-of-each-origin), unless there's an open one for the same check and branch. The item then gets its workflow like any other |
+
+**Each step is one transaction,** and looks for the repeat or the `defect` first. There's never a second repeat for the same commit and check. The pull workflow repeats only the checks of its own head. It [holds its merge back](pull.md#conditions-for-the-merge) until the target branch passes.
 
 ## How they work
 
@@ -74,8 +86,8 @@ They run on the Temporal worker in the server, and never on an `afakt-worker`. [
 An activity called `MayStart` answers whether an agent can get work right now. Workflows also run it before they start a build or a review. It checks these conditions:
 
 1. afakt isn't in [safe mode](../../fdir/responses.md#safe-mode), and no [restriction](../../fdir/responses.md#restrictions) holds launches back.
-2. No [pause](../waiting.md#pauses) covers the record.
-3. The item has every yes that [its origin](../origins.md#rights-of-each-origin) calls for.
+2. No [pause](../waiting.md#pauses) covers the record. This doesn't count for the review of a [pull of an attempt](pull.md#pulls-of-an-attempt), or for [`operate`](../../change-management/workflows/index.md#agents).
+3. The item has every yes that [its origin](../origins.md#rights-of-each-origin) calls for. Completing the item's text and the review of that text don't need the operator's yes, because it comes only after the approval. A [stranger's text](../../project-management/integrations.md#edits-from-outside) still needs somebody to accept it first.
 4. If a loop for improvements started the work, its [share of launches](../origins.md#limits-for-improvements) has room.
 5. No other launch of the same kind works on the same record, and the agent that would get the work has no open launch.
 6. Fewer than three launches of this kind [have failed in a row](../waiting.md#kinds-of-wait) for this record. The count goes on when another agent takes over.
@@ -163,7 +175,7 @@ What a lost workload leaves behind isn't settled, and nobody has tested it. With
 
 | What happens | What every workflow does |
 | --- | --- |
-| Somebody pauses the record, or an item above it | It starts nothing new. What runs already can finish, and its result counts after the pause |
+| Somebody pauses the record, or an item above it | It starts nothing new. What runs already can finish, and its result counts after the pause. A [pull of an attempt](pull.md#pulls-of-an-attempt) goes on |
 | Somebody stops an agent | The call returns `cancelled`. The agent has no launch then until somebody gives it work again. The server has paused the work behind it, and the workflow gives it work only after the end of that pause. This doesn't count as a failure |
 | The operator stops everything | Each agent stops, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
 | Its starter cancels it, because the item is `dropped` or the pull is over | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
@@ -239,6 +251,9 @@ The workflows need more than the model has today. Each is a proposal, with its r
 | --- | --- |
 | Who says whether an item [needs a plan](work-item.md#items-without-a-plan)? | The item says it, and its reviewer agrees or not |
 | How does afakt know [which pulls a plan leads to](work-item.md#pulls-of-a-plan)? | The plan lists them, each with an estimate of its size |
+| How does it know [which changes a plan leads to](work-item.md#changes-of-a-plan)? | The plan lists them too. Each pull and each change has an ID that later versions keep |
+| Who says whether [a person has to do something](work-item.md#a-persons-action) in place of a build? | The item says it, and its reviewer agrees or not |
+| Who answers for a [failed check on a target branch](#a-failed-check-on-a-target-branch)? | The work service, with one repeat for each commit and check |
 | Which kind of work completes an item [without an intent or criteria](work-item.md#states)? | `write`, as after a review that asked for changes |
 | Where are the [number and the end of an attempt](#numbers-for-attempts)? | In the link between the launch and its record |
 | Where does the next workflow find [the maker](#who-gets-the-work)? | The item has a field for the agent of each kind of work, and for `build` one for each target branch. The pull has one for its maker. Next to the agent is the version of the plan that it started with |

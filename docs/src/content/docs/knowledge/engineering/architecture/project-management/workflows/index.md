@@ -34,7 +34,7 @@ The parts work together through lists in afakt's database:
 | List | One entry stands for | Who adds to it | Who takes from it |
 | --- | --- | --- | --- |
 | The list to read (proposed) | One outside record that may differ from afakt's | The integration service after an external event, the comparison, Write, and Read itself for a missing parent | Read |
-| The [list of changes to send](../integrations.md#events-from-outside) | One record of afakt's whose newest version isn't outside yet | The integration service after a change event, the comparison, and Read when it refuses an edit | Write |
+| The [list of changes to send](../integrations.md#events-from-outside) | One record of afakt's whose newest version isn't outside yet, or one [repeat of a check](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) on a target branch | The integration service after a change event, the comparison, and Read when it refuses an edit | Write |
 
 **A record is on each list once at most.** Repeated events about a pull make one entry, and so do repeated edits of a text. Each entry says where to look, and never what's there.
 
@@ -65,7 +65,7 @@ Workflows outside this area never see an event from the forge. Read changes the 
 | --- | --- | --- |
 | Somebody opens a pull | A new pull with its head | The pull workflow, which the work service starts |
 | Somebody pushes to a pull | The head | The workflow of that pull |
-| A check ends | The check on its commit | The pull's workflow. For a merged commit, also the items that [wait to verify it](../../work-management/workflows/work-item.md#signals-and-waits). For the newest commit of a target branch, also the pulls for that branch |
+| A check ends | The check on its commit | The pull's workflow. For a merged commit, also the items that [wait to verify it](../../work-management/workflows/work-item.md#signals-and-waits). For the newest commit of a target branch, also the pulls for that branch. If the check failed there, the work service [has it repeated](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) |
 | Somebody gives a verdict | A finished review with its verdict | The workflow of that pull |
 | The pull enters or leaves the queue | The merge, and later its tested commit | The workflow of that pull |
 | A pull merges or closes | The state of the pull and of its merge | The workflows of the pull, of its items, and of the pulls that it blocks. If the pull is a step of an [attempt](../../change-management/changes.md#attempts), also that attempt |
@@ -85,9 +85,10 @@ Each kind of call has one place. Work management keeps the calls that it already
 | --- | --- |
 | Reads after an event or a comparison | Read, and the lists in the comparison |
 | Issues of questions and work items, comments, and edits to the title or the description of a pull | [Write](write.md) |
+| The repeat of a failed check on a target branch | [Write](write.md), once the [work service](../../work-management/workflows/index.md#a-failed-check-on-a-target-branch) has recorded it. A pull isn't necessary |
 | Commits, pushes, and new pulls for work items | [Build](../../work-management/workflows/build.md#activities) |
 | A commit and a new pull for a step of an attempt or for its way back, such as a new version number in a configuration file. Closing that pull too | The workflow of that [attempt](../../change-management/changes.md#attempts) |
-| afakt's check, automatic merging, the merge queue, repeated checks, and merges of the target branch | [Pull](../../work-management/workflows/pull.md#activities), which also reads the pull before such a step |
+| afakt's check, automatic merging, the merge queue, repeated checks of a pull's own head, and merges of the target branch into it | [Pull](../../work-management/workflows/pull.md#activities), which also reads the pull before such a step |
 | Reads and steps at the [target](../../change-management/environments.md#targets) of a change | The workflows of change management, through [integrations that aren't forges](#integrations-that-arent-forges) |
 | Publications and incidents | Workflows of [release management](../../release-management/workflows/index.md) and [incident management](../../incident-management/workflows/index.md) |
 

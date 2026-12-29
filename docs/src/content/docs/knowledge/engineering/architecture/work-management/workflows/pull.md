@@ -38,6 +38,7 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `reviewing` | A [review](review.md) judges the head |
 | `approved` | The verdict is there. The pull merges as soon as the [conditions](#conditions-for-the-merge) hold |
 | `fixing` | A [build](build.md) of the kind `fix` runs with [the maker](build.md#the-maker) of the pull, or the person who wrote the pull works on it |
+| `returned` | Only for a [pull of an attempt](#pulls-of-an-attempt). The attempt has the failure, and closes the pull. The diagram leaves this out |
 | `asking` | A [question](question.md) is open. The diagram leaves this out, because each state can lead there |
 
 **The review waits for the checks** (proposed). No agent then judges a head that a program refuses. The one-hour limit of the verdict begins only when the checks have passed.
@@ -55,6 +56,8 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `reviewing` | `changes-requested` | `fixing` | Starts a `fix` with all findings. The same maker gets it, or a new one after the second refusal in a row |
 | `approved` | A merge failed, or a conflict appeared | `fixing` | Takes the pull out of the queue, and starts a `fix` with the cause |
 | `approved` | An item, the plan, or a blocker changed so that the verdict no longer counts | `reviewing` | Takes back afakt's check, and takes the pull out of the queue. Then it opens a review of the same head |
+| `approved` | The effect of its configuration files is [up to the operator](#targets-of-configuration-files), and there's no answer for this head | `approved` | Asks the operator, with the effect, the verdict, and a recommendation |
+| `approved` | The operator says no to that effect | `fixing` | Starts a `fix` with the operator's words |
 | `approved` | The forge has merged it | `merged` | Runs `CompareMerge`, and ends |
 | `fixing` | There's a new head | `checking` | Starts from the beginning |
 | `fixing` | Each finding has an answer | `reviewing` | Opens a review with the answers |
@@ -66,9 +69,24 @@ A pull without a work item takes the same way. Its reviewer compares it only wit
 | `asking` | An answer is there | `fixing` | Starts a `fix` with the question and the answer among its inputs. The count of fixes starts again |
 | Any | The pull merges or closes on the forge | `merged` or `closed` | Cancels the review or the fix that runs, and ends |
 
+**A pull of an attempt [never goes to `fixing`](#pulls-of-an-attempt).**
+
 If a person wrote the pull, the workflow doesn't start a `fix`. It waits for them, and they can hand the pull over to an agent. The first `fix` then creates the pull's maker.
 
 **A reviewer's [question](question.md) doesn't start a `fix`,** because only a finding says what to change. Until somebody answers, afakt's check holds the merge back.
+
+### Pulls of an attempt
+
+A step of an [attempt](../../change-management/workflows/attempt.md#who-does-a-step) can open a pull, and so can a way back. Its permission is for that step alone, so no agent may alter it (proposed). Before each move, the workflow looks whether the pull has a link to an attempt. If it has one, these rules take the place of the moves to `fixing`:
+
+| When | What the workflow does |
+| --- | --- |
+| A check failed | Looks for a [correction on the target branch](#a-check-that-was-wrong) first, as for every pull. Without one, it has the check repeated once on the same head. If that one passes, the reason was outside the pull. The next move is then the same as for every pull |
+| The repeated check failed too, the head has a conflict, the verdict is `changes-requested`, or a merge failed | Takes back afakt's check, and takes the pull out of the queue. Then `ReturnFailure` gives the failure to the attempt, and the pull is `returned` |
+
+The step or the way back [has then failed](../../change-management/workflows/attempt.md#who-does-a-step), and the attempt closes the pull.
+
+**A pause doesn't count for this pull,** and neither does it for its review. Otherwise, the attempt could end up in the middle. A stop still counts. After a stop of everything, afakt takes back its check here too. After a stop of the attempt, that one [closes the pull](../../change-management/workflows/attempt.md#a-stop).
 
 ## Merges by the forge
 
@@ -83,9 +101,12 @@ afakt doesn't pick the moment of a merge. Each pull gets the forge's own [automa
 | The newest verdict is `approved`, for this head and the current items and plan, and no finding that blocks is open | `failed` after `changes-requested`, and otherwise `running` |
 | Each blocker is `merged` or `closed` | `running` |
 | No question from a reviewer of the pull is open | `running` |
-| No pause covers the pull, and afakt isn't in safe mode | `running` |
+| No pause covers the pull, unless it's a [pull of an attempt](#pulls-of-an-attempt). afakt isn't in safe mode | `running` |
 | The operator has said yes to the [risk](../origins.md#risk-of-an-improvement) of this head, if an improvement needs that | `running` |
 | The target branch passes its checks, or this pull [repairs it](../reviews.md#checks) | `running` |
+| For a separate pull with [configuration files](#targets-of-configuration-files): the operator has said yes to the effect of this head, if that's up to them | `running` |
+| For the same pulls: no [hold](../../change-management/environments.md#holds) covers a target, unless the pull is for an incident | `running` |
+| For the same pulls, as the last condition: the pull has each of its targets | `running` |
 
 The text of the check says which condition is missing. For the queue's own commit, afakt reports the check once it passes for each pull in it.
 
@@ -93,6 +114,18 @@ The text of the check says which condition is missing. For the queue's own commi
 - **GitHub sometimes switches automatic merging off.** Examples are a push from an account without write access, or another target branch. On each read, the workflow compares the setting and switches it on again.
 - **Each attempt still gets a [merge](../pulls.md#merges) record.** It begins when the forge puts the pull into the queue. Without a queue, it begins with the merge.
 - **After each merge, `CompareMerge` looks for what was missing.** Somebody may have merged by hand, or the forge was faster than afakt. If so, the operator gets a message.
+
+### Targets of configuration files
+
+A program such as Argo CD can apply [configuration files](../../change-management/environments.md#configuration-files) as soon as they've merged. For that reason, a [separate pull](../../change-management/workflows/index.md#pulls-with-configuration-files) has three more conditions before the merge (proposed). A pull of an attempt doesn't have them, because its attempt has the permission and the targets already.
+
+1. **The operator's yes.** A check on the head lists what the program would add, replace, and delete. From that list, afakt works out [who has to decide](../../change-management/workflows/change.md#who-has-to-decide), as for the steps of a change. If it's the operator, they get a question after the approval. Their yes counts for this head only.
+2. **Holds.** The pull waits while a hold covers one of its targets, unless it's for an incident. A hold that begins before the merge also takes the check back.
+3. **The targets.** Once everything else holds, `TakeTargets` checks all conditions again and gives the pull each of its targets or none, in one transaction. The pull [waits for its turn](../../change-management/environments.md#changes-to-the-same-target) like a change. Only after that does afakt's check pass.
+
+**The pull has the targets only while afakt's check passes.** If a condition isn't met any more, or a change for an incident needs a target, the workflow takes back the check and takes the pull out of the queue. Then it reads the forge. A pull that hasn't merged gives its targets up, through `FreeTargets`. As long as the forge doesn't answer, it keeps them.
+
+**A pull that's `closed` has no targets,** even if its workflow isn't running at that moment. After a merge, they [pass to the change](../../change-management/workflows/index.md#who-has-a-target).
 
 ### A check that was wrong
 
@@ -104,13 +137,16 @@ Because of that, the workflow looks at the target branch. If the same check has 
 
 | Activity | What it does | If it runs twice |
 | --- | --- | --- |
-| `ReadPull` | Reads the pull with its head, maker, checks, verdicts, merges, items, and blockers. Before a step on the forge, it reads the forge as well | It only reads |
+| `ReadPull` | Reads the pull with its head, maker, checks, verdicts, merges, items, and blockers. It also reads the link to an attempt, and the targets of its configuration files with their holds. Before a step on the forge, it reads the forge as well | It only reads |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](work-item.md#activities) | |
 | `SetAutomaticMerge` | Switches merging by the forge on | It's on already |
 | `ReportCheck` | Sets afakt's check on the head to what the conditions say | The check has that value already |
 | `LeaveQueue` | Takes the pull out of the merge queue | It isn't in the queue any more |
-| `RepeatCheck` | Asks the forge to run a check again on the same commit | It finds the run that's under way |
+| `RepeatCheck` | Asks the forge to run a check of the pull's own head again on the same commit | It finds the run that's under way |
 | `MergeTarget` | Merges the target branch into the source branch, with a signed commit | The head contains that commit already |
+| `TakeTargets` | Checks the [conditions](#conditions-for-the-merge) again, and gives the pull all its targets or none, in one transaction | The pull has them already |
+| `FreeTargets` | Frees the targets of a pull that hasn't merged, after afakt's check is back | They're free already, or belong to somebody else |
+| `ReturnFailure` | Stores the failure of a [pull of an attempt](#pulls-of-an-attempt) with the step or the way back, for the attempt to read | It finds the failure for that head |
 | `CompareMerge` | Compares a merge with the conditions, and records what was missing | It finds its own result |
 
 ## Signals and waits
@@ -124,7 +160,10 @@ Because of that, the workflow looks at the target branch. If the same check has 
 | A fix | The end of the build, or a new head | 1 hour until it starts, or 1 day for a person |
 | Another pull | A wake after its end | None |
 | The merge queue | A wake after the merge | 1 hour |
-| A target branch that fails a check | A wake after it passes | 1 hour |
+| A target branch that fails a check | A wake after it passes. The [work service](index.md#a-failed-check-on-a-target-branch) has it repeated and repaired | 1 hour |
+| A target that somebody else has | A wake when it's free | 1 hour |
+| The end of a hold on a target | A wake after it | 1 day |
+| The attempt, after a failure of its pull | A wake after it has closed the pull | None |
 | The end of a draft | A wake after the change | 7 days |
 | An answer | A wake after it | 1 day |
 
@@ -132,14 +171,19 @@ Because of that, the workflow looks at the target branch. If the same check has 
 
 The [common rules](index.md#pauses-stops-and-cancellation) apply. The pull has a part that runs outside afakt, so there's more to do:
 
-- **A pause** takes back afakt's check, and takes the pull out of the queue. That merge ends as `withdrawn`. After the pause, the workflow works out the conditions again and switches automatic merging on, if the forge has dropped it.
+- **A pause** takes back afakt's check, and takes the pull out of the queue. That merge ends as `withdrawn`. After the pause, the workflow works out the conditions again and switches automatic merging on, if the forge has dropped it. A [pull of an attempt](#pulls-of-an-attempt) goes on during a pause.
 - **A stop of everything** has to do the same for each open pull, and not only for those in the queue. Suppose that an approved pull still waits for a slow check. It would otherwise merge in the middle of the stop. If the forge is down, the command can't promise anything, so it lists these pulls and tries until it works.
 - **A cancellation** is rare here, because only the end of the pull stops the work. Its review and its fix then end too.
 - **After a failure of the workflow,** the forge still has the last value of the check. If a condition changes in that time, the next run takes the check back.
 
 ## Records
 
-For each merge, it writes the conditions behind it, and which of them were missing. It also writes its questions, the links to its builds, and each review when it opens one. The state of the pull, its merges, and its checks come from the forge, and the integration writes those. Heads come from the integration or the [build](build.md), and the pull's maker from the build.
+- **For each merge,** it writes the conditions behind it, and which of them were missing.
+- **For a separate pull with configuration files,** it writes the targets.
+- **For a pull of an attempt,** it writes the failure, if there is one, so that the attempt can read it and close the pull.
+- **For every pull,** it writes its questions, the links to its builds, and each review when it opens one.
+
+The state of the pull, its merges, and its checks come from the forge, and the integration writes those. Heads come from the integration or the [build](build.md), and the pull's maker from the build.
 
 ## Faults
 

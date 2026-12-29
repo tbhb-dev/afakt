@@ -93,7 +93,7 @@ Often, the commit is the head of a pull, or the one that the queue tested for a 
 
 **A check doesn't need a pull.** Some run on the target branch after a merge, or once a day. A failure there is a record like any other.
 
-**A failed check on a target branch stops the merges there** (proposed). First, afakt repeats it on the same commit. If it passes, that's a case for a [problem](../problem-management/problems.md#when-afakt-opens-a-problem). If it fails again, afakt opens a `defect`, with this check as the [origin](origins.md) of its intent. Until the check passes, only a pull for that `defect` can merge.
+**A failed check on a target branch stops the merges there** (proposed). The [work service takes care of it](workflows/index.md#a-failed-check-on-a-target-branch), because there may be no open pull. First, it has the check repeated once on the same commit. If it passes, that's a case for a [problem](../problem-management/problems.md#when-afakt-opens-a-problem). If it fails again, the work service opens a `defect`, with this check as the [origin](origins.md) of its intent. Until the check passes, only a pull for that `defect` can merge.
 
 **Sometimes the forge can't even start a check,** for example because of a mistake in the file that describes it. afakt then records a failed check for that commit, which says so in place of a name.
 

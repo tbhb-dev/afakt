@@ -22,7 +22,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Rights of each origin
 
-Another agent approves every item before work on it starts. For some origins, that's enough. For the others, the item [also waits for the operator](../../../../../../requirements/server/work-service/work-needs-a-yes.yaml):
+Another agent approves every item before work on it starts. Completing the item's text and reviewing it come before that, and don't need the operator. For some origins, the approval is enough. For the others, the item then [also waits for the operator](../../../../../../requirements/server/work-service/work-needs-a-yes.yaml), before its plan and its builds:
 
 | Origin | Example | Needs a yes from the operator |
 | --- | --- | --- |
