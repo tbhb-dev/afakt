@@ -29,19 +29,32 @@ func Refused(list, text string) (string, error) {
 		return "", fmt.Errorf("check a shell command: %w", err)
 	}
 
+	return refused(allowed, text, false), nil
+}
+
+func refused(list []agent.AllowedCommand, text string, viaXargs bool) string {
+	script := func(source string, input bool) bool {
+		return refused(list, source, input) == ""
+	}
+
 	file, valid := parse(text)
 	if !valid {
-		return text, nil
+		return text
 	}
 
 	for node := range syntax.Preorder(file) {
+		// The parser leaves substitutions in an extended pattern as plain text.
+		if glob, ok := node.(*syntax.ExtGlob); ok && strings.ContainsAny(glob.Pattern.Value, "$`") {
+			return text
+		}
+
 		words := call(node)
-		if len(words) != 0 && !agent.Allows(allowed, words) {
-			return text[node.Pos().Offset():node.End().Offset()], nil
+		if len(words) != 0 && !agent.Allows(list, words, viaXargs, script) {
+			return text[node.Pos().Offset():node.End().Offset()]
 		}
 	}
 
-	return "", nil
+	return ""
 }
 
 func parse(text string) (*syntax.File, bool) {
