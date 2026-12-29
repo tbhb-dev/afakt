@@ -116,14 +116,14 @@ The result has the ID of the launch and its outcome with the reason. It refers t
 Nothing of the agent runs inside the workflow that started it. Each of these is a workflow of its own in Temporal, with its own history:
 
 1. The calling workflow, in the server.
-2. The agent dispatcher and the workload dispatcher, in the server.
-3. The workload runner, on the worker. It looks after the virtual machine with the agent.
+2. Both dispatchers, also in the server.
+3. On the worker, the workload runner, which looks after the virtual machine with the agent.
 
-If the first one fails, the others don't need it. By default, Temporal would still end them, because it terminates the children of a workflow that ends. `ExecuteAgentLaunch` and `StartWorkload` set the parent close policy `ABANDON` instead, so the children go on. The agent dispatcher stores the result with the launch as usual.
+If the first one fails, the others don't need it. They go on. By default, Temporal terminates the children of a workflow that ends, but `ExecuteAgentLaunch` and `StartWorkload` set the parent close policy `ABANDON`, which leaves them alone. As usual, the agent dispatcher stores the result with the launch.
 
-- **Only the connection ends.** Nobody waits for the result anymore. A person can read it, or stop the launch. In the first version, a new run of the workflow doesn't pick it up by itself.
+- **Only the connection ends.** Nobody waits for the result anymore. People can still read it, or stop the launch. In the first version, a new run of the workflow doesn't pick it up by itself.
 - **A cancellation still arrives.** The policy only covers the end of a workflow. When somebody cancels one, its code passes that on to its launch and waits for the end. But if somebody terminates it, none of its code runs, and the launch goes on.
-- **A crash isn't a failure.** After a restart of the server, the calling workflow goes on from its history. After a panic in its code, Temporal tries that step again until a fixed version runs. A workflow only fails when its code returns an error, or when its time runs out.
+- **A crash isn't a failure.** After a restart of the server, the calling workflow goes on from its history. After a panic in its code, Temporal tries that step again until a fixed version runs. It fails only if its code returns an error, or if its time runs out.
 
 ### Long histories
 
