@@ -38,7 +38,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 | Work of the kind `notes` | The release workflow | [An agent has to write them](release.md#notes) |
 | Review of a release | The release workflow | A channel requires a verdict |
 | Question workflow | The work service, as for every question | A channel needs a yes, or a workflow can't go on |
-| Work item workflow | The work service, as for every item | One of these workflows has written a `defect` |
+| Work item workflow | The work service, as for every item | One of these workflows has [written an item](#work-items-from-these-workflows) |
 
 **These starts belong to others:**
 
@@ -50,10 +50,34 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 
 Only the work service opens a release, and writes the record and the version in one transaction. If the [release workflow](release.md#a-failed-build) drops one and the next has to follow, it calls the same function. That happens at the times in the [setting of the product](../releases.md#start). A person can request a release, and so can an agent whose kind of work [has the right](../../work-management/launches.md#rights-of-each-kind).
 
-- **Only one release of a line is without artifacts at a time.** Whatever merges in the meantime goes into the next one, which opens as soon as the build of this one is over. That's how two or more pulls get into one release.
+- **Only one release of a line is without artifacts at a time.** The next one can open once this one has its artifacts or is `dropped`. Whatever has merged by then goes into it. That's how two or more pulls get into one release.
 - **A request for something that a release already contains** returns that release, and opens nothing.
 - **A pause of the product's releases** holds new ones back too. The request stays, and counts after the pause.
 - **A request doesn't permit anything.** Each release has to meet [the same conditions](publication.md#conditions-for-the-start), whoever asked for it.
+
+Once the build is over, that same setting says when the next release opens:
+
+| Start | The next release opens |
+| --- | --- |
+| `merge` | At once, if something has merged that no release contains yet |
+| `schedule` | At the next set time, if there's something new. If a set time has passed during the build, it opens at once |
+| `request` | Only if somebody has requested one. Another merge isn't enough |
+
+With each setting, a request that arrives during the build counts as soon as the build is over.
+
+**A replacement isn't a new start.** If the [commits need a repair](release.md#proof-for-the-commits) or the [version is wrong](release.md#a-wrong-version), the next release takes over the merge, the set time, or the request that the old one came from. With `request`, somebody has asked for that release already.
+
+### Work items from these workflows
+
+In three cases, a program writes a work item, and nobody else does. Each case has one activity for it:
+
+| After | Activity | Item |
+| --- | --- | --- |
+| The [second failed build](release.md#a-failed-build) | `DropRelease` | A `defect` for the line, or the release as one more case in the open one |
+| A [refusal](publication.md#after-a-refusal) by a destination | `OpenItem` | A work item with the reasons of the destination |
+| A [withdrawal](release.md#a-withdrawal) | `OpenDefects` | A `defect` for each product with the bad code |
+
+**Each of these items waits for the operator's yes,** after another agent has approved it. These workflows are a new kind of automation, and [the rights of each origin](../../work-management/origins.md#rights-of-each-origin) have no row for them. Should they get one? That's an [open question](#open-questions). A withdrawal goes ahead without that yes, because only the repair has to wait.
 
 ### Settled releases
 
@@ -63,7 +87,7 @@ A release counts as settled when nothing more has to happen for it. afakt works 
 | --- | --- |
 | `open` | Never |
 | `released` | Once it's in each channel that still takes it, at each destination there |
-| `withdrawn` | Once no destination offers it any more, unless the operator has left it there. Each product with the bad code has its `defect` |
+| `withdrawn` | Once no destination offers it any more, unless the operator has left it there. Each product with the bad code has its `defect`, even if that still waits for a yes |
 | `dropped` | Always |
 
 **A closed channel doesn't take the release any more.** That's the case if a newer one [has taken its place](release.md#newer-releases) there, or if the operator has said no. A [wrong version](release.md#a-wrong-version) closes every channel that the release isn't in yet. A refusal or the operator's answer can do the same for one destination. If the operator later says yes, the channel is open again.
@@ -99,9 +123,9 @@ Only one kind of work needs an agent that these workflows start themselves. The 
 
 | What happens | Release workflow | Publication workflow |
 | --- | --- | --- |
-| Somebody pauses the releases of the product | It doesn't start a build, an agent, or a review. What runs already can finish, and its result counts after the pause | It begins [no further write](publication.md#before-each-write), except for a withdrawal. A write that's under way finishes |
-| The operator stops everything, or safe mode begins | The same. In the first case, its agents end too | The same. Of the withdrawals, only those go on that the operator has asked for since then |
-| Somebody stops the agent for `notes` or the reviewer | The releases of the product get a pause, in the name of whoever did that (proposed) | It begins no further write, because of that pause |
+| Somebody pauses the releases of the product | It doesn't start a build, an agent, or a review. What runs already can finish, and its result counts after the pause | It begins [no further write](publication.md#before-each-write) for a release. A [withdrawal](publication.md#conditions-for-a-withdrawal) goes on, and a new one can start. A write that's under way finishes |
+| The operator stops everything, or safe mode begins | The same. In the first case, its agents end too | It begins no further write, not even for a withdrawal. The only exception is a withdrawal that the operator asks for after that. A write that's under way finishes |
+| Somebody stops the agent for `notes` or the reviewer | The releases of the product get a pause, in the name of whoever did that (proposed) | The same as in every pause of the product |
 | Somebody drops the release | The work service refuses that if [a destination could have it](release.md#drop-or-withdraw). Otherwise, the workflow cancels what runs, such as its build. Once that has stopped, it ends | It finds the release `dropped`, and ends as `skipped` |
 | Somebody withdraws the release | It goes to `withdrawing` | It begins no other write for the release, and then [takes it out](publication.md#withdrawals) |
 | Somebody cancels the workflow itself | It passes that on to its agent and its review. Its publications go on, and the next wake starts it again | It finishes the write that's under way, stores the result, and ends. The next wake starts it again |
@@ -132,9 +156,7 @@ The workflows need more than the [release model](../index.md) has today. Each is
 | When does a newer release [take the place](release.md#newer-releases) of an older one? | Once it meets the conditions of that channel itself. Suppose that existing were enough. A product with a release every hour would then never get one into a channel that needs a day |
 | Can somebody drop a release after its [first attempt](release.md#drop-or-withdraw)? | Only once each destination has shown that nothing is there. Until then, there's only a withdrawal, even for a release that's still `open` |
 | What does a [yes](publication.md#how-long-a-permission-counts) cover? | The version, the digest of each artifact, the notes, the channel, and its destinations. The question has each of them in its subject |
-| Who writes the `defect` after the [second failed build](release.md#a-failed-build)? | A program, in the transaction that drops the release. The agent for `write` comes from the work item, and no longer from the release |
-| Who reads the [reason of a refusal](publication.md#after-a-refusal), or follows up on a withdrawn release? | The same. A program writes the item, and its own workflow has it completed |
-| What does a release do if its [commits need a repair](release.md#proof-for-the-commits)? | afakt drops it once the repair has merged. The next one opens in the same transaction, and takes over the request |
+| What does a release do if its [commits need a repair](release.md#proof-for-the-commits)? | afakt drops it once the repair has merged. The next one opens in the same transaction, and [replaces it](#who-opens-a-release) |
 | How does afakt correct a [wrong `semantic` version](release.md#a-wrong-version)? | The pull gets a corrected answer to whether it breaks or adds something. afakt drops the release, or closes its other channels, and the next one counts from there |
 | How does an attempt end that [a pause has interrupted](publication.md#before-each-write)? | As `failed`, with the pause as its cause. That doesn't count as a failure |
 | Who may [undo a withdrawal](release.md#an-undone-withdrawal)? | The operator, or a change with its review. The release is `released` again, and needs each verdict and yes anew |
@@ -145,12 +167,11 @@ The workflows need more than the [release model](../index.md) has today. Each is
 
 | Gap | Proposal |
 | --- | --- |
-| Which [origin](../../work-management/origins.md#rights-of-each-origin) does a `defect` have that comes from a failed build, a refusal, or a withdrawal? | The one of an incident, a problem, or a failed check. It doesn't need a yes from the operator, if the work only makes releases possible again or repairs the bad code. Until the operator has decided that, each of these items waits for them |
 | Who gets a pull judged that [merged without its verdict](release.md#proof-for-the-commits)? | The [pull workflow](../../work-management/workflows/pull.md), because it's the only starter of reviews for a head. It opens that review before it ends, and a finding that blocks becomes a `defect` |
 | What does the [reviewer of a release](../../work-management/workflows/review.md#inputs-for-the-reviewer) get? | The version and the one before it, the notes, the pulls with their work items, and for a library, the comparison of its interface |
 | How does the release workflow learn that a check passed in an environment? | The work service sends a wake to each release that waits for it, as for any other [wait](../../work-management/waiting.md) |
 | Which kinds of wait are missing? | The review by a store, with a limit of 7 days, and the turn at a destination, with 1 hour |
-| Which [function](../../fdir/responses.md#restrictions) does the permit for a write belong to? | A new one, `publish`. It needs the records and the credentials |
+| Which [function](../../fdir/responses.md#restrictions) does the permit for a write belong to? | A new one, `publish`. It needs the records and the credentials. A withdrawal has its own, `withdraw`, so a restriction on publishing [doesn't hold it back](publication.md#conditions-for-a-withdrawal) |
 
 ## Not on these pages
 
@@ -163,3 +184,6 @@ The workflows need more than the [release model](../index.md) has today. Each is
 
 1. **Does a pause hold back a write in the middle of an attempt?** The proposal is yes. The price is that a destination may have the files of a release for a while, without a channel that points to them.
 2. **Does a stop also hold back the withdrawals that agents asked for?** The proposal is yes, as [the requirement](../../../../../../../requirements/server/stop-all-work.yaml) says. The operator sees them in the answer to the stop, and can ask for each one.
+3. **Do the [items from these workflows](#work-items-from-these-workflows) need the operator's yes?** For now, they do.
+   - **For an exemption:** builds can go on failing until the yes, and the work only restores what the product did before.
+   - **Against it:** a refusal can lead to work on something new, which nobody has agreed to.

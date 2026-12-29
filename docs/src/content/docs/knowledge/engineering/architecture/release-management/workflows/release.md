@@ -42,7 +42,7 @@ The version, the line, and the commits are there from the beginning, and never c
 
 The record of the release says `open` during the first three. It changes to `released` in the middle of `offering`, when the first destination has the release. In `withdrawing`, it's `withdrawn` already.
 
-The diagram leaves out that somebody can [drop or withdraw](#drop-or-withdraw) the release in other states too. It also leaves out the ways into the middle after a restart, and the end as `released` from `describing`. The table has them.
+The diagram leaves out that somebody can [drop or withdraw](#drop-or-withdraw) the release in other states too. It also leaves out an undone withdrawal, the ways into the middle after a restart, and the end as `released` from `describing`. The table has them.
 
 ## Moves
 
@@ -63,12 +63,13 @@ The diagram leaves out that somebody can [drop or withdraw](#drop-or-withdraw) t
 | `describing` | The agent can't go on without an answer | `asking` | Waits for the answer to the agent's question |
 | `asking` | An answer is there | `describing` | Starts `notes` with the question and the answer. The count starts again |
 | `offering` | A reviewer asks for changes | `describing` | Starts `notes` with the findings |
-| `offering` | Somebody edits the notes | `offering` | The review of the old version ends as outdated, and a question about it as withdrawn. The workflow gets new ones |
+| `offering` | Somebody edits the notes | `offering` | The review of the old version and a question about it end as `withdrawn`. The workflow gets new ones |
 | `offering` | [Nothing is missing](index.md#settled-releases), and a destination has the release | `released` | Ends |
 | `offering` | Nothing is missing, and no destination has it | `dropped` | Runs `DropRelease`, with the newer release or the operator's no as the reason |
 | `proving`, `building`, `describing`, `offering`, `asking` | Somebody drops the release while [no destination can have it](#drop-or-withdraw) | `dropped` | Cancels what runs, such as its build, and waits until that has stopped |
 | `describing`, `offering`, `asking` | Somebody withdraws the release, and a destination has it or could have it | `withdrawing` | Starts each publication workflow that doesn't run, and then runs `OpenDefects`. Cancels its agent and its review |
 | `withdrawing` | Each publication is `withdrawn` or `skipped`, or the operator has [left the release there](publication.md#after-a-refusal). The items exist | `withdrawn` | Ends |
+| `withdrawing` | Somebody [undoes the withdrawal](#an-undone-withdrawal) | `offering` | Works out what each channel lacks. The release needs each verdict and yes again |
 
 **A publication goes on while the release is back in `describing`.** That can happen if `beta` has the release already, and the reviewer for `stable` asks for changes. The conditions of `beta` still hold, and the artifacts are the same.
 
@@ -82,7 +83,7 @@ The proof comes before the build, because that's the first step with a high cost
 
 **A pull without a verdict gets its review from the [pull workflow](../../work-management/workflows/pull.md)** (proposed). This one only waits for it.
 
-**A release never changes its commits.** If one of them needs a repair, the release waits until that has merged. Then it can't go out any more, because the repair isn't in it. In one transaction, afakt drops it and opens the next release with both. That one takes over the request, so nobody has to ask again.
+**A release never changes its commits.** If one of them needs a repair, the release waits until that has merged. Then it can't go out any more, because the repair isn't in it. In one transaction, afakt drops it and opens the next release with both. That one [replaces it](index.md#who-opens-a-release), so nobody has to request it again.
 
 ## A failed build
 
@@ -97,9 +98,9 @@ After the second failure, `DropRelease` does this in one transaction:
 
 1. It sets the release to `dropped`, with the reason. Nobody gets this version again.
 2. It looks for an open `defect` about failed builds of this line, and adds the release there. Without one, it writes a new item, with the two logs as its origin.
-3. It opens the next release if something has merged since.
+3. It opens the next release if the [start of the product](index.md#who-opens-a-release) calls for one. With `merge`, something has to have merged since. With `request`, only another request counts.
 
-The [work item workflow](../../work-management/workflows/work-item.md) takes the item from there. A program writes it, and not an agent, so a failure of this workflow can't leave a dropped release without its `defect`.
+The [work item workflow](../../work-management/workflows/work-item.md) takes the item from there, and work on it [waits for the operator's yes](index.md#work-items-from-these-workflows). A program writes it, and not an agent, so a failure of this workflow can't leave a dropped release without its `defect`.
 
 ## Notes
 
@@ -117,7 +118,7 @@ A program writes the notes from the titles of the pulls. An agent for `notes` do
 
 A reviewer can find that the number is wrong, for example because a pull breaks something and doesn't say so. Better notes can't repair that.
 
-The version is inside the artifacts, so only another release helps. From the agent for `notes` comes the name of the pull, with what it should have said. afakt stores this at the pull (proposed), and opens the next release from the same commits or newer ones.
+The version is inside the artifacts, so only another release helps. From the agent for `notes` comes the name of the pull, with what it should have said. afakt stores this at the pull (proposed), and opens the next release from the same commits or newer ones. That one [replaces the wrong one](index.md#who-opens-a-release), so it doesn't need another request.
 
 No other channel gets the wrong one. If a destination has it already, the notes of the next one say so. Whoever sees harm in it can also request its withdrawal.
 
@@ -132,6 +133,8 @@ With each wake, `ReadRelease` lists for every channel of the product which [cond
 | A verdict | Opens a [review](../../work-management/workflows/review.md) of the commits and the notes |
 | A person's yes | [Asks](../../work-management/workflows/question.md), once every other condition holds. Nobody then decides about a release that isn't going out anyway |
 
+**A channel that offers an app to everybody in a store needs the operator's yes,** even if its settings don't list any condition. Only the operator [can remove that need](../releases.md#who-decides), and leaving the settings empty doesn't.
+
 As soon as a channel has everything, the workflow starts the publication workflow for each destination there. It doesn't wait for other channels. The decision whether the release may go out comes later, [right before the first write](publication.md#conditions-for-the-start).
 
 **After a no, the channel doesn't take this release any more.** The next one asks again, with the earlier answer next to the question.
@@ -140,7 +143,7 @@ As soon as a channel has everything, the workflow starts the publication workflo
 
 A newer release of the same line takes the place of an older one in a channel **once it meets the conditions of that channel itself** (proposed). Before that, the older one goes on.
 
-- **The older one gets nothing new there.** Its publications that still wait for this channel end as `skipped`, and so do its review and its question for it.
+- **The older one gets nothing new there.** Its review and its question for this channel end as `withdrawn`. A publication that still waits for it ends as `skipped`, or as `published` if people can already get the release at that destination.
 - **An attempt that runs can finish.** That includes a review by a store.
 - **Another line isn't affected.** 4.9.3 never takes the place of 5.2.1, and the other way around.
 
@@ -160,7 +163,7 @@ An attempt can fail although the destination has the files, and a failure alone 
 With the request, the release is `withdrawn` at once, and has a reason. That already stops every attempt to put it somewhere else, because [no further write](publication.md#before-each-write) gets a permit. The workflow then does this:
 
 1. It starts the publication workflow for each destination that may have the release. If one runs already, it gets a wake. Then each of them [takes the release out](publication.md#withdrawals).
-2. `OpenDefects` writes a `defect` for each product whose newest release has the bad code, unless there's one already. That includes the product itself, as long as its branch has the code.
+2. `OpenDefects` writes a `defect` for each product whose newest release has the bad code, unless there's one already. That includes the product itself, as long as its branch has the code. Work on them [waits for the operator's yes](index.md#work-items-from-these-workflows), and the withdrawal doesn't.
 3. `WarnUsers` adds the reason to the notes in a fixed form, with the versions, the effect, and the way out.
 
 Another release of the factory can contain the withdrawn one, such as an app with the library inside. Its `defect` says so, and the agent that works on it can request a withdrawal there as well. This workflow doesn't. The app may never use the bad part.
@@ -186,7 +189,7 @@ A withdrawal can turn out to be a mistake. The operator can undo it, or a [chang
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](index.md#agents) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the ID of the agent for `notes` to the release, and the link to the launch | It finds the ID and the link |
 | `OpenPublication` | Writes the publication of one destination as `waiting`, before its workflow starts | It finds the publication |
-| `DropRelease` | Sets `dropped` with the reason, if [no destination can have the release](#drop-or-withdraw). In the same transaction, it writes the `defect` and opens the next release, if the move says so | The release is `dropped` already |
+| `DropRelease` | Sets `dropped` with the reason, if [no destination can have the release](#drop-or-withdraw). In the same transaction, it writes the `defect` and opens the next release, if the move and the [start of the product](index.md#who-opens-a-release) call for that | The release is `dropped` already |
 | `OpenDefects` | Writes the items after a [withdrawal](#a-withdrawal) | It finds the item for each product |
 | `WarnUsers` | Adds the reason of the withdrawal to the notes | It's there already |
 
@@ -212,8 +215,8 @@ After a limit, afakt tells somebody, and the wait goes on. No limit lets a relea
 
 The [overview](index.md#pauses-stops-and-cancellation) has the rules for both workflows. For this one:
 
-- **During a pause,** a build that runs can finish, and the workflow stores its artifacts. Withdrawals go on.
-- **After a stop of everything,** a build may still run at the build system. It can't publish anything.
+- **During a pause,** a build that runs can finish, and the workflow stores its artifacts. Withdrawals go on, and new ones can start.
+- **After a stop of everything,** a build may still run at the build system. It can't publish anything. Withdrawals wait too, except for those that the operator asks for after that.
 - **After a failure,** the next run reads the records and takes the state that follows from them. It finds a build by its key, and an agent by its ID. If that agent's launch still runs, the new run waits for its end.
 
 ## Records
