@@ -67,3 +67,7 @@ common:race --@rules_go//go/config:pure=false
 test:race --build_tests_only
 test:race --test_lang_filters=go
 test:race --flaky_test_attempts=1
+# Temporal's SDK stops a workflow whose step takes over a second, while its
+# goroutine still runs. The detector then reports the SDK's own race. On a busy
+# machine, a step can take that long. This setting turns the limit off.
+test:race --test_env=TEMPORAL_DEBUG=1

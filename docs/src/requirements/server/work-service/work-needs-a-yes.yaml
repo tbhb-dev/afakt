@@ -23,6 +23,14 @@ x-afakt-verification:
     method: test
     level: part
     shows: An incident leads to a defect that makes the product work again. After another agent has approved it, the build starts without the operator.
+  incident-closes-later:
+    method: test
+    level: part
+    shows: An incident closes after an agent has written the defect for it, and before another one approves that. The build still starts without the operator.
+  risky-fix:
+    method: test
+    level: part
+    shows: A problem leads to a fix that nobody can undo by going back to the commit before. Its pull doesn't merge until the operator has agreed.
   origin-is-checked:
     method: test
     level: part

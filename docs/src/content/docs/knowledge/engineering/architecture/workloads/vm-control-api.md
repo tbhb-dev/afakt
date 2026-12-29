@@ -141,7 +141,7 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 
 ### Cancel and time limits
 
-- **`$/cancelRequest {"id": "c_…"}`** cancels an `exec` that the host sent. The host sends it when the caller has left and no answer has arrived. The guest returns `-32800` with the reason `canceled` if it cancels the start, or returns the result if it has finished starting the command.
+- **`$/cancelRequest {"id": "c_…"}`** cancels an `exec` or a [`workspace.checkout`](#workspacecheckout) that the host sent. The host sends it when the caller has left and no answer has arrived. For an `exec`, the guest returns `-32800` with the reason `canceled` if it cancels the start, or returns the result if it has finished starting the command.
 - **It doesn't detach anyone.** Open tunnels go on.
 - **The guest never cancels anything,** because the host doesn't run calls for it. A `$/cancelRequest` from the guest ends the session.
 - **The guest ends a call after `timeout_ms` or the method's default,** and answers `-32005`. A Git process gets `TERM` then, and `KILL` after 5 seconds.
@@ -149,11 +149,12 @@ Each message on the control stream is a length of 4 bytes, big-endian, followed 
 - **`container.create`, `container.start`, `exec`, `attach`, and `signal` have no default** on either end. A guest that's paused for a long time can still finish them. The host stops waiting when the caller cancels, or when the session is over.
 - **A value above the ceiling** of the method fails with `-32602`.
 
-Of the calls that [exist so far](#in-the-first-iteration), the guest only cancels `exec`:
+Of the calls that [exist so far](#in-the-first-iteration), the guest only cancels `exec` and `workspace.checkout`:
 
 | Call | What a cancel does |
 | --- | --- |
 | `exec` | The command doesn't start, or the guest kills its process group. This also holds if the guest's answer hasn't reached the host. If the command's first process has already ended when the cancel arrives, the guest skips the signal and any programs the command left in the background keep running |
+| `workspace.checkout` | The checkout ends, and the guest refuses `container.start` from then on. It answers after it has stopped the checkout's processes |
 | `signal` | The signal still arrives |
 | `shutdown` | The save goes on, because a cancel mustn't cut it short |
 | Any other | The call runs on, up to its time limit if it has one, and the host drops one late answer while the call's ID stays in the abandoned set |
@@ -201,6 +202,7 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | `health` | Checks guest agent health | Yes | 1 s, 5 s |
 | `syncClock` | Sets the clock | Yes | 1 s, 5 s |
 | `workspace.hydrate` | Mounts the disks and hydrates the workspace | Yes | 10 min, 1 h |
+| `workspace.checkout` | Checks a commit of a Git bundle out in an empty workspace | Yes | 5 min, 1 h |
 | `workspaceStatus` | Checks for file changes since the start | Yes | 10 min, 1 h |
 | `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
 | `workspace.archive` | Sends the files of a workspace without a repository (proposed) | Yes | 10 min, 1 h |
@@ -250,6 +252,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | --- | --- |
 | `syncClock` | `now` |
 | `workspace.hydrate` | `mode`, `devices`, `generation` |
+| `workspace.checkout` | `id`, `format`, `commit`, `size`, `tunnel` |
 | `writeRunFiles` | `tunnel` |
 | `extractChanges`, `workspace.archive`, `workspace.export` | `tunnel`, `limit` |
 | `workspaceDiff` | `tunnel`, `from` |
@@ -287,6 +290,7 @@ Some calls need another one first:
 | The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.hydrate`, `watchPorts`, `openPort`, and `shutdown` |
 | `workspace.hydrate` has answered | `extractChanges`, because the guest has mounted the disk with `/output` |
 | `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `workspace.archive`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
+| `container.create` has answered | `workspace.checkout`, once in each boot, and only before `container.start` |
 | `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
 | `shutdown` has answered | Nothing. The host ends the virtual machine |
 
@@ -300,7 +304,7 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 
 | Methods | Caller |
 | --- | --- |
-| `syncClock`, `workspace.hydrate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts` | The proxy itself |
+| `syncClock`, `workspace.hydrate`, `workspace.checkout`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts` | The proxy itself |
 | `health` | The proxy, and the worker |
 | `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
 | `workspace.export` | The worker, in a builder only |
@@ -414,6 +418,53 @@ Without a repository, the guest only checks and mounts the disks in steps 1 to 3
 **At the end of a workload,** the supervisor calls `extractChanges`, and `workspaceDiff` or `workspace.archive`, after the last container has ended, and `shutdown` after that (proposed). It picks by whether the workload spec has a `repository`, and never by the disk. It stores both results without reading them, and the numbers from the answers beside them. After a `stop`, these calls have only [what's left of the stop](lifecycle.md#exit). No call packs a disk for a [suspend](../workspaces/suspend-and-resume.md#suspend), because the worker does that once the virtual machine is gone.
 
 **`workspace.export`** turns the clone of a builder into a workspace image. [The build](../workspaces/contents.md#the-build) has the steps. `limit` is the largest image that the repository may have. A guest that isn't a builder returns `no_export_image`.
+
+#### `workspace.checkout`
+
+`workspace.checkout` takes a [Git bundle](https://git-scm.com/docs/git-bundle) from the host and checks one of its commits out in an empty workspace, before the main command starts. No host sends it yet, because it first has to be in a published VM image.
+
+It isn't `workspace.hydrate`. That one mounts the disks and fills the workspace from a workspace image and a forge. This one needs a created container and reads only the bundle. It doesn't connect to a forge or sign in anywhere, and the call has no folder of the host in it.
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `id` | Task ID | Names the checkout's task and its streams |
+| `format` | `sha1` or `sha256` | The format of the repository's object IDs |
+| `commit` | 40 hex digits for `sha1`, 64 for `sha256` | The whole ID of the bundle's commit |
+| `size` | 1 to 536,870,912 | The size of the bundle in bytes, at most 512 MiB |
+| `tunnel` | As for `exec` | The bundle arrives on the input stream. The output stream has what the checkout prints |
+
+The host sends the bundle's bytes on the input stream, and then the end of the input. **The answer comes only at the end of the checkout,** with `commit`, the commit that the guest has checked. Both sides check the limits of each field, and an unknown field is an error.
+
+**The guest works in this order:**
+
+1. It refuses a workspace that has anything in it.
+2. It starts a short-lived container from the image of the created one, with the same workspace. Its process runs as a command of `exec` does there, with the run user, the Landlock rules for commands, the memory limit, and no capabilities. The bundle and the image are untrusted and get the same rights as that command, never more.
+3. There, it runs the steps of `repository.sh`, which `afakt workload create --repo` runs too. A test keeps the guest's copy and the host's equal.
+4. It gives the script `size` bytes. Fewer bytes, more bytes, or an input stream that ends without the end of the input ends the checkout.
+5. In a second such container, it checks that `HEAD` is `commit` and that the files match it, with no other files. This Git runs without hooks, `core.fsmonitor`, or the image's system and user configuration. A file matches if Git finds it unchanged, with or without the attributes of the commit.
+
+The kernel ends every process that a script leaves behind, because each container has its own process IDs. The guest answers after containerd has deleted both containers. The log of the main process gets none of the checkout's output.
+
+**A failed or canceled checkout blocks the workload, and nothing unblocks it.** `container.start` then answers `checkout_blocked`, and while a checkout runs, `checkout_running`. The host destroys the virtual machine and begins again with empty disks. There's no second try in the same workspace. After `container.start`, the guest refuses a checkout, also when the main process has ended.
+
+**A repeat** with the same values, apart from `_meta`, gets the first answer, or waits for it. The guest doesn't read the bundle again. Other values get `checkout_exists`.
+
+| Error of `workspace.checkout` | Code | When |
+| --- | --- | --- |
+| `invalid_params` | `-32602` | A field breaks a rule |
+| `bundle_too_short`, `bundle_too_long` | `-32602` | The input doesn't have `size` bytes and then its end |
+| `bundle_unusable` | `-32602` | Git can't unpack the bundle |
+| `wrong_commit` | `-32602` | `commit` isn't in the bundle, or `HEAD` is another one |
+| `no_shell`, `no_git` | `-32003` | The image has no `/bin/sh`, or no `git` |
+| `workspace_not_empty` | `-32003` | The workspace has files already |
+| `no_such_container` | `-32001` | There's no container yet |
+| `checkout_exists` | `-32002` | This boot has a checkout with other values |
+| `container_started` | `-32003` | `container.start` came first |
+| `checkout_failed` | `-32603` | The files don't match the commit, or anything else |
+| `deadline_exceeded`, `canceled` | `-32005`, `-32800` | The time was over, or the host canceled |
+| `shutting_down` | `-32006` | A `shutdown` ended it, and the save goes on |
+
+After a checkout has started, the `message` of its error is the end of what it printed, at most 2,048 bytes, with control characters escaped.
 
 ### Containers
 
@@ -1163,7 +1214,7 @@ At the host's end are sessions, calls on the control stream, and the two streams
 - **At most 64 commands can be open at once.** Each command takes two of the session's 144 streams. The main process needs two as well, and the control stream takes one. The host refuses one command more with `too_many_tasks` (`-32004`) before it sends anything. A command counts until both of its streams are free again. That can take a second after its end, and longer if the guest has stopped reading.
 - **`attach` starts a main process that waits for a client.** The host sends `container.start` with a `tunnel` (and optional `tty_size` when the container has a terminal) then, once. The supervisor refuses `tty_size` with `invalid_params` if the container has no terminal. The answer is always `next_offset: 0` and `exited: false`, the state before the start, so the exit code is only in the stream. The start goes on if its client leaves, and then nobody gets the output. Any other `attach` fails with `not_attachable` (`-32003`). A `signal` to the main process waits for the start. If the guest refuses the start, the client gets the guest's error, and the workload can't go on.
 - **The end of the main process arrives twice, in any order.** Its client gets the exit code from the stream. For the supervisor, only `container.exited` counts.
-- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. For `syncClock`, the host honors a positive `_meta.timeout_ms` up to the 5-second ceiling and adds 1 second of slack. The other methods don't honor `_meta.timeout_ms` on the host yet. When a caller stops waiting for the answer to a sent `exec`, the host sends [a cancel notice](#cancel-and-time-limits) and keeps the call's slot until it writes the notice. Other calls run on. In the guest, a canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
+- **Calls:** the calls so far are `health`, `syncClock`, `container.create`, `workspace.checkout`, `container.start`, `exec`, `attach`, `signal`, or `shutdown`. Of these, `health`, `syncClock`, and `shutdown` have their default time limit, and the others wait. For `syncClock`, the host honors a positive `_meta.timeout_ms` up to the 5-second ceiling and adds 1 second of slack. The other methods don't honor `_meta.timeout_ms` on the host yet. When a caller stops waiting for the answer to a sent `exec`, the host sends [a cancel notice](#cancel-and-time-limits) and keeps the call's slot until it writes the notice. Other calls run on. In the guest, a canceled `exec` keeps its place until its start is over. If containerd hangs, that lasts until the session ends.
 - **Commands:** the guest starts process 1 and commands beside it when the host calls. The supervisor serves `exec`, `attach`, `signal`, and `health` on the control socket, for one request in each connection. When the client goes away, the supervisor gives up the request. Each `exec` needs a `tunnel`, and the guest compares no requests. It refuses an ID with `task_exists` as long as the process runs, its streams are open, or something that it left running holds its output. After that, the ID is free again, unless containerd refuses to delete the process.
 - **The `HOME` of a command is the run user's,** also when the main process runs as another user. It comes from the image's `/etc/passwd`, and is `/` if the run user has no entry there. A `HOME` in the container's `env` replaces it, and one in the command's own `env` replaces both.
 - **Signals:** after `shutdown`, the guest refuses `signal` like any other call. If the process still starts, the signal waits for that. It succeeds without an effect if the process has ended and its ID is still in use.

@@ -74,7 +74,7 @@ A reviewer compares the item with that origin and not only with its description,
 
 A criterion is one statement that somebody can check, such as “half of all test runs end within ten minutes.” It also says how, with one of the methods of a [verification](requirements.md#verifications). Each criterion has an ID, and a new version after every change.
 
-**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts, and for the same commit, the one that began last.
+**A criterion holds when a verification of its current wording has passed.** That never comes from whoever did the work. When there are two or more, the one for the latest commit counts. For a release, that's the newest one out in its [line](../release-management/releases.md#lines), and for an environment, the deployment that runs there now. For the target of a change, only what began after the item's last change counts. If two are about the same thing, the one that began last counts.
 
 **A changed criterion starts over.** Earlier evidence was about other words. That's also true for a verification that began before the change and ends after it.
 

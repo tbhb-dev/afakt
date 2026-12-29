@@ -3,26 +3,6 @@
 
 package agent
 
-import (
-	"encoding/json"
-	"strings"
-)
-
-// codex is a run of Codex, whose standard output is its events.
-func codex(model, effort, commands, prompt string) harness {
-	events := &codexEvents{answer: "", complete: false, failure: ""}
-	stderr := make(output, 0, maxStderr)
-
-	return harness{
-		argv:   codexCommand(model, effort, commands),
-		stdin:  strings.NewReader(prompt),
-		stdout: &lines{read: events.read, line: nil, skip: false}, stderr: &stderr,
-		read: func() report {
-			return eventReport(events.answer, events.failure, stderr, events.complete)
-		},
-	}
-}
-
 // codexCommand runs Codex once, with the prompt from its standard input. It runs
 // commands without asking and without a sandbox of its own, because the workload is its
 // sandbox. It reads the image's settings, and none from the user's home folder.
@@ -42,41 +22,4 @@ func codexCommand(model, effort, commands string) []string {
 	}
 
 	return append(argv, "-") // The prompt comes from the standard input.
-}
-
-// codexEvents reads what `codex exec --json` writes, one event on each line.
-type codexEvents struct {
-	answer   string // The last answer of the last turn.
-	complete bool   // The last turn is complete.
-	failure  string // Why the last turn failed, as a line, or empty.
-}
-
-func (e *codexEvents) read(line []byte) {
-	var event struct {
-		Type string `json:"type"`
-		Item struct {
-			Type string `json:"type"`
-			Text string `json:"text"`
-		} `json:"item"`
-		Error struct {
-			Message string `json:"message"`
-		} `json:"error"`
-	}
-
-	if json.Unmarshal(line, &event) != nil {
-		return
-	}
-
-	switch event.Type {
-	case "turn.started":
-		e.answer, e.complete, e.failure = "", false, ""
-	case "item.completed":
-		if event.Item.Type == "agent_message" {
-			e.answer = event.Item.Text
-		}
-	case "turn.completed":
-		e.complete, e.failure = true, ""
-	case "turn.failed":
-		e.complete, e.failure = false, event.Error.Message+"\n"
-	}
 }

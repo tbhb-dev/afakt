@@ -51,13 +51,19 @@ func (Terminal) Size(_ context.Context, stdin io.Reader) (workload.TerminalSize,
 	return workload.TerminalSize{Rows: uint16(height), Columns: uint16(width)}, errors.Join(err)
 }
 
-// Raw puts the terminal in raw mode, and watches the size of its window.
+// Raw puts the terminal in raw mode, and watches the size of its window. It refuses a
+// terminal that a read can't wait for, and leaves that one as it is.
 //
 //nolint:ireturn // A session needs only what every console can do.
 func (Terminal) Raw(_ context.Context, stdin io.Reader) (app.Console, error) {
 	terminalFD, err := descriptor(stdin)
 	if err != nil {
 		return nil, err
+	}
+
+	err = terminaldriver.Check(terminalFD)
+	if err != nil {
+		return nil, errors.Join(err)
 	}
 
 	state, err := term.MakeRaw(terminalFD)
@@ -79,7 +85,7 @@ type console struct {
 }
 
 func (c console) Read(_ context.Context, buffer []byte) (int, error) {
-	count, err := terminaldriver.Poll(c.terminalFD, keyWait, buffer)
+	count, err := terminaldriver.Read(c.terminalFD, keyWait, buffer)
 
 	return count, errors.Join(err)
 }
