@@ -53,11 +53,13 @@ The list of workers, the reservations, and the scheduler belong to the workloads
 - [From a request to a worker](placement.md) follows a request from its needs to the claim, and covers failures of each part.
 - [Order of work and alternatives](steps.md) has the steps with their tests, the texts that change, and the options set aside.
 
-## Questions
+## Decided questions
 
-| # | Question | Recommendation |
-| --- | --- | --- |
-| 1 | Can a caller still ask for one certain worker? | No. An earlier draft of the commands had an optional `--worker`. A label on that worker does the same, and the request still says what it needs instead of where it goes |
-| 2 | Can small workloads delay a large one forever? | Yes, at first. The simple order comes first. If it happens, the scheduler keeps a worker free for the workload at the head of the list |
-| 3 | Does an unused computer keep some memory for its owner? | Yes. Each worker offers its memory less a reserve, and its configuration can change that. How much is good needs a measurement |
-| 4 | When does afakt give up on a started workload whose worker is silent? | Not by itself. A closed laptop looks the same as a broken one. The workload shows as unreachable until the worker comes back or a person ends it |
+The operator has decided these:
+
+| Question | Decision |
+| --- | --- |
+| Can a caller still ask for one worker by its name? | No. An earlier draft of the commands had an optional `--worker`. A label on that worker does the same, and the request still says what it needs instead of where it goes |
+| Can small workloads delay a large one forever? | At first, yes, because the simple order comes first. If it happens, the scheduler keeps a worker free for the workload at the head of the list |
+| Does a computer keep some memory for its owner? | Yes. Each worker offers its memory less a reserve, and its configuration can change that. The right amount needs a measurement |
+| When does afakt give up on a started workload whose worker is silent? | Only a person can end it. Until the worker comes back, the workload shows as unreachable, because a closed laptop looks the same as a broken one |

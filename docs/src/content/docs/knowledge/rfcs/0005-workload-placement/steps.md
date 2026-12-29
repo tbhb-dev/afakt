@@ -47,6 +47,8 @@ Preferences, closeness to a cached image, and quotas come when somebody needs th
 
 ## What changes in approved texts
 
+Before step 1, the content of this proposal moves to a page of its own in the [workload architecture](../../engineering/architecture/workloads/index.md), `scheduling.md`. The same pull request changes these texts and archives the proposal:
+
 | Text | Today | Proposed |
 | --- | --- | --- |
 | [`no-worker-fits`](../../../../../requirements/server/no-worker-fits.yaml), its check `never-enough-memory` | A worker with 32 GB can take a launch that needs 32 GB | The check compares with what the worker offers, which is less than its memory |
