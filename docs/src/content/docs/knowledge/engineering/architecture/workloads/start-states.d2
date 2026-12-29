@@ -19,5 +19,9 @@ waiting -> reserved: scheduler
 reserved -> claimed: worker claims
 reserved -> withdrawn: no claim, or refused
 withdrawn -> waiting: runner is gone
+withdrawn -> held: runner is gone, with a hold
 claimed -> ended: end reported
 waiting -> ended: stopped, or fits nowhere
+held -> ended: stopped
+reserved -> ended: stopped
+withdrawn -> ended: stopped

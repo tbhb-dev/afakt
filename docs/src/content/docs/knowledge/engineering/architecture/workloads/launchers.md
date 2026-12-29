@@ -29,20 +29,26 @@ A launcher is code that runs workloads for a purpose of its own. The agents laye
 
 ```go
 run, err := StartWorkload(ctx, "test", spec, OnHold())
-// run.ID is the workload's ID.
+// run.WorkloadID and run.StartID
 err = run.Release(ctx)
+err = run.WaitRunning(ctx)
 end, err := run.Wait(ctx)
 ```
 
-1. **`StartWorkload`** first runs an activity that checks the spec. In one transaction, it stores the workload with its ID and the [row of its start](scheduling.md#the-states-of-a-start), which is on hold if the launcher asked for that. Then it starts the workload dispatcher as a child workflow with that ID, and waits until Temporal confirms the start of the child. It returns the ID at once, even if the workload waits for hours afterwards.
+1. **`StartWorkload`** first runs an activity that checks the spec. In one transaction, it stores the workload with its ID and the [row of its start](scheduling.md#the-states-of-a-start), which is on hold if the launcher asked for that. Then it starts the [workload dispatcher](scheduling.md#who-starts-each-workflow) of that start as a child workflow, and waits until Temporal confirms it. Both IDs come back at once, even if the workload waits for hours afterwards.
 2. **`Release`** is only necessary after a start on hold. The scheduler skips the workload until then.
-3. **`Wait`** returns when the start has ended, even if that takes days.
+3. **`WaitRunning`** returns when the main process runs, or when the start has ended without it.
+4. **`Wait`** returns when the start has ended, even if that takes days.
 
-**A repeated call finds the same workload.** Its key comes from the calling workflow, the run of that workflow, and the name of the step. If Temporal repeats the activity, it finds the workload that's already there.
+**`StartAgain` is the same call for a workload that has ended.** It takes the workload's ID instead of a spec, and what's new for this start: the command, its input and files, and the deadline. Everything else is [final since the creation](model.md#rules). The result is a new start with an ID of its own.
+
+**A repeated call finds the same start.** A caller can pass a key for that. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
 
 `ExecuteWorkload` starts without a hold and waits, for a workflow that doesn't need the ID meanwhile. Outside a workflow, `POST /workloads` does the same as `StartWorkload`. With the ID, a launcher can use every operation in the table while the workload waits or runs.
 
-**The workload goes on if the calling workflow ends.** `StartWorkload` sets the parent close policy `ABANDON`. If somebody cancels the calling workflow, its code still stops the workload and waits for its end.
+**The workload goes on if the calling workflow ends.** `StartWorkload` sets the parent close policy `ABANDON`.
+
+**A cancellation reaches the workload at every point.** `StartWorkload` finishes its short creation first, so the caller always has the IDs. The call then marks the start as stopped, and waits until the workload has ended. For that, it uses a context that the cancellation doesn't affect (`workflow.NewDisconnectedContext`). `Release` checks the mark, so a stopped start never gets a worker.
 
 ## Content stays out of workflows
 
@@ -60,17 +66,17 @@ Inputs, files, and outputs never go through a workflow. Temporal keeps everythin
 | --- | --- | --- |
 | Run something, and say what it needs | The [workload spec](model.md#the-specification), with image, command, user, variables, network rules, and size | Local workloads on `main` have a part of it |
 | Find out before the start that no worker can run it | The [check](scheduling.md#a-spec-that-fits-nowhere) against all registered workers | New |
-| Decide when it may start | `priority`, and a [hold](#a-hold) that the launcher sets and releases | New |
+| Decide when it may start | `priority`, and a [hold](#a-hold) that the launcher sets and releases. A launcher in the server can also pass on the age of its own record, so a second workload for the same work keeps its place in the queue. The API doesn't have that option | New |
 | Give it files | `run_files` with their paths, which are there before the main process starts. The spec only refers to them | Designed |
 | Give its main process an input that's complete before the start | A reference in the spec. The worker passes the content to the process and closes the input | New. On `main`, the prompt goes to the worker through Temporal |
 | Talk to its main process | A stream with input and output, [`attach`](command-execution.md). It can close the input, and continue after a lost connection. A lost connection never closes the input by itself. A launcher can also keep the input to itself, and then everybody else only reads. A new owner of the input shuts out the one before | Designed. On `main`, only the worker has it |
 | Read the output later | The stored output of the main process, also after the end | Designed |
-| Follow it, for example until the main process runs | State and [conditions](model.md#status), such as `Placed` with its reason | Designed, the reason is new |
+| Follow it, for example until the main process runs | `WaitRunning`, state and [conditions](model.md#status), such as `Placed` with its reason | Designed, the reason is new |
 | Limit its time | `active_deadline`, from the claim on. The supervisor enforces it, and a restart of the worker doesn't change it | Designed |
-| Stop it | `stop`, or a cancellation of the call. Both end only when nothing of the workload runs anymore | Designed |
+| Stop it | `stop`, or a cancellation of the call. Both end only when nothing of the workload runs anymore. If its worker is silent, a person can [end it by force](scheduling.md#commands-for-workers) | Designed |
 | Learn how it ended | The [end of the start](scheduling.md#the-end-of-a-start), with the exit code or the reason why there's none | Local workloads on `main` have the exit code |
 | Keep others out while it works | [Exclusive use](#exclusive-use), set at the start | New |
-| Continue with the same files | `start` of an ended workload, with a new command if necessary | Designed, the new command is new |
+| Continue with the same files | `StartAgain`, or `start` in the API | Designed, the new command is new |
 | Give it access to models | An LLM profile, fixed at the creation | On `main` |
 | Know which workload sent a request | The proof of the workload and its boot on each stream to the server | Designed |
 | See it in a trace of its own | A trace context at the creation | Designed |
@@ -79,7 +85,9 @@ The workspace, its patch, and the files in `/output` come from the workspaces la
 
 ## A hold
 
-A launcher can start a workload on hold, or set a hold later while it still waits. The scheduler skips the workload, which keeps its age. Once it has a reservation, setting a hold fails with `already-placed`, and `stop` is the way out. Both the scheduler and the hold change the same row in the database, so only one of them succeeds.
+A launcher can start a workload on hold, or set a hold later while no worker has claimed it. The scheduler skips the workload, which keeps its age. If it already has a reservation, the hold [withdraws](scheduling.md#the-states-of-a-start) that first. After a claim, a hold fails with `already-started`, and `stop` is the way out. The claim and the hold change the same row in the database, so only one of them succeeds.
+
+Each hold has an ID, and `Release` takes that ID. A late repetition of an earlier release then can't lift a newer hold.
 
 **Starting on hold is for launchers with records of their own.** With the workload's ID, they write their records, and only then release the hold. That way, the records exist before the workload runs. For example, a model request could otherwise arrive before the agents layer knows which agent sent it.
 
