@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The server process crashes
-description: The server's process ends, and the API and the jobs end with it.
+description: The server's process ends, and the API and the built-in services end with it.
 x-afakt-id: 01mafp26z0e48s4ypf8qzfcx8m
 x-afakt-fault-status: draft
 generated:
@@ -15,6 +15,8 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 8
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
+  - test: "internal/adapter/outbound/nats/streams_internal_test.go#TestStreamSurvivesCrash"
+    shows: real-service
   - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
     shows: stand-in
 x-afakt-relations:
@@ -29,29 +31,33 @@ x-afakt-code:
     names: [Start]
   - file: internal/cmd/afakt/llm/profile/create/create.go
     names: [Run, load]
+  - file: internal/app/agent/repositories.go
+    names: [Repositories]
 ---
 
 # The server process crashes
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Panic | 4 | 2 | 8, critical | Reproduced | Stand in |
+| [Server](../../../../../systems/server.yaml) | Panic | 4 | 2 | 8, critical | Reproduced | Real service, Stand in |
 
 By default, one process runs the API, the built-in Temporal, the message bus, and the database. If one of them crashes, the others stop too.
 
 ## Effect
 
-No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its history in the server's folder for data. A server without such a folder has it only in memory, and a crash [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people then lose that work. With a separate Temporal service, as in the Docker deployment, the launches stay.
+No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. If the server is away for too long, an agent gives up, and afakt removes the workload of its launch with the files. Severity is 4, because people lose that work.
 
-A server with the built-in NATS and no folder for its data also leaves the temporary folder of NATS behind, as `afakt-nats-` and a number.
+The built-in Temporal keeps the history of the launches in the server's folder for data. Tests end the server by force, and it starts again with its own database. They don't look at a launch, so nobody knows if a crash loses a part of the history. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay. But each restart, also after a normal stop, loses the repositories of the queued launches, because the server keeps only in memory which commit each one gets. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
+
+With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
 
 Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description) only on a Mac with a database on disk, and a profile needs a secret. A crash can [interrupt the creation of a secret](secret-create-interrupted.md).
 
 ## Cause
 
-A bug in afakt or in one of the libraries, or the system ending the process to free memory. Closing the terminal while the server starts ends it at once too, because it handles the hangup signal only while it listens. From then on, it [finishes its requests first](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description). The built-in Temporal comes from the test tools of Temporal, which end the process on errors that they don't expect.
+A bug in afakt or in one of the libraries, or the system ending the process to free memory. Closing the terminal while the server starts ends it at once too, because it handles the hangup signal only while it listens. From then on, it [finishes its requests first](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description).
 
-At `00763aa28`, a test killed the server's own code, and [the model requests failed](server-away-during-request.md). At `3d2074c6e`, a restart of the real server lost [the result of a finished launch](agent-result-lost.md). No trial used a bug. Nobody has seen a running server crash by itself, so probability is 2. That's a guess.
+At `00763aa28`, a test killed the server's own code, and [the model requests failed](server-away-during-request.md). At `3d2074c6e`, a restart of the real server lost [the result of a finished launch](agent-result-lost.md), because the built-in Temporal had its history only in memory then. No trial used a bug. Nobody has seen a running server crash by itself, so probability is 2. That's a guess.
 
 ## Prevention
 
@@ -77,7 +83,7 @@ The process ends with a Go crash report. afakt doesn't start it again. In the Do
 
 1. Outside the Docker deployment, start the server again.
 2. If a command failed with `server-stopped`, do what its message says.
-3. If the server uses the built-in Temporal, it no longer has the earlier launches. [Restart the workers and repeat the runs](agent-result-lost.md#what-to-do) that you still want.
+3. If the server uses the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do) for its launches and workers. They start with a check of each worker. An agent can still be at work after the crash, and a restart of its worker deletes its files.
 
 ### Not built yet
 

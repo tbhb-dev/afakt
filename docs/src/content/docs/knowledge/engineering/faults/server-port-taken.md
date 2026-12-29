@@ -3,7 +3,7 @@ type: Fault
 title: Another program uses the server's port
 description: The server can't listen on its port, so it doesn't start.
 x-afakt-id: 01mamxr854f6pbge74hhbx4an6
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -70,7 +70,7 @@ The server exits with status 1. It doesn't try another port, and leaves the othe
 
 ### What to do
 
-`server-already-running: another afakt server uses the folder` and `server-already-running: another afakt server uses this database` are about the lock on the data folder or on the database, and not about a port, so another port alone doesn't help. Use the server that runs already. Stopping it breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the ones that you need first. To use the same folder or database for another server, stop the first one before you start it.
+`server-already-running: another afakt server uses the folder` and `server-already-running: another afakt server uses this database` are about the lock on the data folder or on the database, and not about a port, so another port alone doesn't help. Use the server that runs already. Stopping it breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. To use the same folder or database for another server, stop the first one before you start it.
 
 For a port that's taken, find the program. Use the port from the error if it isn't 8080. On a Mac or Linux, run `lsof -nP -iTCP:8080 -sTCP:LISTEN`. On Windows, `(Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess` in PowerShell prints its process number.
 

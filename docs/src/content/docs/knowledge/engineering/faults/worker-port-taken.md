@@ -79,7 +79,7 @@ A named worker polls for some milliseconds before it ends. The launch remained i
 ### What to do
 
 1. Find the program. On a Mac or Linux, run `lsof -nP -iTCP:8081 -sTCP:LISTEN`, with the port from the error.
-2. If it's a worker of yours that works, use that one.
+2. If it's a worker of yours that works, use that one. Before you stop a worker, [check it for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save the launch's files, and wait until it ends.
 3. Otherwise, stop that program, or start the worker again with a free port in `--port`. Keep its name and its Temporal flags. `--port` wins over `AFAKT_SERVER_PORT` and over the key `port`.
 4. For a launch that waited, [read its result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you send it again.
 

@@ -65,7 +65,7 @@ On macOS and Linux, the server uses `link.sock` for model requests from workload
 
 ## Effect
 
-Supervisors and workers can't open new connections to the socket. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+Supervisors and workers can't open new connections to the socket. Agents see the same as if [the server were away](server-away-during-request.md). A connection that's already open keeps working until it ends, and so does the API. Most causes need a restart of the server. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
@@ -127,10 +127,10 @@ Some causes don't need a restart of the server:
 - **The folder is yours, but its mode isn't `0700`:** run `chmod 700` on it.
 - **The workload is on a remote worker without its own server:** create the folder there with mode `0700`, and delete an old `link.sock`. Then [connect the forward again](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker).
 
-Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the results that you need first. Workloads keep running, and their next model request works again.
+Otherwise, restart the server. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. With the built-in Temporal, the workers have to restart too, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Other workloads keep running, and their next model request works again.
 
 1. Fix the reason in the server's log. Shorten a path that's too long, and move away a file that isn't a socket. With PgBouncer, set `AFAKT_POSTGRES_DIRECT_URL` to the database's direct address. If `unauthenticated_binds` doesn't have `unix`, add it, to `AFAKT_SERVER_UNAUTHENTICATED_BINDS` if the server has that variable.
-2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. On a Mac or with `AFAKT_STORAGE_ASSETS`, its built-in database is in the `run` folder too. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value.
+2. Restart the server with the same `AFAKT_STORAGE_ASSETS` and `HOME` as before. By default, its built-in database is in the socket's folder too, also with `AFAKT_STORAGE_ASSETS`. With another path, the server uses another database, and that one doesn't have your secrets and profiles. If the path has to change, stop the server and move the whole folder before you start it again. Then run your workload commands with the same value. With the built-in Temporal, [restart the workers](agent-result-lost.md#what-to-do) too.
 
 ### Not built yet
 

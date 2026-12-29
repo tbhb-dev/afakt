@@ -46,6 +46,7 @@ func (b Bus) EnsureStreams(ctx context.Context) error {
 		var cfg server.JetStreamConfig
 
 		cfg.StoreDir, cfg.MaxStore, cfg.MaxMemory = b.folder, embeddedDisk, embeddedMemory
+		cfg.SyncAlways = true
 
 		err := b.srv.EnableJetStream(&cfg)
 		if err != nil {

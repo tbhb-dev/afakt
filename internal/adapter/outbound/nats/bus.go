@@ -39,12 +39,11 @@ func Start(folder string) (Bus, error) {
 		}
 	}
 
-	const timeout = 10 * time.Second
-
 	var opts server.Options
 
 	opts.DontListen = true
 	opts.NoSigs = true
+	opts.SyncAlways = true
 
 	srv, err := server.NewServer(&opts)
 	if err != nil {
@@ -57,20 +56,7 @@ func Start(folder string) (Bus, error) {
 
 	go srv.Start()
 
-	if !srv.ReadyForConnections(timeout) {
-		bus.shutdown()
-
-		return Bus{}, errNotReady
-	}
-
-	bus.conn, err = nats.Connect(nats.DefaultURL, nats.InProcessServer(srv))
-	if err != nil {
-		bus.shutdown()
-
-		return Bus{}, fmt.Errorf("connect to embedded NATS: %w", err)
-	}
-
-	return bus, nil
+	return bus.connect()
 }
 
 // Stop closes the connection and shuts down the broker.
@@ -104,10 +90,34 @@ var errConnect = errors.New("cannot connect to NATS, check URL and AFAKT_NATS_CR
 // Connected requires a broker round trip.
 func (b Bus) Connected(ctx context.Context) bool { return b.conn.FlushWithContext(ctx) == nil }
 
+// connect waits for the embedded server and shuts it down if startup fails.
+func (b Bus) connect() (Bus, error) {
+	const timeout = 10 * time.Second
+
+	if !b.srv.ReadyForConnections(timeout) {
+		b.shutdown()
+
+		return Bus{}, errNotReady
+	}
+
+	conn, err := nats.Connect(nats.DefaultURL, nats.InProcessServer(b.srv))
+	if err != nil {
+		b.shutdown()
+
+		return Bus{}, fmt.Errorf("connect to embedded NATS: %w", err)
+	}
+
+	b.conn = conn
+
+	return b, nil
+}
+
 // shutdown ends the embedded broker, if there's one, and then removes its temporary folder.
 func (b Bus) shutdown() {
 	if b.srv != nil {
 		b.srv.Shutdown()
+		// Shutdown returns early if another caller has already started it.
+		b.srv.WaitForShutdown()
 	}
 
 	if b.temporary {

@@ -3,7 +3,7 @@ type: Fault
 title: Temporal doesn't acknowledge an agent launch
 description: A failed start call leaves the workflow's start status unknown.
 x-afakt-id: 01manzyzxge50s13y2zm8vt598
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: codex/gpt-6
   at: "2026-12-26T02:04:17Z"
@@ -72,7 +72,7 @@ The server allows up to five seconds for the start after the profile check. If i
 
 ### What to do
 
-Keep the launch ID, and read the cause in that log entry. Before sending another request, read `/api/v1/agent-launches/<id>/result` on the server's socket, which the `Location` header names. A 202 or a 200 means that the launch exists. After a 503, read it again later, which starts nothing. A 404 means that Temporal has no record of it. If a server with the built-in Temporal restarted since the launch, the launch may have run anyway. Then follow the steps for [a lost result](agent-result-lost.md#what-to-do) first.
+Keep the launch ID, and read the cause in that log entry. Before sending another request, read `/api/v1/agent-launches/<id>/result` on the server's socket, which the `Location` header names. A 202 or a 200 means that the launch exists. After a 503, read it again later, which starts nothing. A 404 means that Temporal has no record of it. If a server with the built-in Temporal, but without a folder for data, restarted since the launch, the launch may have run anyway. Then follow the steps for [a lost result](agent-result-lost.md#what-to-do) first.
 
 ### Not built yet
 

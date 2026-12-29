@@ -3,7 +3,7 @@ type: Fault
 title: The database and the keychain don't match
 description: The server's database lists secrets whose values are gone, or the keychain has values that the database doesn't know.
 x-afakt-id: 01mam1k3zffwdt88e7pckq76ce
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-25T00:39:00Z"
@@ -72,7 +72,7 @@ The server starts, and looks only at values whose names have the ID of its own d
 
 ### What to do
 
-If you have the database that fits the keychain, you can put it back. The server then no longer knows the secrets and LLM profiles that you created since. Stopping it breaks off open model requests. With the built-in Temporal, it also loses [the agent launches and their results](agent-result-lost.md), so read the results that you need first.
+If you have the database that fits the keychain, you can put it back. The server then no longer knows the secrets and LLM profiles that you created since. Stopping it breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first.
 
 Then stop the server, move `server.db` and any `server.db-journal` to another folder, and put the old database in their place. Keep the files that you moved, because afakt has no other copy.
 
