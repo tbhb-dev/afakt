@@ -72,7 +72,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - The API shows TypeIDs: a prefix for the entity, then a 26-character base32 suffix. A path takes the suffix, with or without its prefix, and a wrong prefix returns `404 id-prefix-mismatch`.
 - PostgreSQL stores UUIDv7 and SQLite stores TypeID text. Lists page newest first by ID.
-- Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`, and reject duplicates.
+- Temporal workflow IDs derive from the resource, such as `agent-launch/<id>`. At most one workflow is open for each ID. After a failed one, the server can start another, which goes on from the records in the database.
 - Identifiers are stable for life and never reused. A retired identifier keeps its record.
 
 ## Idempotency and concurrency
@@ -117,7 +117,7 @@ Every automatic or agent action has an authority level: `act-alone`, `act-then-t
 The [observability architecture](observability/index.md) has the details, and the [observability standard](../../../../../rules/engineering/observability.yaml) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
-- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the launch's identity. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
+- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the workload's identity. The server adds the launch from its own records. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
 - **Health.** The API serves `GET /api/v1/health`. Detectors read logs, traces and metrics, and agent responders query them through the API.
 - **Measures.** A measure tracks whether a part of afakt does its work. It starts an investigation and never changes behavior by itself. Each measure has a counter-measure.
 
@@ -129,5 +129,5 @@ Field names are `snake_case`. A name whose unit isn't clear ends with the unit: 
 
 - In the handshake on the worker link, each side sends its build. The server accepts workers at its own version and the one before.
 - Running workload supervisors keep their build until their workload ends.
-- Workflow changes use Temporal worker versioning, and CI replays recorded histories against each build.
+- A new server version [replaces the open dispatchers](workloads/scheduling.md#updates). For the other workflows, CI replays recorded histories against each build.
 - Database migrations move forward and never roll back.

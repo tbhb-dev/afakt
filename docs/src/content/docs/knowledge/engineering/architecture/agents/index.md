@@ -56,14 +56,15 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | --- | --- | --- |
 | Launch API on the server's Unix socket, for its own user | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
-| Claude Code in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
+| Claude Code and Codex in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
 | `afakt agent exec` | Planned | [The command](execution.md#the-command-afakt-agent-exec) |
 | Agents and their launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
 | Agents that a workflow starts | Planned | [Agents in a workflow](execution.md#agents-in-a-workflow) |
-| A repository in the workspace | Planned | [A repository](execution.md#a-repository) |
+| A commit of a repository on the server's computer, in the workspace | On `main` | [A launch on main](execution.md#a-launch-on-main) |
+| A workspace that lasts longer than its workload | Planned | [A repository](execution.md#a-repository) |
 | The run's folders | Planned | [The run's folders](execution.md#the-runs-folders) |
-| Codex and `agy` | Planned | [Codex and agy](execution.md#codex-and-agy) |
+| `agy`, and every harness over the Agent Client Protocol (ACP) | Planned | [Codex and agy](execution.md#codex-and-agy) |
 | Workers on Linux | Planned | [Workers on Linux](execution.md#workers-on-linux) |
 | Sessions and `afakt agent start` | Planned, with a design of its own later | [Sessions](execution.md#sessions-and-agent-start) |
 | IDs for agents and launches, and the attribution of requests | Planned | [Agent identity](identity.md) |

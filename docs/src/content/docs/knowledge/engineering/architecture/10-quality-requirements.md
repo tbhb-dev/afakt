@@ -79,10 +79,10 @@ Spikes measured Linux on Firecracker, before `cloud-hypervisor` became the Linux
 
 | Stimulus | Response | Measure |
 | --- | --- | --- |
-| The server restarts during a run. | The run finishes. The worker keeps the guest and continues the output with no duplicates. | Acceptance checks. |
+| The server restarts during a run. | A headless run finishes. The worker keeps the guest and continues the output with no duplicates. Over the Agent Client Protocol (ACP), the restart [interrupts the running turn](agents/execution.md#a-lost-session-owner), and the next message continues the conversation (proposed). | Acceptance checks. |
 | The server upgrades. | On macOS and Linux, clients see a pause, not refused connections. On Windows, the listeners close and reopen, and clients retry. A failed handover leaves the old process serving. | Target: under 2 s for the embedded services. A Temporal restart gap measured once at 26 s counts as an outage. |
 | A server in hosted mode dies. | Another server takes its owner leases. | Recommended: a lease Time To Live (TTL) of 15 s with renewal every 5 s and a 3 s margin. |
-| A worker stops reporting during a launch. | Proposed: the launch shows as unreachable and goes on. The server never starts a second copy. Only a person ends it, by removing the worker. | Proposed: unreachable after 1 minute. `launch-stuck` at 20 minutes. |
+| A worker stops reporting during a launch. | Proposed: the launch shows as unreachable and goes on. The server never starts a second copy. Only a person ends it, or removes the worker. | Proposed: unreachable after 1 minute. `launch-stuck` at 20 minutes. |
 | The server goes down. | A probe outside the server raises the alarm. | Proposed: the probe fails for 5 minutes, and the operator acknowledges within 5 minutes. |
 | A detector raises an alarm. | The first responder in its chain takes a turn within the window of the alarm's level. | Proposed windows. Target: every active alarm has a detector. |
 

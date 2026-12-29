@@ -76,8 +76,8 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 ## Resume
 
 1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID. Like any other, it's `waiting` until a worker claims it.
-2. That worker gets the disks and checks them against the record before it decrypts them. The [scheduler](../workloads/scheduling.md) prefers the one that still has a copy. Otherwise, another one with the same CPU architecture fetches them from the server's registry.
-3. It claims a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
+2. The [scheduler](../workloads/scheduling.md) reserves room on a worker with the same CPU architecture. That worker uses its own copy of the disks, or fetches them from the server's registry. It checks them against the record, and only then claims the workload and decrypts them. In the first version, a worker that has a copy isn't preferred.
+3. It takes a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
 4. Once it has mounted the disks, the guest compares the generation with the one in `populated.json`, before any container starts. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed).
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.

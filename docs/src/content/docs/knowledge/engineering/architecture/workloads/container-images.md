@@ -51,7 +51,7 @@ Any Linux image for the host's CPU works, including third-party ones. Specify it
 
 | Image | When |
 | --- | --- |
-| `base-ubuntu`, from afakt | The default for every type but `agent` (proposed). It has Ubuntu 26.04, and most tools work there |
+| `base-ubuntu`, from afakt | The default, unless a launcher chooses another one (proposed). It has Ubuntu 26.04, and most tools work there |
 | `base-alpine`, from afakt | For a small image. It has Alpine 3.25, and not every tool works there |
 | The image with the agents, from afakt | For a workload that runs an agent. It has Ubuntu 26.04. See [Images with agents](#images-with-agents) |
 | A project's own image | If the project needs more tools. It can start from one of afakt's, or from any other |
@@ -220,7 +220,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 
 | Step | Who | What happens |
 | --- | --- | --- |
-| 1 | Server | Turns the tag into a digest, once, when it accepts the spec. It picks the host's CPU type, and records the digest. The worker only attaches disks for recorded digests |
+| 1 | Server | Turns the tag into the digest of the image's index, once, when it accepts the spec. It records that digest and the CPU types. With the [reservation](scheduling.md#needs-of-a-workload), it records the digest for the worker's CPU type. The worker only attaches disks for recorded digests |
 | 2 | Worker | Looks for the finished disk in its cache |
 | 3 | Worker | Downloads each part by digest, if the disk is missing. No command or worker gets a credential for private images. On a Mac, the server pulls afakt's private image with its stored token and checks the signature on every pull. A part only gets its final name in the cache after the check |
 | 4 | Worker | Has the layers unpacked into one file with the [Enhanced Read-Only File System (EROFS)](https://docs.kernel.org/filesystems/erofs.html) |
@@ -231,7 +231,7 @@ RUN apt-get update && apt-get install -y postgresql-client
 - **With `--local`, the private image is the exception.** The cache only shows that content is whole. The server checks who published it, for each start and also for a cached digest, and downloads what's missing. `afakt` then takes the digest that the server answered with, and no other, from that cache, without a request to the registry. For a tag, that's the digest of the index for all CPU types, and the workload records the digest of the manifest for this Mac instead. Both programs have to use the same cache, and there's no way to start the private image offline yet.
 - **A tag can't change a running workload.** A resumed workspace uses the recorded digest, not the tag. `create` is the moment for a newer image.
 - **Containers with the same image share the disk.** Workloads on one host can share it too, because nobody can write to it. [Virtual machines on Windows](windows-vmm.md) has the exception.
-- **The virtual machine only boots when all its image disks are there.** Without them, a claim waits.
+- **The virtual machine only boots when all its image disks are there.** A worker gets them [before it claims the workload](scheduling.md#from-the-reservation-to-the-start).
 - **On a warm host, this saves about 7 seconds.** In a test on macOS, the first command ran after about 4.9 seconds with a finished disk, and after 11.5 to 13.3 seconds with a download in the guest.
 
 ### Unpacking
@@ -316,9 +316,9 @@ The guest agent sets these variables for each task:
 | --- | --- |
 | The registry has no such image, or no build for the CPU type | `create` fails with the reference |
 | The registry refuses the sign-in, or the server has no usable token | `create` fails, and the message has the image and what to do. The private image doesn't start, also when it's in the cache |
-| The registry doesn't answer | The worker uses its cache, if it has the digest. If not, `create` fails. For the private image, `create` fails in both cases, as it does when the server doesn't run |
-| A part doesn't match its digest | The worker deletes it and downloads it once more. After that, `create` fails |
-| Unpacking fails, or takes too long | `create` fails. The small virtual machine is gone, and nothing gets into the cache |
+| The registry doesn't answer | `create` fails if the server can't look up the digest. Later, the worker uses its cache, if it has the digest. If not, [another worker](scheduling.md#a-worker-that-cant-take-a-workload) gets the workload. For the private image, `create` fails in both cases, as it does when the server doesn't run |
+| A part doesn't match its digest | The worker deletes it and downloads it once more. After that, the start fails |
+| Unpacking fails, or takes too long | The start fails. The small virtual machine is gone, and nothing gets into the cache |
 | The harness isn't in the image | The server refuses the launch, and names the harness |
 | The disk isn't in the guest | `image_not_attached` from `container.create`. This is a bug in afakt |
 | A program doesn't trust the host's certificate | An error such as `unable to get local issuer certificate`. The program has its own list, and needs a setting of its own |

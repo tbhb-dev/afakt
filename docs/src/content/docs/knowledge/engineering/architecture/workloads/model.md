@@ -167,7 +167,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 | `addons` | Names of [add-ons](add-ons.md), up to 16 | None |
 | `restart_policy` | `never`, `on-failure`, or `always` | The type decides |
 | `termination_grace` | Time between `TERM` and `KILL` at a stop, up to 60 seconds (proposed) | `10s` |
-| `active_deadline` | The longest time that the workload may run after its start | Only the lease ends it |
+| `active_deadline` | The longest time that the workload may run, counted from the [worker's claim](scheduling.md#from-the-reservation-to-the-start) of the start | Only the lease ends it |
 | `default_container` | The container that `exec`, `shell`, and `logs` use when nobody names one | The first main container |
 | `volumes` | Named storage, up to 128 entries | None |
 | `run_files` | References to stored files for `/input` and `/context`, with their paths. See [Volumes](#volumes) | Both folders are empty |

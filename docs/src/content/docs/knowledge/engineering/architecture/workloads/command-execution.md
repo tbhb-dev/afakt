@@ -129,7 +129,7 @@ The paths continue `/api/v1/workloads/{id}`:
 
 | Command | Route | Permission |
 | --- | --- | --- |
-| `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` during a launch |
+| `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` while a launcher [uses the workload alone](launchers.md#exclusive-use) |
 | `attach` | `GET /execs/{exec_id}/stream?role=&offset=` | `workloads.execs.attach` |
 | `logs` | `GET /execs/{exec_id}/logs?follow=&offset=`, as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) | `workloads.execs.read` |
 | `kill --exec` | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
@@ -147,7 +147,7 @@ The first releases don't have policies for the API. Until then, whoever can use 
 
 The server writes a record before a command starts. If it can't, the command doesn't start (proposed). A `signal` never waits for its record. [Record and effect](../audit/writing.md) has the rule behind both.
 
-- **The record has** the caller, the workload and container, a running launch, the ID, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
+- **The record has** the caller, the workload and container, the ID of the start, the ID of the command, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
 - **It never has** the arguments, the values of variables, the input, or the output. Somebody can [type a password](../audit/record.md#what-never-gets-in) into an argument. The command's own row in the database has them, as long as the workload exists.
 - **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input. A client that connects again gets a new record.
 - **With `--local`,** the supervisor writes an event log in the workload's folder.
@@ -203,7 +203,7 @@ A position counts the bytes of standard output and standard error together, from
 - **The server keeps one stream to the guest** for each command, and copies the output to all clients. Only a client that wants older output gets a stream of its own, as long as it's catching up.
 - **The guest allows three such extra streams** for a command. The next one fails with `too-many-readers`.
 
-**A launch only has readers.** Its input and output belong to the program that controls the agent, and a person's keys would disturb it.
+**A workload that a launcher [uses alone](launchers.md#exclusive-use) only has readers.** Its input and output belong to that launcher, for example to the program that controls an agent. A person's keys would disturb it.
 
 The commands for agents show something else than these:
 
@@ -246,8 +246,8 @@ The commands for agents show something else than these:
 | --- | --- |
 | 0 to 255 | The one of the command |
 | 128 plus N | Signal N ended the command |
-| 137 | `KILL` ended the command. That's also how it ends when the main process of the container ends first |
-| 125 | afakt failed, the launcher couldn't apply the limits, or the workload became `lost` |
+| 137 | `KILL` ended the command. That's also how it ends when its container ends first and the workload goes on |
+| 125 | afakt failed, the launcher couldn't apply the limits, or the workload stopped or became `lost` |
 | 126 | The program exists, but can't run |
 | 127 | The program or the working folder doesn't exist |
 
@@ -341,7 +341,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
 | **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#guest-agent-crashes) |
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the workload is `lost`, and `exec` exits with 125 |
-| **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137 |
+| **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137, or with 125 if the workload stops because of it |
 | **containerd has no record of the command** | The guest agent adds an `exit` with `lost`, and `exec` exits with 125 |
 | **The command doesn't read its input** | The input waits, for as long as the connection to the guest lasts. Other commands and calls go on (proposed) |
 | **One client can't keep up with the output** | The server disconnects this client, and the others go on. It can connect again with its position (proposed) |

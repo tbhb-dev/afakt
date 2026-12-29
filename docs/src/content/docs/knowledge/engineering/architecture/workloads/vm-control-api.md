@@ -307,7 +307,7 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 | `openPort` | The server, for a port forward or a preview that it has allowed. For a local workload, the `afakt` command. The worker isn't involved, so it can restart meanwhile |
 | `top` | Whoever may see the workload |
 | `fs.*` that read | Whoever has `workspaces.files.read`. The worker too, to get files from `/output` |
-| `fs.*` that write | Whoever has `workspaces.files.write`. During a launch, also `workspaces.write-busy` |
+| `fs.*` that write | Whoever has `workspaces.files.write`. While a launcher [uses the workload alone](launchers.md#exclusive-use), also `workspaces.write-busy` |
 | `git.run` | Whoever has `workspaces.git.read`, `workspaces.git.write`, or `workspaces.git.fetch`. The worker, for `format-patch` and to update the branch after a push |
 | `shutdown` | The supervisor, at the end of a workload |
 
@@ -469,7 +469,7 @@ A **mount** has a `type`, a `path`, and `read_only`. Each uses `nosuid` and `nod
 
 `main` is for the main process, and `exec` for commands.
 
-- **For a launch, `main` is the same in every preset.** It has an empty capability set. It uses the `landlock` value `launch` and sets `no_new_privileges`. Only then, `main.ports` has the port list from the agent's profile (proposed).
+- **The settings of `main` can be stricter than the preset** (proposed), if the launcher sets them. The agents layer does so for each launch, in every preset: no capabilities, the `landlock` value `launch`, `no_new_privileges`, and the port list from the agent's profile in `main.ports`. The workloads layer applies these settings without knowing what they're for.
 - **The capabilities are also the bounding set** of the process, so its children can never get more.
 - **`catatonit` has no field,** because it always runs as the run user, without capabilities and with `no_new_privileges` (proposed).
 - **`write_paths` and `main.ports` are optional.** Without `write_paths`, there are no more folders to write to. With `hold`, `main` is missing. The request must include each remaining field.

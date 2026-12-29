@@ -17,7 +17,7 @@ x-afakt-verification:
   during-create:
     method: test
     level: whole
-    shows: The server uses the built-in Temporal with a file, and the worker already has the image. A minute after a restart during a `create`, the workload is `running`, or it has ended and its virtual machine doesn't run.
+    shows: The server uses the built-in Temporal with a file. The worker reports all the time, has room, and already has the image. A minute after a restart during a `create`, the workload is `running`, or it has ended and its virtual machine doesn't run.
   during-delete:
     method: test
     level: whole

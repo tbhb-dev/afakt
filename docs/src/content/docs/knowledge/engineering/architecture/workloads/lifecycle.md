@@ -74,6 +74,7 @@ Most of the design follows from these rules:
 - **`running` doesn't say what for.** Only whoever started the workload knows whether an agent, a test, or an app runs in it.
 - **The workload's record has no agent.** The agents layer keeps in its own records of launches which agent may use a workload. [One principal for each boot](../agents/identity.md#one-principal-for-each-boot) has the rule. Another agent gets a new workload, which can take over the workspace.
 - **Any state except `terminated` can turn into `lost`,** and each one with a virtual machine into `quarantined`. The diagram leaves both states out.
+- **A `quarantined` workload keeps its room on the worker,** as long as its virtual machine exists.
 - **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. If an agent launch ran in it, the agents layer has already ended that launch and now stops the workload.
 - **A failed `start` leads back to `exited`** (proposed), with the reason. If a workload fails before ever reaching `created`, afakt terminates it. A `stop` while it's `waiting` has the same two results.
 - **After a failed start, the disks stay if they have files from an earlier boot** (proposed). afakt changes nothing on them, and the next `start` checks them again. New disks have nothing to lose, so afakt never uses them again. After a failed [resume](../workspaces/suspend-and-resume.md#resume), only the copy goes, and the stored disks stay.
@@ -155,8 +156,8 @@ Without `--type`, a workload with a command is a `job`, and one without is `empt
 | --- | --- | --- |
 | 1 | Fill in the spec, check it against policy, resolve image tags to digests, and refuse it if [no worker could ever run it](scheduling.md#a-spec-that-fits-nowhere) | Server |
 | 2 | Store the workload as `waiting`, with its ID | Server |
-| 3 | Choose a worker, and wait until it claims the workload. The workload is now `provisioning`, and its `ttl` starts to count. See [Workload scheduling](scheduling.md) | Server, then worker |
-| 4 | Claim a virtual machine from the [warm pool](#warm-pool), or boot one. See [Supervision](supervision.md#start) | Worker |
+| 3 | Choose a worker. That one downloads missing images and claims the workload, which is now `provisioning`. Its `ttl` starts to count. See [Workload scheduling](scheduling.md) | Server, then worker |
+| 4 | Take a virtual machine from the [warm pool](#warm-pool), or boot one. See [Supervision](supervision.md#start) | Worker |
 | 5 | Prepare the disks and attach them | Worker, then supervisor |
 | 6 | Fill the workspace, and a new home disk from the image. See [Filling](../workspaces/contents.md#filling) | Guest agent |
 | 7 | Wait for the add-ons to pass their checks | Proxy |
@@ -262,7 +263,7 @@ When a main process ends, its container ends. If the restart policy requires it,
 
 **The exit code** of the whole workload is the one of the default container. `run` returns it, and `wait` prints it.
 
-`active_deadline` counts from the worker's claim of the last `start`, so waiting doesn't use it up (proposed). When it passes, afakt stops the workload, and the outcome is `failed`.
+`active_deadline` counts from the worker's claim of the last `start`, so waiting doesn't use it up (proposed). After that time, the supervisor stops the workload, even without a connection to the worker or the server, and the outcome is `failed`.
 
 ### Wait
 
@@ -375,7 +376,7 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 
 | Cause | How afakt notices |
 | --- | --- |
-| The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing |
+| The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing. This only counts from `created` on. Before that, no command has run, and the worker prepares the workload again |
 | The connection to the guest broke | The guest hasn't come back for 30 seconds |
 | The guest rebooted (proposed) | It returns with another boot ID |
 | The proxy or the hypervisor process ended | The supervisor sees it |
@@ -384,7 +385,7 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 
 - **`lost` is final.** afakt doesn't start the workload again by itself, because it can't tell which work already happened.
 - **Its workspace is `lost` too,** if it's `attached` (proposed). [Workspace architecture](../workspaces/index.md#life-of-a-workspace) says why.
-- **A silent worker alone doesn't make a workload `lost`.** It may still be working, so only a person can decide that. Until then, it shows as unreachable.
+- **A silent worker alone doesn't make a workload `lost`.** It may still be working, and shows as unreachable. Only a person can end it, with [`delete --force`](scheduling.md#commands-for-workers) (proposed).
 - **If a removed host comes back,** the server tells its worker so. The worker destroys the virtual machines that still run there, but keeps their disks. Then it registers as a new one (proposed).
 - **The disks and logs stay until somebody deletes the workload,** when the host still has them. Neither a worker nor a later command removes them on its own (proposed).
 

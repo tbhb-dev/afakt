@@ -40,15 +40,13 @@ end, err := run.Wait(ctx)
 3. **`WaitRunning`** returns when the main process runs, or when the start has ended without it.
 4. **`Wait`** returns when the start has ended, even if that takes days.
 
-**`StartAgain` is the same call for a workload that has ended.** It takes the workload's ID instead of a spec, and what's new for this start: the command, its input and files, and the deadline. Everything else is [final since the creation](model.md#rules). The result is a new start with an ID of its own.
-
-**A repeated call finds the same start.** A caller can pass a key for that. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
+**`StartAgain` is the same call for a workload that has ended.** It takes the workload's ID instead of a spec. A caller can change the command with its input and files for this start, and also the deadline. Everything else is [final since the creation](model.md#rules). The result is a new start with an ID of its own. A repeated call finds the same start, because each call has a key. Callers can pass one. Otherwise, it comes from the calling workflow, the run of that workflow, and the name of the step. A launcher that keeps records of its own takes the key from its record. Another workflow can then go on in its place, and still finds the workload.
 
 `ExecuteWorkload` starts without a hold and waits, for a workflow that doesn't need the ID meanwhile. Outside a workflow, `POST /workloads` does the same as `StartWorkload`. With the ID, a launcher can use every operation in the table while the workload waits or runs.
 
-**The workload goes on if the calling workflow ends.** `StartWorkload` sets the parent close policy `ABANDON`.
+**The workload goes on if the calling workflow ends,** because the call sets the parent close policy `ABANDON`.
 
-**A cancellation reaches the workload at every point.** `StartWorkload` finishes its short creation first, so the caller always has the IDs. The call then marks the start as stopped, and waits until the workload has ended. For that, it uses a context that the cancellation doesn't affect (`workflow.NewDisconnectedContext`). `Release` checks the mark, so a stopped start never gets a worker.
+**A cancellation works at every point, and it does end the workload.** `StartWorkload` finishes its short creation first, so the caller always has the IDs. The call then marks the start as stopped, and waits until the workload has ended. For that, it uses a context that the cancellation doesn't affect (`workflow.NewDisconnectedContext`). `Release` checks the mark, so a stopped start never gets a worker.
 
 ## Content stays out of workflows
 

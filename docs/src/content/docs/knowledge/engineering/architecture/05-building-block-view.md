@@ -89,7 +89,7 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 
 | Component | Responsibility |
 | --- | --- |
-| Workload runner | (Proposed) The workflow on the worker's own task queue that claims a workload and prepares its workspace. It follows the virtual machine from the boot to the cleanup. It doesn't know agents. Today one activity, `RunHarness`, does this for agent launches only, with an empty workspace or the files of one commit. |
+| Workload runner | (Proposed) The workflow on the worker's own task queue that claims a workload and prepares its workspace. It follows the virtual machine from the boot to the cleanup. It doesn't know agents. Today one activity, `RunHarness`, does this for agent launches only. Their workspace is empty or has the files of one commit. |
 | Artifact cache | Holds verified OCI artifacts by digest, including VM images and container images. The design adds workspace images and suspended disks (proposed). |
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
