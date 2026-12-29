@@ -210,7 +210,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 A named worker keeps two files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
 
 `worker.json`
-: The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. The worker logs both once it saves them. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.
+: The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.
 
 `worker.lock`
 : An empty file that the worker locks while it uses the ID. Another worker waits for the lock before it reads the ID. It can still take launches while it waits.

@@ -40,7 +40,7 @@ The worker has no ID for this run yet. It still answers health checks and takes 
 
 ## Cause
 
-In the tests for this change, a folder took the place of `worker.json`. The worker got its ID after the test removed the folder. Tests of the file also reproduced damaged JSON, a wrong ID and a run number that couldn't increase. A disk without room for the new file can also cause this, from reading the code. Probability is 2, a guess.
+In a test at `4ee908028`, a folder took the place of `worker.json`. The worker got its ID after the test removed the folder. Tests at that commit also reproduced damaged JSON, a wrong ID, and a run number that couldn't increase. A disk without room for the new file can also cause this, from reading the code. Probability is 2, a guess.
 
 ## Prevention
 

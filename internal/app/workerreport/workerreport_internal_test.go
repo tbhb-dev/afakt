@@ -36,6 +36,7 @@ func TestRecovery(t *testing.T) {
 
 		got := Acquire(t.Context(), log, open)
 		text := lines.String()
+
 		if got == nil || time.Since(start) != 30*time.Second ||
 			strings.Count(text, "state=unresolved") != 2 ||
 			!strings.Contains(text, "id=mine run=1") || strings.Count(text, "state=ended") != 1 {

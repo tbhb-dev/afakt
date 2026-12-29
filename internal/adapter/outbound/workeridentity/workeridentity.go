@@ -35,14 +35,13 @@ func Open(ctx context.Context, log *slog.Logger, folder string) (*workerreport.I
 func open(ctx context.Context, log *slog.Logger, folder string,
 	replace func(string, []byte) error,
 ) (*workerreport.Identity, error) {
-	err := folders.PrepareDirectory(folder)
-	if err != nil {
-		return nil, err
-	}
-
 	path := filepath.Join(folder, "worker.lock")
 
-	err = atomicfile.Create(path)
+	err := folders.PrepareDirectory(folder)
+	if err == nil {
+		err = atomicfile.Create(path)
+	}
+
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +67,11 @@ func open(ctx context.Context, log *slog.Logger, folder string,
 		// A canonical TypeID contains only ASCII letters, digits and an underscore.
 		data := fmt.Appendf(nil, `{"id":%q,"run":%d}`, next.ID, next.Run)
 		err = replace(path, data)
+
+		// A different temporary name each time would look like a new failure.
+		if cause, ok := errors.AsType[*os.PathError](err); ok {
+			err = fmt.Errorf("save: %w", cause.Err)
+		}
 	}
 
 	if err != nil {
@@ -78,16 +82,13 @@ func open(ctx context.Context, log *slog.Logger, folder string,
 }
 
 func advance(path string) (record, error) {
-	const (
-		prefix = "worker"
-		maxRun = 1<<53 - 1 // api/server/v1/worker-report.json
-	)
+	const maxRun = 1<<53 - 1 // api/server/v1/worker-report.json
 
 	var saved record
 
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return record{ID: typeid.New(prefix, time.Now(), idbytes.New()), Run: 1}, nil
+		return record{ID: typeid.New("worker", time.Now(), idbytes.New()), Run: 1}, nil
 	}
 
 	if err != nil {
@@ -108,7 +109,7 @@ func advance(path string) (record, error) {
 		return saved, fmt.Errorf("repair the JSON: %w", err)
 	}
 
-	id, err := typeid.Parse(prefix, saved.ID)
+	id, err := typeid.Parse("worker", saved.ID)
 	if err != nil || id != saved.ID {
 		return saved, fmt.Errorf("repair the worker ID: %w", typeid.ErrID)
 	}

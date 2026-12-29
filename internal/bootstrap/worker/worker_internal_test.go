@@ -757,25 +757,19 @@ func TestRunIdentity(t *testing.T) {
 
 	lines, ended := start(ctx, cfg, settings(assets))
 
-	var address string
+	await(t, lines, "task_queue=agents/alpha")
 
-	for line := range lines {
-		if _, value, ok := strings.Cut(line, " address="); ok {
-			address = value
-		}
-
-		if strings.Contains(line, "state=unresolved") {
-			break
-		}
+	// Either the listener or the identity check can finish first.
+	first, second := <-lines, <-lines
+	if strings.Contains(first, "state=unresolved") {
+		first, second = second, first
 	}
 
-	if address == "" {
-		_, address, _ = strings.Cut(<-lines, " address=")
-	}
+	_, address, _ := strings.Cut(first, " address=")
 
 	_, err = testkit.Get(ctx, address, "/healthz")
-	if err != nil {
-		t.Fatal(err)
+	if err != nil || !strings.Contains(second, "state=unresolved") {
+		t.Fatalf("health: %v, log: %s", err, second)
 	}
 
 	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza"
@@ -801,25 +795,19 @@ func TestServeFailure(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		var closed bool
-
+		path := filepath.Join(t.TempDir(), "worker.lock")
+		release := holdSlot(t, path)
 		open := func(ctx context.Context) (*workerreport.Identity, error) {
 			<-ctx.Done()
 
-			var held workerreport.Identity
-
-			held.Close = func() error {
-				closed = true
-
-				return nil
-			}
-
-			return &held, nil
+			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
 		}
 
 		err := serve(t.Context(), slog.Default(), open, func() error { return os.ErrExist })
-		if !errors.Is(err, os.ErrExist) || !closed {
-			t.Fatalf("serve: %v, closed: %t", err, closed)
+
+		lock, failed := files.TryLock(path, files.Exclusive)
+		if !errors.Is(err, os.ErrExist) || failed != nil || lock == nil || lock.Unlock() != nil {
+			t.Fatalf("serve: %v, lock: %v", err, failed)
 		}
 	})
 }

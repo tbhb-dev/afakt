@@ -26,16 +26,17 @@ func TestRestarts(t *testing.T) {
 		folder, previous, run := t.TempDir(), "", 0
 		failures := rapid.SliceOfN(rapid.Bool(), 2, 12).Draw(trial, "failed writes")
 
+		denied := &os.PathError{Op: "write", Path: ".new", Err: os.ErrPermission}
+		writes := map[bool]func(string, []byte) error{
+			false: atomicfile.Replace,
+			true:  func(string, []byte) error { return denied },
+		}
+
+		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		defer cancel()
+
 		for _, fail := range append(failures, false) {
-			replace := atomicfile.Replace
-			if fail {
-				replace = func(string, []byte) error { return os.ErrPermission }
-			}
-
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			got, err := open(ctx, slog.Default(), folder, replace)
-
-			cancel()
+			got, err := open(ctx, slog.Default(), folder, writes[fail])
 
 			if fail != errors.Is(err, os.ErrPermission) || fail != (got == nil) {
 				trial.Fatalf("failure %t: %+v, %v", fail, got, err)
@@ -64,7 +65,8 @@ func TestBroken(t *testing.T) {
 	path := filepath.Join(folder, "worker.json")
 
 	for _, bad := range []string{
-		"", "{", `{"id":"project_01jzzzzzzzzzzzzzzzzzzzzzzz","run":1}`,
+		"", "{", `{"id":"01jzzzzzzzzzzzzzzzzzzzzzzz","run":1}`,
+		`{"id":"project_01jzzzzzzzzzzzzzzzzzzzzzzz","run":1}`,
 		`{"id":"` + valid + `","run":0}`, `{"id":"` + valid + `","run":9007199254740991}`,
 		`{"id":"` + valid + `","run":9007199254740992}`, `{"id":"` + valid + `","run":1,"run":2}`,
 	} {
@@ -75,6 +77,7 @@ func TestBroken(t *testing.T) {
 
 		got, err := Open(t.Context(), slog.Default(), folder)
 		after, readErr := atomicfile.Read(path)
+
 		if got != nil || err == nil || !strings.Contains(err.Error(), "worker.json") ||
 			readErr != nil || string(after) != bad {
 			t.Fatalf("after %q: %+v, %v, file %q, %v", bad, got, err, after, readErr)
