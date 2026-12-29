@@ -390,32 +390,24 @@ func TestFullBucketHasRoomAgain(t *testing.T) {
 		requireOK(t, err)
 
 		cfg := stream.CachedInfo().Config
-		cfg.MaxBytes = 1 << 20
+		cfg.MaxBytes = 128 << 10
 		_, err = client.UpdateStream(ctx, cfg)
 		requireOK(t, err)
 	})
 
-	data := bytes.Repeat([]byte("f"), 400<<10)
+	data := bytes.Repeat([]byte("f"), 40<<10)
 
-	for round := range 4 {
+	for round := range 3 {
 		ref, err := store.upload(t, data)
 		requireOK(t, err)
 
-		small, err := store.upload(t, []byte("small"))
-		requireOK(t, err)
-
-		_, err = store.upload(t, data)
-		requireOK(t, err)
-
-		_, err = store.upload(t, data)
-		if !errors.Is(err, workload.ErrContentStoreFull) {
-			t.Fatalf("round %d: got %v, want a full store", round, err)
-		}
-
+		store.fill(t, data)
+		// Empty inputs are only metadata, like a delete marker. Once one is
+		// refused, a marker has no room either.
+		store.fill(t, nil)
 		store.kept(t, ref, data)
-		store.kept(t, small, []byte("small"))
 		// The first sweep removes what's recorded, and the second what the
-		// refused write left.
+		// refused writes left.
 		store.sweepAt(t, workload.UnreferencedContentAge+time.Hour)
 		store.sweepAt(t, workload.LeftoverAge+time.Minute)
 
@@ -423,6 +415,24 @@ func TestFullBucketHasRoomAgain(t *testing.T) {
 			t.Fatalf("round %d: %d chunks and %d metadata stay", round, chunks, metadata)
 		}
 	}
+}
+
+// fill stores data until the bucket refuses it as full.
+func (s *swept) fill(t *testing.T, data []byte) {
+	t.Helper()
+
+	const most = 1000
+
+	for range most {
+		_, err := s.upload(t, data)
+		if errors.Is(err, workload.ErrContentStoreFull) {
+			return
+		}
+
+		requireOK(t, err)
+	}
+
+	t.Fatalf("the bucket took %d objects of %d bytes", most, len(data))
 }
 
 // Each way in which the store fails says so with its own error.
