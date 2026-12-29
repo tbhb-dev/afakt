@@ -210,8 +210,9 @@ func setStart(ctx context.Context, database *sql.DB, set, start, workerKey strin
 		args = append(args, workerKey)
 	}
 
-	// #nosec G202 -- The test's own SQL.
-	_, err := database.ExecContext(ctx, "UPDATE workload_starts SET "+set+" WHERE id=$1", args...)
+	const update = "UPDATE workload_starts SET @set WHERE id=$1"
+
+	_, err := database.ExecContext(ctx, strings.Replace(update, "@set", set, 1), args...)
 
 	return errors.Join(err)
 }

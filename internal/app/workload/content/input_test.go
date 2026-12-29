@@ -151,7 +151,11 @@ func TestStoreInputTakesFourAtOnce(t *testing.T) {
 	for _, writer := range writers {
 		_ = writer.Close()
 
-		<-done //nolint:errcheck // Only the freed slot matters here.
+		// The one byte that came doesn't have the digest.
+		err = <-done
+		if !errors.Is(err, workload.ErrContentDigest) {
+			t.Errorf("an ended write: got %v", err)
+		}
 	}
 
 	_, err = service.StoreInput(t.Context(), 0, digest, strings.NewReader(""))

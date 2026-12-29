@@ -5,6 +5,7 @@ package storetest
 
 import (
 	"database/sql"
+	"errors"
 	"testing"
 	"time"
 
@@ -28,29 +29,33 @@ func Outputs(t *testing.T, store records.Store, database *sql.DB, postgres bool)
 // streamCase is the streams of one start, as SQL sets them, and what it answers.
 type streamCase struct {
 	// rows are the values after start_id of the rows of workload_outputs.
-	rows           []string
+	rows           [][]any
 	stdout, stderr workload.StreamState
 	missing        bool
 }
 
 func streamCases() []streamCase {
-	const sealed = "'2026-12-02T01:00:00.000000Z'"
+	const (
+		sealed       = "2026-12-02T01:00:00.000000Z"
+		some, double = 4, 8
+	)
 
 	open, complete := workload.StreamOpen, workload.StreamComplete
 	empty, missing := workload.StreamEmpty, workload.StreamMissing
+	// The stream, complete_size, expected_size, is_missing and sealed_at.
+	row := func(values ...any) []any { return values }
 
 	return []streamCase{
 		{nil, open, open, false},
-		{[]string{"'stdout', 4, NULL, false, NULL"}, open, open, false},
-		{[]string{"'stdout', 4, 8, false, NULL"}, open, open, false},
-		{[]string{
-			"'stdout', 4, 4, false, " + sealed,
-			"'stderr', 0, 0, false, " + sealed,
+		{[][]any{row("stdout", some, nil, false, nil)}, open, open, false},
+		{[][]any{row("stdout", some, double, false, nil)}, open, open, false},
+		{[][]any{
+			row("stdout", some, some, false, sealed), row("stderr", 0, 0, false, sealed),
 		}, complete, empty, false},
-		{[]string{"'stdout', 4, 8, false, " + sealed}, missing, open, true},
-		{[]string{"'stderr', 0, NULL, true, NULL"}, open, missing, true},
-		{[]string{"'stderr', 4, 4, true, " + sealed}, open, missing, true},
-		{[]string{"'stdout', 0, NULL, true, " + sealed}, missing, open, true},
+		{[][]any{row("stdout", some, double, false, sealed)}, missing, open, true},
+		{[][]any{row("stderr", 0, nil, true, nil)}, open, missing, true},
+		{[][]any{row("stderr", some, some, true, sealed)}, open, missing, true},
+		{[][]any{row("stdout", 0, nil, true, sealed)}, missing, open, true},
 	}
 }
 
@@ -70,11 +75,13 @@ func checkStreamStates(t *testing.T, fixture *contentFixture) {
 	for _, row := range streamCases() {
 		start := fixture.start(ctx, t)
 
+		const insert = `INSERT INTO workload_outputs
+			(start_id, stream, complete_size, expected_size, is_missing, sealed_at)
+			VALUES ($1, $2, $3, $4, $5, $6)`
+
 		for _, values := range row.rows {
-			// #nosec G202 -- The test's own SQL.
-			_, err := fixture.database.ExecContext(ctx, "INSERT INTO workload_outputs "+
-				"(start_id, stream, complete_size, expected_size, is_missing, sealed_at) "+
-				"VALUES ($1, "+values+")", fixture.key("workload_start", start))
+			_, err := fixture.database.ExecContext(ctx, insert,
+				append([]any{fixture.key("workload_start", start)}, values...)...)
 			must(t, err)
 		}
 
@@ -119,7 +126,7 @@ func checkParts(t *testing.T, fixture *contentFixture) {
 			fixture.age(ctx, t, ref.ID)
 		}
 
-		return err //nolint:wrapcheck // The test looks at its text.
+		return errors.Join(err)
 	}
 	must(t, part(0))
 

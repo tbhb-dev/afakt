@@ -134,7 +134,7 @@ func (s *Server) routes(ctx context.Context, log *slog.Logger) (http.Handler, er
 	}
 
 	if s.Content != nil {
-		s.registerContent(ctx, mux, log, uid)
+		s.registerContent(mux, log, uid)
 	}
 
 	// The status route has its own mux, because its requests don't count.

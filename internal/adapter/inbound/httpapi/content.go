@@ -26,10 +26,8 @@ var digestSpelling = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 const outputReadLimit = 30 * time.Second
 
 // registerContent adds the routes of the inputs and outputs of workloads, for the
-// same callers as RegisterSecrets. The end of ctx also ends an upload.
-func (s *Server) registerContent(
-	ctx context.Context, mux *http.ServeMux, log *slog.Logger, uid int,
-) {
+// same callers as RegisterSecrets.
+func (s *Server) registerContent(mux *http.ServeMux, log *slog.Logger, uid int) {
 	handle := secretRoutes(mux, log, uid)
 	handle("GET /api/v1/workloads/{id}/starts/{start}/output/{stream}", s.readOutput)
 	handle("POST /api/v1/workload-inputs", func(
@@ -46,12 +44,7 @@ func (s *Server) registerContent(
 		_ = control.SetReadDeadline(time.Now().Add(workload.ContentWriteTime))
 		_ = control.SetWriteDeadline(time.Now().Add(workload.ContentWriteTime + timeout))
 
-		use, cancel := context.WithCancel(request.Context())
-		defer cancel()
-		defer context.AfterFunc(ctx, cancel)()
-
-		//nolint:contextcheck // The request's context, which ctx also ends.
-		ref, err := s.Content.StoreInput(use, size, digest, request.Body)
+		ref, err := s.Content.StoreInput(request.Context(), size, digest, request.Body)
 		if err != nil {
 			return 0, nil, loggable("store a workload input", err)
 		}

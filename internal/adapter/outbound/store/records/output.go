@@ -86,7 +86,7 @@ func (s Store) CommitOutput(
 		answer = place.answer
 		// Another request stored the part meanwhile, or the stream ended.
 		if place.done {
-			return s.discard(ctx, transaction, "id=$2", now, content)
+			return s.discard(ctx, transaction, discardOne, now, content)
 		}
 
 		const complete = `UPDATE workload_content SET state='available', object_nuid=$1,
@@ -107,7 +107,7 @@ func (s Store) CommitOutput(
 
 		// Whatever else was being written to this stream was for the same offset,
 		// so it can't be stored anymore, and doesn't count against a limit.
-		return s.discard(ctx, transaction, "start_id=$2 AND stream=$3", now,
+		return s.discard(ctx, transaction, discardStream, now,
 			keys.start, string(part.Stream))
 	})
 
@@ -133,15 +133,18 @@ func appendPart(
 	return nil
 }
 
-// discard marks the content that's still writing and matches where, which starts
-// at $2, for the sweep to delete.
-func (s Store) discard(
-	ctx context.Context, transaction *sql.Tx, where string, now time.Time, args ...any,
-) error {
-	// #nosec G202 -- The callers give constants.
-	query := `UPDATE workload_content SET state='deleting', deleting_at=$1
-		WHERE state='writing' AND ` + where
+// Both mark content that's still writing for the sweep to delete: one piece, or
+// all of one stream.
+const (
+	discardOne = `UPDATE workload_content SET state='deleting', deleting_at=$1
+		WHERE state='writing' AND id=$2`
+	discardStream = `UPDATE workload_content SET state='deleting', deleting_at=$1
+		WHERE state='writing' AND start_id=$2 AND stream=$3`
+)
 
+func (s Store) discard(
+	ctx context.Context, transaction *sql.Tx, query string, now time.Time, args ...any,
+) error {
 	_, err := transaction.ExecContext(ctx, query, append([]any{s.timeValue(now)}, args...)...)
 	if err != nil {
 		return fmt.Errorf("discard content: %w", err)

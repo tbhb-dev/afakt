@@ -96,7 +96,7 @@ func TestUpload(t *testing.T) {
 	server := new(Server)
 	server.Content = contentOver(fake)
 	mux := http.NewServeMux()
-	server.registerContent(t.Context(), mux, slog.New(slog.DiscardHandler), 0)
+	server.registerContent(mux, slog.New(slog.DiscardHandler), 0)
 
 	post := func(writer http.ResponseWriter, query, body string) {
 		ctx := context.WithValue(t.Context(), callerKey{}, 0)
@@ -158,7 +158,7 @@ func TestReadOutput(t *testing.T) {
 	server := new(Server)
 	server.Content, server.Project = contentOver(fake), testProject
 	mux := http.NewServeMux()
-	server.registerContent(t.Context(), mux, slog.New(slog.NewTextHandler(&logged, nil)), 0)
+	server.registerContent(mux, slog.New(slog.NewTextHandler(&logged, nil)), 0)
 
 	get := func(path string) *httptest.ResponseRecorder {
 		ctx := context.WithValue(t.Context(), callerKey{}, 0)

@@ -79,52 +79,54 @@ func number(text string, lowest int64) (int64, bool) {
 	return value, true
 }
 
-// The first match counts.
-//
-//nolint:gochecknoglobals // Go has no constant slices.
-var outputProblems = []struct {
+type outputProblem struct {
 	cause        error
 	status       int
 	code, detail string
-}{
-	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such start"},
-	{
-		workload.ErrOutputRefused,
-		http.StatusConflict,
-		"output-not-accepted",
-		"this worker and run don't hold this " +
-			"start's claim with this reservation, or the start has ended",
-	},
-	{
-		workload.ErrOutputConflict,
-		http.StatusConflict,
-		"output-conflict",
-		"the offset leaves a gap, or has other bytes",
-	},
-	{
-		workload.ErrContentSize,
-		http.StatusBadRequest,
-		"content-size-mismatch",
-		"the part has no bytes, or broke off",
-	},
-	{
-		workload.ErrContentDigest,
-		http.StatusBadRequest,
-		"content-digest-mismatch",
-		"the part doesn't have this digest",
-	},
-	{
-		workload.ErrContentStoreFull,
-		http.StatusInsufficientStorage,
-		"content-store-full",
-		"the store is full",
-	},
-	{
-		workload.ErrContentStoreUnavailable,
-		http.StatusServiceUnavailable,
-		"content-store-unavailable",
-		"try again shortly",
-	},
+}
+
+// outputProblems has the answers to the errors of a part. The first match counts.
+func outputProblems() []outputProblem {
+	return []outputProblem{
+		{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such start"},
+		{
+			workload.ErrOutputRefused,
+			http.StatusConflict,
+			"output-not-accepted",
+			"this worker and run don't hold this " +
+				"start's claim with this reservation, or the start has ended",
+		},
+		{
+			workload.ErrOutputConflict,
+			http.StatusConflict,
+			"output-conflict",
+			"the offset leaves a gap, or has other bytes",
+		},
+		{
+			workload.ErrContentSize,
+			http.StatusBadRequest,
+			"content-size-mismatch",
+			"the part has no bytes, or broke off",
+		},
+		{
+			workload.ErrContentDigest,
+			http.StatusBadRequest,
+			"content-digest-mismatch",
+			"the part doesn't have this digest",
+		},
+		{
+			workload.ErrContentStoreFull,
+			http.StatusInsufficientStorage,
+			"content-store-full",
+			"the store is full",
+		},
+		{
+			workload.ErrContentStoreUnavailable,
+			http.StatusServiceUnavailable,
+			"content-store-unavailable",
+			"try again shortly",
+		},
+	}
 }
 
 // output takes one part of an output stream. No log line has any of its bytes.
@@ -171,7 +173,7 @@ func output(log *slog.Logger, outputs Outputs, timeout time.Duration) http.Handl
 func refusePart(
 	ctx context.Context, log *slog.Logger, writer http.ResponseWriter, worker string, err error,
 ) {
-	for _, known := range outputProblems {
+	for _, known := range outputProblems() {
 		if errors.Is(err, known.cause) {
 			// The store's own errors say why, and have no bytes of the output.
 			if known.status >= http.StatusInternalServerError {
