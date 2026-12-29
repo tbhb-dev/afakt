@@ -105,6 +105,7 @@
         "output_missing": {"description": "Whether some output of the start is gone for good.", "type": "boolean"},
         "exclusive_text": {"description": "Why the launcher needs the workload to itself.", "type": "string", "maxLength": 1024},
         "refusal": {"$ref": "#/$defs/WorkloadStartRefusal", "description": "The last time that a worker didn't take the start."},
+        "unreachable": {"description": "The worker has claimed the start and hasn't reported for a minute. Nothing else changes: the start keeps its room.", "type": "boolean"},
         "retryAfter": {"description": "When the next try is due, in RFC 3339, while a start waits after a failed one.", "type": "string", "maxLength": 35}
       }
     },

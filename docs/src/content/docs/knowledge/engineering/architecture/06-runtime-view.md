@@ -76,6 +76,12 @@ A worker that can't prepare a reserved start posts the reason and a short text t
 
 `GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. A repeated refusal changes nothing, and the server refuses one that comes after the claim. No scheduler puts a withdrawn start back on the list yet.
 
+### A reservation that goes silent
+
+The server with the database lock looks at the unclaimed reservations when it starts, and then every five seconds. It withdraws one whose worker hasn't reported for 30 seconds, which doesn't count against the start. It also withdraws one whose preparation gets no further for two minutes, which counts like a refusal that another try can get past. Progress counts, not time: the report's entry has a number that grows, and a download of ten minutes that still grows stays. After a restart, both limits count from the start of the server. The next answer to the worker tells it to stop the preparation.
+
+A claimed start is different. After a minute without a report, `GET` shows it as `unreachable`, which the server works out at each read. Silence never frees its room.
+
 ### Outcome and end
 
 Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.

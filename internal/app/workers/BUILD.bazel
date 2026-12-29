@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "list.go",
         "report.go",
+        "watch.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/workers",
     visibility = ["//:__subpackages__"],
@@ -24,6 +25,7 @@ go_test(
         "remove_test.go",
         "report_test.go",
         "stops_test.go",
+        "watch_test.go",
     ],
     deps = [
         ":workers",

@@ -42,8 +42,10 @@ type Starts interface {
 // Service takes reports on the server that holds the database lock.
 type Service struct {
 	// Starts is nil for a service that only takes reports.
-	Starts  Starts
-	records Records
+	Starts Starts
+	// Reservations is what [Watch] looks at.
+	Reservations Reservations
+	records      Records
 	mu      sync.Mutex
 	latest  map[string]saved
 	// stops has the number of each worker's newest stop since the server started.
@@ -63,7 +65,7 @@ type saved struct {
 // New remembers the highest saved pair for each worker until the server stops.
 func New(records Records) *Service {
 	return &Service{
-		Starts: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
+		Starts: nil, Reservations: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
 		stops: make(map[string]int64), told: make(map[string]int64),
 	}
 }

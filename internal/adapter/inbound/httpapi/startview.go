@@ -10,6 +10,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -44,6 +45,13 @@ func startView(start workload.Start) serverv1.WorkloadStart {
 	}
 
 	showRefusal(&view, start)
+
+	// Worked out at each read, and never stored.
+	silent := !start.WorkerReportedAt.IsZero() &&
+		time.Since(start.WorkerReportedAt) > worker.UnreachableAfter
+	if start.State == workload.StartClaimed && silent {
+		view.Unreachable = new(true)
+	}
 
 	return view
 }

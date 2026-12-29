@@ -33,6 +33,7 @@ go_library(
         "secretaudit.go",
         "secrets.go",
         "serverlock.go",
+        "stale.go",
         "startstatus.go",
         "stops.go",
         "workerlist.go",

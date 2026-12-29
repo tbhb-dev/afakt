@@ -47,6 +47,7 @@ go_library(
         "migrations/0030_add_workload_start_claim.up.sql",
         "migrations/0031_add_workload_start_image_digest.up.sql",
         "migrations/0032_add_workload_start_refusal.up.sql",
+        "migrations/0033_add_workload_start_progress.up.sql",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite",
     visibility = ["//:__subpackages__"],

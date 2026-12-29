@@ -216,6 +216,7 @@ func connectDatabase(
 ) *workers.Service {
 	reports := workers.New(store)
 	reports.Starts, api.Stops = store, reports
+	reports.Reservations = store
 	api.ReadWorkload, api.Content = store.ReadWorkload, content.New(store, defaultProject, time.Now)
 	api.Checks.Enable("postgresql", postgres, store.Connected)
 	api.Checks.Enable(serverfiles.Database, path != "", func(context.Context) bool {
@@ -279,6 +280,12 @@ func runServer(
 	ensureStreams(ctx, log, bus)
 	// Only a server with the lock sweeps, and it takes reports then too.
 	defer api.Content.Start(ctx, log, bus.Objects(), reports != nil)()
+
+	// Jobs on a timer run only on the server that holds the lock, which alone
+	// takes reports.
+	if reports != nil {
+		defer workers.Watch(ctx, log, reports.Reservations)()
+	}
 
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()

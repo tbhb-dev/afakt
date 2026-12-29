@@ -85,6 +85,8 @@ type Start struct {
 	RefusedBy, RefusalReason, RefusalMessage string
 	Refusals                                 int
 	RetryAfter                               time.Time
+	// WorkerReportedAt is when the worker of the reservation last reported.
+	WorkerReportedAt time.Time
 	// OutputMissing says that some output of the start is gone for good.
 	OutputMissing  bool
 	Stdout, Stderr Output

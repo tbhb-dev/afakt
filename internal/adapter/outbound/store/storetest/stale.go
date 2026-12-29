@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package storetest
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// preparing is the report's entry of a reserved start with this progress.
+func preparing(start string, progress int64) worker.StartReport {
+	return worker.StartReport{
+		ID: start, Reservation: claimNumber, Phase: worker.Preparing, Progress: &progress,
+	}
+}
+
+// sweep looks at the reservations as a job does this far from now, for a server
+// that has watched since long before.
+func (l reservations) sweep(ctx context.Context, t *testing.T, ahead time.Duration) {
+	t.Helper()
+
+	must(t, l.records.WithdrawStale(ctx, time.Now().Add(ahead), time.Time{}))
+}
+
+func (l reservations) state(ctx context.Context, t *testing.T, start string) workload.StartState {
+	t.Helper()
+
+	return l.read(ctx, t, start).State
+}
+
+// ago moves a time of a start into the past.
+func (l reservations) ago(
+	ctx context.Context, t *testing.T, column, start string, age time.Duration,
+) {
+	t.Helper()
+
+	_, err := l.database.ExecContext(ctx, "UPDATE workload_starts SET "+column+"=$2 WHERE id=$1",
+		l.key("workload_start", start), l.instant(time.Now().Add(-age)))
+	must(t, err)
+}
+
+func checkStale(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	// Each check removes its workers with force, so that no later look finds
+	// their reservations.
+	checkSilence(t, fixture)
+	checkProgress(t, fixture)
+	checkReportBesideSweep(t, fixture)
+}
+
+// Silence takes back a reservation and counts nothing against the start. A
+// claimed start keeps its room however long its worker is silent.
+func checkSilence(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	start, claimed := fixture.reserved(ctx, t, mine), fixture.reserved(ctx, t, mine)
+	claimWith(t, fixture.records, mine.claim(claimed))
+
+	fixture.sweep(ctx, t, 20*time.Second)
+
+	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+		t.Fatalf("after 20 seconds: %s", got)
+	}
+
+	// A server that was down for an hour gives each worker time to report.
+	later := time.Now().Add(time.Hour)
+	must(t, fixture.records.WithdrawStale(ctx, later, later))
+
+	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+		t.Errorf("right after a restart: %s", got)
+	}
+
+	fixture.sweep(ctx, t, time.Hour)
+	got := fixture.read(ctx, t, start)
+
+	if got.State != workload.StartWithdrawn || got.Refusals != 0 || !got.RetryAfter.IsZero() ||
+		got.RefusalReason != "" {
+		t.Errorf("after silence: %+v", got)
+	}
+
+	if state := fixture.state(ctx, t, claimed); state != workload.StartClaimed {
+		t.Errorf("silence ended a claimed start: %s", state)
+	}
+
+	// The next answer tells the worker to stop the preparation.
+	report := mine.next(preparing(start, 1))
+	must(t, fixture.records.SaveWorkerReport(ctx, report))
+
+	answer, err := fixture.records.ReportAnswer(ctx, report)
+	must(t, err)
+
+	if len(answer.Stops) != 1 || answer.Stops[0].StartID != start || !answer.Stops[0].Unknown {
+		t.Errorf("got the stops %+v", answer.Stops)
+	}
+
+	fixture.force(ctx, t, mine)
+}
+
+// A preparation that gets further stays, however long it takes. A number that
+// doesn't grow doesn't count, and two minutes without progress count as a
+// failed try.
+func checkProgress(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	start, unlisted := fixture.reserved(ctx, t, mine), fixture.reserved(ctx, t, mine)
+	// Entries come in the reverse order of the workloads.
+	other := fixture.reserved(ctx, t, mine)
+	fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, 1))
+
+	for _, progress := range []int64{2, 3} {
+		fixture.ago(ctx, t, "progressed_at", start, 3*time.Minute)
+		fixture.send(ctx, t, mine, preparing(other, 1), preparing(start, progress))
+		fixture.sweep(ctx, t, 0)
+
+		if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+			t.Fatalf("a preparation at %d: %s", progress, got)
+		}
+	}
+
+	for _, again := range []int64{3, 2} {
+		fixture.ago(ctx, t, "progressed_at", start, 3*time.Minute)
+		fixture.send(ctx, t, mine, preparing(start, again))
+	}
+
+	fixture.ago(ctx, t, "reserved_at", unlisted, 3*time.Minute)
+	fixture.sweep(ctx, t, 0)
+
+	for _, id := range []string{start, unlisted} {
+		got := fixture.read(ctx, t, id)
+		if got.State != workload.StartWithdrawn || got.Refusals != 1 ||
+			got.RefusalReason != worker.NoProgress || got.RefusedBy != mine.report.Name ||
+			!near(got.RetryAfter, time.Minute) {
+			t.Errorf("a preparation without progress: %+v", got)
+		}
+	}
+
+	fixture.force(ctx, t, mine)
+}
+
+// A report that arrives while the job looks counts: the job reads again under
+// the worker's lock.
+func checkReportBesideSweep(t *testing.T, fixture reservations) {
+	t.Helper()
+
+	ctx := t.Context()
+	mine := fixture.worker(t)
+	start := fixture.reserved(ctx, t, mine)
+	now := time.Now().Add(time.Hour)
+
+	transaction, err := fixture.database.BeginTx(ctx, nil)
+	must(t, err)
+
+	defer func() { _ = transaction.Rollback() }()
+
+	_, err = transaction.ExecContext(ctx, "UPDATE workers SET reported_at=$2 WHERE id=$1",
+		mine.key, fixture.instant(now))
+	must(t, err)
+
+	_, err = transaction.ExecContext(ctx, "UPDATE workload_starts SET reserved_at=$2 WHERE id=$1",
+		fixture.key("workload_start", start), fixture.instant(now))
+	must(t, err)
+
+	done := make(chan error, 1)
+
+	go func() { done <- fixture.second.WithdrawStale(ctx, now, time.Time{}) }()
+
+	<-time.After(reach)
+	must(t, transaction.Commit())
+	must(t, <-done)
+
+	if got := fixture.state(ctx, t, start); got != workload.StartReserved {
+		t.Errorf("the job missed a report: %s", got)
+	}
+
+	fixture.force(ctx, t, mine)
+}

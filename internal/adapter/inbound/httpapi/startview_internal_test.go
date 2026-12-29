@@ -176,3 +176,24 @@ func TestStartViewAfterARefusal(t *testing.T) {
 		t.Errorf("a reserved start: %+v", view)
 	}
 }
+
+// A claimed start shows as unreachable after a minute of silence, and only then.
+func TestStartViewUnreachable(t *testing.T) {
+	t.Parallel()
+
+	for _, row := range []struct {
+		state workload.StartState
+		age   time.Duration
+		want  bool
+	}{
+		{workload.StartClaimed, 50 * time.Second, false},
+		{workload.StartClaimed, 61 * time.Second, true},
+		{workload.StartReserved, time.Hour, false},
+		{workload.StartEnded, time.Hour, false},
+	} {
+		view := startView(workload.Start{State: row.state, WorkerReportedAt: time.Now().Add(-row.age)})
+		if (view.Unreachable != nil) != row.want {
+			t.Errorf("%s, %s ago: got %v", row.state, row.age, view.Unreachable)
+		}
+	}
+}
