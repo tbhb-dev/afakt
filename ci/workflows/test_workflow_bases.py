@@ -615,6 +615,13 @@ def test_only_main_image_publishers_can_sign() -> None:
         assert "latest" not in runs
 
 
+def test_a_push_waits_for_the_images_before_it() -> None:
+    # select-image.sh compares with `latest`, so it has to run after the last publish.
+    workflow = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())
+    turns = {"group": "base-images", "cancel-in-progress": False}
+    assert workflow["concurrency"] == turns
+
+
 def test_pruning_images_only_lists_them() -> None:
     workflow = yaml.safe_load(Path(".github/workflows/prune-images.yml").read_text())
     assert workflow[True] == {"schedule": [{"cron": "27 * * * *"}]}

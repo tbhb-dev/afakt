@@ -7,6 +7,12 @@ on:
   push:
     branches: [main]
 
+# A push during a build waits until `latest` has the new images, and then builds only what
+# changed since. Of the waiting pushes, GitHub keeps the newest and cancels the others.
+concurrency:
+  group: base-images
+  cancel-in-progress: false
+
 permissions: {}
 
 jobs:
@@ -25,9 +31,6 @@ jobs:
       fail-fast: false
       matrix:
         image: [base-alpine, base-ubuntu]
-    # Builds take turns, so an older push reaches the publish queue first.
-    concurrency:
-      group: build-${{ matrix.image }}
     env:
       IMAGE: ${{ matrix.image }}
     # A leg leaves the other image's output empty, which GitHub doesn't record.
@@ -82,8 +85,6 @@ jobs:
       fail-fast: false
       matrix:
         image: [base-alpine, base-ubuntu]
-    concurrency:
-      group: publish-${{ matrix.image }}
     env:
       IMAGE: ${{ matrix.image }}
       DIGEST: ${{ needs.base-build.outputs[matrix.image] }}
@@ -243,8 +244,6 @@ jobs:
             runner: ubuntu-24.04-arm
           - target: hyperv-amd64
             runner: ubuntu-26.04
-    concurrency:
-      group: publish-vm-base-${{ matrix.target }}
     env:
       IMAGE: vm-base-${{ matrix.target }}
     steps:
