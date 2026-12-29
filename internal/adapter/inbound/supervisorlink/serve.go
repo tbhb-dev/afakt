@@ -22,7 +22,7 @@ const (
 	// maxStreams is for each connection. The model proxy takes as many of a
 	// workload's connections, with one request at a time on each.
 	maxStreams = 16
-	// requestTimeout limits a request until its handler starts.
+	// requestTimeout limits the start of a request and the wait for a report answer.
 	requestTimeout = 10 * time.Second
 	idleTimeout    = 5 * time.Minute
 	stopTimeout    = 2 * time.Second
@@ -71,7 +71,7 @@ func serve(
 	mux.HandleFunc("POST /v1/llm/requests", handler(gateway))
 	mux.HandleFunc("/v1/agent-launches/{launch}/repository", repository(log, opts.Repositories))
 
-	report, stopReports := reports(log, opts)
+	report, stopReports := reports(log, opts, timeout)
 	defer stopReports()
 
 	mux.HandleFunc("POST /v1/worker-reports", report)
