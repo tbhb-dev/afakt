@@ -102,7 +102,7 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 | Field | Value |
 | --- | --- |
 | `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
-| `exit_code`, `stderr` | As on `main`. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that |
+| `exit_code`, `stderr` | The harness's own. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. On `main`, more than that from Claude Code still ends the launch with `output-too-large` |
 | `ran_with` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
 
 **A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
@@ -116,7 +116,7 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harness_settings.denied_tools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
 
 - **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
-- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything. A worker and a guest do the same with the fields of a workload, such as `files`.
+- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, which drops unknown fields when it decodes a typed value. For that reason, afakt's own decoder keeps the name of an unknown field, at any depth. The workflow then refuses the launch before it schedules anything, and the activity checks what it gets once more. A worker and a guest do the same with the fields of a workload, such as `files`.
 
 ## Files that afakt writes
 

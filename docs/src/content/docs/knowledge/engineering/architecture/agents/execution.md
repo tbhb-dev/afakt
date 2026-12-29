@@ -166,7 +166,7 @@ An [agent spec](../../../terms/agent-spec.md) can contain a workload spec, as a 
 ```
 
 - **`workload` is the same spec as for any other workload,** and optional. The agents layer adds what follows from the agent profile, such as the user and the security settings. A selector from the profile adds to the caller's.
-- **A caller can't set what the profile decides.** The first version accepts only the fields of this example, and refuses every other field of `workload`.
+- **A caller can't set what the profile decides.** The first version accepts only [some keys](spec/fields.md) of `workload`, and refuses every other one.
 - **The server keeps the spec unchanged,** and beside it the version with every default filled in. Later launches use the stored values. A change of the profile only applies to new agents.
 
 | Fixed when afakt creates the agent | Recorded for each launch |
@@ -252,7 +252,7 @@ This part is for [later](spec/later-launches.md), because the first build gives 
 | Launch of the agent | What the message does |
 | --- | --- |
 | None that's open | It becomes the prompt of a new launch |
-| Open, over ACP | The session owner passes it on when it's the message's turn. If the launch ends before that, the message starts the next one. A message that chooses another model or harness fails with `409 agent-busy` |
+| Open, over ACP | The session owner passes it on when it's the message's turn. If the launch ends before that, the message starts the next one. A message with a [choice of its own](spec/later-launches.md#choices-of-a-message), such as a model or an effort, fails with `409 agent-busy` |
 | Open and `headless` | It fails with `409 agent-busy`, because a headless harness takes only one prompt (proposed) |
 
 #### Who does what
