@@ -53,10 +53,10 @@ Ending the launch cuts every stream within a second of the commit, and later req
 ## Workspace preparation
 
 1. Before the server creates the workload, it resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). An empty workspace skips the image.
-2. The worker pulls the image into its cache, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
-3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
+2. The worker pulls the image into its cache, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`.
+3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a hydration may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
 
-[Filling](workspaces/contents.md#filling) has the details.
+[Hydration](workspaces/contents.md#hydration) has the details.
 
 ## Suspend and resume
 

@@ -265,7 +265,7 @@ A workload reads its repository from a forge. For a private one, that needs a to
 | `POST /OWNER/REPO.git/git-upload-pack` for the same repository | Goes to the forge, with the token |
 | Everything else, such as a push, another repository, Git Large File Storage, or the forge's API | `403` |
 
-- **It only works during a fetch that afakt starts.** The first one fills the workspace, and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
+- **It only works during a fetch that afakt starts.** The first one hydrates the workspace, and afakt opens this route for that time. It closes before any code from the repository runs, and a request that's still open then ends. A later `fetch` or `pull` that a person starts through afakt opens it again (proposed).
 - **At other times,** the forge's host is an ordinary site (proposed). Public repositories work, and private ones don't.
 - **The token reads one repository** and can't write. The repository comes from the workload's record, and not from the request.
 - **It only works over HTTPS.** Git over SSH would need a proxy of its own.

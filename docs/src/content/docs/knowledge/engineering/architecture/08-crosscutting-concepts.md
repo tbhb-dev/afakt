@@ -79,7 +79,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
+- The setup script, attach actions, and transcript appends are idempotent, and a failed hydration starts again on empty disks, so retries are safe.
 
 ## Configuration
 

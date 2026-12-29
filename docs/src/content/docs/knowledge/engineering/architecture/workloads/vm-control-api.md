@@ -199,7 +199,7 @@ Calls go from the host to the guest, which sends the answers. After a break, the
 | --- | --- | --- | --- |
 | `health` | Checks guest agent health | Yes | 1 s, 5 s |
 | `syncClock` | Sets the clock | Yes | 1 s, 5 s |
-| `workspace.populate` | Mounts the disks and fills the workspace | Yes | 10 min, 1 h |
+| `workspace.hydrate` | Mounts the disks and hydrates the workspace | Yes | 10 min, 1 h |
 | `workspaceStatus` | Checks for file changes since the start | Yes | 10 min, 1 h |
 | `workspaceDiff` | Sends the changes as a patch | Yes | 10 min, 1 h |
 | `workspace.export` | Sends a new workspace image. Builders only | Yes | 10 min, 1 h |
@@ -232,7 +232,7 @@ The guest sends **notifications,** which have no answer:
 
 | Notification | Contents | When |
 | --- | --- | --- |
-| `workspace.populated` | The result of filling the workspace | Once for each `workspace.populate` |
+| `workspace.hydrated` | The result of the hydration | Once for each `workspace.hydrate` |
 | `container.exited` | How a container's first process ended | Once for each `container.start` |
 | `taskExited` | How a task ended | Once for each command and debug container |
 | `portChanged` | A port opened or closed | While a watch runs, up to 64 a second |
@@ -247,7 +247,7 @@ The names in the parameter tables below are complete, and an unknown one is an e
 | Method | Required |
 | --- | --- |
 | `syncClock` | `now` |
-| `workspace.populate` | `mode`, `devices`, `generation` |
+| `workspace.hydrate` | `mode`, `devices`, `generation` |
 | `writeRunFiles` | `tunnel` |
 | `extractChanges`, `workspace.export` | `tunnel`, `limit` |
 | `workspaceDiff` | `tunnel`, `from` |
@@ -282,9 +282,9 @@ Some calls need another one first:
 
 | Once this has happened | These calls work |
 | --- | --- |
-| The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.populate`, `watchPorts`, `openPort`, and `shutdown` |
-| `workspace.populate` has answered | `extractChanges`, because the guest has mounted the disk with `/output` |
-| `workspace.populated` has arrived | `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
+| The control stream has opened | `syncClock` as the first call. Then `health`, `workspace.hydrate`, `watchPorts`, `openPort`, and `shutdown` |
+| `workspace.hydrate` has answered | `extractChanges`, because the guest has mounted the disk with `/output` |
+| `workspace.hydrated` has arrived | `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, `container.create`, `fs.*`, and `git.run`. In a builder, `workspace.export` |
 | `container.start` has answered | `exec`, `debug`, and `top` for this container, until its first process ends |
 | `shutdown` has answered | Nothing. The host ends the virtual machine |
 
@@ -296,7 +296,7 @@ Before passing on a request, the proxy checks where it comes from. Callers look 
 
 | Methods | Caller |
 | --- | --- |
-| `syncClock`, `workspace.populate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts` | The proxy itself |
+| `syncClock`, `workspace.hydrate`, `container.*`, `confirmOutput`, `watchPorts`, `unwatchPorts` | The proxy itself |
 | `health` | The proxy, and the worker |
 | `writeRunFiles` | The worker, before a launch. It also gives the proxy the command of the launch, for `container.create`. For a local workload, the `afakt` command does both |
 | `workspace.export` | The worker, in a builder only |
@@ -322,7 +322,7 @@ The dotted names that start with `workloads` and `workspaces` are permissions on
 
 ### Workspace
 
-**`workspace.populate`** runs once in each boot, before the first container. [Workspace contents](../workspaces/contents.md#filling) says what filling a workspace means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.populate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
+**`workspace.hydrate`** runs once in each boot, before the first container. [Workspace contents](../workspaces/contents.md#hydration) says what hydration means, and how the workspace picks the mode. On a Mac, `afakt workload create --repo` doesn't use `workspace.hydrate`: it sends a Git bundle over `exec` and unpacks it in `/workspace`.
 
 | Field | Type | Meaning |
 | --- | --- | --- |
@@ -348,19 +348,19 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 1. The guest checks the devices, mounts them, fetches, and checks out.
 2. **Then it answers,** with `mounted` (the roles) and `generation`.
 3. After the answer, it runs the setup script and checks that no file under Git's control changed.
-4. It writes `populated.json`, with the commits and the generation, and sends `workspace.populated`.
+4. It writes `hydrated.json`, with the commits and the generation, and sends `workspace.hydrated`.
 
-**The answer comes before the setup script** so that the route to the forge has closed before code from the repository runs. [Filling](../workspaces/contents.md#filling) has the reason, and [Network credentials](network-credentials.md#git) the rules.
+**The answer comes before the setup script** so that the route to the forge has closed before code from the repository runs. [Hydration](../workspaces/contents.md#hydration) has the reason, and [Network credentials](network-credentials.md#git) the rules.
 
 - **Git runs as the run user,** with hooks and `core.fsmonitor` off.
-- **A repeat on the same disks** returns the stored answer and sends the stored report again, from `populated.json`.
+- **A repeat on the same disks** returns the stored answer and sends the stored report again, from `hydrated.json`.
 - **The host has a time limit for the report too:** `setup_timeout_ms` and 5 minutes. Without a report by then, the call has failed.
 
-**`workspace.populated`** has:
+**`workspace.hydrated`** has:
 
 | Field | Meaning |
 | --- | --- |
-| `request_id` | The ID of the `workspace.populate` call |
+| `request_id` | The ID of the `workspace.hydrate` call |
 | `head`, `image_commit` | The commits. Missing for an empty workspace |
 | `fetched` | Whether it fetched |
 | `setup` | `status` (`none`, `ok`, `failed`, `timed-out`), `exit_code`, `duration_ms`, and `output_tail` with the last 4 KiB |
@@ -374,7 +374,7 @@ A device's `role` is `image`, `workspace`, `home`, `scratch`, or `build`. Its `i
 - **After any real error, in the answer or in the report, the host destroys the machine.** That's also what happens when the time runs out. In `fresh`, `empty`, and `build`, it never uses the disks again, and another try gets empty ones. After a failed `restart`, the disks stay with the workload, which is `exited` again. After a failed `resume`, only the copy of the disks goes, and the workspace is `suspended` again. [Workload lifecycle](lifecycle.md#states) has the rule.
 - **The host accepts one report for each call,** and drops any other.
 
-| Error of `workspace.populate` | Code |
+| Error of `workspace.hydrate` | Code |
 | --- | --- |
 | `device_mismatch`, `generation_mismatch`, `fetch_failed` (also when the session breaks during the fetch), `unsupported_repository` (submodules, or Git's Large File Storage) | `-32003` |
 | `bad_devices`: the roles don't fit the mode | `-32602` |
@@ -445,7 +445,7 @@ A **mount** has a `type`, a `path`, and `read_only`. Each uses `nosuid` and `nod
 | --- | --- | --- |
 | `workspace`, `output` | | At most once |
 | `input`, `context` | | At most once, and `read_only` is true |
-| `home` | `seed`: fill a new home disk from this image first | At most once. The host creates the default container first, with `seed` |
+| `home` | `seed`: first copy this image's home folder to a new home disk | At most once. The host creates the default container first, with `seed` |
 | `scratch` | `name` | |
 | `image` | `name`, `digest` | With `read_only` false, changes go to scratch |
 
@@ -1038,7 +1038,7 @@ After the new hello with the same boot ID, the proxy goes in this order:
 | --- | --- |
 | A task that has started | `attach`, from the position after the last byte. Each byte arrives once |
 | A start of a task or container without an answer | The same call with the same ID |
-| `workspace.populate` | The same call with the same ID. The guest returns results from memory or from `populated.json`, or once the work has finished. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
+| `workspace.hydrate` | The same call with the same ID. The guest returns results from memory or from `hydrated.json`, or once the work has finished. A fetch that was running fails with the session, and the call with it. If the notification went out on the dead connection, it sends it again |
 | `workspaceDiff`, `extractChanges`, `writeRunFiles`, `workspace.export`, and the reading `fs.*` calls | A new call with a new tunnel. A transfer always starts from the beginning |
 | `workspaceStatus`, `signal`, `shutdown`, and other calls that are safe to repeat | A new call |
 | `watchPorts`, `fs.watch` | A new watch. Its result replaces the list on the host. For files, the client lists them again |
@@ -1117,7 +1117,7 @@ Most of them need a hostile guest: a program that completes authentication and t
 | Something sets a deadline after the handler has returned | An error, and no crash | Passed |
 | **Transfers** | | |
 | More bytes than the host allows, also for `workspace.export` | The host cancels the call | Not tested |
-| `workspace.populate` fails, or its time runs out | The host destroys the virtual machine | Not tested |
+| `workspace.hydrate` fails, or its time runs out | The host destroys the virtual machine | Not tested |
 
 - **During all these tests,** 99% of the calls need at most twice their normal time plus 1 ms, until the session ends. See [Open questions](#open-questions).
 - **The parts that read messages and frames have fuzz tests.** Before the first release, each runs for an hour without a finding. To date, only one has run, for five minutes.
@@ -1165,7 +1165,7 @@ The guest's side runs inside today's `afakt-guest-init`, and moves to `afakt-gue
 - **Can the host replace the key of a running guest?** Recommendation: yes, and never after a quarantine. Nobody has designed the call.
 - **Are the limits right for slow, honest guests?** Recommendation: keep the proposed ones, and measure with a busy guest and a slow reader before the first release. A large upload to the guest needs a test too, because the guest then sends a high number of `WINDOW_UPDATE` frames, which count. In an earlier measurement before the host tracked abandoned call IDs, dropped messages at a high rate slowed calls to 3.1 ms before the session ended, with 2.6 ms allowed, and a burst below 200 would have ended it sooner. It's also open whether honest, large output on other streams has to meet the number for the time of calls, because it raised that time by a small number of milliseconds.
 - **What happens to news from a watch after the host has ended it?** The guest can send it before it reads `unwatchPorts` or `fs.unwatch`, and an honest guest would then lose its session. Recommendation: a watch ends for the host when the guest's answer to that call arrives. After its answer, the guest doesn't send news of the watch anymore. Until then, news still counts, within its rate. News after the answer ends the session.
-- **Do all methods get a group in their names?** `workspace.populate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
+- **Do all methods get a group in their names?** `workspace.hydrate` and `container.start` have one, and `workspaceStatus`, `workspaceDiff`, `writeRunFiles`, and `exec` don't. Recommendation: yes, before the first schema is in the code, because a later change touches both sides.
 - **Which tunnels need two streams for data in both directions?** A task has two. Recommendation for ports: one at first. The pair would count as one of its 32. Decide when somebody measures a port that stops because of it.
 - **What does the host compare in the hello?** Recommendation: the build, because both programs come from one release anyway. A number for the protocol would need a change by hand with each new field, and somebody would forget it.
 - **How do events from an agent's harness get to the host?** They could be another status on channel 3 of the launch, or a notification. Recommendation: channel 3. The log then keeps them in order with the output, and `attach` repeats them. The schema has to be there before the server reads them.

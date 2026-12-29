@@ -168,8 +168,8 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ## Order of mounts
 
-1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine. The guest agent mounts them. It fills the workspace first.
-2. For the default container, it fills the home disk, if it's new.
+1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine. The guest agent mounts them. It hydrates the workspace first.
+2. For the default container, it copies the image's home folder to the home disk, if that disk is new.
 3. For each container, it makes the folders on scratch, and fills the scratch volumes.
 4. For a launch, it writes `/input` and `/context`.
 5. containerd builds the container's tree. Parents come before children. The home folder comes before a volume in it, and `/run` comes before `/run/user/1000`.

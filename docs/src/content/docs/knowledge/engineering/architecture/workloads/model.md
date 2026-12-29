@@ -326,7 +326,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 | Kind | Contents | Lifetime |
 | --- | --- | --- |
 | `workspace` | `/workspace` and `/output` | The workspace. A stop and a suspend keep it |
-| `home` | The whole home folder. The image of the default container fills it once | The workspace. A stop and a suspend keep it. A start can have a new one, as each launch of an agent does |
+| `home` | The whole home folder. It starts with a copy of that folder from the default container's image | The workspace. A stop and a suspend keep it. A start can have a new one, as each launch of an agent does |
 | `run_files` | `/input` and `/context`, read-only. afakt writes them before the main process starts | One start of the workload |
 | `scratch` | A folder that starts with the image's files at that path | The workload. A stop keeps it, and a suspend doesn't |
 | `image` | The files of an image, by digest. Unless the mount is read-only, changes go to scratch | The workload |

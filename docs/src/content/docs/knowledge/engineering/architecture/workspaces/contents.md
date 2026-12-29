@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Workspace contents
-description: Where a workspace's files come from, how afakt builds and publishes workspace images, how a workload fills a workspace, and how changes come back out.
+description: Where a workspace's files come from, how afakt builds and publishes workspace images, how a workload hydrates a workspace, and how changes come back out.
 x-afakt-id: 01mayhcxkbervrq7d3m83tg8s1
 x-afakt-architecture-status: wip
 generated:
@@ -44,7 +44,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 | --- | --- | --- | --- | --- |
 | Workspace | `/work/.afakt/upper` | `upper/`, `work/` | Run user, root | Both folders of the overlay for `/workspace` |
 | | | `output/` | Run user | `/output` in the container |
-| | | `populated.json` | Root | The generation, the image, the commit, and the report of the first fill |
+| | | `hydrated.json` | Root | The generation, the image, the commit, and the report of the first hydration |
 | | | `launch-trees/` | Root | The state of the files at the start of each launch, for comparing single launches |
 | Home | `/work/home` | `home/` | Run user | The home folder |
 | | | `seed.json` | Root | The image that the home folder started from |
@@ -59,7 +59,7 @@ The guest agent makes the folders on these two disks when it first mounts them. 
 | --- | --- | --- |
 | Nothing | No files | Without `--repo` |
 | A folder on the person's computer | The checked-out commit, without its history | `afakt workload create --local --repo PATH` |
-| A repository on a forge | A checkout of the start commit, with the output of the repository's setup script | A [workspace image](#workspace-images) and a [fill](#filling) (planned) |
+| A repository on a forge | A checkout of the start commit, with the output of the repository's setup script | A [workspace image](#workspace-images) and a [hydration](#hydration) (planned) |
 
 **An empty workspace is the base case.** A launch without a repository works from start to end, and none of its steps needs Git. The [patch](#the-patch) then compares with Git's empty tree, so it lists each file that the work made.
 
@@ -92,7 +92,7 @@ A **workspace image** is one read-only ext4 file system with a checkout of the r
 - **The artifact records its sources,** which are the commit, toolchain, and setup script hash, along with the container image digest, CPU architecture, and disk size.
 - **A build that fails publishes nothing,** and the last image stays the newest. A build that a launch waits for fails the launch too.
 - **A setup script that changed a file under Git's control stops the build.** Otherwise each later patch would show that change as the agent's.
-- **A fill only takes a digest that the server recorded.** [Trust](trust.md#which-images-a-workspace-may-start-from) says why.
+- **A hydration only takes a digest that the server recorded.** [Trust](trust.md#which-images-a-workspace-may-start-from) says why.
 
 ### Picking an image
 
@@ -100,7 +100,7 @@ A new workspace for a repository takes the first that fits (proposed):
 
 1. An image of the start commit.
 2. A build of the start commit that's under way.
-3. The newest image of the default branch, if [the open question](#open-question) allows it. The fill then fetches the start commit.
+3. The newest image of the default branch, if [the open question](#open-question) allows it. The hydration then fetches the start commit.
 4. A build on demand.
 
 - **An image from another branch serves only its own commit.** [Trust](trust.md#which-images-a-workspace-may-start-from) says why.
@@ -116,11 +116,11 @@ A new workspace for a repository takes the first that fits (proposed):
 
 A repository can have an executable `.afakt/setup.sh` at its root. It's for what the agent needs in the tree and Git doesn't track, such as packages.
 
-- **It runs at a build, and again at a fill from an older image,** if [the open question](#open-question) allows such a fill. It has to work when its own results are already there.
-- **It may change only files that Git doesn't track.** The build checks that, and the report of a fill says whether it held.
-- **It runs as the run user,** in `/workspace` (proposed). `AFAKT_SETUP_PHASE` is `build` in a builder, and `fill` otherwise (proposed).
+- **It runs at a build, and again at a hydration from an older image,** if [the open question](#open-question) allows such a hydration. It has to work when its own results are already there.
+- **It may change only files that Git doesn't track.** The build checks that, and the report of a hydration says whether it held.
+- **It runs as the run user,** in `/workspace` (proposed). `AFAKT_SETUP_PHASE` is `build` in a builder, and `hydrate` otherwise (proposed).
 - **It has no forge credential.** Its network follows the rules of the workload.
-- **Its output goes to `/context/setup.log`** at a fill, and the last 4 KiB go into the report.
+- **Its output goes to `/context/setup.log`** at a hydration, and the last 4 KiB go into the report.
 
 ## The toolchain of a build
 
@@ -130,8 +130,8 @@ A build changes files and runs the repository's checks. For afakt, that takes `m
 | --- | --- | --- |
 | Today's agents' image, and `.afakt/setup.sh` | Nothing | The download of the tools, and a build from an empty Bazel cache |
 | An ordinary image with the tools and a filled Bazel cache | Build rules that install the pinned tools and fill a cache, and a new image when a lock file changes | The build of what changed since the image |
-| A home disk that the image fills | A home disk, which `main` doesn't have, its [first contents](#first-contents-of-the-home-folder), and the image of the row above | The same as with that image. It only has what's in the home folder |
-| A workspace image with a setup script | A builder, the export, the registry record, the fill, and the overlay | The same as today, for afakt: the image keeps what the script made in the tree, and `mise` and Bazel write into the home folder |
+| A home disk with a copy of the image's home folder | A home disk, which `main` doesn't have, its [first contents](#first-contents-of-the-home-folder), and the image of the row above | The same as with that image. It only has what's in the home folder |
+| A workspace image with a setup script | A builder, the export, the registry record, the hydration, and the overlay | The same as today, for afakt: the image keeps what the script made in the tree, and `mise` and Bazel write into the home folder |
 
 **The first part takes today's agents' image** (proposed), because nobody has to build anything for it. The image has `mise` and Git. The launch has the repository's copy, and the prompt tells the agent to run `.afakt/setup.sh` first. That script installs `bazel` and the tools of the commit hooks, and sets `origin/main`, which `af pr check` compares with. The installed tools aren't on `PATH`. For that reason, the prompt also says to run them with `mise exec --`.
 
@@ -163,9 +163,9 @@ If the setup and the first check take more than 15 minutes (proposed), the next 
 
 **The first part changes none of these** (proposed). If the trial runs out of memory, the agent's `workload.resources` asks for more, which comes with [step 4](../agents/spec/steps.md#steps) of the agent design. A full scratch disk breaks a workload, as [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) explains, so the trial watches that disk too.
 
-## Filling
+## Hydration
 
-The workspace picks the mode of `workspace.populate`. The [VM control API](../workloads/vm-control-api.md#workspace) has the call, its fields, and what the guest does in each mode.
+[Hydration](../../../terms/hydration.md) puts the files into a workspace. The workspace picks the mode of `workspace.hydrate`. The [VM control API](../workloads/vm-control-api.md#workspace) has the call, its fields, and what the guest does in each mode.
 
 | Mode | Used for |
 | --- | --- |
@@ -178,10 +178,10 @@ The workspace picks the mode of `workspace.populate`. The [VM control API](../wo
 The API also has the steps, the limits, and what happens after an error. These are the reasons behind them:
 
 - **The answer comes before the setup script.** In modes that fetch something, if [the open question](#open-question) allows a fetch, the host lets the guest read the one repository with afakt's credential during the call. The setup script is code from the repository. By the time that it starts, that path no longer works.
-- **After a failed fill, nobody knows what's on the new disks,** so afakt never uses them again.
+- **After a failed hydration, nobody knows what's on the new disks,** so afakt never uses them again.
 - **A person or an agent can often repair a failed setup script,** so that alone doesn't fail the workload.
 
-### First contents of the home folder
+## First contents of the home folder
 
 A workspace gets a new home disk when it starts, for each launch of an agent, and when [another agent](index.md#life-of-a-workspace) takes it over. Such a disk is empty. Mounting it would hide what the image has in that folder, such as a shell configuration or a version manager. To avoid that, the guest agent copies the image's home folder to each new disk:
 
@@ -222,7 +222,7 @@ Agents may commit as often as they like. These commits are checkpoints, and neve
 
 - **The agent's Git settings have no effect,** and nothing of the agent's runs.
 - **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without step 3, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml).
-- **`from`** has to be a commit that the guest recorded when it filled the workspace, or a [launch tree](#launch-trees). For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
+- **`from`** has to be a commit that the guest recorded when it hydrated the workspace, or a [launch tree](#launch-trees). For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. For an empty workspace, it's Git's empty tree.
 - **The host sets the limit for a patch,** and enforces it as for every [tunnel](../workloads/vm-control-api.md#frames).
 
 ### The patch in the first part
@@ -238,7 +238,7 @@ In a build, one patch from the start commit to the final files in `/workspace` b
 | How a caller reads it | The result has its size and SHA-256 digest, and `GET /api/v1/agents/{id}/launches/{launch}/patch` returns it | Its callers are those of the result. With a route of its own, the patch doesn't make a read of the result larger |
 | How long the server keeps it | As long as the launch's output | One rule for both |
 
-**There's no fill call yet.** For that reason, `from` is the commit of the copy, which the host names, and `workspaceDiff` doesn't wait for `workspace.populated`. That's the one difference from [the VM control API](../workloads/vm-control-api.md#files-and-repository-operations). The copy's commit has another ID than the caller's, and the same tree. The patch then applies to the caller's commit.
+**There's no hydration call yet.** For that reason, `from` is the commit of the copy, which the host names, and `workspaceDiff` doesn't wait for `workspace.hydrated`. That's the one difference from [the VM control API](../workloads/vm-control-api.md#files-and-repository-operations). The copy's commit has another ID than the caller's, and the same tree. The patch then applies to the caller's commit.
 
 | The launch | Outcome | Patch |
 | --- | --- | --- |
@@ -278,16 +278,16 @@ What becomes of the patch and the archive of `/output` belongs to the design for
 
 ## Open question
 
-**May a fill start from an older image, and fetch the rest from the forge?** An image of the exact commit is often missing, because a build takes minutes. The fetch then needs afakt's token, through the [forge's read route](trust.md#reading-from-the-forge), which would be its second use besides the builder's clone. Recommendation: yes, from the newest image of the default branch only, and the fill runs the setup script again. Only without any image does afakt build one first.
+**May a hydration start from an older image, and fetch the rest from the forge?** An image of the exact commit is often missing, because a build takes minutes. The fetch then needs afakt's token, through the [forge's read route](trust.md#reading-from-the-forge), which would be its second use besides the builder's clone. Recommendation: yes, from the newest image of the default branch only, and the hydration runs the setup script again. Only without any image does afakt build one first.
 
-- **With a yes,** a new commit starts after a fetch and the setup script, and the forge's token also serves a fill, only while afakt's own fetch runs.
+- **With a yes,** a new commit starts after a fetch and the setup script, and the forge's token also serves a hydration, only while afakt's own fetch runs.
 - **With a no,** each new commit waits for a whole build, and the refs that a launch fetches beside its commit have to be in the image, which makes images for each launch and not for each commit.
 
 [The first part](index.md#the-first-part) doesn't depend on the answer, because it has no workspace images and no fetch.
 
 ## Later
 
-- **Submodules and Git's Large File Storage.** A fill refuses a repository with either.
+- **Submodules and Git's Large File Storage.** A hydration refuses a repository with either.
 - **A cache image for each repository,** such as for Bazel, read-only beside the workspace image.
 - **Other private repositories for the agent,** read-only, through the forge's read route.
 
@@ -297,4 +297,4 @@ What becomes of the patch and the archive of `/output` belongs to the design for
 - The patch of an empty workspace lists each file that the work made, and works without Git in the guest's image.
 - A patch with checkpoint commits and with uncommitted changes has both, and leaves out a repository inside the workspace.
 - First contents of the home folder: a copy that somebody interrupts, followed by a second try. A resume that doesn't copy. The warning for files of another user.
-- A fill that fails doesn't leave a disk that a later workload uses.
+- A hydration that fails doesn't leave a disk that a later workload uses.

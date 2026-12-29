@@ -61,7 +61,7 @@ A suspend starts when the virtual machine is gone. The guest saved the disks at 
 | 3. The server records the stored copies, with their generation | `suspending` to `suspended` | `terminating` to `terminated` |
 | 4. The worker deletes all disks of the workload | | |
 
-- **The guest has no part in it.** Its work was done when the workload ended: the [shutdown](../workloads/vm-init.md#shutdown) runs `fstrim`, writes the new generation to `populated.json` and unmounts the disks. `fstrim` matters here, because deleted files then don't take up space in the copy. In a test on Linux, it took 36 ms and cut the saved disks from 108.3 to 7.6 MB.
+- **The guest has no part in it.** Its work was done when the workload ended: the [shutdown](../workloads/vm-init.md#shutdown) runs `fstrim`, writes the new generation to `hydrated.json` and unmounts the disks. `fstrim` matters here, because deleted files then don't take up space in the copy. In a test on Linux, it took 36 ms and cut the saved disks from 108.3 to 7.6 MB.
 - **On the host,** the worker takes the lock of the workload's folder and packs both disks. By then, the virtual machine and its supervisor have ended. The worker never reads the file system in a disk.
 - **A suspend can't fail halfway and leave a workload without its disks.** If the worker crashes, the plain disks are still there, and the next worker repeats step 2 (proposed).
 - **Nothing has to mount a disk again,** because no guest takes part. A disk that the guest couldn't unmount shows at the end of the workload already, and not here.
@@ -70,7 +70,7 @@ A suspend starts when the virtual machine is gone. The guest saved the disks at 
 
 ### Disk generation
 
-The disk generation is a counter on the workspace, which goes up by one at each confirmed save, and so at each end of a workload. `populated.json` on the workspace disk has the number too. The guest compares the two at the next boot, and refuses an old copy of a disk. The counter has nothing to do with the lease generation of the workload.
+The disk generation is a counter on the workspace, which goes up by one at each confirmed save, and so at each end of a workload. `hydrated.json` on the workspace disk has the number too. The guest compares the two at the next boot, and refuses an old copy of a disk. The counter has nothing to do with the lease generation of the workload.
 
 - **The server records the generation at each confirmed save** (proposed), and not only at a suspend. A `start` of an `exited` workload then also finds an older disk.
 - **afakt keeps the stored disks of the last suspend** until the next one replaces them.
@@ -80,7 +80,7 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID. Like any other, it's `waiting` until a worker claims it.
 2. The [scheduler](../workloads/scheduling.md) reserves room on a worker with the same CPU architecture. That worker uses its own copy of the disks, or fetches them from the server's registry. It checks them against the record, and only then claims the workload and decrypts them. In the first version, a worker that has a copy isn't preferred.
 3. It takes a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
-4. Once it has mounted the disks, the guest compares the generation with the one in `populated.json`, before any container starts. It doesn't run the setup script again.
+4. Once it has mounted the disks, the guest compares the generation with the one in `hydrated.json`, before any container starts. It doesn't run the setup script again.
 5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed).
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
 7. Now the server records the workspace as `attached`, and the workload as `running`. A workload without a command waits, as with `start --hold` (proposed).
@@ -175,7 +175,7 @@ That last point only holds if no copy of the key got onto a disk. A Go program c
 2. Next, it decrypts the manifest with the generation from the record. An older manifest fails here.
 3. Each chunk has to match the manifest before the worker decrypts and unpacks it into a new file.
 4. It checks the number of chunks and the size of the disk.
-5. In the guest, the generation in `populated.json` has to be the one that the host names.
+5. In the guest, the generation in `hydrated.json` has to be the one that the host names.
 
 A chunk from another disk or workspace, a missing chunk, a changed order, or a shorter disk fails at one of these steps. A copy that fails counts as missing. The worker then tries the server's registry, and after that the resume fails.
 

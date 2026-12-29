@@ -17,7 +17,7 @@ A **workspace** is the files that afakt keeps for a piece of work after its work
 
 | Page | Covers |
 | --- | --- |
-| [Contents](contents.md) | Where a workspace's files come from: nothing, a repository, or a workspace image. How afakt builds and publishes images, how a workload fills a workspace, and how changes come back out as a patch and an archive |
+| [Contents](contents.md) | Where a workspace's files come from: nothing, a repository, or a workspace image. How afakt builds and publishes images, how a workload hydrates a workspace, and how changes come back out as a patch and an archive |
 | [Suspend and resume](suspend-and-resume.md) | What afakt saves when nobody uses a workspace, where it keeps it, how it encrypts it, disk generations, when another host may resume it, and what's lost |
 | [Trust](trust.md) | What a hostile guest can do with a workspace, and why the host never mounts or reads the file system on a disk that a guest wrote |
 
@@ -58,14 +58,14 @@ A change to the agents' image follows only if the trial finds a need for one. It
 A workspace has files in a workload's disks only while somebody works in it. Still, each side knows only its own part:
 
 - **A workload knows that it has disks and mounts.** It knows each disk's role, size, identity, and whether it's read-only, and where the guest mounts it. It attaches, syncs, and unmounts disks, and a confirmed save tells it that the files are safe. It never decides anything by what's on a disk.
-- **A workspace knows what's on its disks, and what remains after a workload.** It knows where the files came from, the start commit, the image under them, the disk generation, the data key, and where the stored copies are. It decides which mode a fill takes, when to suspend, and where a resume may run.
+- **A workspace knows what's on its disks, and what remains after a workload.** It knows where the files came from, the start commit, the image under them, the disk generation, the data key, and where the stored copies are. It decides which mode a hydration takes, when to suspend, and where a resume may run.
 
 They have to know each other at these points (proposed):
 
 | Point | The workload | The workspace | Why both |
 | --- | --- | --- | --- |
 | Disks | Attaches and mounts the files that it gets, after a check of their identity and size | Supplies its two disks, and the digest of its image | Only the workspace knows which copy is the newest |
-| [Filling](contents.md#filling) | Sends `workspace.populate` with a time limit. After an error, it destroys the machine | Picks the mode, the image, the start commit, and the generation | The mode follows from the workspace's past |
+| [Hydration](contents.md#hydration) | Sends `workspace.hydrate` with a time limit. After an error, it destroys the machine | Picks the mode, the image, the start commit, and the generation | The mode follows from the workspace's past |
 | [Save](suspend-and-resume.md#disk-generation) | Ends its processes, syncs, unmounts, and answers `shutdown` | Records the new generation after a confirmed save, and suspends only after one | A save that isn't confirmed can need a repair first |
 | [Use](suspend-and-resume.md#auto-suspend-delay) | The supervisor, and later the server, measure the time since the last use | Suspends once the auto-suspend delay has passed | Only the workload knows what runs in it |
 | One live workload | The database refuses a second live workload with the same workspace | Resumes only into a new workload | Copies of the files would drift apart |
@@ -76,7 +76,7 @@ They have to know each other at these points (proposed):
 
 | Item | Kept by | Why there |
 | --- | --- | --- |
-| The repository, the ref, the start commit, and the refs that the fill fetched | The workspace's record | The patch compares with the start commit |
+| The repository, the ref, the start commit, and the refs that the hydration fetched | The workspace's record | The patch compares with the start commit |
 | The digest of the workspace image | The workspace's record. It never changes | The changes only make sense on top of that image |
 | The sizes of the workspace and home disks, and the CPU architecture | The workspace's record | Neither the disks nor the programs on them can change |
 | The image that the home folder started from | The workspace's record, and `seed.json` on the disk | The record counts, because the guest can change the disk |
@@ -86,19 +86,19 @@ They have to know each other at these points (proposed):
 
 ## Life of a workspace
 
-![A workspace starts in preparing. When the fill answers, it's attached. After the auto-suspend delay, or a delete that keeps the workspace, it moves to suspending, and to suspended once the copy is stored. A resume moves it to resuming, and to attached when the new workload is ready, or back to suspended if the resume fails. A delete of the workspace moves an attached or a suspended one to deleted. From preparing, it moves there when the workload ends before a fill succeeds. An attached workspace goes to lost with its workload, and a suspended one when no copy remains.](./lifecycle.d2)
+![A workspace starts in preparing. When the hydration answers, it's attached. After the auto-suspend delay, or a delete that keeps the workspace, it moves to suspending, and to suspended once the copy is stored. A resume moves it to resuming, and to attached when the new workload is ready, or back to suspended if the resume fails. A delete of the workspace moves an attached or a suspended one to deleted. From preparing, it moves there when the workload ends before a hydration succeeds. An attached workspace goes to lost with its workload, and a suspended one when no copy remains.](./lifecycle.d2)
 
 | State | Meaning |
 | --- | --- |
-| `preparing` | afakt gets its image and makes its disks, and a workload fills it |
+| `preparing` | afakt gets its image and makes its disks, and a workload hydrates it |
 | `attached` | A workload has its disks, also an `exited` one |
 | `suspending`, `resuming` | On the way |
 | `suspended` | No workload has it. Its disks are in storage |
 | `deleted` | Somebody deleted it. Final |
 | `lost` | Its files no longer exist. Final, unless an operator restores an older copy |
 
-- **A workspace comes with a workload.** `create` and a launch make a new one unless they name one. With `--repo` and `--ref`, it starts from that commit, and without them it's empty. A fill that fails gets a new machine and new disks. If the workload ends before a fill succeeds, afakt deletes the workspace, because it never had files (proposed).
-- **It's `attached` from the answer of the fill.** It stays so while its workload is `exited`, because the disks are still on that host, and `start` boots a new virtual machine on them.
+- **A workspace comes with a workload.** `create` and a launch make a new one unless they name one. With `--repo` and `--ref`, it starts from that commit, and without them it's empty. A hydration that fails gets a new machine and new disks. If the workload ends before a hydration succeeds, afakt deletes the workspace, because it never had files (proposed).
+- **It's `attached` once the hydration has answered.** It stays so while its workload is `exited`, because the disks are still on that host, and `start` boots a new virtual machine on them.
 - **It's suspended after the [auto-suspend delay](suspend-and-resume.md#auto-suspend-delay),** or by `afakt workload delete` without `--discard`. The workload terminates, and the disks go into storage. [Termination](../workloads/lifecycle.md#termination) has the workload's side.
 - **A resume creates a new workload,** with a new ID. Each workload is a new virtual machine, so nothing that was in memory comes back.
 - **`afakt workspace delete` deletes it,** and so does a [termination](../workloads/lifecycle.md#termination) that discards the workspace. A delete refuses with `workload-busy` while a launch runs, and with `workspace-busy` while the workspace is `suspending` or `resuming`. It deletes the data key too. Without the key, nobody can read a stored copy.
@@ -130,16 +130,16 @@ In afakt's first design, workspaces had workflows of their own. These pages keep
 | The home disk, and its first contents from the image | Planned | Later. It waits for workspaces. A build doesn't need a saved home folder. Its own is on the scratch disk |
 | Suspend and resume, with encrypted copies | Planned | Later. It waits for workspaces, the home disk, a final [stored format](suspend-and-resume.md#the-stored-format), and the workspace's key in the secret store |
 | Another agent that takes over a workspace | Planned | Later. It waits for workspaces with a home disk, and [step 9](../agents/spec/steps.md#steps) of the agent design |
-| Workspace images, their build, and filling a workspace from one | Planned | Later. It waits for the trial to show that a cold build is too slow, and for builder workloads |
+| Workspace images, their build, and hydrating a workspace from one | Planned | Later. It waits for the trial to show that a cold build is too slow, and for builder workloads |
 | Attaching a published image to a virtual machine that already runs | Planned | Later. It waits for workspace images and a [warm pool](../workloads/lifecycle.md#warm-pool). It stays the primary way then |
-| A fill from an older image, with a fetch from the forge | [Open](contents.md#open-question) | Later. It waits for the operator's answer, and for workspace images |
+| A hydration from an older image, with a fetch from the forge | [Open](contents.md#open-question) | Later. It waits for the operator's answer, and for workspace images |
 
 ## On main
 
 This comes from reading the code:
 
 - **A local workload has one disk for `/workspace`,** a copy of a blank template. The guest formats it at the first boot, once the host has checked that the copy has only zeros (`formatsWork` and `firstBoot` in `internal/adapter/outbound/vmprovider/main.go`). [Storage in a local workload](../../../../manual/explanation/workloads/storage.md) describes it for users.
-- **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** without its history. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.populate` yet.
+- **`create --local --repo PATH` copies the checked-out commit into `/workspace`,** without its history. The host sends a Git bundle to a shell script in the guest, over `exec` (`internal/app/workload/repository.go`). There's no `workspace.hydrate` yet.
 - **`delete` removes the disk with the workload.** The database has no table for workspaces. Nothing used the old one, and `internal/adapter/outbound/store/*/migrations/0019_drop_unused_tables.up.sql` drops it.
 
 ## Draft records
@@ -180,8 +180,8 @@ These pages also describe approved requirements:
 
 | Fault | Leads to | Handled by | Response | Severity | Probability | Criticality |
 | --- | --- | --- | --- | --- | --- | --- |
-| A fill fails or runs out of time | Can't start | Supervisor | Fail. It destroys the virtual machine and never uses the new disks again | 2 | 2 | 4 |
-| The setup script fails during a fill | Work blocked | Workload | None. The report says so, and the launch goes on | 1 | 3 | 3 |
+| A hydration fails or runs out of time | Can't start | Supervisor | Fail. It destroys the virtual machine and never uses the new disks again | 2 | 2 | 4 |
+| The setup script fails during a hydration | Work blocked | Workload | None. The report says so, and the launch goes on | 1 | 3 | 3 |
 | The build of a workspace image fails | Can't start | Server | Fail. It publishes nothing, the last image stays, and a build on demand fails its launch | 2 | 3 | 6 |
 | The worker stops while it packs | Not cleaned up | Worker | Retry. The plain disks are still there, and the next worker packs them | 2 | 2 | 4 |
 | A stored copy fails a check | Can't start | Worker | Retry with the server's registry, and then fail. The workspace stays `suspended` | 3 | 1 | 3 |

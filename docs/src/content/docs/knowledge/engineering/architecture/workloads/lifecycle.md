@@ -159,7 +159,7 @@ Without `--type`, a workload with a command is a `job`, and one without is `empt
 | 3 | Choose a worker. That one downloads missing images and claims the workload, which is now `provisioning`. Its `ttl` starts to count. See [Workload scheduling](scheduling.md) | Server, then worker |
 | 4 | Take a virtual machine from the [warm pool](#warm-pool), or boot one. See [Supervision](supervision.md#start) | Worker |
 | 5 | Prepare the disks and attach them | Worker, then supervisor |
-| 6 | Fill the workspace, and a new home disk from the image. See [Filling](../workspaces/contents.md#filling) | Guest agent |
+| 6 | Hydrate the workspace, and copy the image's home folder to a new home disk. See [Hydration](../workspaces/contents.md#hydration) | Guest agent |
 | 7 | Wait for the add-ons to pass their checks | Proxy |
 | 8 | Create the containers | Guest agent, when the proxy asks |
 
