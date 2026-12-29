@@ -11,4 +11,4 @@ generated:
 updated: "2026-12-29"
 ---
 
-The levels build on each other: `none`, then memory, then the [agent session](agent-session.md). *Memory* is what a harness notes for itself to read in a later conversation. The workspace stays at every level, and afakt writes the settings again from the [agent spec](agent-spec.md). afakt has only `none` in its first design. [The agent spec](../rfcs/0006-agent-spec/index.md#memory-and-sessions-across-launches) has the plan.
+The levels build on each other: `none`, then memory, then the [agent session](agent-session.md). *Memory* is what a harness notes for itself to read in a later conversation. The workspace stays at every level, and afakt writes the settings again from the [agent spec](agent-spec.md). afakt has only `none` in its first design. [The agent spec](../rfcs/0006-agent-spec/later-launches.md#home-folder) has the plan.

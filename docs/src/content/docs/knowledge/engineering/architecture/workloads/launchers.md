@@ -66,6 +66,8 @@ Inputs, files, and outputs never go through a workflow. Temporal keeps everythin
 | Find out before the start that no worker can run it | The [check](scheduling.md#a-spec-that-fits-nowhere) against all registered workers | New |
 | Decide when it may start | `priority`, and a [hold](#a-hold) that the launcher sets and releases. A launcher in the server can also pass on the age of its own record, so a second workload for the same work keeps its place in the queue. The API doesn't have that option | New |
 | Give it files | `run_files` with their paths, which are there before the main process starts. The spec only refers to them | Designed |
+| Give it files at other paths, such as the settings of its program | [`files`](model.md#files-of-a-launcher) with path, owner, and a reference to the content. The guest writes them before each start of the main process | New |
+| Start without what the last start left in the home folder | A setting of the start that gives it a new home disk from the image. A new workload without a workspace always has one | New |
 | Give its main process an input that's complete before the start | A reference in the spec. The worker passes the content to the process and closes the input | New. On `main`, the prompt goes to the worker through Temporal |
 | Talk to its main process | A stream with input and output, [`attach`](command-execution.md). It can close the input, and continue after a lost connection. A lost connection never closes the input by itself. A launcher can also keep the input to itself, and then everybody else only reads. A new owner of the input shuts out the one before | Designed. On `main`, only the worker has it |
 | Read the output later | The stored output of the main process, also after the end | Designed |

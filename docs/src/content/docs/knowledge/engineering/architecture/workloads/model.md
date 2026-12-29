@@ -171,6 +171,7 @@ The database `db` is a sidecar and starts first. When its port accepts connectio
 | `default_container` | The container that `exec`, `shell`, and `logs` use when nobody names one | The first main container |
 | `volumes` | Named storage, up to 128 entries | None |
 | `run_files` | References to stored files for `/input` and `/context`, with their paths. See [Volumes](#volumes) | Both folders are empty |
+| `files` | Files at other paths, which only a launcher in the server can set. See [Files of a launcher](#files-of-a-launcher) | None |
 | `init_containers`, `containers` | Up to 128 entries each | See [Types](#types) |
 
 ### Fields of a container
@@ -325,7 +326,7 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 | Kind | Contents | Lifetime |
 | --- | --- | --- |
 | `workspace` | `/workspace` and `/output` | The workspace. A stop and a suspend keep it |
-| `home` | The whole home folder. The image of the default container fills it once | The workspace. A stop and a suspend keep it |
+| `home` | The whole home folder. The image of the default container fills it once | The workspace. A stop and a suspend keep it. A start can have a new one, as each launch of an agent does |
 | `run_files` | `/input` and `/context`, read-only. afakt writes them before the main process starts | One start of the workload |
 | `scratch` | A folder that starts with the image's files at that path | The workload. A stop keeps it, and a suspend doesn't |
 | `image` | The files of an image, by digest. Unless the mount is read-only, changes go to scratch | The workload |
@@ -337,6 +338,21 @@ The last two are afakt's own containers. A spec can't name them, and the status 
 - **Only the guest agent mounts disks.** The host attaches them (at the boot or later). The guest never fetches an image, so a volume can only use a disk that the worker already has.
 
 [VM disks](vm-disks.md) has the disks behind the volumes, and [Container filesystem](container-filesystem.md) has what a container sees.
+
+### Files of a launcher
+
+A program can need files outside `/input` and `/context`, such as its settings. For that, a launcher passes `files` (proposed). The API of workloads doesn't have this field yet.
+
+| Part | Rule |
+| --- | --- |
+| Number and size | Up to 32 files and 1 MiB together |
+| `path` | Follows the [rule for paths](#rules). The guest replaces a file that's there |
+| Content | A reference to stored content, with its digest |
+| `owner` | `root` or `run`. A file of `root` gets the mode `0644`, and one of the run user gets `0600` |
+| Folders that are missing | The guest makes them with the same owner, and the mode `0755` or `0700` |
+| When | Before each start of the main process, in the default container. If the guest can't write a file, the start fails before the process runs |
+
+The guest never follows a symbolic link on the way to a path, because an earlier program may have left one. The main process can't change a file of `root`, or a file in a folder of `root`.
 
 ## Resources
 

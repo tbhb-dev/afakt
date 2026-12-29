@@ -24,36 +24,37 @@ How far can you trust a way of rendering? These labels say:
 
 | Label | Meaning |
 | --- | --- |
-| Measured | A trial of the real harness showed the effect, with the version in the table below |
+| Tried | A trial of the real harness showed the effect, but with an older version, or outside a workload. The table below says which |
 | Documented | The vendor's documentation, or the source of the harness or its adapter, says so. Nobody has tried it here |
 | Unknown | Neither |
 
-One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowed_commands`, `denied_tools`, and `repository_settings` with `none`. **afakt accepts a restriction for a harness and mode only after a test of the real program has shown it** (proposed). Until then, a spec with it gets an error that has the name of the field. Before a launch with a restriction uses a new version of that harness in the [image](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses), the test runs again. Documentation is enough for a setting that only expresses a wish, such as `model`.
+One kind of setting matters most here. A *restriction* is a setting that takes something away: `allowed_commands`, `denied_tools`, and `repository_settings` with `none` or `text`. **For those, none of the labels is enough.** afakt accepts one for a harness and mode only after a test in a workload, with the harness of the [image](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses), has shown it (proposed). Until then, a spec with it gets an error that has the name of the field. A new version of the harness needs the test again. For a setting that only expresses a wish, such as `model`, documentation is enough.
 
-As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravity (`agy`) 1.6.4, without an ACP adapter yet. The next table has the versions behind each measured cell.
+As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravity (`agy`) 1.6.4, without an ACP adapter yet.
 
 | Setting | Claude headless | Claude ACP | Codex headless | Codex ACP | agy headless | agy ACP |
 | --- | --- | --- | --- | --- | --- | --- |
-| `model` | Measured | Documented | Measured | Documented | Documented | Measured |
-| `effort` | Measured | Documented | Measured | Documented | Documented | Unknown |
+| `model` | Tried | Documented | Tried | Documented | Documented | Tried |
+| `effort` | Tried | Documented | Tried | Documented | Documented | Unknown |
 | `instructions` | Documented | Documented | Documented | Documented | Documented | Documented |
-| `allowed_commands` | Measured | Unknown | Measured | Unknown | Unknown | Unknown |
-| `denied_tools`: `web` | Documented | Documented | Documented | Documented | Unknown | Unknown |
-| `denied_tools`: `subagents` | Documented | Documented | Documented | Documented | Unknown | Unknown |
-| Gateway in `mcp_servers` | Measured | Measured | Measured | Measured | Measured | Measured |
-| No server from the repository | Measured | Documented | Documented | Unknown | Unknown | Unknown |
-| `repository_settings`: `none` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| `allowed_commands` | Tried | Unknown | Tried | Unknown | Unknown | Unknown |
+| `denied_tools`: `web` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| `denied_tools`: `subagents` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| Gateway in `mcp_servers` | Tried | Tried | Tried | Tried | Tried | Tried |
+| No server from the repository | Tried | Documented | Documented | Unknown | Unknown | Unknown |
+| `repository_settings`: `text` | Documented | Documented | Documented | Unknown | Unknown | Unknown |
+| `repository_settings`: `none` | Documented | Documented | Unknown for skills | Unknown | Unknown | Unknown |
 
-| Measured cell | Versions of the trial |
+| Tried cell | What the trial ran |
 | --- | --- |
-| Claude headless and Codex headless, each measured setting except the gateway and servers | Those of the image, outside a workload, against a program that plays the model's API |
+| Claude headless and Codex headless: `model`, `effort`, and `allowed_commands` | The versions of the image, outside a workload, against a program that plays the model's API. The hook was a stand-in for `af agent check-command` |
 | `model`, agy ACP | `agy` 1.6.0 |
 | Gateway, Claude, both modes | Claude Code 2.1.347, and `claude-agent-acp` 0.118.1 |
 | Gateway, Codex, both modes | Codex 0.179.0, and `codex-acp` 2.16.1 with Codex 0.178.0 |
 | Gateway, agy, both modes | `agy` 1.6.1 |
 | No server from the repository, Claude headless | Claude Code 2.1.347 |
 
-In the first build, tests cover the restrictions for headless Claude Code and Codex. For `agy`, the server refuses each one. The [order of work](steps.md#trials) lists the other tests.
+For `agy`, the server refuses each restriction. The [order of work](steps.md#trials) lists the tests.
 
 ## Commands
 
@@ -63,13 +64,13 @@ In the first build, tests cover the restrictions for headless Claude Code and Co
 | Claude ACP | The adapter `claude-agent-acp`, with `CLAUDE_CODE_EXECUTABLE` set to the image's `claude` |
 | Codex headless | `codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox -`, with the prompt as the input |
 | Codex ACP | The adapter `codex-acp`, with `CODEX_PATH` set to the image's `codex` |
-| agy headless | `agy --dangerously-skip-permissions --sandbox=false --output-format stream-json -p PROMPT` |
+| agy headless | `agy --dangerously-skip-permissions --sandbox=false --input-format stream-json --output-format stream-json`, with the prompt as one JSON line of the input |
 | agy ACP | `agy acp --stdio --dangerously-skip-permissions --sandbox=false` |
 
-- **Every path is absolute,** because these commands don't go through a shell. The variable in front of `claude` is the one that launches have today. It lets a headless run wait for its background tasks.
+- **These commands don't go through a shell.** In the workload, each program has its absolute path. The tables leave it out. The variable in front of `claude` is the one that launches have today. It lets a headless run wait for its background tasks.
 - **afakt always writes `mcp.json` and `settings.json`** for headless Claude Code, also when they're empty. Their folder belongs to `root`, so the agent can't change the settings of the harness that runs it.
 - **Headless Codex loses `--ignore-user-config`** with the files. That option skips `$CODEX_HOME/config.toml`, where afakt's settings are. The home folder is new for each launch, so no other user's file is there.
-- **Headless `agy` takes the prompt as an argument.** Linux limits one argument to 128 KiB. For that reason, the server refuses a longer prompt for headless `agy` and names `prompt` (proposed), unless a trial shows that `agy` reads it from its input.
+- **Headless `agy` gets the prompt on its input too,** as `{"event":"user","message":{"content":"…"}}`. Its documentation describes this way, and nobody has tried it here. An argument can't hold it, because a workload's whole command has a limit of 32 KiB, and a prompt must not go through a workflow. If trial 6 fails, there's no headless `agy`.
 - **The Claude ACP adapter gets its options in `session/new`,** in `_meta.claudeCode.options`. Below, *options* means that object.
 - **An ACP session must not stop to ask.** After `session/new`, afakt sets the adapter's mode: `bypassPermissions` for Claude Code, and the mode with full access for Codex. `agy` gets that from its option.
 
@@ -92,7 +93,9 @@ If the spec leaves a value out, afakt passes nothing. The harness then picks its
 
 `--effort` works in the image's Codex, 0.180.0. Older versions may refuse it, as 0.177.4 does.
 
-`CLAUDE_CODE_EFFORT_LEVEL` wins over `--effort`, and `ANTHROPIC_MODEL` may win over a session option. afakt sets neither, and refuses both as variables from a caller or a profile.
+`CLAUDE_CODE_EFFORT_LEVEL` wins over `--effort`, and `ANTHROPIC_MODEL` may win over a session option. afakt sets neither, and a spec has no field for variables. The [rule for images](fields.md#restrictions-and-the-image) says what happens with those of an image.
+
+If a model doesn't accept the effort, the launch ends with `harness-failed`.
 
 ## Instructions
 
@@ -107,29 +110,34 @@ All four add to what the harness has. None replaces its own system prompt. Witho
 
 ## Allowed commands
 
-This is the design of the plan for the first build of this setting, unchanged.
-
-One hook calls `af agent check-command` before each shell command, and the list is in the variable `AFAKT_ALLOWED_COMMANDS`, set with `env` before the harness.
+One hook calls [`af agent check-command`](allowed-commands.md) before each shell command, and the list is in the variable `AFAKT_ALLOWED_COMMANDS`, set with `env` before the harness.
 
 | Harness and mode | What afakt adds |
 | --- | --- |
-| Claude headless | `--setting-sources ""`, and in the settings file `disableAllHooks: false` with a hook on `PreToolUse` and `PreSkillShellCommand`, matcher `Bash\|PowerShell`, command `af agent check-command \|\| exit 2`, and `onFailure: "block"` |
+| Claude headless | `--setting-sources ""`, and in the settings file `disableAllHooks: false` with a hook on `PreToolUse` and `PreSkillShellCommand`, matcher `Bash\|PowerShell`, command `/usr/local/bin/af agent check-command \|\| exit 2`, and `onFailure: "block"` |
 | Codex headless | `-c 'hooks.PreToolUse=[…]'` with matcher `Bash` and the same command and `onFailure`, `-c 'projects={"/workspace"={trust_level="untrusted"}}'`, and `--dangerously-bypass-hook-trust` |
 | Claude ACP, Codex ACP, agy | Refused |
 
 The list limits the shell commands that the harness starts. It doesn't limit what an allowed program starts itself, edits of files, or web access. It prevents mistakes, and the workload stays the security boundary. In `agy`, a hook that fails lets the command run, so this design has no way for it.
 
-`--dangerously-bypass-hook-trust` lets every hook that Codex finds run. With the repository untrusted and a new home folder, the only hook is afakt's. An earlier trial advised against this option, because hooks of the home folder, the repository, or a plugin could run. Here, none of the three can bring one. Without it, Codex also skips afakt's own hook, with no message, and every command runs.
+`--dangerously-bypass-hook-trust` lets every hook that Codex finds run. Without it, Codex skips afakt's own hook with no message, and every command runs. The repository is untrusted and the home folder is new, so at the start the only hook is afakt's. The agent could write another one into its home folder during the launch. Trial 2 checks whether Codex then loads it.
+
+From step 5 on, the hook can go into `/etc/codex/requirements.toml` instead, with `allow_managed_hooks_only = true`. According to Codex's source, such a hook runs without the bypass, and all others are off.
 
 ## Denied tools
 
 | Harness | `web` | `subagents` |
 | --- | --- | --- |
 | Claude, both | `permissions.deny` with `WebSearch` and `WebFetch` in the settings | `permissions.deny` with `Agent` |
-| Codex, both | `web_search = "disabled"` in `config.toml` | `features.multi_agent = false` in `config.toml` |
+| Codex headless | `--web-search disabled` | `--no-subagents`, and `-c features.multi_agent_v2=false` for the newer kind |
+| Codex ACP | Refused until a trial | Refused until a trial |
 | agy | Refused. `permissions.deny` with `read_url(*)` and `execute_url(*)` may do it | Refused |
 
-For Claude ACP, afakt passes the same names in `disallowedTools` of the options. A tool that's gone doesn't stop a shell command from reaching the web. For that, the workload has [network rules](../../engineering/architecture/workloads/network-policies.md).
+**For Codex, these have to be arguments.** A trusted repository's `.codex/config.toml` wins over the one in the home folder, and could turn both tools on again. Arguments win over both files.
+
+For Claude ACP, afakt passes the same names in `disallowedTools` of the options.
+
+**Denying `web` isn't the same as closing the network.** The web search of Claude Code and Codex runs at the provider, so [network rules](../../engineering/architecture/workloads/network-policies.md) of the workload don't stop it. The other way round, a denied tool doesn't stop a shell command from reaching the web. An agent without any web access needs both.
 
 ## Tools from the gateway
 
@@ -147,34 +155,56 @@ The harness gets at most one Model Context Protocol (MCP) server from afakt. Its
 **Servers of the repository.** afakt's gateway never serves one. Where a harness has a switch, afakt also keeps it from starting:
 
 - **Claude Code:** `--strict-mcp-config`. A trial showed it for headless mode. Over ACP, without it, the planted servers started.
-- **Codex:** the image's `/etc/codex/requirements.toml` allows only `afakt`, by its address (proposed). Codex's documentation says that it disables every other server. It doesn't name servers of a repository or the server that the ACP adapter drives, and it doesn't say that the process never starts. Without that, a trial over ACP loaded a server from `.codex/config.toml`. The file also stops a server of your own in a `codex` that you start yourself in that image.
+- **Codex:** `/etc/codex/requirements.toml` allows only `afakt`, by its address (proposed). afakt writes this file for each launch and keeps the image's `daemon_updates = false` in it. Codex's documentation says that it disables every other server. It doesn't name servers of a repository or the server that the ACP adapter drives, and it doesn't say that the process never starts. Without that, a trial over ACP loaded a server from `.codex/config.toml`.
 - **agy:** nobody has found a switch. A trial loaded servers from `.agents/mcp_config.json` and `.gemini/settings.json` in both modes. Such a server runs inside the workload, with no more rights than a shell command of the agent. afakt doesn't accept restrictions for `agy`, so such a server can't get around one.
 
 ## Repository settings
 
-`repository_settings` says whether the harness loads what the repository has for it: instructions such as `CLAUDE.md` or `AGENTS.md`, settings, hooks, and skills. MCP servers aren't part of it. The default is `all`.
+`repository_settings` says which of the repository's files for a harness it loads. MCP servers aren't part of it.
 
-| Harness and mode | `all` | `none` |
+| Value | Instructions, such as `CLAUDE.md` or `AGENTS.md`, and skills | Settings and hooks |
 | --- | --- | --- |
-| Claude headless | `--setting-sources user,project,local` | `--setting-sources user`, or `""` with `allowed_commands` |
-| Claude ACP | `settingSources` in the options, with the same values | The same |
-| Codex headless | Nothing to add. The image trusts `/workspace` | `trust_level="untrusted"` for `/workspace`, with precedence over the image's file |
-| Codex ACP | The same | Refused. The adapter read a repository's settings without a trust entry, and it's unknown whether this entry stops it |
-| agy | Nothing to add | Refused, without a known switch |
+| `all`, the default | Loaded | Loaded |
+| `text`, the default with `allowed_commands` | Depends on the harness | Never |
+| `none` | Never | Never |
 
-With Codex, `all` doesn't run hooks of the repository that nobody has trusted. That's Codex's own rule. With `none`, its source skips `AGENTS.md` of an untrusted folder. Whether it also skips skills in `.agents/skills` is unknown, so the test of `none` has to plant one. If they still load, the server refuses `repository_settings: none` for Codex (proposed). The one exception is a spec with `allowed_commands`, whose list checks the commands of a skill too.
+**A list of commands needs `text` or `none`,** because a hook or a setting of the repository could get around the list. Text can't, because the hook checks each command that comes from it. It can still influence the agent.
+
+| Harness and mode | `all` | `text` | `none` |
+| --- | --- | --- | --- |
+| Claude headless | `--setting-sources user,project,local` | `--setting-sources ""`, which also leaves out the text | The same as `text` |
+| Claude ACP | `settingSources` in the options, with the same values | The same | The same |
+| Codex headless | Nothing to add. The image trusts `/workspace` | `trust_level="untrusted"` for `/workspace`, as an argument. Codex then skips `AGENTS.md`, and may load skills | Refused until trial 4 shows that skills stay out |
+| Codex ACP | The same | Refused. The adapter read a repository's settings without a trust entry, and it's unknown whether this entry stops it | Refused |
+| agy | Nothing to add | Refused, without a known switch | Refused |
+
+With Codex, `all` doesn't run hooks of the repository that nobody has trusted. That's Codex's own rule. For `none`, its source has no switch for the skills of a repository, and its tests keep their folders for an untrusted one.
+
+**The harness obeys what's in the workspace at that moment,** and not only what the commit had. With `all`, that includes a file that the agent itself wrote during the launch. Claude Code and Codex started a program that such a file named.
 
 ## Files that afakt writes
 
-The workload writes these [files](fields.md#home-folder-and-files) before the main process starts. afakt writes only those that the spec needs.
+The workload writes these [files](fields.md#files-that-afakt-writes) before the main process starts. afakt writes only those that the spec needs.
 
 | Harness | Files |
 | --- | --- |
 | Claude | `/etc/afakt/claude/settings.json`, `instructions.md`, and `mcp.json` |
-| Codex | `~/.codex/config.toml`, and `/etc/codex/requirements.toml` if the image doesn't have the allowlist |
+| Codex | `~/.codex/config.toml` with `instructions` and the gateway, and `/etc/codex/requirements.toml` with the allowlist and the image's own entry |
 | agy | `~/.gemini/GEMINI.md`, `~/.gemini/config/mcp_config.json`, and `~/.gemini/antigravity-cli/settings.json` |
 
 The last file of `agy` is in the image too, with the trust in `/workspace`. If afakt writes it, its file keeps that entry.
+
+## The answer
+
+The adapter reads the stored output after the end, and takes [`answer`](fields.md#the-result) from it:
+
+| Harness, headless | Answer | The turn is complete | The turn failed |
+| --- | --- | --- | --- |
+| Claude Code | The whole standard output | Exit code 0 | Any other exit code |
+| Codex | `text` of the last `item.completed` with an `agent_message`, in the last turn | `turn.completed` | `turn.failed`, or no `turn.completed` |
+| agy (documented) | `result.response` of the event `result` | `result.status` is `SUCCESS` | Any other status, or no event `result` |
+
+The first two are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`, which is then `output-missing`. An event `step_update` with `DONE` only ends a step. If the stored output isn't complete, the adapter doesn't guess, and the launch ends with `output-incomplete`.
 
 ## Examples
 

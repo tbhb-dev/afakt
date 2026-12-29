@@ -25,15 +25,13 @@ A spec has to name `harness`, `llm_profile`, and `prompt`. Each other one has a 
 | Field | Type and limit | Left out |
 | --- | --- | --- |
 | `harness` | `claude`, `codex`, or `agy` | Refused |
-| `llm_profile` | `PROVIDER:NAME`, of a provider that the harness accepts | Refused |
-| `other_llm_profiles` | Up to 7 more profiles that a later message may pick (proposed) | None |
+| `llm_profile` | `PROVIDER:NAME`, of [the harness's provider](#providers) | Refused |
 | `mode` | `acp` or `headless` | `acp`, once the server has it. Before that, `headless`, and `acp` gets `400` |
 | `model` | 1 to 64 characters from letters, digits, and `. _ : / [ ] -`, of which the first is a letter or digit | The harness decides |
 | `effort` | `low`, `medium`, `high`, `xhigh`, or `max` | The harness decides |
 | `prompt` | Text, up to 256 KiB, not empty, without NUL | Refused |
 | `time_limit` | A duration from `1m` to `2h`, for each launch | `30m` |
 | `harness_settings` | See the next table | Every default |
-| `carry_over` | `none`, `memory`, or `session`. The first build answers `400` to the last two. See [Later stages](index.md#later-stages) | `none` |
 | `workload` | A workload spec with the accepted keys below | The defaults of the agent |
 
 Files for `/input` or `/context` and a work key aren't part of the first build. They join the spec with [the run's folders](../../engineering/architecture/agents/execution.md#the-runs-folders) and with work management. Put the task in `prompt`.
@@ -41,26 +39,46 @@ Files for `/input` or `/context` and a work key aren't part of the first build. 
 | `harness_settings` | Type and limit | Left out |
 | --- | --- | --- |
 | `instructions` | Text up to 32 KiB, added to the harness's own instructions (proposed) | None |
-| `allowed_commands` | List of `{"command": …, "refused_options": […]}`, at most 8 KiB. `[]` allows none, and `null` gets `400` | Every command |
+| `allowed_commands` | List of `{"command": …, "refused_options": […]}`, at most 8 KiB. `[]` allows none, and `null` gets `400` | Every command. See [Allowed commands](allowed-commands.md) |
 | `denied_tools` | List of `web` and `subagents` | None denied |
 | `mcp_servers` | Names of Model Context Protocol (MCP) servers at the gateway. A list with names gets `400` until afakt has a gateway | None |
-| `repository_settings` | `all` or `none` | `all`, but `none` with `allowed_commands`. The server refuses `all` together with `allowed_commands` |
+| `repository_settings` | [`all`, `text`, or `none`](rendering.md#repository-settings) | `all`, but `text` with `allowed_commands`. The server refuses `all` together with `allowed_commands` |
 
 `workload` accepts these keys (proposed):
 
-- `resources`, `worker_selector`, and `priority`. Until [the scheduler exists](../../engineering/architecture/workloads/scheduling.md#the-split), a spec has `worker` in place of the last two.
-- `repository`, as `{"folder": …, "commit": …}`: an absolute path on the server's computer and a whole commit ID. Without it, the workspace is empty.
-- One container with `name` and `image`.
-
-Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. Without `image`, the agent gets [afakt's image with the harnesses](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses). Until afakt publishes that image, a spec has to name one by its digest (proposed). The fields and their meaning are those of the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload).
-
-## What can change later
-
-| Fixed with the agent | A message may choose | Recorded for each launch |
+| Key | Value | Left out |
 | --- | --- | --- |
-| `mode`, `time_limit`, `harness_settings`, `workload`, and the list of profiles | `harness`, `llm_profile` from the list, `model`, `effort`, `carry_over` | Each of them, with the value that the launch ran with |
+| `resources` | `vcpus` and `memory` | The defaults of a workload |
+| `worker` | The worker's name. It goes once [the scheduler exists](../../engineering/architecture/workloads/scheduling.md#the-split) | Refused |
+| `worker_selector`, `priority` | From the scheduler on, in place of `worker` | Any worker that fits, and `normal` |
+| `repository` | `{"folder": …, "commit": …}`: an absolute path on the server's computer, and a whole commit ID | An empty workspace |
+| `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../../engineering/architecture/agents/execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
 
-Rights, tools, MCP servers, and commands can only get narrower. In the first build, no route changes them, so each launch has those of the spec. `model` and `effort` are no rights, and may differ in both directions.
+Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload model](../../engineering/architecture/workloads/model.md#fields-of-the-workload).
+
+**The workspace has the commit without its history.** A `git show` there prints every file as new. Put the change itself into the prompt of a review, with the IDs of both commits. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
+
+### Providers
+
+| `harness` | Provider in `llm_profile` |
+| --- | --- |
+| `claude` | `claude-code` |
+| `codex` | `codex` |
+| `agy` | `agy` |
+
+These are the sign-ins with a subscription. Providers with an API key come later.
+
+### Restrictions and the image
+
+`allowed_commands`, `denied_tools`, and `repository_settings` with `text` or `none` only take something away. For a spec with one of them, **the image has to be one that afakt's tests of these restrictions ran with**. A release of afakt has the digests of these images (proposed). For any other image, the server answers `400` with the restriction's name. Why so strict? In another image, the harness could have another version, or a variable could move the folder of its settings. The restriction would then fail without an error.
+
+`instructions` need such an image too, because afakt has to know the paths. An agent without restrictions and instructions can use any image that has the harness. That image's own variables then count, for example for the model.
+
+## One launch for each agent
+
+In the first build, creating an agent also creates its only launch. For another try or more work, a caller creates another agent. After its launch, an agent is idle, until somebody deletes it or its retention time has passed (proposed).
+
+[Later launches](later-launches.md) has the design for more: messages, further profiles, and what a launch keeps from the one before.
 
 ## Routes
 
@@ -69,37 +87,39 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /api/v1/agents` | The agent spec | `202` with `agent_id` and `launch_id`, and `Location` of the launch |
-| `POST /api/v1/agents/{id}/messages` | `prompt`, and any of `harness`, `llm_profile`, `model`, `effort`, `carry_over` | `202` with `agent_id` and the `launch_id` that gets the message |
 | `POST /api/v1/agents/{id}/stop` | None | `204`, also when no launch is open |
-| `GET /api/v1/agents/{id}` | | The spec as sent, and with every default filled in |
+| `GET /api/v1/agents/{id}` | | The spec as sent, and with every default filled in. Also the entry of its newest launch |
 | `GET /api/v1/agents/{id}/launches` | | The agent's launches, the newest first |
-| `GET /api/v1/agents/{id}/launches/{launch}` | | The entry of the list of launches, and after the end also `exit_code`, `stdout`, `stderr`, and what the launch ran with |
+| `GET /api/v1/agents/{id}/launches/{launch}` | | The entry of the list of launches, and after the end also [the result](#the-result) |
 | `GET /api/v1/agent-launches` | | The [list of launches](states.md#the-list-of-launches) of all agents |
 
-An agent has no end of its own. After a launch it's idle, until somebody deletes it or its retention time has passed (proposed). At most one launch of an agent is open at a time. A message has these effects:
+A stop before the claim takes the launch off the waiting list, and nothing of it ever runs. A stop after that ends the workload. The outcome is `cancelled` in both cases, unless the harness had already ended.
 
-| Launch | Message |
+While a launch waits, its `reason` says for what, and `created_at` since when. Its place in the queue and a change of its priority belong to [its workload](../../engineering/architecture/workloads/scheduling.md), whose ID is in the entry.
+
+## The result
+
+| Field | Value |
 | --- | --- |
-| None open | Starts a new launch. Each choice that it leaves out comes from the spec, and not from the launch before |
-| Open over the Agent Client Protocol (ACP), message without choices | The session owner passes it on in its turn |
-| Open over ACP with choices, or open and `headless` | `409 agent-busy` |
+| `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
+| `exit_code`, `stderr` | As on `main`, with up to 16 KiB of `stderr` |
+| `ran_with` | Harness, version of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
 
-A message that changes `harness` needs an `llm_profile` for it. It takes no `model` from the spec, because names of models belong to one harness.
+**A launch without an answer has failed.** If the harness ends without an error and the final message is empty, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
+
+**The server stores the complete output,** up to the workload's limit. For Codex and `agy` that's every event, so it's the transcript too. For Claude Code, it's only the answer in this mode.
+
+**Changes of files aren't in the result of the first build.** It's for work whose result is an answer, such as a review, an audit, or a plan. Builds come with [the patch](steps.md#steps).
 
 ## Refused requests
 
 The server checks the whole spec before it stores anything. For a bad value, it answers `400 invalid-request` with the field in `errors[].field`, such as `harness_settings.denied_tools`. A key that the schema doesn't know, a `null`, or a wrong JSON type also gets `400`, without the field. An unknown agent gets `404`.
 
-- **Every profile counts.** For each profile on the list, the server takes the harness that its provider serves, in the agent's mode. That harness has to express every restriction of the spec. An agent with `allowed_commands` can't list a profile of `agy`, and needs `headless`. The field is the restriction.
-- **Messages get the same check** before the server stores them.
-- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`, so an older worker never drops a setting without a word.
+- **A restriction without a test** for this harness, mode, and image gets an error with the restriction's field.
+- **An unknown field in a stored launch** ends it as `failed` with `invalid-launch`. Until step 4 of the [order of work](steps.md), the worker gets the launch through Temporal, whose own decoding drops unknown fields. For that reason, the activity takes the bytes and decodes them strictly by itself.
 
-## Home folder and files
+## Files that afakt writes
 
-Your spec decides one part of the home folder, the **files of afakt**, which afakt writes again before every start. Everything else there is **state of the harness**: conversations, caches, and memory.
+To give the harness its settings, the workloads layer needs one general operation: [`files`](../../engineering/architecture/workloads/model.md#files-of-a-launcher). Each has a path, an owner, and a reference to its content, and the guest writes it before the main process starts. Every launcher can use it.
 
-New disks come first. Each launch of an agent starts with a home disk that's new from the image. A hook that an agent writes never reaches its next launch. In the first build, the state of the harness ends with its launch too.
-
-To write those files, the workloads layer needs one general operation. Its spec gets `files`, with up to 32 entries and 1 MiB together (proposed). Each entry has a `path`, a reference to stored content, and an `owner`, which is `run` or `root`. The harness runs as `run` and can't change a file or folder of `root`. Claude Code's settings belong to `root`. The guest writes them before the main process starts and replaces what's there. The field isn't open to callers, and the workloads layer doesn't know which harness reads the files.
-
-A launch records the SHA-256 of each file and of the command's arguments, so you can tell later what the harness got.
+The harness runs as the run user. It can't change a file of `root`, or a file in a folder of `root`. **afakt puts restrictions only into such a file or into the harness's arguments.** What's in the home folder only expresses a wish, because that folder belongs to the run user.

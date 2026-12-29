@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T05:05:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents]
-sidebar: {label: Alternatives, order: 5}
+sidebar: {label: Alternatives, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -30,7 +30,7 @@ sidebar: {label: Alternatives, order: 5}
 | Part | What it says |
 | --- | --- |
 | Profiles only narrow | A profile can set a default or a lower limit, and never a right that the caller doesn't have |
-| Reserved variables | The server refuses names that look like credentials and names that afakt sets |
+| Reserved variables | The server refuses names that look like credentials and names that afakt sets. The first build has no field for variables |
 | Typed objects | afakt writes each file of a harness from typed values, once, and never fills a template with text |
 | Fresh configuration | afakt writes the files again before every start |
 | Digests | Each launch records what the harness got |
@@ -58,5 +58,5 @@ Limits of turns and money, a catalog of profiles, a harness's own settings, and 
 | --- | --- | --- |
 | Ignore a setting that a harness can't express | Every spec works everywhere | A review would run without its limits, and nobody would see it |
 | The rules of each harness for commands | afakt has no check to maintain | None works the same way in all, and some let a command through |
-| Keep the home folder between launches | Conversations survive without any further build | An agent could leave a hook for its next launch, where a list of commands then doesn't hold |
+| The same home folder for all launches of an agent | Conversations survive without any further build | An agent could leave a hook for its next launch, where a list of commands then doesn't hold |
 | Separate requests for launches | A request could wait before admission | A launch can already wait, and end as `refused` |

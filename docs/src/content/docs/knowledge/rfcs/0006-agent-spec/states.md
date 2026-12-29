@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T05:05:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents, workloads]
-sidebar: {label: States of a launch, order: 3}
+sidebar: {label: States of a launch, order: 4}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -22,20 +22,22 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 
 | `state` | Meaning |
 | --- | --- |
-| `queued` | The harness doesn't run yet. `reason` says why, if it waits for something, such as the reason of its workload or `account-at-limit` |
+| `queued` | The harness doesn't run yet. `reason` says why, if it waits for something, such as the reason of its workload or `account-at-limit`. While a worker prepares or boots the workload, the launch is still `queued` |
 | `running` | The harness runs |
 | `stopping` | Somebody asked to stop it, and its end isn't known yet |
 | `ended` | It has an outcome, which never changes |
 
-**An open launch can have a reason too.** When the worker has been silent for a minute after its claim, `state` stays `running` or `stopping`, and `reason` is `worker-unreachable`. The server works this out when somebody reads the launch, and doesn't store it. It never starts a second copy. Only a person can [end such a workload](../../engineering/architecture/workloads/scheduling.md#commands-for-workers).
+**An open launch can have a reason too.** When the worker has been silent for a minute after its claim, `state` stays `queued`, `running`, or `stopping`, and `reason` is `worker-unreachable`. The server works this out when somebody reads the launch, and doesn't store it. It never starts a second copy. Only a person can [end such a workload](../../engineering/architecture/workloads/scheduling.md#commands-for-workers).
 
 ## Outcomes and reasons
 
 | `outcome` | `reason` | When |
 | --- | --- | --- |
-| `succeeded` | None | Exit code 0, the output fits, and with Codex the last turn is complete |
+| `succeeded` | None | Exit code 0, the output fits, there's an [answer](fields.md#the-result), and with Codex and `agy` the last turn is complete |
 | `failed` | `harness-failed` | Another exit code, or a turn that failed |
-| `failed` | `output-too-large` | An output went over its limit |
+| `failed` | `output-missing` | The harness ended without an error, and there's no answer |
+| `failed` | `output-too-large` | The answer or an output went over its limit |
+| `failed` | `output-incomplete` | A part of the stored output is missing, so nobody can tell whether there was an answer |
 | `failed` | `workload-not-started` | The harness never started |
 | `failed` | `repository-unavailable` | The worker didn't get the commit from the server |
 | `failed` | `repository-not-copied` | The workload couldn't check the commit out |
@@ -49,9 +51,9 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `refused` | `twin` | The project has another live launch with the same work key. This comes with work keys, which the first build doesn't have |
 | `refused` | `no-worker-fits` | Somebody removed the last worker that fitted, after the creation |
 
-**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome. The workload shows the [unfinished cleanup](../../engineering/architecture/workloads/scheduling.md#the-end-of-a-start) and doesn't free its room.
+**The outcome doesn't wait for the cleanup.** A launch ends once the server has its outcome. A worker may fail to confirm that the virtual machine is gone. The launch then keeps its real outcome, also if a person later ends that workload by force. The workload shows the [unfinished cleanup](../../engineering/architecture/workloads/scheduling.md#the-end-of-a-start) and doesn't free its room.
 
-Some reasons of today's launches go: `workload-not-removed`, `activity-not-started`, and those that start with `heartbeat-timeout-` or `execution-timeout-`. They belong to the one activity that runs a whole launch, which this design doesn't have. With declared drafts come `output-missing` and `output-invalid`.
+Some reasons of today's launches go: `workload-not-removed`, `activity-not-started`, and those that start with `heartbeat-timeout-` or `execution-timeout-`. They belong to the one activity that runs a whole launch, which this design doesn't have. `output-invalid` comes with declared drafts.
 
 ## The list of launches
 

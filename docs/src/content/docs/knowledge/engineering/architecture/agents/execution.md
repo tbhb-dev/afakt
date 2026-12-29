@@ -231,7 +231,7 @@ A launch is bound once its row has the workload and the start that belong to it.
 
 - **Each binding has a number,** which the agent dispatcher writes into the launch's row before it creates the workload. The launch's ID and this number are the key of the creation. If a step repeats, or a new dispatcher takes over, the key finds the workload that's already there.
 - **One transaction binds.** It writes the workload's ID and the ID of the start, unless somebody has stopped the launch meanwhile. In that case, the dispatcher stops the held workload. Nothing of it has run.
-- **A stop is a mark in the launch's row,** as for [the start of a workload](../workloads/scheduling.md#the-states-of-a-start). It never goes away. Each step of the dispatcher checks it. If the dispatcher of a stopped launch is missing, the server still starts a new one, which only writes the end. If the launch is bound, whoever sets the mark also stops the start right after that. The dispatcher can't do it, because it's waiting for the start's end. If the server crashes between the two, its check of every minute finds the stopped launch and stops the start.
+- **A stop is a mark in the launch's row,** as for [the start of a workload](../workloads/scheduling.md#the-states-of-a-start). It never goes away. Each step of the dispatcher checks it. If the dispatcher of a stopped launch is missing, the server still starts a new one. That one first looks for a start with the key of the launch's binding, also when the launch isn't bound. If there is one, it stops it and waits for its end. The launch's end comes after that. Otherwise, a workload could go on without its launch. If the launch is bound, whoever sets the mark also stops the start right after that. The dispatcher can't do it, because it's waiting for the start's end. If the server crashes between the two, its check of every minute finds the stopped launch and stops the start.
 
 ##### An account at its limit
 
@@ -243,16 +243,16 @@ A provider can report a limit at any time. That includes the moment between the 
 | Bound, and no worker has claimed its workload | It puts the workload on hold, which also takes back a reservation. After the reset, it releases the hold. The workload keeps its age |
 | The hold fails with `already-started` | The launch goes on, because its workload already belongs to a worker. The provider refuses its requests, and the harness reports that |
 
-If the agent's list has another account that's free, the launch can use it instead. The LLM profile of a workload is final. For that reason, the dispatcher stops the waiting workload first. Then it raises the binding number and starts a new workload with the other profile. That one gets the age of the launch, and with it the same place in the queue.
+If the agent's list has another account of the same provider that's free, the launch can use it instead, and its record has the account that it used. The first build has one LLM profile for each agent, so there the launch waits. The LLM profile of a workload is final. For that reason, the dispatcher stops the waiting workload first. Then it raises the binding number and starts a new workload with the other profile. That one gets the age of the launch, and with it the same place in the queue.
 
 ##### More work for an agent
 
-The route for messages, `afakt agent send`, and `Send` in a workflow use the same function. It stores the message first. What comes next depends on the agent's launch:
+This part is for [later](../../../rfcs/0006-agent-spec/later-launches.md), because the first build gives each agent one launch. The route for messages, `afakt agent send`, and `Send` in a workflow use the same function. It stores the message first. What comes next depends on the agent's launch:
 
 | Launch of the agent | What the message does |
 | --- | --- |
 | None that's open | It becomes the prompt of a new launch |
-| Open, over ACP | The session owner passes it on when it's the message's turn. If the launch ends before that, the message starts the next one |
+| Open, over ACP | The session owner passes it on when it's the message's turn. If the launch ends before that, the message starts the next one. A message that chooses another model or harness fails with `409 agent-busy` |
 | Open and `headless` | It fails with `409 agent-busy`, because a headless harness takes only one prompt (proposed) |
 
 #### Who does what
@@ -301,7 +301,7 @@ again, err := agent.Send(ctx, "fix", PromptRef(findings))
 
 - **`CreateAgent`** runs an activity that creates the agent and its launch, with the same function as the API. Then it starts the agent dispatcher as a child workflow, and returns the agent's ID.
 - **`Wait`** returns the result of the launch that's open. The agent dispatcher stores that result before it returns, so nobody depends on an event.
-- **`Send`** gives the same agent more work, and waits for that launch. The agent keeps its files and its rights. A review never goes this way, because [the reviewer has to be another agent](identity.md#providers).
+- **`Send`** comes with [later launches](../../../rfcs/0006-agent-spec/later-launches.md). It gives the same agent more work, and waits for that launch. The agent keeps its files and its rights. A review never goes this way, because [the reviewer has to be another agent](identity.md#providers).
 
 **Prompts don't go through a workflow,** as [no content does](../workloads/launchers.md#content-stays-out-of-workflows). Instead, use one of these:
 
@@ -314,7 +314,7 @@ The result has the IDs of the agent and the launch, and the outcome with its rea
 
 | What happens | What the calling workflow gets or does |
 | --- | --- |
-| The agent fails, or runs out of time | A result with that outcome, and not an error. The code of the workflow says whether to try again with `Send`, or with a new agent |
+| The agent fails, or runs out of time | A result with that outcome, and not an error. The code of the workflow says whether to try again with a new agent, or later with `Send` |
 | afakt refuses to create the agent, perhaps because no worker could ever run it | `CreateAgent` returns an error with the reason, because there's no agent. `ExecuteAgent` turns that into a result with `refused` |
 | afakt refuses the launch later | A result with `refused` and the reason. The agent stays |
 | Somebody stops the agent | A result with `cancelled` |
@@ -338,7 +338,7 @@ One long activity could also start the agent and wait for it. But the agent disp
 
 On `main`, a launch can already start in one commit of a repository on the server's computer. The worker gets it from the server, and the workload checks it out. [Workspace contents](../workspaces/contents.md) has the details.
 
-In the plan, the agents layer first gets a workspace from the workspaces layer, made from one commit of the repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. Each request can bring its own time limit, and the agent profile a lower one (proposed).
+In the plan, the agents layer first gets a workspace from the workspaces layer, made from one commit of the repository. Then it requests a workload with that workspace, and records the workspace's ID with the launch. Nothing in a workspace's record points back. Each launch has the time limit of its agent, unless the agent profile has a lower one (proposed).
 
 These steps are the same for an agent that works on one task alone, and for one that a client controls through the Agent Client Protocol:
 
@@ -434,7 +434,7 @@ Rulings settle these points, and the rest waits for its own design:
 - **A session is the conversation.** It has a transcript and a state, and the harness has an ID of its own for it. Headless launches have sessions too.
 - **One launch can work in more than one session,** such as after a `/resume`. One session can span more than one launch, such as after `exec --resume`. A table records when each launch attached to each session, and when it detached.
 - **The transcript is a JetStream stream for each session,** with a size limit. The database keeps the session's metadata. Archives belong to the session, and not to a launch.
-- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same home folder and workspace, and loads the session from there.
+- **A session has one program at a time.** The next one is a new launch, in a new boot of the same workload or in a new workload. It starts only after the old one's `exit`. It has the same workspace, and loads the session from the files that afakt saved.
 - **A session stays with its harness.** After a switch of provider, the agent starts a new session from its files and its notes.
 - **A position in a log isn't a position in the session.** The server's transcript counts for itself, and goes on across programs, workers, and workloads.
 - **If a turn was running when the program ended,** the server marks it as interrupted.
@@ -465,7 +465,7 @@ If nothing was running, only the program ends, and the launch ends as `succeeded
 
 ### Launches that follow each other
 
-**Launches that follow each other** have two ways. Both keep the workspace. The same agent also keeps its home folder, with any provider on its list. Another agent gets a new home folder from the image, as [One principal for each boot](identity.md#one-principal-for-each-boot) says:
+**Launches that follow each other** have two ways. Both keep the workspace. Each launch gets a new home folder from the image. The conversation comes back with [`carry_over`](../../../rfcs/0006-agent-spec/later-launches.md#home-folder):
 
 | | A new workload each time | A new start of the same workload |
 | --- | --- | --- |
@@ -476,7 +476,7 @@ If nothing was running, only the program ends, and the launch ends as `succeeded
 
 **afakt starts the same workload again until the workspace becomes `suspended`,** and after that creates a new one (proposed). With the [auto-suspend delay](../workspaces/suspend-and-resume.md#auto-suspend-delay), that's for 5 minutes after a launch. Either way, no process of one launch still runs in the next, because the virtual machine is new. Another agent always gets a new workload, as [Agent identity](identity.md#one-principal-for-each-boot) says. A new provider does too.
 
-**Over ACP, a running agent can take more than one message.** Between two of them, its program waits, and the workload keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](../workloads/network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the home folder.
+**Over ACP, a running agent can take more than one message.** Between two of them, its program waits, and the workload keeps its memory. After 5 minutes without a message, the server closes the program's input, and the program exits (proposed). It waits longer while somebody has a [preview](../workloads/network-ingress.md#states) or the editor of the workload open. The next message is a new launch, which loads the conversation from the files that afakt saved.
 
 ### The agent profile
 

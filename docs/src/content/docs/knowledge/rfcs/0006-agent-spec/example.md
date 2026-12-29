@@ -27,9 +27,13 @@ Both examples run headless, and are what [rendering](rendering.md) gives once `f
   "mode": "headless",
   "model": "M",
   "effort": "high",
-  "prompt": "Fix the failing test.",
-  "harness_settings": {"instructions": "Run the tests before you finish."},
-  "workload": {"resources": {"vcpus": 4, "memory": "8GiB"}}
+  "prompt": "Find out why the test in ./internal/clock fails sometimes.",
+  "harness_settings": {"instructions": "Give the file and line for each claim."},
+  "workload": {
+    "worker": "studio",
+    "repository": {"folder": "/Users/me/src/example", "commit": "FULL_COMMIT_ID"},
+    "containers": [{"name": "main", "image": "ghcr.io/example/agent@sha256:DIGEST"}]
+  }
 }
 ```
 
@@ -46,7 +50,7 @@ env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p
   --append-system-prompt-file /etc/afakt/claude/instructions.md
 ```
 
-`mcp.json` is `{"mcpServers": {}}`, `settings.json` is `{}`, and `instructions.md` is `Run the tests before you finish.`
+`mcp.json` is `{"mcpServers": {}}`, `settings.json` is `{}`, and `instructions.md` is `Give the file and line for each claim.`
 
 ### Codex
 
@@ -58,29 +62,31 @@ codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandb
 `/home/ubuntu/.codex/config.toml`:
 
 ```toml
-developer_instructions = "Run the tests before you finish."
+developer_instructions = "Give the file and line for each claim."
 ```
 
 ### Antigravity
 
 ```text
 agy --dangerously-skip-permissions --sandbox=false --output-format stream-json
-  --model M --effort high -p "Fix the failing test."
+  --input-format stream-json --model M --effort high
 ```
 
-`/home/ubuntu/.gemini/GEMINI.md` is `Run the tests before you finish.`
+The input is one line: `{"event":"user","message":{"content":"Find out why …"}}`.
+
+`/home/ubuntu/.gemini/GEMINI.md` is `Give the file and line for each claim.`
 
 ## A spec with restrictions
 
-A review gets this `harness_settings` and `prompt` in place of those above. `workload.repository` has the commit to review.
+A review gets this `harness_settings` and `prompt` in place of those above. `workload.repository` has the new commit, and the prompt has the change, because [the workspace has no history](fields.md#fields-of-the-agent-spec).
 
 ```json
 {
-  "prompt": "Review the last commit. Don't edit files.",
+  "prompt": "Review the change from BASE_ID to HEAD_ID below. The workspace has HEAD_ID. Don't edit files. End with APPROVE or CHANGES.\n\nTHE DIFF",
   "harness_settings": {
-    "denied_tools": ["web"],
+    "denied_tools": ["web", "subagents"],
     "allowed_commands": [
-      {"command": "git show", "refused_options": ["--output", "--ext-diff", "--textconv"]},
+      {"command": "git grep", "refused_options": ["-O", "--open-files-in-pager"]},
       {"command": "cat"}
     ]
   }
@@ -104,13 +110,13 @@ env CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AFAKT_ALLOWED_COMMANDS=LIST claude -p
 ```json
 {
   "disableAllHooks": false,
-  "permissions": {"deny": ["WebSearch", "WebFetch"]},
+  "permissions": {"deny": ["WebSearch", "WebFetch", "Agent"]},
   "hooks": {
     "PreToolUse": [{"matcher": "Bash|PowerShell", "hooks": [
-      {"type": "command", "command": "af agent check-command || exit 2", "timeout": 10, "onFailure": "block"}
+      {"type": "command", "command": "/usr/local/bin/af agent check-command || exit 2", "timeout": 10, "onFailure": "block"}
     ]}],
     "PreSkillShellCommand": [{"matcher": "Bash|PowerShell", "hooks": [
-      {"type": "command", "command": "af agent check-command || exit 2", "timeout": 10, "onFailure": "block"}
+      {"type": "command", "command": "/usr/local/bin/af agent check-command || exit 2", "timeout": 10, "onFailure": "block"}
     ]}]
   }
 }
@@ -123,14 +129,15 @@ The value of `-c` is one argument. It's on more than one line here to make it re
 ```text
 env AFAKT_ALLOWED_COMMANDS=LIST
 codex exec --json --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox
-  -m M --effort high
+  -m M --effort high --web-search disabled --no-subagents
+  -c features.multi_agent_v2=false
   -c 'hooks.PreToolUse=[{matcher="Bash",hooks=[{type="command",
-      command="af agent check-command || exit 2",timeout=10,onFailure="block"}]}]'
+      command="/usr/local/bin/af agent check-command || exit 2",timeout=10,onFailure="block"}]}]'
   -c 'projects={"/workspace"={trust_level="untrusted"}}'
   --dangerously-bypass-hook-trust -
 ```
 
-`config.toml` has `web_search = "disabled"`.
+The result has the review in `answer`. The caller looks for `APPROVE` or `CHANGES` at its end.
 
 ### Antigravity
 

@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T05:05:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [agents]
-sidebar: {label: Order of work, order: 4}
+sidebar: {label: Order of work, order: 5}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -22,28 +22,30 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 
 | Step | What it adds | Waits for |
 | --- | --- | --- |
-| 1 | `model` and `effort` for headless Claude Code and Codex. A worker refuses a launch with a field that it doesn't know | Nothing |
-| 2 | `af agent check-command` | Nothing |
-| 3 | `allowed_commands` for headless Claude Code and Codex, with its test of the real programs | Steps 1 and 2 |
-| 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, and the embedded `workload`. The old routes go. Messages follow once a first launch works | It's the last part of [the split](../../engineering/architecture/workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
-| 5 | `files` of a workload and the new home disk. `instructions`, `denied_tools`, and `repository_settings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the test of step 3 runs again, because that changes what Codex loads | Step 4, and the trials for them |
-| 6 | The adapter for `agy` in headless mode, with `model`, `effort`, and `instructions` | Step 5 |
-| 7 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) |
+| 1 | `model` and `effort` for headless Claude Code and Codex. The activity decodes a launch strictly and refuses a field that it doesn't know. Every worker needs this version before a server sends the new fields | Nothing |
+| 2 | [`af agent check-command`](allowed-commands.md) | Nothing |
+| 3 | `allowed_commands` for headless Claude Code and Codex. Trials 1 and 2 are its tests | Steps 1 and 2 |
+| 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../engineering/architecture/workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
+| 5 | `files` of a workload. `instructions`, `denied_tools`, and `repository_settings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the tests of step 3 run again, because that changes what Codex loads | Step 4, and trials 3 to 5 |
+| 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run | Step 4 |
+| 7 | The adapter for `agy` in headless mode, with `model`, `effort`, and `instructions` | Step 5, and trial 6 |
+| 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../../engineering/architecture/agents/execution.md#sessions-and-agent-start) |
+| 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
 
 `mcp_servers` with names comes with the gateway.
 
 ## Trials
 
-Each trial runs the harness of the image in a workload. A restriction's trial stays as a test that runs for each new version.
+Each trial runs the harness of the image in a workload. A restriction's trial stays as a test that runs for each new version. **It plants the files twice:** in the commit of the repository, and during the launch with the harness's own tool for edits.
 
 | # | Trial | Decides |
 | --- | --- | --- |
 | 1 | A hook that takes longer than its limit, or answers with unreadable output. For Claude Code and for Codex | Whether `allowed_commands` holds. If a command runs, the check has to end itself first |
-| 2 | `allowed_commands` with planted hooks and settings in the repository, headless | Step 3 |
-| 3 | `denied_tools`, both names, headless | `denied_tools` for Claude Code and Codex |
-| 4 | `repository_settings: none` with planted instructions, hooks, and skills in the repository, headless | `none` for Claude Code and Codex, and what Codex still loads |
-| 5 | The Codex allowlist against a planted stdio server, in headless mode, and through the protocol | Whether the server process starts at all |
-| 6 | Headless `agy`: a prompt on its input, and one of 200 KiB | The limit of `prompt` |
+| 2 | `allowed_commands` with planted instructions, skills, hooks, settings, and MCP servers, headless | Step 3. It includes a hook that the agent writes into its home folder during the launch |
+| 3 | `denied_tools`, both names, headless, with settings in the repository that turn the tools on again | `denied_tools` for Claude Code and Codex |
+| 4 | `repository_settings` with `text` and `none`, with the planted files of trial 2, headless | Both values for Claude Code and Codex, and whether Codex still loads skills |
+| 5 | The Codex allowlist against a planted stdio server, in headless mode, and through the protocol | Whether the server process starts at all. Also whether the hook works from `requirements.toml` without the bypass |
+| 6 | Headless `agy`, with a prompt of 200 KiB on its input. Also its events for a complete turn and for a failed one | The limit of `prompt`, and [how afakt reads the answer](rendering.md#the-answer) |
 | 7 | Over ACP, for each harness: `model`, `effort`, and `instructions` | The ACP columns |
 | 8 | Over ACP: each restriction | What ACP accepts |
 | 9 | `agy`: deny rules for web tools. Also a switch for subagents and one for the repository's files | Whether `agy` gets any restriction |
