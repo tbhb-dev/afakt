@@ -4,6 +4,7 @@
 package secrets_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -274,7 +275,8 @@ func TestCreatorPrepare(t *testing.T) {
 
 		found := err == nil && tool == "/home/tool"
 		if found != (test.code == "") || !found && (tool != "" || !hasCode(err, test.code)) ||
-			fix.homes.active.Load() != 0 || len(fix.database.records) != 0 {
+			fix.homes.active.Load() != 0 || len(fix.database.records) != 0 ||
+			len(fix.database.entries) != 0 {
 			t.Fatalf("%q: Prepare() = %q, %v", test.code, tool, err)
 		}
 
@@ -481,6 +483,37 @@ func TestCreatorSaveAfterCancel(t *testing.T) {
 	}
 
 	fix.check(t, 1, err)
+}
+
+// trimming cuts the space around a value, as a provider's Clean can.
+type trimming struct{ secrets.Provider }
+
+func (trimming) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
+
+	result.Value = secret.NewBytes(bytes.TrimSpace(value.Reveal()))
+
+	return result, nil
+}
+
+// The store has what the provider cleaned, and not what the request had.
+func TestCreatorStoresTheCleanedValue(t *testing.T) {
+	t.Parallel()
+
+	for _, skip := range []bool{false, true} {
+		fix := newCFix()
+		cr := secrets.NewCreator(fix.service, oneProv(trimming{fix.prov}), fix.homes, nil)
+
+		got, err := cr.Create(t.Context(), newReq([]byte(" "+madeUpValue+"\n"), skip))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		kept, err := fix.values.Get(t.Context(), secret.Key("d1", got.ID, 1))
+		if err != nil || string(kept) != madeUpValue {
+			t.Errorf("skip %t: stored %q, %v", skip, kept, err)
+		}
+	}
 }
 
 func TestCreatorRequiresPackagesCheck(t *testing.T) {

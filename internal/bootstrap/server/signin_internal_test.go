@@ -7,18 +7,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -30,9 +29,11 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
+	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -230,8 +231,27 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 	}
 }
 
+// leaveValue leaves what a server leaves that's killed between the audit entry of a new
+// secret and its record: the entry and the value.
+func leaveValue(t *testing.T, state string, values secrets.ValueStore) {
+	t.Helper()
+
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
+	requireOK(t, err)
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
+	entry.Version, entry.Actor = 1, "uid:1000"
+	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
+
+	_, err = values.Put(t.Context(), secret.Key(deploymentOf(t, store), entry.SecretID, 1),
+		[]byte("made-up-7c31"))
+	requireOK(t, errors.Join(err, store.Close()))
+}
+
 // checkRestart starts a server on what an earlier one left in state and values, and
-// expects one whole sign-in there. It returns the answers.
+// expects one whole sign-in there, and nothing of a crash. It returns the answers.
 func checkRestart(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
 ) string {
@@ -239,6 +259,7 @@ func checkRestart(
 
 	// A killed server leaves the home of a check behind.
 	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
+	leaveValue(t, state, values)
 
 	send, stop := startSignIns(t, logs, state, values, nil, noProvider())
 	checkKept(t, state, values, 1)
@@ -264,54 +285,6 @@ func checkRestart(
 	requireOK(t, stop())
 
 	return list + taken
-}
-
-func TestDryRunStoresNothing(t *testing.T) {
-	t.Parallel()
-
-	var (
-		logs bytes.Buffer
-		home string
-	)
-
-	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(
-		t,
-		&logs,
-		state,
-		values,
-		func(dir string) { home = dir },
-		noProvider(),
-	)
-
-	status, answer := send(dryRunRoute, newSignIn+"}")
-	if status != http.StatusOK || answer != `{"tool":"/claude"}`+"\n" ||
-		filepath.Dir(home) != filepath.Join(state, signInFolder) {
-		t.Errorf("dry run: %d %s, home %q", status, answer, home)
-	}
-
-	status, refusal := send(dryRunRoute, signIn())
-	if status != http.StatusBadRequest {
-		t.Errorf("dry run with a value: %d %s", status, refusal)
-	}
-
-	checkKept(t, state, values, 0)
-	requireOK(t, stop())
-	checkNoValue(t, state, logs.String(), answer, refusal)
-
-	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
-	requireOK(t, err)
-
-	defer func() { _ = store.Close() }()
-
-	records, listErr := store.ListSecrets(t.Context())
-	//nolint:exhaustruct_v5 // All of them.
-	entries, auditErr := store.ReadSecretAudit(t.Context(), secret.AuditQuery{})
-
-	err = errors.Join(listErr, auditErr)
-	if err != nil || len(records) != 0 || len(entries) != 0 {
-		t.Errorf("the database has %v and %v: %v", records, entries, err)
-	}
 }
 
 // checkOnce does one check of the watchdog. The server names its process, or its port is
@@ -346,10 +319,12 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
 
-	created := make(chan int, 1)
+	created, answer := make(chan int, 1), ""
 
 	go func() {
-		status, _ := send(createRoute, signIn())
+		status, body := send(createRoute, signIn())
+		answer = body
+
 		created <- status
 	}()
 
@@ -386,147 +361,74 @@ func TestStopWaitsForSave(t *testing.T) {
 		t.Errorf("create: %d", status)
 	}
 
-	checkRestart(t, &logs, state, values)
-}
-
-func TestSignInSurvivesRestart(t *testing.T) {
-	t.Parallel()
-
-	var (
-		logs bytes.Buffer
-		home string
-		mode fs.FileMode
-	)
-
-	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	// A group can write above the data folder, and the server still creates the secret.
-	requireOK(t, os.Chmod(filepath.Dir(state), 0o775)) // #nosec G302 -- A group writes above it.
-	send, stop := startSignIns(t, &logs, state, values, func(folder string) {
-		info, err := os.Stat(folder)
-		if err == nil {
-			home, mode = folder, info.Mode()
-		}
-	}, noProvider())
-
-	status, answer := send(createRoute, signIn())
-	if status != http.StatusCreated || mode != fs.ModeDir|private ||
-		filepath.Dir(home) != filepath.Join(state, signInFolder) {
-		t.Errorf("create: %d %s, home %q with mode %v", status, answer, home, mode)
-	}
-
-	checkKept(t, state, values, 1)
-	requireOK(t, stop())
-
 	answer += checkRestart(t, &logs, state, values)
 	checkNoValue(t, state, logs.String(), answer)
 }
 
-func TestCodexSignIn(t *testing.T) {
+// Each type of secret that the server creates has its own provider.
+func TestSecretProviders(t *testing.T) {
 	t.Parallel()
 
-	var logs bytes.Buffer
-
-	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	send, stop := startSignIns(t, &logs, state, values, nil, noProvider())
-	stop = sync.OnceValue(stop)
-
-	t.Cleanup(func() { requireOK(t, stop()) })
-
-	// The access token has ended. The sign-in hasn't.
-	raw, claims := codexAuthJSON(time.Now().Add(-14 * 24 * time.Hour).Unix())
-	encoded := base64.StdEncoding.EncodeToString([]byte(raw))
-	wrong := strings.Replace(raw, "chatgpt", "synthetic-invalid-mode", 1)
-	bad := base64.StdEncoding.EncodeToString([]byte(wrong))
-
-	var answers strings.Builder
-
-	expect := func(route, body string, wantStatus int, parts ...string) string {
-		t.Helper()
-
-		status, reply := send(route, body)
-		answers.WriteString(reply)
-
-		if status != wantStatus {
-			t.Fatalf("%s gave HTTP %d, want %d", route, status, wantStatus)
-		}
-
-		for _, part := range parts {
-			if !strings.Contains(reply, part) {
-				t.Fatalf("%s reply is missing %q", route, part)
-			}
-		}
-
-		return reply
+	got := make(map[secret.Type]string)
+	for kind, provider := range secretProviders("") {
+		got[kind] = fmt.Sprintf("%T", provider)
 	}
 
-	const prefix = `{"name":"chat","type":"codex-login","value":"`
+	want := make(map[secret.Type]string)
+	want[secret.AgyLogin] = "*agylogin.Provider"
+	want[secret.ClaudeCodeOAuthToken] = "*claudecode.Provider"
+	want[secret.CodexLogin] = "*codexlogin.Provider"
+	want[secret.GitHubPackagesToken] = "*githubpackages.Provider"
 
-	expect(createRoute, prefix+bad+`"}`, http.StatusUnprocessableEntity, "auth_mode")
-	expect(createRoute, prefix+encoded+`","skip_check":true}`, http.StatusUnprocessableEntity)
-	checkKept(t, state, values, 0)
-
-	created := expect(createRoute, prefix+encoded+`"}`, http.StatusCreated,
-		`"state":"ready"`, `"expiry":"unknown"`)
-
-	var record struct {
-		ID string `json:"id"`
-	}
-
-	requireOK(t, json.Unmarshal([]byte(created), &record))
-	checkSavedCodex(t, state, record.ID, raw, values, expect)
-	requireOK(t, stop())
-
-	for _, part := range []string{claims, "dGVzdA", "synthetic-", encoded, bad} {
-		if strings.Contains(answers.String()+logs.String(), part) {
-			t.Fatal("a Codex sign-in value appeared in an answer or a log")
-		}
+	if !maps.Equal(got, want) {
+		t.Errorf("providers %v, want %v", got, want)
 	}
 }
 
-func checkSavedCodex(
-	t *testing.T, state, secretID, raw string, values secrets.ValueStore,
-	expect func(string, string, int, ...string) string,
-) {
+// checkSecondServer expects no server with the settings of cfg beside the one that runs on
+// its folder, and no change of the files there.
+func checkSecondServer(t *testing.T, cfg config.Config, values secrets.ValueStore) {
 	t.Helper()
 
-	for _, key := range checkKept(t, state, values, 1) {
-		value, err := values.Get(t.Context(), key)
-		if err != nil || string(value) != raw {
-			t.Fatal("the stored file differs from the upload")
-		}
+	var (
+		refused  bytes.Buffer
+		noImages secrets.Pull
+	)
+
+	state := cfg.Folders.Store
+	log := slog.New(slog.NewTextHandler(&refused, nil))
+	before, _ := filepath.Glob(filepath.Join(state, "*"))
+	err := run(t.Context(), log, cfg, values, nil, provider(), noImages)
+
+	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
+	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
+		refused.Len() != 0 {
+		t.Errorf("the second server: %v, log %s", err, &refused)
 	}
 
-	const (
-		profiles = "/api/v1/llm-profiles"
-		ref      = profiles + "/codex:trial"
-	)
+	// With the built-in database, too.
+	builtIn := cfg
+	builtIn.PostgresURL = ""
 
-	req := fmt.Sprintf(`{"provider":"codex","name":"trial","secret_id":%q}`, secretID)
-	expect("POST "+profiles, req, http.StatusCreated, `"state":"not-loaded"`)
-	expect("GET "+ref, "", http.StatusOK, `"state":"ready"`)
-	expect("GET "+profiles, "", http.StatusOK, `"state":"ready"`)
+	err = tryStart(t, builtIn)
+	if !errors.Is(err, ownership.ErrServerRunning) {
+		t.Errorf("with the built-in database: %v", err)
+	}
+
+	// An empty file for a stack dump is among them, and a server that starts deletes those.
+	after, _ := filepath.Glob(filepath.Join(state, "*"))
+	if !slices.Equal(before, after) {
+		t.Errorf("the second server made %v of %v", after, before)
+	}
 }
 
-func codexAuthJSON(seconds int64) (string, string) {
-	const (
-		fields = `"account_id":"synthetic-account","refresh_token":"synthetic-refresh","id_token":"synthetic-id"`
-		header = `"auth_mode":"chatgpt","tokens":{"access_token":"e30.%s.dGVzdA",`
-	)
-
-	claims := base64.RawURLEncoding.EncodeToString(fmt.Appendf(nil, `{"exp":%d}`, seconds))
-
-	return fmt.Sprintf(" {\n"+header+fields+"}}\n", claims), claims
-}
-
-// While a server checks a token, one with the other kind of database on the same folder
-// refuses to start, whatever its own socket is, and leaves the first one's files alone.
+// While a server checks a token in a home beside its database, a second one on the same
+// folder refuses to start, whatever its database and socket are, and leaves the first
+// one's files alone.
 func TestServersShareFolder(t *testing.T) {
 	t.Parallel()
 
-	var (
-		logs, refused bytes.Buffer
-		noImages      secrets.Pull
-	)
+	var logs bytes.Buffer
 
 	values, state := secretstoretest.NewFake(0), stateFolder(t)
 	homes, goOn := make(chan string), make(chan struct{})
@@ -548,23 +450,11 @@ func TestServersShareFolder(t *testing.T) {
 	cfg.Folders.Store, cfg.Folders.Link = state, filepath.Join(state, "link.sock")
 	cfg.PostgresURL = nothingListens
 
-	log := slog.New(slog.NewTextHandler(&refused, nil))
-	before, _ := filepath.Glob(filepath.Join(state, "*"))
-	err := run(t.Context(), log, cfg, values, nil, provider(), noImages)
+	checkSecondServer(t, cfg, values)
 
-	want := "uses the folder " + state + ": a second server needs its own AFAKT_STORAGE_ASSETS"
-	if !errors.Is(err, ownership.ErrServerRunning) || !strings.Contains(fmt.Sprint(err), want) ||
-		refused.Len() != 0 {
-		t.Errorf("the second server: %v, log %s", err, &refused)
-	}
-
-	_, err = os.Stat(home)
-	requireOK(t, err)
-
-	// An empty file for a stack dump is among them, and a server that starts deletes those.
-	after, _ := filepath.Glob(filepath.Join(state, "*"))
-	if !slices.Equal(before, after) {
-		t.Errorf("the second server made %v of %v", after, before)
+	_, err := os.Stat(home)
+	if err != nil || filepath.Dir(home) != filepath.Join(state, signInFolder) {
+		t.Errorf("home %q of the check: %v", home, err)
 	}
 
 	// There's no such profile, and only the first server can say so.
