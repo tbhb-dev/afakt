@@ -148,8 +148,11 @@ func TestRanOnAttach(t *testing.T) {
 
 		before := slices.Clone(events)
 
-		//nolint:exhaustruct_v5 // only the task
-		_, stream, err := guest.Attach(t.Context(), guestv1.AttachParams{TaskId: "main"})
+		var params guestv1.AttachParams
+
+		params.TaskId = "main"
+
+		_, stream, err := guest.Attach(t.Context(), params)
 		if err != nil {
 			t.Fatal(err)
 		}
