@@ -44,6 +44,7 @@ COMMITS = ("git", "log", "--all", "--format=%H %ct")
 COUNT = ("gh", "api", PATH, "--jq", ".version_count")
 LIST = ("gh", "api", "--paginate", "--slurp", f"{PATH}/versions?per_page=100")
 FETCH_MANIFEST = ("oras", "manifest", "fetch")
+IMAGE = "ghcr.io/tbhb-dev/afakt-base-alpine@"
 
 
 def digest(count: int) -> str:
@@ -105,7 +106,7 @@ class Registry:
             # The last version of a page is on the next one, too.
             return json.dumps([versions[:2], versions[1:]])
         if args[:3] == FETCH_MANIFEST and FETCH_MANIFEST not in self.answers:
-            name = args[3].removeprefix("ghcr.io/tbhb-dev/afakt-base-alpine@")
+            name = args[3].removeprefix(IMAGE)
             self.read.append(name)
             # An image that isn't an index has no manifests.
             index = self.indexes.get(name)
@@ -322,6 +323,7 @@ def test_a_run_reads_only_the_signatures_that_it_takes(
         *((command, None) for command in (PULLS, HEAD_FETCH, (*TREE, "c1"))),
         (HEAD_PIN_FILE, None),
         *((command, None) for command in (COUNT, LIST, FETCH_MANIFEST)),
+        ((*FETCH_MANIFEST, f"{IMAGE}sha256:{13:064x}"), None),  # One platform.
     ],
 )
 def test_an_unclear_answer_deletes_nothing(
@@ -415,6 +417,16 @@ def test_what_always_stays_can_hold_a_package_over(
     over = "Bytes still over the ceiling, in images that stay: 4000000000\n"
     assert over in page.read_text()
     assert over in capsys.readouterr().out
+
+
+def test_the_next_image_goes_instead_of_a_pinned_one(registry: Registry) -> None:
+    registry.publish(10, 5)
+    old = registry.publish(20, 4)
+    registry.publish(30, 3)
+    registry.answers[PIN_FILE] = digest(10)
+    for platform in (13, 23, 33):
+        registry.weigh(platform, 10)
+    assert registry.prune() == old
 
 
 def test_a_shared_blob_counts_once(registry: Registry) -> None:
