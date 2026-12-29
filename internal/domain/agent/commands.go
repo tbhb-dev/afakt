@@ -82,12 +82,9 @@ func Allows(list []AllowedCommand, call []string) bool {
 }
 
 func couldBe(word, option string) bool {
-	if word == option || strings.Contains(word, Unfixed) {
+	if word == option || strings.Contains(word, Unfixed) ||
+		strings.HasPrefix(option, "--") && strings.HasPrefix(word, option+"=") {
 		return true
-	}
-
-	if strings.HasPrefix(option, "--") {
-		return strings.HasPrefix(word, option+"=")
 	}
 
 	return len(option) == len("-o") && strings.Contains(word, option[1:]) &&
