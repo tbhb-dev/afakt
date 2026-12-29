@@ -17,6 +17,8 @@ const { chromium } = await import("playwright")
 const catalogs = [
   { path: "knowledge/engineering/faults/", things: "faults", word: "disk", filter: ["tested", "yes"] },
   { path: "knowledge/engineering/requirements/", things: "requirements", word: "delete", filter: ["from", "Need"] },
+  { path: "knowledge/engineering/rules/", things: "rules", word: "secret", filter: ["level", "should"] },
+  { path: "knowledge/design/rules/", things: "rules", word: "flag", filter: ["verification", "program"] },
 ]
 
 const server = await preview({ build: { outDir: "dist" }, preview: { port: 0, host: "127.0.0.1" } })
@@ -35,7 +37,7 @@ try {
   const result = page.locator(".catalog [role=status]")
   const clear = page.getByRole("button", { name: "Clear", exact: true })
   const headings = page.locator(".catalog :is(h2, h3, h4, h5, h6):visible")
-  const listed = () => rows.locator("a").evaluateAll(links => links.map(link => link.pathname))
+  const listed = () => rows.locator("a").evaluateAll(links => links.map(link => link.getAttribute("href")))
   const marked = () => page.evaluate(() => [...CSS.highlights.get("catalog-match")].map(range => range.toString().toLowerCase()))
 
   for (const { path, things, word, filter: [name, value] } of catalogs) {

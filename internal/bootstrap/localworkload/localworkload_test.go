@@ -428,13 +428,20 @@ func TestRunMain(t *testing.T) {
 
 		if code != want || errors.Is(err, context.Canceled) != canceled ||
 			(err == nil) == canceled || !errors.Is(gone, os.ErrNotExist) ||
-			strings.Contains(stdout.String(), sentinel) || stderr.String() != "err\n" {
+			strings.Contains(stdout.String(), sentinel) ||
+			!wantedErrors(stderr.String(), canceled) {
 			t.Fatalf("%q: %d, %v, %v, %q, %q",
 				script, code, err, gone, stdout.String(), stderr.String())
 		}
 
 		t.Log(script, workloadID, code, time.Since(began).Round(time.Millisecond))
 	}
+}
+
+// wantedErrors says whether a run in TestRunMain left the right error output. The two outputs
+// are streams of their own, so a canceled run can miss this one.
+func wantedErrors(output string, canceled bool) bool {
+	return output == "err\n" || canceled && output == ""
 }
 
 // TestPinnedImage boots the VM image that this build is pinned to, from an empty

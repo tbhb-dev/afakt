@@ -30,7 +30,15 @@ x-afakt-verification:
   risky-fix:
     method: test
     level: part
-    shows: A problem leads to a fix that nobody can undo by going back to the commit before. Its pull doesn't merge until the operator has agreed.
+    shows: An incident, a problem, a failed check on a target branch, and a late review each lead to a fix that nobody can undo by going back to the commit before. Each pull waits with its merge until the operator has agreed.
+  late-review-starts-alone:
+    method: test
+    level: part
+    shows: A reviewer finds a mistake in a pull after its merge. Once another agent has approved the defect, which only repairs what merged, the build starts without the operator.
+  late-review-with-more:
+    method: test
+    level: part
+    shows: The defect from a late review also adds a new option. No build starts before the operator's yes.
   origin-is-checked:
     method: test
     level: part

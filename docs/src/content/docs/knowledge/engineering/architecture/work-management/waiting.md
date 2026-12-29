@@ -44,7 +44,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
 | A target branch that [fails a check](reviews.md#checks) | Whoever works on its `defect` | The check fails again | 1 hour |
 | The build of a [release](../release-management/releases.md#states) | The system that runs it | The build starts | 1 hour |
-| A [release with an item's result](../release-management/releases.md#work-items-and-releases), if a criterion is about that | Whoever that one waits for | The item's pulls have merged | None |
+| A [release with an item's result](../release-management/releases.md#work-items-and-releases), if a criterion is about that | Whoever that one waits for, or whoever can request one | The item's pulls have merged | None. If the product [releases only on request](../release-management/releases.md#start), 1 day while no release with them is open |
 | The [merge queue](pulls.md#merges) | The forge | The pull enters the queue | 1 hour |
 | An outside system that's down | Its owner | The first call fails | 1 hour |
 | The end of a [fault](/knowledge/engineering/faults/) in afakt | Whoever has its alarm, or else afakt | The fault starts | 1 hour |
