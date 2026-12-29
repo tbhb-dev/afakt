@@ -3,7 +3,7 @@ type: Index
 title: Workspace architecture
 description: How a workspace differs from a workload and from a disk, and its life from creation to deletion.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, workspaces, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -75,7 +75,7 @@ They have to know each other at these points (proposed):
 | `deleted` | Somebody deleted it. Final |
 | `lost` | Its files no longer exist. Final, unless an operator restores an older copy |
 
-- **A workspace comes with a workload.** `create` and a launch make a new one unless they name one. With `--repo` and `--ref`, it starts from that commit, and without them it's empty. A fill that fails gets a new machine and new disks. If the workload ends before a fill succeeds, afakt deletes the workspace, because it never had files (proposed).
+- **A workspace comes with a workload.** `create` and the creation of an agent make a new one unless they name one. With `--repo` and `--ref`, it starts from that commit, and without them it's empty. A fill that fails gets a new machine and new disks. If the workload ends before a fill succeeds, afakt deletes the workspace, because it never had files (proposed).
 - **It's `attached` from the answer of the fill.** It stays so while its workload is `exited`, because the disks are still on that host, and `start` boots a new virtual machine on them.
 - **It's suspended after the [auto-suspend delay](suspend-and-resume.md#auto-suspend-delay),** or by `afakt workload delete` without `--discard`. The workload terminates, and the disks go into storage. [Termination](../workloads/lifecycle.md#termination) has the workload's side.
 - **A resume creates a new workload,** with a new ID. Each workload is a new virtual machine, so nothing that was in memory comes back.
