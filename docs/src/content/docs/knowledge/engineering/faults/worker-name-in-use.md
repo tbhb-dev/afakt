@@ -61,7 +61,7 @@ The worker logs a warning:
 another worker has this name. Restart with a different --name, or if that worker is gone for good, run: afakt worker remove NAME
 ```
 
-The server logs `refused worker report` with the code `name-in-use` and the worker's ID.
+The server logs `refused a worker's request` with the code `name-in-use` and the worker's ID. It logs that once for each worker, and again only after the reason changes or a report works.
 
 ## Handling
 

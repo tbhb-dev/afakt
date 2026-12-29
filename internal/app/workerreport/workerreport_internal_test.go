@@ -266,8 +266,9 @@ func TestPace(t *testing.T) {
 }
 
 // Safety: the log has a line for the first accepted report, one for each change
-// of the error, and one for the recovery. A name in use says what to do, and ends
-// when the other worker is gone.
+// of the error, and one for the recovery. A name in use says what to do. The name
+// is free only after somebody removes the other worker, or when that one reports
+// another name.
 func TestLines(t *testing.T) {
 	t.Parallel()
 
