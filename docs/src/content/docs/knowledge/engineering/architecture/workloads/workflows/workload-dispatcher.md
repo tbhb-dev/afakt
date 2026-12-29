@@ -41,13 +41,15 @@ A state here is a step of the workflow. The [state of the start](../scheduling.m
 | `claiming` | `reserved` | The worker claims | `watching` | Waits in `AwaitClaim` |
 | `claiming` | `withdrawn` | The server, the worker, or a hold withdraws | `withdrawing` | Makes sure that the runner has ended |
 | `claiming` | `ended` | The worker sends a reason that no worker can get past | finished | Returns the end |
-| `withdrawing` | `withdrawn` | This number has no runner that's still open, also if none ever started | `placing` | Puts the start back to `waiting`, or to `held` if there's a hold |
+| `withdrawing` | `withdrawn` | This number has no runner that's still open, also if none ever started | `placing` | Puts the start back to `waiting`, or to `held` if there's a hold, until the last release |
 | `watching` | `claimed` | The start ends | finished | Waits in `AwaitEnd` |
 | Any | `ended` | Somebody stopped it, or no registered worker fits | finished | Terminates a runner if no worker claimed the start, and returns the end |
 
 **Until the server has a scheduler, `AwaitPlacement` makes the reservation itself.** That's so in [the split](../scheduling.md#the-split), the step before placement. The caller names the worker.
 
 **A new workload dispatcher for the same start reads the row first,** and goes on from the matching state. If the row is `reserved` and a runner with the reservation's number already exists, it waits in `AwaitClaim` (proposed).
+
+**The dispatcher doesn't follow the main process.** The worker's reports say when it runs, the server writes that time into the row, and `WaitRunning` in the calling workflow waits for it.
 
 **After 100 withdrawals,** it starts over with `ContinueAsNew`, at a moment without an open child.
 

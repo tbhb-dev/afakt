@@ -15,8 +15,7 @@ finished: finished {
 start -> preparing: a reservation
 preparing -> claiming: "disk and images\nare there"
 preparing -> refusing: it fails
-claiming -> running: claim accepted
+claiming -> waiting: claim accepted
 claiming -> finished: claim refused
-running -> ending: the workload ends
-ending -> finished: "the server\nconfirms"
+waiting -> finished: "the server has\nthe end"
 refusing -> finished

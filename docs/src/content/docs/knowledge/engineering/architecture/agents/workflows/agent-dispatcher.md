@@ -46,7 +46,7 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | `queued` | `queued` | The account reaches its limit, and another one on the list is free | `binding` | `AwaitAccount` says so. The dispatcher stops the waiting workload, then raises the binding number and starts another |
 | `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
 | `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | Gets the end from `WaitRunning`. The launch is never `running`, and ends with that reason |
-| `running` | `running` | The workload ends, also after a stop | `collecting` | Waits |
+| `running` | `running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
 | `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome |
 | Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `cancelled` or `refused` |
 
@@ -65,7 +65,7 @@ A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `re
 | `StartWorkload` | Creates the workload on hold, and starts the workload dispatcher as a child | The launch ID and the number are the key, so it finds the same start. It also returns the IDs if the server has already started the dispatcher |
 | `BindLaunch` (proposed) | Writes the workload and the start in one transaction, unless a stop is there | It finds the binding |
 | `Release` | Lifts the hold | An old release can't lift a newer hold |
-| `WaitRunning` | Returns that the main process has started, or the end without it | It reads the state again |
+| `WaitRunning` | Waits until the row has the time of `running`, or the start has ended without it | It reads the row again |
 | `MarkRunning` (proposed) | Changes the launch to `running`, and sends the event | The guarded update fails |
 | `Wait` | Returns the end of the start | It reads the end again |
 | `CollectResult` (proposed) | Runs the harness's adapter on the stored output, and checks drafts | The same input gives the same result |
@@ -89,15 +89,15 @@ When an activity has used up its tries, the launch ends as `failed` with the fau
 
 | What happens | What the agent dispatcher does |
 | --- | --- |
-| A stop of the agent | The stop is a mark in the launch's row, which each step checks. If the launch is bound, the start stops too. After its end, the workflow collects what's there, and stores `cancelled` |
+| A stop of the agent | The stop is a mark in the launch's row, which each step checks. For a bound launch, whoever sets the mark also stops the start right away, since the dispatcher is busy waiting for its end. After that end, it collects what's there, and stores `cancelled` |
 | A stop during a wait without a start, as for an account | The design doesn't say how the wait learns of it. The wait reads the mark with each heartbeat (proposed) |
 | Somebody cancels a calling workflow | Its code stops the agent and waits for the end. `CreateAgent` also has to start the child in a context that the cancellation doesn't affect. `ABANDON` covers only the end of a parent (proposed) |
-| Somebody cancels the agent dispatcher | It treats this as a stop (proposed) |
+| Somebody cancels the agent dispatcher | It treats this as a stop: it sets the mark, and stops a bound start (proposed) |
 | The calling workflow fails or is terminated | The launch goes on, and the result stays with the agent |
 | The server restarts | The history is still there. A `headless` agent doesn't notice. Over ACP, the restart [interrupts the turn](../execution.md#a-lost-session-owner), and the launch ends as `failed` with `session-owner-lost` (proposed) |
 | A worker restarts | The agent dispatcher goes on waiting. On the worker, the [workload runner](../../workloads/workflows/workload-runner.md) takes the workload over |
 | The worker stops reporting after the claim | It keeps waiting. No time limit starts a second agent |
-| It fails or goes missing | Every minute, and at its start, the server compares open launches with open agent dispatchers, and starts the missing ones, unless a stop mark is there |
+| It fails or goes missing | Every minute, and at its start, the server compares open launches with open agent dispatchers, and starts the missing ones, unless a stop mark is there. The same check stops the start of a stopped launch, after a crash between the mark and the stop |
 | An update of the server | The update ends the open ones, and the server starts them again. Each step first looks for what an earlier try stored (proposed) |
 
 **An agent dispatcher that starts again reads the launch's row** and goes on from there. With a binding number and no binding, it creates under that key. With a binding, it releases or waits.

@@ -40,7 +40,7 @@ To place and run a workload, afakt uses Temporal. A workflow waits in the server
 
 A stop is a mark in the start's row, and it never goes away. A cancellation of a calling workflow sets that mark. Cancelling a workflow of this folder doesn't stop a workload. Each page has a table with restarts and updates.
 
-With a [hold](../launchers.md#a-hold), the scheduler skips a start.
+With a [hold](../launchers.md#a-hold), the scheduler skips a start. A start can have more than one, and goes on only after the last release.
 
 ## Time limits
 
