@@ -110,7 +110,7 @@ func TestSocketOfRunningServer(t *testing.T) {
 	t.Cleanup(func() { _ = other.Close() })
 
 	server := new(Server)
-	server.Host, server.Socket = "127.0.0.1", "s"
+	server.Host, server.Socket, server.Runtime = "127.0.0.1", "s", "."
 
 	_, err = server.listen(t.Context(), slog.New(slog.DiscardHandler))
 	if !errors.Is(err, ownership.ErrServerRunning) {
