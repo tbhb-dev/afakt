@@ -13,6 +13,7 @@ go_library(
         "content.go",
         "deployment.go",
         "doc.go",
+        "lifecycle.go",
         "llmprofiles.go",
         "migrations.go",
         "objects.go",

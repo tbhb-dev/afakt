@@ -8,6 +8,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -221,7 +222,7 @@ func TestDescribe(t *testing.T) {
 				Reserve: worker.Resources{CPUs: 0, MemoryBytes: 0, Workloads: 0},
 			}
 
-			if got := reporter.describe(identity); got != want {
+			if got := reporter.describe(identity); !reflect.DeepEqual(got, want) {
 				trial.Fatalf("%s: got %+v, want %+v", test.platform, got, want)
 			}
 		}

@@ -49,6 +49,12 @@ A part has at most 128 KiB. Streams take 320 parts and 8 MiB, and both of them t
 
 For reading, the owner calls `GET /api/v1/workloads/{id}/starts/{start}/output/{stream}` with an offset and a size, also after the worker is gone. Each answer has at most 1 MiB of raw bytes and two headers. `Afakt-Output-End` says where it stops, and `Afakt-Output-State` names the state of the stream. Before the first byte leaves, the server checks the size and digest of every part. For a damaged or lost part, it returns `content-damaged` instead of a shorter answer. These bytes come from a guest. Their type is `application/octet-stream` with `nosniff`. Logs never contain them.
 
+## A claimed start
+
+In each report on `link.sock`, a named worker can list the starts that it has. For each one, it gives the ID, the reservation number, and a phase: `preparing`, `starting`, `running`, or `ending`. After the main process has started, the entry also has that time. A list has at most 128 entries. If it's longer, the server refuses the whole report. Two more fields say whether the list is complete, and which control number the worker stored last. Today's workers send none of these.
+
+The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet. No route claims a start yet.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

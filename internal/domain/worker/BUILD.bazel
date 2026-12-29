@@ -8,7 +8,10 @@ repo_files()
 
 go_library(
     name = "worker",
-    srcs = ["size.go"],
+    srcs = [
+        "size.go",
+        "start.go",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/domain/worker",
     visibility = ["//:__subpackages__"],
 )

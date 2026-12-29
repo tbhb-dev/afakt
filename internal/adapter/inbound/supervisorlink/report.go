@@ -155,7 +155,52 @@ func decodeReport(checker *wirecheck.Checker, raw []byte) (worker.Report, bool) 
 	report.Allocatable.MemoryBytes, available = worker.ParseBytes(free.Memory)
 	report.OverheadMemoryBytes, overhead = worker.ParseBytes(msg.WorkloadOverhead.Memory)
 
-	return report, errors.Join(err, total, available, overhead) == nil &&
+	var startsErr error
+
+	report.Complete = msg.Complete != nil && *msg.Complete
+	report.Starts, startsErr = decodeStarts(msg.Starts)
+
+	if msg.Control != nil {
+		report.Control = new(int64(*msg.Control))
+	}
+
+	return report, errors.Join(err, total, available, overhead, startsErr) == nil &&
 		workload.ValidWorkerName(msg.Name) &&
 		(ready.Status == serverv1.WorkerReportConditionStatusTrue) == (ready.Reason == "")
+}
+
+// decodeStarts reads the entries of a report. The server keeps neither the phase
+// nor the progress of a preparation yet.
+func decodeStarts(entries *[]serverv1.WorkerReportStart) ([]worker.StartReport, error) {
+	if entries == nil {
+		return nil, nil
+	}
+
+	starts := make([]worker.StartReport, 0, len(*entries))
+
+	var failed error
+
+	for _, entry := range *entries {
+		id, idErr := typeid.Parse("workload_start", entry.Id)
+		started, timeErr := decodeTime(entry.StartedAt)
+		failed = errors.Join(failed, idErr, timeErr)
+
+		starts = append(starts, worker.StartReport{
+			ID: id, Reservation: uint64(max(entry.Reservation, 0)),
+			Phase: worker.Phase(entry.Phase), StartedAt: started,
+		})
+	}
+
+	return starts, failed
+}
+
+// decodeTime reads a time in RFC 3339 that a message may leave out.
+func decodeTime(text *string) (time.Time, error) {
+	if text == nil {
+		return time.Time{}, nil
+	}
+
+	instant, err := time.Parse(time.RFC3339Nano, *text)
+
+	return instant, errors.Join(err)
 }

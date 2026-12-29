@@ -24,7 +24,28 @@
           "minItems": 1,
           "maxItems": 1,
           "items": {"$ref": "#/$defs/WorkerReportCondition"}
-        }
+        },
+        "starts": {
+          "description": "An entry for each start on this worker, from its preparation until the server has confirmed its end.",
+          "type": "array",
+          "maxItems": 128,
+          "items": {"$ref": "#/$defs/WorkerReportStart"}
+        },
+        "complete": {"description": "Whether starts has every start that the worker has.", "type": "boolean"},
+        "control": {"description": "The last control number that the worker has stored. The server hands them out for each worker, for claims and stops.", "type": "integer", "minimum": 0, "maximum": 9007199254740991}
+      }
+    },
+    "WorkerReportStart": {
+      "description": "One start on the worker.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reservation", "phase"],
+      "properties": {
+        "id": {"description": "The start's ID.", "type": "string", "maxLength": 41, "pattern": "^workload_start_[0-7][0-9a-hjkmnp-tv-z]{25}$"},
+        "reservation": {"description": "The number of the reservation.", "type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "phase": {"description": "How far the start is on the worker.", "type": "string", "enum": ["preparing", "starting", "running", "ending"]},
+        "progress": {"description": "How far the preparation is. It grows while the preparation gets further.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "started_at": {"description": "When the main process started, in RFC 3339, once that's known.", "type": "string", "maxLength": 35}
       }
     },
     "WorkerReportLabels": {

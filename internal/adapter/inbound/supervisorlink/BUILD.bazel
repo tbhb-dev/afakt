@@ -43,9 +43,11 @@ go_test(
     embed = [":supervisorlink"],
     visibility = ["//:__pkg__"],
     deps = [
+        "//api/server/v1",
         "//internal/app/workers",
         "//internal/domain/agent",
         "//internal/domain/worker",
         "//internal/domain/workload",
+        "//internal/support/wirecheck",
     ],
 )

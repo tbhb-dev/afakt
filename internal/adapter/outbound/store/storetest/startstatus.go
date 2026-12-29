@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
-	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -65,11 +64,7 @@ const statusWorker = workerPrefix + "8"
 func addWorker(t *testing.T, store records.Store, database *sql.DB) string {
 	t.Helper()
 
-	var report worker.Report
-
-	report.ID, report.Name, report.Run = statusWorker, "eight", 1
-	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
-	must(t, store.SaveWorkerReport(t.Context(), report))
+	must(t, store.SaveWorkerReport(t.Context(), firstReport(statusWorker, "eight")))
 
 	var key string
 

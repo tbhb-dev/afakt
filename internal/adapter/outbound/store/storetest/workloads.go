@@ -16,7 +16,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
-	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
@@ -131,11 +130,7 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 
 	ctx := t.Context()
 
-	var report worker.Report
-
-	report.ID, report.Name = workerPrefix+"7", "seven"
-	report.OS, report.Architecture, report.Version = "linux", "amd64", "test"
-	must(t, store.SaveWorkerReport(ctx, report))
+	must(t, store.SaveWorkerReport(ctx, firstReport(workerPrefix+"7", "seven")))
 
 	const finish = `UPDATE workloads SET created_at='2026-12-01T00:00:00.000000Z',
 		first_claimed_at='2026-12-01T01:00:00.000000Z', last_reservation=2,
@@ -153,7 +148,7 @@ func finishWorkload(t *testing.T, store records.Store, database *sql.DB, first s
 	want := workload.Record{
 		ID: workloadPrefix + "1", ProjectID: defaultProject, Name: "build", Spec: "{}",
 		CreatedAt: start, FirstClaimedAt: start.Add(time.Hour), TTL: time.Hour,
-		LastReservation: reservation, WorkerID: report.ID, State: workload.Terminated,
+		LastReservation: reservation, WorkerID: workerPrefix + "7", State: workload.Terminated,
 		TerminationRequestedAt: start.Add(requested), TerminatedAt: start.Add(ended),
 		EndedAt: start.Add(ended), Revision: revision,
 	}
