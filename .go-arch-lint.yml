@@ -134,6 +134,7 @@ components:
   app_supervisor: {in: internal/app/supervisor}
   app_update: {in: internal/app/update}
   app_watchdog: {in: internal/app/watchdog}
+  app_workerreport: {in: internal/app/workerreport}
   app_workers: {in: internal/app/workers}
   app_workload: {in: internal/app/workload}
   workflow: {in: internal/workflow}
@@ -216,6 +217,7 @@ components:
   out_serverprocess: {in: internal/adapter/outbound/serverprocess}
   out_serverfiles: {in: internal/adapter/outbound/serverfiles}
   out_stackdump: {in: internal/adapter/outbound/stackdump}
+  out_workeridentity: {in: internal/adapter/outbound/workeridentity}
   out_watchdogrecord: {in: internal/adapter/outbound/watchdogrecord}
   out_vmprovider: {in: internal/adapter/outbound/vmprovider}
   out_vmprovider_local: {in: internal/adapter/outbound/vmprovider/local}
@@ -441,6 +443,7 @@ deps:
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
+  app_workerreport: {mayDependOn: [s_faults]}
   app_workers: {mayDependOn: [domain_worker]}
   app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
@@ -591,6 +594,9 @@ deps:
   out_serverprocess: {mayDependOn: [driver_process, out_serverprocess]}
   out_serverfiles: {mayDependOn: [out_serverfiles, s_faults], canUse: [rapid]}  # Only a test can use rapid.
   out_stackdump: {mayDependOn: [out_stackdump, driver_signals], canUse: [rapid]}  # Only a test uses the driver.
+  out_workeridentity:
+    mayDependOn: [app_workerreport, domain_typeid, drv_files, drv_folders, s_atomicfile, s_idbytes]
+    canUse: [rapid]
   out_watchdogrecord:
     mayDependOn: [domain_watchdog, drv_files, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
@@ -802,4 +808,4 @@ deps:
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
                   boot_worker, domain_agent, drv_files, driver_programs_host, out_serverapi, out_temporalserver,
-                  out_vmprovider]
+                  out_vmprovider, app_workerreport, out_workeridentity, s_testkit]
