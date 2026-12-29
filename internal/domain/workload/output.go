@@ -43,3 +43,31 @@ func (o Output) State() StreamState {
 		return StreamComplete
 	}
 }
+
+// OutputPart is one part of an output stream, as a worker sends it, with the claim
+// that lets the worker send it.
+type OutputPart struct {
+	StartID, WorkerID string
+	// Run is the current one of the worker's program.
+	Run, Reservation uint64
+	Stream           Stream
+	// Offset is where the part's first byte goes in the stream.
+	Offset, Size int64
+	Digest       string
+}
+
+// OutputAnswer says what a worker sends next.
+type OutputAnswer struct {
+	// NextOffset is where the stream goes on after this part.
+	NextOffset int64
+	// Stop says that the server takes no more of this stream.
+	Stop bool
+}
+
+// The errors of an output part.
+const (
+	// ErrOutputRefused means that the sender doesn't hold this start's claim.
+	ErrOutputRefused Error = "output-not-accepted"
+	// ErrOutputConflict means that the offset leaves a gap, or has other bytes.
+	ErrOutputConflict Error = "output-conflict"
+)

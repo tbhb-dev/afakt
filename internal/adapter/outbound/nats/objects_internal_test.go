@@ -23,7 +23,11 @@ import (
 const deployment = "deployment_test"
 
 // register is the records of content in memory. Nothing refers to any of it.
-type register struct{ rows map[string]registered }
+type register struct {
+	content.Records
+
+	rows map[string]registered
+}
 
 type registered struct {
 	workload.Content
@@ -124,7 +128,7 @@ func newSwept(t *testing.T) *swept {
 	t.Helper()
 
 	result := &swept{
-		bus: ensured(t, "", t.TempDir()), records: &register{map[string]registered{}},
+		bus: ensured(t, "", t.TempDir()), records: &register{nil, map[string]registered{}},
 		service: nil, ahead: 0,
 	}
 	result.service = content.New(result.records, "project",

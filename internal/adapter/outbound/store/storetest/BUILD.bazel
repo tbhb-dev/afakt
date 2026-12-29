@@ -17,6 +17,7 @@ go_library(
         "migrations.go",
         "objects.go",
         "outputs.go",
+        "parts.go",
         "properties.go",
         "secretaudit.go",
         "secrets.go",

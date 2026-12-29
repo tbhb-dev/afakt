@@ -32,6 +32,8 @@ The server stores what a workload reads and what it writes. Each piece of conten
 
 A start has two output streams, `stdout` and `stderr`. Each is `open` until it's sealed. A sealed stream is `complete` if it has the size that it should have, or `empty` if that size is zero. It's `missing` if a part is gone for good, and that never changes back. `GET /api/v1/workloads/{id}/starts/{start}` shows both streams, and `output_missing` for the start.
 
+A worker sends one part at a time to `POST /v1/starts/{id}/output` on `link.sock`, with its ID, its run, the reservation number, the stream, the offset and the digest. The server takes it only from the worker that has claimed the start, and each part has to follow directly on the last one. The same part again gets the same answer. A part has at most 128 KiB, a stream 320 parts and 8 MiB, and a start 12 MiB. A part beyond a limit marks its stream as missing, and the answer says to stop sending it. No worker sends output yet. The results of agent launches go their own way.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

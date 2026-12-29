@@ -23,6 +23,13 @@ const (
 	LeftoverAge = time.Hour
 	// ContentSweepInterval separates two sweeps of the stored content.
 	ContentSweepInterval = 5 * time.Minute
+	// MaxOutputPartSize is the largest part of an output stream.
+	MaxOutputPartSize = 128 << 10
+	// MaxOutputStreamParts and MaxOutputStreamSize limit one output stream.
+	MaxOutputStreamParts = 320
+	MaxOutputStreamSize  = 8 << 20
+	// MaxOutputStartSize limits both output streams of a start together.
+	MaxOutputStartSize = 12 << 20
 )
 
 // ContentKind says what a piece of content is for.

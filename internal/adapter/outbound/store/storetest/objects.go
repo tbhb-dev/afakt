@@ -30,6 +30,7 @@ type objects struct {
 	stored map[string]object
 	fail   map[string]bool
 	number int
+	held   func() // What the next Put waits in, once.
 }
 
 type object struct {
@@ -39,7 +40,11 @@ type object struct {
 
 func newObjects() *objects {
 	return &objects{
-		mu: sync.Mutex{}, stored: map[string]object{}, fail: map[string]bool{}, number: 0,
+		mu:     sync.Mutex{},
+		stored: map[string]object{},
+		fail:   map[string]bool{},
+		number: 0,
+		held:   nil,
 	}
 }
 
@@ -66,6 +71,15 @@ func (*objects) PurgeChunks(context.Context, string, uint64) error { return nil 
 func (*objects) PurgeMetadata(context.Context, string, uint64) error { return nil }
 
 func (o *objects) Put(_ context.Context, name string, data []byte) (string, error) {
+	o.mu.Lock()
+	held := o.held
+	o.held = nil
+	o.mu.Unlock()
+
+	if held != nil {
+		held()
+	}
+
 	o.mu.Lock()
 	defer o.mu.Unlock()
 
@@ -133,6 +147,14 @@ func (o *objects) failing(steps ...string) {
 	for _, step := range steps {
 		o.fail[step] = true
 	}
+}
+
+// hold makes the next Put wait in wait.
+func (o *objects) hold(wait func()) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+
+	o.held = wait
 }
 
 func (o *objects) count() int {

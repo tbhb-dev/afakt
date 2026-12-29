@@ -25,11 +25,18 @@ const releaseTime = 10 * time.Second
 
 // Records is the database's side of stored content.
 type Records interface {
+	SweptRecords
+	OutputRecords
+
 	// DeploymentID tells the database from every other one.
 	DeploymentID(ctx context.Context) (string, error)
 	BeginContent(ctx context.Context, content workload.Content) error
 	CompleteContent(ctx context.Context, id, nuid string, now time.Time) error
 	DiscardContent(ctx context.Context, id string, now time.Time) error
+}
+
+// SweptRecords is what a sweep asks of the database.
+type SweptRecords interface {
 	ExpiredContent(ctx context.Context, now, unreferencedBefore time.Time,
 		after string) ([]string, error)
 	MarkContent(ctx context.Context, id string, now, unreferencedBefore time.Time) error
@@ -37,6 +44,17 @@ type Records interface {
 	RemoveContent(ctx context.Context, id string) error
 	// HasContent says whether a record names this object, by its name or its NUID.
 	HasContent(ctx context.Context, objectName, nuid string) (bool, error)
+}
+
+// OutputRecords places the parts of output streams.
+type OutputRecords interface {
+	// AdmitOutput checks a part and records its content as writing, or returns
+	// true with the answer to a part that needs no write.
+	AdmitOutput(ctx context.Context, part workload.OutputPart, content workload.Content) (
+		workload.OutputAnswer, bool, error)
+	// CommitOutput appends a written part and makes its content available.
+	CommitOutput(ctx context.Context, part workload.OutputPart, contentID, nuid string,
+		now time.Time) (workload.OutputAnswer, error)
 }
 
 // Objects is the object store that holds the bytes.

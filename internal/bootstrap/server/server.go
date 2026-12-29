@@ -279,6 +279,12 @@ func runServer(
 
 	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
 	models.Reports = reports
+
+	// Without the lock, the server takes no output, as it takes no report.
+	if reports != nil && api.Content != nil {
+		models.Outputs = api.Content
+	}
+
 	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
@@ -338,7 +344,7 @@ func modelOptions(
 		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
 		Own: sockets.SameUser, Listen: sockets.Listen,
 		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
-		Repositories: repositories, Reports: nil, AdmitReport: requests.AdmitReport,
+		Repositories: repositories, Reports: nil, Outputs: nil, AdmitReport: requests.AdmitReport,
 	}
 }
 

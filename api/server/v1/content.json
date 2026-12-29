@@ -3,6 +3,16 @@
   "$id": "https://schemas.afakt.dev/server/v1/content.json",
   "title": "What workloads read and write",
   "$defs": {
+    "WorkloadOutputAnswer": {
+      "description": "The server's answer to a part of an output stream that a worker sends.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["next_offset", "stop"],
+      "properties": {
+        "next_offset": {"description": "Where the stream goes on.", "type": "integer", "minimum": 0, "maximum": 8388608},
+        "stop": {"description": "Whether the server takes no more of this stream.", "type": "boolean"}
+      }
+    },
     "WorkloadContentRef": {
       "description": "A reference to stored content of a workload.",
       "type": "object",
