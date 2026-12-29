@@ -35,11 +35,12 @@ If a condition is missing, the publication stays `ready`, and nothing has gone o
 
 ### Conditions for a withdrawal
 
-The conditions above are only for a release that goes out. A withdrawal has three of its own. They count for the start of its attempt, and again before each write:
+The conditions above are only for a release that goes out. A withdrawal has four of its own. They count for the start of its attempt, and again before each write:
 
 1. The release is `withdrawn`. After an [undone withdrawal](../release/channels.md#an-undone-withdrawal), afakt takes nothing more out.
 2. It's [this attempt's turn](attempts.md#one-attempt-at-a-time) at the destination.
 3. afakt isn't in [safe mode](../../../fdir/responses.md#safe-mode), which a stop of everything starts too. The only exception is a withdrawal that the operator [has asked for since then](../../../../../../../../requirements/server/stop-all-work.yaml).
+4. afakt has no [restriction](../../../fdir/responses.md#restrictions) on withdrawing. That's a [function of its own](../gaps.md#gaps-in-other-areas), apart from publishing.
 
 **A pause of the product doesn't hold back a withdrawal,** and neither does a restriction on publishing. Suppose that the operator pauses the releases because of a bad one. They can still withdraw it. Nobody has to give a verdict or a yes for that.
 
@@ -49,7 +50,7 @@ The conditions above are only for a release that goes out. A withdrawal has thre
 
 | Permission | Counts until |
 | --- | --- |
-| The approval of a pull | A later verdict on it asks for changes |
+| The approval of a pull | A later verdict on it asks for changes, somebody [dismisses the approval on the forge](../../../project-management/workflows/read/storing.md#approvals), or the [criteria of one of its work items change](../../../work-management/reviews.md#verdicts) |
 | A verdict on the release | Somebody edits the notes, or withdraws the release |
 | The operator's yes | The same, or until the channel gets another destination. Another attempt with the same artifacts doesn't need another yes |
 | A check in an environment | The deployment there fails later |
@@ -68,6 +69,6 @@ An attempt can have two or more writes, and hours can pass between them. Each ac
 | A release | One of the first four [conditions for the start](#conditions-for-the-start) isn't true any more, or a withdrawal waits for its turn at this destination. A newer release isn't a reason, because an attempt that runs [can finish](../release/channels.md#newer-releases) |
 | A withdrawal | One of [its own conditions](#conditions-for-a-withdrawal) isn't true any more |
 
-After a no, the attempt ends as `failed`, with the cause. If the cause is a pause, a stop, a withdrawal, or the undoing of one, that doesn't count as a failure. The next attempt sees what's there and goes on with the rest. Because of that, an interruption costs almost nothing.
+After a no, the attempt ends as `failed`, with the cause. If the cause is a pause, a stop, a restriction, a withdrawal, or the undoing of one, that doesn't count as a failure. The next attempt sees what's there and goes on with the rest. Because of that, an interruption costs almost nothing.
 
 **Some registries only accept a job of the build system.** The integration then starts that job, and the job asks afakt for `MayWrite` right before its first write (proposed). It gets nothing to send before that.

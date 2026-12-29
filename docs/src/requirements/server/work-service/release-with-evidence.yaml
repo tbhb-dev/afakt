@@ -6,7 +6,7 @@ x-afakt-id: 01maz17f5ffmp8688msecc58zy
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - a commit of a release lacks a passed check, one of its pulls lacks an approving verdict, or an artifact lacks its evidence
+    - a commit of a release lacks a passed check, one of its pulls lacks an approval that counts, or an artifact lacks its evidence
   system: work service
   shall: publish none of its artifacts
 x-afakt-reason: Nobody can take back what's published, so the evidence has to be there before.
@@ -26,3 +26,7 @@ x-afakt-verification:
     method: test
     level: part
     shows: One pull has a verdict with a request for changes. No destination gets anything.
+  approval-gone:
+    method: test
+    level: part
+    shows: Somebody dismisses the approval of one pull on the forge. In the work item of another, a criterion changes. The release waits until both pulls have a new approval.

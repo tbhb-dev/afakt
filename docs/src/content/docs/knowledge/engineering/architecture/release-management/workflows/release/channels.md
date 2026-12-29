@@ -66,6 +66,8 @@ Another release of the factory can contain the withdrawn one, such as an app wit
 
 ### An undone withdrawal
 
-A withdrawal can turn out to be a mistake. The operator can undo it, or a [change](../../../change-management/index.md) with its review. The release is `released` again, or `open` if no destination ever had it. The next wake starts this workflow in `offering`.
+A withdrawal can turn out to be a mistake. The operator can undo it, or a [change](../../../change-management/index.md) with its review. The release is `released` again, or `open` if no destination ever had it. With the next wake, this workflow starts in `offering`.
 
-**Every verdict and every yes from before the withdrawal is void.** The release needs them again for each channel, and otherwise an undo would get around them. If a newer release has taken its place in the meantime, nothing goes out.
+**Every verdict and every yes from before the withdrawal is void.** The release needs them again for each channel, and otherwise an undo would get around them.
+
+**Until then, a registry also keeps its warning or yank.** As soon as a channel has everything again, the publication workflow [takes the mark off](../publication/attempts.md#the-writes-of-an-attempt), and then moves the channel. If a newer release has taken this one's place in the meantime, nothing goes out, and the mark stays (proposed).
