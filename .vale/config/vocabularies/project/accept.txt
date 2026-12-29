@@ -103,3 +103,4 @@ Cloud Hypervisor
 [Tt]erminat(e|es|ed|ing)
 wip
 microreboots?
+[Oo]bjectives?

@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+type: Requirement
+tags:
+  - health
+x-afakt-id: 01mayvmqb0fb7snzbjtap8vraj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the failures use up the budget of an objective
+  system: server
+  shall: add the failures to a problem, or open one if none fits
+x-afakt-reason: Slow trouble doesn't raise an alarm, and without a record nobody would look for its cause.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  new-problem:
+    method: test
+    level: part
+    shows: The budget runs out over three weeks without an alarm. A problem opens, and has the failures as its cases.
+  known-problem:
+    method: test
+    level: part
+    shows: A problem already has failures with the same cause. It gets the new ones, and no other problem opens.
