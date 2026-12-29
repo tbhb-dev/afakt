@@ -28,7 +28,7 @@ x-afakt-code:
     names: [Strict]
   - file: internal/app/llmgateway/stream.go
     names: [providerHosts]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [provider]
 x-afakt-values:
   - text: 45 seconds
@@ -141,4 +141,4 @@ When an `agy` or a Codex sign-in needs renewal, the server runs the installed `a
 
 ## Source files
 
-`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`run.go`](../../../../../../../../internal/bootstrap/server/run.go) picks that policy.
+`swapPlaceholder` in [`claudecode.go`](../../../../../../../../internal/app/llmgateway/claudecode.go) puts the credential into the request, and `setAccount` in [`codex.go`](../../../../../../../../internal/app/llmgateway/codex.go) sets the account. In [`agy.go`](../../../../../../../../internal/app/llmgateway/agy.go), `hostOf` chooses between Google's hosts. `connect` in [`client.go`](../../../../../../../../internal/adapter/outbound/llmupstream/client.go) checks the provider's certificate, and `Strict` in [`options.go`](../../../../../../../../internal/adapter/outbound/llmupstream/options.go) refuses an address that the policy doesn't allow. `provider` in [`run.go`](../../../../../../../../internal/bootstrap/server/server.go) picks that policy.

@@ -11,6 +11,8 @@ var (
 	// ErrServerRunning means that another server holds the lock. Each adapter adds
 	// what that server uses.
 	ErrServerRunning = errors.New("server-already-running")
+	// ErrPooled means that the address for the lock on the database reaches a pooler.
+	ErrPooled = errors.New("the server's lock needs a connection to PostgreSQL without a pooler")
 	// ErrServerLockLost means that this server no longer holds the lock.
 	ErrServerLockLost = errors.New("server-lock-lost: this server no longer holds its database")
 )
