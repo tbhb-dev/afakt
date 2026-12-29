@@ -36,6 +36,7 @@ go_test(
         "//internal/bootstrap/server:__pkg__",
     ],
     deps = [
+        "//vendor/github.com/nats-io/nats.go:nats_go",
         "//vendor/github.com/nats-io/nats.go/jetstream",
         "//vendor/github.com/nats-io/nats-server/v2/server",
     ],

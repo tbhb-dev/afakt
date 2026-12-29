@@ -140,7 +140,7 @@ var secretProblems = []struct {
 	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{agent.ErrUnsupportedRepository, unprocessable, "unsupported-repository", "the server " +
 		"can't read this commit in this folder"},
-	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
+	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", agent.ErrPromptTooLarge.Error()},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
 	{secret.ErrSecretTooLarge, tooLarge, "secret-too-large", "the value is over the size limit"},

@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/secrets_internal_test.go#TestSecondServerRefused"
+  - test: "internal/bootstrap/server/secrets_internal_test.go#TestPostgresWithoutFolder"
     shows: stand-in
   - test: "internal/adapter/outbound/store/postgres/await_test.go#TestUnreachable"
     shows: stand-in

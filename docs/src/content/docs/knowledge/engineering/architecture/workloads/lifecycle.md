@@ -147,7 +147,7 @@ In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the 
 | Input | Result |
 | --- | --- |
 | `-f FILE` | The spec in the file (YAML or JSON) |
-| `--template NAME`, or `NAME@VERSION` | The spec from a [template](model.md#templates). Other flags override its fields |
+| `--template NAME`, or `NAME@VERSION` | The spec from a [template](spec/templates.md). Other flags override its fields |
 | `--image REF`, and a command after `--` | A workload with one container |
 
 Without `--type`, a workload with a command is a `job`, and one without is `empty`. Other flags set single fields: `--name`, `--repo` with `--ref`, `--ttl`, `--idle-timeout`, `--restart`, `--cpus`, `--memory`, `--worker-selector`, `--priority`, and `--security`. `--addon NAME` can occur more than once.
@@ -159,7 +159,7 @@ Without `--type`, a workload with a command is a `job`, and one without is `empt
 | 3 | Choose a worker. That one downloads missing images and claims the workload, which is now `provisioning`. Its `ttl` starts to count. See [Workload scheduling](scheduling.md) | Server, then worker |
 | 4 | Take a virtual machine from the [warm pool](#warm-pool), or boot one. See [Supervision](supervision.md#start) | Worker |
 | 5 | Prepare the disks and attach them | Worker, then supervisor |
-| 6 | Fill the workspace, and a new home disk from the image. See [Filling](../workspaces/contents.md#filling) | Guest agent |
+| 6 | Hydrate the workspace, and copy the image's home folder to a new home disk. See [Hydration](../workspaces/contents.md#hydration) | Guest agent |
 | 7 | Wait for the add-ons to pass their checks | Proxy |
 | 8 | Create the containers | Guest agent, when the proxy asks |
 
@@ -249,13 +249,13 @@ When a main process ends, its container ends. If the restart policy requires it,
 
 1. The host reads the rest of the output, and stores it with the exit code.
 2. Sidecars get `TERM`, in reverse order.
-3. The guest sends changes in the workspace and `/output` (proposed). The supervisor writes them to the host, and nothing there reads what's in them. People can look at them later without a machine.
+3. The guest sends `/output`, and the changes in the workspace: a patch, or without a repository [the archive of its files](../workspaces/contents.md#the-archive-of-the-files) (proposed). The supervisor writes them to the host, and nothing there reads what's in them. People can look at them later without a machine.
 4. The guest ends its remaining processes, saves its disks, and answers. [VM init](vm-init.md#shutdown) has the order.
 5. The supervisor destroys the virtual machine, writes down how the workload ended, and exits.
 6. The workload is `exited`, with the outcome. Its disks stay on the host.
 7. A `delete` or the end of its lease triggers termination. With `run --rm`, that happens at once.
 
-- **Step 3 has 1 minute** (proposed), and the host has its own limit for the sizes. What doesn't arrive is missing, and the record says so. The files themselves are still on the disks.
+- **Step 3 has at most 1 minute** (proposed), and the host has its own limit for the sizes. After a `stop`, it has only what's left of the stop, because [a stop ends the workload](../../../../../../requirements/command-line-tool/workload-commands/stop-workload.yaml) at most 10 seconds after its grace period. Step 4 comes out of the same time. The supervisor keeps some of it back for that step (proposed). What doesn't arrive counts as missing, and the record says so. The files themselves are still on the disks.
 - **The host decides about the end,** because it has the restart policy. A guest that never reports the end of its command runs until its lease is over.
 - **A guest that doesn't save in time** loses its virtual machine all the same. The workload is `exited` then too, and its record says that the save isn't confirmed (proposed). The next boot repairs the file systems from their journals. Files without a completed sync can be missing.
 - **An `app` or `temporal-worker` workload** gets to `exited` in the same way if its policy isn't `always`.

@@ -47,7 +47,7 @@ People and scripts run commands in a workload while it does its own work. A pers
 | --- | --- |
 | `afakt workload exec W -- CMD` | Runs a command and shows its output |
 | `afakt workload shell W` | Opens a shell. Short for `exec -it W -- $SHELL -l` |
-| `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](model.md#fields-of-a-container) |
+| `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](spec/fields.md#fields-of-a-container) |
 | `afakt workload attach W --exec ID` | Connects to a command that runs already |
 | `afakt workload logs W` | Shows the output of the main process. `--exec ID` and `--debug ID` show the one of a command |
 | `afakt workload kill W --exec ID` | Sends a signal to a command |
@@ -294,13 +294,14 @@ afakt workload fs read W /etc/os-release -c db
 - **Paths start at the container's `/`,** and not at `/workspace`. For a relative one, it's the container's working folder. The commands of `afakt workspace fs` have the same verbs, but only see the workspace.
 - **A link can't lead out of the container.** [Container filesystem](container-filesystem.md#access-from-outside) says how the guest agent makes sure of that.
 - **It runs as the run user.** Changing a file that belongs to root takes `debug`.
+- **A copy can lack some entries.** A folder or more than one file arrives without each `.git` and without links that lead out, among others. The command then [prints the number of entries that it left out](../../../../../../requirements/command-line-tool/workload-commands/copy-files-out.yaml). [Workspace contents](../workspaces/contents.md#entries-that-stay-out) has the list.
 - **It also works with a stopped container,** as long as the virtual machine runs. In an ended workload, it needs a `start`.
 
 [VM control API](vm-control-api.md#files-and-repository-operations) has the calls and their limits. There's no verb yet that watches a folder.
 
 ## Changes
 
-- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output.
+- **`afakt workload diff W`** compares the workspace with the commit that it started from. `--from REV` picks another commit. `--stat` and `--name-only` shorten the output. Without a repository, it later compares with the [start of the last launch](../workspaces/contents.md#launch-trees) (proposed).
 - **`afakt workload diff W -c NAME`** compares the root filesystem of a container with its image, as `docker diff` does. A letter stands before each path: `A` for added, `C` for changed, and `D` for deleted.
 
 ## Terminals of the editor

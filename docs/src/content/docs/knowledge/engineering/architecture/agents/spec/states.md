@@ -38,6 +38,10 @@ A launch has a `state`. Once it has ended, it also has an `outcome`, and most ou
 | `failed` | `output-missing` | The harness ended without an error, and there's no answer |
 | `failed` | `output-too-large` | The answer or the standard output went over its limit |
 | `failed` | `output-incomplete` | A part of the stored output is missing, so nobody can tell whether there was an answer |
+| `failed` | `patch-too-large` | The harness succeeded, and its [patch](../../workspaces/contents.md#the-patch-in-the-first-part) was over the limit. From [step 6](steps.md#steps) |
+| `failed` | `patch-missing` | The harness succeeded in a launch with a `repository`, and no whole patch arrived. From step 6 |
+| `failed` | `workspace-files-too-large` | The harness succeeded in a workspace without a repository, and [the archive of its files](../../workspaces/contents.md#the-archive-of-the-files) was over the limit. From [step 10](steps.md#steps) |
+| `failed` | `workspace-files-missing` | The harness succeeded there, and no whole archive arrived. From step 10 |
 | `failed` | `workload-not-started` | The harness never started |
 | `failed` | `repository-unavailable` | The worker didn't get the commit from the server |
 | `failed` | `repository-not-copied` | The workload couldn't check the commit out |

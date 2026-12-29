@@ -8,7 +8,7 @@ x-afakt-ears:
   when: the server accepts a new agent
   system: server
   shall: answer with the IDs of the agent and its launch, and from then on show the state of both
-x-afakt-reason: Without a record, a lost launch looks like one that nobody asked for.
+x-afakt-reason: Without a record, a lost agent looks like one that nobody asked for.
 x-afakt-relations:
   derived-from:
     - "../../needs/see-whats-going-on.yaml"

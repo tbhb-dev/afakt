@@ -32,7 +32,7 @@ A container sees one tree of files, but the files come from different places. So
 
 Every writable path belongs to a known disk. That way, it's clear what afakt saves when it [suspends](../workspaces/suspend-and-resume.md) the workspace. Tools keep their usual paths, without settings for afakt. The guest has a disk of its own that containers can't write to. A program that fills the disk under `/tmp` doesn't stop the workload.
 
-[Workload model](model.md) defines the volumes and the other terms. [VM disks](vm-disks.md) describes how the host makes and attaches the disks, and which folders they have in the guest.
+[Volumes](spec/volumes.md) defines the volumes, and [Workload model](model.md) the other terms. [VM disks](vm-disks.md) describes how the host makes and attaches the disks, and which folders they have in the guest.
 
 ![The paths of a container, grouped by what's behind them. The image disk is read-only and gives the root. On the scratch disk are the writable layer of the root, /tmp, /var/tmp, and scratch volumes. The workspace disk has /workspace and /output, and the home disk has the home folder. On the system disk are /input and /context, which are read-only for the container. Memory has /run and /dev/shm.](./container-filesystem.d2)
 
@@ -168,8 +168,8 @@ Tools want to write to their caches. A writable image volume is an overlay, with
 
 ## Order of mounts
 
-1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine. The guest agent mounts them. It fills the workspace first.
-2. For the default container, it fills the home disk, if it's new.
+1. When the guest boots, it has the system disk, the scratch disk, and the disks of the images. The others can arrive later, when someone claims the virtual machine. The guest agent mounts them. It hydrates the workspace first.
+2. For the default container, it copies the image's home folder to the home disk, if that disk is new.
 3. For each container, it makes the folders on scratch, and fills the scratch volumes.
 4. For a launch, it writes `/input` and `/context`.
 5. containerd builds the container's tree. Parents come before children. The home folder comes before a volume in it, and `/run` comes before `/run/user/1000`.

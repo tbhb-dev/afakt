@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - workspaces
+x-afakt-id: 01mb12rf80f4bvy6ey2ngd9wrs
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: the workload packs the files of its workspace
+  system: workload
+  shall: leave out each `.git` and each other folder that Git takes for a repository, and report each repository with its folder and commit
+x-afakt-reason: The settings of a repository can start a program on the computer of whoever opens it, and can hold a credential.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  any-depth:
+    method: test
+    level: part
+    shows: The archive of a workspace with a clone, a clone three folders deep, a linked worktree, and a bare clone has the working files of the first three. A search in it finds neither a `.git` nor a `HEAD` beside `objects` and `refs`.
+  other-case:
+    method: test
+    level: part
+    shows: A folder with `head`, `OBJECTS`, `Refs`, and `CONFIG` isn't in the archive. If `/workspace` itself is a bare repository, the archive is empty.
+  report:
+    method: test
+    level: part
+    shows: The report has the folder and the commit of each of them, and the number of commits that nobody pushed. For a remote with a password in its address, the password is neither in the report nor in the archive.

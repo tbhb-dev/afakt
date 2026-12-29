@@ -54,7 +54,7 @@ The dispatcher and the runner are workflows in different programs. `afakt-server
 
 ## Needs of a workload
 
-The needs are part of the [workload spec](model.md#the-specification), which has the structure and the names of a Kubernetes pod:
+The needs are part of the [workload spec](spec/index.md), which has the structure and the names of a Kubernetes pod:
 
 | Field | Meaning | Without it |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ A worker that's left out still counts as registered, so the start doesn't fail w
 
 ## The end of a start
 
-**One message from the worker reports the end and gives the room back.** Its contents are the number of the reservation, the time when the main process started, how much output the server should have, whether some is missing, and the outcome. That's the exit code, or the reason why there's none. If the time is missing, the main process never started. In one transaction, the server writes this and changes the row to `ended`. Until an answer comes, the worker repeats the message. A repeated one gets the same answer and doesn't change anything, also if the server has already ended the start by itself. With separate messages, a crash between them could free the room and forget the result, and nobody would know whether to run the workload again.
+**One message from the worker reports the end and gives the room back.** Its contents are the number of the reservation, the time when the main process started, how much output the server should have, whether some is missing, and the outcome. That's the exit code, or the reason why there's none. Beside the outcome are the references to [the patch](../workspaces/contents.md#the-patch-in-the-first-part) or [the archive of the files](../workspaces/contents.md#the-archive-of-the-files), which the worker has already sent to the content store. A missing one has its reason there, such as the size or a transfer that broke off. If the time is missing, the main process never started. In one transaction, the server writes this and changes the row to `ended`. Until an answer comes, the worker repeats the message. A repeated one gets the same answer and doesn't change anything, also if the server has already ended the start by itself. With separate messages, a crash between them could free the room and forget the result, and nobody would know whether to run the workload again.
 
 **Until the worker has confirmed the cleanup, it keeps the room.** If it knows the outcome but can't confirm the end of the virtual machine, it sends the outcome alone. The row keeps it, and people can already see it. The start remains `claimed` until the second message.
 
@@ -354,7 +354,7 @@ Step 2 works on macOS and Linux from the start, and comes in this order:
 
 **Until step 3, the caller names the worker,** and `AwaitPlacement` makes the reservation. It tries every five seconds, in the same transaction that the scheduler uses later. Its checks are the same too. For example, a worker that isn't `Ready` or doesn't have the room gets nothing. While an older start that's ready waits for the same worker, a newer one has to wait too. Otherwise, small workloads could keep passing a large one.
 
-**A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later.
+**A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later. [The first part of workspaces](../workspaces/index.md#the-first-part) also ends such a start with a patch (proposed).
 
 Step 2 has the start, the hold, the input, the stored output, the deadline, the stop, and the waits. Other [operations for launchers](launchers.md#operations) come when somebody needs them. The first of them is `files`, for the [settings of a harness](../agents/spec/steps.md).
 

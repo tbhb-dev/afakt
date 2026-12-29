@@ -45,7 +45,7 @@ export default {
     pagination: false,
     routeMiddleware: ["./src/design-tabs.ts", "./src/page-dates.ts"],
     plugins: [
-      frontmatter, links(parse), diagrams, theme, lightbox, breadcrumbs, sidebar, terms,
+      frontmatter, links(parse), diagrams(parse), theme, lightbox, breadcrumbs, sidebar, terms,
       asMarkdown({ registry }),
     ],
   }))],

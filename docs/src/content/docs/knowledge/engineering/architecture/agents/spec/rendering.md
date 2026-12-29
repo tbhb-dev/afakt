@@ -34,7 +34,7 @@ As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravi
 
 | Setting | Claude headless | Claude ACP | Codex headless | Codex ACP | agy headless | agy ACP |
 | --- | --- | --- | --- | --- | --- | --- |
-| `model` | Tried | Documented | Tried | Documented | Documented | Tried |
+| `model` | Tried | Documented | Tried | Documented | Tried | Tried |
 | `effort` | Tried | Documented | Tried | Documented | Documented | Unknown |
 | `instructions` | Documented | Documented | Documented | Documented | Documented | Documented |
 | `allowed_commands` | Tried | Unknown | Tried | Unknown | Unknown | Unknown |
@@ -48,6 +48,7 @@ As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravi
 | Tried cell | What the trial ran |
 | --- | --- |
 | Claude headless and Codex headless: `model`, `effort`, and `allowed_commands` | The versions of the image, outside a workload, against a program that plays the model's API. The hook was a stand-in for `af agent check-command` |
+| `model`, agy headless | `agy` 1.6.5 on x86-64 Linux, outside a workload, which refused a model that it didn't know |
 | `model`, agy ACP | `agy` 1.6.0 |
 | Gateway, Claude, both modes | Claude Code 2.1.347, and `claude-agent-acp` 0.118.1 |
 | Gateway, Codex, both modes | Codex 0.179.0, and `codex-acp` 2.16.1 with Codex 0.178.0 |
@@ -70,7 +71,7 @@ For `agy`, the server refuses each restriction. The [order of work](steps.md#tri
 - **These commands don't go through a shell.** In the workload, each program has its absolute path. The tables leave it out. The variable in front of `claude` is the one that launches have today. It lets a headless run wait for its background tasks.
 - **afakt always writes `mcp.json` and `settings.json`** for headless Claude Code, also when they're empty. Their folder belongs to `root`, so the agent can't change the settings of the harness that runs it.
 - **Headless Codex loses `--ignore-user-config`** with the files. That option skips `$CODEX_HOME/config.toml`, where afakt's settings are. The home folder is new for each launch, so no other user's file is there.
-- **Headless `agy` gets the prompt on its input too,** as `{"event":"user","message":{"content":"…"}}`. Its documentation describes this way, and nobody has tried it here. An argument can't hold it, because a workload's whole command has a limit of 32 KiB, and a prompt must not go through a workflow. If trial 6 fails, there's no headless `agy`.
+- **Headless `agy` gets the prompt on its input too,** as `{"event":"user","message":{"content":"…"}}`. An argument can't hold it, because a workload's whole command has a limit of 32 KiB, and a prompt must not go through a workflow. In [trial 6](steps.md#trials), `agy` cut a long prompt and still reported success, so a prompt for `agy` has at most 184 KiB.
 - **The Claude ACP adapter gets its options in `session/new`,** in `_meta.claudeCode.options`. Below, *options* means that object.
 - **An ACP session must not stop to ask.** After `session/new`, afakt sets the adapter's mode: `bypassPermissions` for Claude Code, and the mode with full access for Codex. `agy` gets that from its option.
 
@@ -202,9 +203,9 @@ The adapter reads the stored output after the end, and takes [`answer`](fields.m
 | --- | --- | --- | --- |
 | Claude Code | The whole standard output | Exit code 0 | Any other exit code |
 | Codex | `text` of the last `item.completed` with an `agent_message`, in the last turn | `turn.completed` | `turn.failed`, or no `turn.completed` |
-| agy (documented) | `result.response` of the event `result` | `result.status` is `SUCCESS` | Any other status, or no event `result` |
+| agy | `result.response` of the last event `result` | `result.status` is `SUCCESS`, and the response isn't blank | Any other status, a blank response, or no event `result` |
 
-The first two are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`, which is then `output-missing`. An event `step_update` with `DONE` only ends a step. If the stored output isn't complete, the adapter doesn't guess, and the launch ends with `output-incomplete`.
+These are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`. It ends as `harness-failed` on `main`, and as `output-missing` in the plan. An event `step_update` with `DONE` only ends a step. If the stored output isn't complete, the adapter doesn't guess, and the launch ends with `output-incomplete`.
 
 ## Examples
 
