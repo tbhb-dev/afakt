@@ -91,7 +91,7 @@ If the server has stopped, start it again. If the agent has given up by then, th
 - **As the main process of a workload that you kept:** `exec` and `shell` no longer work there. Don't delete the workload before you [copy its files](main-process-ends-first.md#what-to-do).
 - **With `run --rm`:** repeat the run.
 
-For an agent launch, it depends on Temporal. The built-in one needs [the steps after a restart](agent-result-lost.md#what-to-do). With a separate Temporal service, [read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you repeat it.
+For an agent launch, it depends on Temporal. The built-in one needs [the steps after a restart](agent-result-lost.md#what-to-do). With a separate Temporal service, [read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch) before you send the request again.
 
 ### Not built yet
 

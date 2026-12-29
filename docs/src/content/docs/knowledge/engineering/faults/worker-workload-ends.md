@@ -67,7 +67,7 @@ The worker returns the result and deletes the workload with its files. It doesn'
 
 1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output that you need.
 2. If the reason ends in `-workload-may-still-run`, look for the workload's ID with `afakt workload list --local` on the worker's computer. If it's there, [copy the files that you need](main-process-ends-first.md#what-to-do) first. The next launch or `run` on that computer can delete them, and so does `afakt workload delete --local ID`. You can't undo that. Then run `delete`.
-3. Send the launch again if you still want the work. The agent may have done part of it already.
+3. Send the request again if you still want the work. The agent may have done part of it already.
 
 ### Not built yet
 
