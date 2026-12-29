@@ -435,6 +435,8 @@ func expectResult(
 	if err != nil || got.Outcome != outcome || got.Reason != reason || got.ExitCode != nil {
 		t.Fatalf("want %s %s, got %+v, %v", outcome, reason, got, err)
 	}
+
+	t.Log(got.Outcome, got.Reason)
 }
 
 const slotTestLimit = 2 * time.Minute
