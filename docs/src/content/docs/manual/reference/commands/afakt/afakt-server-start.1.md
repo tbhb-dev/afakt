@@ -70,11 +70,15 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `POST /api/v1/agent-launch-requests` [starts an agent launch](#start-an-agent-launch) on a named worker, and `GET /api/v1/agent-launches/{id}/result` [reads its result](#read-the-result-of-a-launch).
 
-On macOS and Linux, the server takes model requests from local workloads on `link.sock`. Workers download repositories on the same socket. The LLM gateway sends each model request to the provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
+On macOS and Linux, the server takes model requests from local workloads on `link.sock`. Workers download repositories on the same socket. The LLM gateway sends each model request to the provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open model answers break off at once, even while it still saves a secret.
 
 On `link.sock`, a program running as your user can send a worker's report over HTTP/2 with `POST /v1/worker-reports`. The first report registers the worker. A [named worker](afakt-worker-start.1.md#description) on a Mac sends one report at startup. It gives its ID, name, run number, sequence number 1, afakt version, operating system, processor architecture, and hypervisor. It reports `Ready` as true and zero for capacity, room for workloads, and memory overhead.
 
 For the same ID, the server saves a report with a higher `run`, or with the same `run` and a higher `sequence`. It records the time and takes the new name if it's free. The server ignores older reports and repeats, even if another worker now has the old name. The server answers 200 with `{}` both when it saves a report and when it ignores one.
+
+The answer usually comes ten seconds after the report arrives. Those ten seconds include the time to read and save it. If the server saves a newer report for the same ID or starts to shut down, it answers the waiting report at once. Older reports and repeats get an immediate answer if the server has seen the same or a higher pair of numbers since it started.
+
+The server sends these errors without waiting:
 
 - **400** with `invalid-request` means the report is invalid or larger than 64 KiB.
 - **409** with `name-in-use` means another worker already has that name. The server leaves both records as they were. A report for a worker that someone removed also gets this answer.
@@ -93,7 +97,7 @@ The lock on PostgreSQL needs a connection without a connection pooler, such as P
 
 With `--postgres-url`, the server brings the database up to date before it listens. Only the server changes the database's schema. It doesn't wait for a database that's still starting. It exits at once if nothing listens at the address, and after about 5 seconds if nothing answers there. If both can start together, have your service manager start the server again after a failure. The server also exits if a newer `afakt` updated the database, and the error says what to do. If an update fails, the server exits with the reason and leaves the database unchanged. The next start tries the update again.
 
-On `SIGHUP`, the server goes on taking requests, and stops at the first moment when `requests` in its status is 0. If a request arrives while the server stops, it gets status 503. Before it closes the database, the server waits for each save of a worker report to finish, even if it canceled the save. The server ignores more of these signals while it waits. Closing its terminal also sends `SIGHUP`, unless you started the server with `nohup`. Before the server listens, and once it has closed its sockets, the signal ends it at once.
+On `SIGHUP`, the server goes on taking requests, and stops at the first moment when `requests` in its status is 0. If a request arrives while the server stops, it gets status 503. A report waiting for its answer doesn't delay an update. Before it closes the database, the server waits for each save of a worker report to finish, even if it canceled the save. The server ignores more of these signals while it waits. Closing its terminal also sends `SIGHUP`, unless you started the server with `nohup`. Before the server listens, and once it has closed its sockets, the signal ends it at once.
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address, and `listening for the web UI` shows each address of the web UI.
 

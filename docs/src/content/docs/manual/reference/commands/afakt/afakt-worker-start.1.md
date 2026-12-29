@@ -43,7 +43,7 @@ After it starts polling and saves [its ID and run number](#files), a named worke
 
 The worker keeps taking launches while it waits up to 20 seconds for an answer.
 
-It logs `server acknowledged worker report` or a warning with the reason. If another worker has the name, restart with a different `--name`. The worker tries again only at its next start.
+About ten seconds after startup, the worker logs `server acknowledged worker report`. If the report fails, it logs a warning with the reason. If the worker stops while it waits, it logs neither message. If another worker has the name, restart with a different `--name`. The worker tries again only at its next start.
 
 A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 

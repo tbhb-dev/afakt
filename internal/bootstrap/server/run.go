@@ -189,7 +189,7 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	reports := &workers.Service{Records: store}
+	reports := workers.New(store)
 	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())

@@ -89,6 +89,8 @@ func (s Startup) Send(ctx context.Context, log *slog.Logger, identity *Identity)
 
 	err := s.Post(ctx, report)
 	switch {
+	case ctx.Err() != nil:
+		return
 	case err == nil:
 		log.InfoContext(ctx, "server acknowledged worker report")
 	case errors.Is(err, worker.ErrNameInUse):
