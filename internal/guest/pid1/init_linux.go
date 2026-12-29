@@ -33,6 +33,7 @@ const (
 	workDisk       = "/work"
 	bootFileFolder = "/run/afakt" // In memory. /init puts the boot files there.
 	tasks          = "/run/tasks" // On the scratch disk, for the processes' output.
+	scratch        = "/tmp"       // On the scratch disk too. No container has either.
 	private        = 0o700
 	runUser        = 1000 // Runs the containers' commands.
 	sealLimit      = 2 * time.Second
@@ -173,7 +174,7 @@ func serve() error {
 	}
 
 	return agent.Run(context.Background(), agent.Config{
-		Folder: bootFileFolder, Workload: container,
+		Folder: bootFileFolder, Workload: container, Scratch: scratch,
 		Save: func(grace time.Duration) error { return seal(grace, container.Held()) },
 		Dial: func(ctx context.Context) (net.Conn, error) {
 			return vsock.DialContext(ctx, hostCID, controlPort, nil)

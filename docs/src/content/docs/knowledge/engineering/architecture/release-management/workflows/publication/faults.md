@@ -37,7 +37,7 @@ The [common faults](../../../work-management/workflows/faults.md#common-faults) 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
 | A release goes out with a permission for something else | People get what nobody has allowed, and nobody can take it back | `StartAttempt` and `MayWrite` compare the versions and the digests | Don't write, and wait for the right permission | 4 × 1 = 4, critical |
-| The answer to a write never arrives | A second upload fails, or the attempt looks failed although the release is out | The look before each attempt | Take over what's there, if the digest is the same, and store the arrival | 2 × 3 = 6, critical |
+| The answer to a write never arrives | A second upload fails, or the attempt looks failed although the release is out | `ReadDestination` during the attempt, or the look before the next one | Take over what's there, if the digest is the same, and store the arrival. An attempt that's still `running` does the writes that are missing, and has `succeeded` once the destination shows everything. A `failed` one stays `failed` | 2 × 3 = 6, critical |
 | Somebody else has published this version | Users get files that nobody has checked | The comparison of the digests | Don't send anything, and ask the operator | 4 × 1 = 4, critical |
 | A withdrawal doesn't get through | People still get a bad release | The look after each attempt | Try until it works, and tell the operator after 15 minutes | 3 × 2 = 6, critical |
 | A channel goes back to an older release | Users get an older program, or no update | `ReadDestination`, and the integration's regular comparison | The publication is `waiting` again, and gets another attempt | 2 × 2 = 4 |

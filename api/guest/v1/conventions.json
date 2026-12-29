@@ -87,6 +87,25 @@
           "maximum": 9007199254740991
         }
       }
+    },
+    "TransferTunnel": {
+      "description": "The stream that the guest opens for bytes that belong to one call.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {"id": {"$ref": "#/$defs/TunnelId"}}
+    },
+    "Checksum": {
+      "description": "The SHA-256 of the bytes of a transfer, in hexadecimal digits.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "ObjectId": {
+      "description": "A whole object ID: 40 hexadecimal digits for sha1, and 64 for sha256.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
     }
   }
 }
