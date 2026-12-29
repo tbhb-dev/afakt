@@ -52,3 +52,8 @@ func ParseBytes(value string) (int64, error) {
 
 	return count << shift, nil
 }
+
+// Newer reports whether a report follows the saved one, counting runs first.
+func Newer(run, sequence, lastRun, lastSequence int64) bool {
+	return run > lastRun || run == lastRun && sequence > lastSequence
+}
