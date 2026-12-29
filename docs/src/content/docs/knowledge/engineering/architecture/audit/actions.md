@@ -138,7 +138,7 @@ A person can edit the server's configuration file with any editor. afakt can't r
 
 ### GitHub
 
-Agents never act on GitHub themselves. afakt does it with its own token. Commits and pulls follow a launch, and questions and comments can go out while it runs.
+Agents never act on GitHub themselves, and they can't have a pull merged. afakt does it with its own token. Commits and pulls follow a launch, and questions and comments can go out while it runs.
 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
@@ -148,7 +148,8 @@ Agents never act on GitHub themselves. afakt does it with its own token. Commits
 | `forge.merge` | afakt asks the forge to merge a pull | `act` | Repository, pull, head, and the verdicts and checks that allowed it |
 | `forge.withdraw-merge` | afakt takes a pull out of the merge queue | `after` | Repository, pull, and the reason |
 
-- **The actor is the launch,** and `afakt.grant_uid` leads to the credential.
+- **For a fetch, a push, or something that afakt writes for an agent, the actor is the launch.** `afakt.grant_uid` leads to the credential.
+- **For a merge that afakt starts by itself, the actor is [the server](record.md#the-actor),** because no agent may ask for one. The same goes for taking a pull out of the queue, unless the operator asked for that.
 - **A push has its commits as objects,** so a search for one of them finds it. With more than 50, it only has the latest 50, and the number of all. Otherwise, the record would get [too large](writing.md#limits). For an older one, search for the branch, which is an object too.
 - **GitHub's own log, where there's one, shows afakt's app as the actor.** Only afakt knows the launch behind a push.
 
@@ -163,7 +164,7 @@ Agents never act on GitHub themselves. afakt does it with its own token. Commits
 | `incidents.contain` | The server stops, revokes, or isolates something for an incident | `after` | Incident, operation, target, and who asked |
 | `product-logs.read` | Somebody gets logs of a product | `hand-over` | Product, environment, the time that they cover, and the incident or problem |
 | `safe-mode.start` | Somebody or a fault puts afakt into [safe mode](../fdir/responses.md#safe-mode) | `after` | The reason |
-| `safe-mode.end` | The operator ends it | `change` | What was still active, and how they proved that they're there |
+| `safe-mode.end` | The operator ends it. The switch is a file outside the database | `act` | What was still active, and how they proved that they're there |
 
 **A stop never waits for its record,** so each action here that takes something away is an `after`. A merge, a step, and a publication give something to others, and they wait.
 
