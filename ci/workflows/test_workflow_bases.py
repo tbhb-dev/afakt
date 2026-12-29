@@ -616,8 +616,13 @@ def test_only_main_and_the_merge_queue_upload_to_the_remote_cache(
     (step,) = (
         s for s in action["runs"]["steps"] if s["name"] == "Use the remote cache"
     )
-    for tool in ("curl", "tailscale"):  # The cache answers, over a direct connection.
-        (tmp_path / tool).write_text("#!/bin/sh\necho pong from cache\n")
+    # The cache answers, over a direct connection, and no fetch runs.
+    for tool, answer in {
+        "curl": "echo pong from cache",
+        "tailscale": "echo pong from cache",
+        "pgrep": "exit 1",
+    }.items():
+        (tmp_path / tool).write_text(f"#!/bin/sh\n{answer}\n")
         (tmp_path / tool).chmod(0o755)
     env = {
         "PATH": f"{tmp_path}:{os.environ['PATH']}",
