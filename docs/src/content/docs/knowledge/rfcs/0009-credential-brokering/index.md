@@ -72,7 +72,7 @@ credentials:
       secretName: widgets-read
 ```
 
-The guest's `init` then clones as user 1000, and the agent can later run `git fetch`. Both requests match. `git push` asks for `git-receive-pack`, which doesn't match, so GitHub doesn't get the token and refuses the push.
+The guest's `init` then clones as user 1000, and the agent can later run `git fetch`. Both requests match. `git push` first asks for the list of references, which matches. Its upload goes to `git-receive-pack`, which doesn't match, so GitHub gets it without the token and refuses the push.
 
 The design of volumes defines the fields of a `git` volume. Only the secret and the address matter here. An **instance** is one boot of a workload, as the draft of RFC-0008 has it.
 
@@ -95,3 +95,4 @@ The design of volumes defines the fields of a `git` volume. Only the secret and 
 | 2 | May an entry allow a write, such as a `POST` to GitHub's API? | Yes. Only a person with the right to use the secret can write an entry, and an agent doesn't have that right. A push over Git remains refused until it has a design |
 | 3 | Do the two kinds for GitHub cover its API too? | No, only [reading with Git](rules.md#kinds-for-github). For one address of the API, an `http` entry works. Agents work on issues with tools |
 | 4 | Does a secret for `http` have a fixed list of hosts? | Yes. Otherwise, whoever may use a secret in a workload could [send its value to a server of their own](rules.md#limits-of-each-part). The price is one more option when a person stores the secret |
+| 5 | May a `git` volume use a token that could also write? [Today's design](changes.md#todays-design) asks for one that only reads one repository | Yes. afakt can't check reliably what a token may do, so [the two addresses are the limit](security.md#a-token-with-more-rights). The manual recommends a token that only reads |

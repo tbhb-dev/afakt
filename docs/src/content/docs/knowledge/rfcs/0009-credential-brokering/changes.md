@@ -25,6 +25,7 @@ afakt doesn't keep an old way beside the new one. One change does the whole repl
 | The forge proxy or forge broker | [Network credentials](../../engineering/architecture/workloads/network-credentials.md#git), [building blocks](../../engineering/architecture/05-building-block-view.md), [context](../../engineering/architecture/03-context-and-scope.md), `workspace.dsl`, [workspaces](../../engineering/architecture/workspaces/contents.md) | **Replaced by** the one proxy |
 | The decision that the forge token stays in the forge broker | [Architecture decisions](../../engineering/architecture/09-architecture-decisions.md) | **Replaced by:** tokens stay in the server |
 | The route that opens only during a fetch that afakt starts | Network credentials, [workspace trust](../../engineering/architecture/workspaces/trust.md#reading-from-the-forge), [VM control API](../../engineering/architecture/workloads/vm-control-api.md) | **Replaced by** an entry for as long as the virtual machine runs. `workspace.hydrate` no longer closes anything |
+| The token itself reads one repository and can't write | Network credentials | **Replaced by** the entry as the limit. A token may have more rights, and [the entry's requests don't use them](security.md#a-token-with-more-rights). This is question 5 of the [overview](index.md#questions) |
 | `403` for everything else on the forge's host | Network credentials | **Replaced by** passing the request on without a credential |
 | At other times, the forge's host is an ordinary site | Network credentials | **Replaced by** decrypting it whenever the instance has an entry for it |
 | Forges are never part of brokering for other services | Network credentials, section on other services | **Dropped.** One proxy covers them. An agent doesn't get a credential this way either |
@@ -67,6 +68,8 @@ The server's pushes after a run don't change.
 | Other architecture | The workspace pages `index.md`, `contents.md`, and `trust.md`, the arc42 pages 03, 05, 06, and 09, `workspace.dsl` with its generated files, `audit/record.md`, `audit/actions.md`, and the secrets pages `index.md`, `types.md`, `providers.md`, `access.md`, and `rotation.md` |
 | Security | The guarantee [No credentials](../../engineering/security/guarantees/no-credentials.md), the control [One kind of request from the guest](../../engineering/security/controls/one-kind-of-guest-request.md), a new threat for misused brokered credentials with its controls, and the [supervisor-to-server boundary](../../engineering/security/boundaries/supervisor-to-server.md) |
 | Requirements | `repository-from-the-record.yaml`, and new ones. Each row of the [security table](security.md#attempts-by-a-hostile-guest) and the audit record of each grant need one |
+| The guarantee's text | It says that a site's answer can have [a short-lived credential of its own](security.md#limits-of-the-protection) |
+| Faults | New pages for a site that refuses a credential, a GitHub App without a token, a brokered transfer that breaks off, and `secret-in-answer` |
 | Terms | A new one for a brokered credential, and `workload-certificate-authority.md` and `model-endpoint.md` |
 | Manual | The pages for the new secret types, the spec, `git` volumes, and errors |
 | RFC-0008 | A row for `credentials` in its table of the effect of a change |

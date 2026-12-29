@@ -22,7 +22,7 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 
 | Attempt | Answer |
 | --- | --- |
-| Another path, such as a push, another repository, or the site's API | The entry doesn't cover it. The request goes without a credential |
+| Another path, such as the upload of a push, another repository, or the site's API | The entry doesn't cover it. The request goes without a credential |
 | Dot segments, encoded slashes, or other capitals | [Unusual paths and other cases don't match](requests.md#matching-a-path), and afakt never cleans a path |
 | Another repository that a wildcard doesn't mean, such as `acme/../other/x` | An owner and a repository are one whole segment each, and the path is unusual |
 | Another action through the query or a header | The query picks nothing. afakt removes the headers that override a method or path |
@@ -33,7 +33,7 @@ The guest is hostile, with root in the virtual machine. Whatever it says can tak
 | Different readings of length, chunks, spaces, or repeated headers | The reader of heads refuses folded lines, bare line ends, spaces before a colon, two lengths, and a length with chunks. afakt removes every repeat of a header with a credential |
 | A redirect to a server of its choice | afakt never follows it, and a credential goes only to the entry's host |
 | A name that points to a private address | The server resolves it and checks every address against the [built-in deny list](../../engineering/architecture/workloads/network-egress.md#built-in-deny-list), with its own networks, before it connects |
-| An old address after a lookup expired or failed, or on an open connection | The server resolves a name again for each new connection, and doesn't save answers. It closes an open connection after 5 minutes (proposed) |
+| An old address after a lookup expired or failed, or on an open connection | The server resolves a name again for each new connection, and doesn't save answers. After 5 minutes, an open connection takes no further request (proposed). One that still runs, such as a large clone, can finish |
 | A request that keeps running after somebody takes the right away | The server ends it |
 | Requests faster than the server can serve them | Limits for each instance, and separate counts from model requests, so that brokering can't starve them |
 | `TRACE`, to get its headers back | An entry can't allow it |

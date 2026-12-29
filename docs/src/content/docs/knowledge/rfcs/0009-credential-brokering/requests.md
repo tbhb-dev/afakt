@@ -44,11 +44,11 @@ A request with a space, a control character, a broken escape, or a whole URL in 
 
 ### Git's two addresses
 
-A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OWNER/REPO.git/git-upload-pack`. A trial of both with Git 2.53.0 and GitHub used only these. The query of the first one has `service=git-upload-pack`, and afakt doesn't read it. The same address serves a push, with `service=git-receive-pack`, but it only lists the references, which a reader may see anyway.
+A clone and a fetch over HTTPS use `GET /OWNER/REPO.git/info/refs` and `POST /OWNER/REPO.git/git-upload-pack`. A trial of both with Git 2.53.0 and GitHub used only these. afakt doesn't read the query of the first one, which is `service=git-upload-pack`. With `service=git-receive-pack` in its place, the same address is also the start of a push, and the request gets the credential there too, although its answer only lists the references, which a reader may see anyway.
 
 - **A renamed repository.** GitHub [says](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository) that the old address keeps working after a rename, and the entry has only the old paths. If GitHub answers with a redirect, Git asks at the new path without a credential, and a private repository fails. Somebody then changes the address in the spec, which needs a new instance.
 - **A name without `.git`.** In a trial, GitHub answered `/OWNER/REPO/info/refs` too, and also other capital letters. The kinds for Git cover both names. An `http` entry covers what its paths say.
-- **A push** can't get a credential either, even if an entry covers it. For this one test, afakt decodes every escape and drops slashes at the end, without regard to the case of letters. A path that then ends with `/git-receive-pack` goes without a credential. Without this check, a prefix would cover a push too. Pushing is [later](changes.md#work-left-out).
+- **The upload of a push** can't get a credential, even if an entry covers it. For this one test, afakt decodes every escape and drops slashes at the end, without regard to the case of letters. A path that then ends with `/git-receive-pack` goes without a credential. Without this check, a prefix would cover a push too. Pushing is [later](changes.md#work-left-out).
 
 ## A request that doesn't match
 
