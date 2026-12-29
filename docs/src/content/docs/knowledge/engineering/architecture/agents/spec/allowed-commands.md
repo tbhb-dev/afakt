@@ -59,7 +59,7 @@ These rules hold for a call whose entry has `refused_options`. **They look at ev
 | Rule | Detail |
 | --- | --- |
 | Long options | `--output` matches `--output` and `--output=x`. An option in the list can't have a `=` |
-| Short options | An option of one letter, such as `-i`, matches every word that starts with exactly one dash and has that letter anywhere: `-ni`, `-i.bak`, and also `-eprint` |
+| Short options | An option of one letter, such as `-i`, matches every word that starts with one dash, not two, and has that letter anywhere: `-ni`, `-i.bak`, and also `-eprint` |
 | Longer options with one dash | `-exec` matches only the whole word |
 | Words that aren't fixed | The check refuses the call, because such a word could be one of the options |
 | Calls through `xargs` | The check refuses them, because the input could have one of the options |
