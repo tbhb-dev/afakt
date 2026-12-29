@@ -52,7 +52,7 @@ The process has [four rounds](https://ooux.com/masterclass-ooux-certification), 
 ## Objects come from the domain model
 
 - **Each object is a [term](/knowledge/terms/) or a [system](/knowledge/engineering/systems/) of afakt.** An experience adds none of its own.
-- **The [catalog](/knowledge/product/objects/) has a record for each object,** in `docs/src/objects/`. Every part of an object has a record of its own too, in a folder of `docs/src/` that's named for its type: `relationships`, `calls-to-action`, or `attributes`. An object has at least one of each.
+- **The [catalog](/knowledge/product/objects/) has a record for each object,** in `docs/src/objects/`, and a page for each one. Every part of an object has a record of its own too, in a folder of `docs/src/` that's named for its type: `relationships`, `calls-to-action`, or `attributes`. An object has at least one of each.
 - **Whatever is true on each screen goes into those records.** That includes the API's fields, the words for each value, and anything that no screen may show.
 - **An experience has the rest,** which is true of one screen only. It ranks the attributes and says where each goes. It also marks the first version, and has the words for loading and for errors.
 - **If a screen needs another object, the domain model changes first,** in a pull request before the experience.
