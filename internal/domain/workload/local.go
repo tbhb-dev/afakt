@@ -5,7 +5,6 @@
 package workload
 
 import (
-	"io"
 	"net/netip"
 	"strings"
 	"time"
@@ -66,13 +65,6 @@ func CommitFormat(commit string) string {
 	default:
 		return ""
 	}
-}
-
-// Bundle is a bundle whose Data has exactly Size bytes.
-type Bundle struct {
-	BundleInfo
-
-	Data io.ReadSeeker
 }
 
 // LocalRun describes a workload launched for a foreground run.

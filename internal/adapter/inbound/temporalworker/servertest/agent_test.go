@@ -139,7 +139,7 @@ func TestAgentWorker(t *testing.T) {
 		var busy atomic.Int32
 
 		appRunner := app.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, _ *workload.Bundle, _ []string,
+			_ context.Context, opts workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
 			if busy.Add(1) > 1 || opts.Worker != name {

@@ -91,7 +91,7 @@ func TestRunInRepositoryInput(t *testing.T) {
 		}
 
 		argv, stdin, err := runInRepository(folder,
-			&workload.Bundle{BundleInfo: info, Data: bytes.NewReader(data)}, []string{"cat"}, input)
+			info, bytes.NewReader(data), []string{"cat"}, input)
 		if err != nil {
 			check.Fatal(err)
 		}
@@ -173,7 +173,7 @@ func TestRunInRepository(t *testing.T) {
 		}
 
 		argv, stdin, err := runInRepository(test.folder,
-			&workload.Bundle{BundleInfo: info, Data: bytes.NewReader(test.data)},
+			info, bytes.NewReader(test.data),
 			[]string{shellPath, "-c", test.command}, strings.NewReader(prompt))
 		if err != nil {
 			t.Fatal(err)

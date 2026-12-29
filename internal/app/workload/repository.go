@@ -115,18 +115,22 @@ func sendRepository(
 }
 
 // runInRepository returns what a new workload runs and reads to check out bundle in
-// folder first, and then run command there with stdin. It refuses a bundle whose data
-// doesn't have its size: the rest would come from stdin, or go to command.
+// folder first, and then run command there with stdin. It refuses data that doesn't have
+// the bundle's size: the rest would come from stdin, or go to command.
 func runInRepository(
-	folder string, bundle *workload.Bundle, command []string, stdin io.Reader,
+	folder string,
+	bundle workload.BundleInfo,
+	data io.ReadSeeker,
+	command []string,
+	stdin io.Reader,
 ) ([]string, io.Reader, error) {
-	size, err := bundle.Data.Seek(0, io.SeekEnd)
+	size, err := data.Seek(0, io.SeekEnd)
 	if err == nil && size != bundle.Size {
 		err = errBundleSize
 	}
 
 	if err == nil {
-		_, err = bundle.Data.Seek(0, io.SeekStart)
+		_, err = data.Seek(0, io.SeekStart)
 	}
 
 	if err != nil {
@@ -139,10 +143,10 @@ func runInRepository(
 	}, command...)
 
 	if stdin == nil {
-		return argv, bundle.Data, nil
+		return argv, data, nil
 	}
 
-	return argv, io.MultiReader(bundle.Data, stdin), nil
+	return argv, io.MultiReader(data, stdin), nil
 }
 
 // checkout is the output of runInRepositoryScript. It takes the first byte, which says
@@ -163,14 +167,14 @@ func (c *checkout) Write(data []byte) (int, error) {
 	return taken + count, errors.Join(err)
 }
 
-// result returns how the command ended. Without a checkout, a status is the script's own.
-// An error with a status is from the removal, and stays.
+// result returns how the command ended. Without a checkout, a status is the script's own,
+// and an error beside it is from the removal.
 func (c *checkout) result(code int, err error) (int, error) {
-	if c.done || code == UnknownStatus || err != nil {
+	if code == UnknownStatus || c.done {
 		return code, err
 	}
 
-	return UnknownStatus, workload.ErrNotCheckedOut
+	return UnknownStatus, errors.Join(workload.ErrNotCheckedOut, err)
 }
 
 // shellInput notes a failed write, which isn't a failure to read the bundle.
