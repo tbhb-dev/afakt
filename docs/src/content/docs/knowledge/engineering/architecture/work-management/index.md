@@ -83,7 +83,7 @@ Planned [workflows](workflows/index.md) take the work from step to step. At any 
 | Project | The one that it belongs to |
 | Source | Where it began: in afakt or in an outside system. Has the author, the time, a link to an original outside, and the [session](../../../terms/agent-session.md) if it began in one. Never changes |
 | [External records](../project-management/integrations.md#external-records) | What stands for it in outside systems |
-| History | Each change, with who made it, when, and why |
+| [History](history.md) | Each change, with who made it, when, and why |
 | Revision | A number that goes up with each change, also with one to a part, such as a new head or a pause |
 | Comments | What people and agents said about it. Each has its text, the account that wrote it, its times, who edited it, a mark if somebody deleted it, and its external record |
 
@@ -123,6 +123,7 @@ Decisions exist only for the points in this list. Treat everything else on these
 - Intent can come from any origin, and not only from people.
 - A loop that looks for improvements has a limit. What it can start alone depends on the risk.
 - Every record links to where it began.
+- Every record of project management and work management has [version history](history.md).
 - afakt has the whole model in its own database, including what comes from a forge. The model doesn't depend on GitHub, and a project can use two or more forges and issue trackers at once. afakt gets events from them.
 - Work can go across repositories and integrations. One work item can have pulls in any repository of its project.
 - GitHub is the only forge at the start.
