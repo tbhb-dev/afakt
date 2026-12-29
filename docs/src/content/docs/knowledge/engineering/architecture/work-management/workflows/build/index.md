@@ -42,7 +42,7 @@ These pages have the rest:
 
 ## States
 
-![The build starts in working, after the commit and the inputs are fixed. When the maker's launch has ended, checking looks at the result. If only a draft is invalid, the build goes back to working once. With a usable patch, committing comes next. Without a patch, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. A patch over the size limit ends it as too-big. After committing comes pushing. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too. A dashed line leads from failed to a box with the faults that can be behind it, such as a secret in the patch.](./states.d2)
+![The build starts in working, after the commit and the inputs are fixed. When the maker's launch has ended, checking looks at the result. If only a draft is invalid, the build goes back to working once. With a usable patch, committing comes next. Without a patch, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. A patch over the size limit ends it as too-big. After committing comes pushing. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too. Opening ends the build as failed if the search for the source branch finds somebody else's pull with the same name. A dashed line leads from failed to a box with the faults that can be behind it, such as a secret in the patch.](./states.d2)
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
@@ -53,12 +53,13 @@ These pages have the rest:
 | `checking` | A `fix` has no patch, but an answer to each finding or a reason outside the pull | `explained` | Stores the answers |
 | `checking` | A `research` has no patch, but a [short report](#open-questions) | `delivered` | Stores the report as a comment on the item |
 | `checking` | The patch is [over the limit for its size](maker.md#before-the-commit) | `too-big` | Keeps the patch with the launch, and pushes nothing |
-| `checking` | None of these | `failed` | Stores the reason. [Faults](faults.md#faults) can end the workflow here |
+| `checking` | None of these | `failed` | Stores the reason. [A launch that ends without its patch](../../../../faults/agent-result-incomplete.md) can end the workflow here, and so can [other faults](faults.md#faults) |
 | `committing` | The commit is there | `pushing` | Pushes it |
 | `pushing` | The source branch isn't where the build started | `outdated` | Pushes nothing |
 | `pushing` | The pull exists | `delivered` | Records the head with its launch |
 | `pushing` | It's the first head | `opening` | Opens the pull |
 | `opening` | The pull is open | `delivered` | Records the pull and its head, and links the work items |
+| `opening` | The search for the source branch finds [somebody else's pull with the same name](faults.md#faults) | `failed` | Refuses that pull |
 
 ## Results
 

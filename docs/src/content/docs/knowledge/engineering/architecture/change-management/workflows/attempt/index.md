@@ -36,7 +36,7 @@ These pages have the rest:
 
 ## States
 
-![An attempt starts in acting, once it has its targets. When a step is over, checking follows. If the check passes, the next step leads back to acting. After the last check, the attempt has succeeded, or is undone if its steps led back. A step or a check that fails leads to going-back. From there, the attempt ends as undone if everything is as before, and as halfway if a way back is missing or fails. A dashed line leads from halfway to a box with the faults that can be behind it, such as a way back that fails.](./states.d2)
+![An attempt starts in acting, once it has its targets. When a step is over, checking follows. If the check passes, the next step leads back to acting. After the last check, the attempt has succeeded, or is undone if its steps led back. A step or a check that fails leads to going-back. From there, the attempt ends as undone if everything is as before, and as halfway if a way back is missing or fails. A dashed line leads from halfway to a box with the faults that can be behind it, such as a way back that fails or a person's wrong observation.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -62,7 +62,7 @@ The record says `running` during all three. The other states are the same in the
 | `checking` | The check fails, or hasn't passed within its time | `going-back` | Runs `StoreResult` with `failed` and the evidence, and with the cause and the time of the turn |
 | `going-back` | A way back has worked, and there's an earlier step | `going-back` | Runs `StoreResult` with `undone` and the evidence, and goes on with that step |
 | `going-back` | Every way back has worked, and the targets are as they were before the change | `undone` | Runs `StoreResult` for the last one, and then `EndAttempt` |
-| `going-back` | A way back is missing, fails, or no longer fits, or the attempt [began `halfway`](going-back.md#after-a-halfway-attempt) and is there again | `halfway` | Runs `StoreResult` if a way back has run, and then `EndAttempt`, which keeps the targets. [Faults](faults.md#faults) can end the workflow here |
+| `going-back` | A way back is missing, fails, or no longer fits, or the attempt [began `halfway`](going-back.md#after-a-halfway-attempt) and is there again | `halfway` | Runs `StoreResult` if a way back has run, and then `EndAttempt`, which keeps the targets. [A person's wrong observation](../change/faults.md#faults) can end the workflow here, and so can [other faults](faults.md#faults) |
 | `acting` | A [stop](going-back.md#a-stop) arrives before the first step has begun | `undone`, or `halfway` if the attempt began that way | Runs `EndAttempt` |
 | `acting`, `checking`, `going-back` | A stop arrives later | `succeeded` or `undone` if there was nothing more to do, and otherwise `halfway` | Ends what's under way, as [the tables for stops](going-back.md#a-stop) say. Then it runs `StoreResult` and `EndAttempt`. After a fault of [an outside system](faults.md#faults), the end is `halfway` |
 

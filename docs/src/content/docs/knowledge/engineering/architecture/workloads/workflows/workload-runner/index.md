@@ -43,10 +43,10 @@ A state here is a step of the workflow. The [state of the start](../../schedulin
 | --- | --- | --- | --- | --- | --- |
 | `preparing` | `reserved` | Start | The disk has room, and the images are there | `claiming` | Checks the disk space, and downloads missing images. The worker's reports have the start as `preparing`, with the progress |
 | `preparing` | `reserved` | Start | The preparation fails | `refusing` | Sends the reason instead of a claim |
-| `refusing` | `reserved` | `preparing` | The server has the reason | finished | Removes what the preparation left, as far as no other start needs it (proposed). [Faults](faults.md#faults) can end the workflow here |
+| `refusing` | `reserved` | `preparing` | The server has the reason | finished | Removes what the preparation left, as far as no other start needs it (proposed). [An unreachable image registry](../../../../faults/image-registry-unreachable.md) or [a full disk](../../../../faults/mac-disk-full.md) can end the workflow here |
 | `claiming` | `reserved` | `preparing` | Everything is there | `waiting` | Writes the number into the workload's folder, and claims on `link.sock` |
 | `claiming` | `reserved` | `preparing` | The server refuses the claim, because the number is old or somebody stopped the start | finished | Boots nothing |
-| `waiting` | `claimed`, then `ended` | `claiming` | The program has the server's answer to the [end of the start](../../scheduling.md#the-end-of-a-start) | finished | Waits, while the program does the rest, from the boot to the report of the end. [Faults](faults.md#faults) can end the workflow here |
+| `waiting` | `claimed`, then `ended` | `claiming` | The program has the server's answer to the [end of the start](../../scheduling.md#the-end-of-a-start) | finished | Waits, while the program does the rest, from the boot to the report of the end. [A guest that doesn't boot](../../../../faults/guest-boot-fails.md), [a full disk](../../../../faults/mac-disk-full.md), [a crash of the supervisor](../../../../faults/supervisor-crash.md), or [a restart of the Mac](../../../../faults/mac-restarts.md) can end the workflow here |
 
 **For a preparation failure, the server makes the decision.** A reason that no worker could get past ends the start as failed. Any other reason makes the server withdraw the reservation and [leave this worker out](../../scheduling.md#a-worker-that-cant-take-a-workload) for a while.
 

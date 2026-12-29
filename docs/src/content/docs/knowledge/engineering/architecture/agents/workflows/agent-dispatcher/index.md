@@ -42,7 +42,7 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | State | Launch | When | To | What the agent dispatcher does |
 | --- | --- | --- | --- | --- |
 | `checking` | `queued` | The work key and the account are fine | `preparing` | Checks both |
-| `checking` | `queued` | A live launch has the same work key | finished | Stores `refused` with the reason `twin`. [Faults](faults.md#faults) can end the workflow here |
+| `checking` | `queued` | A live launch has the same work key | finished | Stores `refused` with the reason `twin`. [A second launch for the same work](faults.md#faults) can end the workflow here |
 | `checking` or `preparing` | `queued` | The [account is at its limit](../../execution.md#an-account-at-its-limit) | `account-wait` | Waits for the reset |
 | `account-wait` | `queued` | The limit has reset | `checking` | Checks again |
 | `preparing` | `queued` | The workspace and the spec are ready | `binding` | Gets a workspace, and writes the spec. In [the split](../../../workloads/scheduling.md#the-split), the spec has the folder and the commit of the repository instead |
@@ -55,7 +55,7 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
 | `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | `WaitRunning` returns `false`, and `Wait` has the end with its reason. The launch is never `running`, and ends with that reason |
 | `running` | `running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
-| `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome. [Faults](faults.md#faults) can end the workflow here |
+| `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome. [An incomplete result](../../../../faults/agent-result-incomplete.md) or [a draft that fails its schema](faults.md#faults) can end the workflow here |
 | Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `cancelled` or `refused` |
 
 A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `refused`. To decide, the workflow reads [the end of the workload](../../../workloads/scheduling.md#the-end-of-a-start) and the output.

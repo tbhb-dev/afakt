@@ -38,7 +38,7 @@ For that, the attempt's record keeps the time and the cause of the turn (propose
 
 ## Faults
 
-The [common faults](../../../work-management/workflows/faults.md#common-faults) can happen here too. The scores mean the same as there, and are guesses.
+The [common faults](../../../work-management/workflows/faults.md#common-faults) can happen here too. The scores mean the same as there, and are guesses. [A person's wrong observation](../change/faults.md#faults) can also end an attempt as `halfway`. It's in the table of the change workflow.
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |

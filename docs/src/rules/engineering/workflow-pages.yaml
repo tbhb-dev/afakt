@@ -45,8 +45,10 @@ x-afakt-rules:
         shows: "Each terminal state has the box if a row of the Faults table, or a fault page, says that afakt handles the fault with an end in that state, no other state has one, and no box has a fault where the work waits or goes on."
   workflow-pages-005:
     level: must
-    rule: Link the fault box and the table rows that lead to its state to the Faults section, or to the fault's own page if the box is about only that fault.
+    rule: Link a fault to its own page under `knowledge/engineering/faults/` if it has one, and otherwise to the Faults section, from the fault box and from each table row where it leads to the state. A box for more than one fault may link the Faults section, and then the table links each fault that has a page.
     reason: A reader gets from the diagram or the table to what afakt does about the fault.
     verification:
       - method: inspection
-        shows: The `link` of each box in `states.d2` and the link in each row of `index.md` that leads to its state open the same place, and that place describes each fault in the box.
+        shows: In `states.d2`, the `link` of a box with one fault opens the fault's page if there is one, and any other box opens the Faults section, which describes or links each fault in the box.
+      - method: inspection
+        shows: In `index.md`, the rows that lead to the state link the page of each fault in the box that has one, and the Faults section for the rest.
