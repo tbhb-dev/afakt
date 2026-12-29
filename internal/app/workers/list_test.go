@@ -39,6 +39,18 @@ func (r registry) ReadWorker(_ context.Context, ref string) (worker.Record, erro
 
 func (r registry) RemoveWorker(context.Context, string, uint64) error { return r.err }
 
+func (r registry) SetWorkerLabels(
+	context.Context, string, uint64, map[string]string,
+) (worker.Record, error) {
+	return worker.Record{}, r.err
+}
+
+func (r registry) SetWorkerUnschedulable(
+	context.Context, string, uint64, bool,
+) (worker.Record, error) {
+	return worker.Record{}, r.err
+}
+
 func record(name, version, reason string) worker.Record {
 	var found worker.Record
 

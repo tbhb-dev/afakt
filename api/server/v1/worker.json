@@ -17,9 +17,9 @@
       }
     },
     "WorkerLabels": {
-      "description": "The labels that people set, with os, architecture and hypervisor from the worker. The worker's own win.",
+      "description": "The labels that people set, 64 at most, with os, architecture and hypervisor from the worker. The worker's own win.",
       "type": "object",
-      "maxProperties": 64,
+      "maxProperties": 67,
       "propertyNames": {"pattern": "^[a-z][a-z0-9_.-]{0,62}$"},
       "additionalProperties": {"type": "string", "maxLength": 63}
     },
@@ -86,6 +86,24 @@
       "additionalProperties": false,
       "required": ["memory"],
       "properties": {"memory": {"$ref": "#/$defs/WorkerMemory"}}
+    },
+    "UpdateWorkerRequest": {
+      "description": "A JSON Patch that changes the labels that people set on a worker. All of its operations apply, or none.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {"$ref": "#/$defs/WorkerPatch"}
+    },
+    "WorkerPatch": {
+      "description": "One change to one label. replace and remove fail if the worker lacks the label.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "path"],
+      "properties": {
+        "op": {"description": "What to do with the label.", "type": "string", "enum": ["add", "replace", "remove"]},
+        "path": {"description": "The label, as /labels/KEY. os, architecture and hypervisor belong to the worker.", "type": "string", "pattern": "^/labels/[a-z][a-z0-9_.-]{0,62}$", "maxLength": 71},
+        "value": {"description": "The new value, which can be empty. add and replace need it, and remove has none.", "type": "string", "maxLength": 63, "pattern": "^[A-Za-z0-9_.-]{0,63}$"}
+      }
     },
     "WorkerList": {
       "description": "The workers that nobody has removed, by name.",
