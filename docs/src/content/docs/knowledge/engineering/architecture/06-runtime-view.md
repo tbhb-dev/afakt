@@ -55,6 +55,8 @@ In each report on `link.sock`, a named worker can list the starts that it has. F
 
 The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet. No route claims a start yet.
 
+Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

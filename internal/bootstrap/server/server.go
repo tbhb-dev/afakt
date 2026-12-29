@@ -193,10 +193,17 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	reports := workers.New(store)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
+	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, newWorkers(store))
 
 	return errors.Join(err, unwatch())
+}
+
+// newWorkers takes the reports of workers and what they say about their starts.
+func newWorkers(store records.Store) *workers.Service {
+	service := workers.New(store)
+	service.Starts = store
+
+	return service
 }
 
 // enablePull lets api pull afakt's private image. signed is nil if this server can't.

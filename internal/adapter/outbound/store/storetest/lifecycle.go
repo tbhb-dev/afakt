@@ -24,6 +24,7 @@ func Lifecycle(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	fixture := &lifecycle{newContentFixture(t, store, database, postgres)}
 
 	checkReportedStarts(t, fixture)
+	checkOutcomes(t, fixture)
 }
 
 // lifecycle is a database with workers and their claimed starts.
@@ -58,28 +59,28 @@ func firstReport(id, name string) worker.Report {
 }
 
 // next returns the worker's next report, with these starts.
-func (w *testWorker) next(starts ...worker.StartReport) worker.Report {
-	w.report.Sequence++
-	w.report.Starts = starts
+func (member *testWorker) next(starts ...worker.StartReport) worker.Report {
+	member.report.Sequence++
+	member.report.Starts = starts
 
-	return w.report
+	return member.report
 }
 
 // send saves the worker's next report.
-func (l *lifecycle) send(ctx context.Context, t *testing.T, w *testWorker,
+func (l *lifecycle) send(ctx context.Context, t *testing.T, member *testWorker,
 	starts ...worker.StartReport,
 ) {
 	t.Helper()
 
-	must(t, l.records.SaveWorkerReport(ctx, w.next(starts...)))
+	must(t, l.records.SaveWorkerReport(ctx, member.next(starts...)))
 }
 
 // claimed adds a start that the worker has claimed.
-func (l *lifecycle) claimed(ctx context.Context, t *testing.T, w *testWorker) string {
+func (l *lifecycle) claimed(ctx context.Context, t *testing.T, member *testWorker) string {
 	t.Helper()
 
 	start := l.start(ctx, t)
-	must(t, ClaimStart(ctx, l.database, l.key("workload_start", start), w.key, claimNumber))
+	must(t, ClaimStart(ctx, l.database, l.key("workload_start", start), member.key, claimNumber))
 
 	return start
 }

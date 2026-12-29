@@ -16,8 +16,17 @@ type Records interface {
 	SaveWorkerReport(ctx context.Context, report worker.Report) error
 }
 
+// Starts is the database's side of the starts that workers have claimed. Each
+// call is one transaction.
+type Starts interface {
+	// RecordOutcome stores how a main process ended. The start keeps its room.
+	RecordOutcome(ctx context.Context, report worker.OutcomeReport) error
+}
+
 // Service takes reports on the server that holds the database lock.
 type Service struct {
+	// Starts is nil for a service that only takes reports.
+	Starts  Starts
 	records Records
 	mu      sync.Mutex
 	latest  map[string]saved
@@ -30,7 +39,9 @@ type saved struct {
 
 // New remembers the highest saved pair for each worker until the server stops.
 func New(records Records) *Service {
-	return &Service{records: records, mu: sync.Mutex{}, latest: make(map[string]saved)}
+	return &Service{
+		Starts: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
+	}
 }
 
 // Report saves the report. On success the caller releases its hold on the

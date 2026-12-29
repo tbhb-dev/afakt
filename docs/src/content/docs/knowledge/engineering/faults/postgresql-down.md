@@ -19,6 +19,8 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/app/ownership/ownership_test.go#TestWatchLockStopsIdleServer"
     shows: stand-in
+  - test: "internal/adapter/inbound/supervisorlink/result_internal_test.go#TestOutcomeRoute"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [restart-during-create.md]
@@ -29,6 +31,10 @@ x-afakt-code:
     names: [Watch]
   - file: internal/bootstrap/server/server.go
     names: [lockCheckInterval]
+  - file: internal/adapter/outbound/store/records/ends.go
+    names: [RecordOutcome, claimant]
+  - file: internal/adapter/inbound/supervisorlink/result.go
+    names: [outcome, refuseClaim]
 ---
 
 # PostgreSQL goes away while the server runs
@@ -66,6 +72,8 @@ Before that, while PostgreSQL is away, `/readyz` answers 503 with `"postgresql":
 The server's lock on the database lasts as long as one connection. The server checks that connection every 15 seconds, and a check takes 5 seconds at most. If the connection is gone, the server stops on purpose, because another server could have the lock by now. Docker starts it again. On a Mac, nothing does.
 
 If the server can't save a worker report, it logs the database error with the report's trace ID. It answers 503 with `database-unavailable` if the connection is still open. From reading the code, a save can still finish after the server loses its lock because the check runs separately. A named worker logs `worker report failed` with `couldn't save the report`, or with `No afakt server answers on this computer` once the server has ended. It goes on running and tries again every ten seconds. Nobody has to restart it.
+
+Messages about how a start ended get the same 503. The worker repeats them until the server answers, and a repetition doesn't change the record. No worker sends one yet.
 
 There's one exception to the stop. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. A stand-in showed at `202186ead` that the server keeps running and connects again. Without the lock it still refuses worker reports with `workers-unavailable`.
 

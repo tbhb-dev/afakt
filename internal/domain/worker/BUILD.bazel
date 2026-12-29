@@ -9,6 +9,7 @@ repo_files()
 go_library(
     name = "worker",
     srcs = [
+        "result.go",
         "size.go",
         "start.go",
     ],
@@ -18,7 +19,10 @@ go_library(
 
 go_test(
     name = "worker_test",
-    srcs = ["size_test.go"],
+    srcs = [
+        "result_test.go",
+        "size_test.go",
+    ],
     data = glob(["testdata/**"]),
     visibility = ["//internal/domain:__pkg__"],
     deps = [
