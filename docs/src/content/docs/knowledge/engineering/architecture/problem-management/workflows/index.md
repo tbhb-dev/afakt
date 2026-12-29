@@ -72,12 +72,12 @@ What happens next depends on the problem that it finds:
 
 The workflows for incidents are a design of their own. This side expects the following from them:
 
-1. **They call `AddCase` at two points.** One is when the incident is `restored` and nobody knows the cause. The other is after the time to watch, if there's a `defect`, but nobody other than the responder has approved its explanation of the cause.
+1. **They call `AddCase` at two points.** One is when the incident is `restored` and nobody knows the cause. The other is after the time to watch, if there's no `defect` for the cause, or nobody other than the responder has approved it.
 2. **They leave the problem workflow and its agents to this side.** An incident can be `closed` as soon as the problem or the `defect` is there. By then, nobody has to know the cause.
 3. **Each incident says what failed.** The [comparison of failures](gaps.md#gaps-in-the-model) needs that. The investigation also needs the product, the places, the suspects, and the timeline.
 4. **They save what a step would delete.** The incident workflow does that before every step that would destroy logs, and it takes a minute at most. This is the first step of the [response to incidents](../../incident-management/response.md#order-of-steps). It also applies after a step that failed, after a handover, and after an incident opens again.
 5. **At its start, an incident only reads.** Its workflow looks for the problem with the same key, in the same order as `AddCase`, and gives the workarounds to the responder. That doesn't add a case.
-6. **The incident workflow records on the problem which workarounds the responder used,** and what each one did. This side only reads that.
+6. **The incident workflow records on the problem which workarounds the responder used,** and what each one did. It also adds a new one that the responder wrote. This side only reads both.
 7. **A fix can be a suspect,** like any other change or release. Until that incident is over, the problem [can't be `solved`](problem/fixes.md#conditions-for-the-end).
 
 ## Not on these pages

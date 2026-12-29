@@ -4,12 +4,14 @@
 package storetest
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"maps"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"pgregory.net/rapid"
 
@@ -145,6 +147,92 @@ func Workers(t *testing.T, database *sql.DB, columns string) {
 
 const workerPrefix = "worker_01kc000000e00800000000000"
 
+// The platform of the reports that come from a Mac.
+const (
+	macOS   = "macos"
+	macArch = "arm64"
+)
+
+// How long BlockedReport waits for the save, and how long one look for it takes.
+const (
+	blockedWait = 3 * time.Second
+	probeWait   = 20 * time.Millisecond
+)
+
+// BlockedReport checks that a save which waits for another writer's lock ends with its
+// context, so that a server that stops doesn't wait for the database.
+func BlockedReport(t *testing.T, store records.Store, driver, path string) {
+	t.Helper()
+
+	var report worker.Report
+
+	report.ID, report.Name = workerPrefix+"9", "blocked"
+	report.OS, report.Architecture, report.Version = macOS, macArch, "new"
+	report.Sequence = 1
+	must(t, store.SaveWorkerReport(t.Context(), report))
+
+	database := OpenSQL(t, driver, path)
+	lock, err := database.BeginTx(t.Context(), nil)
+	must(t, err)
+
+	defer func() { must(t, lock.Rollback()) }()
+
+	_, err = lock.ExecContext(t.Context(), "UPDATE workers SET name=name WHERE name='blocked'")
+	must(t, err)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	saved := make(chan error, 1)
+	report.Sequence = 2
+
+	go func() { saved <- store.SaveWorkerReport(ctx, report) }()
+
+	waitForBlockedSave(t, store, driver, lock)
+	cancel()
+
+	select {
+	case err = <-saved:
+		wantError(t, err, context.Canceled)
+	case <-time.After(blockedWait):
+		t.Error("the save didn't end with its context")
+	}
+}
+
+func waitForBlockedSave(t *testing.T, store records.Store, driver string, lock *sql.Tx) {
+	t.Helper()
+
+	// SQLite has one connection, which the blocked writer holds. PostgreSQL
+	// can tell us directly when another transaction waits for this one.
+	wait, cancel := context.WithTimeout(t.Context(), blockedWait)
+	defer cancel()
+
+	if driver == "pgx" {
+		const blocked = `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))`
+
+		var waiting bool
+		for !waiting {
+			must(t, lock.QueryRowContext(wait, blocked).Scan(&waiting))
+		}
+
+		return
+	}
+
+	for wait.Err() == nil {
+		probe, end := context.WithTimeout(wait, probeWait)
+		busy := !store.Connected(probe)
+
+		end()
+
+		if busy {
+			break
+		}
+	}
+
+	must(t, wait.Err())
+}
+
 // WorkerReports checks two independent writers and the row left after both close.
 func WorkerReports(t *testing.T, first, second records.Store, driver, path string) {
 	t.Helper()
@@ -152,7 +240,7 @@ func WorkerReports(t *testing.T, first, second records.Store, driver, path strin
 	var report worker.Report
 
 	report.ID, report.Name = workerPrefix+"1", "studio"
-	report.OS, report.Architecture = "macos", "arm64"
+	report.OS, report.Architecture = macOS, macArch
 	report.Version, report.Run, report.Sequence = "old", 1, 9
 	database := OpenSQL(t, driver, path)
 

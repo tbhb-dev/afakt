@@ -113,6 +113,7 @@ func TestStore(t *testing.T) {
 	storetest.LLMProfiles(t, store, store)
 	storetest.Deployment(t, store, openStore(t, path), openStore(t, emptySchema(t)), database)
 	storetest.Connected(t, store)
+	storetest.BlockedReport(t, openStore(t, path), "pgx", path)
 }
 
 func TestProperties(t *testing.T) {

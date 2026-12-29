@@ -34,7 +34,7 @@ var (
 	ErrNotOpened = errors.New("guest didn't open the command's stream in time")
 	// ErrOutputLost is a stream the guest closed cleanly without an exit status.
 	ErrOutputLost = errors.New("the guest gave up the command's output")
-	errAfterExit  = errors.New("data after exit status")
+	errAfterEnd   = errors.New("data after the last status")
 )
 
 // ExecFrame is one frame from a command's output stream.
@@ -307,26 +307,30 @@ func (s *session) nextExec(body io.Reader) (ExecFrame, bool, error) {
 }
 
 func (s *session) waitExitEOF(body io.ReadCloser, exec *Exec) bool {
+	ended, more := atEnd(body)
+	if more {
+		exec.stop(ErrViolation) // first, so that a waiting reader gets this reason
+		s.end(fmt.Errorf("%w: %w", ErrViolation, errAfterEnd))
+	}
+
+	if ended {
+		exec.stop(io.EOF)
+	}
+
+	return ended
+}
+
+// atEnd waits a moment for the end of a stream whose last frame has arrived. It
+// reports whether that came, and whether more data came instead.
+func atEnd(body io.ReadCloser) (bool, bool) {
 	timer := time.AfterFunc(exitGrace, func() { _ = body.Close() })
 	defer timer.Stop()
 
 	var one [1]byte
 
 	n, err := io.ReadAtLeast(body, one[:], 1)
-	if n > 0 {
-		exec.stop(ErrViolation)
-		s.end(fmt.Errorf("%w: %w", ErrViolation, errAfterExit))
 
-		return false
-	}
-
-	if !errors.Is(err, io.EOF) {
-		return false
-	}
-
-	exec.stop(io.EOF)
-
-	return true
+	return n == 0 && errors.Is(err, io.EOF), n > 0
 }
 
 func decodeExec(checker *wirecheck.Checker, raw shared.Frame) (ExecFrame, bool, error) {

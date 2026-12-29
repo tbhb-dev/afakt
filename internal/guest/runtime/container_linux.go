@@ -199,7 +199,7 @@ type endInput struct {
 func (input endInput) WriteTo(pipe io.Writer) (int64, error) {
 	count, err := io.Copy(pipe, input.Reader)
 	if err == nil {
-		_, err = pipe.Write(nil)
+		_, err = pipe.Write([]byte{})
 	}
 
 	if err == nil {

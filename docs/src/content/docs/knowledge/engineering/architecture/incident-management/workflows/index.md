@@ -26,7 +26,7 @@ These pages have the rest:
 
 ## Who starts what
 
-![The work service starts the incident workflow for each new incident. The incident workflow starts a review for each containment. It also writes changes, withdrawals, work items, questions, and the cases of problems, whose own areas start the workflows. Dashed lines mark everything that these pages don't describe.](./starts.d2)
+![The work service starts the incident workflow for each new incident. The incident workflow starts a review for each containment. It also writes changes, withdrawals, work items, questions, and the cases and workarounds of problems, whose own areas start the workflows. Dashed lines mark everything that these pages don't describe.](./starts.d2)
 
 Each kind of start has one starter, as in [work management](../../work-management/workflows/index.md#who-starts-what):
 

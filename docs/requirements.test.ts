@@ -9,7 +9,7 @@ import { pathToFileURL } from "node:url"
 import { copyLink, relativePath, resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
 import { filterStatus, listNote } from "./src/records/count.ts"
-import { matches, read, write } from "./src/records/filter.ts"
+import { matches, matchingRows, read, wordPattern, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
 import { target } from "./src/records/target.ts"
 import { text } from "./src/records/text.ts"
@@ -43,11 +43,20 @@ for (const [q, chosen, want] of [
   ["delete", { from: ["Need"], status: ["approved"] }, false],
 ] as [string, Record<string, string[]>, boolean][]) assert.equal(matches(row, { q, chosen }), want, JSON.stringify([q, chosen]))
 
+// A match in a name comes before one elsewhere. Rows that match alike keep their order.
+const named = (name: string, text = "") => ({ names: [name], text: `${name} ${text}`, values: {} })
+const listed = [named("A full disk", "the store"), named("The server stops", "disk"), named("Disk full"), named("The store is gone", "disk")]
+const order = (q: string) => matchingRows(listed, { q, chosen: {} }).map(({ names }) => names[0])
+assert.deepEqual(order("disk"), ["Disk full", "A full disk", "The server stops", "The store is gone"])
+assert.deepEqual(order(""), listed.map(({ names }) => names[0]))
+assert.deepEqual("Don’t stop (the) DISK".match(wordPattern("don't disk (the)")), ["Don’t", "(the)", "DISK"])
+assert.equal("anything".match(wordPattern("-")), null)
+
 // The page names its groups, and the address keeps only those.
 const filter = { q: "a b", chosen: { "leads-to": ["cannot-start", "work-lost"], system: ["server"], tested: [] } }
-assert.equal(write(filter), "?q=a+b&leads-to=cannot-start&leads-to=work-lost&system=server")
-assert.deepEqual(read(`${write(filter)}&other=x`, ["leads-to", "system", "tested"]), filter)
-assert.equal(write({ q: "  ", chosen: { system: [] } }), "")
+assert.equal(write(filter.chosen), "?leads-to=cannot-start&leads-to=work-lost&system=server")
+assert.deepEqual(read(`${write(filter.chosen)}&q=a+b&other=x`, ["leads-to", "system", "tested"]), filter)
+assert.equal(write({ system: [] }), "")
 
 for (const [counts, want] of [
   [[18, 2], "18 rules in 2 topics"],

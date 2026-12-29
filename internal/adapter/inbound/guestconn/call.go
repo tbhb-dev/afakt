@@ -29,7 +29,8 @@ const (
 	answerSlack = time.Second
 )
 
-// Each error of Call that isn't a GuestError matches ErrNotSent or ErrNoAnswer.
+// Each error of Call that isn't a GuestError matches ErrNotSent or ErrNoAnswer, but
+// for those of a Diff whose transfer failed.
 var (
 	// ErrNotSent is a call that never reached the guest, so it did nothing.
 	ErrNotSent = errors.New("call not sent to the guest")
@@ -65,8 +66,8 @@ const (
 	save     = 10 * time.Second
 )
 
-// methodCheckout is the method that checks a repository out.
-const methodCheckout = "workspace.checkout"
+// The methods that check a repository out, and that make a patch of it.
+const methodCheckout, methodDiff = "workspace.checkout", "workspaceDiff"
 
 var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothing changes
 	"health":           {quick, result[guestv1.HealthResult]("HealthResult")},
@@ -77,6 +78,10 @@ var methods = map[string]method{ //nolint:gochecknoglobals // a table that nothi
 	methodCheckout: {
 		0, result[guestv1.WorkspaceCheckoutResult]("WorkspaceCheckoutResult"),
 	},
+	methodDiff: {
+		0,
+		result[guestv1.WorkspaceDiffResult]("WorkspaceDiffResult"),
+	}, // Diff has a limit.
 	"exec":   {0, result[guestv1.ExecResult]("ExecResult")},
 	"attach": {0, result[guestv1.AttachResult]("AttachResult")},
 	"signal": {0, result[guestv1.SignalResult]("SignalResult")},
@@ -100,12 +105,35 @@ func newID(prefix string) string {
 // Call runs one method in the guest, and decodes the answer into result, which
 // may be nil. params is the method's generated type. ctx, the end of the
 // session, or the time limit of health, syncClock, or shutdown ends the wait.
-// If ctx ends while a sent exec or workspace.checkout still needs an answer, the
-// host tells the guest to cancel it. At most 16 calls run at once, beside 16 of
-// health and any shutdown. A canceled one counts until its notice is written.
+// If ctx ends while a sent exec, workspace.checkout or workspaceDiff still needs an
+// answer, the host tells the guest to cancel it. At most 16 calls run at once,
+// beside 16 of health and any shutdown. A canceled one counts until its notice is
+// written.
+//
+// The params of workspaceDiff are a Diff, which also says where the patch goes.
+func (c *Control) Call(ctx context.Context, name string, params, result any) error {
+	if name != methodDiff {
+		return c.call(ctx, name, params, result)
+	}
+
+	diff, fits := params.(Diff)
+	answer, given := result.(*guestv1.WorkspaceDiffResult)
+
+	if !fits || !given && result != nil {
+		return fmt.Errorf("%w: %w", ErrNotSent, errParams)
+	}
+
+	if !given {
+		answer = new(guestv1.WorkspaceDiffResult)
+	}
+
+	return c.diff(ctx, diff, answer)
+}
+
+// call is Call for the generated type of params.
 //
 //nolint:cyclop // one branch for each way that a call can end
-func (c *Control) Call(ctx context.Context, name string, params, result any) error {
+func (c *Control) call(ctx context.Context, name string, params, result any) error {
 	known, ok := methods[name]
 	if !ok {
 		return fmt.Errorf("%w: unknown method %q", ErrNotSent, name)
@@ -235,7 +263,7 @@ func (c *Control) forget(callID string, why error) error {
 
 // abandon moves a sent call that nobody waits for into abandoned so one late
 // answer is accepted. It reports whether the writer takes over its slot to
-// cancel an exec or a checkout that still needs an answer.
+// cancel an exec, a checkout or a diff that still needs an answer.
 func (c *Control) abandon(callID, name string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -246,7 +274,7 @@ func (c *Control) abandon(callID, name string) bool {
 		c.abandoned.add(callID)
 	}
 
-	if !open || name != "exec" && name != methodCheckout {
+	if !open || name != "exec" && name != methodCheckout && name != methodDiff {
 		return false
 	}
 

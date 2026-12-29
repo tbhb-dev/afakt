@@ -279,6 +279,7 @@ Agents may commit as often as they like. These commits are checkpoints, and neve
 - **Git repositories inside the workspace** aren't in the patch. `nested_repositories` lists them. Without step 3, Git would [put each one in as a commit ID](../../../../../../constraints/git-nested-repository.yaml).
 - **`from`** has to be a commit that the guest recorded when it hydrated the workspace, or a [launch tree](#launch-trees). For a tree, the temporary Git folder also borrows the objects in `launch-trees` on the workspace disk. The guest never looks up a name in the agent's refs. `workspaceStatus` doesn't have the parameter, and takes the start commit, or without a repository the last launch tree. Without a repository, only a launch tree works, or Git's empty tree for a workspace that started empty.
 - **The host sets the limit for a patch,** and enforces it as for every [tunnel](../workloads/vm-control-api.md#frames).
+- **A link in the way to an object is an error.** That's `.git`, `.git/objects`, a folder in it, or a file in one of those, which Git would all follow as root. A `.gitignore` or `.gitattributes` that's a link has no effect, because Git refuses to read it.
 
 ### The patch in the first part
 
@@ -294,6 +295,8 @@ In a build, one patch from the start commit to the final files in `/workspace` b
 | How long the server keeps it | As long as the launch's output | One rule for both |
 
 **There's no hydration call yet.** Until there is one, neither `workspaceDiff` nor [`workspace.archive`](#the-archive-of-the-files) waits for `workspace.hydrated`, and the supervisor calls one of the two on today's mounted workspace as soon as the last main container has exited. A workload spec with a `repository` gets `workspaceDiff`, and one without it `workspace.archive`. [The order of the calls](../workloads/vm-control-api.md#order) has the same exception.
+
+**The call exists on both ends of the connection,** though the supervisor doesn't make it yet. [The VM control API](../workloads/vm-control-api.md#workspacediff) says what it does so far.
 
 **`from` is the commit of the copy,** and the supervisor gets its ID from the worker. The copy's commit has another ID than the caller's, and the same tree. The patch then applies to the caller's commit.
 

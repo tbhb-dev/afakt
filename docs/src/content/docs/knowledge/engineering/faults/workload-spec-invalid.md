@@ -15,8 +15,8 @@ x-afakt-fault-probability: 1
 x-afakt-fault-criticality: 3
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/server_internal_test.go#TestWorkloadAfterRestart"
-    shows: real-service
+  - test: "internal/adapter/inbound/httpapi/contract_internal_test.go#TestWorkloadRead"
+    shows: stand-in
   - test: "internal/adapter/inbound/httpapi/contract_internal_test.go#TestWorkloadStart"
     shows: stand-in
 x-afakt-relations:
@@ -34,7 +34,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | Real service, Stand in |
+| [Server](../../../../../systems/server.yaml) | Fail | 3 | 1 | 3 | Reproduced | Stand in |
 
 The server can read the row, but the workload's spec or the start's command doesn't match its schema.
 

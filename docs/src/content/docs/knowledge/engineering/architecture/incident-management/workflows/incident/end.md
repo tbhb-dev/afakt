@@ -45,7 +45,7 @@ Agents check after each step, or once all checks by programs pass without one. T
 
 - **Only `AddCase` makes an incident a case of a problem.** This call belongs to problem management. It finds the problem with the same key, or opens one.
 - **The cause is unknown until a responder has named it in a result.** Only that counts when the product works again. A work item for the repair says nothing about the cause, and neither does a `defect`. If a failure comes back although its cause has a `defect`, the cause counts as unknown too (proposed).
-- **At the start, this workflow only reads that problem.** The responder gets its workarounds. After the checks, `RecordWorkaround` writes to the problem which one a step used, and what it did.
+- **At the start, this workflow only reads that problem.** The responder gets its workarounds. After the checks, `RecordWorkaround` writes to the problem which one a step used, and what it did. It also adds a new workaround from the responder, after `AddCase` if there's no problem before that. Without any problem, it stays in the result of the launch.
 - **The time to watch is a day in which every check had results.** Hours without any, such as while the server was down, don't count.
 - **`CloseIncident` checks all conditions in one transaction.** The approval of the `defect` has to be for its current version. If somebody has edited or dropped it since, it doesn't count. Each containment also needs an approval, or has to be undone.
 - **In the five cases that are always `now`,** the incident is `closing` until the operator closes it.
