@@ -1,0 +1,25 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mb1byvxqeemtjfyed8rjzqpx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a browser shows an artifact's page
+  system: server
+  shall: have the browser refuse each request and each move of that page to another address, except for a link that a person clicks
+x-afakt-reason: The agent may have read something hostile, and its page could send what it contains to a stranger.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../constraints/csp-page-navigation.yaml"
+x-afakt-verification:
+  ways-out:
+    method: test
+    level: whole
+    shows: A page tries `fetch`, an image, `sendBeacon`, a prefetch, a form, a frame, a `meta` refresh, and a script that moves the page or the whole tab. In Chromium, Firefox, and WebKit, a server outside gets none of them.
+  own-files:
+    method: test
+    level: whole
+    shows: In the same browsers, the page loads its own images, scripts, fonts, and data files, and a relative link opens the second file.
