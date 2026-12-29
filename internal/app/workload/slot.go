@@ -87,7 +87,6 @@ func (g *Gate) Busy(ctx context.Context) bool {
 // Wait returns once a look finds no lock held. It has no limit of time, so only the end
 // of ctx gives an error.
 func (g *Gate) Wait(ctx context.Context) error {
-	// ast-grep-ignore: fault-handling-003 -- A workload holds its slot for hours.
 	for ctx.Err() == nil {
 		if g.free(ctx) {
 			return nil

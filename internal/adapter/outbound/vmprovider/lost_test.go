@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"maps"
 	"net"
 	"os"
@@ -472,8 +473,7 @@ func snapshot(t *testing.T, folder string) map[string]string {
 	found := map[string]string{}
 
 	for _, entry := range entries {
-		//nolint:gosec // A file in the test's own folder.
-		data, _ := os.ReadFile(filepath.Join(folder, entry.Name())) // A link loop has none.
+		data, _ := fs.ReadFile(os.DirFS(folder), entry.Name()) // A link loop has none.
 		found[entry.Name()] = string(data)
 	}
 

@@ -32,6 +32,7 @@ const (
 var (
 	errUnread, errNoFolder = errors.New("unreadable lock"), errors.New("no folder")
 	errNoPermit            = errors.New("a waiting poll got no permit")
+	errBroken              = errors.New("the gate broke a rule")
 )
 
 // fakeSlot stands in for the locks in the state folder.
@@ -276,7 +277,8 @@ func (r *gateRun) check(ctx context.Context) error {
 
 	for len(r.granted) > 0 {
 		if free := <-r.granted; r.out || !free {
-			return fmt.Errorf("a permit while one was out: %t, with free locks: %t", r.out, free)
+			return fmt.Errorf("%w: a permit while one was out: %t, with free locks: %t",
+				errBroken, r.out, free)
 		}
 
 		r.out = true
@@ -284,8 +286,8 @@ func (r *gateRun) check(ctx context.Context) error {
 	}
 
 	if busy := r.gate.Busy(ctx); busy != (r.running || !r.slot.free()) {
-		return fmt.Errorf("busy %t with a launch: %t, and free locks: %t",
-			busy, r.running, r.slot.free())
+		return fmt.Errorf("%w: busy %t with a launch: %t, and free locks: %t",
+			errBroken, busy, r.running, r.slot.free())
 	}
 
 	return nil

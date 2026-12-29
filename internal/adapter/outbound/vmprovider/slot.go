@@ -6,6 +6,7 @@ package vmprovider
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,8 +62,7 @@ func trySlot(path string) (string, bool, error) {
 
 	switch {
 	case errors.Is(err, files.ErrLocked):
-		//nolint:gosec // A file in afakt's own folder.
-		workloadID, err := os.ReadFile(path)
+		workloadID, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 
 		return string(workloadID), true, errors.Join(err)
 	case errors.Is(err, os.ErrNotExist):
