@@ -19,6 +19,10 @@ const (
 	Internal     Code = "internal-error"
 )
 
+// SignInUnusable means that a vendor's tool saved a new sign-in that afakt can't use, so
+// the saved one has probably ended. No command shows it: the server logs it.
+const SignInUnusable Code = "sign-in-unusable"
+
 // Error is the only error of a call of a provider.
 type Error struct {
 	Code Code

@@ -13,7 +13,6 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/app/secrets"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -23,8 +22,6 @@ const (
 	oauthPrefix   = tokenPrefix + "oat"
 	apiKeyPrefix  = tokenPrefix + "api"
 	tokenLifetime = 365 * 24 * time.Hour
-	requirement   = `anchor apple generic and certificate leaf[subject.OU] = "Q6L2SF6YDW" ` +
-		`and identifier "com.anthropic.claude-code"`
 )
 
 // The advice after a wrong paste. Each text is a constant, so it never has a part of the value.
@@ -46,7 +43,7 @@ var (
 func Claude(personHome string) vendortool.Vendor {
 	return vendortool.Vendor{
 		Name: "claude", Folders: vendortool.InstallFolders(personHome), Answer: versionRe,
-		Oldest: "v2.1.346", Before: "v2.2.0", Requirement: requirement,
+		Oldest: "v2.1.346", Before: "v2.2.0",
 	}
 }
 
@@ -69,12 +66,10 @@ func (p *Provider) Prepare(ctx context.Context, home string) (string, error) {
 }
 
 // Clean refuses anything but a whole Claude Code OAuth token.
-func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
-	var result port.SecretResult
+func (*Provider) Clean(value secret.Bytes) (secret.Result, error) {
+	var result secret.Result
 
 	raw := value.Reveal()
-	defer clear(raw)
-
 	trimmed := bytes.TrimSpace(raw)
 
 	err := validateToken(trimmed)
@@ -82,7 +77,7 @@ func (*Provider) Clean(value port.SecretValue) (port.SecretResult, error) {
 		return result, err
 	}
 
-	result.Value = port.NewSecretValue(trimmed)
+	result.Value = secret.NewBytes(trimmed)
 	result.Expires = time.Now().UTC().Add(tokenLifetime)
 
 	return result, nil

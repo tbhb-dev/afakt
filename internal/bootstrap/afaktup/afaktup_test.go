@@ -38,8 +38,19 @@ func connected(folders programs.Folders, path string, source afaktup.Source) upd
 		Bundles: bundlefetch.Fetcher{Transport: source.Transport}, Verifier: source.Verifier,
 		Installation: installation.New(folders, host.Driver{}),
 		State:        installation.RecordFile(filepath.Join(state, "last-run.json")),
-		Notices:      silent{nil}, Platform: host.Driver{}.Platform(), Path: path, Now: nil,
-		Limit: nil,
+		Notices:      silent{nil}, Platform: host.Driver{}.Platform(), Path: path,
+		Schedule: nil, Now: nil, Limit: nil,
+	}
+}
+
+func checkSchedule(t *testing.T, updater update.Updater, folders programs.Folders) {
+	t.Helper()
+
+	schedule, ok := updater.Schedule.(installation.Schedule)
+	if !ok || schedule.Services == nil || !reflect.DeepEqual(
+		schedule.Installation, installation.New(folders, host.Driver{}),
+	) {
+		t.Errorf("got the schedule %+v", updater.Schedule)
 	}
 }
 
@@ -63,6 +74,9 @@ func TestPublished(t *testing.T) {
 
 	other := releasebundle.New("elsewhere")
 	_, root := releasefeed.Published()
+	whole := afaktup.Source{
+		List: "l", Root: []byte("x"), Transport: http.DefaultTransport, Verifier: other,
+	}
 
 	for name, test := range map[string]struct {
 		source, want afaktup.Source
@@ -77,14 +91,7 @@ func TestPublished(t *testing.T) {
 			},
 			afaktup.Source{List: published, Root: root, Transport: nil, Verifier: nil},
 		},
-		"another list": {
-			afaktup.Source{
-				List: "l", Root: []byte("x"), Transport: http.DefaultTransport, Verifier: other,
-			},
-			afaktup.Source{
-				List: "l", Root: []byte("x"), Transport: http.DefaultTransport, Verifier: other,
-			},
-		},
+		"another list": {whole, whole},
 		"another list without a verifier": {
 			afaktup.Source{List: "l", Root: nil, Transport: nil, Verifier: nil},
 			afaktup.Source{List: "l", Root: nil, Transport: nil, Verifier: nil},
@@ -99,7 +106,10 @@ func TestPublished(t *testing.T) {
 			t.Errorf("%s: no clock", name)
 		}
 
-		updater.Now = nil // Nothing can compare a function.
+		checkSchedule(t, updater, folders)
+
+		// Nothing can compare a function, and the driver of macOS has one.
+		updater.Now, updater.Schedule = nil, nil
 
 		want := connected(folders, path, test.want)
 		if !reflect.DeepEqual(updater, want) {

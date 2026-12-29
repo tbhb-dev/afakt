@@ -8,7 +8,6 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:20:00Z"
 x-afakt-fault-step: schedule-update
-x-afakt-fault-dormant: true
 x-afakt-fault-leads-to: wrong-answer
 x-afakt-fault-response: fail
 x-afakt-fault-severity: 2
@@ -43,7 +42,7 @@ The old job has ended, and nothing runs until someone tries again or signs in th
 - The program is in the middle of a run and takes more than 10 seconds to end.
 - [The disk is full](mac-disk-full.md), so afakt can't write the new definition.
 
-The probability is a guess, because no afakt command changes a job yet.
+The probability is a guess, because nobody has seen it in use. `afaktup service enable updater` and `afaktup service disable updater` change the job.
 
 Interruption: reproduced at `8837496ed` with the real `launchd` of macOS 27.2.1. A signal ended the command while it waited for the old job. The job was off then, and the same call again turned it on. Slow end: the test uses a stand-in for `launchctl`. In the trial, `launchd` killed a program after 5 seconds when it ignored the request to end, and the change went on. Full disk: read in the code.
 
@@ -53,7 +52,7 @@ None.
 
 ## Detection
 
-If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. If someone presses Control-C during the wait, the error ends in `end it: interrupt signal received`. After a crash, or if something ends the command by force, afakt doesn't report anything by itself, but the job's state says that it isn't on.
+If the program takes too long, the error is `its last run hasn't ended after 10s: try again later`. On a full disk, it's the system's own error. If someone presses Control-C during the wait, the error ends in `end it: interrupt signal received`. After a crash, or if something ends the command by force, afakt doesn't report anything by itself, but the job's state says that it isn't on. No `afaktup` command shows that state yet. On a Mac, run `launchctl print gui/$(id -u)/dev.afakt.updater` to see it.
 
 ## Handling
 
@@ -63,7 +62,7 @@ It reports the error. The old definition stays until the new one replaces it in 
 
 ### What to do
 
-If the disk is full, [free some space](mac-disk-full.md#what-to-do) first. If the program is still running, wait until it ends. Then run the same command again. It can finish from whatever state the first try left.
+If the disk is full, [free some space](mac-disk-full.md#what-to-do) first. If the program is still running, wait until it ends. Then run the same command again, `afaktup service enable updater` or `afaktup service disable updater`. It can finish from whatever state the first try left.
 
 ### Not built yet
 

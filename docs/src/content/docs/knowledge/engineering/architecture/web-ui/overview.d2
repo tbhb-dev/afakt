@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: down
+
+browser: "Browser\nwith the web UI" {
+  shape: person
+}
+gateway: "Ingress gateway,\non a host"
+command: afakt commands
+
+server: afakt-server {
+  label.near: top-left
+  style.font-size: 16
+  web: "Web listener:\nthe page, and a list of open routes"
+  api: "API listener:\nUnix socket and port 8080"
+  handlers: "API handlers,\none for each route"
+  cases: Use cases
+
+  web -> handlers: only open routes
+  api -> handlers: every route
+  handlers -> cases
+}
+
+database: Database {
+  shape: cylinder
+}
+
+browser -> server.web: on the same computer
+browser -> gateway: HTTPS
+gateway -> server.web
+command -> server.api
+server.cases -> database

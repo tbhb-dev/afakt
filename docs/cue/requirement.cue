@@ -8,7 +8,6 @@ package docs
 import (
 	"list"
 	"strings"
-	"struct"
 )
 
 #Clause: string & !="" & !~"(?i)\\bshall\\b" & !~"[.;]$" & !~"^[ ]|[ ]$" & !~"(?i)^(where|while|when|if|then)\\b"
@@ -31,11 +30,21 @@ import (
 
 #Shows: #Prose & !~"(?i)\\b(should|must)\\b"
 
+// These methods look at the product.
+#ProductMethod: "test" | "inspection" | "analysis" | "demonstration"
+// These look at the design, before any code exists.
+#DesignMethod: "model-checking" | "review-of-design" | "proof"
+
 #Expectation: {
-	method!:    "test" | "inspection" | "analysis" | "demonstration"
-	level!:     "part" | "whole"
+	method!:    #ProductMethod | #DesignMethod
+	level?:     "part" | "whole"
 	platforms?: [...#OS] & list.MinItems(1) & list.UniqueItems()
 	shows!:     #Shows
+	if (method & #ProductMethod) != _|_ {level!: _}
+	if (method & #DesignMethod) != _|_ {
+		level?:     error("a check of the design has no level")
+		platforms?: error("a check of the design has no platforms")
+	}
 }
 
 #Requirement: {
@@ -45,9 +54,12 @@ import (
 	"x-afakt-ears"!:                        #EARS
 	"x-afakt-reason"!:                      #Prose
 	"x-afakt-relations"!:                   #Relations & {#type: "Requirement", #retired: status == "retired"} & {"derived-from"!: _}
-	"x-afakt-verification"?: [#Slug]: #Expectation
+	"x-afakt-verification"~(checks)?: [#Slug]: #Expectation
 	if status == "approved" {
-		"x-afakt-verification"!: struct.MinFields(1)
+		"x-afakt-verification"!: _
+		if len([for _, check in checks if (check.method & #ProductMethod) != _|_ {check}]) == 0 {
+			"x-afakt-verification"?: error("an approved requirement needs at least one check of the product")
+		}
 	}
 }
 

@@ -60,7 +60,7 @@ None.
 
 ## Detection
 
-If Temporal runs on another computer, a read of an agent launch's result answers `running` while the worker's Mac sleeps. After a sleep of about a minute or more that ends within 61 minutes of the launch, a run that had started has the outcome `lost`, with the reason `heartbeat-timeout-workload-may-still-run`. After a longer one, expect `timed-out`, with the reason `execution-timeout-workload-may-still-run`, or `activity-not-started` if the worker hadn't taken the launch yet.
+If Temporal runs on another computer, a read of an agent launch's result answers `running` while the worker's Mac sleeps. After a sleep of about a minute or more that ends before the launch's workflow does, an hour, its time limit, and 2 minutes after the submission, a run that had started has the outcome `lost`, with the reason `heartbeat-timeout-workload-may-still-run`. After a longer one, expect `timed-out`, with the reason `execution-timeout-workload-may-still-run`, or `activity-not-started` if the worker hadn't taken the launch yet.
 
 For other workloads, there's no message in most cases. A person notices only that a command took longer, or that the time in the workload is behind until the correction. If [the guest doesn't answer](guest-stops-answering.md) after the Mac wakes, a new `exec` waits for up to 60 seconds, and then fails without having started its command. An `exec` whose command the guest has already accepted fails with `the connection to the guest was lost, and the command may still be running` when the guest takes more than a minute to open its streams.
 

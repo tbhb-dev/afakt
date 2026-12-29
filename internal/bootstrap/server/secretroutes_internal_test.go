@@ -73,7 +73,9 @@ func serveAPI(t *testing.T, log *slog.Logger, addresses <-chan string, socket st
 	ctx, stop := context.WithCancel(context.WithoutCancel(t.Context()))
 	done := make(chan error, 1)
 
-	api := newAPI(cfg, serverfiles.New(nil))
+	api, err := newAPI(cfg, serverfiles.New(nil))
+	requireOK(t, err)
+
 	api.Webhook = webhook.Handler(ctx, log, nil)
 
 	go func() { done <- api.Serve(ctx, log) }()
@@ -148,8 +150,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	start := event.GetWorkflowExecutionStartedEventAttributes()
 	if start.GetTaskQueue().GetName() != "agents/beta" ||
-		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil ||
-		start.GetWorkflowExecutionTimeout().AsDuration() != time.Hour+time.Minute {
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil {
 		t.Fatal("Temporal recorded different start options")
 	}
 

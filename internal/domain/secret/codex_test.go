@@ -47,10 +47,10 @@ func TestParseCodexLogin(t *testing.T) {
 	valid, wantExpiry := codexFile(validJWT), time.Unix(codexExpiry, 0).UTC()
 
 	for _, raw := range []string{
-		valid, withProv(valid, `null`), withProv(valid, `{}`),
+		valid, withProv(valid, `null`),
 		withProv(valid, `{"issuer":"","client_id":""}`),
 		withProv(valid, fmt.Sprintf(`{"issuer":%q,"client_id":%q}`, openaiIssuer, openaiClientID)),
-		withProv(valid, fmt.Sprintf(`{"issuer":%q,"extra":true}`, openaiIssuer+"/")),
+		withProv(valid, fmt.Sprintf(`{"issuer":%q,"client_id":"","extra":true}`, openaiIssuer+"/")),
 	} {
 		access, account, expiry, err := secret.ParseCodexLogin([]byte(raw))
 		if err != nil || access != validJWT || account != accountMarker || expiry != wantExpiry {
@@ -95,6 +95,9 @@ func TestRejectCodexLogin(t *testing.T) {
 		{"huge exp", codexFile(jwt(`{"exp":253402300800}`)), expiryField},
 		{"prov string", withProv(valid, `"`+otherMarker+`"`), provenanceField},
 		{"prov array", withProv(valid, `[]`), provenanceField},
+		{"prov empty", withProv(valid, `{}`), provenanceField},
+		{"issuer alone", withProv(valid, `{"issuer":""}`), provenanceField},
+		{"client alone", withProv(valid, `{"client_id":""}`), provenanceField},
 		{"issuer null", withProv(valid, `{"issuer":null}`), provenanceField},
 		{"issuer host", withProv(valid, `{"issuer":"https://evil.invalid"}`), provenanceField},
 		{"issuer path", withProv(valid, `{"issuer":"`+openaiIssuer+`/x"}`), provenanceField},

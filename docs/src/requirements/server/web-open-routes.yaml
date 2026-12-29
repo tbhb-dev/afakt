@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - isolation
+x-afakt-id: 01mayjwgcke1a98jy4gvdmbk48
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  where: the server has a web UI
+  if: a request to the web UI's address is for a route that the design doesn't list as open
+  system: server
+  shall: refuse the request or answer with the web UI's page, without running that route
+x-afakt-reason: Without a sign-in, everyone who can open the web UI can use every route that it has. A new route of the API must not become open by accident.
+x-afakt-relations:
+  derived-from:
+    - "../../content/docs/knowledge/engineering/security/threats/web-ui-used-by-others.md"
+x-afakt-verification:
+  every-route:
+    method: test
+    level: part
+    shows: A test sends a request for each route of the server to the web UI's address. Only the handlers of the routes on the list run. For each other route, there's a refusal or the web UI's page.

@@ -116,7 +116,6 @@ type replay struct {
 	sent int
 }
 
-//nolint:wrapcheck // The caller compares io.EOF.
 func (r *replay) Read(data []byte) (int, error) { return r.from.Read(data) }
 
 func (r *replay) Close() error { return nil }

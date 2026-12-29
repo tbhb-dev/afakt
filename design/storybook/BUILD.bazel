@@ -27,9 +27,6 @@ design_project(
         "//design:node_modules/remark-gfm",
         "//design:node_modules/storybook",
         "//design/packages/tokens",
-        "//design/packages/ui/Base:styles",
-        "//design/packages/ui/Controls:styles",
-        "//design/packages/ui/Designed:styles",
-        "//design/packages/ui/Disabled:styles",
+        "//design/packages/ui",
     ],
 )

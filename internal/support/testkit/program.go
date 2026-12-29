@@ -11,8 +11,7 @@ import (
 
 const programMode = 0o700
 
-// WriteProgram writes a stand-in program that only its owner can change. A file in
-// the checkout can be writable by its group, and afakt refuses such a program.
+// WriteProgram writes a stand-in program that only its owner can change.
 //
 // Linux can't start a program that another process has open for writing, and a child
 // that a parallel test starts would have it open for a moment.
