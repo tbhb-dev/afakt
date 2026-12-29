@@ -89,7 +89,7 @@ Each kind of call has one place. Work management keeps the calls that it already
 | A commit and a new pull for a step of an attempt or for its way back, such as a new version number in a configuration file. Closing that pull too | The workflow of that [attempt](../../change-management/changes.md#attempts) |
 | afakt's check, automatic merging, the merge queue, repeated checks, and merges of the target branch | [Pull](../../work-management/workflows/pull.md#activities), which also reads the pull before such a step |
 | Reads and steps at the [target](../../change-management/environments.md#targets) of a change | The workflows of change management, through [integrations that aren't forges](#integrations-that-arent-forges) |
-| Publications and incidents | Workflows of [release management](../../release-management/index.md) and [incident management](../../incident-management/index.md), in later designs |
+| Publications and incidents | Workflows of [release management](../../release-management/workflows/index.md) and [incident management](../../incident-management/workflows/index.md) |
 
 **A build or an attempt opens each pull of afakt's own,** and never both. From then on, the two kinds are the same here. Read brings in what happens to them, and the pull workflow takes care of the check and the merge.
 
