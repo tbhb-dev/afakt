@@ -86,7 +86,7 @@ This page follows one launch from its start to its result. First comes the code 
 | `timed-out` | `time-limit` | The time limit ended before the harness did |
 | `lost` | `exit-unknown` | Nobody knows how the harness ended |
 
-**The server doesn't store a launch.** Only the history in Temporal records it. The built-in Temporal keeps that history in an SQLite database, `builtin-temporal.db` in the server's folder for data (`internal/adapter/outbound/temporalserver/history.go`), so it's still there after a normal stop and a new start. No test ends the server by force yet, or reads the result of a finished launch after a restart. A server without such a folder keeps the history in memory, and a restart loses every launch.
+**The server doesn't store a launch.** Only the history in Temporal records it. The built-in Temporal keeps that history in an SQLite database, `builtin-temporal.db` in the server's folder for data (`internal/adapter/outbound/temporalserver/history.go`), so it's still there after a normal stop and a new start. No test looks yet at a launch after the server ends by force, or reads the result of a finished one after a restart. Only a server with PostgreSQL can run without such a folder. It keeps the history in memory, and a restart loses every launch.
 
 **The server itself only keeps which repository and commit a launch gets,** in memory and for about an hour, until the worker fetches them. A restart loses that, also with a folder for data. A launch with a repository that was still in the queue then ends as `failed` with `repository-unavailable` when a worker takes it (`internal/app/agent/repositories.go`).
 

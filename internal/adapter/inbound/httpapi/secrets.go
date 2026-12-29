@@ -171,9 +171,6 @@ var secretProblems = []struct {
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
 		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
 		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
-	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
-		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
-		"a folder of your own, and start it again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
 	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +

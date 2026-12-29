@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: The server restarts during a create
-description: A built-in Temporal without a file forgets the job, and nobody finishes the workload's record.
+description: Without a folder, the server's built-in Temporal forgets the job, and nobody finishes the workload's record.
 x-afakt-id: 01mafn0a02fd8bzafny9t8k8bw
 x-afakt-fault-status: draft
 generated:
@@ -35,7 +35,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Server](../../../../../systems/server.yaml) | None | 3 | 1 | 3 | Read in code | No |
 
-Without a folder for data, the server's built-in Temporal keeps its jobs in memory. If the server restarts while a job creates or cleans up a workload, it forgets the job. The built-in database is in memory then too, and loses the workload's record as well. With PostgreSQL, the record stays. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
+A server with PostgreSQL can run without a folder for data. Its built-in Temporal then keeps its jobs in memory. If such a server restarts while a job creates or cleans up a workload, it forgets the job. The workload's record stays in the database. This can't happen yet. [The design has such jobs](../architecture/workloads/lifecycle.md#path-of-a-command), but so far, afakt has only the database table for the records.
 
 Agent launches are jobs in Temporal already, but have no such record. If the server restarts during one, [Temporal can lose the launch or its result](agent-result-lost.md).
 
@@ -49,7 +49,7 @@ Any restart, update or [crash](server-crash.md) of a server with PostgreSQL and 
 
 ## Prevention
 
-A separate Temporal service keeps the job. The built-in one does too if the server has [a folder for data](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), as by default on a Mac. In a test, a workflow that waits goes on after the server stops and starts again. No test ends the server by force.
+A separate Temporal service keeps the job. The built-in one does too if the server has [a folder for data](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), as it does by default. In a test, a workflow that waits goes on after the server stops and starts again. No test looks at one after the server ends by force.
 
 ## Detection
 

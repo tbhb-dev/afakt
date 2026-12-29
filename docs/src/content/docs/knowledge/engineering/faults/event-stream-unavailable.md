@@ -68,7 +68,7 @@ It logs the error and runs without trying again. It never asks for more copies o
 ### What to do
 
 1. Repair what the `error` names. For the built-in NATS, `nats` in the server's folder has to be a folder that the server's user can write to. Deleting it also deletes the events that it has. For a NATS server outside, turn on JetStream, and give the server's account the rights and the storage.
-2. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it can also end the launches that run, and the workers have to restart too. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Without a folder for data, the restart erases the built-in database, and [all launches of the built-in Temporal with their results](agent-result-lost.md).
+2. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it can also end the launches that run, and the workers have to restart too. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Without a folder for data, the restart loses [all launches of the built-in Temporal and their results](agent-result-lost.md).
 3. Restart the server. If it logs the message again, the cause is still there. With the built-in Temporal, [restart the workers](agent-result-lost.md#what-to-do) too.
 
 ### Not built yet

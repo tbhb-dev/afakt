@@ -67,7 +67,7 @@ The most important one comes first. The [catalog](../../../../../objects/server.
 
 Failed checks come first, and the others follow in the order of the catalog.
 
-- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server and a database in memory have no check, because they stop together with the server.
+- **A name that isn't in the answer** is a service or a file that this server doesn't check. The screen leaves it out, because that's no failure. A service inside the server has no check because it stops with the server.
 - **A name that isn't in the catalog** still shows up, as the server wrote it.
 - **Passed checks don't prove that the server works,** and the screen doesn't claim that. Some faults have no check, such as [a failed service inside the server](../../engineering/faults/built-in-service-fails.md#detection).
 

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -63,7 +64,7 @@ func TestPortTaken(t *testing.T) {
 	ctx, cancel = context.WithTimeout(t.Context(), time.Minute)
 
 	cmd = serverCommand(ctx, program, folder, port, "server", "start")
-	server := runServer(t, cmd, folder)
+	server := runServer(t, cmd, filepath.Join(folder, "run"))
 
 	t.Cleanup(func() {
 		cancel()

@@ -22,20 +22,16 @@ const signInFolder = "sign-ins" // Beside the database.
 // PrepareSignIns returns the folders for vendors' tools beside a server's database in
 // store, after it has deleted what a crash left there. The homes are in the path of store
 // without its symbolic links, so a link that someone moves later leads nowhere new. If
-// this server can't create secrets, it returns the reason instead: its database is in
-// PostgreSQL or in memory, or the folder failed for a reason that the log names. The
-// caller holds the lock of store, so whatever is left there belongs to a dead server.
+// this server can't create secrets, it returns the reason instead: it uses PostgreSQL,
+// or the folder failed for a reason that the log names. The caller holds the lock
+// of store, so whatever is left there belongs to a dead server.
 func PrepareSignIns(
 	ctx context.Context, log *slog.Logger, store string, postgres bool,
 ) (Homes, error) {
 	var none Homes
 
 	if store == "" {
-		if postgres {
-			return none, secrets.ErrPostgres
-		}
-
-		return none, secrets.ErrMemoryDatabase
+		return none, secrets.ErrPostgres
 	}
 
 	resolved, err := filepath.EvalSymlinks(store)

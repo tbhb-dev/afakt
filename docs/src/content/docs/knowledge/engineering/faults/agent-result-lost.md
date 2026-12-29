@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Temporal loses an agent launch's result
-description: Temporal no longer has the history of a launch. The built-in one deletes it after 24 hours, and a server without a folder for data loses it at a stop.
+description: Temporal no longer has the history of a launch. The built-in one deletes it after 24 hours. Without a folder for data, it loses it when the server stops.
 x-afakt-id: 01mas3q4txecgtqwv6j21kam8q
 x-afakt-fault-status: draft
 generated:
@@ -47,7 +47,7 @@ Nobody can read what the agent wrote or how it ended. afakt removes the run's wo
 ## Cause
 
 - **The retention period ends.** The built-in Temporal deletes a launch's history about 24 hours after the launch ends, even if the server keeps running. Another Temporal service does so after the retention period of its namespace. This comes from reading the code.
-- **A stop or [a crash](server-crash.md) of a server with the built-in Temporal, but without a folder for data.** Its Temporal keeps the history only in memory, so after a restart it doesn't know any earlier launch. That's the default on Linux and Windows. Reproduced at `3d2074c6e` on Linux, when each built-in Temporal still worked like that, with the real server and a worker that used a stand-in for the harness: the result of a finished launch was there before the restart and gone after it.
+- **A stop or [a crash](server-crash.md) of a server with the built-in Temporal, but without a folder for data.** Its Temporal keeps the history only in memory, so after a restart it doesn't know any earlier launch. Only a server with PostgreSQL can run without such a folder. Any other one refuses to start. Reproduced at `3d2074c6e` on Linux, when each built-in Temporal still worked like that, with the real server and a worker that used a stand-in for the harness: the result of a finished launch was there before the restart and gone after it.
 - **Someone deletes the file with the history,** if the server has [a folder for data](#prevention), or starts the server with another folder. [Deleting the server's folder](server-folder-deleted.md) does that too. This comes from reading the code.
 - **A power failure** on a computer whose server has such a folder. After it, the file can lack the newest part of the history, or have damage. A damaged file can also [keep the server from starting](built-in-temporal-cannot-start.md). For its own database, the server makes SQLite wait for the disk's cache on a Mac, but not for this file. This comes from reading the code.
 
@@ -55,7 +55,7 @@ Probability is 4, because the built-in Temporal deletes every finished launch af
 
 ## Prevention
 
-With a folder for data, the built-in Temporal keeps its history in the file `builtin-temporal.db` there. On a Mac, the server has such a folder by default. On Linux and Windows, [you have to set one](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files). In a test on Linux, the server stops while a workflow waits on a timer. After a new start with the same folder, the workflow finishes. No test yet ends the server by force, or reads the result of a finished launch after a restart.
+With a folder for data, the built-in Temporal keeps its history in the file `builtin-temporal.db` there. On each system, the server has [such a folder by default](../../../manual/reference/commands/afakt/afakt-server-start.1.md#files). In a test on Linux, the server stops while a workflow waits on a timer. After a new start with the same folder, the workflow finishes. Other tests end the server by force, and it starts again with its own database. They don't look at a launch, and nobody has tested yet whether a finished launch keeps its result.
 
 The retention period still applies.
 
