@@ -203,10 +203,17 @@ func TestServerStartsWithoutContent(t *testing.T) {
 
 	state := stateFolder(t)
 	serverStorage(t.Context(), t, state, "seal")
-	checkStreamFault(t, state, "content-store-unavailable")
+
+	logs := checkStreamFault(t, state, "content-store-unavailable")
+	for _, want := range []string{"check the AFAKT_CONTENT bucket", "AFAKT_CONTENT is sealed"} {
+		if !strings.Contains(logs, want) {
+			t.Error("the log doesn't say", want, logs)
+		}
+	}
 }
 
-func checkStreamFault(t *testing.T, state, fault string) {
+// checkStreamFault starts the server, expects one report of fault, and returns its log.
+func checkStreamFault(t *testing.T, state, fault string) string {
 	t.Helper()
 
 	var logs bytes.Buffer
@@ -243,6 +250,8 @@ func checkStreamFault(t *testing.T, state, fault string) {
 			strings.Count(logs.String(), "fault=content-store-unavailable") != 1 {
 		t.Error("expected one report of", fault, logs.String())
 	}
+
+	return logs.String()
 }
 
 // Run adds the Temporal coordinates to the log before it starts the listeners.
@@ -563,39 +572,45 @@ func TestReportDrain(t *testing.T) {
 	requireOK(t, err)
 	t.Cleanup(func() { requireOK(t, store.Close()) })
 
-	started := make(chan struct{}, 2)
-	resume := map[string]chan struct{}{"studio": make(chan struct{}), "other": make(chan struct{})}
-	save := delayedReports(store, started, resume)
+	saved := make(chan struct{}, 2)
+	save := reportSave(func(ctx context.Context, report worker.Report) error {
+		defer func() { saved <- struct{}{} }()
+
+		return store.SaveWorkerReport(ctx, report)
+	})
 	next, upstream := standIn(t)
-	link := serveModels(t, upstream, &requests, &workers.Service{Records: save})
+	link, stop := serveModels(t, upstream, &requests, workers.New(save))
 	answer := supervisor(t, link)(http.StatusOK, "one ")
 	send := caller(t, unixNetwork, link)
-	done := make(chan int, 4)
-	worker := func(body string) {
+	first, second := make(chan struct{}, 2), make(chan struct{}, 2)
+	post := func(body string, done chan<- struct{}) {
 		status, _ := send(reportRoute, body)
-		done <- status
+		if status != http.StatusOK {
+			t.Errorf("report returned %d", status)
+		}
 
-		status, _ = send(reportRoute, strings.Replace(body, `"sequence":1`, `"sequence":2`, 1))
-		done <- status
+		done <- struct{}{}
 	}
 
-	go worker(reportBody)
+	other := strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody)
+	go post(reportBody, first)
 
-	waitForReport(t, started)
+	waitForReport(t, saved)
 	requireOK(t, os.Remove(link))
 
-	go worker(strings.NewReplacer("000001", "000002", "studio", "other").Replace(reportBody))
+	go post(other, first)
 
-	waitForReport(t, started)
+	waitForReport(t, saved)
 
 	drained := make(chan struct{})
 
 	requests.Drain(func() { close(drained) })
 
-	for _, permit := range resume {
-		permit <- struct{}{}
+	for _, body := range []string{reportBody, other} {
+		go post(strings.Replace(body, `"sequence":1`, `"sequence":2`, 1), second)
 
-		waitForReport(t, started)
+		waitForReport(t, saved)
+		waitForReport(t, first)
 	}
 
 	if running := requests.Running(); running != 1 {
@@ -603,14 +618,8 @@ func TestReportDrain(t *testing.T) {
 	}
 
 	finish(t, next, answer)
-
 	waitForReport(t, drained)
-
-	for _, permit := range resume {
-		close(permit)
-	}
-
-	checkRefusedReport(t, send, path, done)
+	checkRefusedReport(t, send, path, second, stop)
 }
 
 func waitForReport(t *testing.T, done <-chan struct{}) {
@@ -626,16 +635,9 @@ func waitForReport(t *testing.T, done <-chan struct{}) {
 func checkRefusedReport(
 	t *testing.T,
 	send func(string, string) (int, string),
-	path string,
-	done <-chan int,
+	path string, second <-chan struct{}, stop func(),
 ) {
 	t.Helper()
-
-	for range 4 {
-		if status := <-done; status != http.StatusOK {
-			t.Fatalf("report returned %d", status)
-		}
-	}
 
 	latest := strings.Replace(reportBody, `"sequence":1`, `"sequence":3`, 1)
 	status, body := send(reportRoute, latest)
@@ -648,6 +650,15 @@ func checkRefusedReport(
 
 	const unchanged = "SELECT 1 WHERE (SELECT count(*) FROM workers WHERE report_sequence=2)=2"
 	requireOK(t, db.QueryRowContext(t.Context(), unchanged).Scan(new(int)))
+
+	if len(second) != 0 {
+		t.Fatal("a second report returned before stop")
+	}
+
+	go stop()
+
+	waitForReport(t, second)
+	waitForReport(t, second)
 }
 
 // Block a real save until shutdown cancels it, leaving the other connection
@@ -704,7 +715,7 @@ func stopDuringReport(t *testing.T, store records.Store, driver, path string) {
 	go func() {
 		creator := secrets.NewCreator(nil, nil, nil, nil)
 		done <- runServer(ctx, slog.Default(), cfg, secret.Bytes{}, creator, nil, files, api,
-			&workers.Service{Records: save})
+			workers.New(save))
 	}()
 
 	waitForReport(t, barrier.listening)
@@ -835,21 +846,4 @@ func (f failTracking) Add(string, string) error {
 	<-f.fail
 
 	return io.ErrClosedPipe
-}
-
-func delayedReports(
-	store records.Store,
-	started chan<- struct{},
-	resume map[string]chan struct{},
-) reportSave {
-	return func(ctx context.Context, report worker.Report) error {
-		started <- struct{}{}
-
-		select {
-		case <-resume[report.Name]:
-		case <-ctx.Done():
-		}
-
-		return store.SaveWorkerReport(ctx, report)
-	}
 }

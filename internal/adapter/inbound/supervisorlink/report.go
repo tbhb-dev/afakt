@@ -22,11 +22,14 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const reportLimit = 64 << 10
+const (
+	reportLimit      = 64 << 10
+	reportWriteLimit = 15 * time.Second
+)
 
 // reports returns the route and a stop that waits even for a database call
 // that outlasts HTTP shutdown. No handler can start another save after stop.
-func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
+func reports(log *slog.Logger, opts Options, timeout time.Duration) (http.HandlerFunc, func()) {
 	var saves sync.RWMutex
 
 	checker, setup := wirecheck.New(serverv1.Schemas)
@@ -39,18 +42,13 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 	}
 
 	return func(writer http.ResponseWriter, req *http.Request) {
-		const writeLimit = 15 * time.Second
-
-		ctx, cancel := context.WithTimeout(req.Context(), requestTimeout)
+		ctx, cancel := context.WithTimeout(req.Context(), timeout)
 		defer cancel()
 
 		control := http.NewResponseController(writer)
 		deadline, _ := ctx.Deadline()
-		_ = control.SetWriteDeadline(time.Now().Add(writeLimit))
+		_ = control.SetWriteDeadline(time.Now().Add(reportWriteLimit))
 		_ = control.SetReadDeadline(deadline)
-
-		saves.RLock()
-		defer saves.RUnlock()
 
 		if opts.Reports == nil {
 			refuse(ctx, log, writer, "", http.StatusServiceUnavailable, "workers-unavailable",
@@ -59,7 +57,11 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 			return
 		}
 
+		saves.RLock()
+
 		if !accepting || !opts.AdmitReport() {
+			saves.RUnlock()
+
 			refuse(ctx, log, writer, "", http.StatusServiceUnavailable,
 				"workers-unavailable", "try again shortly")
 
@@ -70,13 +72,23 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 		report, valid := decodeReport(checker.Within(reportLimit), raw)
 
 		if readErr != nil || !valid {
+			saves.RUnlock()
+
 			refuse(ctx, log, writer, report.ID, http.StatusBadRequest, "invalid-request",
 				"invalid worker report")
 
 			return
 		}
 
-		answerReport(ctx, log, writer, report.ID, opts.Reports.Report(ctx, report))
+		wait, err := opts.Reports.Report(ctx, report)
+
+		saves.RUnlock()
+
+		if err == nil {
+			wait()
+		}
+
+		answerReport(ctx, log, writer, report.ID, err)
 	}, stop
 }
 

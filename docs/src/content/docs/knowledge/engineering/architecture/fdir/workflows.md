@@ -56,7 +56,7 @@ return faults.Wrap(faults.GuestBootFails, workloadID, err)
 | Kind of work | What the workflow does | Example |
 | --- | --- | --- |
 | Someone is waiting for it | Cleans up, and ends with an error that has the name of the fault | `workload create` |
-| It can wait | Asks the fault manager every minute (proposed) if it may go on, until its own deadline | A scheduled agent launch |
+| It can wait | Asks the fault manager every minute (proposed) if it may go on, until its own deadline | A scheduled agent |
 | It has to finish | Reports `unresolved`, and then makes one try at a time, at a slow, fixed interval, as `fault-handling-008` says | Destroying a virtual machine |
 
 Waiting is what Temporal is good at. A waiting workflow doesn't need a process, and a restart doesn't end it.

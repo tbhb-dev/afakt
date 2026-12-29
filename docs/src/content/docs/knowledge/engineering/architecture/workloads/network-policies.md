@@ -37,7 +37,7 @@ A connection to the outside passes these checks in order. The first refusal ends
 
 | Order | Layer | Who sets it | Where |
 | --- | --- | --- | --- |
-| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile or launch | Guest |
+| 1 | Ports that a task may use. See [Container hardening](container-hardening.md) | Agent profile, or the request that creates the agent | Guest |
 | 2 | The [built-in deny list](network-egress.md#built-in-deny-list) | Nobody. It's in the code | Supervisor |
 | 3 | The rules on this page | Operator, agent profile | Supervisor |
 
@@ -68,7 +68,7 @@ An operator writes rules as a table, like those of a firewall:
 | --- | --- |
 | The deployment's policy | Any row |
 | The agent profile, in `sandbox.egress` | Any row, for agents with this profile |
-| A launch | Add `forbid` rows (proposed) |
+| The request that creates an agent | Add `forbid` rows for this agent (proposed) |
 
 **An agent never gets more rights after its creation.** At that moment, the server stores the rows with the agent. A connection has to pass these as well as the current ones. For that reason, a later change to a policy can only take rights away. Approving a request during a launch doesn't widen them either.
 
@@ -177,7 +177,7 @@ permit (principal is User,
         resource)
 when { resource.workload.owner == principal };
 
-// A launch may publish ports of its own workload.
+// An agent may publish ports of its own workload.
 permit (principal is Launch,
         action in [Net::Action::"publish", Net::Action::"unpublish"],
         resource)
@@ -193,7 +193,7 @@ permit (principal is User, action == Net::Action::"share", resource)
 when { resource.workload.owner == principal && context.audience == "signed-in"
        && context.expires < context.now.offset(duration("7d")) };
 
-// A launch can't share.
+// An agent can't share.
 forbid (principal is Launch, action == Net::Action::"share", resource);
 
 // The program behind a port can only take a right away: never publish a database.
@@ -201,7 +201,7 @@ forbid (principal, action == Net::Action::"publish", resource)
 when { context has listener && context.listener.container like "*postgres*" };
 ```
 
-For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and a launch can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
+For the [editor](network-ingress.md#editor), there are three more `forbid` rules (proposed). Nobody can `share` an editor, and an agent can't `unpublish` it. `open` with `via` set to `editor` needs the permission `workloads.editor.start`. They come with the editor, and not before.
 
 `external` and `public` shares have no rule here. To allow them, a deployment adds a `permit`.
 
@@ -213,7 +213,7 @@ Some checks for ports are in the code, like the built-in deny list, and no rule 
 | --- | --- | --- | --- |
 | Supervisor | May this workload look up this name, or reach this name, address, and port? For an internal name, may it reach that service at all? | The running launch, or the workload | When a connection or stream starts |
 | Server, at its API | May they do this with this object? That includes the workload's ports | People, launches, workloads, supervisors, and others | At each request |
-| Gateways in the server (proposed) | Which profile a launch may use for models. Which tools it may call over the Model Context Protocol, later | The launch | At each request |
+| Gateways in the server (proposed) | Which profile an agent may use for models. Which tools it may call over the Model Context Protocol, later | The launch | At each request |
 
 **For connections to the outside, it's the supervisor.** It has its own copy of the rules, and of the data about its workload. Asking the server for each connection would add a round trip, and stop all traffic whenever the server is away. The proxy never decides, because it reads the guest's data and could be under the guest's control.
 

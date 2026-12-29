@@ -32,7 +32,7 @@ A function is something that afakt does for others, such as `create-workload`. E
 | `use-secret` | Secrets | `store-records` |
 | `create-workload` | Workloads | `store-records` |
 | `call-model` | LLM gateway | `use-secret` |
-| `launch-agent` | Launches | `create-workload`, `call-model` |
+| `launch-agent` | Agents | `create-workload`, `call-model` |
 
 ## Restrictions
 

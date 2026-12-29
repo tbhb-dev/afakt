@@ -95,12 +95,13 @@ func TestAllows(t *testing.T) {
 
 	load(t, "testdata", "allowed.json", &allowed)
 
-	got, err := merge(t, schemas{"a.json": allowed})
+	got, openapi, err := documents(t, schemas{"a.json": allowed})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	for _, want := range []string{
+		`"propertyNames":{"pattern":"^[a-z]{1,8}$"}`,
 		`"maximum":9223372036854775807`, `"minimum":-9223372036854775808`, `"enum":[9007199254740991]`,
 		`"default":{"$ref":"b.json","required":["x"]}`,
 		`{"default":1e400,"description":"d","enum":["1e9999999"],"examples":[1e400],"maxLength":1e1,"type":"string"}`,
@@ -108,6 +109,14 @@ func TestAllows(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("want %s in %s", want, got)
 		}
+	}
+
+	// OpenAPI 3.0 has no propertyNames, so the map in that document holds only these keys.
+	const labels = `"Labels":{"additionalProperties":{"maxLength":16,"type":"string"},` +
+		`"description":"d","maxProperties":2,"type":"object"}`
+
+	if !strings.Contains(openapi, labels) {
+		t.Errorf("want %s in %s", labels, openapi)
 	}
 }
 
