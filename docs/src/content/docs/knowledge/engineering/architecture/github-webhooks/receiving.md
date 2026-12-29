@@ -73,7 +73,7 @@ Nobody has measured these values yet, except for the memory in the trial.
 
 afakt reads a record at GitHub after a webhook, and GitHub [limits the calls](../../../../../../constraints/github-call-limit.yaml) of an installation, often to 5,000 an hour. The receiver accepts far more webhooks than that. In a public repository, anybody can cause them with comments, and they have a valid signature.
 
-So the integration service has rules for its reads (proposed):
+For that reason, the integration service has rules for its reads (proposed):
 
 - **It first drops events from repositories and installations that the operator hasn't added.** That doesn't take a call.
 - **It reads a record once** for all events about it that are waiting. If another one arrives during the read, it reads the record again afterward, so that it doesn't miss the last change.
@@ -118,8 +118,8 @@ The proposal is to do only the first.
 | The secret is wrong or missing on one side | The receiver refuses every webhook | A row of refused signatures, and the alarm below | The operator sets the secret again |
 | The public address doesn't work | Webhooks stop, and afakt itself doesn't see an error | The alarm below | The operator repairs the address |
 | GitHub changes its format | Some webhooks get an error | More answers with 422 | Change the translation |
-| The App sends a form, not JSON | Every webhook that afakt uses gets an error | Answers with 422 | The operator sets the content type to JSON |
-| A body is too large, or stops early | afakt doesn't get that webhook | Answers with 413 or 401 in GitHub's list of deliveries | The comparison finds the change |
+| The App sends a form, not JSON | Every webhook that afakt uses gets an error | Answers with 422 | The operator sets the media type to JSON |
+| A body is too large, or doesn't arrive in full | afakt doesn't get that webhook | Answers with 413 or 401 in GitHub's list of deliveries | The comparison finds the change |
 
 **In [safe mode](../fdir/responses.md), the receiver goes on.** afakt's records are then up to date, but no work starts because of a webhook.
 
