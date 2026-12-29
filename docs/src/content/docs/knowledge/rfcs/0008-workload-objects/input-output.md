@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T20:19:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads]
-sidebar: {order: 5}
+sidebar: {order: 6}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

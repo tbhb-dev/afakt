@@ -17,8 +17,7 @@ workloads: Workloads layer {
 }
 
 storage: Storage {
-  disks: "Disks of the workload" {shape: cylinder}
-  workspace: "Workspace disk" {shape: cylinder}
+  disks: "Disks of the workload, with its workspace" {shape: cylinder}
   snapshot: WorkloadSnapshot {shape: cylinder}
 }
 
@@ -30,6 +29,5 @@ agents.conversation -> workloads.workload: "server creates one"
 workloads.workload -> workloads.instance: "server creates, one at a time"
 agents.launch -> workloads.instance: runs in one
 workloads.workload -> storage.disks: keeps
-workloads.workload -> storage.workspace: holds
 storage.disks -> storage.snapshot: copied into
 storage.snapshot -> workloads.workload: starts a new one

@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents, workspaces]
-sidebar: {order: 10}
+sidebar: {order: 11}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

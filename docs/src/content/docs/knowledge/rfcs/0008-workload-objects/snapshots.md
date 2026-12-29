@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T19:37:00Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads]
-sidebar: {order: 4}
+sidebar: {order: 5}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -18,14 +18,7 @@ sidebar: {order: 4}
 
 Often, the next step of a workflow needs its own workload with the files of the step before. For that, it starts from a **snapshot**: a copy of the lasting disks of one workload at one moment, without its [output](input-output.md). It never changes.
 
-The operator decided that later steps start from a snapshot, and that a workspace is something else. They approved the rest with this RFC.
-
-| | Workspace | Snapshot |
-| --- | --- | --- |
-| Covers | One disk with the project's files | Every lasting disk of a workload except its output, with root filesystems, home folder, and volumes |
-| Made | Ahead of time, before the work | From a workload that has done some work |
-| Changes | While a workload holds it | Never |
-| Used by | One workload at a time | Any number of new workloads, each with a copy |
+The operator decided that later steps start from a snapshot, and approved the rest with this RFC. The [workspace](workspaces.md) is one volume of a workload, and a snapshot copies it with the others.
 
 ## The object
 
@@ -76,7 +69,7 @@ As today, an agent never gets the conversations and settings in another one's ho
 
 - **In a one-off workload, containers match by name.** One with the same name as in the source gets that root filesystem. Its image then comes from the snapshot, and the server refuses another. One with a new name starts from its own image.
 - **Its volumes match by name too.** The copy leaves out any volume that the new spec doesn't have.
-- **The project's files are the new workload's own.** The source keeps its workspace, because this is a copy. A spec can't have both `fromSnapshot` and `workspace`.
+- **The project's files are the new workload's own.** The source keeps its own, because this is a copy. A spec can't have both `fromSnapshot` and `workspace`.
 - **The CPU architecture has to be the same,** because programs on the disks run on no other. Another hypervisor works once [its trial](trials.md) passes.
 - **After a failed start, the next one gets a fresh copy,** as long as no instance has run a command yet.
 

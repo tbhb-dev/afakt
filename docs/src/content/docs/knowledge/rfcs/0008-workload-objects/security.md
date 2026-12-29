@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [security, workloads, agents]
-sidebar: {order: 6}
+sidebar: {order: 7}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -66,7 +66,7 @@ A conversation can gain rights. **Those rights apply to whatever an earlier laun
 
 ## Between workloads
 
-- **Another task or conversation never gets the home folder or root filesystem.** It gets only `/workspace`, from a workspace or a [snapshot](snapshots.md), and afakt treats those files as input that nobody checked.
+- **Another task or conversation never gets the home folder or root filesystem.** It gets only `/workspace`, from a [snapshot](snapshots.md), and afakt treats those files as input that nobody checked.
 - **A one-off workload from a snapshot gets everything that the source left on its disks,** including programs and settings. Each credential in the new spec works for those programs too, so its entry has to limit it to what a hostile source may do. Whoever takes a snapshot needs the same right as for `exec` in the source. The snapshot keeps the source's owner, so starting a one-off workload from it needs that right too, even after somebody has deleted the source.
 - **The output of a failed hook goes to the maker as a message.** The hook runs code from the maker's commit, so a hostile maker can write that message itself. It gains nothing from it, because only the same maker reads it.
 - **A person's `exec` in a conversation's workload leaves files** that the agent's next launch sees. The record of the command says who ran it.

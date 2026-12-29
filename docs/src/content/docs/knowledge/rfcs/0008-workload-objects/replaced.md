@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents]
-sidebar: {label: Dropped and replaced, order: 8}
+sidebar: {label: Dropped and replaced, order: 9}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -41,6 +41,8 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | The workload state `exited`, and `created` | Replaced by instance phases and workload phases | A boot ends, and the workload lasts |
 | `exec` and `shell` after a command has ended, after a `start` | Replaced by a refusal | There's no `start` |
 | Lease generation | Replaced by the instance number | |
+| The workspace as an object that remains after its workload, and `--discard` | Dropped. A [delete](workspaces.md#deletion) can take a snapshot first | A workspace is a volume of its workload |
+| Copying a repository into a workload, as `main` does it | Replaced by [`git` and `folder`](workspaces.md#sources) in the spec | |
 | Disk generation of a workspace | Replaced by `disksVersion` | It counts the set |
 | `ParkWorkload` | Dropped | The workload stores its disks |
 | Workspace suspend and resume, and the auto-suspend delay | Replaced by [the stages of an idle conversation](workloads.md#idle-conversations) and the workload's stored copies | |

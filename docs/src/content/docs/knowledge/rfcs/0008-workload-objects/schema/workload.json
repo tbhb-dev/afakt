@@ -145,7 +145,7 @@
           "maxLength": 44,
           "pattern": "^workload_snapshot_[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
-        "workspace": {"$ref": "#/$defs/WorkspaceRef"},
+        "workspace": {"$ref": "#/$defs/WorkloadWorkspace"},
         "input": {"$ref": "#/$defs/WorkloadInput"},
         "output": {"$ref": "#/$defs/WorkloadOutput"},
         "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
@@ -317,25 +317,45 @@
         }
       }
     },
-    "WorkspaceRef": {
-      "description": "The workspace of a workload: an existing one by ID, or the source of a new one.",
+    "WorkloadWorkspace": {
+      "description": "Where the files of a new workspace come from. Without it, the workspace starts empty.",
       "type": "object",
       "additionalProperties": false,
+      "oneOf": [{"required": ["git"]}, {"required": ["folder"]}],
       "properties": {
-        "id": {"description": "An existing free workspace.", "type": "string", "maxLength": 64},
-        "repository": {"description": "A repository on a forge as OWNER/NAME.", "type": "string", "maxLength": 140},
-        "ref": {"description": "A branch, tag, or commit of that repository.", "type": "string", "maxLength": 255},
-        "folder": {
-          "description": "The absolute path of a repository on the server's computer.",
-          "type": "string",
-          "maxLength": 4096
+        "git": {
+          "description": "A clone over HTTPS, which the guest makes.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository"],
+          "dependentRequired": {"createBranch": ["branch"]},
+          "properties": {
+            "repository": {"description": "The HTTPS address, without a user name or password.", "type": "string", "maxLength": 2048, "pattern": "^https://[^@/?# ]+/[^@?# ]+$"},
+            "ref": {"description": "A branch, a tag, or the whole ID of a commit. Without it, the default branch.", "type": "string", "maxLength": 255},
+            "branch": {"description": "The branch to work on.", "type": "string", "maxLength": 255},
+            "createBranch": {"description": "Create the branch at ref if the repository doesn't have it.", "type": "boolean"}
+          }
         },
-        "commit": {
-          "description": "The whole ID of a commit of the repository in folder.",
-          "type": "string",
-          "maxLength": 64,
-          "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+        "folder": {
+          "description": "One commit of a repository on the server's computer.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "commit"],
+          "properties": {
+            "path": {"description": "The absolute path of the repository.", "type": "string", "maxLength": 4096, "pattern": "^/"},
+            "commit": {"description": "The whole ID of the commit.", "type": "string", "maxLength": 64, "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"}
+          }
         }
+      }
+    },
+    "WorkspaceStatus": {
+      "description": "What the workspace started with. Missing for one that started empty.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit"],
+      "properties": {
+        "commit": {"description": "The commit that the patch compares with.", "type": "string", "maxLength": 64, "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"},
+        "branch": {"description": "The branch that the workspace started on. Missing with a detached HEAD.", "type": "string", "maxLength": 255}
       }
     },
     "Container": {
@@ -463,6 +483,7 @@
           "maxItems": 64,
           "items": {"description": "The path of a field.", "type": "string", "maxLength": 255}
         },
+        "workspace": {"$ref": "#/$defs/WorkspaceStatus"},
         "output": {"$ref": "#/$defs/OutputStatus"},
         "images": {
           "description": "The digest that each container's image has in this workload. A moved tag doesn't change it.",

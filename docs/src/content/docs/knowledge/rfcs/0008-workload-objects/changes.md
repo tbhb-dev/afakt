@@ -8,7 +8,7 @@ generated:
   at: "2026-12-29T16:31:28Z"
 x-afakt-relations: {part-of: [index.md]}
 tags: [workloads, agents, workspaces]
-sidebar: {label: After approval, order: 9}
+sidebar: {label: After approval, order: 10}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -35,7 +35,7 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `workloads/launchers.md` | What `Wait` returns has the output, and `run_files` goes |
 | `workloads/scheduling.md`, `launchers.md`, `workflows/` | An instance replaces the start row, and `StartAgain` and exclusive use change |
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
-| `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#changes-to-the-workspace-designs) |
+| `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [Workspaces](workspaces.md) and [the table on storage](storage.md#changes-to-the-workspace-designs) replace them. Images wait for the design of prebuilt workspaces |
 | `agents/index.md`, `execution.md`, `identity.md` | No resolved version of a spec anymore. Tasks and conversations, the workload's owner, one principal for each instance, and rights that can change |
 | `agents/spec/`, all pages | `AgentProfileSpec`, the routes, launches, and `continuationPolicy` for a task and for a conversation. In `later-launches.md`, a reviewer starts from a snapshot instead of taking over a workspace |
 | `agents/workflows/agent-dispatcher.md` | Tasks and conversations, and continuations |
@@ -54,9 +54,11 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `server/later-launch-keeps-restrictions` | The profile in force, not the agent's spec |
 | `server/other-agent-new-workload` | Only another task or conversation, or a one-off workload, gets a new workload. User, level, and account need a new instance |
 | `server/suspend-unused-workspace` | An idle conversation goes through its stages |
-| `server/one-resume` | One open instance for each workload, and one holder for each workspace |
-| `server/delete-busy-workspace` | The server refuses a delete while a workload uses the workspace, or while a copy is under way |
-| `server/delete-workspace-key`, `server/keep-workspace-images` | The key of the disk, and images of free and held workspaces |
+| `server/one-resume` | One open instance for each workload |
+| `server/delete-busy-workspace` | Removed. A workspace goes with its workload, and never alone |
+| `server/delete-workspace-key`, `server/keep-workspace-images` | The key of each disk goes with the workload. Images wait for the design of prebuilt workspaces |
+| `command-line-tool/workload-commands/delete-command/delete-keeps-workspace` | Removed. The delete takes the workspace too, and can take a snapshot first |
+| `command-line-tool/workload-commands/copy-repository-in`, `create-command/failed-repository-copy`, `server/no-git-without-repository`, `server/repository-from-the-record`, `workload/workspace-writable` | The [sources of a workspace](workspaces.md#sources), and its owner |
 | `server/request-without-launch`, `launch-of-a-stream` | The boot is an instance, and the case of `start --hold` goes |
 | `server/stop-all-work` | Ends instances |
 | `server/agent-goes-on`, `retried-launch` | A continuation is a new launch of the task. It has the same conversation, unless the caller chose another `continuationPolicy` |
@@ -89,7 +91,10 @@ afakt needs new requirements for these:
 - A task continues once after a crash, and a conversation waits.
 - A snapshot never changes, and has the files of one moment on every disk.
 - A workload for an agent gets only `/workspace` from a snapshot.
-- A workload keeps its workspace after its task has ended, and a reviewer gets a copy.
+- A reviewer gets a copy of the maker's workspace.
+- The first instance fills a workspace, and later ones leave its files alone.
+- After an interrupted clone, the next attempt starts with an empty disk.
+- A delete with a snapshot waits until the server has stored it.
 - A turn never passes with the results of the turn before, and each message has the output of its own turn.
 - The worker keeps an output until the server has confirmed it.
 - Results that don't fit their schema fail the output, and the caller learns why.

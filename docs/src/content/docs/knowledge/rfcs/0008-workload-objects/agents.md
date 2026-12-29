@@ -57,7 +57,7 @@ spec:
   workload:
     template:
       spec:
-        workspace: {folder: /Users/me/src/example, commit: FULL_COMMIT_ID}
+        workspace: {folder: {path: /Users/me/src/example, commit: FULL_COMMIT_ID}}
         containers: [{name: main}]
 ```
 

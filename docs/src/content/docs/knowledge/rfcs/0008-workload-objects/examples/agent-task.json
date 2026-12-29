@@ -19,7 +19,7 @@
           "resources": {"vcpus": 4, "memory": "8GiB"},
           "priority": "Normal",
           "restartPolicy": "Never",
-          "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
+          "workspace": {"folder": {"path": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"}},
           "output": {
             "enabled": true,
             "required": true,

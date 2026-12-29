@@ -30,8 +30,9 @@ sidebar: {label: Overview, order: 0}
 9. **A task, conversation, or later type exposes the whole template** of its workload, and sets defaults. Partial specs with a name go.
 10. **A workload is the unit of execution** for whatever afakt runs without trusting it. It can take [parameters and files](input-output.md) and hand back results and files, with a disk for each side. The fixed folders `/input`, `/context`, and `/output` go.
 11. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
-12. **The next step of a workflow starts from a snapshot** of the workload before it. A workspace is something else, and prepares one disk ahead of time.
-13. **A spec has only what its caller wrote and the fixed defaults.** The server writes those in once, at creation. What it picks itself, such as an image's digest, goes [into `status`](workloads.md#spec-and-status).
+12. **The next step of a workflow starts from a snapshot** of the workload before it.
+13. **The project's files are in a [workspace](workspaces.md).** This volume starts empty or from Git, and belongs to its workload until a delete. Prebuilt ones come later.
+14. **A spec has only what its caller wrote and the fixed defaults.** The server writes those in once, at creation. What it picks itself, such as an image's digest, goes [into `status`](workloads.md#spec-and-status).
 
 The operator decided these points, and [approved this RFC](#answers-of-the-operator). Where a detail says *proposed*, its build may still change it, and so may a [trial](trials.md). afakt hasn't built any of this yet.
 
@@ -46,12 +47,11 @@ The operator decided these points, and [approved this RFC](#answers-of-the-opera
 | `WorkloadInstance` | One boot of a workload | Only the server | Only the server |
 | `Agent` | The ID, rights, and state that tasks and conversations have in common, inside the server | The server | Only the server |
 | `WorkloadTemplate` | Metadata and a `WorkloadSpec`, from which the server creates a workload | Part of another object's spec | With that object |
-| `Workspace` | The project's files on one disk, and the record of their source and patch | The server, with a new workload | A workload can't change it |
 | `WorkloadSnapshot` | A copy of the lasting disks of a workload at one moment, without its output | A person, a script, or a workflow | Nobody. Its spec is final |
 
 A **launch** keeps the meaning that today's plan gives it: one run of a harness, which the agents layer records. Each launch points to one instance, and an instance runs at most one launch. A caller describes a task or a conversation, the agents layer turns that into a workload, and each instance of the workload boots without the layer below ever learning that an agent works there.
 
-![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload has disks, and can hold a workspace disk. New workloads can start from a WorkloadSnapshot, which copies those disks.](./creates.d2)
+![A person, a script, or a workflow creates an AgentTask or an AgentConversation, or a one-off Workload. For a task or conversation, the server creates one Workload. It creates each WorkloadInstance of a workload, one at a time, and each instance runs at most one launch. A workload keeps its disks, and one of them is the workspace. New workloads can start from a WorkloadSnapshot, which copies those disks.](./creates.d2)
 
 ## What survives
 
@@ -60,7 +60,7 @@ A resume from memory continues the same instance, as if there had been no break.
 | What | Resume from memory | Next instance: long break, change, or crash | New image | Host lost | Workload deleted |
 | --- | --- | --- | --- | --- | --- |
 | Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | The same | New from the image | As in the last stored copy | Gone |
-| Volumes on a disk, such as the home folder, `/workspace`, and `/mnt/workload/output` | The same | The same | The same | As in the last stored copy | Gone. `/workspace` stays without `--discard` |
+| Volumes on a disk, such as the home folder, `/workspace`, and `/mnt/workload/output` | The same | The same | The same | As in the last stored copy | Gone. A delete can [take a snapshot first](workspaces.md#deletion) |
 | `/mnt/workload/input` | The same | New, with the same files | New, with the same files | New, with the same files | Gone |
 | Data of an add-on, such as Docker's images | The same | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
 | Volumes in memory: `/run`, `/dev/shm` | The same | Empty | Empty | Empty | Gone |
@@ -77,7 +77,8 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 | --- | --- |
 | [Workloads and instances](workloads.md) | Both objects, the template, who may change what, an idle conversation's stages, phases, counters, the effect of each field's change, and a comparison with KubeVirt |
 | [Tasks and conversations](agents.md) | Both types, the agent behind them, the profile, routes, crashes, profile changes, and `continuationPolicy` |
-| [Storage](storage.md) | Which disk belongs to whom, stored copies, deletion by age, the workspace, and what changes in the workspace designs and their first builds |
+| [Storage](storage.md) | Which disk belongs to whom, stored copies, deletion by age, and what that changes in the workspace designs |
+| [Workspaces](workspaces.md) | The volume for the project's files, its sources, the patch, and a delete with a snapshot |
 | [Snapshots](snapshots.md) | A copy of all disks of a workload, how a step starts from it, the build workflow's stages, and how the server and workflows get at files |
 | [Input and output](input-output.md) | Parameters, results, and files of a workload, when afakt collects them, and how the next workload gets them |
 | [Security](security.md) | What's enforced outside the virtual machine, files that a boot takes fresh, saved memory, and rights that a change adds |

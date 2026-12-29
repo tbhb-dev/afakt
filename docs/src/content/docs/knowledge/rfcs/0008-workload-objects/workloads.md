@@ -187,7 +187,7 @@ For the agent's own words, read the transcript of the task or conversation.
 
 Each instance records the first and the last value that it saw. Its `spec.generation` is the spec that it started with, and `status.appliedGeneration` is the last one that changed it in place. Its `spec.disksVersion` is the set that it started from, and `status.savedDisksVersion` is the set that it saved last.
 
-**Each disk keeps the number of the last set that included it.** When a disk leaves its workload, as a workspace does, it takes that number along. The next workload that takes the disk numbers its next set above it, so a disk's version never goes down. **The instance number is the fence.** The server refuses each write and report from an instance that has ended or has a lower number than the current one. That replaces the lease generation. A host that returns with an old virtual machine can't act on the workload. Resuming a suspended instance doesn't change its number, because it's the same boot.
+**Each disk keeps the number of the last set that included it.** **The instance number is the fence.** The server refuses each write and report from an instance that has ended or has a lower number than the current one. That replaces the lease generation. A host that returns with an old virtual machine can't act on the workload. Resuming a suspended instance doesn't change its number, because it's the same boot.
 
 ## Effect of a change
 
