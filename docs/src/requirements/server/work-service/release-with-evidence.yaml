@@ -25,4 +25,4 @@ x-afakt-verification:
   changes-asked:
     method: test
     level: part
-    shows: The verdict on one pull asks for changes. No destination gets anything.
+    shows: One pull has a verdict with a request for changes. No destination gets anything.

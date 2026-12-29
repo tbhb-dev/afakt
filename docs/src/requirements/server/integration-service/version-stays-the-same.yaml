@@ -24,4 +24,8 @@ x-afakt-verification:
   store-files:
     method: test
     level: part
-    shows: A store made files of its own from the upload, with the same version and build number. The attempt counts as `succeeded`.
+    shows: From the upload, a store made its own files with the same version and build number, and afakt accepts them.
+  other-build:
+    method: test
+    level: part
+    shows: A store has the version with another build number. Instead of an upload, the operator gets a message.
