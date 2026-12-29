@@ -89,7 +89,7 @@ func TestAgentUnknownField(t *testing.T) {
 		got, err := launches(conn).Result(ctx, launch.LaunchID)
 		check(t, err)
 
-		if got.Outcome != agent.Failed || got.Reason != "invalid-launch" || got.ExitCode != nil ||
+		if got.Outcome != agent.Failed || got.Reason != invalidLaunch || got.ExitCode != nil ||
 			got.Stderr != `invalid agent launch: unknown field "zeta\n"` || got.WorkloadID != "" ||
 			workloads.Load() != 0 {
 			t.Errorf("%s: %+v after %d workloads", path.workflow, got, workloads.Load())

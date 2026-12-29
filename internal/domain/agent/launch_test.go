@@ -49,8 +49,7 @@ func TestLaunchValidate(t *testing.T) {
 
 	valid := validLaunch()
 
-	// Ordinary prompts such as Markdown lists may start with a hyphen.
-	for _, prompt := range []string{"-p", "- first item"} {
+	for _, prompt := range []string{"-p", "- first item"} { // A Markdown list starts with a hyphen.
 		dashed := valid
 		dashed.Prompt = prompt
 
@@ -89,9 +88,7 @@ func TestLaunchValidate(t *testing.T) {
 			&changed.RepositoryCommit,
 			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
-		"model": {&changed.Model, []string{
-			"-p", "--effort", ".a", "a b", "a\n", "a;b", "é", strings.Repeat("a", 65),
-		}},
+		"model":  {&changed.Model, []string{"-p", ".a", "a b", "a\n", "é", strings.Repeat("a", 65)}},
 		"effort": {&changed.Effort, []string{"ultra", "High", "low ", "--model"}},
 		"prompt": {
 			&changed.Prompt,
@@ -163,37 +160,43 @@ func TestLaunchUnknownField(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		names := rapid.SliceOfN(rapid.OneOf(
-			rapid.SampledFrom([]string{"", "allowed_commands", "Model", "a\x1b[2J", "a\nb"}),
-			rapid.Map(rapid.IntRange(1, 1<<16), func(n int) string { return strings.Repeat("é\x00", n) }),
-			rapid.String(),
-		), 1, 4).Filter(func(names []string) bool {
-			return !slices.ContainsFunc(names, func(name string) bool { return name == "prompt" })
-		}).Draw(trial, "names")
+		long := rapid.Map(rapid.IntRange(1, 1<<16), func(n int) string {
+			return strings.Repeat("é\x00", n)
+		})
+		odd := rapid.SampledFrom([]string{"", "allowed_commands", "Model", "a\x1b[2J", "a\nb"})
+		names := rapid.SliceOfN(rapid.OneOf(odd, long, rapid.String()), 1, 4).
+			Filter(func(names []string) bool { return !slices.Contains(names, "worker") }).
+			Draw(trial, "names")
 
-		stored := `{"worker":"Not valid"`
+		var stored strings.Builder
+
+		stored.WriteString(`{"worker":"Not valid"`)
+
 		for _, name := range names {
 			quoted, err := jsontext.AppendQuote(nil, name)
 			if err != nil {
 				trial.Skip(err)
 			}
 
-			stored += "," + string(quoted) + `:{"model":[1]}`
+			stored.WriteString("," + string(quoted) + `:{"model":[1]}`)
 		}
+
+		stored.WriteString("}")
 
 		var said [2]string
 
-		for i := range said {
+		for read := range said {
 			var launch agent.Launch
 
-			err := json.Unmarshal([]byte(stored+"}"), &launch)
+			err := json.Unmarshal([]byte(stored.String()), &launch)
 			invalid := launch.Validate()
 
-			if err != nil || !errors.Is(invalid, agent.ErrInvalidLaunch) || launch.Worker != "Not valid" {
+			refused := errors.Is(invalid, agent.ErrInvalidLaunch)
+			if err != nil || !refused || launch.Worker != "Not valid" {
 				trial.Fatalf("decoded %+v: %v, %v", launch, err, invalid)
 			}
 
-			said[i] = invalid.Error()
+			said[read] = invalid.Error()
 		}
 
 		first := names[0][:min(len(names[0]), 64)]

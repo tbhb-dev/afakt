@@ -5,8 +5,8 @@ package agent
 
 import (
 	"bytes"
-	"encoding/json/v2"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"regexp"
 	"slices"
@@ -68,8 +68,8 @@ const (
 
 var (
 	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	// A model's name can't start like an option of the harness's command.
-	modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63}$`)
+	// A model's name can be left out, and can't start like an option of a command.
+	modelName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63})?$`)
 )
 
 // The harnesses that a launch can run.
@@ -178,10 +178,6 @@ type Result struct {
 // know, or else the first field outside its limit, or [ErrPromptTooLarge]. The error
 // doesn't repeat what's in a field.
 func (l Launch) Validate() error {
-	if l.unknownField != "" { // First: an older afakt can't tell what the rest means.
-		return fmt.Errorf("%w: unknown field %s", ErrInvalidLaunch, l.unknownField)
-	}
-
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
 	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
 	provider := providerOf(l.Harness)
@@ -190,11 +186,13 @@ func (l Launch) Validate() error {
 		valid bool
 		name  string
 	}{
+		// First: an older afakt can't tell what the rest means.
+		{l.unknownField == "", "unknown field " + l.unknownField},
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
 		{provider != "", "harness"},
 		{profileErr == nil && profile.Provider == provider, "llm_profile"},
-		{l.Model == "" || modelName.MatchString(l.Model), "model"},
+		{modelName.MatchString(l.Model), "model"},
 		{slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, l.Effort), "effort"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
 		{
