@@ -99,7 +99,7 @@ If a later try works, the workload's log has a line for the start of the fault a
 
 ### What to do
 
-Wait for the network, then run the command again. For a certificate that isn't trusted, look for a proxy or a filter that replaces it. A missing VM image needs a newer afakt. Submit a failed agent launch again once the network is back.
+Wait for the network, then run the command again. For a certificate that isn't trusted, look for a proxy or a filter that replaces it. A missing VM image needs a newer afakt. If an agent launch failed, send its request again once the network is back.
 
 If both images are on the Mac, you don't have to wait, except for afakt's private image: use `--image NAME@sha256:...` with the digest that the error names if afakt resolved the tag before. Without `--image`, the name is `ghcr.io/tbhb-dev/afakt-base-alpine`.
 

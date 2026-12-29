@@ -82,7 +82,7 @@ A program refuses to start from a version that `afaktup` is removing. Programs t
 
 - **After the error `afaktup is changing this version`:** run the command again. It can also come from a program in a folder called `versions`, and then only moving the program to another folder helps.
 - **If a version is missing:** run `afaktup install`. You don't have to restart a running server. When the shell doesn't find `afaktup` either, download it again and run that copy with `install`.
-- **If a worker's launches fail:** install the release as in the step before. Stopping the worker ends a run that it still has, so wait for that run first. Then stop the worker, start it again, and repeat the failed launches.
+- **If a worker's launches fail:** install the release as in the step before. Stopping the worker ends a run that it still has, so wait for that run first. Then stop the worker, start it again, and send the requests of the failed launches again.
 - **After the home folder moved:** delete the links `afakt` and `afaktup` in `~/.local/bin`. Then run `afaktup` from [the folder of the newest version](../../../manual/reference/commands/afaktup/afaktup-install.1.md#description) with `install`. It repairs the other links too.
 - **After the warning `keep` for an older version:** make sure that no program runs from its folder, then delete it.
 
