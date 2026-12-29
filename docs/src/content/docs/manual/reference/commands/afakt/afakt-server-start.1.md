@@ -76,7 +76,7 @@ On `link.sock`, a program running as your user can send a worker's report over H
 
 For the same ID, the server saves a report with a higher `run`, or with the same `run` and a higher `sequence`. It records the time and takes the new name if it's free. The server ignores older reports and repeats, even if another worker now has the old name. A report can also list the starts on the worker and say whether that list is complete. Beside the list, it repeats the last control number. A complete list without a claimed start can end that start as `lost`. For a claimed start, the same socket takes `POST /v1/starts/{id}/outcome` and, once the virtual machine is gone, `POST /v1/starts/{id}/end`. Workers send none of this yet.
 
-The answer has status 200. It has the worker's control number and the starts that it has to stop, as far as there are any. For an ignored report, it's `{}`.
+The answer has status 200. It has the worker's control number and the starts that it has to stop, as far as there are any. For a report that a newer one has replaced, it's `{}`.
 
 The server answers ten seconds after the report arrives. Those ten seconds include the time to read and save it. A waiting report gets its answer at once if the server saves a newer one for the same ID or starts to shut down. A stop that the worker doesn't know of does the same. Older reports and repeats get an immediate answer if the server has seen the same or a higher pair of numbers since it started.
 

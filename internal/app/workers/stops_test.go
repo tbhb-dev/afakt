@@ -169,12 +169,11 @@ func TestLostAnswers(t *testing.T) {
 }
 
 // A stop that the worker has stored leaves the ordinary pace: one report each
-// ten seconds, however long the stop stays pending. So does a report without a
-// control number.
+// ten seconds, however long the stop stays pending.
 func TestKnownStopKeepsThePace(t *testing.T) {
 	t.Parallel()
 
-	for _, control := range []int64{1, 2, -1} {
+	for _, control := range []int64{1, 2} {
 		synctest.Test(t, func(t *testing.T) {
 			service := stoppable()
 			askStop(t, service)
@@ -192,6 +191,43 @@ func TestKnownStopKeepsThePace(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Each new stop ends the wait of a report without a control number once. While
+// the stop is pending, the reports after that keep the ordinary pace.
+func TestStopWakesOnceWithoutControl(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		service := stoppable()
+		sequence := 0
+
+		next := func(want time.Duration, during func()) {
+			sequence++
+			open := report(t, service, "a", sequence, -1)
+
+			time.Sleep(time.Second)
+			during()
+			open.after(t, want)
+
+			_, err := service.Answer(t.Context(), open.report)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		stop, nothing := func() { askStop(t, service) }, func() {}
+
+		for range 3 {
+			next(time.Second, stop)
+			next(budget, nothing)
+			next(budget, nothing)
+		}
+
+		// This one comes after an answer and before the next report.
+		askStop(t, service)
+		next(0, nothing)
+		next(budget, nothing)
+	})
 }
 
 // A stop that was stored between the save and the wait still ends the wait.

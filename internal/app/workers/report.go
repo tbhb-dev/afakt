@@ -42,12 +42,14 @@ type Service struct {
 	latest  map[string]saved
 	// stops has the number of each worker's newest stop since the server started.
 	stops map[string]int64
+	// told has the newest number in an answer to a report without one.
+	told map[string]int64
 }
 
 type saved struct {
 	run, sequence int64
-	// control is the number that the open report repeats. It's nil without one.
-	control *int64
+	// control is the newest number that the worker of the open report knows of.
+	control int64
 	wake    chan struct{}
 }
 
@@ -55,7 +57,7 @@ type saved struct {
 func New(records Records) *Service {
 	return &Service{
 		Starts: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
-		stops: make(map[string]int64),
+		stops: make(map[string]int64), told: make(map[string]int64),
 	}
 }
 
@@ -76,10 +78,18 @@ func (s *Service) StopStart(
 	return nil
 }
 
-// unknownTo says whether a worker that has stored control doesn't know of the
-// stop with this number yet.
-func unknownTo(control *int64, number int64) bool {
-	return control != nil && number > *control
+// known returns the newest control number that the worker knows of. A report
+// without one counts as if it repeats what the last answer said, so that a new
+// stop ends its wait once, and a pending one leaves the ordinary pace.
+func (s *Service) known(report worker.Report) int64 {
+	if report.Control != nil {
+		return *report.Control
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	return s.told[report.ID]
 }
 
 // Report saves the report. On success the caller releases its hold on the
@@ -92,9 +102,10 @@ func (s *Service) Report(ctx context.Context, report worker.Report) (func(), err
 		return nil, err
 	}
 
-	due := s.due(ctx, report)
+	control := s.known(report)
+	due := s.due(ctx, report, control)
 
-	return func() { s.wait(ctx, report, due) }, nil
+	return func() { s.wait(ctx, report, control, due) }, nil
 }
 
 // Answer returns what the answer to a report says now, after its wait.
@@ -103,11 +114,18 @@ func (s *Service) Answer(ctx context.Context, report worker.Report) (worker.Answ
 		return worker.Answer{Replaced: false, Control: 0, Stops: nil}, nil
 	}
 
-	return s.Starts.ReportAnswer(ctx, report)
+	answer, err := s.Starts.ReportAnswer(ctx, report)
+	if err == nil && report.Control == nil {
+		s.mu.Lock()
+		s.told[report.ID] = max(s.told[report.ID], answer.Control)
+		s.mu.Unlock()
+	}
+
+	return answer, err
 }
 
-// notify ends the wait of a worker's open report, unless the report repeats the
-// stop's number or a later one, or none at all.
+// notify ends the wait of a worker's open report, unless the worker knows of the
+// stop's number or a later one.
 func (s *Service) notify(notice worker.Notice) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -115,7 +133,7 @@ func (s *Service) notify(notice worker.Notice) {
 	s.stops[notice.WorkerID] = max(s.stops[notice.WorkerID], notice.Number)
 
 	last := s.latest[notice.WorkerID]
-	if last.wake != nil && unknownTo(last.control, notice.Number) {
+	if last.wake != nil && notice.Number > last.control {
 		close(last.wake)
 		last.wake = nil
 		s.latest[notice.WorkerID] = last
@@ -125,13 +143,14 @@ func (s *Service) notify(notice worker.Notice) {
 // due says whether the answer can't wait: the report is a replaced one, or a
 // stop from before its save is new to the worker. A database that fails here
 // fails again for the answer, which reports it.
-func (s *Service) due(ctx context.Context, report worker.Report) bool {
+func (s *Service) due(ctx context.Context, report worker.Report, control int64) bool {
+	report.Control = &control
 	answer, err := s.Answer(ctx, report)
 
-	return err == nil && (answer.Replaced || answer.NewSince(report.Control))
+	return err == nil && (answer.Replaced || answer.NewSince(control))
 }
 
-func (s *Service) wait(ctx context.Context, report worker.Report, due bool) {
+func (s *Service) wait(ctx context.Context, report worker.Report, control int64, due bool) {
 	identifier, run, sequence := report.ID, int64(report.Run), int64(report.Sequence)
 
 	s.mu.Lock()
@@ -149,15 +168,15 @@ func (s *Service) wait(ctx context.Context, report worker.Report, due bool) {
 	}
 
 	// A stop can have come between the save and this wait.
-	if due || unknownTo(report.Control, s.stops[identifier]) {
-		s.latest[identifier] = saved{run, sequence, report.Control, nil}
+	if due || s.stops[identifier] > control {
+		s.latest[identifier] = saved{run, sequence, control, nil}
 		s.mu.Unlock()
 
 		return
 	}
 
 	wake := make(chan struct{})
-	s.latest[identifier] = saved{run, sequence, report.Control, wake}
+	s.latest[identifier] = saved{run, sequence, control, wake}
 	s.mu.Unlock()
 
 	select {
@@ -168,7 +187,7 @@ func (s *Service) wait(ctx context.Context, report worker.Report, due bool) {
 
 	s.mu.Lock()
 	if s.latest[identifier].wake == wake {
-		s.latest[identifier] = saved{run, sequence, report.Control, nil}
+		s.latest[identifier] = saved{run, sequence, control, nil}
 	}
 	s.mu.Unlock()
 }

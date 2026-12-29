@@ -33,11 +33,10 @@ type Stop struct {
 }
 
 // NewSince says whether a stop is newer than the control number that the worker
-// has stored. Without a number, none is, so that such a worker keeps the
-// ordinary pace.
-func (a Answer) NewSince(control *int64) bool {
+// knows of.
+func (a Answer) NewSince(control int64) bool {
 	for _, stop := range a.Stops {
-		if control != nil && stop.Number > *control {
+		if stop.Number > control {
 			return true
 		}
 	}
