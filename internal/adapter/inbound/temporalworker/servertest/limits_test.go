@@ -42,7 +42,7 @@ func TestAgentTimeLimit(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), launch.Limits(0).Activity)
 			defer cancel()
 
-			runner := app.Runner{Run: func(
+			runner := app.Runner{View: absentWorkload, Run: func(
 				work context.Context, _ workload.LocalOptions, _ *workload.BundleInfo,
 				_ io.ReadSeeker, _ []string, _ io.Reader, _, _ io.Writer,
 			) (string, int, error) {
@@ -54,7 +54,7 @@ func TestAgentTimeLimit(t *testing.T) {
 
 			var harness activities.AgentHarness
 
-			harness.Worker, harness.Run, harness.View = agentAlpha, runner.Launch, absentWorkload
+			harness.Worker, harness.Run = agentAlpha, runner.Launch
 			began := time.Now()
 			got, err := harness.RunHarness(ctx, launch)
 			check(t, err)
@@ -134,7 +134,7 @@ func TestAgentLaunchNumbers(t *testing.T) {
 	for _, launch := range launched {
 		var harness activities.AgentHarness
 
-		harness.Worker, harness.View = launch.Worker, absentWorkload
+		harness.Worker = launch.Worker
 		harness.Run = func(context.Context, agent.Launch) agent.Result {
 			var done agent.Result
 
@@ -178,7 +178,7 @@ func TestAgentUncheckedLimit(t *testing.T) {
 
 	var harness activities.AgentHarness
 
-	harness.Worker, harness.View = agentAlpha, absentWorkload
+	harness.Worker = agentAlpha
 	pollAgent(t, conn, workflow.AgentLauncher, &harness, nil, t.Fail, noSlotWait)
 
 	for _, seconds := range []int{math.MinInt, -1, 0, 59, 7201, math.MaxInt} {
@@ -253,7 +253,7 @@ func TestAgentWait(t *testing.T) {
 
 	var harness activities.AgentHarness
 
-	harness.Worker, harness.View = agentAlpha, absentWorkload
+	harness.Worker = agentAlpha
 	harness.Run = func(work context.Context, _ agent.Launch) agent.Result {
 		return hold(work, taken, finish)
 	}

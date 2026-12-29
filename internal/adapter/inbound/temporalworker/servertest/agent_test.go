@@ -5,7 +5,6 @@
 package servertest_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,6 +12,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -56,8 +56,6 @@ const (
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
-
-var errAgentProbe = errors.New("reply with ready")
 
 // startTemporal is a Temporal in memory for one test, which stops it.
 func startTemporal(t *testing.T, version string) *temporalserver.Server {
@@ -155,7 +153,7 @@ func TestAgentWorker(t *testing.T) {
 	for _, name := range []string{agentAlpha, agentBeta} {
 		var busy atomic.Int32
 
-		appRunner := app.Runner{Run: func(
+		appRunner := app.Runner{View: absentWorkload, Run: func(
 			_ context.Context, opts workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
@@ -174,7 +172,7 @@ func TestAgentWorker(t *testing.T) {
 
 		var harness activities.AgentHarness
 
-		harness.Worker, harness.Run, harness.View = name, appRunner.Launch, absentWorkload
+		harness.Worker, harness.Run = name, appRunner.Launch
 		pollAgent(t, conn, workflow.AgentLauncher, &harness, nil, t.Fail, noSlotWait)
 	}
 
@@ -251,44 +249,30 @@ func TestAgentSingleAttempt(t *testing.T) {
 	rapid.Check(t, func(trial *rapid.T) {
 		mode := rapid.SampledFrom([]string{"invalid", "wrong", bootFailure, agentLost, agentDeadline, cancelRun}).
 			Draw(trial, "failure")
-		presence := rapid.IntRange(0, 2).Draw(trial, "workload presence")
 
-		synctest.Test(t, func(t *testing.T) { checkAgentAttempt(t, mode, presence) })
+		synctest.Test(t, func(t *testing.T) { checkAgentAttempt(t, mode) })
 	})
 }
 
-//nolint:cyclop,funlen,gocognit // Each fault shares the runner and the same safety assertions.
-func checkAgentAttempt(t *testing.T, mode string, presence int) {
+//nolint:cyclop // Each fault shares the runner and the same safety assertions.
+func checkAgentAttempt(t *testing.T, mode string) {
 	t.Helper()
 
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	request := launchFor(agentAlpha)
-	lookedUp, calls := "", 0
-	probe := mode == agentLost || mode == agentDeadline || mode == cancelRun
+	calls := 0
 
 	var want agent.Result
-
-	var log bytes.Buffer
 
 	var harness activities.AgentHarness
 
 	want.Outcome, want.Reason = agent.Failed, "workload-not-started"
 	harness.Worker = agentAlpha
-	harness.Log = slog.New(slog.NewTextHandler(&log, nil))
-	harness.View = func(checkCtx context.Context, id string) (workload.LocalView, error) {
-		check(t, checkCtx.Err())
-
-		lookedUp = id
-
-		return workload.LocalView{}, []error{os.ErrNotExist, nil, errAgentProbe}[presence]
-	}
-
 	harness.Run = func(work context.Context, _ agent.Launch) agent.Result {
 		calls++
 		result := want
-		result.WorkloadID = "workload-test"
 
 		if mode == cancelRun {
 			cancel()
@@ -315,26 +299,13 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	got, err := harness.RunHarness(ctx, request)
 	check(t, err)
 
-	if probe && presence != 0 {
-		want.Reason += "-workload-may-still-run"
-	}
-
-	started := probe || mode == bootFailure
+	started := slices.Contains([]string{bootFailure, agentLost, agentDeadline, cancelRun}, mode)
 	if got.Worker != agentAlpha || got.LaunchID != request.LaunchID ||
 		got.Outcome != want.Outcome ||
 		got.Reason != want.Reason ||
 		calls > 1 ||
-		(calls == 1) != started ||
-		(lookedUp != "") != probe ||
-		(probe && lookedUp != got.WorkloadID) {
-		t.Fatalf("%s: result=%+v calls=%d lookup=%q", mode, got, calls, lookedUp)
-	}
-
-	entry := log.String()
-	if strings.Contains(entry, request.Prompt) ||
-		strings.Contains(entry, "workload remains") != (probe && presence == 1) ||
-		strings.Contains(entry, "removal could not be confirmed") != (probe && presence == 2) {
-		t.Fatalf("%s, workload %d: %s", mode, presence, entry)
+		(calls == 1) != started {
+		t.Fatalf("%s: result=%+v calls=%d", mode, got, calls)
 	}
 }
 
@@ -391,7 +362,7 @@ func TestAgentTimeouts(t *testing.T) {
 		var harness activities.AgentHarness
 
 		release := make(chan struct{})
-		harness.Worker, harness.Beat, harness.View = scenario.name, scenario.beat, absentWorkload
+		harness.Worker, harness.Beat = scenario.name, scenario.beat
 		harness.Run = func(context.Context, agent.Launch) agent.Result {
 			calls.Add(1)
 			<-release
@@ -464,6 +435,8 @@ func expectResult(
 	if err != nil || got.Outcome != outcome || got.Reason != reason || got.ExitCode != nil {
 		t.Fatalf("want %s %s, got %+v, %v", outcome, reason, got, err)
 	}
+
+	t.Log(got.Outcome, got.Reason)
 }
 
 const slotTestLimit = 2 * time.Minute
@@ -601,7 +574,7 @@ func newSlotHarness(
 	probe.firstStarted, probe.secondStarted = make(chan struct{}), make(chan struct{})
 	probe.finishFirst = sync.OnceFunc(func() { close(hold) })
 
-	harness.Worker, harness.View = name, absentWorkload
+	harness.Worker = name
 	harness.Run = func(work context.Context, launch agent.Launch) agent.Result {
 		var res agent.Result
 
