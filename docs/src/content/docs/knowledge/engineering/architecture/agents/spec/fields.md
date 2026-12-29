@@ -76,7 +76,7 @@ These are the sign-ins with a subscription. Providers with an API key come later
 
 ## One launch for each agent
 
-In the first build, creating an agent also creates its only launch. For another try or more work, a caller creates another agent. After its launch, an agent is idle, until somebody deletes it or its retention time has passed (proposed).
+In the first build, creating an agent also creates its only launch. For another try or more work, a caller creates another agent. After its launch, an agent is idle, until somebody deletes it (proposed). A retention time may come later.
 
 [Later launches](later-launches.md) has the design for more: messages, further profiles, and what a launch keeps from the one before.
 

@@ -41,7 +41,7 @@ By default, Temporal, the message bus and the database all run inside the server
 
 ## Effect
 
-The server says that it's ready while it can't do its job, which hides the problem. If that's the built-in Temporal, nobody can start an agent launch or read a result until the restart, and a launch that runs can end without a result. A server without a folder for data [loses all launches and their results](agent-result-lost.md) at the restart. Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
+The server says that it's ready while it can't do its job, which hides the problem. If that's the built-in Temporal, nobody can start an agent or read a result until the restart, and a launch that runs can end without a result. A server without a folder for data [loses all launches and their results](agent-result-lost.md) at the restart. Severity is 4 because people lose that work. A failed message bus has no effect, because afakt doesn't send messages through it yet.
 
 ## Cause
 

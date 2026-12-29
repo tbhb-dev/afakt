@@ -8,7 +8,7 @@ x-afakt-ears:
   if: a stream has the token of a launch that has ended, or that runs in another workload than the one the stream's certificate proves
   system: server
   shall: refuse the stream, whatever the token's expiry
-x-afakt-reason: A token that still works after its launch, or over another workload's connection, would give the launch's rights to whoever holds it.
+x-afakt-reason: A token that still works after its launch, or over another workload's connection, would give the launch's access to whoever holds it.
 x-afakt-relations:
   derived-from:
     - "../../needs/unattended-without-risk.yaml"

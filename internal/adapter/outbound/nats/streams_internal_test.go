@@ -10,6 +10,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/nats-io/nats-server/v2/server"
+	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 )
 
@@ -251,7 +254,7 @@ func TestEnsureStreamsKeepsCopies(t *testing.T) {
 
 		var bucket jetstream.ObjectStoreConfig
 
-		bucket.Bucket, bucket.Replicas, bucket.TTL = "CONTENT", 1, time.Hour
+		bucket.Bucket, bucket.Replicas, bucket.TTL = "AFAKT_CONTENT", 1, time.Hour
 		_, err = client.CreateObjectStore(ctx, bucket)
 		requireOK(t, err)
 	})
@@ -263,6 +266,84 @@ func TestEnsureStreamsKeepsCopies(t *testing.T) {
 	cfg := info(t, bus, externalStream).Config
 	if cfg.Replicas != 1 || cfg.MaxAge != externalAge {
 		t.Error("copies and age:", cfg.Replicas, cfg.MaxAge)
+	}
+}
+
+// Another program on a shared NATS server can own a bucket called CONTENT.
+func TestContentLeavesOtherBucket(t *testing.T) {
+	t.Parallel()
+
+	bus, err := Connect(cluster(t), "", "")
+	requireOK(t, err)
+	t.Cleanup(bus.Stop)
+
+	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+		var cfg jetstream.ObjectStoreConfig
+
+		cfg.Bucket, cfg.MaxBytes, cfg.TTL, cfg.Replicas = "CONTENT", 1<<20, time.Hour, 1
+		store, err := client.CreateObjectStore(ctx, cfg)
+		requireOK(t, err)
+		_, err = store.PutString(ctx, "theirs", "another program's object")
+		requireOK(t, err)
+	})
+
+	before := info(t, bus, "OBJ_CONTENT")
+	requests, err := bus.conn.SubscribeSync("$JS.API.>")
+	requireOK(t, err)
+
+	failed := bus.EnsureStreams(limit(t), 10*time.Second)
+	requireOK(t, errors.Join(failed.Events, failed.Content))
+	checkUnasked(t, bus, requests, "OBJ_CONTENT", "OBJ_AFAKT_CONTENT")
+
+	after := info(t, bus, "OBJ_CONTENT")
+	if !reflect.DeepEqual(after.Config, before.Config) || !after.Created.Equal(before.Created) ||
+		after.State.LastSeq != before.State.LastSeq || after.State.Msgs != before.State.Msgs {
+		t.Errorf("the other bucket changed: %+v, was %+v", after, before)
+	}
+
+	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+		store, err := client.ObjectStore(ctx, "CONTENT")
+		requireOK(t, err)
+
+		got, err := store.GetString(ctx, "theirs")
+		if err != nil || got != "another program's object" {
+			t.Errorf("the other object: %q, %v", got, err)
+		}
+	})
+	checkContent(t, bus, 3)
+}
+
+// checkUnasked fails if a JetStream request named the stream unwanted. It also fails if
+// none named wanted, because then the subscription saw nothing to judge by.
+func checkUnasked(
+	t *testing.T, bus Bus, requests *nats.Subscription, unwanted, wanted string,
+) {
+	t.Helper()
+	requireOK(t, bus.conn.Flush())
+
+	waiting, _, err := requests.Pending()
+	requireOK(t, err)
+
+	seen := false
+
+	for range waiting {
+		request, err := requests.NextMsg(time.Second)
+		if err != nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		tokens := strings.Split(request.Subject, ".")
+		if slices.Contains(tokens, unwanted) {
+			t.Error("asked about the other bucket:", request.Subject)
+		}
+
+		seen = seen || slices.Contains(tokens, wanted)
+	}
+
+	if !seen {
+		t.Error("saw no request for", wanted)
 	}
 }
 
@@ -295,7 +376,7 @@ func TestContentSettings(t *testing.T) {
 
 	ctx := limit(t)
 	for mask := range 8 {
-		cfg := info(t, bus, "OBJ_CONTENT").Config
+		cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
 		if mask&1 != 0 {
 			cfg.MaxAge = time.Hour
 		}
@@ -323,10 +404,68 @@ func TestContentSettings(t *testing.T) {
 	}
 }
 
+// Each step that can fail says which bucket it was about.
+func TestContentErrorsNameBucket(t *testing.T) {
+	t.Parallel()
+
+	bus := ensured(t, "", "")
+
+	for _, test := range []struct {
+		request string
+		nth     int
+		action  string
+	}{
+		{"INFO", 1, "open AFAKT_CONTENT"},
+		{"INFO", 2, "read AFAKT_CONTENT status"},
+		{"UPDATE", 1, "update AFAKT_CONTENT MaxBytes, MaxAge or Discard"},
+		{"CREATE", 1, "create AFAKT_CONTENT"},
+	} {
+		cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
+		cfg.MaxBytes = 4096 // So that there's something to update.
+
+		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
+			_, err := client.UpdateStream(ctx, cfg)
+			requireOK(t, err)
+
+			if test.request == "CREATE" {
+				requireOK(t, client.DeleteObjectStore(ctx, "AFAKT_CONTENT"))
+			}
+		})
+
+		ctx, cancel := context.WithCancel(limit(t))
+		seen := 0
+
+		var trace jetstream.ClientTrace
+
+		trace.RequestSent = func(subject string, _ []byte) {
+			if strings.Contains(subject, ".STREAM."+test.request+".") {
+				seen++
+				if seen == test.nth {
+					cancel()
+				}
+			}
+		}
+
+		client, err := jetstream.New(bus.conn, jetstream.WithClientTrace(&trace))
+		if err != nil {
+			t.Fatal(err)
+
+			return
+		}
+
+		got := fmt.Sprint(ensureContent(ctx, client))
+		if got != test.action+": context canceled" {
+			t.Error("want a failure to", test.action, "got:", got)
+		}
+
+		cancel()
+	}
+}
+
 func checkContent(t *testing.T, bus Bus, copies int) {
 	t.Helper()
 
-	cfg := info(t, bus, "OBJ_CONTENT").Config
+	cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
 	if cfg.Storage != jetstream.FileStorage || cfg.Replicas != copies || cfg.MaxAge != 0 ||
 		cfg.MaxBytes != 512<<20 || cfg.Discard != jetstream.DiscardNew {
 		t.Errorf("content settings: %+v", cfg)
@@ -337,13 +476,13 @@ func TestContentFull(t *testing.T) {
 	t.Parallel()
 
 	bus := ensured(t, "", "")
-	cfg := info(t, bus, "OBJ_CONTENT").Config
+	cfg := info(t, bus, "OBJ_AFAKT_CONTENT").Config
 	cfg.MaxBytes = 4096
 
 	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
 		_, err := client.UpdateStream(ctx, cfg)
 		requireOK(t, err)
-		store, err := client.ObjectStore(ctx, "CONTENT")
+		store, err := client.ObjectStore(ctx, "AFAKT_CONTENT")
 		requireOK(t, err)
 
 		body := strings.Repeat("x", 2500)
@@ -405,7 +544,7 @@ func TestContentUnavailable(t *testing.T) {
 	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
 		var cfg jetstream.ObjectStoreConfig
 
-		cfg.Bucket, cfg.Storage, cfg.MaxBytes = "CONTENT", jetstream.MemoryStorage, 4096
+		cfg.Bucket, cfg.Storage, cfg.MaxBytes = "AFAKT_CONTENT", jetstream.MemoryStorage, 4096
 		_, err := client.CreateObjectStore(ctx, cfg)
 		requireOK(t, err)
 	})
@@ -414,7 +553,7 @@ func TestContentUnavailable(t *testing.T) {
 	requireOK(t, failed.Events)
 	publish(t, bus)
 
-	got := info(t, bus, "OBJ_CONTENT").Config
+	got := info(t, bus, "OBJ_AFAKT_CONTENT").Config
 	if !errors.Is(failed.Content, errContentStorage) || got.Storage != jetstream.MemoryStorage ||
 		got.MaxBytes != 4096 {
 		t.Errorf("memory bucket: %v, %+v", failed.Content, got)
@@ -492,7 +631,7 @@ func serverStream(t *testing.T, folder string) {
 	if action == "seal" {
 		use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
 			requireOK(t, ensureContent(ctx, client))
-			store, err := client.ObjectStore(ctx, "CONTENT")
+			store, err := client.ObjectStore(ctx, "AFAKT_CONTENT")
 			requireOK(t, err)
 			requireOK(t, store.Seal(ctx))
 		})
@@ -519,7 +658,7 @@ func object(t *testing.T, bus Bus, action string) {
 	checkContent(t, bus, 1)
 
 	use(t, bus, func(ctx context.Context, client jetstream.JetStream) {
-		store, err := client.ObjectStore(ctx, "CONTENT")
+		store, err := client.ObjectStore(ctx, "AFAKT_CONTENT")
 		requireOK(t, err)
 
 		const body = "workload input"

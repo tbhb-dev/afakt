@@ -5,10 +5,10 @@ tags:
 x-afakt-id: 01mam9vhwwfg38n298jbxxv71g
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: the agent of a launch ends without an error, but also without a result that the request asked for
+  if: an agent finishes a launch without an error, but also without a result that the request asked for
   system: server
   shall: end the launch as `failed`, with the missing result as the reason
-x-afakt-reason: An agent can end without an error and without having done its work.
+x-afakt-reason: An agent can finish without an error and without having done its work.
 x-afakt-relations:
   derived-from:
     - "../../needs/trust-finished-work.yaml"
@@ -16,7 +16,7 @@ x-afakt-verification:
   no-verdict:
     method: test
     level: part
-    shows: The request is for a review with a verdict. The agent ends with the exit status 0, and doesn't write one. The launch is `failed`, and its reason is the missing verdict.
+    shows: The request is for a review with a verdict. The agent finishes with the exit status 0, and doesn't write one. The launch is `failed`, and its reason is the missing verdict.
   timeout-stays:
     method: test
     level: part

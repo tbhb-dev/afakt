@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -17,6 +18,8 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
+	"go.tbhb.dev/afakt/internal/app/workers"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 )
 
 const (
@@ -210,7 +213,9 @@ func TestSlowGateway(t *testing.T) {
 		echo(ctx, writer, message, who)
 	}
 	running := start(t, func(ctx context.Context, listener net.Listener) error {
-		return supervisorlink.ServeWithin(ctx, listener, gateway(slow), timeout)
+		var opts supervisorlink.Options
+
+		return supervisorlink.ServeWithin(ctx, listener, opts, gateway(slow), timeout)
 	})
 
 	body := strings.Repeat("a", 5<<20)
@@ -356,5 +361,98 @@ func TestListenerFails(t *testing.T) {
 	err := <-running.done
 	if !errors.Is(err, net.ErrClosed) {
 		t.Errorf("closed listener: %v", err)
+	}
+}
+
+const reportBody = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"dev",
+	"run":3,"sequence":1,"labels":{"os":"linux","architecture":"amd64","hypervisor":""},
+	"capacity":{"cpus":4,"memory":"8GiB","workloads":2},
+	"allocatable":{"cpus":2,"memory":"4GiB","workloads":1},"workload_overhead":{"memory":"1MiB"},
+	"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+
+type savedReports chan struct{}
+
+func (saved savedReports) SaveWorkerReport(context.Context, worker.Report) error {
+	saved <- struct{}{}
+
+	return nil
+}
+
+// The stream deadlines belong to net/http on the real socket.
+func reportServer(t *testing.T, limit time.Duration) (fixture, savedReports, string) {
+	t.Helper()
+
+	saved := make(savedReports, 2)
+
+	var opts supervisorlink.Options
+
+	path := make(chan string, 1)
+	opts.Reports, opts.AdmitReport = workers.New(saved), func() bool { return true }
+	running := start(t, func(ctx context.Context, listener net.Listener) error {
+		path <- listener.Addr().String()
+
+		return supervisorlink.ServeWithin(ctx, listener, opts, nil, limit)
+	})
+
+	return running, saved, <-path
+}
+
+func (f fixture) report(t *testing.T, body string) {
+	t.Helper()
+
+	status, answer, err := f.fetch(t, "/v1/worker-reports", body, nil)
+	if err != nil || status != http.StatusOK || answer != "{}" {
+		t.Errorf("report: %d %q, %v", status, answer, err)
+	}
+}
+
+func TestReportAnswer(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	const limit = 200 * time.Millisecond
+
+	running, _, _ := reportServer(t, limit)
+	started := time.Now()
+
+	running.report(t, reportBody)
+
+	if elapsed := time.Since(started); elapsed < limit || elapsed > 2*time.Second {
+		t.Errorf("answer after %s", elapsed)
+	}
+}
+
+func TestReportStop(t *testing.T) {
+	t.Setenv("TMPDIR", "/tmp")
+
+	running, saved, path := reportServer(t, 5*time.Second)
+	await := func(done <-chan struct{}) {
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("report took more than a second")
+		}
+	}
+	first, second := make(chan struct{}), make(chan struct{})
+
+	go func() { running.report(t, reportBody); close(first) }()
+
+	await(saved)
+
+	// Only the original connection can carry the next report.
+	err := os.Remove(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	next := strings.Replace(reportBody, `"sequence":1`, `"sequence":2`, 1)
+	go func() { running.report(t, next); close(second) }()
+
+	await(first)
+	running.stop()
+	await(second)
+
+	err = <-running.done
+	if err != nil {
+		t.Fatal(err)
 	}
 }
