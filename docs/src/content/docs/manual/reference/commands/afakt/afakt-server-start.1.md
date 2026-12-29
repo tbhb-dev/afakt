@@ -76,7 +76,7 @@ On `link.sock`, a program running as your user can send a worker's report over H
 
 For the same ID, the server saves a report with a higher `run`, or with the same `run` and a higher `sequence`. It records the time and takes the new name if it's free. The server ignores older reports and repeats, even if another worker now has the old name. The server answers 200 with `{}` both when it saves a report and when it ignores one.
 
-The answer usually comes ten seconds after the report arrives. Those ten seconds include the time to read and save it. If the server saves a newer report for the same ID or starts to shut down, it answers the waiting report at once. Older reports and repeats get an immediate answer if the server has seen the same or a higher pair of numbers since it started.
+The server answers ten seconds after the report arrives. Those ten seconds include the time to read and save it. If the server saves a newer report for the same ID or starts to shut down, it answers the waiting report at once. Older reports and repeats get an immediate answer if the server has seen the same or a higher pair of numbers since it started.
 
 The server sends these errors without waiting:
 

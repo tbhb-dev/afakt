@@ -39,11 +39,15 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 An unnamed worker only answers health checks. With `--name`, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. Named execution requires macOS. PostgreSQL and NATS settings have no effect on the worker.
 
-After it starts polling and saves [its ID and run number](#files), a named worker sends one report to the [server](afakt-server-start.1.md#description) on `link.sock`. The report gives the ID, name, run number, sequence number 1, afakt version, operating system, processor architecture, and hypervisor. It says `Ready` is true. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
+After it starts polling and saves [its ID and run number](#files), a named worker sends one report to the [server](afakt-server-start.1.md#description) on `link.sock`.
+
+The report gives the ID, name, run number, sequence number 1, afakt version, operating system, processor architecture, and hypervisor. It says `Ready` is true. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
 
 The worker keeps taking launches while it waits up to 20 seconds for an answer.
 
-About ten seconds after startup, the worker logs `server acknowledged worker report`. If the report fails, it logs a warning with the reason. If the worker stops while it waits, it logs neither message. If another worker has the name, restart with a different `--name`. The worker tries again only at its next start.
+About ten seconds after startup, the worker logs `server acknowledged worker report`. If you stop it while it waits, it skips the log entry.
+
+On failure, a warning gives the reason. If another worker has the name, restart with a different `--name`. The worker tries again only at its next start.
 
 A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 
