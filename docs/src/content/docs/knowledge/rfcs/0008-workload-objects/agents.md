@@ -163,9 +163,11 @@ What does a new launch know about the ones before it? `spec.continuationPolicy` 
 | `memory` | What those harnesses noted for themselves, in a new conversation |
 | `none` | A new conversation. afakt first removes the conversations and notes of every harness from the home folder |
 
+With `none` or `memory`, an interrupted task starts over with its own prompt, among the files that it had already changed. It also does the lost work again, so neither is the default. Take a review, though: it shouldn't build on a half-finished one, and `none` gives it a clean start.
+
 **The state adds up over all harnesses that the conversation has ever had,** and not only the last one. Each harness keeps its files in its own folder of the home folder, which stays with the workload. The repository's files and installed packages stay at every level.
 
-With `none` or `memory`, an interrupted task starts over with its own prompt, among the files that it had already changed. It also does the lost work again, so neither is the default. `none` suits a review that shouldn't build on a half-finished one.
+### Between two harnesses
 
 No harness can load another one's conversation. **For that case, afakt writes a file with the part that the new harness hasn't seen,** from its own transcript on the server. The first prompt has the path of that file, and of the folders with the other harnesses' notes (proposed).
 
