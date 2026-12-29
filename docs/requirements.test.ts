@@ -8,7 +8,7 @@ import path, { basename, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { copyLink, relativePath, resolveLink } from "@afakt/starlight-links"
 import { parse } from "yaml"
-import { filterStatus, listNote } from "./src/records/count.ts"
+import { listNote } from "./src/records/count.ts"
 import { matches, matchingRows, read, wordPattern, write } from "./src/records/filter.ts"
 import { inline, inlineMarkdown } from "./src/records/inline.ts"
 import { target } from "./src/records/target.ts"
@@ -49,6 +49,9 @@ const listed = [named("A full disk", "the store"), named("The server stops", "di
 const order = (q: string) => matchingRows(listed, { q, chosen: {} }).map(({ names }) => names[0])
 assert.deepEqual(order("disk"), ["Disk full", "A full disk", "The server stops", "The store is gone"])
 assert.deepEqual(order(""), listed.map(({ names }) => names[0]))
+// Another name, such as a rule's ID, finds its row first, also before a row whose own name has the word.
+const ruled = [{ names: ["Do what bazel-001 says."], text: "Do what bazel-001 says. bazel-002", values: {} }, { names: ["Pin versions.", "bazel-001"], text: "Pin versions. bazel-001", values: {} }]
+assert.deepEqual(matchingRows(ruled, { q: "bazel-001", chosen: {} }), [ruled[1], ruled[0]])
 assert.deepEqual("Don’t stop (the) DISK".match(wordPattern("don't disk (the)")), ["Don’t", "(the)", "DISK"])
 assert.equal("anything".match(wordPattern("-")), null)
 
@@ -63,16 +66,6 @@ for (const [counts, want] of [
   [[1, 1], "1 rule in 1 topic"],
   [[0, 0], "0 rules in 0 topics"],
 ] as const) assert.equal(listNote(...counts), want)
-for (const [counts, want] of [
-  [[18, 18], "18 rules in this list"],
-  [[15, 18], "15 of the 18 rules in this list"],
-  [[1, 18], "1 of the 18 rules in this list"],
-  [[0, 18], "None of the 18 rules in this list match"],
-  [[1, 1], "1 rule in this list"],
-  [[0, 1], "The only rule in this list doesn't match"],
-  [[0, 0], "0 rules in this list"],
-] as const) assert.equal(filterStatus(...counts), want)
-
 // The real docs folder, because the address of a system's page comes from its file.
 const content = resolve("docs/src/content/docs")
 const link = (url: string) => resolveLink(url, pathToFileURL(`${content}/a/b.md`), content, "/", parse)
