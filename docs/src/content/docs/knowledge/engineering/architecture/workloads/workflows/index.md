@@ -1,0 +1,68 @@
+---
+type: Index
+title: Workflows of workloads
+description: Temporal workflows that place and run workloads. Covers who starts each one, their shared rules, and what became of the earlier factory's workflows for runs and hosts.
+status: draft
+updated: "2026-12-29"
+tags: [afakt, workloads, workflows, architecture]
+sidebar: {label: Overview, order: 0}
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# Workflows of workloads
+
+To place and run a workload, afakt uses Temporal. A workflow waits in the server, and another works on the chosen worker. Everything here is a proposal, and none of it has code yet.
+
+| Workflow | One run takes care of | It ends when |
+| --- | --- | --- |
+| [Workload dispatcher](workload-dispatcher.md) | One start of a workload | The start has ended |
+| [Workload runner](workload-runner.md) | One reservation on one worker | The server has the end, or the reason why there was no claim |
+
+[Workload scheduling](../scheduling.md) says how the server chooses a worker, and [what workloads offer to launchers](../launchers.md) has the calls for a calling workflow.
+
+## Who starts what
+
+| Start | Only starter | When |
+| --- | --- | --- |
+| Workload dispatcher | A calling workflow, the API server, or the server's check. At most one is open for each start | A start begins, or has no open workflow |
+| Workload runner | The workload dispatcher | The scheduler has reserved a worker |
+
+## How they work
+
+- **The row decides.** The state of a start is in the server's database. A workflow's memory never replaces a read of it.
+- **Content stays out.** Workflows pass on references with ID, size, and digest, never the contents.
+- **The programs stay apart.** The server's own Temporal worker runs the workload dispatcher. An `afakt-worker` serves only the workload runner.
+- **Neither knows what a workload is for.** They work the same way for every caller.
+
+## Pauses, stops, and cancellation
+
+A stop is a mark in the start's row, and it never goes away. A cancellation of a calling workflow sets that mark. Cancelling a workflow of this folder doesn't stop a workload. Each page has a table with restarts and updates.
+
+With a [hold](../launchers.md#a-hold), the scheduler skips a start.
+
+## Time limits
+
+| Kind of step | One try | Total for the tries |
+| --- | --- | --- |
+| An activity that uses only the server's database | 10 seconds | 1 minute |
+| A wait for the row | 24 hours, with a heartbeat | None |
+| A workload's run | The workload's own deadline, which the supervisor enforces | None |
+
+The numbers are proposals. [Faults in workflows](../../fdir/workflows.md) has the rules that they come from. Each page says where a long wait departs from them.
+
+## Common faults
+
+Each page lists its own faults. Both workflows depend on the server, its database, and Temporal. Those have their own pages, such as [the database doesn't answer](../../../faults/database-silent.md) and [the server crashes](../../../faults/server-crash.md).
+
+## Earlier workflows
+
+An earlier design of this factory had more workflows. These two cover parts of them.
+
+| Earlier workflow | Now |
+| --- | --- |
+| `run` | Placement and claims are the workload dispatcher and [scheduling](../scheduling.md). The run on the worker is the workload runner. The other steps of a run aren't part of this layer |
+| `host` | The [list of workers](../scheduling.md#workers), with reports and conditions, and the commands to cordon and remove a worker. It isn't a workflow |
+
+Parts of the old `host` workflow have no counterpart. These are a gate for a needed tool, the promotion of new host settings through a canary, and checks for drift.

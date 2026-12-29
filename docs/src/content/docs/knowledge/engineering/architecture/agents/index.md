@@ -15,6 +15,8 @@ sidebar: {label: Overview, order: 0}
 
 The agents layer runs coding agents in workloads. Callers create an agent, and the agent has launches, one after another. For each launch, the layer writes the spec of a workload. The harness runs as the workload's main process. Afterwards, the layer keeps the result, and it attributes each request from the workload to the launch.
 
+[One workflow](workflows/index.md) takes each launch from its start to its result (planned).
+
 Workloads below it run any program. They never know that a program is an agent.
 
 | Page | Covers |
