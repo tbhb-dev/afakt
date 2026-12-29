@@ -519,10 +519,13 @@ js_test(
 js_test(
     name = "diagrams_test",
     data = [
+        "diagram-fixture.mjs",
         ":dist",
         ":node_modules/@afakt/starlight-d2",
         ":node_modules/@afakt/tokens",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/parse5",
+        ":node_modules/yaml",
     ],
     entry_point = "diagrams.test.mjs",
 )
@@ -530,11 +533,17 @@ js_test(
 playwright_js_test(
     name = "lightbox_test",
     data = [
+        "diagram-fixture.mjs",
         ":dist",
+        ":node_modules/@afakt/starlight-d2",
+        ":node_modules/@afakt/starlight-lightbox",
         ":node_modules/@afakt/tokens",
+        ":node_modules/@astrojs/markdown-satteri",
         ":node_modules/axe-core",
+        ":node_modules/parse5",
         ":node_modules/playwright",
         ":node_modules/vite",
+        ":node_modules/yaml",
     ],
     entry_point = "lightbox.test.mjs",
 )
