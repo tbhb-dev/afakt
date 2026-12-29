@@ -24,7 +24,7 @@ The [agent dispatcher](../../../../terms/agent-dispatcher.md) takes one launch o
 | ID | `agent-launch/LAUNCH`, with the ID of the launch. At most one is open. The reuse policy is `ALLOW_DUPLICATE_FAILED_ONLY` (proposed) |
 | Task queue | The one of the server's own Temporal worker |
 | Input | The ID of the launch (proposed). The prompt and the files are [references](../../workloads/launchers.md#content-stays-out-of-workflows) |
-| Result | The IDs of the agent and the launch, the outcome with its reason, and references to the patch and the drafts |
+| Result | The IDs of the agent and the launch, the outcome with its reason, and references to the patch or the archive of the files, and to the drafts |
 
 The API server or `CreateAgent` creates the agent and its launch before the agent dispatcher starts, and the caller reads the result after it ends. [From the agent to the result](../execution.md#from-the-agent-to-the-result) has all steps. This page has the workflow's part.
 

@@ -175,7 +175,7 @@ Each workload has a folder that only its user can open:
 | Journal of calls (proposed) | The ID of each open call, and the position in its output | Supervisor, with contents from the proxy |
 | Quarantine flag | Whether the workload is in quarantine. See [Containment](containment.md) | Supervisor |
 | Record of the end (proposed) | How the last run ended. See [End](#end) | Supervisor, as its last step |
-| Changes and output (proposed) | The changes in the workspace as a patch, and `/output` as an archive, both from the end of the last run. The host never unpacks or applies them | Supervisor, with contents from the guest |
+| Changes and output (proposed) | The changes in the workspace as a patch, or without a repository [its files](../workspaces/contents.md#the-archive-of-the-files) as an archive. Also `/output` as an archive, both from the end of the last run. The host never unpacks or applies them | Supervisor, with contents from the guest |
 | Logs | Output of main processes | Supervisor |
 | Console log | Messages of the guest's boot and its services, with a size limit | Supervisor |
 
