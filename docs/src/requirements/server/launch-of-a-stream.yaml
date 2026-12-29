@@ -7,7 +7,7 @@ x-afakt-requirement-status: draft
 x-afakt-ears:
   when: a stream from a workload opens
   system: server
-  shall: count it as a stream of the launch that runs in the stream's boot, from its own records
+  shall: look up the open launch of the stream's boot in the database, and count the stream as part of that launch
 x-afakt-reason: A hostile guest could claim to serve any launch. The server's records say which one it runs.
 x-afakt-relations:
   derived-from:

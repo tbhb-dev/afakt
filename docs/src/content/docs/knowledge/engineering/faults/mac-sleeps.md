@@ -83,4 +83,4 @@ After an agent launch, [read its result](../../../manual/reference/commands/afak
 
 ### Not built yet
 
-The plan is to wait [10 minutes for a silent worker](../architecture/10-quality-requirements.md#keep-serving-and-tell) instead of one. Nobody has decided whether afakt should keep the Mac awake during a launch.
+The plan is that a silent worker doesn't end a launch anymore. After a minute, the launch [shows as unreachable](../architecture/workloads/scheduling.md#failures), and it goes on when the Mac wakes up. Only a person ends it earlier. Nobody has decided whether afakt should keep the Mac awake during a launch.
