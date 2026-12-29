@@ -115,7 +115,7 @@ func TestRunnerArguments(t *testing.T) {
 		request.Harness = rapid.SampledFrom([]string{claude, domain.Codex, domain.Agy}).
 			Draw(trial, "harness")
 		request.LLMProfile = map[string]string{
-			claude: profile, domain.Codex: "codex:primary", domain.Agy: "agy:primary",
+			claude: profile, domain.Codex: codexProfile, domain.Agy: agyProfile,
 		}[request.Harness]
 		request.Model = rapid.SampledFrom([]string{"", "opus[1m]", "gpt-5.4"}).Draw(trial, "model")
 		request.Effort = rapid.SampledFrom([]string{"", "low", "max"}).Draw(trial, "effort")

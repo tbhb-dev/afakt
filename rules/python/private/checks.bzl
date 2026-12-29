@@ -130,6 +130,7 @@ def complexipy_test(name, srcs, args = [], exclude = [], python_env = _ENV, **kw
     """Fails on functions over the cognitive complexity ceiling, with complexipy.
 
     `[tool.complexipy]` in pyproject.toml sets the ceiling.
+    Bazel skips the test on ARM Linux, which complexipy has no wheel for.
 
     Args:
         name: Target name.
@@ -139,6 +140,10 @@ def complexipy_test(name, srcs, args = [], exclude = [], python_env = _ENV, **kw
         python_env: The Python environment.
         **kwargs: Passed to `tree_check_test`.
     """
+    kwargs.setdefault("target_compatible_with", select({
+        Label(":linux_arm64"): [Label("@platforms//:incompatible")],
+        "//conditions:default": [],
+    }))
     _check(name, srcs, "complexipy", args, exclude = exclude, python_env = python_env, **kwargs)
 
 def bandit_test(name, srcs, args = ["-q"], exclude = [], python_env = _ENV, **kwargs):

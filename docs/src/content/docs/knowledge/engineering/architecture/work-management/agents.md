@@ -18,7 +18,7 @@ sidebar: {order: 6}
 
 An [agent](../../../terms/agent.md) works on one record of this model at a time, and leaves others. That record is the **subject** of its work. Often, it isn't a work item but something else, such as a pull or a review.
 
-A caller creates the agent. Each [launch](../../../terms/agent-launch.md) is one run, and has a subject of its own. For example, the agent that built a pull from a work item gets another launch to fix that pull. [Agents and their launches](workflows/index.md#agents-and-their-launches) says when afakt creates an agent, and when an earlier one gets more work.
+A caller creates the agent. Each [launch](../../../terms/agent-launch.md) is one run, and has a subject of its own. For example, the agent that built a pull from a work item gets another launch to fix that pull. [Agents and their launches](workflows/agents.md#agents-and-their-launches) says when afakt creates an agent, and when an earlier one gets more work.
 
 This page is a proposal, except for the [settled points](index.md#settled-points).
 
@@ -51,7 +51,7 @@ Some launches end without a result. Then the subject shows the failure. It still
 
 **Whatever isn't in this table, the server refuses** (proposed). afakt fixes an agent's rights when it creates the agent, and they follow from the kind of work that it's for. They [never widen](../agents/identity.md#rights-fixed-at-creation) after that. Every kind can ask questions and propose work items, and leave comments on its subject.
 
-**A later launch of the agent has the same rights.** It can have another kind of work only if those rights are enough for it, as with `build` and `fix`. For anything else, afakt creates [another agent](workflows/index.md#who-gets-the-work).
+**A later launch of the agent has the same rights.** It can have another kind of work only if those rights are enough for it, as with `build` and `fix`. For anything else, afakt creates [another agent](workflows/agents.md#who-gets-the-work).
 
 | Kind | Besides its own result |
 | --- | --- |

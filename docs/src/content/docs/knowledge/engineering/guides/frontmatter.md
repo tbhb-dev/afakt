@@ -11,7 +11,7 @@ generated:
 
 # Frontmatter reference
 
-According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. This page describes the fields. On the docs site, `//docs:check_test` applies the JSON Schema below, and `//docs:kb_check_test` applies `docs/cue/` to the types with a CUE schema.
+According to the [rule on frontmatter](../../../../../rules/engineering/frontmatter.yaml), metadata has to fit the schema. This page describes the fields. On the docs site, the build, `//docs:dist`, applies the JSON Schema below, and `//docs:kb_check_test` applies `docs/cue/` to the types with a CUE schema.
 
 In an OKF bundle, each Markdown file in the repository starts with a YAML frontmatter block, except the files at the repository root, and agent instruction files (`AGENTS.md`) anywhere, which have none. [frontmatter.schema.json](../../../../../../../rules/docs/schemas/frontmatter.schema.json) is the JSON Schema (draft 2020-12) that defines it, and it rejects any field not listed below. `okf_docs_test` validates the files against it.
 

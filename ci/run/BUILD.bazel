@@ -43,6 +43,16 @@ sh_test(
     target_compatible_with = ["@platforms//os:linux"],
 )
 
+pytest_test(
+    name = "agent_streams_test",
+    srcs = [
+        "agent-streams.py",
+        "test_agent_streams.py",
+    ],
+    args = ["ci/run/test_agent_streams.py"],
+    coverage = ["agent-streams"],
+)
+
 # The interpreter with the YAML loader that the workflow checks use.
 python_tool(name = "python")
 

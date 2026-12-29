@@ -111,7 +111,7 @@ func boot() error {
 		return fmt.Errorf("no boot files from the host: %w", err)
 	}
 
-	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", "/work/workspace", "/work/result"} {
+	for _, p := range []string{"/dev/pts", "/sys/fs/cgroup", runtime.Workspace, "/work/result"} {
 		const dirMode = 0o750
 
 		err := os.MkdirAll(p, dirMode)
@@ -121,7 +121,7 @@ func boot() error {
 	}
 
 	// The run user can write to a new disk's workspace. What's in it stays as it is.
-	err = os.Chown("/work/workspace", runUser, runUser)
+	err = os.Chown(runtime.Workspace, runUser, runUser)
 	if err != nil {
 		return fmt.Errorf("guest setup: %w", err)
 	}
@@ -157,7 +157,7 @@ func boot() error {
 // serve signs in to the host, and returns once that session is over.
 func serve() error {
 	//nolint:exhaustruct_v5 // Run and Prepare set the rest.
-	container := &runtime.Workload{Root: runtime.Root, Logs: tasks}
+	container := &runtime.Workload{Root: runtime.Root, Logs: tasks, Workspace: runtime.Workspace}
 	container.Prepare = func(disk string) error {
 		_, err := launch.CheckLandlock()
 		if err != nil {

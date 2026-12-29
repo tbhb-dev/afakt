@@ -6,6 +6,12 @@ load("@rules_go//go:def.bzl", "go_library", "go_test")
 
 repo_files()
 
+# The guest's copy of the script has a test that compares the two.
+exports_files(
+    ["repository.sh"],
+    visibility = ["//internal/guest/runtime:__pkg__"],
+)
+
 go_library(
     name = "workload",
     srcs = [

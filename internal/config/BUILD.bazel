@@ -14,10 +14,12 @@ go_library(
         "doc.go",
         "folders.go",
         "repository.go",
+        "worker.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/config",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/domain/worker",
         "//internal/domain/workload",
         "//internal/driver/folders",
         "//vendor/github.com/pelletier/go-toml/v2:go-toml",
@@ -26,7 +28,10 @@ go_library(
 
 go_test(
     name = "config_test",
-    srcs = ["config_test.go"],
+    srcs = [
+        "config_test.go",
+        "worker_test.go",
+    ],
     visibility = ["//:__pkg__"],
     deps = [
         ":config",

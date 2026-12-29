@@ -38,42 +38,86 @@ func authJSON(tag, acct string, exp int64, size int) string {
 	return base + strings.Repeat("x", max(0, size-len(base)-2)) + `"}`
 }
 
+// Every run takes each kind of file that the stand-in for Codex can leave behind, and
+// draws only the rest.
 func TestRefresh(t *testing.T) {
 	t.Parallel()
 
-	prov, root, old, runs := fakeProvider(t), t.TempDir(), authJSON("old", oldAcct, oldUnix, 0), 0
-	kinds := strings.Fields("new keep remove cut bytes temp both link temp-link pipe")
-	accts, deltas := []string{oldAcct, marker + "-o"}, []int64{-3600, 0, 3600}
-	sizes := []int{0, limit, limit + 1}
+	prov, old := fakeProvider(t), authJSON("old", oldAcct, oldUnix, 0)
 
-	rapid.Check(t, func(gen *rapid.T) {
-		runs++
-		home := filepath.Join(root, strconv.Itoa(runs))
-		kind := rapid.SampledFrom(kinds).Draw(gen, "k")
-		acct := rapid.SampledFrom(accts).Draw(gen, "a")
-		delta := rapid.SampledFrom(deltas).Draw(gen, "d")
-		size := rapid.SampledFrom(sizes).Draw(gen, "s")
-		st := strconv.Itoa(rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "e"))
-		spent := rapid.Bool().Draw(gen, "a new refresh token")
-		mustWrite(gen, home, "status", st)
+	for kind := range strings.FieldsSeq("new keep remove cut bytes temp both link temp-link pipe") {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 
-		content := authJSON(newVal, acct, oldUnix+delta, size)
-		if spent {
-			content = strings.Replace(content, marker+"-r", marker+"-2", 1) // As long as before.
+			root, runs := t.TempDir(), 0
+
+			rapid.Check(t, func(gen *rapid.T) {
+				runs++
+				checkRefresh(gen, prov, filepath.Join(root, strconv.Itoa(runs)), old, kind)
+			})
+		})
+	}
+}
+
+// checkRefresh draws a case of kind, and renews old in the new folder home.
+func checkRefresh(gen *rapid.T, prov *codexlogin.Provider, home, old, kind string) {
+	acct := rapid.SampledFrom([]string{oldAcct, marker + "-o"}).Draw(gen, "a")
+	delta := rapid.SampledFrom([]int64{-3600, 0, 3600}).Draw(gen, "d")
+	size := rapid.SampledFrom([]int{0, limit, limit + 1}).Draw(gen, "s")
+	st := strconv.Itoa(rapid.SampledFrom([]int{0, 1, 137}).Draw(gen, "e"))
+	spent := rapid.Bool().Draw(gen, "a new refresh token")
+	mustWrite(gen, home, "status", st)
+
+	content := authJSON(newVal, acct, oldUnix+delta, size)
+	if spent {
+		content = strings.Replace(content, marker+"-r", marker+"-2", 1) // As long as before.
+	}
+
+	taken := acct == oldAcct && delta > 0 && size <= limit
+	want, exp := stage(gen, home, kind, content, taken, delta)
+	res, err := prov.Refresh(gen.Context(), home, secret.NewBytes([]byte(old)))
+	code := failureOf(kind, size > limit || spent)
+
+	if !okResult(want, code, exp, res, err) ||
+		strings.Contains(fmt.Sprintf("%v %+v %#v", err, res, res), marker) ||
+		read(home, "seen-auth") != old || read(home, "seen-config") != wantCfg ||
+		read(home, "args") != "mcp\nlist\n--json\n" {
+		gen.Fatalf("kind=%s err=%v exp=%s", kind, err, res.AccessExpires)
+	}
+}
+
+// Each limit on a new sign-in is tried on both of its sides in every run, whatever
+// TestRefresh draws.
+func TestRefreshLimits(t *testing.T) {
+	t.Parallel()
+
+	prov, old := fakeProvider(t), authJSON("old", oldAcct, oldUnix, 0)
+	later := oldUnix + 1
+
+	for name, test := range map[string]struct {
+		content string
+		code    secret.Code // Empty for a sign-in that's taken.
+	}{
+		"just later and as large as allowed": {authJSON(newVal, oldAcct, later, limit), ""},
+		"one byte too large": {
+			authJSON(newVal, oldAcct, later, limit+1), secret.SignInUnusable,
+		},
+		"the same end":    {authJSON(newVal, oldAcct, oldUnix, 0), secret.ToolFailed},
+		"another account": {authJSON(newVal, marker+"-o", later, 0), secret.ToolFailed},
+	} {
+		home := t.TempDir()
+		mustWrite(t, home, "after", test.content)
+
+		want, exp := "", time.Time{}
+		if test.code == "" {
+			want, exp = test.content, time.Unix(later, 0).UTC()
 		}
 
-		taken := acct == oldAcct && delta > 0 && size <= limit
-		want, exp := stage(gen, home, kind, content, taken, delta)
-		res, err := prov.Refresh(gen.Context(), home, secret.NewBytes([]byte(old)))
-		code := failureOf(kind, size > limit || spent)
-
-		if !okResult(want, code, exp, res, err) ||
-			strings.Contains(fmt.Sprintf("%v %+v %#v", err, res, res), marker) ||
-			read(home, "seen-auth") != old || read(home, "seen-config") != wantCfg ||
-			read(home, "args") != "mcp\nlist\n--json\n" {
-			gen.Fatalf("kind=%s err=%v exp=%s", kind, err, res.AccessExpires)
+		res, err := prov.Refresh(t.Context(), home, secret.NewBytes([]byte(old)))
+		if !okResult(want, test.code, exp, res, err) {
+			t.Errorf("%s: %v", name, err)
 		}
-	})
+	}
 }
 
 // failureOf is the code of a Refresh that takes nothing. A sign-in that Codex wrote is its

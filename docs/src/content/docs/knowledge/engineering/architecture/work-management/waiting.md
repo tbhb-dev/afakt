@@ -29,6 +29,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | The answer to a [question](questions.md) | The person it's addressed to | The agent asks | 1 day |
 | Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days, or 1 day for a report about a release |
 | A yes to work from [some origins](origins.md#rights-of-each-origin) | The operator | Another agent has approved the item | 7 days |
+| The operator, for an [incident](../incident-management/workflows/incident/operator.md) that they have | The operator | The incident goes to them | 1 day |
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
 | A fix | The author if that's a person, or else an agent | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
@@ -43,6 +44,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A condition of a [channel](../release-management/publishing.md#channels) | afakt, or the person whose yes it needs | The release is ready for it | The condition's own time, or 1 day for a person |
 | A target branch that [fails a check](reviews.md#checks) | Whoever works on its `defect` | The check fails again | 1 hour |
 | The build of a [release](../release-management/releases.md#states) | The system that runs it | The build starts | 1 hour |
+| A [release with an item's result](../release-management/releases.md#work-items-and-releases), if a criterion is about that | Whoever that one waits for | The item's pulls have merged | None |
 | The [merge queue](pulls.md#merges) | The forge | The pull enters the queue | 1 hour |
 | An outside system that's down | Its owner | The first call fails | 1 hour |
 | The end of a [fault](/knowledge/engineering/faults/) in afakt | Whoever has its alarm, or else afakt | The fault starts | 1 hour |
@@ -68,7 +70,7 @@ The limits are first guesses. Real numbers have to come from use. Waits for othe
 
 Somebody can pause a work item or a pull, with a reason. That's also possible for a change, a problem, and an incident. A pause on an item also covers everything below it. It covers a pull if it covers each item of that pull.
 
-- **No new launch starts, and no attempt of a change.** What runs already can finish. An attempt goes on together with [its pulls](workflows/pull.md#pulls-of-an-attempt), and so do their reviews and merges.
+- **No new launch starts, and no attempt of a change.** What runs already can finish. An attempt goes on together with [its pulls](workflows/pull/index.md#pulls-of-an-attempt), and so do their reviews and merges.
 - **No merge starts.** afakt also takes a queued pull out of the merge queue, and that merge ends as [`withdrawn`](pulls.md#merges). After the pause, afakt asks for a new one if the pull still meets the conditions.
 - **Verdicts, checks, and answers still arrive.** They count after the pause as they would have before.
 - **Some clocks stand still.** Launches, fixes, and merges can't go on during a pause, so the time doesn't count for them.

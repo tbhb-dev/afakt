@@ -5,8 +5,8 @@
 name: Prune old images
 on:
   schedule:
-    # Each hour takes the next of the five packages. Listing one can take 90
-    # requests, and the whole repository has 1,000 per hour.
+    # Each run takes the next of the five packages, by its run number. Listing
+    # one can take 90 requests, and the whole repository has 1,000 per hour.
     - cron: "27 * * * *"
 
 permissions: {}

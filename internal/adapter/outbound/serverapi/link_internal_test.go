@@ -7,15 +7,20 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"pgregory.net/rapid"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
 	"go.tbhb.dev/afakt/internal/domain/worker"
@@ -200,19 +205,20 @@ func TestLaunchRepositoryTime(t *testing.T) {
 
 const nameConflict = `{"code":"name-in-use"}`
 
-func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request) {
+// checkReport wants the report of TestReport on the wire, with this condition.
+func checkReport(t *testing.T, checker *wirecheck.Checker, req *http.Request, ready string) {
 	t.Helper()
 
 	const body = `{"id":"worker_01kc000000e008000000000001","name":"studio","version":"v1.2.3",
 		"run":3,"sequence":1,"labels":{"os":"macos","architecture":"arm64","hypervisor":"vz"},
-		"capacity":{"cpus":0,"memory":"0B","workloads":0},
-		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"0B"},
-		"conditions":[{"type":"Ready","status":"true","reason":""}]}`
+		"capacity":{"cpus":8,"memory":"32GiB","workloads":1},
+		"allocatable":{"cpus":0,"memory":"0B","workloads":0},"workload_overhead":{"memory":"512MiB"},
+		"conditions":[%s]}`
 
 	var want serverv1.WorkerReport
 
 	raw, read := io.ReadAll(req.Body)
-	err := errors.Join(read, json.Unmarshal([]byte(body), &want))
+	err := errors.Join(read, json.Unmarshal(fmt.Appendf(nil, body, ready), &want))
 	got, invalid := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", raw)
 
 	if req.Method != http.MethodPost || req.RequestURI != "/v1/worker-reports" ||
@@ -229,20 +235,30 @@ func TestReport(t *testing.T) {
 	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
 	report.OS, report.Architecture, report.Hypervisor = "macos", "arm64", "vz"
 	report.Run, report.Sequence = 3, 1
+	report.Capacity = worker.Resources{CPUs: 8, MemoryBytes: 32 << 30, Workloads: 1}
+	report.OverheadMemoryBytes = 512 << 20
 
 	checker, err := wirecheck.New(serverv1.Schemas)
 	requireOK(t, err)
 
+	const ready = `{"type":"Ready","status":"true","reason":""}`
+
 	for _, test := range []struct {
-		status       int
-		answer, code string
+		status            int
+		answer, code      string
+		reason, condition string
 	}{
-		{200, "{}", ""},
-		{409, nameConflict, "conflict"},
-		{409, `{"code":"other"}`, "other"},
-		{503, nameConflict, "name-in-use"},
-		{503, `{"code":"workers-unavailable"}`, "workers-unavailable"},
+		{200, "{}", "", "", ready},
+		{
+			200, "{}", "", "TakesNoLaunchesYet",
+			`{"type":"Ready","status":"false","reason":"TakesNoLaunchesYet"}`,
+		},
+		{409, nameConflict, "conflict", "", ready},
+		{409, `{"code":"other"}`, "other", "", ready},
+		{503, nameConflict, "name-in-use", "", ready},
+		{503, `{"code":"workers-unavailable"}`, "workers-unavailable", "", ready},
 	} {
+		report.NotReadyReason = test.reason
 		listener := listen(t)
 		client := NewLink(func() (string, error) { return listener.Addr().String(), nil })
 
@@ -250,7 +266,7 @@ func TestReport(t *testing.T) {
 
 		server.Protocols = client.protocols
 		server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-			checkReport(t, checker, req)
+			checkReport(t, checker, req, test.condition)
 			writer.WriteHeader(test.status)
 			_, _ = io.WriteString(writer, test.answer)
 		})
@@ -315,6 +331,194 @@ func TestReportLimit(t *testing.T) {
 
 		if took := time.Since(start); took != 20*time.Second {
 			t.Errorf("report took %s", took)
+		}
+	})
+}
+
+// ends is one end of a connection, which notes its close.
+type ends struct {
+	net.Conn
+
+	closed atomic.Bool
+}
+
+func (e *ends) Close() error {
+	e.closed.Store(true)
+
+	return e.Conn.Close()
+}
+
+func noted(conn net.Conn) *ends {
+	end := new(ends)
+	end.Conn = conn
+
+	return end
+}
+
+// Safety: each report closes its connection on both sides, after an answer and
+// after each kind of error, so that a day of reports leaves none open. synctest
+// fails the test if a goroutine of a connection stays.
+func TestReportCloses(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const accepts = "accepts"
+
+		var (
+			report worker.Report
+			does   string
+			conns  []*ends
+		)
+
+		listener := pipe{conns: make(chan net.Conn, 1)}
+		client := NewLink(nil)
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
+			conns = []*ends{noted(near), noted(far)}
+
+			listener.conns <- conns[1]
+
+			return conns[0], nil
+		}
+
+		var server http.Server
+
+		server.Protocols = client.protocols
+		server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			switch does {
+			case accepts:
+				_, _ = io.WriteString(writer, "{}")
+			case "refuses":
+				writer.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = io.WriteString(writer, `{"code":"workers-unavailable"}`)
+			case "garbles":
+				_, _ = io.WriteString(writer, "<")
+			case "breaks":
+				panic(http.ErrAbortHandler)
+			default: // It never answers.
+				<-req.Context().Done()
+			}
+		})
+
+		go func() { _ = server.Serve(listener) }()
+
+		for _, does = range []string{accepts, "refuses", "garbles", "breaks", "hangs"} {
+			err := client.Report(t.Context(), report)
+			if (err == nil) != (does == accepts) {
+				t.Errorf("a server that %s: %v", does, err)
+			}
+
+			synctest.Wait()
+
+			if !conns[0].closed.Load() || !conns[1].closed.Load() {
+				t.Errorf("a server that %s: open ends, client %t, server %t",
+					does, !conns[0].closed.Load(), !conns[1].closed.Load())
+			}
+		}
+
+		close(listener.conns)
+		requireOK(t, server.Close())
+	})
+}
+
+// reportBodies returns a client, and the body of each report that it sends.
+func reportBodies(t *testing.T) (*Client, <-chan []byte) {
+	t.Helper()
+
+	bodies := make(chan []byte, 1)
+	listener := pipe{conns: make(chan net.Conn, 1)}
+	client := NewLink(nil)
+	client.open = func(context.Context) (net.Conn, error) {
+		near, far := net.Pipe()
+		listener.conns <- far
+
+		return near, nil
+	}
+
+	var server http.Server
+
+	server.Protocols = client.protocols
+	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+		body, read := io.ReadAll(req.Body)
+		if read != nil {
+			t.Error(read)
+		}
+
+		_, _ = io.WriteString(writer, "{}")
+
+		bodies <- body
+	})
+
+	go func() { _ = server.Serve(listener) }()
+
+	t.Cleanup(func() {
+		close(listener.conns)
+
+		_ = server.Close()
+	})
+
+	return client, bodies
+}
+
+// drawReport draws a report with sizes of any value that the wire can hold.
+func drawReport(trial *rapid.T) worker.Report {
+	size := func(name string) worker.Resources {
+		shift := rapid.IntRange(0, 40).Draw(trial, name+" unit")
+
+		return worker.Resources{
+			CPUs:        rapid.IntRange(0, 65535).Draw(trial, name+" cpus"),
+			MemoryBytes: rapid.Int64Range(0, math.MaxInt64>>shift).Draw(trial, name) << shift,
+			Workloads:   rapid.IntRange(0, 65535).Draw(trial, name+" workloads"),
+		}
+	}
+
+	var report worker.Report
+
+	report.ID, report.Name, report.Version = "worker_01kc000000e008000000000001", "studio", "v1.2.3"
+	report.OS, report.Architecture, report.Run, report.Sequence = "linux", "amd64", 1, 1
+	report.Capacity, report.Allocatable = size("capacity"), size("allocatable")
+	report.OverheadMemoryBytes = size("overhead").MemoryBytes
+
+	return report
+}
+
+// wireSize reads a size as the server does.
+func wireSize(trial *rapid.T, size serverv1.WorkerResources) worker.Resources {
+	memory, err := worker.ParseBytes(size.Memory)
+	if err != nil {
+		trial.Fatal(err)
+	}
+
+	return worker.Resources{CPUs: size.Cpus, MemoryBytes: memory, Workloads: size.Workloads}
+}
+
+// Safety: every size arrives with the number of bytes that the worker measured.
+func TestReportSizes(t *testing.T) {
+	t.Parallel()
+
+	checker, err := wirecheck.New(serverv1.Schemas)
+	requireOK(t, err)
+
+	client, bodies := reportBodies(t)
+
+	rapid.Check(t, func(trial *rapid.T) {
+		report := drawReport(trial)
+
+		err := client.Report(context.Background(), report)
+		if err != nil {
+			trial.Fatal(err)
+		}
+
+		got, invalid := wirecheck.Decode[serverv1.WorkerReport](checker, "WorkerReport", <-bodies)
+		if invalid != nil {
+			trial.Fatal(invalid)
+		}
+
+		overhead, parse := worker.ParseBytes(got.WorkloadOverhead.Memory)
+		if parse != nil || overhead != report.OverheadMemoryBytes ||
+			wireSize(trial, got.Capacity) != report.Capacity ||
+			wireSize(trial, got.Allocatable) != report.Allocatable {
+			trial.Fatalf("sent %+v, arrived %+v", report, got)
 		}
 	})
 }

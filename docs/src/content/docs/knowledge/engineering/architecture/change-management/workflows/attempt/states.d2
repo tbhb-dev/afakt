@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+going-back: going-back
+succeeded: succeeded {
+  style.double-border: true
+}
+undone: undone {
+  style.double-border: true
+}
+halfway: halfway {
+  style.double-border: true
+}
+fault: "A way back fails\nAn outside system goes on after a stop\nA way back looks like a repetition\nSomebody alters the target\nA person's observation is wrong" {
+  class: fault
+  link: "faults.md#faults"
+}
+
+start -> acting: "it has its targets"
+acting -> checking: "the step is over"
+checking -> acting: "passed, and another\nstep follows"
+acting -> going-back: "the step failed"
+checking -> going-back: "failed,\nor too late"
+checking -> succeeded: "last check passed"
+checking -> undone: "last check passed,\nand the steps led back"
+going-back -> undone: "all is as before"
+going-back -> halfway: "a way back is\nmissing or fails"
+halfway -> fault {
+  class: fault
+}

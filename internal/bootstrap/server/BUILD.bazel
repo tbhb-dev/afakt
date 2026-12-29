@@ -42,6 +42,7 @@ go_library(
         "//internal/app/ownership",
         "//internal/app/secrets",
         "//internal/app/workers",
+        "//internal/app/workload/content",
         "//internal/config",
         "//internal/domain/agent",
         "//internal/domain/secret",
