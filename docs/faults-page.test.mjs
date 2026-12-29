@@ -33,7 +33,7 @@ const faults = globSync("src/content/docs/knowledge/engineering/faults/*.md").ma
   const detection = source.split("\n## Detection\n")[1].split("\n## ")[0].trim()
   return { path: `/knowledge/engineering/faults/${basename(file, ".md")}/`, detection, quotes: [...new Set(code(parser.parse(detection)).filter(message))], fenced: source.includes("``"), description: data.description, leadsTo: get("leads-to"), response: get("response"),
     critical: get("severity") === 4 || get("criticality") >= 6, tested: data["x-afakt-tests"].length > 0,
-    draft: get("status") === "draft", retired: get("status") === "retired", system: basename(data["x-afakt-relations"]["handled-by"][0], ".yaml") }
+    wip: get("status") === "wip", draft: get("status") === "draft", retired: get("status") === "retired", system: basename(data["x-afakt-relations"]["handled-by"][0], ".yaml") }
 })
 const active = faults.filter(({ retired }) => !retired).length
 const paths = test => faults.filter(test).map(({ path }) => path).sort()
@@ -81,7 +81,7 @@ try {
   const badges = () => rows.evaluateAll(all => Object.fromEntries(all.map(row => [row.querySelector("a").pathname,
     [...row.querySelectorAll(".page-status-badge")].filter(badge => badge.checkVisibility()).map(badge => badge.textContent.trim())])))
   const want = (listed, retired) => Object.fromEntries(listed.map(path => faults.find(fault => fault.path === path))
-    .map(fault => [fault.path, fault.draft ? ["Draft"] : fault.retired ? retired : []]))
+    .map(fault => [fault.path, fault.wip ? ["In progress"] : fault.draft ? ["Draft"] : fault.retired ? retired : []]))
   assert.deepEqual(await badges(), want(await listed(), []))
   await fill("the")
   const found = await listed()

@@ -59,7 +59,7 @@ The diagram leaves out that somebody can [drop or withdraw](channels.md#drop-or-
 | Start | It has artifacts, but no notes | `describing` | Writes the notes |
 | Start | It has both, and isn't `withdrawn` | `offering` | Works out what each channel lacks |
 | Start | It's `withdrawn` | `withdrawing` | The same as in the row for a withdrawal |
-| `proving` | Each check has passed, and each pull has its approval | `building` | Runs `StartBuild` |
+| `proving` | Each check has passed, and each pull [counts as judged](build-and-notes.md#proof-for-the-commits) | `building` | Runs `StartBuild` |
 | `proving` | A check failed or a reviewer asked for changes, and the repair has merged | `dropped` | Runs `DropRelease`, which also opens the next release |
 | `building` | The build has succeeded, and all evidence is there | `describing` | Runs `StoreArtifacts`, and writes the notes |
 | `building` | The build failed for the first time | `building` | Runs `StartBuild` once more |
