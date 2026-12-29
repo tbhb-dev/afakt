@@ -43,7 +43,7 @@ It goes through every layer once, from the browser to the use cases, and only re
 | Screen | Shows | From |
 | --- | --- | --- |
 | Server | The server's version, and which of its checks pass | `GET /api/v1/version` (new) and `GET /api/v1/health` |
-| LLM profiles | Each profile's provider and name, whether it's ready, and why not | `GET /api/v1/llm-profiles` |
+| LLM profiles | Each profile's provider and name, whether it's ready, and why not. Also the name of its secret and its dates | `GET /api/v1/llm-profiles` |
 
 People see the server's screen first, because it has something to show everywhere. Without a Unix socket, a server can't create an LLM profile, so its list is often empty.
 

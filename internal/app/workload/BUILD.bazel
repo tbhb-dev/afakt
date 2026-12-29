@@ -23,7 +23,10 @@ go_library(
         "start.go",
         "wait.go",
     ],
-    embedsrcs = ["repository.sh"],
+    embedsrcs = [
+        "repository.sh",
+        "run-in-repository.sh",
+    ],
     importpath = "go.tbhb.dev/afakt/internal/app/workload",
     visibility = ["//:__subpackages__"],
     deps = [
@@ -41,6 +44,7 @@ go_test(
         "killed_internal_test.go",
         "leave_internal_test.go",
         "repository_internal_test.go",
+        "runinrepository_internal_test.go",
         "service_internal_test.go",
         "shell_internal_test.go",
         "slot_test.go",

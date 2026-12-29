@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import pytest
 import yaml
@@ -114,8 +114,16 @@ AGENT_JOB: dict[str, Any] = {
     "steps": [
         {
             "name": "Check out the repository",
+            "id": "checkout",
+            "continue-on-error": True,
             "uses": "actions/checkout",
             "env": CHECKOUT_LIMIT,
+            "with": {"persist-credentials": False},
+        },
+        {
+            "name": "Check out the repository without a limit",
+            "if": "steps.checkout.outcome == 'failure'",
+            "uses": "actions/checkout",
             "with": {"persist-credentials": False},
         },
         {
@@ -179,15 +187,36 @@ def conclude(event: str, change: dict[str, Any]) -> int:
     return bash(run, env)[0]
 
 
+def is_checkout(step: dict[str, Any]) -> bool:
+    return step.get("uses", "").startswith("actions/checkout@")
+
+
 def test_every_checkout_gives_up_on_a_slow_connection() -> None:
-    steps = [
-        (name, step)
+    first = {
+        name: next(s for s in job["steps"] if is_checkout(s))
         for name, job in ci()["jobs"].items()
-        for step in job["steps"]
-        if step.get("uses", "").startswith("actions/checkout@")
-    ]
-    assert steps
-    assert [name for name, step in steps if step.get("env") != CHECKOUT_LIMIT] == []
+        if any(is_checkout(s) for s in job["steps"])
+    }
+    assert first
+    assert [name for name, s in first.items() if s.get("env") != CHECKOUT_LIMIT] == []
+
+
+def test_a_checkout_that_gave_up_gets_a_last_try_without_a_limit() -> None:
+    for name, job in ci()["jobs"].items():
+        steps = job["steps"]
+        checkouts = [i for i, s in enumerate(steps) if is_checkout(s)]
+        # The last job fetches almost nothing.
+        if not checkouts or name == "conclusion":
+            continue
+        at, again = checkouts
+        first, last = steps[at], steps[again]
+        assert again == at + 1, name
+        assert first["id"] == "checkout", name
+        assert first["continue-on-error"] is True, name
+        assert last["if"] == "steps.checkout.outcome == 'failure'", name
+        assert "env" not in last, name
+        assert "continue-on-error" not in last, name
+        assert (last["uses"], last["with"]) == (first["uses"], first["with"]), name
 
 
 def test_the_last_job_fetches_only_its_action() -> None:
@@ -217,11 +246,19 @@ def test_only_a_pull_request_leaves_jobs_to_its_merge_group() -> None:
     chosen = {
         name for name, job in ci()["jobs"].items() if job.get("needs") == "choose"
     }
-    assert chosen == {"binary", "kernel-boot", "arm-image", "agent-image"}
+    assert chosen == {"binary", "arm-image", "agent-image"}
     for name in chosen:
         assert re.search(
             rf"needs\.choose\.outputs\.\w+ == 'false' && '{name}'", skippable
         )
+
+
+def test_checks_asks_for_every_choice_that_it_reads() -> None:
+    # A choice that nothing asks for is never true, and its step would never run.
+    asked = step("checks", "Choose whether to test the launcher and boot a guest")
+    used = re.findall(r"steps\.choose\.outputs\.(\w+)", str(ci()["jobs"]["checks"]))
+    assert "amd64_image" in used
+    assert set(used) <= set(asked["run"].split())
 
 
 @pytest.mark.parametrize("event", ["pull_request", "merge_group", "push"])
@@ -379,33 +416,72 @@ def action_steps(name: str) -> list[dict[str, Any]]:
     return yaml.safe_load(path.read_text())["runs"]["steps"]
 
 
-@pytest.mark.parametrize(
-    ("passed", "used", "saved"),
-    [("true", 1, True), ("false", 3, True), ("false", 1, False)],
-)
-def test_a_run_that_failed_early_saves_no_disk_cache(
-    tmp_path: Path, passed: str, used: int, *, saved: bool
-) -> None:
+class DiskRun(NamedTuple):
+    """A job's run, with its disk cache in files of 1 MiB."""
+
+    system: str
+    passed: str
+    restored: int
+    used: int  # Of the restored files. The run uses each one that it adds.
+    added: int
+
+
+def run_disk_cache(tmp_path: Path, run: DiskRun) -> int:
+    """Restore the files, add new ones, and save. Return how many files stay."""
     disk = tmp_path / ".cache/bazel-disk"
     disk.mkdir(parents=True)
-    start = tmp_path / "bazel-disk-start"
-    start.touch()
-    for part in range(4):
-        file = disk / str(part)
-        file.write_bytes(os.urandom(2 << 20))
-        time = start.stat().st_mtime + (60 if part < used else -60)
-        os.utime(file, (time, time))
-    (tmp_path / "bazel").write_text("#!/bin/sh\n")
-    (tmp_path / "bazel").chmod(0o755)
+    # Git's Bash on Windows has cygpath, which gets the option and the path.
+    for tool, script in (("bazel", ""), ("cygpath", 'echo "$2"\n')):
+        (tmp_path / tool).write_text(f"#!/bin/sh\n{script}")
+        (tmp_path / tool).chmod(0o755)
     env = {
         "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(tmp_path),
         "RUNNER_TEMP": str(tmp_path),
+        "RUNNER_OS": run.system,
         "GITHUB_OUTPUT": str(tmp_path / "output"),
-        "PASSED": passed,
+        "PASSED": run.passed,
     }
-    assert bash(action_steps("save-disk-cache")[0]["run"], env) == (0, "")
-    assert len(list(disk.iterdir())) == used
+    for part in range(run.restored):
+        (disk / f"old{part:02}").write_bytes(os.urandom(1 << 20))
+    [use] = [
+        s for s in action_steps("remote-cache") if s["name"] == "Use the disk cache"
+    ]
+    assert bash(use["run"], env) == (0, "")
+    start = (tmp_path / "bazel-disk-start").stat().st_mtime
+    for part in range(run.added):
+        (disk / f"new{part:02}").write_bytes(os.urandom(1 << 20))
+    for file in disk.iterdir():
+        unused = file.name.startswith("old") and int(file.name[3:]) >= run.used
+        os.utime(file, (start - 60, start - 60) if unused else (start + 60, start + 60))
+    # As `shell: bash` runs it, a failure inside a pipe fails the step.
+    save = "set -o pipefail\n" + action_steps("save-disk-cache")[0]["run"]
+    assert bash(save, env) == (0, "")
+    return len(list(disk.iterdir()))
+
+
+@pytest.mark.parametrize(
+    ("run", "saved"),
+    [
+        pytest.param(DiskRun("Linux", "true", 40, 40, 1), False, id="little-new"),
+        pytest.param(DiskRun("Linux", "true", 40, 40, 4), True, id="enough-new"),
+        pytest.param(DiskRun("Linux", "true", 0, 0, 4), True, id="nothing-restored"),
+        pytest.param(DiskRun("Linux", "true", 0, 0, 0), True, id="nothing-at-all"),
+        pytest.param(DiskRun("Linux", "false", 40, 30, 4), True, id="failed-late"),
+        pytest.param(
+            DiskRun("Linux", "false", 40, 30, 1), False, id="failed-late-little-new"
+        ),
+        pytest.param(DiskRun("Linux", "false", 40, 8, 4), False, id="failed-early"),
+        pytest.param(DiskRun("macOS", "true", 40, 40, 1), True, id="macos-little-new"),
+        pytest.param(
+            DiskRun("Windows", "true", 40, 40, 1), True, id="windows-little-new"
+        ),
+    ],
+)
+def test_a_disk_cache_gets_saved_only_when_it_is_worth_it(
+    tmp_path: Path, run: DiskRun, *, saved: bool
+) -> None:
+    assert run_disk_cache(tmp_path, run) == run.used + run.added
     assert (tmp_path / "output").exists() == saved
 
 
@@ -613,6 +689,13 @@ def test_only_main_image_publishers_can_sign() -> None:
         # Only sign-image.sh moves latest, after it verifies.
         assert "ci/release/sign-image.sh" in runs
         assert "latest" not in runs
+
+
+def test_a_push_waits_for_the_images_before_it() -> None:
+    # select-image.sh compares with `latest`, so it has to run after the last publish.
+    workflow = yaml.safe_load(Path(".github/workflows/base-images.yml").read_text())
+    turns = {"group": "base-images", "cancel-in-progress": False}
+    assert workflow["concurrency"] == turns
 
 
 def test_pruning_images_only_lists_them() -> None:

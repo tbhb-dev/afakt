@@ -12,15 +12,11 @@ direction: right
 
 r1: "Server's record 1\ncertificates.issue"
 r2: "Server's record 2\nsecrets.grant"
-r3: "Server's record 3\nforge.push" {
-  style.stroke-dash: 4
-}
+r3: "Server's record 3\nforge.push"
 s1: "Supervisor's record 1\nnetwork.connect"
-observer: "Checkpoint, signed\nby the observer"
 supervisor: "Checkpoint, signed\nby the supervisor"
 
 r1 -> r2: fingerprint
 r2 -> r3: fingerprint
-r2 -> observer: "number 2,\nrunning hash"
 s1 -> supervisor: "number 1,\nfingerprint"
 r1 -> supervisor: "public key"

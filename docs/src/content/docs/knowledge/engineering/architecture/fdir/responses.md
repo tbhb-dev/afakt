@@ -79,9 +79,11 @@ Safe mode is one switch for the whole server. It's for a fault that makes afakt 
 
 | In safe mode | |
 | --- | --- |
-| Stops | New workloads, agent launches, scheduled work, and work that a webhook would start. Recovery actions too, because they may act on wrong data (proposed) |
+| Stops | New workloads, agent launches, merges, attempts of changes, publications, scheduled work, and work that a webhook would start. Recovery actions too, because they may act on wrong data (proposed) |
 | Goes on | Running workloads and agents with the secrets and models that they already use |
 | Works | Looking at everything, stopping and deleting it, alarms, and reports |
+
+**The operator can stop everything at once** (proposed). One command starts safe mode, takes queued pulls out of the merge queue, and then ends every launch and workload within 15 seconds. Their files stay. An attempt of a change takes no step after the one that's under way. The [rules for attempts](../change-management/changes.md#attempts) then give it its state. Withdrawals of releases still work. The LLM gateway refuses every launch at once, also one on a computer that doesn't answer. If the command couldn't stop something, it fails and names it, such as each such workload with its computer, or a queued pull while the forge is down. afakt tries again until it has ended. Because safe mode already holds everything back, nobody has to clear a [pause](../work-management/waiting.md#pauses) on each piece of work afterward, unless they set one themselves. When the operator ends safe mode, afakt lists what the stop has ended, and they choose what stays paused.
 
 **What starts it:**
 
@@ -93,7 +95,9 @@ Safe mode is one switch for the whole server. It's for a fault that makes afakt 
 
 **A restart doesn't end it.** The server keeps it in a file of its own, because the database may be what's broken.
 
-**It's always visible.** It shows in `/readyz` and in the output of each command that talks to the server. It's also an alarm.
+**Whoever starts work reads the switch right before,** and doesn't wait to hear about it. During safe mode, [events](../events/index.md) still arrive, and afakt still updates records from outside (proposed), but nothing starts. If the database is the cause, the updates wait too. Afterward, each part that starts work compares all its records, as it does after an outage.
+
+**It's always visible.** It shows in `/readyz`, in `GET /api/v1/health`, on the server's screen in the web UI, and in the output of each command that talks to the server. It's also an alarm.
 
 ## The fault catalog
 

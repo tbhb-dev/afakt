@@ -11,8 +11,11 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
@@ -31,6 +34,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
+	"go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
@@ -38,6 +42,7 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -207,6 +212,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
+	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
@@ -226,7 +232,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 // completes api with what it starts itself.
 func runServer(
 	ctx context.Context, log *slog.Logger, cfg config.Config, secret []byte,
-	creator *secrets.Creator, gateway *llmgateway.Gateway, files *serverfiles.Files,
+	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
 	api *httpapi.Server,
 ) error {
 	srv, err := temporalserver.Open(
@@ -253,7 +259,8 @@ func runServer(
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
 
-	stopModels := startModels(ctx, log, cfg, gateway, api.Requests, files, api.Checks)
+	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
+	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
 	// First, because ctx goes on when Serve fails by itself, and a save can take long.
@@ -269,4 +276,37 @@ func runServer(
 	}
 
 	return nil
+}
+
+// modelOptions say where the server takes model requests from local workloads, and the
+// parts of other adapters that the listener uses.
+func modelOptions(
+	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	repositories supervisorlink.Repositories,
+) supervisorlink.Options {
+	return supervisorlink.Options{
+		Enabled: cfg.ModelsEnabled(), Path: cfg.Folders.Link, API: cfg.Server.Socket,
+		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
+		Own: sockets.SameUser, Listen: sockets.Listen,
+		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
+		Repositories: repositories,
+	}
+}
+
+// provider connects to public addresses alone, as a workload's own egress does.
+func provider() llmupstream.Options {
+	var policy egress.Config // Its zero value is the strictest.
+
+	return llmupstream.Strict(egress.New(policy).Dial)
+}
+
+// newGateway returns what answers model requests with the secrets of profiles.
+func newGateway(
+	log *slog.Logger, profiles *llmprofiles.Service, upstream llmupstream.Options,
+	renewer llmgateway.Renewer,
+) *llmgateway.Gateway {
+	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
+		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
+
+	return llmgateway.NewGateway(profiles, forwarder, defaultProject, renewer)
 }

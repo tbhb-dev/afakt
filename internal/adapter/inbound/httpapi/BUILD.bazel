@@ -67,6 +67,7 @@ go_test(
         "//internal/domain/secret",
         "//internal/domain/typeid",
         "//internal/domain/workload",
+        "//internal/driver/sockets",
         "//internal/support/idbytes",
         "//internal/support/wirecheck",
         "//vendor/pgregory.net/rapid",

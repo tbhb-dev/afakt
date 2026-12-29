@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"io"
 	"strings"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -43,6 +45,14 @@ func (launchable) Get(context.Context, string, llmprofile.Lookup) (llmprofile.Vi
 	return view, nil
 }
 
+func (launchable) Check(context.Context, string, string) error { return nil }
+
+func (launchable) Bundle(
+	context.Context, string, string,
+) (workload.BundleInfo, io.ReadCloser, error) {
+	return workload.BundleInfo{}, nil, agent.ErrLaunchNotFound
+}
+
 func (start launchable) Start(_ context.Context, asked agent.Launch) error {
 	start(asked)
 
@@ -61,7 +71,7 @@ func FuzzLaunchRequest(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		asked, err := decodeLaunch(checker, raw)
+		asked, folder, err := decodeLaunch(checker, raw)
 		if err != nil {
 			return
 		}
@@ -71,9 +81,12 @@ func FuzzLaunchRequest(f *testing.F) {
 				t.Error("an invalid launch started")
 			}
 		})
-		launches := app.Service{ProjectID: "project_1", Profiles: outside, Launches: outside}
+		launches := app.Service{
+			ProjectID: "project_1", Profiles: outside, Launches: outside,
+			Repositories: app.NewRepositories(outside),
+		}
 
-		_, err = launches.Submit(t.Context(), asked)
+		_, err = launches.Submit(t.Context(), asked, folder)
 		if err != nil && !errors.Is(err, agent.ErrInvalidLaunch) {
 			t.Error(err)
 		}

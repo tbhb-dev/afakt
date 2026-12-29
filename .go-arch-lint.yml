@@ -452,7 +452,7 @@ deps:
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
-  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload]}
+  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders]}
   in_temporalworker:
     mayDependOn: [in_temporalworker, domain_agent, workflow, activities]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
@@ -513,7 +513,7 @@ deps:
                   s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
-    mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, driver_sockets,
+    mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
                   s_errs]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
@@ -753,7 +753,7 @@ deps:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
-                  domain_agent, domain_workload,
+                  domain_agent, domain_workload, app_agent,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
                   in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
@@ -762,7 +762,7 @@ deps:
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
-                  in_llmproxy, s_faults,
+                  in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, driver_signals, driver_sockets]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
@@ -772,7 +772,7 @@ deps:
   boot_workload:
     mayDependOn: [boot_workload, app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy,
                   drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor,
-                  supervisor_test, guest_hostconn, s_faults]
+                  supervisor_test, guest_hostconn]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
@@ -784,5 +784,5 @@ deps:
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
-                  boot_worker, domain_agent, drv_files, driver_programs_host, out_temporalserver,
+                  boot_worker, domain_agent, drv_files, driver_programs_host, out_serverapi, out_temporalserver,
                   out_vmprovider]

@@ -2639,8 +2639,6 @@ go.temporal.io/server/service/worker/scheduler
 go.temporal.io/server/service/worker/workerdeployment
 go.temporal.io/server/temporal
 go.temporal.io/server/temporal/environment
-go.temporal.io/server/temporaltest
-go.temporal.io/server/temporaltest/internal
 go.temporal.io/server/tests/testutils
 # go.uber.org/atomic v1.12.0
 ## explicit; go 1.18

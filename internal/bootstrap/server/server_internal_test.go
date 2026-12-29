@@ -81,12 +81,15 @@ func askForDump(t *testing.T) {
 
 const temporalAddress, temporalNamespace = "AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMPORAL_NAMESPACE"
 
-// TestMain starts one Temporal for all servers. A server leaves its embedded one running
-// until the process ends, and one for each took over a gigabyte of memory.
+// TestMain starts one Temporal for all servers. SQLite keeps the database of a stopped one
+// in memory, and one for each took over a gigabyte.
 func TestMain(m *testing.M) {
-	temporal := temporalserver.Start("test")
+	temporal, err := temporalserver.Start(context.Background(), "test")
+	if err != nil || temporal == nil {
+		panic(err)
+	}
 
-	err := errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
+	err = errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
 		os.Setenv(temporalNamespace, temporal.GetDefaultNamespace()))
 	if err != nil {
 		panic(err)

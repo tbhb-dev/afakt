@@ -61,7 +61,7 @@ None. [The manual](../../../manual/reference/commands/afakt/afakt-server-start.1
 
 ## Detection
 
-- **`/readyz`** answers 503 at the next request, with `"database":false` for the database file or its lock file, `"socket":false` for the API socket, and `"model_socket":false` for [`link.sock`](model-socket-missing.md) when the server listens for local model requests. It answers 200 again once the server's own file is back.
+- **`/readyz`** answers 503 at the next request, with `"database":false` for the database file or its lock file, `"socket":false` for the API socket, and `"model_socket":false` for [`link.sock`](model-socket-missing.md) when the server has a path for it and allows Unix sockets. It answers 200 again once the server's own file is back.
 - **The log** has a line within 15 seconds, even if nobody asks `/readyz`. For the database files and `server.sock`, it has `server-folder-deleted`, the file's name, and `someone deleted or replaced this file, so stop the server and start it again`. For `link.sock`, it reports [`model-socket-missing`](model-socket-missing.md) instead. Another line with `ended` follows when the file is back.
 - **A command that needs the server,** such as `afakt llm profile create`, fails without the API socket. It says `No afakt server answers on this computer`, with the code `server-unreachable`, although the server still runs.
 

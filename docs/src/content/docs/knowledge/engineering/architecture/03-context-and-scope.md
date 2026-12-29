@@ -27,7 +27,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 | Partner | Exchange with afakt |
 | --- | --- |
 | Operator | Signs in model accounts and starts agent work. Steers it, and attaches to sessions. Answers tool approvals and alarms. Can see and stop everything. |
-| Caller | A person, an agent, or an automation. Sends agent launch requests and reads results, drafts, and transcripts. |
+| Caller | A person, an agent, or an automation. Creates agents, and reads the results, drafts, and transcripts of their launches. |
 | Model providers | Receive the model requests the LLM gateway forwards for the harnesses, and answer the usage reports afakt reconciles spend against. afakt never starts provider traffic of its own beyond those reports. |
 | Forge | Hosts the repositories. Sends push webhooks and serves fetches, without write access, through the forge broker. It also receives a run's signed commit, from the proposed Committer. |
 | Model Context Protocol (MCP) upstreams | Remote MCP servers. The MCP gateway calls their tools for agents, with credentials the guest never sees. |
@@ -42,7 +42,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 | Public API | REST and JSON under `/api/v1`, written OpenAPI first, on the ingress gateway, and on a local socket. |
 | Event watch and logs | Server-sent events. |
 | Session attach, exec, and port forwarding | One WebSocket per stream, from the command-line tool or the browser to the server. |
-| Forge webhooks | HTTPS `POST` to the server. The proposal is to verify each one by a per-repository signature. |
+| Forge webhooks | HTTPS `POST` to the server, [each with a signature](github-webhooks/index.md). |
 | Worker link | gRPC over mutual Transport Layer Security (TLS), dialed by the worker. |
 | Supervisor link | HTTP/2 over mutual TLS, dialed by `afakt-workload`: a JSON-RPC 2.0 control stream, one stream per tunnel, and the gateway requests. |
 | Hop | TLS 1.3 and HTTP/2 over the VM socket, dialed by the guest: egress as `CONNECT` and DNS over HTTPS. A control stream and tunnels also run over it. |

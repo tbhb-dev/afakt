@@ -3,22 +3,25 @@
 
 shape: sequence_diagram
 
-caller: Caller
-api: API server
+caller: Caller or workflow
+server: Agents layer
 dispatcher: Agent dispatcher
-launcher: Agent launcher
 workspaces: Workspaces layer
 workloads: Workloads layer
 guest: Workload guest
 
-caller -> api: POST /api/v1/agent-launch-requests
-api -> dispatcher: record the request, start the workflow
-dispatcher -> dispatcher: check work key and account, queue, wait for a slot
-dispatcher -> launcher: start on the chosen worker's task queue
-launcher -> workspaces: a workspace from a commit
-launcher -> workloads: a workload with that workspace
-launcher -> workloads: RunHarness, the harness as the main process
-workloads -> guest: run in a workload container
-guest -> api: model and tool requests over the hop
-launcher -> workloads: Collect, then Cleanup
-caller -> api: read the result
+caller -> server: create an agent with a spec
+server -> server: check, store the agent and its first launch
+server -> dispatcher: start for this launch
+dispatcher -> dispatcher: check work key and account
+dispatcher -> workspaces: a workspace from a commit
+dispatcher -> workloads: start a workload on hold
+dispatcher -> server: bind the launch, unless it's stopped
+dispatcher -> workloads: release the hold
+workloads -> guest: find a worker, boot, run the harness
+workloads -> dispatcher: the harness runs, or the end without it
+dispatcher -> server: the launch is running, if the harness ran
+guest -> server: model and tool requests
+workloads -> dispatcher: the end, with the stored output
+dispatcher -> server: store the result
+caller -> server: read the result

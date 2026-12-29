@@ -21,6 +21,21 @@ func validLaunch() agent.Launch {
 	}
 }
 
+// A launch can name a commit by its whole ID, in either format.
+func TestLaunchCommit(t *testing.T) {
+	t.Parallel()
+
+	for _, digits := range []int{40, 64} {
+		named := validLaunch()
+		named.RepositoryCommit = strings.Repeat("a", digits)
+
+		err := named.Validate()
+		if err != nil {
+			t.Errorf("a commit with %d digits: %v", digits, err)
+		}
+	}
+}
+
 // Safety: a launch with any field outside its limit is refused, by the field's name.
 func TestLaunchValidate(t *testing.T) {
 	t.Parallel()
@@ -62,6 +77,10 @@ func TestLaunchValidate(t *testing.T) {
 		"image_digest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
+		},
+		"repository_commit": {
+			&changed.RepositoryCommit,
+			[]string{"main", "--output=FILE", strings.Repeat("A", 40), strings.Repeat("a", 41)},
 		},
 		"prompt": {
 			&changed.Prompt,

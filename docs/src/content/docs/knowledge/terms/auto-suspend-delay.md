@@ -11,7 +11,7 @@ x-afakt-synonyms:
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T00:53:29Z"
-updated: "2026-12-24"
+updated: "2026-12-28"
 ---
 
-The proposed default is 5 minutes, and a command from `exec` or `shell` counts as a use, as does an open editor. It applies to an exited `agent` or `empty` workload, and to an idle one whose main container has `hold`, but not to other types or to local workloads. Nobody has built it. [Workspace suspension](workspace-suspension.md) follows the delay in the [lifecycle design](../engineering/architecture/workloads/lifecycle.md).
+The proposed default is 5 minutes, and a command from `exec` or `shell` counts as a use, as does an open editor. It applies to an exited workload of the type `empty`, or one whose creator asked for a suspend, as the agents layer does for each launch. It also applies to an idle one whose main container has `hold`, but not to other exited workloads or to local ones. Nobody has built it. [Workspace suspension](workspace-suspension.md) follows the delay. See [Suspend and resume](../engineering/architecture/workspaces/suspend-and-resume.md#auto-suspend-delay).

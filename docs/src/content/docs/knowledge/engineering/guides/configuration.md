@@ -62,7 +62,7 @@ A key binding supplies a setting, a loader control guides the selection of a fil
 
 A variable for a list separates its entries with commas, without spaces, and replaces the whole list. Today, that's `AFAKT_SERVER_UNAUTHENTICATED_BINDS`.
 
-A `_FILE` binding supplies a path. The loader checks that the file exists and that other users can't read it. For the GitHub webhook, it can also be a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. Each host selects the adapter, and the first one uses the operating system's keychain.
+A `_FILE` binding supplies a path. The loader checks that the file exists. For the GitHub webhook, it can also be a store reference. In `secret:NAME`, `NAME` identifies a secret through the secret store port. Each host selects the adapter, and the first one uses the operating system's keychain.
 
 For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL or `AFAKT_TOKEN` for the token. Each variable takes precedence over the corresponding value in the selected context. The server uses the `AFAKT_SERVER_*` bindings for its own settings. Discovery ignores `GIT_COMMON_DIR`, `GIT_DIR`, and `GIT_WORK_TREE` under `configuration-012`.
 
@@ -81,8 +81,8 @@ For the client, a changed flag takes precedence over `AFAKT_SERVER` for the URL 
 | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | `AFAKT_SERVER_UNAUTHENTICATED_BINDS` | Key binding | Server | `server.unauthenticated_binds` | No |
 | `AFAKT_TEMPORAL_ADDRESS` | `AFAKT_TEMPORAL_ADDRESS` | Key binding | Server and worker | `temporal.address` | No |
 | `AFAKT_TEMPORAL_NAMESPACE` | `AFAKT_TEMPORAL_NAMESPACE` | Key binding | Server and worker | `temporal.namespace` | No |
-| `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server and worker | `postgres.password` | No |
-| `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server and worker | `postgres.url` | No |
+| `AFAKT_POSTGRES_PASSWORD_FILE` | `AFAKT_POSTGRES_PASSWORD_FILE` | Key binding | Server | `postgres.password` | No |
+| `AFAKT_POSTGRES_URL` | `AFAKT_POSTGRES_URL` | Key binding | Server | `postgres.url` | No |
 | `AFAKT_POSTGRES_DIRECT_URL` | `AFAKT_POSTGRES_DIRECT_URL` | Key binding | Server | `postgres.direct_url` | No |
 | `AFAKT_NATS_CREDENTIALS_FILE` | `AFAKT_NATS_CREDENTIALS_FILE` | Key binding | Server and worker | `nats.credentials` | No |
 | `AFAKT_NATS_URL` | `AFAKT_NATS_URL` | Key binding | Server and worker | `nats.url` | No |

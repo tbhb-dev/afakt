@@ -1,5 +1,5 @@
 ---
-description: How an agent launch, a model request, a tool call, a session, park and resume, a restart, a fault and an upgrade run.
+description: How an agent launch, a model request, a tool call, a session, suspend and resume, a restart, a fault and an upgrade run.
 generated:
   - role: generated
     harness: claude-code:2.1.353
@@ -20,10 +20,11 @@ sidebar: {order: 6}
 
 ## Agent launch
 
-[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, two activities get the workspace and the workload for it from the layers below:
+[Agent execution](agents/execution.md) has the steps of a launch. In the planned design, three workflows share the work:
 
-1. `PrepareWorkspace` runs before the workflow claims any VM. It resolves the repository and ref to a start commit and picks a workspace image. It then pulls the image into the worker's cache and makes the two blank writable disks. An empty workspace skips the image.
-2. `ProvisionWorkload` claims a warm single-use guest. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.hydrate`. The guest checks out the start commit from the image and runs the repository's bootstrap. A proposal fetches forward through the forge broker when the image is older.
+1. The [agent dispatcher](../../terms/agent-dispatcher.md) in the server checks the launch and writes the spec of its workload. At the end, it makes the result.
+2. The [workload dispatcher](../../terms/workload-dispatcher.md) in the server gets the workload a worker, as [Workload scheduling](workloads/scheduling.md) describes.
+3. The [workload runner](../../terms/workload-runner.md) on that worker claims the workload. The worker's program then boots it, and cleans up after its end.
 
 ## Model request
 
@@ -31,7 +32,7 @@ sidebar: {order: 6}
 
 1. Configure the harness's base URL to point at `llm.afakt.internal`. A DNS stub in the guest returns a synthetic address, and `afakt-guest-agent` captures the connection and opens `CONNECT` on the hop.
 2. The [model endpoint](../../terms/model-endpoint.md) ends the harness's Transport Layer Security (TLS) session with a certificate from the [workload certificate authority](../../terms/workload-certificate-authority.md). Its signing key stays in the supervisor. Before sending the request, the proxy checks that the `CONNECT` authority, the TLS server name, and `Host` agree, then sends one `POST /v1/llm/requests` on the supervisor connection with the harness's request as its body.
-3. The LLM gateway binds the request to the running launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
+3. The LLM gateway binds the request to the launch of this workload and boot. It finds that launch from the link's SPIFFE Verifiable Identity Document (SVID) and its own records, and writes the request record before it routes. If it can't write the record, nothing goes upstream.
 4. Next, the gateway reads the body to its end and checks the account's state, the spend caps and the launch's model.
 5. It puts the credential in place of the placeholder and forwards the request with every other byte unchanged. It takes any method and path, but only ever connects to the provider's own host. While the response streams back, compressed or not, the gateway passes on each chunk unchanged as it arrives. afakt doesn't search the response for secrets. After a response that breaks off, the gateway resets the stream, so that no part looks complete. When the response ends, the gateway bills the usage and completes the record.
 
@@ -49,17 +50,27 @@ Ending the launch cuts every stream within a second of the commit, and later req
 
 [Sessions](agents/execution.md#sessions-and-agent-start) in the agent execution design has the steps.
 
-## Park and resume
+## Workspace preparation
 
-1. Once a workspace's workload has had no running launch for the park delay (proposed 5 minutes), `ParkWorkload` fences it with a guarded update and captures the patch and the drafts.
-2. After the guest syncs and unmounts, the workspace's disk generation rises. `afakt-workload` destroys the VM, which ends the workload.
-3. Next, the worker packs the two writable disks into encrypted chunks with a per-workspace data key, stores them as Open Container Initiative (OCI) artifacts and pushes them where other workers need them. The workspace is `parked`.
-4. Resuming moves the workspace to `resuming` and creates a new workload. A worker pulls, verifies, and decrypts the disks. It then claims a warm guest and attaches them. The guest checks the generation, and the harness resumes its session.
+1. Before the server creates the workload, it resolves the repository and ref to a start commit and [picks a workspace image](workspaces/contents.md#picking-an-image). An empty workspace skips the image.
+2. The worker pulls the image into its cache, and only then [claims the workload](workloads/scheduling.md#from-the-reservation-to-the-start). It makes the two blank writable disks and takes a warm single-use guest, which has had its scratch disk since boot. `afakt-workload` hot-attaches the image without write access and the two disks with write access, then calls `workspace.populate`.
+3. The guest checks out the start commit from the image and answers. Only then does the repository's setup script run. Whether a fill may start from an older image and fetch the rest from the forge is an [open question](workspaces/contents.md#open-question).
+
+[Filling](workspaces/contents.md#filling) has the details.
+
+## Suspend and resume
+
+1. After the [auto-suspend delay](workspaces/suspend-and-resume.md#auto-suspend-delay) without a use of the workload (proposed 5 minutes), one guarded update of the server stops new launches and starts. Then the workspace is `suspending`, and the workload `terminating`.
+2. Since the end of the workload, the host has its patch and `/output`. At that end, the guest synced and unmounted its disks, and raised the disk generation.
+3. Next, the worker packs the workspace and home disks into encrypted chunks with the workspace's data key, and stores them as Open Container Initiative (OCI) artifacts in its cache and the server's registry. Once they're stored, the workspace is `suspended`, and the workload `terminated`.
+4. A resume moves the workspace to `resuming` and creates a new workload. Its worker gets, checks, and decrypts the disks. It then takes a warm guest for them. After a check of the generation in the guest, the harness continues its session.
+
+[Suspend and resume](workspaces/suspend-and-resume.md) has the details.
 
 ## Restarts
 
-- **Worker or server restart.** Workload supervisors keep running. Temporal retries `RunHarness`, which adopts the guest and resumes from the recorded offset. For a headless launch it raises the session's owner epoch. The old attempt's appends fail.
-- **What doesn't survive.** If the worker can't adopt a guest, the launch ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there ends the launch `lost`. On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
+- **Worker or server restart.** Workload supervisors keep running. The worker's program finds them through the folders of its workloads. It adopts each one, and sends the output from the last position that the server has. The dispatchers in the server go on too, and [the server's own checks](workloads/scheduling.md#failures) replace one that's missing.
+- **What doesn't survive.** If the worker can't adopt a guest, the workload is `lost`, and a launch in it ends `lost` `guest-lost`. On vz the VM runs inside `afakt-workload`, so a supervisor crash there has the same result. A server restart interrupts the turn of an agent that runs over the Agent Client Protocol, because [the session runs in the server](agents/execution.md#a-lost-session-owner). On another provider the guest can keep running after its supervisor stops. Whether a new supervisor can re-key that guest is open.
 - **Guest agent restart.** s6 restarts `afakt-guest-agent`. The workload's containers, their tasks and the pinned eBPF hooks survive, and the guest redials the hop. A dropped tunnel replays its task log from the last offset.
 
 ## Fault, response, and alarm
@@ -74,6 +85,6 @@ Quarantine is the strongest automatic response. It records a latch outside the g
 ## Upgrade
 
 1. `afakt self-update`, or the server for its workers, downloads a release. It verifies the signature and digest. Then it swaps the binary by rename.
-2. On a reload signal the new process inherits the listening sockets. The old one drains, hands over the list of guests to adopt and exits. On macOS and Linux, clients see a short pause. Windows closes and reopens its listeners, and clients retry. A failed handover leaves the old process serving.
-3. Workflows use Temporal worker versioning, and CI replays recorded histories against each build. Workload supervisors keep running across the handover, and the new worker adopts them.
+2. On a reload signal the new process inherits the listening sockets. After that, the old one drains, hands over the list of guests to adopt and exits. On macOS and Linux, clients see a short pause. Windows closes and reopens its listeners, and clients retry. A failed handover leaves the old process serving.
+3. After its start, the new server [replaces the open dispatchers](workloads/scheduling.md#updates), and the new ones go on from the database. Workload supervisors keep running across the handover, and the new worker adopts them.
 4. Workers follow the server's desired version. The server accepts workers at its own version and the one before.

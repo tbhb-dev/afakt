@@ -167,11 +167,6 @@ needs() {
     touches '.github/workflows/*' 'cmd/*' ||
       feeds "$(job_targets binary || true) - //internal/driver/linux/..."
     ;;
-  # What goes into the x86 guest images, and the Linux hypervisor's driver.
-  kernel)
-    feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
-      //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
-    ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
   arm_image) feeds //images/vm-base:arm64 ;;
@@ -201,8 +196,7 @@ own() {
   case $1 in
   mac) touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ;;
   binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
-  kernel) own amd64_image || touches 'internal/driver/linux/cloudhypervisor/*' ;;
-  amd64_image | arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
+  arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;
   *)
     echo "choose-jobs: $1 has no files of its own" >&2

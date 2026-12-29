@@ -499,7 +499,9 @@ onepassword
 onepasswordconnectsdk
 oneshot
 onexc
+OOUX
 opam
+openslo
 opuser
 oras
 Ottosson
@@ -548,6 +550,7 @@ posonlyargs
 posttooluse
 pousr
 ppid
+Prater
 prctl
 pread
 preauthorized
@@ -756,6 +759,7 @@ tfrc
 tfstate
 tfvars
 thеy
+timeslices
 timespec
 timestamptz
 TIOCSCTTY

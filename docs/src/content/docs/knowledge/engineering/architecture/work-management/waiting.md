@@ -16,7 +16,7 @@ sidebar: {order: 7}
 
 # What work waits for
 
-For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), and [release](../release-management/releases.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
+For each open [work item](work-items.md), [pull](pulls.md), [change](../change-management/changes.md), [release](../release-management/releases.md), [incident](../incident-management/incidents.md), and [problem](../problem-management/problems.md), afakt answers one question: who or what does it wait for, why, and since when? There can be two or more answers at once, and it shows them all. The server works this out in one place, so screens, commands, and notifications all agree.
 
 **After a change to any record, the server works out again what waits for it.** Examples are a pull with that blocker, and everything below an item whose pause has ended. The [event](../events/index.md) is only about the record that changed. For limits and dates, the server has timers. Every five minutes, it also goes through everything that's open, in case it missed something.
 
@@ -28,6 +28,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | --- | --- | --- | --- |
 | The answer to a [question](questions.md) | The person it's addressed to | The agent asks | 1 day |
 | Somebody to accept a [stranger's text](../project-management/integrations.md#edits-from-outside) | A person with access | It arrives | 7 days, or 1 day for a report about a release |
+| A yes to work from [some origins](origins.md#rights-of-each-origin) | The operator | Another agent has approved the item | 7 days |
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
 | A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
@@ -45,6 +46,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | An outside system that's down | Its owner | The first call fails | 1 hour |
 | The end of a [fault](/knowledge/engineering/faults/) in afakt | Whoever has its alarm, or else afakt | The fault starts | 1 hour |
 | The end of a [pause](#pauses) | Whoever paused it | The pause starts | 7 days |
+| A reason to [look into a problem](../problem-management/problems.md#when-somebody-looks-into-it) | Nobody, until there's another case | The newest case arrives | 90 days |
 | Nothing | afakt, with the next step | The last wait ends | 10 minutes |
 
 The limits are first guesses. Real numbers have to come from use. Waits for other work have none, because the other one has its own.
@@ -72,11 +74,11 @@ Somebody can pause a work item or a pull, with a reason. That's also possible fo
 
 **Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
 
-**Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. If afakt ends a launch by itself, nothing pauses.
+**Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
 
-**Stopping everything doesn't pause each piece of work.** [Safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
+**Only the operator can end a pause of their own.**
 
-**Only the operator can end a pause of their own.** Anybody who may work in the project can end any other.
+**An agent never ends the pause of another agent.** Otherwise, one that did damage could start itself again. A pause from [containment](../change-management/permission.md#containment) ends with its incident, or when the operator says so. Whoever set any other pause can end it, and so can a person who may work in the project.
 
 ## The list for one person
 
@@ -85,6 +87,7 @@ One list shows a person everything that waits for them, across projects:
 - incidents and alarms that an agent has handed over to them, and those that only they can close,
 - questions that they have to answer, with the [sign-offs](questions.md#sign-offs) among them,
 - text from strangers that somebody has to accept,
+- improvements and other work that needs their yes,
 - reviews that wait for their verdict,
 - fixes and drafts of their own pulls,
 - their own pauses that are past the limit.

@@ -6,6 +6,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -19,6 +20,8 @@ import (
 	domain "go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
+
+const timeLimit = "time-limit"
 
 const claude, harnessFailed = "claude", "harness-failed"
 
@@ -54,11 +57,13 @@ func TestRunnerArguments(t *testing.T) {
 		var calls [][]string
 
 		runner := agent.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, argv []string,
+			_ context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
+			data io.ReadSeeker, argv []string,
 			stdin io.Reader, _, _ io.Writer,
 		) (string, int, error) {
 			input, err := io.ReadAll(stdin)
-			if err != nil || string(input) != request.Prompt || !sameLocalOptions(opts, wantOpts) {
+			if err != nil || string(input) != request.Prompt || !sameLocalOptions(opts, wantOpts) ||
+				bundle != nil || data != nil {
 				trial.Fatalf("options %+v, input of %d bytes: %v", opts, len(input), err)
 			}
 
@@ -115,7 +120,9 @@ func TestRunnerCapture(t *testing.T) {
 		{0, nil, true, domain.Succeeded, ""}, // The status arrived in time.
 		{-1, workload.ErrNotStarted, false, domain.Failed, "workload-not-started"},
 		{-1, io.ErrUnexpectedEOF, false, domain.Lost, "exit-unknown"},
-		{-1, workload.ErrNotStarted, true, domain.TimedOut, "time-limit"},
+		{-1, workload.ErrNotStarted, true, domain.TimedOut, timeLimit},
+		{-1, workload.ErrNotCheckedOut, false, domain.Failed, "repository-not-copied"},
+		{-1, workload.ErrNotCheckedOut, true, domain.TimedOut, timeLimit},
 	}
 
 	rapid.Check(t, func(trial *rapid.T) {
@@ -131,7 +138,7 @@ func TestRunnerCapture(t *testing.T) {
 		var log strings.Builder
 
 		runner := agent.Runner{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
-			_ context.Context, _ workload.LocalOptions, _ []string,
+			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 			_ io.Reader, stdout, stderr io.Writer,
 		) (string, int, error) {
 			outputs = writeChunks(trial, [2]io.Writer{stdout, stderr})
@@ -140,8 +147,9 @@ func TestRunnerCapture(t *testing.T) {
 		}}
 		result := runner.Launch(ctx, launch("go"))
 		// The reason of a failed start goes to the log. The word below has none of it.
-		unstarted := end.code < 0 && errors.Is(end.err, workload.ErrNotStarted)
-		if strings.Contains(log.String(), workload.ErrNotStarted.Error()) != unstarted {
+		unstarted := errors.Is(end.err, workload.ErrNotStarted) ||
+			errors.Is(end.err, workload.ErrNotCheckedOut)
+		if strings.Contains(log.String(), fmt.Sprint(end.err)) != unstarted {
 			trial.Fatalf("log of %v: %q", end.err, log.String())
 		}
 
@@ -228,7 +236,7 @@ func TestRunnerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 
 	result := agent.Runner{Run: func(
-		runCtx context.Context, _ workload.LocalOptions, _ []string,
+		runCtx context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 		_ io.Reader, _, _ io.Writer,
 	) (string, int, error) {
 		cancel()
@@ -242,5 +250,90 @@ func TestRunnerCancelled(t *testing.T) {
 
 	if result.Outcome != domain.Lost || result.ExitCode != nil {
 		t.Fatalf("%+v", result)
+	}
+}
+
+// data is a bundle's file that notes its end.
+type data struct {
+	*strings.Reader
+
+	closed *bool
+}
+
+func (d data) Close() error {
+	*d.closed = true
+
+	return nil
+}
+
+// Safety: a launch with a repository gets the bundle of its commit, or no workload.
+func TestRunnerRepository(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		limit  time.Duration
+		err    error
+		runs   int
+		reason string
+	}{
+		{time.Hour, nil, 1, ""},
+		{time.Hour, io.ErrUnexpectedEOF, 0, "repository-unavailable"},
+		{0, context.DeadlineExceeded, 0, timeLimit},
+	} {
+		checkRepository(t, test.limit, test.err, test.runs, test.reason)
+	}
+}
+
+// checkRepository launches with a repository whose download ends with failure.
+func checkRepository(
+	t *testing.T, limit time.Duration, failure error, wantRuns int, reason string,
+) {
+	t.Helper()
+
+	request := launch("prompt")
+	request.RepositoryCommit = strings.Repeat("a", 40)
+
+	var (
+		log    strings.Builder
+		runs   int
+		closed bool
+	)
+
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	result := agent.Runner{
+		Log: slog.New(slog.NewTextHandler(&log, nil)),
+		Repository: func(
+			_ context.Context, launchID, commit string,
+		) (workload.BundleInfo, io.ReadSeekCloser, error) {
+			var info workload.BundleInfo
+
+			info.Source = commit
+
+			asked := [2]string{launchID, commit}
+			if asked != [2]string{request.LaunchID, request.RepositoryCommit} {
+				t.Errorf("asked for %q of %q", commit, launchID)
+			}
+
+			return info, data{strings.NewReader("bundle"), &closed}, failure
+		},
+		Run: func(
+			_ context.Context, _ workload.LocalOptions, bundle *workload.BundleInfo,
+			data io.ReadSeeker, _ []string, _ io.Reader, _, _ io.Writer,
+		) (string, int, error) {
+			runs++
+
+			if bundle == nil || bundle.Source != request.RepositoryCommit || data == nil || closed {
+				t.Errorf("ran with %+v, closed: %t", bundle, closed)
+			}
+
+			return "id", 0, nil
+		},
+	}.Launch(ctx, request)
+
+	cancel()
+
+	if result.Reason != reason || runs != wantRuns || closed != (failure == nil) ||
+		strings.Contains(log.String(), request.LaunchID) != (failure != nil) {
+		t.Errorf("%+v after %d runs, closed: %t, and logged %q", result, runs, closed, &log)
 	}
 }

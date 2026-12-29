@@ -128,11 +128,14 @@ A **hold** keeps new attempts away from a target. It has a reason, an author, an
 | --- | --- | --- |
 | An [incident](../incident-management/incidents.md) | Changes to the environments that it affects, except for its own | When the product works again |
 | A failed release | The changes that would bring it into other environments | When somebody finds that the release wasn't the cause. A newer release has its own change, and doesn't end the hold |
+| The [budget](../service-levels/budgets.md#hold-on-deployments) of an objective has run out | Deployments of that product to that environment, except the ones for an incident or a problem | After 24 hours, or [before that](../service-levels/budgets.md#hold-on-deployments) if somebody solves the problems behind it |
 | A defect needs a repair first | One environment | With the first release that contains the repair |
 | The operator says so | What they choose, up to the whole project | Only when they say so |
 | [Safe mode](../fdir/responses.md#safe-mode) | Everything | With safe mode |
 
-**A hold never stops a running attempt,** because halfway is worse than either end. Somebody can also still finish or undo a [halfway](changes.md#failed-attempts) change while the hold is there. Stopping an attempt is a decision of its own. The operator makes it, or an agent that contains damage.
+**A hold never stops a running attempt,** because halfway is worse than either end. Somebody can also still finish or undo a [halfway](changes.md#failed-attempts) change while the hold is there. Stopping an attempt is a decision of its own.
+
+**Who can stop one?** The operator can, or an agent that contains damage. It's also part of [stopping everything](../fdir/responses.md#safe-mode). If a program is carrying out a step, it finishes that one first. With an agent, the end comes right away, and the result of the step is `unknown` until somebody has looked.
 
 ## Open questions
 
