@@ -33,6 +33,8 @@ x-afakt-code:
     names: [lockCheckInterval]
   - file: internal/adapter/outbound/store/records/ends.go
     names: [RecordOutcome, ConfirmEnd, claimant]
+  - file: internal/adapter/outbound/store/records/stops.go
+    names: [StopStart]
   - file: internal/adapter/inbound/supervisorlink/result.go
     names: [outcome, end, refuseClaim]
 ---
@@ -73,7 +75,7 @@ The server's lock on the database lasts as long as one connection. The server ch
 
 If the server can't save a worker report, it logs the database error with the report's trace ID. It answers 503 with `database-unavailable` if the connection is still open. From reading the code, a save can still finish after the server loses its lock because the check runs separately. A named worker logs `worker report failed` with `couldn't save the report`, or with `No afakt server answers on this computer` once the server has ended. It goes on running and tries again every ten seconds. Nobody has to restart it.
 
-Messages about how a start ended get the same 503. The worker repeats them until the server answers, and a repetition doesn't change the record. No worker sends one yet.
+Messages about how a start ended get the same 503, and the worker repeats them until the server answers. A stop of a start fails with `internal-error` or `timeout`, and the person tries it again. A repeated message or stop doesn't change the record. No worker sends such messages yet.
 
 There's one exception to the stop. If `AFAKT_POSTGRES_URL` leads through a service that shares connections, such as PgBouncer, and `AFAKT_POSTGRES_DIRECT_URL` isn't set, the server has no lock. A stand-in showed at `202186ead` that the server keeps running and connects again. Without the lock it still refuses worker reports with `workers-unavailable`.
 

@@ -12,6 +12,7 @@ go_library(
         "result.go",
         "size.go",
         "start.go",
+        "stop.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/domain/worker",
     visibility = ["//:__subpackages__"],

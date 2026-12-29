@@ -65,6 +65,10 @@ Once the virtual machine is gone, the worker posts the end to `/v1/starts/{id}/e
 
 A late or repeated end doesn't change anything, so a newer start of the same workload keeps its room.
 
+### Stop
+
+To stop a start, its owner calls `POST /api/v1/workloads/{id}/starts/{start}/stop`, with a `termination_grace` of up to 60 seconds in place of the default 10. That mark never goes away, so a second stop doesn't change anything, not even the grace. Without a claim, the start ends at once as `stopped`, with empty output, and gives its room back. After the claim, it keeps its room until the worker confirms the end, and the stop gets the next control number of that worker. Claims and stops share one sequence. An outcome that's already there doesn't change.
+
 ## Model request
 
 ![Model request path from the harness through the guest connection and the model endpoint to the LLM gateway](./model-request.d2)

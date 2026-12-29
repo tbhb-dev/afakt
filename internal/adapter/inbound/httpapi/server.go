@@ -71,6 +71,12 @@ type Server struct {
 		Start(ctx context.Context, projectID, workloadID, id string) (workload.Start, error)
 	}
 
+	// Stops records that somebody wants a start to stop.
+	Stops interface {
+		StopStart(ctx context.Context, projectID, workloadID, startID string,
+			grace time.Duration) error
+	}
+
 	Requests *Requests
 	Checks   Checks
 	Files    Files

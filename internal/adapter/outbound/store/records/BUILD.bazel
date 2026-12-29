@@ -23,6 +23,7 @@ go_library(
         "secret.go",
         "start_status.go",
         "starts.go",
+        "stops.go",
         "store.go",
         "worker.go",
         "workloads.go",

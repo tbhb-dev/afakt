@@ -27,6 +27,8 @@ const (
 
 // startsFake answers each message with err, and keeps what it got.
 type startsFake struct {
+	workers.Starts
+
 	outcome worker.OutcomeReport
 	end     worker.EndReport
 	err     error

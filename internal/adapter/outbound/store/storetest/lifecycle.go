@@ -26,6 +26,7 @@ func Lifecycle(t *testing.T, store records.Store, database *sql.DB, postgres boo
 	checkReportedStarts(t, fixture)
 	checkOutcomes(t, fixture)
 	checkEnds(t, fixture)
+	checkStops(t, fixture)
 }
 
 // lifecycle is a database with workers and their claimed starts.

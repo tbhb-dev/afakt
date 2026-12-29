@@ -7,6 +7,7 @@ package workers
 import (
 	"context"
 	"sync"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
 )
@@ -23,6 +24,10 @@ type Starts interface {
 	RecordOutcome(ctx context.Context, report worker.OutcomeReport) error
 	// ConfirmEnd ends a start and gives its room back.
 	ConfirmEnd(ctx context.Context, report worker.EndReport) error
+	// StopStart marks a start so that it stops. The notice is for the worker of a
+	// claimed start whose stop is new.
+	StopStart(ctx context.Context, projectID, workloadID, startID string,
+		grace time.Duration) (worker.Notice, error)
 }
 
 // Service takes reports on the server that holds the database lock.
@@ -44,6 +49,16 @@ func New(records Records) *Service {
 	return &Service{
 		Starts: nil, records: records, mu: sync.Mutex{}, latest: make(map[string]saved),
 	}
+}
+
+// StopStart asks a start of a workload to stop, with grace between TERM and
+// KILL. It's safe to repeat.
+func (s *Service) StopStart(
+	ctx context.Context, projectID, workloadID, startID string, grace time.Duration,
+) error {
+	_, err := s.Starts.StopStart(ctx, projectID, workloadID, startID, grace)
+
+	return err
 }
 
 // Report saves the report. On success the caller releases its hold on the

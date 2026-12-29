@@ -469,7 +469,7 @@ deps:
   in_httpapi:
     mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
-                  app_content,
+                  domain_worker, app_content,
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}

@@ -99,6 +99,11 @@ func otherAnswers() map[string][]asked {
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
+		"stopWorkloadStart": append([]asked{
+			{broken, false, false, nil, http.StatusBadRequest},
+			{"/broken", false, false, nil, http.StatusBadRequest},
+			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
+		}, common...),
 		"createWorkloadInput": append([]asked{
 			{"?size=x&digest=" + emptyDigest, false, false, nil, http.StatusBadRequest},
 			{
@@ -206,6 +211,7 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
+	server.Stops = &stopsFake{stops: nil, grace: 0, err: ask.fails}
 	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
 	server.Requests, server.Checks = new(Requests), Checks{}
 	server.Webhook = http.NotFoundHandler()
