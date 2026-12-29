@@ -163,6 +163,19 @@ func TestServerStartsWithoutStream(t *testing.T) {
 
 	state := stateFolder(t)
 	requireOK(t, os.WriteFile(filepath.Join(state, "nats"), nil, 0o600))
+	checkStreamFault(t, state, "event-stream-unavailable")
+}
+
+func TestServerStartsWithoutContent(t *testing.T) {
+	t.Parallel()
+
+	state := stateFolder(t)
+	serverStorage(t.Context(), t, state, "seal")
+	checkStreamFault(t, state, "content-store-unavailable")
+}
+
+func checkStreamFault(t *testing.T, state, fault string) {
+	t.Helper()
 
 	var logs bytes.Buffer
 
@@ -193,8 +206,10 @@ func TestServerStartsWithoutStream(t *testing.T) {
 	stop()
 	requireOK(t, <-done)
 
-	if !strings.Contains(logs.String(), "fault=event-stream-unavailable") {
-		t.Error("no report of the fault:", logs.String())
+	if !strings.Contains(logs.String(), "fault="+fault) ||
+		strings.Count(logs.String(), "fault=event-stream-unavailable")+
+			strings.Count(logs.String(), "fault=content-store-unavailable") != 1 {
+		t.Error("expected one report of", fault, logs.String())
 	}
 }
 
@@ -273,7 +288,7 @@ func withServer(ctx context.Context, t *testing.T, cfg config.Config, use func(c
 
 // Bazel supplies the NATS test program. Only that package has the connection to
 // the broker, which has no listener. Open its files only between runs of afakt.
-func externalEvent(ctx context.Context, t *testing.T, state, action string) {
+func serverStorage(ctx context.Context, t *testing.T, state, action string) {
 	t.Helper()
 
 	cmd := exec.CommandContext(ctx, "internal/adapter/outbound/nats/nats_test_/nats_test",
@@ -283,8 +298,8 @@ func externalEvent(ctx context.Context, t *testing.T, state, action string) {
 		"AFAKT_TEST_ACTION="+action)
 
 	output, err := cmd.CombinedOutput()
-	if err != nil || !bytes.Contains(output, []byte(action+" external event")) {
-		t.Errorf("%s external event: %v\n%s", action, err, output)
+	if err != nil || !bytes.Contains(output, []byte(action+" NATS data")) {
+		t.Errorf("%s NATS data: %v\n%s", action, err, output)
 	}
 }
 
@@ -302,8 +317,8 @@ func restartContext(t *testing.T) context.Context {
 	return ctx
 }
 
-// A clean restart with the same folder keeps the profile, the waiting workflow
-// and the external event. This covers the stop in records-after-restart.
+// A clean restart with the same folder keeps the profile, waiting workflow,
+// external event and workload input. This covers the stop in records-after-restart.
 func TestServerRestart(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
@@ -317,7 +332,7 @@ func TestServerRestart(t *testing.T) {
 		profileID = saveProfile(ctx, t, cfg.Folders.Store, secretstoretest.NewFake(0))
 		runID = startWaiting(ctx, t, conn)
 	})
-	externalEvent(ctx, t, cfg.Folders.Store, "publish")
+	serverStorage(ctx, t, cfg.Folders.Store, "publish")
 
 	withServer(ctx, t, cfg, func(conn client.Client) {
 		store, _, err := sqlite.Folder{State: cfg.Folders.Store, Log: nil}.Open(ctx)
@@ -334,7 +349,7 @@ func TestServerRestart(t *testing.T) {
 			t.Error("workflow after restart:", err)
 		}
 	})
-	externalEvent(ctx, t, cfg.Folders.Store, "read")
+	serverStorage(ctx, t, cfg.Folders.Store, "read")
 }
 
 const (
