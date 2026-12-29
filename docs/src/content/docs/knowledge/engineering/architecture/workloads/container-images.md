@@ -59,7 +59,7 @@ Any Linux image for the host's CPU works, including third-party ones. Specify it
 
 Images don't need a shell, an init program, or anything from afakt. afakt puts two programs into the container, the launcher and `catatonit`. Both [come from outside](container-init.md#afakts-files-in-a-container).
 
-**For agents, there's one condition:** the agent's harness has to be in the image. If it isn't, the server refuses the launch with a reason.
+**For agents, there's one condition:** the agent's harness has to be in the image. If it isn't, the server refuses to create the agent, with a reason.
 
 ### Alpine
 
@@ -319,7 +319,7 @@ The guest agent sets these variables for each task:
 | The registry doesn't answer | `create` fails if the server can't look up the digest. Later, the worker uses its cache, if it has the digest. If not, [another worker](scheduling.md#a-worker-that-cant-take-a-workload) gets the workload. For the private image, `create` fails in both cases, as it does when the server doesn't run |
 | A part doesn't match its digest | The worker deletes it and downloads it once more. After that, the start fails |
 | Unpacking fails, or takes too long | The start fails. The small virtual machine is gone, and nothing gets into the cache |
-| The harness isn't in the image | The server refuses the launch, and names the harness |
+| The harness isn't in the image | The server refuses to create the agent, and names the harness |
 | The disk isn't in the guest | `image_not_attached` from `container.create`. This is a bug in afakt |
 | A program doesn't trust the host's certificate | An error such as `unable to get local issuer certificate`. The program has its own list, and needs a setting of its own |
 
@@ -340,7 +340,7 @@ The guest agent sets these variables for each task:
 ## Open questions
 
 - **Do afakt's base images also exist without agents?** The recommendation is yes, as the public ones of today. A database or a test doesn't need an agent, and nobody has to sign in for them. The agents layer takes the private one by default, and every other workload gets the public one (proposed).
-- **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses a launch for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
+- **Are images allowed that don't start from afakt's, and how does an agent run in one?** The recommendation is to allow them, because everything that afakt needs comes from outside the image. Without a harness in the image, the server refuses to create the agent for now. Later, afakt could attach a disk with the harness and mount it for each launch. That would also bring a new version without a new image.
 - **Where does afakt unpack layers?** The recommendation is a small virtual machine on each worker. containerd in the guest can also [do it](https://github.com/containerd/containerd/blob/fcd43222d6b07379a4be9786bda52438f0dd16a1/docs/snapshotters/erofs.md). The project calls that experimental, and the guest would have to download the image. CI could do it for afakt's own images, but not for the ones of others. A program on the host is the simplest, and today's package works that way: it's Go code that never writes a file of the image to the host's file system. A bug in it would still be a bug in a process with the worker's rights, so it needs a sandbox like the proxy's at least.
 - **Which images does `debug --image` accept?** The recommendation is any image that a container could use, with a message that it takes longer. A list of finished ones would be faster, and too strict for an emergency.
 - **Do the certificate settings work with today's versions?** The tests ran on Alpine, and used older versions of the harnesses. Claude Code was still a Node.js program there, and is a program of its own now. The tests have to run again on both base images. For uv, two settings were on together, and newer versions may use the name `UV_TLS_CA_STORE`.

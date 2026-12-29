@@ -34,7 +34,7 @@ type: empty
 addons: [docker]
 ```
 
-On the command line, that's `--addon docker`, for `create`, `run`, and a launch that creates its own workload.
+On the command line, that's `--addon docker`, for `create`, `run`, and the creation of an agent.
 
 Without add-ons, there would be a special switch for Docker, and another one for the next case. With them, one mechanism covers the disk, the services, the rights, and the check that it all works.
 
