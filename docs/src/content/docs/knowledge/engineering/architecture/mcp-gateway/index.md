@@ -38,7 +38,7 @@ The **MCP gateway** is the part of `afakt server` that gives agents their tools.
 
 ## An example
 
-Two agents, one with Claude Code and one with Codex, each read an issue on GitHub and publish a page. The operator prepares that once. At a hidden prompt, they paste a token:
+Two agents, one with Claude Code and one with Codex, each read an issue on GitHub and publish a page. The operator prepares that once. At a hidden prompt, they paste a token that can only read `example/shop`:
 
 ```sh
 afakt secret create mcp-token github-read --url https://api.githubcopilot.com/mcp/readonly
@@ -82,7 +82,7 @@ What's different?
 | Where it runs | On the internet, over HTTPS | In the server's own process |
 | Who decides after the gateway | That server, by its credential | [afakt's API](../mcp/index.md#identity-and-rights), by the agent's rights |
 
-The alternative is a second address beside the gateway. It would need grants, limits, and records of its own, and somebody could forget a check there. How do others do it? In a comparison of 16 gateways, eight had tools for their own product, and all but one of those treat them like any other server's.
+The alternative is a second address beside the gateway. It would need grants, limits, and records of its own, and somebody could forget a check there. In a comparison of 16 gateways, eight had tools for their own product, and all but one of those treat them like any other server's.
 
 ## Later parts
 
@@ -107,7 +107,8 @@ The first version leaves these out:
 | Does a server belong to a project or to the whole installation? | To a project, like the [secret](../secrets/types.md#record-and-value) that it uses | All projects share one list, and a rule says which may use what |
 | Does the operator accept a server's tools, and again after a change? | Yes. Agents keep the accepted text meanwhile | There's less to do, and a server can change what every agent reads |
 | Do `mcp_servers` and `afakt_tools` go to the top of the agent spec? | Yes, because they're rights. Today's plan has `mcp_servers` among the harness's settings | A right stands among wishes for the harness |
-| Does `afakt_tools` also give the permission in the API? | Yes | The operator has to set both |
-| Which token does GitHub's server get? | One that can only read. Pushes and pull requests are still [steps of afakt](../audit/actions.md#github) | Agents can write on GitHub in the operator's name |
+| Does a tool of afakt's own also give the permission in the API? | Yes, in both fields of the spec | The operator has to set both |
+| Which token does GitHub's server get? | One that can only read, and only [selected repositories](trust.md#changes-to-the-threat-model). Pushes and pull requests are still [steps of afakt](../audit/actions.md#github) | A stranger's issue can get private code out, or agents write in the operator's name |
+| Does a call without a rule fail? In the approved requirement on [standing answers](../../../../../../requirements/server/standing-answer.yaml), the case `no-rule` expects a question | Yes, for tools behind the gateway, and only that case changes. Nobody can answer a question yet, and silence must not become a yes | The gateway needs approvals first |
 | Does the first version have approvals? | No. The server refuses a spec with one | The first useful version comes later |
 | May the operator's own Claude Code, outside a workload, use afakt's tools? | [Not at first](../mcp/index.md#clients-outside-a-workload) | The API needs a sign-in before that |

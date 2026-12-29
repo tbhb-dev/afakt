@@ -37,15 +37,15 @@ These fields join the [agent spec](../agents/spec/fields.md). `mcp_servers` move
 
 - **The server checks both fields at the agent's creation.** For an unknown server or group, or a tool that nobody accepted, the answer is `400` with the field, and afakt doesn't create the agent.
 - **afakt writes groups out into tools** and stores the result with the agent's [rights](../agents/identity.md#rights-fixed-at-creation). A tool that joins the group later isn't among them. For each server, the rights have its ID, so another one under the same name later gives nobody a right.
-- **A group also gives the permissions that its tools need in the API.** Tools of other servers never do.
+- **A tool of afakt's own also gives the permission that it needs in the API,** from a group or by its name under `afakt`. Tools of other servers never do.
 - **An agent profile has the same fields,** once [profiles](../agents/execution.md#the-agent-profile) exist. They're the default for its agents, and also the limit. A spec with more gets `400`.
-- **Later launches of the agent have the same tools,** also with another harness.
+- **A launch gets the tools of the profile in force,** also with another harness. A task's profile never changes. A conversation's can, and may add tools for later launches.
 
 ## The tools of a launch
 
-The list has the tools from the agent's rights, with the [accepted text](servers.md#accepted-tools) from the moment when afakt bound the launch. What the current rules forbid isn't on it. A slow server can't hold an agent up, because the gateway makes the list alone.
+The list has the tools from the agent's rights, with the [accepted text](servers.md#accepted-tools), as both were when afakt bound the launch. What the current rules forbid isn't on it. A slow server can't hold an agent up, because the gateway makes the list alone.
 
-**The list never grows during a launch,** because [Codex reads it only once](../../../../../../constraints/codex-mcp-session.yaml). It can shrink, for example when the operator deletes a server. A harness may go on showing such a tool, and its next call then fails.
+**The list never grows during a launch,** because [Codex reads it only once](../../../../../../constraints/codex-mcp-session.yaml). It can shrink, for example when the operator deletes a server or takes a tool out of the profile. A harness may go on showing such a tool, but its next call fails.
 
 A tool on the list *may* be callable. Whether one call goes through can depend on its arguments.
 

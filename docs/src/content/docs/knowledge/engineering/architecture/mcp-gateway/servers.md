@@ -13,6 +13,7 @@ x-afakt-relations:
   describes:
     - ../../../../../../requirements/server/accepted-tools.yaml
     - ../../../../../../requirements/server/tool-credential-one-address.yaml
+    - ../../../../../../requirements/server/tool-credential-only-gateway.yaml
     - ../../../../../../constraints/agy-tool-names.yaml
 ---
 
@@ -47,9 +48,9 @@ This page is a proposal. An agent can only use servers that the operator has add
 3. Once a day, afakt lists the tools again and compares them. `afakt mcp server check NAME` does it at once.
 4. After a change, `list` and `view` say so. `afakt mcp server update NAME --accept-tools` shows the difference and stores a new list.
 
-Until then, agents go on with the old list. They don't see a new tool. For a changed one, they see its old description, and a call that no longer fits gets the server's own error. **If a tool does something else under the same description, afakt can't notice.**
+Until then, agents don't see a new tool. For a changed one, they see the old description, and a call that no longer fits gets the server's own error. **If a tool does something else under the same description, afakt can't notice.**
 
-When afakt binds a launch, it notes the number of each server's list. [The launch's tools](calls.md#the-tools-of-a-launch) are then the same until its end, also after a restart of the server.
+When afakt binds a launch, it notes the number of each server's list. Until its end, [the launch's list](calls.md#the-tools-of-a-launch) then never grows and keeps its texts, also after a restart of the server.
 
 ## Names of tools
 
@@ -71,23 +72,26 @@ A credential is an ordinary [secret](../secrets/index.md) of one of these new ty
 | Type | Value | Renewal |
 | --- | --- | --- |
 | `mcp-token` | A token, which goes out as `Authorization: Bearer`, or in the header that `--header` specifies | The operator [rotates](../secrets/rotation.md#rotation-by-a-person) it |
-| `mcp-login` | A sign-in with OAuth | The server renews it |
+| `mcp-login` | A sign-in with OAuth, and the address for its renewal | The server renews it |
 
-**The address is part of the stored value.** With `--url`, it goes into the secret store beside the token. The gateway sends a value to that host and to no other. Somebody who can write to the database could point a server's row at their own computer, and still wouldn't get the token.
+**The address is part of the stored value.** It goes into the secret store beside the token, with the header's name. The gateway sends a value only if scheme, host, port, path, and query all match. Somebody who can write to the database then can't have the token sent to their own computer, or from `/mcp/readonly` to `/mcp/` on the same host.
 
 - **The gateway needs a [grant](../secrets/access.md#grants) for the value.** Its purpose is `tool-calls` for the calls of a launch through one server, and `tool-list` for listing the tools.
+- **These secrets work only through the gateway.** A list `credentials` is going to join the workload spec, for secrets that afakt's proxy adds to a workload's requests. The server [refuses](../../../../../../requirements/server/tool-credential-only-gateway.yaml) an `mcp-token` or `mcp-login` there. Otherwise, a workload could use one past its grants and records.
 - **To check a new credential,** its provider lists the server's tools with it.
-- **All agents share the credential.** The other server sees one account, and only afakt's records tell which agent called. Give a token no more rights than the work needs.
+- **All agents share the credential.** The other server sees one account, and only afakt's records tell which agent called. Give a token only the rights that the work needs, on GitHub for [selected repositories](trust.md#changes-to-the-threat-model).
 - **The gateway never puts a credential into an answer.** It doesn't search the answers of a server for one either, [as with models](../workloads/network-credentials.md#the-answer).
 
 ### Sign-in
 
-Harnesses can't finish a sign-in during a run. Outside a run, the sign-in belongs to the vendor's program, and afakt doesn't act as that. What signs in then? The `afakt` command does, as a client of its own:
+Harnesses can't finish a sign-in during a run. The `afakt` command signs in instead, as a client of its own and never as a vendor's program:
 
 1. On their own computer, the operator runs `afakt secret create mcp-login NAME --url URL`. A browser opens with the service's sign-in.
-2. For the client's ID, it takes the one from `--client-id`, or registers itself if the service allows that. The newest standard prefers a client that describes itself at a public address, and afakt doesn't have one.
-3. Afterward, the browser comes back to the command, or the operator pastes the address.
-4. Over the Unix socket, the result goes to the server, and never to the screen.
+2. For the client's ID, the command takes the one from `--client-id`, or registers itself if the service allows that.
+3. Afterward, the browser comes back to the command, or the operator pastes the address. This sign-in uses Proof Key for Code Exchange (PKCE), and the command checks `state`.
+4. Over the Unix socket, the server gets the result and the service's address for renewals. Neither appears on the screen.
+
+**A renewal goes only to that stored address.** It's often on another host, and gets the most valuable part of the sign-in. For that reason, afakt never looks it up again. The deny list applies there too, and afakt follows no redirect.
 
 ### Expired credentials
 
@@ -98,4 +102,4 @@ Harnesses can't finish a sign-in during a run. Outside a run, the sign-in belong
 | The renewal fails, or the service refuses a token | The state is `needs-credential`. Calls get an [error that says so](protocol.md#errors), and the operator gets an [alarm](plan.md#faults-and-alarm) |
 | The credential is fine, and may not do this | The agent gets the service's answer |
 
-Tools of other servers go on meanwhile. After `afakt secret rotate`, the next call uses the new version, without a new launch.
+Tools of other servers go on meanwhile. After `afakt secret rotate`, the next call uses the new version.

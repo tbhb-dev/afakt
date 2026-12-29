@@ -6,7 +6,7 @@ tags:
 x-afakt-id: 01mb1cv6w0f13rfagb1v6afm1g
 x-afakt-requirement-status: draft
 x-afakt-ears:
-  if: an agent calls a tool that its stored rights or the current rules don't allow
+  if: an agent calls a tool that its current rights or the current rules don't allow
   system: server
   shall: refuse the call, and send nothing to the tool's own server
 x-afakt-reason: A harness can call a tool that its list doesn't show, so leaving it out of the list isn't enough.
@@ -25,4 +25,4 @@ x-afakt-verification:
   narrowed:
     method: test
     level: part
-    shows: While a launch runs, somebody adds a rule against a tool. The launch's next call of that tool fails.
+    shows: While a launch runs, somebody adds a rule against one tool, and takes another one out of the conversation's profile. The launch's next call of each fails.

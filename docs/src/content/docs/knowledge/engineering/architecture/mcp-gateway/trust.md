@@ -22,7 +22,7 @@ This page is a proposal. **The gateway protects credentials and afakt's own oper
 
 This is true even if an attacker controls the whole workload:
 
-- **Credentials for MCP servers don't leave afakt's server,** except to their own address. In a trial, a search of the disks and environments of 12 runs didn't find any.
+- **Credentials for MCP servers don't leave afakt's server,** except to the addresses stored with them. In a trial, a search of the disks and environments of 12 runs didn't find any.
 - **Whoever wants to use such a credential has to go through the gateway.** Each use then has a decision and a record.
 - **An agent needs a right for each of afakt's own operations,** and [the API checks it once more](../mcp/index.md#identity-and-rights).
 - **A workload can't act as another one.** Its identity comes from the connection, and the request can't change it.
@@ -43,9 +43,9 @@ The [threat model](../../security/threat-model/index.md) describes what the code
 
 | Threat | Controls | Residual |
 | --- | --- | --- |
-| **Hostile answer:** an issue or another result has instructions for the agent | Grants for each tool, tokens that only read, and the virtual machine | The agent can follow them with every right that it has. afakt doesn't scan answers, because a scan misses some |
+| **Hostile answer:** a stranger's issue tells the agent to read a private repository and send it out | Grants for each tool, the virtual machine, and a token for selected repositories only. A token that only reads isn't enough, because [egress is open](#not-protected) | The agent can follow it with every right that it has, and send out all that it can read. afakt doesn't scan answers, because a scan misses some |
 | **Changed tool:** a server puts instructions into a description, or its tool does something else | Agents get the [accepted text](servers.md#accepted-tools), and the operator sees each difference | A tool can do something else under the same description |
-| **Stolen credential:** somebody gets a token from afakt's server, or from the service | The value is only in the secret store, and goes only to its own address. Each server has a token of its own | Whoever takes over afakt's server gets each token. It works until the operator ends it at the service |
+| **Stolen credential:** somebody gets a token from afakt's server, or from the service | The value is only in the secret store, and goes only to the addresses stored with it. Each server has a token of its own | Whoever takes over afakt's server gets each token. It works until the operator ends it at the service |
 | **Credential in an answer:** a server quotes the token | Tokens with only the rights that the work needs | The agent can use that service without the gateway |
 | **Way around a rule:** a call uses another spelling of an argument, or the older protocol | One decision for each version, and strict reading. The gateway sends only what it decided about | A server can read an argument in a way that nobody expects |
 | **Address inside the network:** a server's name leads there | The deny list at each connection, without redirects | A service at a public address that trusts afakt's computer |

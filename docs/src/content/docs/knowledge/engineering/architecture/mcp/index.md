@@ -15,7 +15,7 @@ sidebar: {label: Overview, order: 0}
 
 With **afakt's MCP server**, an agent can use afakt itself, for example to publish a page as an artifact. Some operations of afakt's API become tools there. Agents get to it through the [MCP gateway](../mcp-gateway/index.md) and not in another way, because it's a server like any other. **Everything here is a proposal, and none of it exists yet.**
 
-![An agent calls a tool that creates an artifact. The gateway checks the agent's grant and writes a row. Then it hands the call to afakt's MCP server, with the identity of the agent and its launch. That server turns the call into a request to the API, inside the same process. The API checks the agent's rights and writes its own audit record before it acts. For a large file, a command in the workload sends it to an address that a tool returned, over the same connection.](./overview.d2)
+![An agent calls a tool that creates an artifact. The gateway checks the agent's grant and writes a row. Then it hands the call to afakt's MCP server, with the identity of the agent and its launch. That server turns the call into a request to the API, inside the same process. The API checks the agent's rights and writes its own audit record before it acts. For files, a command in the workload sends a request to the API itself, which makes the same checks.](./overview.d2)
 
 [Tools](tools.md) says how an operation becomes a tool, what agents read, and how large content gets in and out. The builds are in [the gateway's plan](../mcp-gateway/plan.md#order-of-the-builds).
 
@@ -30,7 +30,7 @@ With **afakt's MCP server**, an agent can use afakt itself, for example to publi
 | Way | For |
 | --- | --- |
 | A tool | Steps that the model chooses, such as creating an artifact |
-| A command in the workload | Files, and steps of a script. [`af`](../05-building-block-view.md) can use the same operations once `api.afakt.internal` is open to workloads |
+| A command in the workload | Files, and steps of a script. [`af`](../05-building-block-view.md) uses the same operations, once `api.afakt.internal` is open to workloads |
 | Only the API and `afakt` | Whatever controls agents, such as secrets, rules, MCP servers, agent profiles, workers, and the audit log. **These never become tools** |
 
 ## Identity and rights
@@ -39,7 +39,7 @@ With **afakt's MCP server**, an agent can use afakt itself, for example to publi
 
 The API then decides again. The gateway has checked whether this agent may call this tool. The API checks whether it may do this with this artifact, in this project. That second check also covers other ways to the API, such as `af`.
 
-- **An agent can't widen its rights with a tool.** They come from its creation, and there's no tool that changes them.
+- **An agent can't widen its rights with a tool.** They come from its profile, and no tool changes that.
 - **An agent that starts another one can't give it more than it has itself,** such as further tools or LLM profiles. This is for later, because no tool of the first version starts agents.
 - **In the [audit record](../audit/record.md#the-actor) of the operation, the launch is the actor.** The trace ID connects it to the gateway's row.
 
@@ -55,7 +55,7 @@ A group is a short name for some tools, for [`afakt_tools`](../mcp-gateway/calls
 | `questions` | A question to the operator | Later |
 | `agents` | Starting other agents, and reading their results | Later |
 
-For single tools, a spec uses `mcp_servers` with the name `afakt`.
+For single tools, a spec uses `mcp_servers` with the name `afakt`, which gives the same permissions as a group. A profile also has `artifacts.read` and `artifacts.write`. Where they and the tools differ, the narrower one counts.
 
 ## Clients outside a workload
 
