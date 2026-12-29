@@ -25,7 +25,7 @@ sidebar: {label: Order of work, order: 2}
 
 | Step | Contents | Needs |
 | --- | --- | --- |
-| 1. Reports | A worker reports on `link.sock`, and the server keeps the list. `afakt worker list` shows it | Nothing |
+| 1. Reports | A new table for workers. A worker reports on `link.sock`, and the server keeps the list. `afakt worker list` shows it. The server opens the socket on Linux too, and without the LLM gateway | Nothing |
 | 2. Placement | The waiting list, the scheduler, the reservations, and the claim. The API gets the needs and loses the field `worker` | 1 |
 | 3. Free memory | Workers also report the memory and disk space that are free, and the scheduler compares with that | A trial of how to measure it on macOS, Linux, and Windows |
 | 4. More than one workload on a worker | The limit of one goes, and reservations alone decide | 3 |
@@ -42,6 +42,8 @@ Preferences, closeness to a cached image, and quotas come when somebody needs th
 - **A busy worker beside a free one:** the next launch starts on the free one.
 - **One Mac and one Linux computer:** a launch that needs macOS waits for the Mac. A launch that runs anywhere goes to the Linux computer meanwhile.
 - **A worker stops between the reservation and the claim:** the launch runs once, on another worker. After its return, the first worker boots nothing.
+- **A report between the claim and the boot:** the reservation is still there afterwards.
+- **A second scheduler on the same database:** the same room never goes to two workloads.
 - **A restart of the worker** at each point between the claim and the end: it never has two workloads in one place, and no room stays reserved for a workload that's gone.
 - **A restart of the server** while launches wait: they start in the same order as without it.
 
@@ -52,11 +54,12 @@ Before step 1, the content of this proposal moves to a page of its own in the [w
 | Text | Today | Proposed |
 | --- | --- | --- |
 | [`no-worker-fits`](../../../../../requirements/server/no-worker-fits.yaml), its check `never-enough-memory` | A worker with 32 GB can take a launch that needs 32 GB | The check compares with what the worker offers, which is less than its memory |
-| [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml) and [`launch-order`](../../../../../requirements/server/launch-order.yaml) | A free slot | Room for the launch, because a slot has no size |
+| The requirements that speak of a slot: [`worker-that-fits`](../../../../../requirements/server/worker-that-fits.yaml), [`launch-order`](../../../../../requirements/server/launch-order.yaml), [`waiting-launch`](../../../../../requirements/server/waiting-launch.yaml), [`change-launch-priority`](../../../../../requirements/server/change-launch-priority.yaml), [`drop-waiting-launch`](../../../../../requirements/server/drop-waiting-launch.yaml), [`spare-the-only-mac`](../../../../../requirements/server/spare-the-only-mac.yaml), and [`nothing-starts`](../../../../../requirements/server/nothing-starts.yaml) | A free slot | Room for the launch, because a slot has no size |
 | [Placement](../../terms/placement.md) and [agent dispatcher](../../terms/agent-dispatcher.md) | The dispatcher picks the worker | The scheduler picks it, for every workload |
 | [Agent launch slot](../../terms/agent-launch-slot.md) | A launch gets a slot first and then a worker | The term goes. A reservation already includes its worker |
 | [Agent execution](../../engineering/architecture/agents/execution.md#launches-in-the-servers-database), step 2, and the [runtime view](../../engineering/architecture/06-runtime-view.md) | The same order | The dispatcher waits for the scheduler |
-| [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) | Begins with `provisioning`. `create` prints the ID when a worker has the workload | Begins with `waiting`, and `create` prints the ID at once |
+| [Workload lifecycle](../../engineering/architecture/workloads/lifecycle.md) | Begins with `provisioning`. `create` prints the ID when a worker has the workload. The warm pool counts against what a worker can run | Begins with `waiting`, and `create` prints the ID at once. The worker gives up machines of the pool when a workload needs their memory |
+| `--worker` in [agent execution](../../engineering/architecture/agents/execution.md) and [`agent-request-check`](../../../../../requirements/command-line-tool/agent-commands/agent-request-check.yaml) | A required option of `afakt agent exec` | The options for the needs |
 
 ## Differences from earlier drafts
 

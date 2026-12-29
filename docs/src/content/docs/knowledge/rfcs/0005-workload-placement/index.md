@@ -39,7 +39,7 @@ sidebar: {label: Overview, order: 0}
 
 | Part | What it does | State |
 | --- | --- | --- |
-| List of workers | Keeps each worker's capabilities, room, and last report | The table `workers` exists, and no code uses it |
+| List of workers | Keeps each worker's capabilities, room, and last report | New. An earlier table `workers` was unused, and a migration dropped it |
 | Check of a request | Compares the needs with every registered worker | New |
 | Waiting list and reservations | Say what waits, since when, and which worker has room reserved for what | New |
 | Scheduler | Picks a worker for each waiting workload | New |
