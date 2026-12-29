@@ -17,12 +17,12 @@ x-afakt-verification:
   held-lock:
     method: test
     level: part
-    shows: Something holds the lock that each start needs, while a launch waits and a slot is free. The alarm comes within four minutes and says who holds the lock.
+    shows: Something holds the lock that each start needs, while a launch waits and a worker has room for it. The alarm comes within four minutes and says who holds the lock.
   full:
     method: test
     level: part
-    shows: While other launches use the slots that fit, a launch waits for ten minutes and the server doesn't raise an alarm.
+    shows: While other launches take up the workers that fit, a launch waits for ten minutes and the server doesn't raise an alarm.
   account-limit:
     method: test
     level: part
-    shows: A slot is free, and the only waiting launch needs an account whose usage limit lasts another hour. The server doesn't raise an alarm.
+    shows: A worker has room, and the only waiting launch needs an account whose usage limit lasts another hour. The server doesn't raise an alarm.

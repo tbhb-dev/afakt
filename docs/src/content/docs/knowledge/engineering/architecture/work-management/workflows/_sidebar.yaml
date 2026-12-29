@@ -2,4 +2,5 @@
 # Copyright Tony Burns
 
 ---
-hidden: true
+label: Workflows
+order: 9

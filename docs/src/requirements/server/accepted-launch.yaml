@@ -5,9 +5,9 @@ tags:
 x-afakt-id: 01mam9vhtye2990fcx1m36sp9c
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: the server accepts a launch request
+  when: the server accepts a new agent
   system: server
-  shall: answer with the request's ID, and from then on show the state of the request and its launch
+  shall: answer with the IDs of the agent and its launch, and from then on show the state of both
 x-afakt-reason: Without a record, a lost launch looks like one that nobody asked for.
 x-afakt-relations:
   derived-from:
@@ -17,7 +17,7 @@ x-afakt-verification:
   server-ends:
     method: test
     level: whole
-    shows: The server ends right after its answer. After a restart, a client that asks for that ID gets the state, and the ID of the launch when there is one.
+    shows: The server ends right after its answer. After a restart, a client that asks for either ID gets its state.
   before-the-worker:
     method: test
     level: part

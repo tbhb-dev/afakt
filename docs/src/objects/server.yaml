@@ -48,8 +48,8 @@ x-afakt-object:
           means: Commands can't get to the server.
           help: ../content/docs/knowledge/engineering/faults/server-folder-deleted.md#what-to-do
         model_socket:
-          words: Socket for model requests
-          means: Agents in local workloads can't use their model.
+          words: Socket for workloads and workers
+          means: New connections for model requests and repository downloads fail.
           help: ../content/docs/knowledge/engineering/faults/model-socket-missing.md#what-to-do
     Version:
       kind: metadata
