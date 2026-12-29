@@ -1,0 +1,14 @@
+---
+type: Constraint
+sources:
+  - resource: https://antigravity.google/docs/mcp.md
+    title: Antigravity's page on MCP servers. It doesn't have the limit, which a trial with version 1.6.1 showed on 2026-12-19
+x-afakt-id: 01mb1cv6wyfc99myeh4apqqqa5
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: Antigravity's command `agy`
+  fact: allows 64 characters from letters, digits, `-`, and `_` in the full name of a tool, which starts with `mcp_` and the server's name
+x-afakt-consequence: An agent never sees a tool with another name, and `agy` tells only its log. The gateway for the Model Context Protocol (MCP) has the name `afakt` there. That leaves 54 characters for a tool behind it.
+x-afakt-platforms:
+  - Linux
+x-afakt-look-again: A version of `agy` that shows its model each tool as a function of its own
