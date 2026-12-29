@@ -170,7 +170,7 @@ func frontendPort(ctx context.Context, folder string, log *slog.Logger) (int, er
 		err = checkFree(ctx, port)
 	}
 
-	if err == nil && port > 0 {
+	if err == nil {
 		return port, nil
 	}
 
