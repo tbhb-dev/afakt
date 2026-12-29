@@ -149,6 +149,12 @@ runs:
         host="${CACHE_URL#*://}"
         host="${host%%[:/]*}"
         echo "::add-mask::${host}"
+        # A run on main fetches Bazel's tools beside this step. Meanwhile, the checks
+        # below find the line too slow. The job waits for the fetch anyway.
+        for ((i = 0; i < 60; i++)); do
+          pgrep -f 'bazel fetch' >/dev/null || break
+          sleep 5
+        done
         # The log is public, so this has no address.
         times='first byte after %{time_starttransfer} s, %{size_download} bytes in %{time_total} s\n'
         if [[ "${JOINED}" != "success" ]] ||
