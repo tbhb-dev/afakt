@@ -69,6 +69,17 @@ If the worker goes away during a run, the caller loses the agent's output and ex
 - No worker polls the selected queue. A stopped worker, a [Mac that sleeps](mac-sleeps.md), or a mismatched queue name or namespace can leave a launch waiting.
 - The worker is busy. It runs one launch at a time. A later launch waits for it, and fails if the worker is still busy an hour after its submission. One run can last longer than that.
 - The activity runs past its deadline or stops sending heartbeats. A worker crash or lost connection can keep Temporal from receiving them.
+- The server with the built-in Temporal is away for more than some seconds, after [a crash](server-crash.md) or a stop, while the worker keeps running. The Temporal library in the worker ends the agent if a heartbeat doesn't get through within 10 seconds. It also gives up on a result that it can't deliver within some seconds.
+
+The last cause has trials on Linux with the real server, a folder for data, and a stand-in for the agent. At `fdce40029`, a `SIGKILL` ended the server, and a new one started on the same folder:
+
+| The agent | The next server started after | The launch |
+| --- | --- | --- |
+| Ran through the outage | 0 or 5 seconds | Succeeded |
+| Ran through the outage | 12, 20, or 200 seconds | Was `lost` |
+| Ended 1 second after the `SIGKILL` | 6 or 21 seconds | Was `lost` |
+
+In an earlier trial at `97af0234a`, an agent also got through 8 seconds, and a result got through 5 seconds. In each trial at `fdce40029`, the same worker process connected to the new server and took a new launch. Nobody has tried this with a worker on another computer, or with a real agent.
 
 The embedded Temporal test reproduces empty queues, a stalled runner and a missed heartbeat with short timeouts. Probability is 2, a guess.
 
@@ -85,7 +96,7 @@ A worker has an hour from the submission to take the launch. If it comes back af
 A read of the launch's result answers 202 while its workflow is open. After that, the outcome is `timed-out` or `lost`, with a reason such as one of these:
 
 - `activity-not-started`: no worker ran it.
-- `heartbeat-timeout-workload-may-still-run`: the worker stopped sending heartbeats during the run.
+- `heartbeat-timeout-workload-may-still-run`: the worker stopped sending heartbeats during the run, or the server was away for more than some seconds. A read says this about a minute after the last heartbeat.
 - `execution-timeout-workload-may-still-run`: the time ran out, and a worker may have had the launch. The server also says this if it can't read the launch's history.
 
 After a run times out or loses its exit status, the worker may log `agent workload remains after launch` or `agent workload removal could not be confirmed`, with the workload ID.
@@ -107,8 +118,8 @@ If the worker itself ends a run as `timed-out` or `lost` and knows the workload'
 1. [Read the launch's result](../../../manual/reference/commands/afakt/afakt-server-start.1.md#read-the-result-of-a-launch), and save any output in it.
 2. If the reason, a warning, or the slot error says that a workload may remain, look for it [on the worker's computer](workload-left-running.md#what-to-do). You can't undo `delete`, which ends everything in it and removes its files, so [copy what you need](main-process-ends-first.md#what-to-do) first.
 3. Check that the worker runs and polls the right queue in the server's current Temporal namespace. The server's log lines have the current `temporal` and `namespace`. With the built-in Temporal, the namespace is always `afakt`. Its address stays the same if the server has a folder for data, unless another program has the port at a start, or the file with the port is missing or damaged. Without such a folder, each start changes the address and [loses the earlier launches](agent-result-lost.md).
-4. If the worker still runs, [check it for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker) before you stop it. Save the launch's files, and wait until it ends. Stopping the worker ends the launch and deletes those files. Do this also after a 404, which doesn't show that the worker is free.
-5. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, or the server with the built-in Temporal has restarted, start the worker again with the same name. After a restart of that server, [the steps for its launches](agent-result-lost.md#what-to-do) apply too. Launches still in the queue run after that, if you submitted them less than an hour before the worker takes them.
+4. If the worker runs with the right values and takes launches, leave it running, and go on with step 6. Before you stop a worker that still runs, [check it for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save the launch's files, and wait until it ends. Stopping the worker ends the launch and deletes those files. Do this also after a 404, which doesn't show that the worker is free.
+5. A remote worker keeps the address of its [SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker), so restart the forward first if it leads to an old address. Then, if the worker stopped or has the wrong values, start it again with the same name. A restart of the server alone isn't a reason, if the address is the same: in tests, a worker on the server's computer connected again by itself. If a worker on another computer doesn't take launches after that, start it again too. After a restart of a server with the built-in Temporal, [the steps for its launches](agent-result-lost.md#what-to-do) apply too. Launches still in the queue run after that, if you submitted them less than an hour before the worker takes them.
 6. Read the result again. As long as the answer has status 202, the launch is still in the queue or at work, so don't send another one: both would run.
 7. If the launch has ended without the result that you need, you can send it again. Unless the reason is `activity-not-started` or `repository-unavailable`, the agent may have done part of it already.
 

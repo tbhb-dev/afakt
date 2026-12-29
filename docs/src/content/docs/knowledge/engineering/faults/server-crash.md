@@ -19,9 +19,13 @@ x-afakt-tests:
     shows: real-service
   - test: "internal/cmd/afakt/llm/profile/create/create_test.go#TestAfterCreate"
     shows: stand-in
+  - test: "internal/adapter/outbound/temporalserver/restart_test.go#TestRestart"
+    shows: stand-in
+  - test: "internal/bootstrap/worker/worker_internal_test.go#TestServerKilled"
+    shows: stand-in
 x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
-  can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md, secret-create-interrupted.md, agent-result-lost.md]
+  can-cause: [socket-left-behind.md, restart-during-create.md, server-away-during-request.md, secret-create-interrupted.md, agent-result-lost.md, remote-worker-unavailable.md]
 x-afakt-code:
   - file: internal/bootstrap/server/run.go
     names: [runServer]
@@ -45,9 +49,11 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. If the server is away for too long, an agent gives up, and afakt removes the workload of its launch with the files. Severity is 4, because people lose that work.
+No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. If the server is away for too long, an agent gives up, and afakt removes the workload of its launch with the files. With the built-in Temporal, a running launch [ends as `lost`](remote-worker-unavailable.md#cause) sooner, after some seconds without the server. Severity is 4, because people lose that work.
 
-The built-in Temporal keeps the history of the launches in the server's folder for data. Tests end the server by force, and it starts again with its own database. They don't look at a launch, so nobody knows if a crash loses a part of the history. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay. But each restart, also after a normal stop, loses the repositories of the queued launches, because the server keeps only in memory which commit each one gets. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
+**With a folder for data,** the built-in Temporal keeps the history of the launches there. After a `SIGKILL` and a new start with the same folder, the server still has its launches and their results, and Temporal has the same address and namespace. A test shows this on Linux, with a worker that keeps running. The worker connects again by itself. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay.
+
+Each restart, also after a normal stop and with any Temporal, loses the repositories of the queued launches, because the server keeps only in memory which commit each one gets. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
 
 With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
 
@@ -57,7 +63,7 @@ Saved secrets and LLM profiles stay. A server [saves a secret](../../../manual/r
 
 A bug in afakt or in one of the libraries, or the system ending the process to free memory. Closing the terminal while the server starts ends it at once too, because it handles the hangup signal only while it listens. From then on, it [finishes its requests first](../../../manual/reference/commands/afakt/afakt-server-start.1.md#description).
 
-At `00763aa28`, a test killed the server's own code, and [the model requests failed](server-away-during-request.md). At `3d2074c6e`, a restart of the real server lost [the result of a finished launch](agent-result-lost.md), because the built-in Temporal had its history only in memory then. No trial used a bug. Nobody has seen a running server crash by itself, so probability is 2. That's a guess.
+At `00763aa28`, a test killed the server's own code, and [the model requests failed](server-away-during-request.md). A test in the repository kills the real server while a stand-in for an agent runs, and starts it again at once. All launches from before keep their results or get one. At `3d2074c6e`, a restart of the real server lost [the result of a finished launch](agent-result-lost.md), because the built-in Temporal had its history only in memory then. No trial used a bug. Nobody has seen a running server crash by itself, so probability is 2. That's a guess.
 
 ## Prevention
 
@@ -83,7 +89,7 @@ The process ends with a Go crash report. afakt doesn't start it again. In the Do
 
 1. Outside the Docker deployment, start the server again.
 2. If a command failed with `server-stopped`, do what its message says.
-3. If the server uses the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do) for its launches and workers. They start with a check of each worker. An agent can still be at work after the crash, and a restart of its worker deletes its files.
+3. If the server uses the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do) for its launches and workers. With a folder for data, leave the workers running, unless Temporal has a new address. A restart of a worker ends the launch that it runs, and deletes its files.
 
 ### Not built yet
 
