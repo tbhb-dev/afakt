@@ -34,7 +34,7 @@ The operator decided that later steps start from a snapshot, and approved the re
 
 The condition `Stored` is true once the server has the disks too. Before that, `status.worker` is the only place with them.
 
-**A snapshot only has files.** Command, environment, credentials, LLM profile, owner, and lease come from the new workload's own spec. Memory isn't part of it, nor is any volume in memory.
+**A snapshot only has files.** Command, environment, credentials, owner, and lease come from the new workload's own spec. A one-off workload's spec names its LLM profile too. For a task or conversation, [the server picks one](agents.md#llm-profiles), as for any other instance. Memory isn't part of it, nor is any volume in memory.
 
 **It leaves out the disks of [input and output](input-output.md).** The new workload has its own.
 

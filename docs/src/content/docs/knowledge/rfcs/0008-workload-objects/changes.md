@@ -43,7 +43,7 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `work-management/workflows/build/`, `work-management/pulls.md` | The [stages](snapshots.md#the-build-workflow) in place of `committing` and `pushing`, and no more open question about checks before the push |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
-Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, a refused push, an output that failed or got lost, an output that waits for the server, an input whose digest the server no longer has, and an input that a guest refuses. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
+Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover a conversation that won't load under another account, saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, a task that has used up its continuations, a snapshot whose copy or upload fails, a worker that's lost before it has stored one, a hook that fails or changes files, a refused push, an output that failed or got lost, an output that waits for the server, an input whose digest the server no longer has, and an input that a guest refuses. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
 
 ## Requirements
 
@@ -58,6 +58,7 @@ Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the
 | `server/delete-busy-workspace` | Removed. A workspace goes with its workload, and never alone |
 | `server/delete-workspace-key`, `server/keep-workspace-images` | The key of each disk goes with the workload. Images wait for the design of prebuilt workspaces |
 | `run-rm` | No earlier workspace that it could keep |
+| `command-line-tool/workload-commands/same-as-server` | No exception for the workspace after a delete or a prune, because both ways now delete it |
 | `command-line-tool/workload-commands/delete-command/delete-keeps-workspace` | Removed. The delete takes the workspace too, and can take a snapshot first |
 | `command-line-tool/workload-commands/copy-repository-in`, `create-command/failed-repository-copy`, `server/no-git-without-repository`, `server/repository-from-the-record`, `workload/workspace-writable` | The [sources of a workspace](workspaces.md#sources), and its owner |
 | `server/request-without-launch`, `launch-of-a-stream` | The boot is an instance, and the case of `start --hold` goes |
@@ -89,6 +90,7 @@ afakt needs new requirements for these:
 - afakt deletes files by age, and never those that a workload still needs.
 - An interrupted task goes on with its conversation, or starts over, as `continuationPolicy` says.
 - A changed harness gets what every harness before it left behind, as `continuationPolicy` says.
+- A conversation goes on under another account, with its transcript in a file if the harness or the provider refuses to load it.
 - A removed credential stops working under the running instance.
 - A task continues once after a crash, and a conversation waits.
 - A snapshot never changes, and has the files of one moment on every disk.

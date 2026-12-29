@@ -76,7 +76,7 @@ Only the server creates an instance, when:
 - somebody creates a workload,
 - a conversation gets a message and its workload has no instance,
 - a task continues after a crash, once by default,
-- a task goes on after its provider's limit has passed,
+- an account reaches its limit during a launch, and the work goes on with [another one from the agent's list](agents.md#llm-profiles) at once, or after the limit has passed if none is free,
 - a change needs a new instance, as [the table](#effect-of-a-change) says,
 - a start fails before the main process ran, and the workload tries again.
 

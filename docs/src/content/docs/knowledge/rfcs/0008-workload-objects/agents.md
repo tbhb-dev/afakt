@@ -167,7 +167,7 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 What does a new launch know about the ones before it? `spec.continuationPolicy` decides that. Tasks and conversations both have it, and `Session` is the default for both.
 
 - **For a task,** it applies after a crash, a provider's limit, or an outage. Nobody can change it after the creation.
-- **For a conversation,** it applies after a change that restarts the harness or moves it to another account, and a caller can change it together with the profile. It never matters after a break or a crash, because the same harness then loads its own conversation again.
+- **For a conversation,** it applies after a change that restarts the harness, and a caller can change it together with the profile. It never matters after a break or a crash, because the same harness then loads its own conversation again. It doesn't matter for a new account either. The conversation then [always goes on](#between-two-accounts), because the server may have picked that account by itself.
 
 | `continuationPolicy` | The new launch gets |
 | --- | --- |
