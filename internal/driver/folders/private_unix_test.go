@@ -8,6 +8,7 @@ package folders_test
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,22 +17,12 @@ import (
 	"go.tbhb.dev/afakt/internal/driver/folders"
 )
 
-func TestPrepareDirectory(t *testing.T) {
-	t.Parallel()
+// readable returns a folder, a directory in it that others can read, and a link to that.
+func readable(t *testing.T) (string, string, string) {
+	t.Helper()
 
 	root := t.TempDir()
 	open, link := filepath.Join(root, "open"), filepath.Join(root, "link")
-
-	mode := func() os.FileMode {
-		t.Helper()
-
-		info, err := os.Stat(open)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		return info.Mode().Perm()
-	}
 
 	err := errors.Join(
 		os.Mkdir(open, 0o700),
@@ -42,14 +33,35 @@ func TestPrepareDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err = folders.PrepareDirectory(link)
-	if err == nil || mode() != 0o755 {
-		t.Errorf("symbolic link: %v, mode %v", err, mode())
+	return root, open, link
+}
+
+func mode(t *testing.T, path string) os.FileMode {
+	t.Helper()
+
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+
+		return 0
+	}
+
+	return info.Mode().Perm()
+}
+
+func TestPrepareDirectory(t *testing.T) {
+	t.Parallel()
+
+	_, open, link := readable(t)
+
+	err := folders.PrepareDirectory(link)
+	if err == nil || mode(t, open) != 0o755 {
+		t.Errorf("symbolic link: %v, mode %v", err, mode(t, open))
 	}
 
 	err = folders.PrepareDirectory(open)
-	if err != nil || mode() != 0o700 {
-		t.Errorf("repair: %v, mode %v", err, mode())
+	if err != nil || mode(t, open) != 0o700 {
+		t.Errorf("repair: %v, mode %v", err, mode(t, open))
 	}
 
 	// Root owns this directory.
@@ -60,6 +72,38 @@ func TestPrepareDirectory(t *testing.T) {
 	err = folders.PrepareDirectory("/")
 	if err == nil || !strings.Contains(err.Error(), `"/" must belong to the current user`) {
 		t.Errorf("another user's directory: %v", err)
+	}
+}
+
+// A change of permissions gets one warning, with the use and without the path. A new
+// directory, one that's private already, and one that's refused get none.
+func TestPrepareAndWarn(t *testing.T) {
+	t.Parallel()
+
+	var logged strings.Builder
+
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	root, open, link := readable(t)
+
+	err := folders.PrepareAndWarn(t.Context(), log, link, "socket")
+	if err == nil || logged.Len() != 0 {
+		t.Errorf("symbolic link: %v, log %q", err, logged.String())
+	}
+
+	for _, path := range []string{open, open, filepath.Join(root, "new")} {
+		err = folders.PrepareAndWarn(t.Context(), log, path, "socket")
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	const want = `level=WARN msg="changed a folder's permissions" folder=socket ` +
+		"before=drwxr-xr-x after=drwx------\n"
+
+	got := logged.String()
+	if !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 ||
+		strings.Contains(got, root) {
+		t.Errorf("log: %q", got)
 	}
 }
 

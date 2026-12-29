@@ -8,6 +8,7 @@ package folders
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 )
 
@@ -53,6 +54,26 @@ func PrepareDirectory(path string) error {
 	}
 
 	return secure(path)
+}
+
+// PrepareAndWarn does what [PrepareDirectory] does, and warns when that changed the
+// permissions of a directory that was there. The warning names the directory by its use,
+// because logs don't contain paths.
+func PrepareAndWarn(ctx context.Context, log *slog.Logger, path, use string) error {
+	before, _ := os.Lstat(path)
+
+	err := PrepareDirectory(path)
+	if err != nil {
+		return err
+	}
+
+	after, _ := os.Lstat(path)
+	if before != nil && after != nil && before.Mode() != after.Mode() {
+		log.WarnContext(ctx, "changed a folder's permissions", "folder", use,
+			"before", before.Mode().String(), "after", after.Mode().String())
+	}
+
+	return nil
 }
 
 // CheckSocket refuses a path that is too long for a Unix socket on this system.

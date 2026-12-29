@@ -214,28 +214,14 @@ func explain(err error) error {
 	}
 }
 
-// prepareFolder makes afakt's own folder private when the socket is in it, and warns when
-// that changed its permissions. It leaves any other folder alone, such as /tmp.
+// prepareFolder makes afakt's own folder private when the socket is in it. It leaves any
+// other folder alone, such as /tmp.
 func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 	if s.Socket == "" || filepath.Dir(s.Socket) != filepath.Clean(s.Runtime) {
 		return nil
 	}
 
-	before, _ := os.Lstat(s.Runtime)
-
-	err := folders.PrepareDirectory(s.Runtime)
-	if err != nil {
-		return err
-	}
-
-	after, _ := os.Lstat(s.Runtime)
-	if before != nil && after != nil && before.Mode() != after.Mode() {
-		// Logs don't contain paths.
-		log.WarnContext(ctx, "changed a folder's permissions", "folder", "socket",
-			"before", before.Mode().String(), "after", after.Mode().String())
-	}
-
-	return nil
+	return folders.PrepareAndWarn(ctx, log, s.Runtime, "socket")
 }
 
 // serveAll ends every listener when the first one ends.
