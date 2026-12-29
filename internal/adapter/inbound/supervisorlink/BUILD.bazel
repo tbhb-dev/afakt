@@ -11,6 +11,7 @@ go_library(
     srcs = [
         "claim.go",
         "output.go",
+        "preparation.go",
         "refusals.go",
         "report.go",
         "repository.go",
@@ -40,6 +41,7 @@ go_test(
         "export_test.go",
         "output_internal_test.go",
         "output_test.go",
+        "preparation_internal_test.go",
         "refusals_internal_test.go",
         "report_internal_test.go",
         "repository_test.go",

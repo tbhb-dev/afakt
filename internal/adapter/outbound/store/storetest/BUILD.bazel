@@ -26,6 +26,7 @@ go_library(
         "outcomes.go",
         "outputs.go",
         "parts.go",
+        "preparation.go",
         "properties.go",
         "removal.go",
         "secretaudit.go",

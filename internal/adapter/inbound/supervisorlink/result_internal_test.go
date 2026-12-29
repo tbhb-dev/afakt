@@ -33,7 +33,16 @@ type startsFake struct {
 	end     worker.EndReport
 	claimed worker.Claim
 	answer  worker.ClaimAnswer
+	needs   worker.Preparation
 	err     error
+}
+
+func (s *startsFake) Preparation(context.Context, worker.Claim) (worker.Preparation, error) {
+	if s.err != nil {
+		return worker.Preparation{}, s.err
+	}
+
+	return s.needs, nil
 }
 
 func (s *startsFake) ConfirmEnd(_ context.Context, report worker.EndReport) error {

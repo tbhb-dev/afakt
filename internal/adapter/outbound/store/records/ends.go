@@ -82,10 +82,10 @@ func (s Store) lockRun(
 }
 
 // startWorkload returns the workload of a start, which never changes.
-func startWorkload(ctx context.Context, transaction *sql.Tx, start string) (string, error) {
+func startWorkload(ctx context.Context, from querier, start string) (string, error) {
 	var parent string
 
-	err := transaction.QueryRowContext(ctx,
+	err := from.QueryRowContext(ctx,
 		"SELECT workload_id FROM workload_starts WHERE id=$1", start).Scan(&parent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", workload.ErrNotFound

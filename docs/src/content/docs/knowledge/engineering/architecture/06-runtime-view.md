@@ -57,6 +57,10 @@ In each report on `link.sock`, a named worker can list the starts that it has. F
 
 The server keeps the first time that it gets for a main process, and neither a later report nor an older one can move it. It accepts a report with a start that it doesn't know, or that belongs to another worker. The database has no column for the phase or for the progress of a preparation yet.
 
+### Preparation
+
+Before the claim, the worker asks `/v1/starts/{id}/preparation` what to prepare, with its ID, its run, and the reservation number. The answer has the image reference as the workload's caller wrote it, the digest that the start records for it, the size of the guest, and the disks. It never has the command, the environment, the input, a folder of a repository, or a credential. The server refuses any other sender before it looks at the image, and it refuses a start without a digest with `image-not-resolved`. No route creates such a start yet, so nothing records a digest.
+
 ### Claim
 
 Before a worker boots anything, it claims the start on `link.sock`, at `/v1/starts/{id}/claim`, with its ID, its run, and the reservation number. In one transaction, the server stores the run, the worker's next control number, the time, the deadline, and the workload's first claim. The workload's disks are then on that worker. Only after the commit does the answer go out, with a receipt.

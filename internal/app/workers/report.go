@@ -23,6 +23,8 @@ type Records interface {
 type Starts interface {
 	// Claim gives a reserved start to a worker, or says what stands.
 	Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error)
+	// Preparation returns what a worker needs to prepare a start that it holds.
+	Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error)
 	// ReportAnswer returns what the answer to a saved report says.
 	ReportAnswer(ctx context.Context, report worker.Report) (worker.Answer, error)
 	// RecordOutcome stores how a main process ended. The start keeps its room.
