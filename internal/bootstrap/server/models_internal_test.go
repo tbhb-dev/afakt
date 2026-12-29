@@ -413,7 +413,8 @@ func TestFailureDuringSave(t *testing.T) {
 	service := secrets.New(store, values, store, &fakeLock{nil}, log, deploymentOf(t, store))
 	//nolint:exhaustive // As in secretProviders.
 	claude := map[secret.Type]secrets.Provider{secret.ClaudeCodeOAuthToken: fakeClaude(nil)}
-	homes, refusal := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store, cfg.PostgresURL != "")
+	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
 	creator := secrets.NewCreator(service, claude, homes, refusal)
 	gateway := newGateway(log, llmprofiles.New(store, store, service), provider(), nil)
 

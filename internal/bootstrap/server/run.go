@@ -160,7 +160,8 @@ func runLocked(
 		return fmt.Errorf("server: %w", err)
 	}
 
-	homes, refusal := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store, cfg.PostgresURL != "")
+	homes, err := vendortool.PrepareSignIns(ctx, log, cfg.Folders.Store)
+	refusal := secrets.Refusal(cfg.PostgresURL != "", err)
 	creator := secrets.NewCreator(service, providers, homes, refusal)
 	// The API and the gateway share it, and so the values that it has in memory.
 	profiles := llmprofiles.New(store, store, service)

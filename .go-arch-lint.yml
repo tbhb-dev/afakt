@@ -534,7 +534,7 @@ deps:
                   driver_process, driver_terminal]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [app_secrets, domain_secret, drv_folders, out_vendortool,
+    mayDependOn: [domain_secret, drv_folders, out_vendortool,
                   driver_process, s_capture, s_testkit]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}

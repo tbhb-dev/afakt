@@ -53,6 +53,21 @@ type Creator struct {
 	renewals  map[string]*renewal
 }
 
+// Refusal says why a server can create no secrets, or returns nil. postgres says that its
+// database is PostgreSQL, and prepared is what preparing the folders for vendors' tools
+// returned. The server's log has that error, and the reason doesn't, because it can name
+// a path.
+func Refusal(postgres bool, prepared error) error {
+	switch {
+	case postgres:
+		return ErrPostgres
+	case prepared != nil:
+		return secret.ErrSecretStoreUnavailable
+	default:
+		return nil
+	}
+}
+
 // NewCreator returns a Creator backed by service, providers, and homes. A non-nil
 // refusal is the reason why this server can create no secrets.
 func NewCreator(
