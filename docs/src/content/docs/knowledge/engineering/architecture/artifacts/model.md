@@ -36,9 +36,9 @@ An artifact is one record in one project. It has a title and any number of versi
 | `id` | `artifact_` and 26 characters. The last 16 are random, and afakt never uses an ID twice |
 | `project` | The project that it's in. That never changes |
 | `title` | Up to 200 characters, without line breaks. It can change, and it doesn't have to be unique |
-| `owner` | An agent, or the project after a [promotion](access.md#promotion) |
-| `created_by`, `created_at` | The first maker. That stays after a promotion |
-| `newest_version` | A number, from 1 on |
+| `owner` | The agent that created it. After a [promotion](access.md#promotion), it's the project. An artifact that a person creates belongs to the project from the start |
+| `createdBy`, `createdAt` | The first maker. That stays after a promotion |
+| `newestVersion` | A number, from 1 on |
 | `kind` | `page`, `document`, `image`, `data`, or `other`. It follows from the entry file of the newest version, and nobody sets it. Lists use it for an icon and a filter |
 | `revision` | Grows with every change to the record, for `ETag` and `If-Match` |
 
@@ -55,8 +55,9 @@ Agent tasks and agent conversations get separate records, in a design of their o
 | `files` | The list of files. Each entry has the path, the SHA-256 digest, the size, and the media type |
 | `base` | The version that this one builds on. The first has none |
 | `note` | One line about the change, up to 200 characters, if the maker gave one |
-| `made_by` | The agent and its launch from the server's own records, or the person |
-| `created_at` | The time on the server |
+| `restricted` | Whether the viewer [shows only text and images](serving.md#artifacts-of-an-agent-that-cant-send-anything-out). It comes from the maker's network rules at the publish |
+| `madeBy` | The agent and its launch from the server's own records, or the person |
+| `createdAt` | The time on the server |
 
 - **Each version is complete.** An upload always has every file, also those that didn't change. They don't take more room, because [the store](storage.md#names-in-the-store) has each content once in a project.
 - **The same files again don't make a version.** If the files, the entry, and the base are those of the newest version, the server returns that one. For that reason, a client can repeat an upload after a lost answer.
@@ -92,7 +93,7 @@ Get it with: af artifact download artifact_01mb1byvtef3tsmbymgjc1dtx0 --to newes
 Put your change into it, and upload it with --base 3.
 ```
 
-The JSON form has `newest_version`, `made_by`, and `created_at` as fields. The agent merges, because only it knows what it wanted to change. afakt never merges files. It doesn't lock an artifact either, because an agent that crashes would leave the lock behind.
+The JSON form has `newestVersion`, `madeBy`, and `createdAt` as fields. The agent merges, because only it knows what it wanted to change. afakt never merges files. It doesn't lock an artifact either, because an agent that crashes would leave the lock behind.
 
 **The check and the new version are one transaction.** If ten uploads arrive with `--base 2`, one becomes version 3.
 

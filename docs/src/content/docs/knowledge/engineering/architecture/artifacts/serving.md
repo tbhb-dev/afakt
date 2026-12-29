@@ -83,9 +83,10 @@ A variant with a second host name for the files lost. The page could then keep i
 
 The address shows the **viewer**, a small page from afakt. It has one line with the title, the version, and its maker, and below that a frame with the artifact.
 
-1. The browser requests `/` with the cookie of [its session](#signing-in).
-2. It gets the viewer. The frame's address in there starts with `/_afakt/files/GRANT/`. `GRANT` is a random value of 128 bits for this session and this version. It counts only at the host name of this artifact.
-3. Inside the frame, the entry file loads its images and scripts with relative addresses. These are below the same `GRANT`.
+1. The browser requests `/`, and gets the viewer. That page is the same for every artifact, without any detail of this one.
+2. With both halves of [its session](#halves-of-a-session), the viewer asks `/_afakt/viewer/open` for the artifact. It gets the title, the maker, the version, and a `GRANT`. That's a random value of 128 bits for this session and this version. At another artifact's host name, it doesn't count.
+3. Then it adds the frame, with an address that starts with `/_afakt/files/GRANT/`.
+4. Inside the frame, the entry file loads its images and scripts with relative addresses. These are below the same `GRANT`.
 
 **The value in the path takes the place of a cookie.** The frame has the attribute `sandbox` without `allow-same-origin`. The browser then treats its page as a stranger to every site, and [a cookie doesn't come with each request](../../../../../../constraints/sandboxed-page-cookies.yaml) from it. Chromium and Firefox left it out for all files in the trial, and WebKit for modules and data files. The page can read the value in its own address. That gives it nothing new, because the value opens only the files of its own version, and only during the session.
 
@@ -110,13 +111,13 @@ What the viewer does with an entry file depends on its [media type](model.md#med
 | `/data/tests.csv` | The viewer, with that file |
 | `/?version=2`, `/data/tests.csv?version=2` | The same for version 2, also after a newer one |
 | `/_afakt/files/GRANT/…` | A file, for the frame only. As a whole page, it leads to the viewer |
-| `/_afakt/download/…` | A file as a download, with the session's cookie. It never opens as a page |
-| `/_afakt/viewer/…` | The viewer's own files, and the question for the newest version |
+| `/_afakt/download/GRANT/…` | A file as a download. It never opens as a page |
+| `/_afakt/viewer/…` | The viewer's own files, and its questions for the artifact and the newest version |
 | `/_afakt/enter` | The sign-in |
 
 - **A relative link between two files works,** because the paths below `GRANT` are the paths of the version. The address at the top doesn't change with it.
 - **An anchor such as `#results` works too.** The viewer passes it on to the frame.
-- **A deleted artifact and an expired version answer `410`,** with a page from afakt. A file that the newest version no longer has gets the same answer, with a link to the version that had it.
+- **For a deleted artifact or an expired version, the viewer's question gets `410`,** and the viewer says so. For a file that the newest version no longer has, it also links to the version that had it.
 
 ## Signing in
 
@@ -130,7 +131,13 @@ What the viewer does with an entry file depends on its [media type](model.md#med
 
 1. The code has 128 random bits. It works once, for 30 seconds, and for this artifact only. The server keeps only its hash.
 2. The browser posts it to `/_afakt/enter`. That keeps it out of addresses and the browser's history.
-3. The server sets a cookie for this host only, and leads on to the page that the person wanted.
+3. The server sets a cookie for this host only. Its answer is a small page of afakt that puts a key into the browser's storage. Then it leads on to the page that the person wanted.
+
+### Halves of a session
+
+**A cookie alone opens nothing,** as [in the web UI](../web-ui/auth.md#the-halves-of-a-session). [A program on another port can get it](../../../../../../constraints/cookies-shared-by-ports.yaml), if a page sends the browser to the artifact's name there. That program doesn't get the key, which belongs to the name and the port.
+
+With each question, the viewer sends the key as a header. The server compares both halves, and only then gives out a `GRANT`. Files need nothing else. Can the page in the frame read the key? No, because it has no access to the storage. Artifacts and the web UI use the same code for all this.
 
 | The cookie | |
 | --- | --- |
@@ -139,7 +146,6 @@ What the viewer does with an entry file depends on its [media type](model.md#med
 | Ends | After 12 hours, or with the web UI's session, the artifact, or the person's right to read it |
 
 - **The web UI's cookie never gets to this address,** because it's another host.
-- **[A program on another port can get this cookie](../../../../../../constraints/cookies-shared-by-ports.yaml),** if a page sends the browser to the artifact's name there. It has to know the ID for that. With the cookie, it can read this one artifact, and only through this computer's own server.
 - **Artifacts need a server that knows who asks.** They're never open to a whole private network, unlike the [first version of the web UI](../web-ui/auth.md#without-a-sign-in). On one computer, the command is enough for that, so artifacts don't have to wait for the web UI's sign-in.
 - **Sessions are in the server's memory,** as those of the web UI on the same computer. After a restart, a person opens the artifact again. A deployment with more than one server needs them in the database.
 - **An agent never opens the address.** It has no session, and a workload [can't connect to the server's address](../workloads/network-ingress.md#agents-and-other-programs-in-the-workload). It uses `af artifact download`.
@@ -151,8 +157,8 @@ The listener has a router and a port of its own, with nothing of the API on it. 
 | Check | Refuses |
 | --- | --- |
 | `Host` is the name of an artifact below the domain in the settings | A page that points its own name at the server |
-| The viewer and the downloads need the cookie. `Sec-Fetch-Site` is `same-origin` or `none`, except for a link that opens a whole page with `GET` | Requests from another artifact's page |
-| A file needs a valid `GRANT` of this artifact, and its page only opens in a frame (`Sec-Fetch-Dest`) | A file as a page of its own, outside the frame |
+| The viewer's questions need the cookie and the key. `Sec-Fetch-Site` is `same-origin` or `none`, except for a link that opens a whole page with `GET` | Requests from another artifact's page, or from a program on another port that has the cookie |
+| A file and a download need a valid `GRANT` of this artifact. A file's page only opens in a frame (`Sec-Fetch-Dest`) | A file as a page of its own, outside the frame |
 | `POST` only to `/_afakt/enter` | Everything that would change something |
 
 The other direction needs a check too. The web UI's backend already [refuses each request from another page](../web-ui/bff.md#checks-of-each-request), and an artifact's page is one.
@@ -213,6 +219,8 @@ All three also have `X-Content-Type-Options: nosniff`, `X-DNS-Prefetch-Control: 
 ### Artifacts of an agent that can't send anything out
 
 The network filter brings this rule with it. As long as egress is open, an agent can send out its content directly, and the gaps don't add anything. With a profile whose [network rules](../workloads/network-policies.md) close egress, the viewer only shows files that can't make a request. That means plain text and images made of pixels, such as PNG. Markdown and tables appear as plain text. HTML and SVG stay stored, and the viewer doesn't show them, because both can contain scripts or links.
+
+**Each version keeps its rule** in the field `restricted`, also when a person restores it. A promotion, a new profile, or the deletion of the agent doesn't change it. If another agent publishes the next version, that agent's network rules count, because it also read what's in there.
 
 A person can download such a file. Before that, the viewer says that the page can send out its content once it's open. A download has no frame and none of the policy's headers, so it isn't a safer way to look at the file. The operator can allow HTML for one profile.
 

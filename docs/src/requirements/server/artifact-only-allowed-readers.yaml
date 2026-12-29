@@ -16,7 +16,7 @@ x-afakt-verification:
   no-session:
     method: test
     level: part
-    shows: Without a cookie, with a cookie of another artifact, and with one that has ended, no request gets a file, a title, or the number of a version.
+    shows: The viewer asks with only the cookie, then with only the key, and then with a session that has ended or is for another artifact. Each time, the server refuses without a detail of the artifact. Files need a valid grant.
   used-code:
     method: test
     level: part

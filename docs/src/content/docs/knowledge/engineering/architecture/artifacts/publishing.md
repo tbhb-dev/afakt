@@ -70,10 +70,10 @@ Each exists once, as a use case of the server. A route, a command, and a tool on
 | `list` | Optional owner, `kind`, and whether it's promoted | Artifacts, the newest change first, in pages | None |
 | `view` | Artifact, optional version | The record, its versions, and the list of files | `version-expired` |
 | `download` | Artifact, and optionally a version or a path | The files | `version-expired` |
-| `edit` | Artifact, `title`, `revision` | The record | `revision-outdated` |
-| `delete` | Artifact, `revision`, and `purge` for a person | Nothing | `revision-outdated` |
+| `edit` | Artifact, `title`, `revision` | The record | `revision-mismatch` |
+| `delete` | Artifact, `revision`, and `purge` for a person | Nothing | `revision-mismatch` |
 | `restore` | Artifact, an older version, `base` | The new version | `version-outdated`, `version-expired` |
-| `promote` | Artifact, `revision` | The record | `already-promoted` |
+| `promote` | Artifact, `revision` | The record | `already-promoted`, `revision-mismatch` |
 
 Any of them can also fail with `not-found`, `not-allowed`, `store-unavailable`, `store-full`, or `audit-unavailable`. An artifact of [another project](access.md#who-may-do-what) is `not-found`. The commands and tools also take an address in place of an ID, because a person may paste one into a prompt.
 
@@ -140,7 +140,7 @@ The result has `artifacts` too, and gives for each name the artifact and the ver
 1. The main process ends, and the guest hasn't unmounted its disks yet.
 2. With `fs.list`, the supervisor lists each path, and then reads one file after the other with `fs.read`. It stops at the limit. The guest reads as the run user, and doesn't follow links.
 3. Next, the worker sends the files to the server's store for workload content. It keeps them until the server has confirmed them. [The patch](../workspaces/contents.md#the-patch-in-the-first-part) takes the same way.
-4. The agents layer [publishes](storage.md#publishing-a-version) each entry with the same use case as an upload. The version's `made_by` is the agent and its launch.
+4. The agents layer [publishes](storage.md#publishing-a-version) each entry with the same use case as an upload. The version's `madeBy` is the agent and its launch.
 
 These cases need a rule:
 

@@ -62,7 +62,7 @@ The [agent profile](../agents/execution.md#the-agent-profile) gets two settings:
 
 ## Who made a version
 
-Each version has its maker in `made_by`, and [the server](../agents/identity.md#attribution-of-a-request) finds that out by itself:
+Each version has its maker in `madeBy`, and [the server](../agents/identity.md#attribution-of-a-request) finds that out by itself:
 
 | Maker | What's recorded |
 | --- | --- |

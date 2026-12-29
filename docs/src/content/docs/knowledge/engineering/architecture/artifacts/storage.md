@@ -82,11 +82,11 @@ PREFIX/DEPLOYMENT_ID/PROJECT_ID/DIGEST
 
 The store and the database [can't change together](../../../../../../constraints/s3-one-key-at-a-time.yaml), and that decides the order:
 
-1. **Check.** Are the rights, the base version, and the first limits fine?
+1. **Check.** Are the rights, the base version, and the first limits fine? If the newest version has the same base and the same maker, this may be a repeat after a lost answer. The server then receives the files and [compares them](model.md#versions), before it refuses the base.
 2. **Receive.** Each file goes to a temporary file on the server's disk. On the way, the server calculates its digest and counts the bytes.
 3. **Announce.** In the database, a transaction adds a row in `artifact_contents` for each new digest, as `storing`. If there's a row already, its `unused_since` changes to now.
 4. **Store.** `Put` sends each content that isn't `stored` yet.
-5. **Commit.** Another transaction checks the base version and the rights again. It adds the version with its files, and raises `newest_version`. From then on, the contents are `stored`. If a [purge](#removing-unused-files) has removed one of them meanwhile, the server goes back to step 3. The audit record and the event belong to the same transaction.
+5. **Commit.** Another transaction checks the base version and the rights again. It adds the version with its files, and raises `newest_version`. From then on, the contents are `stored`. If a [purge](#removing-unused-files) has removed one of them meanwhile, or set it to `deleting`, the server goes back to step 3. The audit record and the event belong to the same transaction.
 
 After step 5, the caller gets the version's number. [Nobody sees a version before that](../../../../../../requirements/server/artifact-version-whole.yaml).
 
