@@ -419,7 +419,7 @@ A set can come out only after each of its targets has booted. The tests run the 
 
 **A missing hypervisor is a failure, and never a skipped test.** Otherwise, a runner without `/dev/kvm` would let every kernel through.
 
-The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to the versions of the hypervisors, on both of them. CI downloads them in a fixed version and compares the hash with one in the repository.
+The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to the versions of the hypervisors, on both of them. It's one of the Bazel tests that CI picks for a change. Bazel downloads both hypervisors in a fixed version and compares each hash with one in the repository.
 
 | Step | Cloud Hypervisor | Firecracker |
 | --- | --- | --- |
