@@ -2,7 +2,7 @@
 type: Term
 title: workload runner
 x-afakt-id: 01mazx73y9erasyqjwn8jhepj1
-description: The workflow on a worker that runs one workload, from the claim of its place to the cleanup.
+description: The workflow on a worker that takes one workload over from the server, and follows it until its end.
 x-afakt-term-status: approved
 tags: [workloads, deployment]
 x-afakt-relations:
