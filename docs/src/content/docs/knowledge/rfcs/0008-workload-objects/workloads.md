@@ -88,14 +88,17 @@ A break in a conversation can take a minute or a month. **The longer it takes, t
 | --- | --- | --- | --- |
 | Running | At the end of a turn | The running virtual machine | Starts a turn |
 | Suspended | After `idleTimeout`, 5 minutes by default | Its memory and disks on the worker | Resumes the same instance, with its processes |
-| Stored, with a copy on the worker | 1 hour later | Its disks. The worker and the server each have a copy | Starts a new instance, on that worker if it has a free slot |
+| Stored, with a copy on the worker | 1 hour later | Its disks. The worker and the server each have a copy | Starts a new instance. The scheduler prefers that worker, unless it has no free slot or [another waiting launch fits only there](../../../../../requirements/server/spare-the-only-mac.yaml) |
 | Stored | 24 hours later, or earlier if the worker needs the room | Its disks on the server | Starts a new instance on any worker that fits |
 
 **Suspending.** This only happens between turns, when no message waits.
 
-1. The guest writes everything to its disks and freezes their file systems. That way, the disks also work without the memory.
-2. The worker pauses the virtual machine and saves its memory to an encrypted file. The key belongs to this one file.
-3. The process of the virtual machine ends, and its slot is free. The instance is `suspended`.
+1. The guest makes the patch of the workspace and collects the files that leave the workload, as at the end of an instance. The worker sends both to the server.
+2. The guest writes everything to its disks and freezes their file systems. That way, the disks also work without the memory.
+3. The worker pauses the virtual machine and saves its memory to an encrypted file. The key belongs to this one file.
+4. The process of the virtual machine ends, and its slot is free. The instance is `suspended`.
+
+The patch comes before the freeze, since nobody can make it once the guest is gone. It matches the frozen disks, and becomes the result of the launch if the instance never runs again. After a resume, the next suspension or the end of the instance makes a new patch that replaces it.
 
 **Resuming from memory.** The server reserves a slot on the same worker. That worker restores the memory and deletes the file. Then the guest gets the right time and thaws its file systems. Its connections to the worker start again. The number of the instance stays, and so do its volumes in memory and its processes.
 
@@ -234,7 +237,7 @@ The [lifecycle design](../../engineering/architecture/workloads/lifecycle.md#los
 | Subject | KubeVirt | afakt | Why |
 | --- | --- | --- | --- |
 | Who makes an instance | Anybody may create a `VirtualMachineInstance` | Only the server | An instance is a record of one boot, and its number is a fence |
-| Desired running state | `runStrategy` | None | Callers don't start or stop a workload. The owner's layer requests instances |
+| Desired running state | `runStrategy` | None | Callers don't start a workload, and can only stop a one-off one. The owner's layer requests instances |
 | The template inside the lasting object | `spec.template` has the instance's spec | `WorkloadSpec` has the fields itself | afakt's template makes a workload |
 | `apiVersion` and `kind` | In every object | None | The route gives the type, and afakt has one version of its API, without conversion |
 | Names of fields | `camelCase` | `camelCase` | Both follow the usual style of JSON. The database keeps `snake_case` |

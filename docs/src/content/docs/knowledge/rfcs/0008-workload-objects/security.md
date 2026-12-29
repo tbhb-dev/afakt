@@ -54,7 +54,7 @@ Everything else in the home folder stays from one instance to the next, with the
 
 The memory of a suspended instance is a new copy of whatever the workload had in its memory, on the worker's disk.
 
-- **It's encrypted with a key for this one file.** The server keeps the key, and the worker gets it only for a resume. Deleting the key makes a leftover file useless.
+- **It's encrypted with a key for this one file.** The server makes the key for the suspension and keeps it. The worker forgets its copy once the file is complete, and gets the key again only for a resume. Deleting the key makes a leftover file useless.
 - **It never leaves its worker,** and nothing reads it but the hypervisor.
 - **It has no credential of a site or a model provider,** because none enters a workload. It does have the keys of this boot. While the memory waits on disk, the server refuses them.
 - **A revoked right doesn't come back.** Every check outside the virtual machine happens again after a resume.

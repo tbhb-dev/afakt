@@ -118,7 +118,7 @@ The [first part](../../engineering/architecture/workspaces/index.md#the-first-pa
 | Build | Change |
 | --- | --- |
 | `workspaceDiff` in the guest | The Git program and its temporary folder come from the guest's own system, never from a container's kept filesystem. The start commit comes from the workspace's record |
-| Keeping the patch at the end of a workload | At the end of each instance, after the last main container and before `shutdown`. The worker gives the supervisor the commit from the workspace. A crashed instance has no patch. A later instance's patch has the earlier changes too |
+| Keeping the patch at the end of a workload | At the end of each instance, after the last main container and before `shutdown`, and before each [suspension](workloads.md#idle-conversations). The worker gives the supervisor the commit from the workspace. A crashed instance has no patch. A later instance's patch has the earlier changes too |
 | Sending the patch to the server | The end of the instance refers to it. A second instance keeps the first one's patch |
 | Returning the patch with a launch's result | Below a task or conversation, per launch. A task's result has the patch of its last launch |
 

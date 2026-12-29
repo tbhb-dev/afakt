@@ -24,14 +24,13 @@ All paths are under `engineering/architecture/`, with their diagrams.
 
 | Pages | What changes |
 | --- | --- |
-| `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `lost` for instances. Workload types and `start` and `stop` for people go away |
+| `workloads/model.md`, `lifecycle.md` | Workload and instance, phases, counters, a lease for each instance, and `lost` for instances. Workload types and `start` for people go away, and `stop` stays for one-off workloads |
 | `workloads/spec/index.md`, `fields.md`, `rules.md`, `templates.md` | `WorkloadSpec` without `type`, and what a change of each field does. `templates.md` goes |
 | `workloads/spec/volumes.md`, `resources.md`, `container-filesystem.md`, `vm-disks.md` | Disks and root filesystems come back, and the home folder belongs to the workload |
 | `workloads/container-filesystem.md`, `container-init.md`, `command-execution.md`, and `agents/spec/` | `/input`, `/context`, and `/output` go, with their variables. The second RFC says how files leave a workload |
 | `workloads/spec/fields.md`, `network-credentials.md` | The field `credentials`, once its RFC is there |
 | `workloads/container-hardening.md`, `container-init.md`, `container-images.md`, `security-presets.md` | [The files that a boot takes fresh](security.md#files-that-a-boot-takes-fresh) |
 | `workloads/linux-vmm.md`, `macos-vmm.md`, `windows-vmm.md`, `supervision.md`, `vm-control-api.md` | Saving and restoring memory, and freezing the guest's file systems |
-| `workloads/vm-control-api.md`, `08-crosscutting-concepts.md` | `camelCase` for names of fields |
 | `workloads/scheduling.md`, `launchers.md`, `workflows/` | An instance replaces the start row, and `StartAgain` and exclusive use change |
 | `workloads/supervision.md`, `vm-init.md`, `vm-control-api.md`, `identity.md`, `command-execution.md`, `network-credentials.md`, `network-ingress.md`, `containment.md`, `vm-images.md` | Instance numbers in place of lease generations, hydration modes, saving as one set, and refusals for a finished workload |
 | `workspaces/index.md`, `contents.md`, `suspend-and-resume.md`, `trust.md`, `lifecycle.d2` | [The table on storage](storage.md#changes-to-the-workspace-designs) |
@@ -41,12 +40,13 @@ All paths are under `engineering/architecture/`, with their diagrams.
 | `05-building-block-view.md`, `06-runtime-view.md`, `08-crosscutting-concepts.md`, `09-architecture-decisions.md`, `10-quality-requirements.md`, `11-risks-and-technical-debt.md` | The words for workload states, launches, and fencing tokens, and the new risks |
 | `work-management/workflows/`, `audit/claims.md`, `alarms/faults-without-alarm.md` | Names of the routes, phases, and faults |
 
-Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
+Fault pages with `start`, `stop`, suspend, resume, or a lost workload follow the pages above. New ones cover saved memory that a worker can't restore, a missing key for it, an incomplete set of disks, a harness that can't read its conversation, and a task that has used up its continuations. The [minimal supervisor environment](../../engineering/security/controls/minimal-supervisor-environment.md) control may need the same words.
 
 ## Requirements
 
 | Requirement | What changes |
 | --- | --- |
+| `server/accepted-launch` | The answer to a new task still has the launch's ID beside the agent's. For a conversation, the answer to its first message has it |
 | `server/interrupted-turn` | afakt doesn't send the turn's message again. A task may get one new message about the interruption |
 | `server/later-launch-keeps-restrictions` | The profile in force, not the agent's spec |
 | `server/other-agent-new-workload` | Only another task or conversation, or a one-off workload, gets a new workload. User, level, and account need a new instance |
@@ -84,10 +84,6 @@ afakt needs new requirements for these:
 - A removed credential stops working under the running instance.
 - A task continues once after a crash, and a conversation waits.
 - Only the operator or the creator changes a conversation's profile, and grants no more than they have.
-
-## Rules
-
-`naming-004` in the rules for engineering says that fields are in `snake_case`. It changes to `camelCase`, and so does the check in `api/`. The rules for the database stay.
 
 ## Terms
 

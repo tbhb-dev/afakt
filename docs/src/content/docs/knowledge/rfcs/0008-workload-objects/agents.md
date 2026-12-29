@@ -40,7 +40,7 @@ Inside the server, an **`Agent`** has what both types share. The agents layer wo
 | Its rights, and the profile in force with its version | The spec that a caller wrote |
 | Its workload and launches, with their use of models | The phase, and a task's result |
 
-**It has no route and no spec of its own.** Callers create a task or a conversation, and the server creates the agent in the same step. They see its state at `status.agent` of either type: its ID, workload, newest launch, harness, LLM profile, model, and the version of the spec that's running.
+**It has no route and no spec of its own.** Callers create a task or a conversation, and the server creates the agent in the same step. The answer to a new task has the ID of its first launch as well. A conversation gets its first launch with a message, whose answer then has the ID. They see its state at `status.agent` of either type: its ID, workload, newest launch, harness, LLM profile, model, and the version of the spec that's running.
 
 ## Names below the types
 
@@ -143,7 +143,7 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 - **Record.** Each change is a new `metadata.generation`, and the server keeps every version.
 - **When.** The running turn ends first. Then the server ends the instance. It creates the next one at once if a message waits, and otherwise with the next message, so that no machine boots for nobody.
 - **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `interrupted`. This also applies to a change that adds some rights and takes others away.
-- **The status says what's in force.** `status.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
+- **The status says what's in force.** `status.agent.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
 
 **A change of `harness`, `llmProfile`, `model`, or `effort` always needs a new instance,** because the harness has to restart.
 
@@ -170,7 +170,7 @@ Suppose that a conversation goes from Claude Code to Codex and back:
 1. Codex starts a new conversation. Its file has all turns with Claude Code.
 2. Back in Claude Code, the harness loads its own earlier conversation. Its file has the turns with Codex.
 
-After a change of the model, effort, or account alone, the harness loads its conversation, and there's no such file.
+With `session`, after a change of the model, effort, or account alone, the harness loads its conversation, and there's no such file.
 
 ## Room for later
 

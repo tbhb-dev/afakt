@@ -94,6 +94,7 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 
 | Requirement | Today | With this RFC |
 | --- | --- | --- |
+| [`accepted-launch`](../../../../../requirements/server/accepted-launch.yaml) | The answer to a new agent has the ID of its launch | A new task's answer still has it. A conversation gets its first launch with its first message, and that answer has the ID |
 | [`ended-workload-is-lost`](../../../../../requirements/worker/ended-workload-is-lost.yaml) | A workload whose machine crashes is `lost` | Only the instance is. The files come back, as the operator decided |
 | [`start-keeps-files`](../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml) | A person can start a stopped workload again | Removed. The operator decided that a one-off workload gets no further instance. `stop` still frees the memory and keeps the files |
 | [`time-limit`](../../../../../requirements/supervisor/time-limit.yaml) | A workload's time to live counts from its first claim | It counts for each instance, without the time that it's suspended. The files stay, as today |
@@ -105,4 +106,3 @@ Out of scope: a person's own sandbox that stops and starts, and secrets as envir
 | 1 | Are the [times for deletion](storage.md#deletion-by-age) right? A finished workload would keep its files for 7 days, and an idle conversation for 30 | Yes, to start with. Each one is a setting, so real use can correct it |
 | 2 | What happens to a message after afakt has deleted the conversation's files by age? | afakt refuses it and says why. People can still read the transcript, and start a new conversation |
 | 3 | A message arrives while the memory is there, but its worker has no free slot. Wait, or move? | Move. The worker gives up the memory and stores the disks, and any worker can go on. Waiting could take hours |
-| 4 | Should afakt's own JSON and YAML change to `camelCase` everywhere, including what `main` has? | Yes, in one change before the next schemas. The database keeps `snake_case` |
