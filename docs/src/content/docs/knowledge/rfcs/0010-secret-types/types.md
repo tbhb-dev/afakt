@@ -147,6 +147,6 @@ A **generator** makes the value of a new secret. It isn't the part that requests
 | In the person's terminal | `claude-code-oauth-token`, `codex-login`, `agy-login` | The command runs the vendor's own sign-in and sends the result to the server as `data` |
 
 - **A sign-in needs the person's browser and terminal.** The server may run on another computer, and has neither.
-- **A generated private key never leaves the server.** The answer has the public fields only.
+- **The answer to a creation has the public fields only,** so nobody sees a generated private key. Only `reveal` can show it later, as for any secret.
 - **The one for `ssh-key` makes an Ed25519 key unless the caller asks for another.** `ECDSA` means the curve P-256, and `RSA` a key of 4,096 bits.
 - **The server checks generated `data` like any other,** with the schema and `Complete`.
