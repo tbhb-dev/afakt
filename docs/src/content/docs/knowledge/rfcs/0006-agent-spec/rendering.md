@@ -24,7 +24,7 @@ How far can you trust a way of rendering? These labels say:
 
 | Label | Meaning |
 | --- | --- |
-| Measured | A trial of the real harness showed the effect, with an older version than the image has |
+| Measured | A trial of the real harness showed the effect, with the version in the table below |
 | Documented | The vendor's documentation, or the source of the harness or its adapter, says so. Nobody has tried it here |
 | Unknown | Neither |
 
@@ -34,10 +34,10 @@ As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravi
 
 | Setting | Claude headless | Claude ACP | Codex headless | Codex ACP | agy headless | agy ACP |
 | --- | --- | --- | --- | --- | --- | --- |
-| `model` | Documented | Documented | Documented | Documented | Documented | Measured |
-| `effort` | Documented | Documented | Documented | Documented | Documented | Unknown |
+| `model` | Measured | Documented | Measured | Documented | Documented | Measured |
+| `effort` | Measured | Documented | Measured | Documented | Documented | Unknown |
 | `instructions` | Documented | Documented | Documented | Documented | Documented | Documented |
-| `allowed_commands` | Documented | Unknown | Documented | Unknown | Unknown | Unknown |
+| `allowed_commands` | Measured | Unknown | Measured | Unknown | Unknown | Unknown |
 | `denied_tools`: `web` | Documented | Documented | Documented | Documented | Unknown | Unknown |
 | `denied_tools`: `subagents` | Documented | Documented | Documented | Documented | Unknown | Unknown |
 | Gateway in `mcp_servers` | Measured | Measured | Measured | Measured | Measured | Measured |
@@ -46,6 +46,7 @@ As for versions, the image has Claude Code 2.1.352, Codex 0.180.0, and Antigravi
 
 | Measured cell | Versions of the trial |
 | --- | --- |
+| Claude headless and Codex headless, each measured setting except the gateway and servers | Those of the image, outside a workload, against a program that plays the model's API |
 | `model`, agy ACP | `agy` 1.6.0 |
 | Gateway, Claude, both modes | Claude Code 2.1.347, and `claude-agent-acp` 0.118.1 |
 | Gateway, Codex, both modes | Codex 0.179.0, and `codex-acp` 2.16.1 with Codex 0.178.0 |
@@ -87,7 +88,9 @@ Headless mode takes options, and ACP takes session options.
 
 The adapter's session options get their values from `session/set_config_option`, after `session/new` and before the first prompt. If the adapter refuses the value, the launch ends as `failed` with the reason `harness-refused-setting` (proposed), and no prompt goes out.
 
-Leave a value out, and afakt passes nothing. The harness then picks its own. The names of models differ for each harness, and `agy` puts a level into some names, such as `gemini-4-neon-high`. Nobody knows yet which values of `thought_level` match those of `effort`. Until a trial has the list, afakt refuses `effort` for `agy` over ACP (proposed).
+If the spec leaves a value out, afakt passes nothing. The harness then picks its own. The names of models differ for each harness, and `agy` puts a level into some names, such as `gemini-4-neon-high`. Nobody knows yet which values of `thought_level` match those of `effort`. Until a trial has the list, afakt refuses `effort` for `agy` over ACP (proposed).
+
+`--effort` works in the image's Codex, 0.180.0. Older versions may refuse it, as 0.177.4 does.
 
 `CLAUDE_CODE_EFFORT_LEVEL` wins over `--effort`, and `ANTHROPIC_MODEL` may win over a session option. afakt sets neither, and refuses both as variables from a caller or a profile.
 
@@ -104,7 +107,9 @@ All four add to what the harness has. None replaces its own system prompt. Witho
 
 ## Allowed commands
 
-This is the design of the plan for the first build of this setting, unchanged. One hook calls `af agent check-command` before each shell command, and the list is in the variable `AFAKT_ALLOWED_COMMANDS`, set with `env` before the harness.
+This is the design of the plan for the first build of this setting, unchanged.
+
+One hook calls `af agent check-command` before each shell command, and the list is in the variable `AFAKT_ALLOWED_COMMANDS`, set with `env` before the harness.
 
 | Harness and mode | What afakt adds |
 | --- | --- |
@@ -114,7 +119,7 @@ This is the design of the plan for the first build of this setting, unchanged. O
 
 The list limits the shell commands that the harness starts. It doesn't limit what an allowed program starts itself, edits of files, or web access. It prevents mistakes, and the workload stays the security boundary. In `agy`, a hook that fails lets the command run, so this design has no way for it.
 
-`--dangerously-bypass-hook-trust` lets every hook that Codex finds run. With the repository untrusted and a new home folder, the only hook is afakt's.
+`--dangerously-bypass-hook-trust` lets every hook that Codex finds run. With the repository untrusted and a new home folder, the only hook is afakt's. An earlier trial advised against this option, because hooks of the home folder, the repository, or a plugin could run. Here, none of the three can bring one. Without it, Codex also skips afakt's own hook, with no message, and every command runs.
 
 ## Denied tools
 

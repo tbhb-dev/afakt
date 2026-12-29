@@ -69,6 +69,10 @@ These parts come later too, in no order yet:
 | A catalog of profiles | Callers that share settings. A profile only sets defaults and lower limits, and never adds a right |
 | A harness's own settings in the spec | A check that such a file doesn't widen the rights of the agent |
 | Plugins | The answers for skills and hooks, because a plugin can bring both |
+| A turn that repairs an invalid final message | Declared drafts, which say what's valid |
+| A share of an account's limit that each run reserves | The use of each account, measured over time |
+
+A second copy of a workload whose worker is silent belongs to [scheduling](../../engineering/architecture/workloads/scheduling.md), and comes later as well.
 
 ## What changes
 
