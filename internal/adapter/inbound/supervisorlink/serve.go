@@ -86,6 +86,7 @@ func serve(
 	mux.Handle("GET /v1/starts/{id}/preparation",
 		opts.counting(preparation(log, starts, timeout)))
 	mux.Handle("POST /v1/starts/{id}/claim", opts.counting(claim(log, starts, timeout)))
+	mux.Handle("POST /v1/starts/{id}/refusal", opts.counting(refusal(log, starts, timeout)))
 	mux.Handle("POST /v1/starts/{id}/outcome", opts.counting(outcome(log, starts, timeout)))
 	mux.Handle("POST /v1/starts/{id}/end", opts.counting(end(log, starts, timeout)))
 

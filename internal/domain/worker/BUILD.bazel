@@ -13,6 +13,7 @@ go_library(
         "claim.go",
         "preparation.go",
         "record.go",
+        "refusal.go",
         "removal.go",
         "result.go",
         "size.go",
@@ -28,6 +29,7 @@ go_test(
     srcs = [
         "answer_test.go",
         "record_test.go",
+        "refusal_test.go",
         "result_test.go",
         "size_test.go",
     ],

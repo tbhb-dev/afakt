@@ -138,12 +138,41 @@ func startViews() []viewCase {
 		{with(workload.StartHeld, nil), nil},
 		{with(workload.StartWaiting, nil), nil},
 		{with(workload.StartReserved, nil), reserved},
-		{with(workload.StartWithdrawn, nil), reserved},
+		{with(workload.StartWithdrawn, nil), nil}, // It waits.
 		{with(workload.StartClaimed, nil), claimed},
 		{known, append([]string{"exit_code", "outcome"}, claimed...)},
 		{ended, append([]string{
 			"ended_at", "exit_code", "finished_at", "outcome", "reason", "started_at",
 			"stop_reason", "stop_requested_at",
 		}, claimed...)},
+	}
+}
+
+// A withdrawn start shows as one that waits, with the worker that didn't take it
+// and the time of the next try.
+func TestStartViewAfterARefusal(t *testing.T) {
+	t.Parallel()
+
+	retry := time.Date(2026, 12, 29, 10, 1, 0, 0, time.UTC)
+	start := workload.Start{
+		State: workload.StartWithdrawn, WorkerID: "worker_1", Reservation: 2, ReservedAt: retry,
+		RefusedBy: "studio", RefusalReason: "disk-full", RefusalMessage: "no space", Refusals: 1,
+		RetryAfter: retry,
+	}
+
+	view := startView(start)
+	if view.State != serverv1.WorkloadStartStateWaiting || view.WorkerId != nil ||
+		view.Reservation != nil || view.ReservedAt != nil || view.RetryAfter == nil ||
+		*view.RetryAfter != "2026-12-29T10:01:00Z" || view.Refusal == nil ||
+		view.Refusal.WorkerName != "studio" || view.Refusal.Reason != "disk-full" ||
+		view.Refusal.Count != 1 || view.Refusal.Message == nil {
+		t.Errorf("got %+v", view)
+	}
+
+	start.State = workload.StartReserved
+
+	view = startView(start)
+	if view.Refusal != nil || view.RetryAfter != nil || view.WorkerId == nil {
+		t.Errorf("a reserved start: %+v", view)
 	}
 }

@@ -43,7 +43,31 @@ func startView(start workload.Start) serverv1.WorkloadStart {
 		view.ActiveDeadline = new(shortDuration(start.ActiveDeadline))
 	}
 
+	showRefusal(&view, start)
+
 	return view
+}
+
+// showRefusal adds why a worker didn't take the start, and when the next try is
+// due. A start whose reservation the server took back shows as one that waits,
+// without the reservation.
+func showRefusal(view *serverv1.WorkloadStart, start workload.Start) {
+	if start.State == workload.StartWithdrawn {
+		view.State = serverv1.WorkloadStartStateWaiting
+		view.WorkerId, view.Reservation, view.ReservedAt = nil, nil, nil
+	}
+
+	if view.State == serverv1.WorkloadStartStateWaiting {
+		view.RetryAfter = timestamp(start.RetryAfter)
+	}
+
+	waited := view.State == serverv1.WorkloadStartStateWaiting || start.State == workload.StartEnded
+	if waited && start.RefusalReason != "" {
+		view.Refusal = &serverv1.WorkloadStartRefusal{
+			WorkerName: start.RefusedBy, Reason: start.RefusalReason,
+			Message: optional(start.RefusalMessage), Count: start.Refusals,
+		}
+	}
 }
 
 // optional leaves an empty text out of an answer.

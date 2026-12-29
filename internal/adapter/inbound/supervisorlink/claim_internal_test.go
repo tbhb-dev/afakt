@@ -87,3 +87,42 @@ func sameMembers(t *testing.T, got, want string) bool {
 
 	return reflect.DeepEqual(left, right)
 }
+
+func TestRefusalRoute(t *testing.T) {
+	t.Parallel()
+
+	const (
+		routed = "POST /v1/starts/{id}/refusal"
+		body   = `{"id":"` + partWorker + `","run":3,"reservation":4,"reason":"disk-full",` +
+			`"message":"no space"}`
+	)
+
+	fake := new(startsFake)
+	post := func(body string) (int, string) {
+		return postTo(t, routed, refusal(quiet(), fake, time.Minute), body)
+	}
+	want := worker.Refusal{
+		Claim: worker.Claim{StartID: partStart, WorkerID: partWorker, Run: 3, Reservation: 4},
+		Reason: "disk-full", Message: "no space",
+	}
+
+	if status, answer := post(body); status != http.StatusOK || fake.refused != want {
+		t.Errorf("got %d %s for %+v", status, answer, fake.refused)
+	}
+
+	for _, invalid := range []string{
+		`{"id":"` + partWorker + `","run":3,"reservation":4}`,
+		strings.Replace(body, "disk-full", "Disk full", 1),
+		strings.Replace(body, "no space", strings.Repeat("x", 201), 1),
+	} {
+		if status, answer := post(invalid); status != http.StatusBadRequest {
+			t.Errorf("%s: got %d %s", invalid, status, answer)
+		}
+	}
+
+	fake.err = worker.ErrClaimRefused
+	if status, answer := post(body); status != http.StatusConflict ||
+		!strings.Contains(answer, `"code":"refusal-not-accepted"`) {
+		t.Errorf("after a claim: got %d %s", status, answer)
+	}
+}

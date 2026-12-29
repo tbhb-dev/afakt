@@ -28,6 +28,7 @@ go_library(
         "parts.go",
         "preparation.go",
         "properties.go",
+        "refusals.go",
         "removal.go",
         "secretaudit.go",
         "secrets.go",

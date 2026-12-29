@@ -25,6 +25,8 @@ type Starts interface {
 	Claim(ctx context.Context, claim worker.Claim) (worker.ClaimAnswer, error)
 	// Preparation returns what a worker needs to prepare a start that it holds.
 	Preparation(ctx context.Context, claim worker.Claim) (worker.Preparation, error)
+	// Refuse takes a worker's word that it doesn't take a reserved start.
+	Refuse(ctx context.Context, refusal worker.Refusal) error
 	// ReportAnswer returns what the answer to a saved report says.
 	ReportAnswer(ctx context.Context, report worker.Report) (worker.Answer, error)
 	// RecordOutcome stores how a main process ended. The start keeps its room.

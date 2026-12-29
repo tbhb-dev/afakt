@@ -23,6 +23,7 @@ go_library(
         "output_read.go",
         "output_status.go",
         "preparation.go",
+        "refusal.go",
         "removal.go",
         "report_starts.go",
         "secret.go",

@@ -79,6 +79,12 @@ type Start struct {
 	Outcome  Outcome
 	Reason   string
 	ExitCode *int
+	// The last time that a worker didn't take the start: its name, the reason and
+	// its text. Refusals counts the failed tries, and RetryAfter is when the
+	// next one is due.
+	RefusedBy, RefusalReason, RefusalMessage string
+	Refusals                                 int
+	RetryAfter                               time.Time
 	// OutputMissing says that some output of the start is gone for good.
 	OutputMissing  bool
 	Stdout, Stderr Output

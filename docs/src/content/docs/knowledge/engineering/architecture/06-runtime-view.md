@@ -67,6 +67,15 @@ Before a worker boots anything, it claims the start on `link.sock`, at `/v1/star
 
 The server looks for a stored claim first. A worker that lost the answer gets the same receipt again, also after a restart of the server, and learns in it whether somebody has stopped the start since. A claim of an ended start gets the outcome instead of a receipt. The server refuses any other claim, such as one with an old run or number, or after a stop. No route creates or reserves a start yet, and no worker claims one.
 
+### Refusal
+
+A worker that can't prepare a reserved start posts the reason and a short text to `/v1/starts/{id}/refusal`, and the server decides what the reason means:
+
+- **No worker could ever run it,** as with `image-not-found` or `image-invalid`. The start ends as `failed` with that reason, and gives its room back.
+- **It doesn't work now,** as with `disk-full`, `registry-unreachable`, or any reason that the server doesn't know. The server withdraws the reservation, which frees the room, and keeps the reason with the worker's name. The next try is due after a minute, and the delay doubles with each failure, up to ten minutes. The start keeps its age.
+
+`GET` on a withdrawn start shows it as `waiting`, with `refusal` and `retryAfter`. A repeated refusal changes nothing, and the server refuses one that comes after the claim. No scheduler puts a withdrawn start back on the list yet.
+
 ### Outcome and end
 
 Sometimes a worker knows how the main process ended, but can't confirm that the virtual machine is gone. It then posts the outcome to `/v1/starts/{id}/outcome`, with its own ID, run, and reservation number. The message has the exit code or the reason why there's none, the times, and for each output stream the size and whether something is missing. `GET` on the start shows the outcome at once. Because the virtual machine may still exist, the start stays `claimed` and keeps its room. A deadline, a stop, or a loss that the host saw counts in place of the guest's exit code. The first outcome stays, and a repeated message gets the same answer.

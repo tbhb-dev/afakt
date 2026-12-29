@@ -11,7 +11,8 @@ import (
 
 // startStatusColumns are what became of a start, in the order of targets.
 const startStatusColumns = `worker_id, reservation_no, reserved_at, claimed_at, started_at,
-	finished_at, ended_at, stop_requested_at, stop_reason, outcome, reason, exit_code`
+	finished_at, ended_at, stop_requested_at, stop_reason, outcome, reason, exit_code,
+	refusals, retry_after, refusal_reason, refusal_message, refusal_worker_name`
 
 // startStatus reads the columns that can be NULL until something happens to a start.
 type startStatus struct {
@@ -20,12 +21,16 @@ type startStatus struct {
 	exitCode                            sql.Null[int]
 	reserved, claimed, started          storedTime
 	finished, ended, stopRequested      storedTime
+	refusals                            int
+	retryAfter                          storedTime
+	refusal, message, refusedBy         sql.NullString
 }
 
 func (s *startStatus) targets() []any {
 	return []any{
 		&s.worker, &s.reservation, &s.reserved, &s.claimed, &s.started,
 		&s.finished, &s.ended, &s.stopRequested, &s.stopReason, &s.outcome, &s.reason, &s.exitCode,
+		&s.refusals, &s.retryAfter, &s.refusal, &s.message, &s.refusedBy,
 	}
 }
 
@@ -40,6 +45,10 @@ func (s *startStatus) apply(
 	start.StartedAt, start.FinishedAt, start.EndedAt = s.started.Time, s.finished.Time, s.ended.Time
 	start.StopRequestedAt, start.StopReason = s.stopRequested.Time, s.stopReason.String
 	start.Outcome, start.Reason = workload.Outcome(s.outcome.String), s.reason.String
+
+	start.Refusals, start.RetryAfter = s.refusals, s.retryAfter.Time
+	start.RefusalReason, start.RefusalMessage = s.refusal.String, s.message.String
+	start.RefusedBy = s.refusedBy.String
 
 	if s.exitCode.Valid {
 		start.ExitCode = &s.exitCode.V

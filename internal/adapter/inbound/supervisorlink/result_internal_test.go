@@ -34,7 +34,14 @@ type startsFake struct {
 	claimed worker.Claim
 	answer  worker.ClaimAnswer
 	needs   worker.Preparation
+	refused worker.Refusal
 	err     error
+}
+
+func (s *startsFake) Refuse(_ context.Context, refused worker.Refusal) error {
+	s.refused = refused
+
+	return s.err
 }
 
 func (s *startsFake) Preparation(context.Context, worker.Claim) (worker.Preparation, error) {
