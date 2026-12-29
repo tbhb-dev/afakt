@@ -35,14 +35,14 @@ These pages have the rest:
 
 ## States
 
-![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the start ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. For another account, queued leads to switching, and from there back to binding. If a worker has claimed the workload already, switching leads back to queued. After a stop, it leads to collecting. A hold leaves the launch in queued. Before queued, a stop or a refusal leads straight to finished.](./states.d2)
+![The agent dispatcher starts in checking. From there, an account at its limit leads to account-wait, and a reset leads back to checking. Once the checks pass, the launch goes through preparing and binding to queued. It's running while the harness runs. Whenever the start ends, queued or running leads to collecting, also after a stop, and collecting leads to finished. For another account, queued leads to switching, and from there back to binding. If a worker has claimed the workload already, switching leads back to queued. After a stop, it leads to collecting. A hold leaves the launch in queued. Before queued, a stop or a refusal leads straight to finished. A dashed line leads from finished to a box with the faults that can be behind it, such as an incomplete result.](./states.d2)
 
 A state here is a step of the workflow. The launch's row has only `queued`, `running`, and the end with its outcome.
 
 | State | Launch | When | To | What the agent dispatcher does |
 | --- | --- | --- | --- | --- |
 | `checking` | `queued` | The work key and the account are fine | `preparing` | Checks both |
-| `checking` | `queued` | A live launch has the same work key | finished | Stores `refused` with the reason `twin` |
+| `checking` | `queued` | A live launch has the same work key | finished | Stores `refused` with the reason `twin`. [Faults](faults.md#faults) can end the workflow here |
 | `checking` or `preparing` | `queued` | The [account is at its limit](../../execution.md#an-account-at-its-limit) | `account-wait` | Waits for the reset |
 | `account-wait` | `queued` | The limit has reset | `checking` | Checks again |
 | `preparing` | `queued` | The workspace and the spec are ready | `binding` | Gets a workspace, and writes the spec. In [the split](../../../workloads/scheduling.md#the-split), the spec has the folder and the commit of the repository instead |
@@ -55,7 +55,7 @@ A state here is a step of the workflow. The launch's row has only `queued`, `run
 | `queued` | `queued` | The account reaches its limit, and no other one is free | `queued` | Nothing. The agents layer in the server sets the hold, and releases it after the reset. The dispatcher only reads the result (proposed) |
 | `queued` | `queued` | The start ends before the harness runs, as for a guest that doesn't boot | `collecting` | `WaitRunning` returns `false`, and `Wait` has the end with its reason. The launch is never `running`, and ends with that reason |
 | `running` | `running` | The workload ends, also after a stop | `collecting` | Waits in `Wait` |
-| `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome |
+| `collecting` | `queued` or `running`, then ended | The server has the result | finished | Reads the output and checks the drafts. After that, it ends the access to the gateway and stores one outcome. [Faults](faults.md#faults) can end the workflow here |
 | Any before `queued` | ended | A stop, or a refusal | finished | Stops a held workload, and stores `cancelled` or `refused` |
 
 A launch ends as `succeeded`, `failed`, `cancelled`, `timed-out`, `lost`, or `refused`. To decide, the workflow reads [the end of the workload](../../../workloads/scheduling.md#the-end-of-a-start) and the output.

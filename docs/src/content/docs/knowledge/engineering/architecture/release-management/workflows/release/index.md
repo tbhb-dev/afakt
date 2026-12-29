@@ -36,7 +36,7 @@ These pages have the rest:
 
 ## States
 
-![An open release starts in proving. Once its commits have their proof, building follows. If they need a repair, the release is dropped as soon as that has merged. After the build, describing follows, and after a second failed build, the release is dropped. With its notes, it goes to offering. A reviewer who asks for changes leads back to describing. After the third problem in a row or a question, describing leads to asking, and the answer leads back. If the version is wrong, the release is dropped. When nothing is missing, offering ends as released, or as dropped if no destination has the release. If somebody withdraws the release, withdrawing follows, also as the start of a later run. Once no destination offers the release, it's withdrawn.](./states.d2)
+![An open release starts in proving. Once its commits have their proof, building follows. If they need a repair, the release is dropped as soon as that has merged. After the build, describing follows, and after a second failed build, the release is dropped. With its notes, it goes to offering. A reviewer who asks for changes leads back to describing. After the third problem in a row or a question, describing leads to asking, and the answer leads back. If the version is wrong, the release is dropped. When nothing is missing, offering ends as released, or as dropped if no destination has the release. If somebody withdraws the release, withdrawing follows, also as the start of a later run. Once no destination offers the release, it's withdrawn. Dashed lines lead from dropped and withdrawn to a box for a fault that can be behind either, a pull that breaks something and doesn't say so.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -65,7 +65,7 @@ The diagram leaves out that somebody can [drop or withdraw](channels.md#drop-or-
 | `building` | The build failed for the first time | `building` | Runs `StartBuild` once more |
 | `building` | It failed for the second time | `dropped` | Runs `DropRelease`, which also [writes a `defect`](build-and-notes.md#a-failed-build) |
 | `describing` | There are notes that `CheckNotes` accepts, or an answer to each finding | `offering` | Works out what each channel lacks |
-| `describing` | The agent says that the [version is wrong](build-and-notes.md#a-wrong-version) | `dropped`, or `released` if a destination has the release | Opens the next release, and closes each channel that this one isn't in yet. Then it waits for the publications that run |
+| `describing` | The agent says that the [version is wrong](build-and-notes.md#a-wrong-version) | `dropped`, or `released` if a destination has the release | Opens the next release, and closes each channel that this one isn't in yet. Then it waits for the publications that run. [A fault](faults.md#faults) can end the workflow here |
 | `describing` | For the third time in a row, a launch has failed, the notes weren't valid, or a reviewer has asked for changes | `asking` | Asks the operator. The question has the three reasons and a recommendation |
 | `describing` | The agent can't go on without an answer | `asking` | Waits for the answer to the agent's question |
 | `asking` | An answer is there | `describing` | Starts `notes` with the question and the answer. The count starts again |
@@ -75,7 +75,7 @@ The diagram leaves out that somebody can [drop or withdraw](channels.md#drop-or-
 | `offering` | Nothing is missing, and no destination has it | `dropped` | Runs `DropRelease`, with the newer release or the operator's no as the reason |
 | `proving`, `building`, `describing`, `offering`, `asking` | Somebody drops the release while [no destination can have it](channels.md#drop-or-withdraw) | `dropped` | Cancels what runs, such as its build, and waits until that has stopped |
 | `describing`, `offering`, `asking` | Somebody withdraws the release, and a destination has it or could have it | `withdrawing` | Starts each publication workflow that doesn't run, and then runs `OpenDefects`. Cancels its agent and its review |
-| `withdrawing` | Each publication is `withdrawn` or `skipped`, or the operator has [left the release there](../publication/attempts.md#after-a-refusal). The items exist | `withdrawn` | Ends |
+| `withdrawing` | Each publication is `withdrawn` or `skipped`, or the operator has [left the release there](../publication/attempts.md#after-a-refusal). The items exist | `withdrawn` | Ends. [A fault](faults.md#faults) can end the workflow here |
 | `withdrawing` | Somebody [undoes the withdrawal](channels.md#an-undone-withdrawal) | `offering` | Works out what each channel lacks. The release needs each verdict and yes again |
 
 **A publication goes on while the release is back in `describing`.** That can happen if `beta` has the release already, and the reviewer for `stable` asks for changes. The conditions of `beta` still hold, and the artifacts are the same.

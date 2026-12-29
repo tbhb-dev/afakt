@@ -42,7 +42,7 @@ These pages have the rest:
 
 ## States
 
-![The build starts in working, after the commit and the inputs are fixed. When the maker's launch has ended, checking looks at the result. If only a draft is invalid, the build goes back to working once. With a usable patch, committing comes next. Without a patch, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. A patch over the size limit ends it as too-big. After committing comes pushing. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too.](./states.d2)
+![The build starts in working, after the commit and the inputs are fixed. When the maker's launch has ended, checking looks at the result. If only a draft is invalid, the build goes back to working once. With a usable patch, committing comes next. Without a patch, the build ends as explained if there are answers or a reason. A short report ends it as delivered, and nothing usable as failed. A patch over the size limit ends it as too-big. After committing comes pushing. If the branch has moved, the build is outdated. A head for an open pull ends it as delivered. For a first head, opening makes the pull, and then it's delivered too. A dashed line leads from failed to a box with the faults that can be behind it, such as a secret in the patch.](./states.d2)
 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ These pages have the rest:
 | `checking` | A `fix` has no patch, but an answer to each finding or a reason outside the pull | `explained` | Stores the answers |
 | `checking` | A `research` has no patch, but a [short report](#open-questions) | `delivered` | Stores the report as a comment on the item |
 | `checking` | The patch is [over the limit for its size](maker.md#before-the-commit) | `too-big` | Keeps the patch with the launch, and pushes nothing |
-| `checking` | None of these | `failed` | Stores the reason |
+| `checking` | None of these | `failed` | Stores the reason. [Faults](faults.md#faults) can end the workflow here |
 | `committing` | The commit is there | `pushing` | Pushes it |
 | `pushing` | The source branch isn't where the build started | `outdated` | Pushes nothing |
 | `pushing` | The pull exists | `delivered` | Records the head with its launch |
@@ -68,7 +68,7 @@ These pages have the rest:
 | `explained` | The pull workflow opens another review with the answers, or repeats the check or the merge that failed for a reason outside |
 | `too-big` | The work item workflow goes back to the plan. For a `fix`, the operator gets a question |
 | `outdated` | The pull workflow looks at the head that somebody else has pushed |
-| `failed` | The starter tries again with another build, and the same maker gets the work. The third failure in a row leads to a question |
+| `failed` | The starter tries again with another build, and the same maker gets the work. The third failure in a row leads to a question. [Faults](faults.md#faults) can lead to this result |
 | `cancelled` | Whoever stopped the agent has also paused the work. After the pause, the starter begins another build |
 
 An agent may also end with a question, because it can't go on without the answer. In that case, the build ends as `failed` with a link to the question, and the starter waits. After the answer, the next build gives it to the same maker. This doesn't count as one of the three failures.

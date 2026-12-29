@@ -36,3 +36,17 @@ x-afakt-rules:
     verification:
       - method: inspection
         shows: "`wc -w` gives about 1,500 or less for each changed page, or a table of the page explains the rest."
+  workflow-pages-004:
+    level: must
+    rule: "In a state diagram, lead a dashed line from a terminal state to a dashed hexagon with the names of the faults that end the workflow there, both with the class `fault`."
+    reason: The operator can tell an end that comes from a fault without relying on color, and in both themes.
+    verification:
+      - method: inspection
+        shows: "Each terminal state has the box if a row of the Faults table, or a fault page, says that afakt handles the fault with an end in that state, no other state has one, and no box has a fault where the work waits or goes on."
+  workflow-pages-005:
+    level: must
+    rule: Link the fault box and the table rows that lead to its state to the Faults section, or to the fault's own page if the box is about only that fault.
+    reason: A reader gets from the diagram or the table to what afakt does about the fault.
+    verification:
+      - method: inspection
+        shows: The `link` of each box in `states.d2` and the link in each row of `index.md` that leads to its state open the same place, and that place describes each fault in the box.

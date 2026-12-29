@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
 direction: down
 
 start: "" {
@@ -23,6 +30,10 @@ outdated: outdated {
 failed: failed {
   style.double-border: true
 }
+fault: "The patch contains a secret\nSomebody else's pull has the same branch name\nThe maker's workspace is behind the start commit\nThe launch ends without its patch\nThere's no patch, answer, or report" {
+  class: fault
+  link: "faults.md#faults"
+}
 
 start -> working: "commit and\ninputs are fixed"
 working -> checking: "the launch\nhas ended"
@@ -37,3 +48,6 @@ pushing -> outdated: "the branch\nhas moved"
 pushing -> opening: "first head"
 pushing -> delivered: "head of an\nopen pull"
 opening -> delivered: pull is open
+failed -> fault {
+  class: fault
+}

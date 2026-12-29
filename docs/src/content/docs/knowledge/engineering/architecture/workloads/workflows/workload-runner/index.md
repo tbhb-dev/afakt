@@ -35,7 +35,7 @@ These pages have the rest:
 
 ## States
 
-![The runner starts in preparing. From there it goes to claiming, once the disk has room and the images are there, or to refusing, when the preparation fails. If the server accepts the claim, the way goes on to waiting. With a refused claim, it goes straight to finished. Waiting ends there once the server has confirmed the end, and so does refusing.](./states.d2)
+![The runner starts in preparing. From there it goes to claiming, once the disk has room and the images are there, or to refusing, when the preparation fails. If the server accepts the claim, the way goes on to waiting. With a refused claim, it goes straight to finished. Waiting ends there once the server has confirmed the end, and so does refusing. A dashed line leads from finished to a box with the faults that can be behind it, such as a full disk.](./states.d2)
 
 A state here is a step of the workflow. The [state of the start](../../scheduling.md#the-states-of-a-start) is in the database of the server, which is the one program that writes to it.
 
@@ -43,10 +43,10 @@ A state here is a step of the workflow. The [state of the start](../../schedulin
 | --- | --- | --- | --- | --- | --- |
 | `preparing` | `reserved` | Start | The disk has room, and the images are there | `claiming` | Checks the disk space, and downloads missing images. The worker's reports have the start as `preparing`, with the progress |
 | `preparing` | `reserved` | Start | The preparation fails | `refusing` | Sends the reason instead of a claim |
-| `refusing` | `reserved` | `preparing` | The server has the reason | finished | Removes what the preparation left, as far as no other start needs it (proposed) |
+| `refusing` | `reserved` | `preparing` | The server has the reason | finished | Removes what the preparation left, as far as no other start needs it (proposed). [Faults](faults.md#faults) can end the workflow here |
 | `claiming` | `reserved` | `preparing` | Everything is there | `waiting` | Writes the number into the workload's folder, and claims on `link.sock` |
 | `claiming` | `reserved` | `preparing` | The server refuses the claim, because the number is old or somebody stopped the start | finished | Boots nothing |
-| `waiting` | `claimed`, then `ended` | `claiming` | The program has the server's answer to the [end of the start](../../scheduling.md#the-end-of-a-start) | finished | Waits, while the program does the rest, from the boot to the report of the end |
+| `waiting` | `claimed`, then `ended` | `claiming` | The program has the server's answer to the [end of the start](../../scheduling.md#the-end-of-a-start) | finished | Waits, while the program does the rest, from the boot to the report of the end. [Faults](faults.md#faults) can end the workflow here |
 
 **For a preparation failure, the server makes the decision.** A reason that no worker could get past ends the start as failed. Any other reason makes the server withdraw the reservation and [leave this worker out](../../scheduling.md#a-worker-that-cant-take-a-workload) for a while.
 

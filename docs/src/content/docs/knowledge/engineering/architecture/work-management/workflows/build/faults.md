@@ -31,7 +31,7 @@ These cases add to the [common rules](../common-rules.md#pauses-stops-and-cancel
 
 | Fault | Effect | What shows it | Response | Score |
 | --- | --- | --- | --- | --- |
-| The patch contains a secret | It could get out with the push | The check before the commit | Push nothing, and tell the operator | 4 × 2 = 8, critical |
+| The patch contains a secret | It could get out with the push | The check before the commit | Push nothing, end as `failed`, and tell the operator | 4 × 2 = 8, critical |
 | The launch ends without its patch, because its worker never came back | Hours of work are missing | The fault [An agent run's result is incomplete](../../../../faults/agent-result-incomplete.md) | End as `failed`. The next build gives [the same maker](../agents.md#after-a-failed-launch) the work again | 4 × 1 = 4, critical |
 | The maker's workspace is behind the start commit | Its patch takes back somebody else's change | `CheckResult` compares the workspace's commit with the start commit | End as `failed`, before the commit | 3 × 2 = 6, critical |
 | The build fails after `CreateAgent` and before the record has the ID | The next build doesn't find the maker, and creates a second one | The [work key](../../agents.md#open-questions) of the first launch, while that one is open | Wait for the end of that launch | 1 × 1 = 1 |

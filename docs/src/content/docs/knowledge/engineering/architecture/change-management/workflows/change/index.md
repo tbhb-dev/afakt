@@ -33,7 +33,7 @@ These pages have the rest:
 
 ## States
 
-![Without steps, a change starts in preparing, and otherwise in checking. A new version leads from preparing to checking, and so do answers to findings. Sometimes, the same version goes there again. Checking leads back to preparing if a part is missing or the reviewer asks for changes. After an approval, or if nobody has to decide, the change is ready. If the steps are up to the operator, deciding comes before that. A yes leads to ready, and a no to preparing. From ready, the change goes back to checking if its permission no longer counts, and to preparing if its targets look different. When the conditions hold, it's running. An attempt that ends undone or halfway leads to preparing, and one that succeeded to done. After the third problem in a row or a question, preparing leads to asking, and the answer leads back.](./states.d2)
+![Without steps, a change starts in preparing, and otherwise in checking. A new version leads from preparing to checking, and so do answers to findings. Sometimes, the same version goes there again. Checking leads back to preparing if a part is missing or the reviewer asks for changes. After an approval, or if nobody has to decide, the change is ready. If the steps are up to the operator, deciding comes before that. A yes leads to ready, and a no to preparing. From ready, the change goes back to checking if its permission no longer counts, and to preparing if its targets look different. When the conditions hold, it's running. An attempt that ends undone or halfway leads to preparing, and one that succeeded to done. After the third problem in a row or a question, preparing leads to asking, and the answer leads back. From ready, somebody can also drop the change, which leads to dropped. A dashed line leads from there to a box with the faults that can be behind it, such as an agent that writes one change after another.](./states.d2)
 
 | State | What happens |
 | --- | --- |
@@ -44,7 +44,7 @@ These pages have the rest:
 | `running` | An [attempt](../attempt/index.md) is under way |
 | `asking` | The operator has a question about how to go on |
 
-The diagram leaves out `dropped`, and the way to `checking` after an edit. Both can follow any state but `running`. The moves for a version that says [`stay`](../attempt/going-back.md#after-a-halfway-attempt) are only in the table, and so is the question to a person about [a target that afakt can't read](../targets.md#targets-that-afakt-cant-read).
+The diagram shows the way to `dropped` only from `ready`, and leaves out the way to `checking` after an edit. Both can follow any state but `running`. The moves for a version that says [`stay`](../attempt/going-back.md#after-a-halfway-attempt) are only in the table, and so is the question to a person about [a target that afakt can't read](../targets.md#targets-that-afakt-cant-read).
 
 ## Moves
 
@@ -71,7 +71,7 @@ The diagram leaves out `dropped`, and the way to `checking` after an edit. Both 
 | `running` | The attempt has `succeeded` | `done` | Runs `FinishChange` |
 | `running` | The attempt is `undone` or `halfway` | `preparing` | Starts `prepare` with [the results](#after-an-attempt) |
 | Any but `running` | Somebody edits the reason, the targets, or the steps | `checking`, or `preparing` if there are no steps | The old review ends as outdated, and a question about the old version as withdrawn. With a new target, the next `prepare` gets [a new agent](../common-rules.md#agents) |
-| Any but `running` | Somebody drops the change, or [a newer release](permission.md#newer-releases) takes its place. No attempt of it still has targets | `dropped` | Cancels its review and its agent, and waits until both have stopped. Then it runs `DropChange` |
+| Any but `running` | Somebody drops the change, or [a newer release](permission.md#newer-releases) takes its place. No attempt of it still has targets | `dropped` | Cancels its review and its agent, and waits until both have stopped. Then it runs `DropChange`. [Faults](faults.md#faults) can end the workflow here |
 
 **An edit during an attempt doesn't change that attempt.** It carries out the version that it started with. If the attempt fails, the edited version is the one that counts.
 

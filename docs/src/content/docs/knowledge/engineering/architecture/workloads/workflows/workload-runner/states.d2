@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
 direction: down
 
 start: "" {
@@ -11,6 +18,10 @@ start: "" {
 finished: finished {
   style.double-border: true
 }
+fault: "The image registry is unreachable\nThe disk is full\nThe guest doesn't boot\nThe supervisor crashes\nThe Mac restarts" {
+  class: fault
+  link: "faults.md#faults"
+}
 
 start -> preparing: a reservation
 preparing -> claiming: "disk and images\nare there"
@@ -19,3 +30,6 @@ claiming -> waiting: claim accepted
 claiming -> finished: claim refused
 waiting -> finished: "the server has\nthe end"
 refusing -> finished
+finished -> fault {
+  class: fault
+}

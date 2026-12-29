@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
 direction: down
 
 start: "" {
@@ -16,6 +23,11 @@ dropped: dropped {
 }
 withdrawn: withdrawn {
   style.double-border: true
+}
+fault: "A pull breaks something\nand doesn't say so" {
+  class: fault
+  link: "faults.md#faults"
+  width: 440
 }
 
 start -> proving: open
@@ -33,3 +45,9 @@ offering -> released: "nothing\nis missing"
 offering -> dropped: "no destination\ngets it"
 offering -> withdrawing: "somebody\nwithdraws it"
 withdrawing -> withdrawn: "no destination\noffers it"
+withdrawn -> fault {
+  class: fault
+}
+dropped -> fault {
+  class: fault
+}

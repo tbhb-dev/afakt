@@ -1,6 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright Tony Burns
 
+classes: {
+  fault: {
+    shape: hexagon
+    style.stroke-dash: 5
+  }
+}
+
 direction: down
 
 start: "" {
@@ -10,6 +17,10 @@ start: "" {
 }
 finished: finished {
   style.double-border: true
+}
+fault: "The result is incomplete\nA second launch has the same work\nA draft fails its schema" {
+  class: fault
+  link: "faults.md#faults"
 }
 
 start -> checking: a queued launch
@@ -32,3 +43,6 @@ checking -> finished: twin or stop
 account-wait -> finished: stop
 preparing -> finished: stop or refusal
 binding -> finished: stop or refusal
+finished -> fault {
+  class: fault
+}
