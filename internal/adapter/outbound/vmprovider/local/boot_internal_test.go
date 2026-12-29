@@ -174,14 +174,14 @@ func TestNotStarted(t *testing.T) {
 
 	var start app.Start
 
-	start.Spec.Egress = workload.EgressOpen // The provider refuses it at once.
+	start.Spec.ImageRef = "alpine@sha256:0" // The assets folder has no kernel for it.
 	made := newBoot(t)
 
 	guest, launched := made.Launch(t.Context(), start)
 	attached, ran := made.Run(t.Context(), start)
 
-	if !errors.Is(launched, workload.ErrUnsupported) || !errors.Is(ran, workload.ErrUnsupported) {
-		t.Errorf("open egress: %v, %v", launched, ran)
+	if !errors.Is(launched, workload.ErrImage) || !errors.Is(ran, workload.ErrImage) {
+		t.Errorf("without assets: %v, %v", launched, ran)
 	}
 
 	if guest != nil || attached != nil {

@@ -106,13 +106,7 @@ func prepareAssets(ctx context.Context, dir string, plan boot, from source) erro
 		return errors.Join(err)
 	}
 
-	err = os.Rename(partial, filepath.Join(dir, bootDir))
-	// Another caller renamed its complete folder into place first.
-	if errors.Is(err, os.ErrExist) {
-		return nil
-	}
-
-	return errors.Join(err)
+	return errors.Join(os.Rename(partial, filepath.Join(dir, bootDir)))
 }
 
 // finished returns the plan that boots from the workload directory dir. It
@@ -135,20 +129,15 @@ func (plan boot) finished(dir string) (boot, error) {
 		plan.Assets, plan.Spec.ImageRef = assets, string(ref)
 	}
 
-	work, err := plan.workTemplate()
-	if err != nil {
-		return plan, err
-	}
-
 	for _, file := range []struct{ folder, name string }{
 		{plan.Assets, "kernel"},
 		{plan.Assets, "initrd"},
 		{plan.Assets, baseDisk},
 		{plan.Assets, "oci/blobs"},
 		{plan.Templates, scratchDisk},
-		{plan.Templates, work},
+		{plan.Templates, workspaceDisk},
 	} {
-		_, err = os.Stat(filepath.Join(file.folder, file.name))
+		_, err := os.Stat(filepath.Join(file.folder, file.name))
 		if err != nil {
 			return plan, fmt.Errorf(
 				"assets folder %s is missing %s: %w", file.folder, file.name, err,
@@ -172,20 +161,6 @@ func checkScratch(path string) error {
 	}
 
 	return nil
-}
-
-// workTemplate names the disk that the workspace disk is cloned from.
-func (plan boot) workTemplate() (string, error) {
-	space := plan.Spec.Workspace
-	if space == nil {
-		return "workspace.ext4", nil
-	}
-
-	if filepath.Base(space.ArtifactDigest) != space.ArtifactDigest {
-		return "", os.ErrInvalid
-	}
-
-	return filepath.Join("workspaces", space.ArtifactDigest+".ext4"), nil
 }
 
 // cachedBlob is the path of a digest in the cache.

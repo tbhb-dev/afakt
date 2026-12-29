@@ -15,7 +15,6 @@ internal/adapter/outbound/secretstore/keychain_darwin_test.go: the keychain of m
 internal/adapter/outbound/secretstore/keychain_other.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/secretstore/keychain_other_test.go: the keychain of macOS, or its stand-in
 internal/adapter/outbound/terminaltool/run_test.go: signals a process group
-internal/adapter/outbound/vmprovider/adopt_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/boottest/vz_darwin_test.go: boots a real guest on macOS hosts
 internal/adapter/outbound/vmprovider/disks_test.go: needs vmimage, or the hypervisor for macOS
 internal/adapter/outbound/vmprovider/follow_test.go: needs vmimage, or the hypervisor for macOS
