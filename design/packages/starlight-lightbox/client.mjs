@@ -27,7 +27,7 @@ function setup() {
   const preview = dialog.querySelector("img")
   const caption = dialog.querySelector("p")
   const pointers = new Map()
-  let trigger, index, scale, x, y
+  let index, scale, x, y
 
   // The width that shows the whole image, and the width at scale 1. The second is at least the
   // image's width on the page, so enlarging a tall image never makes it smaller.
@@ -79,7 +79,6 @@ function setup() {
   previous.onclick = () => show(index - 1)
   next.onclick = () => show(index + 1)
   close.onclick = () => dialog.close()
-  dialog.onclose = () => trigger.focus()
   dialog.onclick = event => {
     if (event.target === dialog || event.target === stage) dialog.close()
   }
@@ -145,7 +144,8 @@ function setup() {
     button.onclick = event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey) return
       event.preventDefault()
-      trigger = button
+      // On closing, the browser gives the focus back to the element that has it now. Safari doesn't focus a clicked link.
+      button.focus()
       dialog.dataset.mode = document.documentElement.dataset.theme
       dialog.showModal()
       show(i)
