@@ -50,6 +50,7 @@ const (
 	agentDeadline = "deadline"
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
+	invalidLaunch = "invalid-launch"
 	slotCancel    = "slot-cancel"
 	timeLimit     = "time-limit"
 )
@@ -62,7 +63,7 @@ var errAgentProbe = errors.New("reply with ready")
 func startTemporal(t *testing.T, version string) *temporalserver.Server {
 	t.Helper()
 
-	srv, err := temporalserver.Start(t.Context(), version)
+	srv, err := temporalserver.Start(t.Context(), version, "", slog.New(slog.DiscardHandler))
 	if err != nil || srv == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}
@@ -302,7 +303,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	switch mode {
 	case "invalid":
-		request.Prompt, want.Reason = "\x00bad", "invalid-launch"
+		request.Prompt, want.Reason = "\x00bad", invalidLaunch
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:

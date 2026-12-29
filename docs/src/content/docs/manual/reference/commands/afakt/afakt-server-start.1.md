@@ -68,13 +68,13 @@ An LLM profile is a name for one secret of a model provider, such as `claude-cod
 
 `POST /api/v1/agent-launch-requests` [starts an agent launch](#start-an-agent-launch) on a named worker, and `GET /api/v1/agent-launches/{id}/result` [reads its result](#read-the-result-of-a-launch).
 
-On a Mac, the server also takes model requests from local workloads, on a second socket that's only for them. It sends each request to the model provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
+On macOS and Linux, the server takes model requests from local workloads on `link.sock`. Workers download repositories on the same socket. The LLM gateway sends each model request to the provider, with the secret of the request's LLM profile in place of the placeholder. The rest of the request and the provider's answer don't change. It closes a connection from another user. Such requests come from workloads that you started with [`--llm-profile`](afakt-workload-create.1.md#options). If the server can't open this socket, it logs a warning and runs without it. When the server stops, open answers break off at once, even while it still saves a secret.
 
 Each folder and each database can have only one server at a time. At startup, the server first locks its folder for data, if it has one, with the file `server.db.lock`. It does that with `--postgres-url` too. On PostgreSQL, it then takes a session advisory lock on the database too. After that, it runs secret recovery, and checks the lock on the database at intervals while running. A second server exits with `server-already-running`, and the error says whether the folder or the database is in use. A server that loses its lock exits with `server-lock-lost`. It can take 20 seconds to notice a lost lock, when the check waits out its time limit. The server then shuts down as it does on an interrupt. If the secret store isn't available during recovery, the server logs a warning and continues. The database has an ID, which is part of the name of each secret value. If the server can't read that ID, it logs an error and continues without secrets.
 
 On shutdown, the server stops retrying saves of renewed `agy` and Codex sign-ins. It gives an active renewal and save up to two minutes to finish, then logs that the wait ran out, and ends. Losing the database lock interrupts the renewal.
 
-A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`. For the socket for model requests, it logs a warning instead of exiting.
+A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`. For `link.sock`, it logs a warning instead of exiting.
 
 You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, and the events in the built-in message bus too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
 
@@ -88,13 +88,13 @@ Log entries go to standard error, one JSON object per line. The `listening` entr
 
 If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If the database is in memory, the signal ends the server. Windows doesn't have this signal.
 
-`GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, `server.sock`, or (when the server listens for local model requests) `link.sock` is missing, failed to open, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the original file back, the server is ready again. If you deleted it or it failed to open, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
+`GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, `server.sock`, or (when the server has a path for it and allows Unix sockets) `link.sock` is missing, failed to open, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the original file back, the server is ready again. If you deleted it or it failed to open, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
 The `afakt workload` commands run workloads on this computer with `--local`. They use the server only for `--llm-profile`, and for a start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image).
 
 ### Start an agent launch
 
-`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `time_limit_seconds` and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
+`POST /api/v1/agent-launch-requests` takes a JSON object with these fields, in a body of up to 1600 KiB. `model`, `effort`, `time_limit_seconds`, and `repository` are optional. Every other field is a required string. [The worker's page](afakt-worker-start.1.md#connecting-a-remote-mac-worker) shows a request with `curl`.
 
 `worker`
 : The worker's [configured name](afakt-worker-start.1.md#options): 1 to 63 of a-z, 0-9, and hyphens, starting with a letter.
@@ -104,6 +104,12 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 `llm_profile`
 : A ready profile of the harness's provider: `claude-code:NAME` for `claude`, or `codex:NAME` for `codex`. `NAME` has 1 to 63 of a-z, 0-9, and hyphens, and starts with a letter.
+
+`model`
+: Optional: the model that the harness uses, which Claude Code gets as `--model` and Codex as `-m`. It has 1 to 64 letters, digits, and `. _ : / [ ] -`, and starts with a letter or digit. The server checks only this form. Only the provider knows which models it has. Without `model`, the harness uses its default.
+
+`effort`
+: Optional: how hard the model reasons: `low`, `medium`, `high`, `xhigh`, or `max`, which both harnesses get as `--effort`. Without it, the harness uses its default.
 
 `image_digest`
 : The private image's digest: `sha256:` and 64 of 0-9 and a-f.
@@ -119,7 +125,7 @@ The `afakt workload` commands run workloads on this computer with `--local`. The
 
 The agent uses its shell and changes files without asking, because its workload keeps it away from the computer. It can reach the internet, so everything in the prompt can leave the workload. With `claude`, the agent starts none of the Model Context Protocol (MCP) servers that a repository names. With `codex`, it runs without a sandbox of its own, and ignores the settings in the home folder of the workload's user.
 
-A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. The response doesn't say which field, so check each one against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
+A field that's missing, unknown, repeated, or outside its limit gets status 400 with `invalid-request`. For most bad values, `errors[].field` in the response has the field's name, such as `model`. It doesn't for a field that's missing, unknown, repeated, `null`, or of the wrong type, for a `time_limit_seconds` or `commit` outside its limit, or for a text far over its length. Without a name, check each field against this list. Only a prompt that's too long has a code of its own, `prompt-too-large` with status 413. A missing profile gives 404, and an unready one gives 422 with `profile-not-ready`. A folder or commit that the server can't read gives 422 with `unsupported-repository`. The profile check may wait for the keychain. Without an answer about the profile after 35 seconds, the status is 504 with `timeout`. If the server can't read its database, the status is 500 with `internal-error`. These answers mean that the launch didn't start. An interrupted request may have started one, but only if the server had finished checking the profile.
 
 When Temporal accepts the launch on `agents/<worker>`, the server replies with 202, a `launch_id`, and a `Location` header, `/api/v1/agent-launches/LAUNCH_ID/result`, where you [read the result](#read-the-result-of-a-launch). No `afakt` command starts a launch yet. Each request starts new work. Sending one again runs the agent, with its model requests, a second time.
 
@@ -158,7 +164,7 @@ The worker gives these reasons:
 : The agent wrote more than the limit, and the rest is gone. For `codex`, only an answer over 256 KiB counts, and more than 16 KiB of standard error is no failure.
 
 `workload-not-started`, `invalid-launch`, `wrong-worker`
-: The agent didn't run. The worker's log says why a workload didn't start.
+: The agent didn't run. The worker's log says why a workload didn't start. With `invalid-launch`, `stderr` has afakt's own sentence about the field that it refused. `unknown field` means that the worker doesn't know a field that the launch has, as when the worker is older than the server.
 
 `repository-unavailable`, `repository-not-copied`
 : The worker didn't get the launch's repository, or couldn't check it out. The agent didn't run.
@@ -182,7 +188,7 @@ If the workflow ended without a result from a worker, the server gives one of th
 
 After `timed-out` and `lost`, look at how the reason ends. With `workload-may-still-run`, nobody has confirmed the removal, so check the worker and follow [a workload left running](../../../../knowledge/engineering/faults/workload-left-running.md). Any other reason means that the workload has ended or never started.
 
-The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of the server with its built-in Temporal](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
+The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of a server whose built-in Temporal keeps its history in memory](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
 
 ## Options
 
@@ -343,11 +349,19 @@ An option takes precedence over its variable, and a variable takes precedence ov
 `~/Library/Application Support/dev.afakt/run/nats/`
 : The streams of the built-in NATS. A server with a folder for data keeps it there, also on Linux and Windows, and with `--postgres-url`. The one stream, `AFAKT_EXTERNAL_EVENTS`, is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. afakt doesn't publish to it yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. To erase the events, stop the server and delete `nats/`.
 
+`builtin-temporal.db` and `builtin-temporal.port`, in the server's folder for data, where `server.db` is
+: The history of the built-in Temporal, with prompts and answers in readable form, and the port that it listens on. A server without such a folder keeps the history in memory and has neither file.
+
 `~/Library/Application Support/dev.afakt/run/server.sock`
 : The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.
 
 `~/Library/Application Support/dev.afakt/run/link.sock`
-: The socket for model requests on a Mac. There's none if `AFAKT_STORAGE_ASSETS`, or `HOME` when that has no value, isn't an absolute path, or if `unauthenticated_binds` doesn't have `unix`. The server also runs without it, and logs a warning, if the path would be longer than 103 bytes, or if `socket` has the same path. With PostgreSQL behind a connection pooler, there's none either, because the server then has no lock.
+: The socket for model requests and repository downloads on a Mac. With `AFAKT_STORAGE_ASSETS`, the socket is in `run/` under that folder.
+
+`~/.local/state/afakt/link.sock`
+: The same socket on Linux. The first folder in `STATE_DIRECTORY` takes the place of the state folder `~/.local/state/afakt`. Otherwise, `XDG_STATE_HOME` replaces `~/.local/state`. An absolute `AFAKT_STORAGE_ASSETS` takes precedence over both and puts the socket in `run/` under that folder. A file setting for `storage.assets` leaves the socket in place.
+
+On both systems, the server opens `link.sock` only with `unix` in `unauthenticated_binds` and an absolute path. Without a path it logs a warning and skips the readiness check for the socket. The limit is 103 bytes on macOS and 107 on Linux. A longer path or one that matches `server.socket` gives a warning and fails the check. Without a database lock behind a pooler, the socket still opens. Model requests get status 503 with `this server takes no model requests`. Repository downloads still work.
 
 `~/Library/Application Support/dev.afakt/run/sign-ins/`
 : The server keeps a Claude token in a private folder here while `claude` checks it, and then deletes that folder. After a crash, the next start deletes it. If `sign-ins` is a link or a file, or the server can't make it private, the server logs a warning and doesn't create secrets. It then also leaves what a crash left there, and a warning gives the path of the folder, so that you can delete it. With `--postgres-url`, the server doesn't create secrets either, but it still deletes what a crash left.

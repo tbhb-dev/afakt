@@ -127,7 +127,7 @@ func (s Service) checkRepository(ctx context.Context, folder, commit string) err
 
 	// Without a commit, Git would take the one that's checked out.
 	if !filepath.IsAbs(folder) || commit == "" {
-		return fmt.Errorf("%w: repository", agent.ErrInvalidLaunch)
+		return &agent.FieldError{Field: "repository"}
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, checkLimit)

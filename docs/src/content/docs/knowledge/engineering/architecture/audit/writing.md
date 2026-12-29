@@ -52,11 +52,11 @@ A call can end in more than one way, such as a refusal or a dry run. Each of the
 
 **Together** means one transaction for both. With **Record first**, the effect starts once the record is safe on disk. Safe means that the system has confirmed the write, and not only taken it.
 
-**Each event has one kind**: `after`, `change`, `hand-over`, or `act`. [Audited events](events.md#by-area) lists them.
+**Each action has one kind**: `after`, `change`, `hand-over`, or `act`. [Audited actions](actions.md#by-area) lists them.
 
-One call can write more than one event. Each then follows its own kind.
+One call can write records of more than one action. Each then follows its own kind.
 
-### Kind of a new event
+### Kind of a new action
 
 Take the first question with a yes:
 
@@ -161,7 +161,7 @@ The same times count if the connection works and only the receipts are missing:
 | Limit | Value (proposed) | Over it |
 | --- | --- | --- |
 | Connections of one workload in an hour | 10,000 | New ones wait, and an operator sees a warning |
-| Records of [refusals](events.md#refusals) | 100 a minute for each actor | An `audit.gap` with a count |
+| Records of [refusals](actions.md#refusals) | 100 a minute for each actor | An `audit.gap` with a count |
 | Size of one record | 8 KiB | The writer refuses the action, and reports a fault. If it has happened already, an `audit.gap` |
 | The supervisor's file | 60 MiB | New connections fail with `audit-unavailable` |
 | Its reserve, for whatever ends | 4 MiB more, taken from the disk at the start | An `audit.gap` |
@@ -207,7 +207,7 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 | Alarm | Level | Faults | `after` | `agent-time` | `agent-tries` | `actions` | `ends-when` | `procedure` |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Somebody may have changed the audit log | Now | `audit-log-changed` | 0 | 0 | 1 | Save an export | An operator closes it | `changed-audit-log` |
-| The server can't write its audit log | Now | `audit-log-not-writable` | 1 minute | 0 | 3 | Delete unused images | The fault ends | `free-disk-space` |
+| The server can't write its audit log | Today, for the operator at once | `audit-log-not-writable` | 1 minute | 0 | 0 | None | The fault ends | `free-disk-space` |
 | A workload's audit records don't fit | Now | `audit-batch-refused` | 0 | 0 | 1 | Quarantine the workload, save an export | An operator closes it | `changed-audit-log` |
 | A workload's audit file is full | Today | `supervisor-audit-file-full` | 5 minutes | 2 hours | 3 | Delete unused images | The fault ends | `free-disk-space` |
 | A workload's audit records don't arrive | Today | `audit-receipts-missing`, `audit-file-left-behind` | 15 minutes | 4 hours | 3 | None | The fault ends | `missing-audit-records` |
@@ -216,6 +216,8 @@ These are proposals, with the fields of an [alarm's record](../alarms/definition
 | Old audit records stay | Today | `audit-expiry-failed` | 2 days | 1 day | 3 | None | The fault ends | `free-disk-space` |
 
 - **The first one is `now`, because a guest may have taken over the server.** That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels). A damaged disk looks the same at first.
+- **No agent works on the second one.** The operator hears about the alarm at once, because no launch for it can start without a record. The server may still delete unused images by itself to free space, because [that doesn't need a record](actions.md#what-gets-in-and-what-doesnt).
+- **The third one is `now` because something may have got out of the virtual machine.** The supervisor signs its records outside the guest, so a guest can't alter them. That's the case where [afakt couldn't contain a workload](../alarms/index.md#levels).
 - **An agent that works on an alarm doesn't read the log.** It has the server save an export, which [only the operator can open](reading.md#who-may-read).
 
 ## Open questions

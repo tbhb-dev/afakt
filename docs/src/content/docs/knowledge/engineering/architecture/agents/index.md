@@ -13,14 +13,15 @@ sidebar: {label: Overview, order: 0}
 
 # Agent architecture
 
-The agents layer runs coding agents in workloads. It takes a request for a launch and picks a harness and a workload for it. The harness runs as the workload's main process. Afterwards, the layer keeps the result, and it attributes each request from the workload to the launch.
+The agents layer runs coding agents in workloads. Callers create an agent, and the agent has launches, one after another. For each launch, the layer writes the spec of a workload. The harness runs as the workload's main process. Afterwards, the layer keeps the result, and it attributes each request from the workload to the launch.
 
 Workloads below it run any program. They never know that a program is an agent.
 
 | Page | Covers |
 | --- | --- |
-| [Agent execution](execution.md) | One launch from the request to the result, on `main` and as planned. It includes the failure of each part |
+| [Agent execution](execution.md) | The agent spec, and one launch from its start to its result, on `main` and as planned. It includes the failure of each part |
 | [Agent identity](identity.md) | Which identities agents and launches have, what a request from a workload counts as, and what `main` lacks |
+| [The agent spec](spec/index.md) | The fields of an agent's spec, how afakt renders them for each harness, and the states of a launch, as planned |
 
 ## Layers
 
@@ -34,9 +35,10 @@ The agents layer uses these parts of workloads:
 - **Its main process,** which the layer starts and waits for. On `main`, that's `Service.RunMain` in `internal/app/workload/start.go`.
 - **Its files,** to write `/input` and `/context` with `writeRunFiles`.
 - **Its view and its deletion.**
-- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch, as long as no agent has used the workload. After that, a request without a running launch gets `403 launch-not-running`. For a launch, the profile has to be on the agent's list, as [Providers](identity.md#providers) says.
+- **Access to models,** through the LLM profile that the workload gets at its creation. A raw `afakt workload run --llm-profile` has the same access, without a launch, as long as no agent has used the workload. After that, a request without a [bound launch](execution.md#the-binding) gets `403 launch-not-running`. For a launch, the profile has to be on the agent's list, as [Providers](identity.md#providers) says.
 - **The proof of each stream to the server.** It proves the workload and its boot.
-- **A place on a worker.** Workers, their names, and their slots belong to workloads.
+- **A place on a worker.** The [scheduler](../workloads/scheduling.md) of the workloads layer chooses it. The agents layer passes on what the workload needs, and never names a worker.
+- **A hold,** so that no workload runs before the agents layer has recorded [its agent](execution.md#from-the-agent-to-the-result).
 
 From workspaces, it uses a workspace made from one commit of a repository, the workspace's patch, and its archive of `/output` at the end of a workload. What becomes of the patch belongs to the agents layer.
 
@@ -55,13 +57,15 @@ Rulings settle the choice. A local workload specifies its LLM profile. An agent'
 | --- | --- | --- |
 | Launch API on the server's Unix socket, for its own user | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | `AgentLauncher` and `RunHarness` in Temporal, with one Mac worker | On `main` | [A launch on main](execution.md#a-launch-on-main) |
-| Claude Code in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
+| Claude Code and Codex in `headless` mode, for up to 2 hours | On `main` | [A launch on main](execution.md#a-launch-on-main) |
 | Model requests through the LLM gateway, for a workload but not a launch | On `main` | [What main lacks](identity.md#what-main-lacks) |
 | `afakt agent exec` | Planned | [The command](execution.md#the-command-afakt-agent-exec) |
-| Launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
-| A repository in the workspace | Planned | [A repository](execution.md#a-repository) |
+| Agents and their launches in the server's database | Planned | [Launches in the database](execution.md#launches-in-the-servers-database) |
+| Agents that a workflow starts | Planned | [Agents in a workflow](execution.md#agents-in-a-workflow) |
+| A commit of a repository on the server's computer, in the workspace | On `main` | [A launch on main](execution.md#a-launch-on-main) |
+| A workspace that lasts longer than its workload | Planned | [A repository](execution.md#a-repository) |
 | The run's folders | Planned | [The run's folders](execution.md#the-runs-folders) |
-| Codex and `agy` | Planned | [Codex and agy](execution.md#codex-and-agy) |
+| `agy`, and every harness over the Agent Client Protocol (ACP) | Planned | [Codex and agy](execution.md#codex-and-agy) |
 | Workers on Linux | Planned | [Workers on Linux](execution.md#workers-on-linux) |
 | Sessions and `afakt agent start` | Planned, with a design of its own later | [Sessions](execution.md#sessions-and-agent-start) |
 | IDs for agents and launches, and the attribution of requests | Planned | [Agent identity](identity.md) |
@@ -74,19 +78,17 @@ These places mix agents with workloads. Each row says which side the thing belon
 
 | Place | What it has | Side | Proposal |
 | --- | --- | --- | --- |
-| `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Agents | They stay, and workload code never imports them |
-| `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | Unchanged. The agents layer only picks the worker |
+| `internal/workflow`, `temporalworker`, `temporalserver/agent.go`, `httpapi/agent.go` | The workflow, the worker's queue, and the routes | Both | The agent dispatcher and the routes stay here, and run in the server. The worker and its queue go to workloads. [Who does what](execution.md#who-does-what) has each part |
+| `ValidWorkerName`, `CheckWorkerPlatform`, `ErrWorkerPlatform`, `ErrNotStarted`, the worker's slot, `LocalOptions.Worker` | The placement and start of a workload. Settings, the workload service, and the provider use them | Workloads | They stay there, and the [scheduler](../workloads/scheduling.md) replaces the slot and the name in a launch. `CheckWorkerPlatform` and its error go |
 | `LocalOptions.LLMProfile`, `AllowModel` in the supervisor | Access to models | Workloads | Unchanged. For a launch, the agents layer requests a workload with the right LLM profile |
 | Migrations `0005` and `0006`: `workloads.type` allows `agent`, and `workload_execs.agent_launch_id` | Words for agents in two tables that no code used | Agents | None left. Migration `0019` drops both tables, and the files that created them stay. A launch points to its workload |
 | `secret_audit_events.launch_id` | The launch of a use of a secret. Only `GrantModelRequests` sets it, and only tests call that. A check ties it to the purpose `model-requests` | Agents | The column, that function, and the check go in a change of their own. The column comes back when the server's join fills it |
 | `llmlink` sends `Afakt-Workload-Id` and `Afakt-Profile`, and `supervisorlink` believes them | The workload's ID without proof | Workloads | The supervisor's connection proves the workload and its boot |
 | `/result` in `internal/guest/runtime`, and `/input`, `/context`, `/output` in the Landlock rules | Folders for a run | Workloads mount them, agents fill them | [The run's folders](execution.md#the-runs-folders) |
-| [Workload model](../workloads/model.md), with the type `agent`, a field `profile`, `run_files`, a main process that comes from a launch, and the states `idle` and `busy` | Words for launches and profiles | Workloads | A workload is `busy` while its main process runs. The type and the field go, and whoever creates the workload supplies the command and the folders |
 | [Network credentials](../workloads/network-credentials.md), in the path, the limits, and the errors of a model request | The gateway's view of a launch | Workloads, except the step that finds the launch | Each of them counts for the workload's boot. The server's join adds the launch. `403 launch-not-running` comes from the agents layer's lookup |
 | [Workload identity](../workloads/identity.md), in the table of keys and the tests from inside a guest | A token of the agents layer | Workloads | An opaque token from the server, which the supervisor adds without reading it |
 | [Container hardening](../workloads/container-hardening.md), [Security presets](../workloads/security-presets.md), [Network policies](../workloads/network-policies.md), and [Container init](../workloads/container-init.md). They have rules and variables for launches | Settings that a launch needs | Workloads | The agents layer puts them into the spec. The workload applies them without knowing why |
 | [Network ingress](../workloads/network-ingress.md), where tool calls from a port count as the launch's, and a preview keeps a launch running | Attribution and an idle timer | Agents for the attribution, workloads for the ports | The server's join attributes the calls. The agents layer reads the workload's open previews |
-| [Command execution](../workloads/command-execution.md), where `{exec_id}` can be a launch's ID | A launch's ID in a workload route | Agents | `afakt` resolves a launch to its workload first. The workload API only takes workload IDs |
 | [Runtime view](../06-runtime-view.md), in the model request, the tool call, and the restarts | The join, and the restart of a launch | Agents | They stay there, as views across the layers |
 
 ### Neutral parts of a workload

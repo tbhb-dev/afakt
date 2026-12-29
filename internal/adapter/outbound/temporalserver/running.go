@@ -6,6 +6,7 @@ package temporalserver
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 
 	"go.temporal.io/sdk/client"
@@ -21,8 +22,11 @@ type Running struct {
 }
 
 // Open starts the embedded Temporal without an address, and dials the one at address
-// otherwise. The embedded one names its workers by version.
-func Open(ctx context.Context, address, namespace, version string) (Running, error) {
+// otherwise. The embedded one names its workers by version, keeps its history in folder,
+// or in memory without one, and reports to log.
+func Open(
+	ctx context.Context, address, namespace, version, folder string, log *slog.Logger,
+) (Running, error) {
 	var run Running
 
 	if address == "" {
@@ -35,7 +39,7 @@ func Open(ctx context.Context, address, namespace, version string) (Running, err
 			}
 		}
 
-		embedded, err := Start(ctx, version)
+		embedded, err := Start(ctx, version, folder, log)
 		if err != nil {
 			return run, fmt.Errorf("start Temporal: %w", err)
 		}

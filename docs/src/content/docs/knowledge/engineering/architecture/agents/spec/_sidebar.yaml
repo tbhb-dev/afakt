@@ -2,4 +2,5 @@
 # Copyright Tony Burns
 
 ---
-hidden: true
+order: 3
+label: Agent spec

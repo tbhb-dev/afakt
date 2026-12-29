@@ -4,8 +4,13 @@
 package agent
 
 import (
+	"bytes"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -48,9 +53,24 @@ const (
 	ErrLaunchUnreadable Error = "the launch's result isn't one"
 )
 
-const maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can make 6 of one.
+// FieldError is an [ErrInvalidLaunch] about one field.
+type FieldError struct{ Field string }
 
-var imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+func (e *FieldError) Error() string { return string(ErrInvalidLaunch) + ": " + e.Field }
+
+func (e *FieldError) Unwrap() error { return ErrInvalidLaunch }
+
+const (
+	maxPrompt = 256 << 10 // Bytes. Temporal keeps up to 2 MiB, and JSON can make 6 of one.
+	// maxFieldName is how many bytes of an unknown field's name an error repeats.
+	maxFieldName = 64
+)
+
+var (
+	imageDigest = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+	// A model's name can be left out, and can't start like an option of a command.
+	modelName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63})?$`)
+)
 
 // The harnesses that a launch can run.
 const (
@@ -74,6 +94,59 @@ type Launch struct {
 	// RepositoryCommit is the commit that /workspace gets. Empty means an empty workspace.
 	//exhaustruct:optional
 	RepositoryCommit string `json:"repository_commit,omitempty"`
+	// Model and Effort say which model the harness uses, and how hard it reasons. An
+	// empty one is left to the harness.
+	//exhaustruct:optional
+	Model string `json:"model,omitzero"`
+	//exhaustruct:optional
+	Effort string `json:"effort,omitzero"`
+
+	// unknownField is the quoted name of a field that this afakt doesn't know.
+	//exhaustruct:optional
+	unknownField string
+}
+
+// UnmarshalJSON decodes the fields that it knows, and keeps the name of the first
+// other one for [Launch.Validate]. It doesn't fail for that one, because Temporal
+// decodes a launch before any code here can say what's wrong with it.
+func (l *Launch) UnmarshalJSON(data []byte) error {
+	type fields Launch // Without this method.
+
+	// A name counts only as it's spelled, so another spelling is an unknown field.
+	options := jsontext.AllowDuplicateNames(true)
+
+	err := json.Unmarshal(data, (*fields)(l), options)
+	if err != nil {
+		return fmt.Errorf("decode launch: %w", err)
+	}
+
+	l.unknownField = unknownField(data, options)
+
+	return nil
+}
+
+// unknownField returns the first name in data that no field of a [Launch] has, quoted
+// and cut short, or nothing. It reads the names in their order, so it gives the same one
+// each time, as a replay of a workflow needs. The data has already decoded with these
+// options, so no read of it fails.
+func unknownField(data []byte, options jsontext.Options) string {
+	decoder := jsontext.NewDecoder(bytes.NewReader(data), options)
+	_, _ = decoder.ReadToken() // The object's brace, or a null.
+
+	for decoder.PeekKind() == jsontext.KindString {
+		name, _ := decoder.ReadToken()
+
+		switch text := name.String(); text {
+		case "launch_id", "worker", "harness", "llm_profile", "image_digest", "prompt",
+			"time_limit_seconds", "repository_commit", "model", "effort":
+		default:
+			return strconv.QuoteToASCII(text[:min(len(text), maxFieldName)])
+		}
+
+		_ = decoder.SkipValue()
+	}
+
+	return ""
 }
 
 // Result is how a [Launch] ended.
@@ -90,8 +163,9 @@ type Result struct {
 	Reason     string  `json:"reason"` // Why it didn't succeed, in kebab case.
 }
 
-// Validate returns an [ErrInvalidLaunch] that names the first field outside its
-// limit, or [ErrPromptTooLarge]. The error doesn't repeat what's in the field.
+// Validate returns an [ErrInvalidLaunch] that names a field that this afakt doesn't
+// know, or else the first field outside its limit, or [ErrPromptTooLarge]. The error
+// doesn't repeat what's in a field.
 func (l Launch) Validate() error {
 	launchID, idErr := typeid.Parse("agent_launch", l.LaunchID)
 	profile, profileErr := llmprofile.ParseRef(l.LLMProfile)
@@ -101,10 +175,14 @@ func (l Launch) Validate() error {
 		valid bool
 		name  string
 	}{
+		// First: an older afakt can't tell what the rest means.
+		{l.unknownField == "", "unknown field " + l.unknownField},
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
 		{provider != "", "harness"},
 		{profileErr == nil && profile.Provider == provider, "llm_profile"},
+		{modelName.MatchString(l.Model), "model"},
+		{slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, l.Effort), "effort"},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
 		{
 			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
@@ -118,7 +196,7 @@ func (l Launch) Validate() error {
 		{l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit, "time_limit_seconds"},
 	} {
 		if !field.valid {
-			return fmt.Errorf("%w: %s", ErrInvalidLaunch, field.name)
+			return &FieldError{Field: field.name}
 		}
 	}
 

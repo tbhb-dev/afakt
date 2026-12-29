@@ -40,9 +40,9 @@ An `exited` workload doesn't use memory, but its disks take up space on one host
 | Workload | What happens after 5 minutes |
 | --- | --- |
 | `exited`, if it's of the type `empty`, or if whoever created it asked for a suspend, as the agents layer does for each launch (proposed) | The server suspends the workspace |
-| `idle`, and its main container has `hold` | The supervisor stops the workload first, as with `stop`. Then the server suspends the workspace |
+| `running`, and its main container has `hold` | The supervisor stops the workload first, as with `stop`. Then the server suspends the workspace |
 | Any other that's `exited` | Nothing. A person may want to `start` it again, with everything on its scratch disk. Only the lease ends it |
-| With a main process or a launch that runs, or paused | Nothing |
+| With a main process that runs, or paused | Nothing |
 
 - **A command from `exec` or `shell` is a use** (proposed), even after a disconnect. Another use is an [editor](../workloads/network-ingress.md#end-of-the-editor) that somebody has open. Each delays the stop for as long as it's there, leaving only the `ttl` to end the workload.
 - **The supervisor measures the time while the virtual machine runs,** because it knows which commands run. It refuses new ones from the moment when it stops the workload. The server measures the time when the workload is `exited` (proposed).
@@ -75,13 +75,13 @@ The disk generation is a counter on the workspace, which goes up by one at each 
 
 ## Resume
 
-1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID.
-2. A worker gets the disks and checks them against the record before it decrypts them. The server prefers the worker that still has a copy. Otherwise, another one with the same CPU architecture fetches them from the server's registry.
-3. It claims a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
+1. In one transaction, the server moves the workspace from `suspended` to `resuming` and creates a workload with a new ID. Like any other, it's `waiting` until a worker claims it.
+2. The [scheduler](../workloads/scheduling.md) reserves room on a worker with the same CPU architecture. That worker uses its own copy of the disks, or fetches them from the server's registry. It checks them against the record, and only then claims the workload and decrypts them. In the first version, a worker that has a copy isn't preferred.
+3. It takes a virtual machine from the warm pool, which has had its scratch disk since boot (proposed). The supervisor attaches the workspace image and a copy of the two disks. If none fits, the supervisor boots one with them. The digest of the workspace image is the one from before the suspend, never a newer one, because the saved files only make sense on top of it.
 4. Once it has mounted the disks, the guest compares the generation with the one in `populated.json`, before any container starts. It doesn't run the setup script again.
-5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed), with the command of the launch if there is one.
+5. Once the add-ons are ready, the proxy has the guest agent create the containers from the stored spec (proposed).
 6. As after a `start`, the proxy runs the reconcile loop (proposed). Init containers run again, because the virtual machine is new.
-7. Now the server records the workspace as `attached`, and the workload as `busy` with the launch, which starts. Without a launch, the workload is `idle`. If whoever created it asked for a suspend, afakt holds it open as with `start --hold` (proposed).
+7. Now the server records the workspace as `attached`, and the workload as `running`. A workload without a command waits, as with `start --hold` (proposed).
 
 The database allows one live workload for each workspace. If two people resume the same one, the second gets `workload-busy`.
 
@@ -105,7 +105,7 @@ The database allows one live workload for each workspace. If two people resume t
 | Path | Disk | `exited`, then `start` | Suspend and resume | `delete` |
 | --- | --- | --- | --- | --- |
 | `/workspace`, `/output` | Workspace | Kept | Kept | Kept without `--discard` |
-| The home folder | Home | Kept | Kept | Kept without `--discard` |
+| The home folder | Home | Kept, but [new for each launch](../agents/spec/later-launches.md#home-folder) of an agent | Kept, but new for each launch of an agent | Kept without `--discard` |
 | Scratch volumes | Scratch | Kept | Start again from the image | Gone |
 | `/tmp`, `/var/tmp` | Scratch | Kept | Empty | Gone |
 | Changes to a container's root, such as an installed package | Scratch | Kept | Gone | Gone |
@@ -117,7 +117,7 @@ The database allows one live workload for each workspace. If two people resume t
 
 A restart of one container in a running virtual machine keeps all this except `/run`, `/dev/shm`, and the processes of that container. With `--local`, there's no workspace resource, and `delete` removes all files.
 
-Caches that a program needs after a resume go in the home folder or the workspace. For a project that sends more than 2 GiB at each suspend, a [scratch volume](../workloads/container-filesystem.md#scratch-volumes) can take that folder instead, as [Measurements for the defaults](../workloads/vm-disks.md#measurements-for-the-defaults) proposes.
+Caches that a program needs after a resume go in the workspace. Without an agent, the home folder works too. For a project that sends more than 2 GiB at each suspend, a [scratch volume](../workloads/container-filesystem.md#scratch-volumes) can take that folder instead, as [Measurements for the defaults](../workloads/vm-disks.md#measurements-for-the-defaults) proposes.
 
 ## The stored format
 

@@ -7,16 +7,16 @@ x-afakt-requirement-status: approved
 x-afakt-ears:
   when: somebody looks at a launch that hasn't started
   system: server
-  shall: show what the launch waits for, since when, and the number of other launches that would get its slot first
+  shall: show what the launch waits for, since when, and the number of other launches that would get a worker first that it could use too
 x-afakt-reason: A launch that's stuck otherwise looks like one that's about to start.
 x-afakt-relations:
   derived-from:
     - "../../needs/see-whats-going-on.yaml"
 x-afakt-verification:
-  no-free-slot:
+  no-room:
     method: test
     level: part
-    shows: Launches wait for a slot on a Mac. The third in line shows that reason, the time, and that two come first. A launch that can only run on Linux doesn't count.
+    shows: Launches wait for room on a Mac. The third in line shows that reason, the time, and that two come first. A launch that can only run on Linux doesn't count.
   stuck-step:
     method: test
     level: part

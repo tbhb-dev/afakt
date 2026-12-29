@@ -13,12 +13,12 @@ import (
 const maxLine = 2 << 20 // Bytes.
 
 // codex is a run of Codex, whose standard output is its events.
-func codex() harness {
+func codex(model, effort string) harness {
 	events := &codexEvents{line: nil, skip: false, answer: "", complete: false, failure: ""}
 	stderr := make(output, 0, maxStderr)
 
 	return harness{
-		argv: codexCommand(), stdout: events, stderr: &stderr,
+		argv: codexCommand(model, effort), stdout: events, stderr: &stderr,
 		read: func() report {
 			// A failed turn's message comes first, or nobody would see why it failed.
 			said := events.failure + string(stderr)
@@ -36,11 +36,13 @@ func codex() harness {
 // codexCommand runs Codex once, with the prompt from its standard input. It runs
 // commands without asking and without a sandbox of its own, because the workload is its
 // sandbox. It reads the image's settings, and none from the user's home folder.
-func codexCommand() []string {
-	return []string{
+func codexCommand(model, effort string) []string {
+	argv := chosen([]string{
 		"codex", "exec", "--json", "--skip-git-repo-check", "--ignore-user-config",
-		"--dangerously-bypass-approvals-and-sandbox", "-",
-	}
+		"--dangerously-bypass-approvals-and-sandbox",
+	}, "-m", model, effort)
+
+	return append(argv, "-") // The prompt comes from the standard input.
 }
 
 // codexEvents reads what `codex exec --json` writes, one event on each line. It holds at
