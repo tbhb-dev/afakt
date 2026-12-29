@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -509,9 +510,9 @@ func TestLateReader(t *testing.T) {
 	})
 }
 
-// A compressed answer arrives with its bytes and its Content-Encoding as the server sent
-// them. Go's transport would unpack it, and drop the header, if the client let it ask for
-// gzip itself.
+// A compressed answer arrives with its bytes, its Content-Encoding, and every value of its
+// headers as the server sent them. Go's transport would unpack it, and drop the header, if
+// the client let it ask for gzip itself.
 func TestCompressedAnswer(t *testing.T) {
 	t.Parallel()
 
@@ -527,6 +528,8 @@ func TestCompressedAnswer(t *testing.T) {
 		}
 
 		writer.Header().Set("Content-Encoding", "gzip")
+		writer.Header().Add("Set-Cookie", "c=d")
+		writer.Header().Add("Set-Cookie", "a=b")
 		_, _ = io.WriteString(writer, parts[0])
 		_ = http.NewResponseController(writer).Flush()
 
@@ -558,7 +561,8 @@ func TestCompressedAnswer(t *testing.T) {
 
 	rest, restErr := io.ReadAll(answer)
 	if firstErr != nil || restErr != nil || string(first)+string(rest) != parts[0]+parts[1] ||
-		http.Header(response.Header).Get("Content-Encoding") != "gzip" {
+		http.Header(response.Header).Get("Content-Encoding") != "gzip" ||
+		!slices.Equal(response.Header["Set-Cookie"], []string{"c=d", "a=b"}) {
 		t.Errorf(
 			"got %q and %q with %v, errors %v, %v",
 			first,
@@ -568,4 +572,41 @@ func TestCompressedAnswer(t *testing.T) {
 			restErr,
 		)
 	}
+}
+
+// Whatever a program in a workload asks for, its request only ever goes to the server's
+// route for model requests, never to the one of a launch's repository on the same socket.
+func TestWorkloadReachesNoRepository(t *testing.T) {
+	t.Parallel()
+
+	const repository = "/v1/agent-launches/launch/repository"
+
+	synctest.Test(t, func(t *testing.T) {
+		var asked []string // Each request ends before the next one starts.
+
+		client := run(t, func(_ http.ResponseWriter, request *http.Request) {
+			_, _ = io.Copy(io.Discard, request.Body)
+
+			asked = append(asked, request.Method+" "+request.URL.RequestURI())
+		})
+
+		for _, message := range []string{
+			"GET " + repository + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
+			"GET " + repository + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
+			"GET http://afakt" + repository + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
+			"GET /../.." + repository + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
+			"POST " + repository + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
+				"X-Http-Method-Override: GET\r\nContent-Length: 0\r\n\r\n",
+		} {
+			_, err := fetch(t.Context(), client, message)
+			if err != nil {
+				t.Error(err)
+			}
+		}
+
+		want := slices.Repeat([]string{"POST /v1/llm/requests"}, 5)
+		if !slices.Equal(asked, want) {
+			t.Errorf("the server was asked %q", asked)
+		}
+	})
 }
