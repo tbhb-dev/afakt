@@ -197,9 +197,10 @@ func TestGitHubWithoutSecret(t *testing.T) {
 type slow struct{ io.Reader }
 
 func (s slow) Read(into []byte) (int, error) {
-	time.Sleep(3 * time.Second)
-
 	n, err := s.Reader.Read(into)
+	if n > 0 {
+		time.Sleep(3 * time.Second)
+	}
 
 	return n, err //nolint:wrapcheck // io.EOF has to stay as it is.
 }
