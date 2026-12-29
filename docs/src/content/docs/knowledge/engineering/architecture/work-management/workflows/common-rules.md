@@ -24,7 +24,7 @@ This page has the rules that the [workflows of work management](index.md) share.
 - **The only signal is `wake`.** It means that a record has changed, and doesn't say which one. After each change, the work service sends it to the workflow of that record, and to those of the records that [wait for it](../waiting.md). The look at everything open, every five minutes, sends it too.
 - **A wake also starts a missing workflow.** Temporal does both in one call, so an open record can't stay without its workflow for long. A run that finds its record over and nothing left to do ends at once.
 - **The ID of a workflow contains the ID of its record.** Temporal then refuses a second one. Items and goals share the form `work-item/ID`, so an item that turns into a goal never has two.
-- **Builds and reviews are children** of the workflow that starts them, as Temporal understands it. Only a [build without a work item](build/index.md#a-build-without-a-work-item) has no parent. A cancellation then goes on to them, and if their starter fails, they still finish. A starter that had to begin again is no longer their parent, and cancels them by their ID. The other four have no parent, because they go on after whoever caused them has ended.
+- **Builds and reviews are children** of the workflow that starts them, as Temporal understands it. Only a build that a person [asked for without a work item](build/index.md#a-build-without-a-work-item) has no parent. A cancellation then goes on to them, and if their starter fails, they still finish. A starter that had to begin again is no longer their parent, and cancels them by their ID. The other four have no parent, because they go on after whoever caused them has ended.
 - **Every result is in a record.** The starter gets it straight from its child. If the starter had to begin again in the meantime, it reads the record.
 - **A state on these pages is a step of the workflow.** The record keeps only [its own state](../work-items.md#progress). Screens show what the record waits for, which says the same thing in words.
 
@@ -51,7 +51,7 @@ If the last one isn't true, the operator gets a question. For the others, the wo
 
 A second build of the same item needs a [record](build/index.md#the-record-of-a-build) of its own, and so a key of its own. Its number is one more than the earlier attempts that are over, which means that they have a result or that their workflow no longer runs. Suppose that the starter had to begin again while an attempt runs. It gets the same number as before, and finds that attempt.
 
-The build's record keeps the number and the end of the attempt. A build without a work item has no number, because each request is its own. Launches count in the same way, and their [link to the record](../agents.md#parts-of-the-link) keeps both (proposed).
+The build's record keeps the number and the end of the attempt. A person's request without a work item has no number, because nothing repeats it. A `fix` of its pull has one. Launches count in the same way, and their [link to the record](../agents.md#parts-of-the-link) keeps both (proposed).
 
 ## Pauses, stops, and cancellation
 
@@ -60,7 +60,7 @@ The build's record keeps the number and the end of the attempt. A build without 
 | Somebody pauses the record, or an item above it | It starts nothing new. What runs already can finish, and its result counts after the pause. A [pull of an attempt](pull/index.md#pulls-of-an-attempt) goes on |
 | Somebody stops an agent | The call returns `cancelled`. The agent has no launch then until somebody gives it work again. The server has paused the work behind it, and the workflow gives it work only after the end of that pause. This doesn't count as a failure |
 | The operator stops everything | Each agent stops, also with `cancelled`. The workflows stay and start nothing until the operator ends safe mode and says what stays paused |
-| Its starter cancels it, because the item is `dropped` or the pull is `closed`. Or a person cancels a build without a work item | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
+| Its starter cancels it, because the item is `dropped` or the pull is `closed`. Or a person cancels the build that they asked for without a work item | It passes that on to its agent and waits until that has stopped. Then it writes what it knows, and ends |
 | It fails | [Its agent goes on](../../agents/execution.md#a-failed-calling-workflow) and finishes its launch. The next wake starts the workflow again, and `MayStart` holds back the next launch until that one has ended |
 
 **Nobody cancels a work item, goal, pull, or question workflow by hand.** The next wake would start it again. Whoever wants the work to stop pauses or drops the record.

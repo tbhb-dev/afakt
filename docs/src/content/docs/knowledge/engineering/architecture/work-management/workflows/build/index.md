@@ -63,11 +63,11 @@ One pull can have more than one build, because each `fix` is one too.
 
 ## A build without a work item
 
-A person can [ask for a build directly](../../../../../../../../requirements/server/work-service/build-without-an-item.yaml). Suppose that somebody types “Sort the output of `afakt worker list` by name,” and picks a repository, the branch `main`, and an agent profile. The agent gets this text in place of an item and a plan. The build ends with an open pull. From there, the [pull workflow](../pull/index.md) takes over, as for any other pull.
+A person can [ask for a build directly](../../../../../../../../requirements/server/work-service/build-without-an-item.yaml). Suppose that somebody types “Sort the output of `afakt worker list` by name,” and picks a repository, the branch `main`, and an agent profile. This text goes to the agent in place of an item and a plan. At the end there's an open pull. From there, the [pull workflow](../pull/index.md) takes over, as for any other pull.
 
 - **Only a person can ask,** or a program that acts for them, such as a script. The server [refuses it](../../../../../../../../requirements/server/work-service/no-unasked-build.yaml) from an agent, a loop, or any other automation. Those write a work item, so that the operator's [yes](../../origins.md#rights-of-each-origin) still counts.
-- **Nobody reviews the request first,** unlike a work item. The review of the pull compares the change with the person's own words.
-- **The request stays in afakt.** The pull's description on the forge says what changes and why, in the maker's words. It doesn't quote the request, because everybody can read a public repository.
+- **Nobody reviews the request first,** unlike a work item. Later, the review of the pull compares the change with the person's own words.
+- **The request stays in afakt.** On the forge, the pull's description says what changes and why, in the maker's words. It doesn't quote the request, because everybody can read a public repository.
 - **For a work item, only its workflow starts builds.** Otherwise, two makers could work on one item without knowing it.
 
 Nobody waits for such a build, so nothing starts another one after a failure. The record has the [result](#results), and whoever asked can look at it and ask again.

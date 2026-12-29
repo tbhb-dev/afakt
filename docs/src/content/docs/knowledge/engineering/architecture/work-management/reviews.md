@@ -28,7 +28,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | --- | --- | --- |
 | [Work item](work-items.md) | Would this fulfill the [intent](work-items.md#intent), and does it fit its origin? | The version of its text |
 | [Plan](work-items.md#plan) | Does it reach the criteria, and is there a simpler way? | The versions of the plan and the item |
-| [Pull](pulls.md) | Does the change do what the work item and the plan say? | The [head](pulls.md#heads), and the versions of the items and the plan |
+| [Pull](pulls.md) | Does the change do what the work item and the plan say, or the [request](workflows/build/index.md#the-record-of-a-build) if there's no item? | The [head](pulls.md#heads), and the versions of the items and the plan |
 | [Change](../change-management/changes.md) | Does it do what it's for, and would each way back work? | The version of its [steps](../change-management/changes.md#steps) |
 | [Explanation of a problem](../problem-management/causes.md#the-review) | Can the data of the cases refute it? | The version of the explanation |
 | [Acceptance of a problem](../problem-management/problems.md#acceptance) | Is living with it better than the fix? | The version of the proposal |

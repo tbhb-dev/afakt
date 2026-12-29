@@ -25,7 +25,7 @@ The agent that makes the code is the maker. It stays from the first build to the
 | Situation | What the build calls |
 | --- | --- |
 | The item has no maker for this target branch, or the pull has none, such as one that a person hands over | `CreateAgent` and `Wait` |
-| The build has [no work item](index.md#a-build-without-a-work-item) | `CreateAgent` and `Wait` |
+| A person asked for the build [without a work item](index.md#a-build-without-a-work-item) | `CreateAgent` and `Wait`. Each later `fix` of its pull goes to this maker |
 | The maker is there, as for most fixes and for each repair of a draft | `Send`, at the level [`session`](../agents.md#what-carries-over) |
 | One of the [four cases](../agents.md#who-gets-the-work) for a new maker is true, for example a changed plan | `CreateAgent` and `Wait`. The new maker takes the place of the earlier one in the record |
 
@@ -35,7 +35,7 @@ The agent that makes the code is the maker. It stays from the first build to the
 
 ## Inputs for the agent
 
-- **The current item and the approved plan,** each in the version that the review was about. Without an item, it gets the [request](index.md#the-record-of-a-build), word for word. A `fix` of such a pull gets that request too.
+- **The current item and the approved plan,** each in the version that the review was about. Without an item, it gets the [request](index.md#the-record-of-a-build), word for word. A `fix` of such a pull gets that request too, so the provider of its agent also sees it.
 - **For a `fix`, everything that's wrong at once.** That includes the findings, each failed check, and the cause of a failed merge, so that one fix can settle them together.
 - **Each question with its answer,** in the person's own words.
 - **After a lost launch, the order to look first** at [what's already there](../agents.md#after-a-failed-launch).

@@ -24,13 +24,13 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Kinds of work
 
-![Each kind of work, with its subject on the left and its result on the right. In the middle are the agents, by kind of work. Their work on an item leaves a version of the plan, a report, or a head. A build without an item leaves a head too. The fix of a pull is a new head or an answer to the findings. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./agents.d2)
+![Each kind of work, with its subject on the left and its result on the right. In the middle are the agents, by kind of work. Their work on an item leaves a version of the plan, a report, or a head. A build without an item leaves a report or a head too. The fix of a pull is a new head or an answer to the findings. A review gets its verdict, and a criterion its verification. For a goal, the results are work items or a validation. Questions can come from every kind.](./agents.d2)
 
 | Kind | Subject | Result |
 | --- | --- | --- |
 | `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from another [origin](origins.md), such as what a person said | Work items, or a new version of one |
 | `plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
-| `research` | A work item of the type `research` | A report |
+| `research` | A work item of the type `research`, or a [build](workflows/build/index.md#a-build-without-a-work-item) without one | A report |
 | `build` | A work item, or a [build](workflows/build/index.md#a-build-without-a-work-item) without one | A [head](pulls.md#heads), and a pull for the first one |
 | `fix` | A [pull](pulls.md) with findings, a failed check, or a failed merge | A new head, or [an answer to each finding](reviews.md#verdicts) |
 | `review` | A [review](reviews.md), whatever its [subject](reviews.md#reviews) | Its [verdict](reviews.md#verdicts) |

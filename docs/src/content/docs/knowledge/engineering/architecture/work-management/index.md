@@ -67,7 +67,7 @@ A big change goes through these steps, and somebody checks each result before th
 | Plan | The work item and its requirements | A version of the plan |
 | Check the plan | A review of the plan, and the criteria | A verdict on this version |
 | Build | The work item and the plan, or the request without an item | A head, and a pull for the first one |
-| Check the head | A review of the head, the work item, and the plan | Checks and a verdict |
+| Check the head | A review of the head, the work item, and the plan, or the request without an item | Checks and a verdict |
 | Fix | Findings, and checks that failed | A new head, which needs new checks and a new review |
 | Merge | The verdicts and checks of the head | A merge |
 | Verify | The result of the merges and the changes, and the criteria | Verifications |
