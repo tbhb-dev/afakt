@@ -369,7 +369,9 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	ask := supervisor(t, filepath.Join(state, "link.sock"))
 	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
-	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
+	// The canceled copy of a report can still hold the lock for a moment.
+	path := filepath.Join(state, "server.db") + "?_pragma=busy_timeout(5000)"
+	database, err := sql.Open("sqlite", path)
 	requireOK(t, err)
 
 	defer func() { requireOK(t, database.Close()) }()
