@@ -14,6 +14,7 @@ go_library(
     deps = [
         "//internal/cmd/afakt/factory",
         "//internal/cmd/afakt/worker/list",
+        "//internal/cmd/afakt/worker/remove",
         "//internal/cmd/afakt/worker/start",
         "//vendor/github.com/spf13/cobra",
     ],

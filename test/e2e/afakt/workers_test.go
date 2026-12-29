@@ -6,7 +6,6 @@ package afakt_test
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -69,24 +68,14 @@ func startWithSocket(ctx context.Context, t *testing.T) workerSetup {
 	return setup
 }
 
-// startWorker runs a named worker until the function that it returns stops it.
-func (s workerSetup) startWorker(ctx context.Context, t *testing.T, name string) func() {
+// startWorker runs a named worker until the test ends.
+func (s workerSetup) startWorker(ctx context.Context, t *testing.T, name string) {
 	t.Helper()
 
 	program := testkit.Binary(t, os.Getenv("AFAKT_WORKER_TEST_BINARY"))
 	worker := serverCommand(ctx, program, s.folder, "0", "--name="+name,
 		"--temporal-address="+s.server.Temporal, "--temporal-namespace="+s.server.Namespace)
-	_, ended := startService(t, worker, io.Discard)
-
-	return func() {
-		// The kill closes the log, and then the wait reports it.
-		err := errors.Join(worker.Process.Kill(), <-ended)
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		_ = worker.Wait()
-	}
+	startService(t, worker, io.Discard)
 }
 
 // command runs afakt as a person on the server's computer does, and returns its status
@@ -173,5 +162,38 @@ func TestWorkerList(t *testing.T) {
 	if status != 0 || !strings.Contains(table, "LAST REPORT") ||
 		!strings.Contains(table, "alpha") || !strings.Contains(table, want) {
 		t.Errorf("table: %d %s", status, table)
+	}
+}
+
+// Liveness: a running worker that a person removes comes back under its name with
+// another ID. --dry-run changes nothing before that.
+func TestWorkerRemove(t *testing.T) {
+	t.Parallel()
+
+	if isWindows {
+		t.Skip("Windows has no named worker.")
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	t.Cleanup(cancel) // Ends the programs first.
+
+	setup := startWithSocket(ctx, t)
+	setup.startWorker(ctx, t, "alpha")
+
+	first := setup.awaitWorker(ctx, t, "alpha", anyWorker)
+
+	for _, args := range []string{"alpha --dry-run", "alpha"} {
+		status, output := setup.command(t, append([]string{"worker", "remove"},
+			strings.Fields(args)...)...)
+		if status != 0 || !strings.Contains(output, first.ID) {
+			t.Fatalf("remove %s: %d %s", args, status, output)
+		}
+	}
+
+	setup.awaitWorker(ctx, t, "alpha", func(found listed) bool { return found.ID != first.ID })
+
+	status, output := setup.command(t, "worker", "remove", "gone")
+	if status != 1 || !strings.Contains(output, "worker-not-found") {
+		t.Errorf("an unknown name: %d %s", status, output)
 	}
 }

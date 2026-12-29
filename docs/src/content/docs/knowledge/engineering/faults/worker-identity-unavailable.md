@@ -32,7 +32,7 @@ x-afakt-code:
 
 | System | Response | Severity | Probability | Criticality | Evidence | Tested |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Worker](../../../../../systems/worker.yaml) | Recover | 3 | 2 | 6, critical | Reproduced | Real service |
+| [Worker](../../../../../systems/worker.yaml) | Recover | 3 | 2 | 6, critical | Reproduced | Real service, Stand in |
 
 A named worker keeps its ID and run number in [its state folder](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#files). It needs to read the file and save the next run number before it can use the ID.
 

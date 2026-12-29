@@ -69,10 +69,14 @@ type Worker = serverv1.Worker
 // WorkerCondition says whether a worker is ready.
 type WorkerCondition = serverv1.WorkerCondition
 
-// ServerWorkers shows the workers that the running server knows.
+// ServerWorkers shows and removes the workers that the running server knows.
 type ServerWorkers interface {
 	// Workers returns the workers that nobody has removed, by name.
 	Workers(ctx context.Context) ([]Worker, error)
+	// Worker returns the worker with this name or ID, and the tag that a change needs.
+	Worker(ctx context.Context, ref string) (Worker, string, error)
+	// DeleteWorker removes the worker with this ID, unless its tag has changed.
+	DeleteWorker(ctx context.Context, id, tag string) error
 }
 
 // ServerLLMProfiles manages the LLM profiles of the running server.

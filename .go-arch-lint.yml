@@ -71,6 +71,7 @@ components:
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
   afakt_worker_list: {in: internal/cmd/afakt/worker/list}
+  afakt_worker_remove: {in: internal/cmd/afakt/worker/remove}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
@@ -738,7 +739,12 @@ deps:
     canUse: [cobra, pty, term]  # Only a test can use pty.
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view: {mayDependOn: [afakt_factory, cmdutil, domain_workload, afakt_workload_view], canUse: [cobra]}
-  afakt_worker: {mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_start], canUse: [cobra]}
+  afakt_worker:
+    mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_remove, afakt_worker_start]
+    canUse: [cobra]
+  afakt_worker_remove:
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    canUse: [cobra, rapid]
   afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}

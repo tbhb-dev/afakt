@@ -10,10 +10,17 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"go.tbhb.dev/afakt/internal/domain/worker"
+)
+
+const (
+	workerID  = "worker_01kc000000e008000000000001"
+	workerTag = `"` + workerID + `:1"`
+	attic     = `{"id":"` + workerID + `","name":"attic"}`
 )
 
 // standIn answers each request with the next of its answers, and keeps the method, the
@@ -65,20 +72,91 @@ func (s *standIn) serve(t *testing.T) *Client {
 func TestWorkers(t *testing.T) {
 	t.Parallel()
 
-	asked := make(chan string, 1)
-	client, _ := serve(t, func(conn net.Conn) {
-		asked <- reply(conn, 200, `{"workers":[{"id":"worker_1","name":"attic"}]}`)
-	})
+	stand := &standIn{[]response{{200, "", `{"workers":[` + attic + `]}`}}, nil}
 
-	found, err := client.Workers(t.Context())
+	found, err := stand.serve(t).Workers(t.Context())
 	requireOK(t, err)
 
-	if len(found) != 1 || found[0].Name != "attic" {
-		t.Errorf("got %+v", found)
+	if len(found) != 1 || found[0].Name != "attic" ||
+		!slices.Equal(stand.asked, []string{"GET /api/v1/workers"}) {
+		t.Errorf("got %+v after %v", found, stand.asked)
+	}
+}
+
+func TestWorkerAndDelete(t *testing.T) {
+	t.Parallel()
+
+	stand := &standIn{[]response{{200, workerTag, attic}, {204, "", ""}}, nil}
+	client := stand.serve(t)
+
+	found, tag, err := client.Worker(t.Context(), "attic")
+	requireOK(t, err)
+	requireOK(t, client.DeleteWorker(t.Context(), found.Id, tag))
+
+	want := []string{
+		"GET /api/v1/workers/attic",
+		"DELETE /api/v1/workers/" + workerID + " " + workerTag,
+	}
+	if !slices.Equal(stand.asked, want) {
+		t.Errorf("asked %q, want %q", stand.asked, want)
+	}
+}
+
+// Safety: a tag that's missing, weak, unquoted or of another ID is refused.
+func TestWorkerTag(t *testing.T) {
+	t.Parallel()
+
+	for _, tag := range []string{
+		"", "W/" + workerTag, workerID + ":1", `"` + workerID + `"`, `"` + workerID + `:x"`,
+		`"worker_01kc000000e008000000000002:1"`,
+	} {
+		stand := &standIn{[]response{{200, tag, attic}}, nil}
+
+		_, got, err := stand.serve(t).Worker(t.Context(), "attic")
+		if got != "" || err == nil || !strings.Contains(err.Error(), "ETag") {
+			t.Errorf("%q: %q, %v", tag, got, err)
+		}
+	}
+}
+
+// The errors of the server reach the caller with their codes. Only a 204 without a body
+// counts for a removal, and no other call takes one.
+func TestWorkerAnswers(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		status int
+		code   string
+	}{
+		{404, "worker-not-found"},
+		{412, "revision-mismatch"},
+		{428, "precondition-required"},
+	} {
+		body := `{"code":"` + test.code + `","detail":"Said."}`
+		stand := &standIn{[]response{{test.status, "", body}, {test.status, "", body}}, nil}
+		client := stand.serve(t)
+
+		_, _, err := client.Worker(t.Context(), workerID)
+		requireCode(t, err, test.code+": Said.", "")
+		requireCode(
+			t,
+			client.DeleteWorker(t.Context(), workerID, workerTag),
+			test.code+": Said.",
+			"",
+		)
 	}
 
-	if got := <-asked; got != "GET /api/v1/workers " {
-		t.Errorf("asked %q", got)
+	for _, answer := range []response{{200, "", "{}"}, {204, "", ""}} {
+		stand := &standIn{[]response{answer}, nil}
+
+		var err error
+		if answer.status == 204 {
+			_, err = stand.serve(t).Workers(t.Context())
+		} else {
+			err = stand.serve(t).DeleteWorker(t.Context(), workerID, workerTag)
+		}
+
+		requireCode(t, err, "server-error: ", "")
 	}
 }
 

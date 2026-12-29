@@ -9,6 +9,7 @@ import (
 
 	"go.tbhb.dev/afakt/internal/cmd/afakt/factory"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/list"
+	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/remove"
 	"go.tbhb.dev/afakt/internal/cmd/afakt/worker/start"
 )
 
@@ -18,6 +19,7 @@ func NewCmdWorker(deps factory.Factory) *cobra.Command {
 	cmd.Use = "worker"
 	cmd.AddCommand(start.NewCmdStart(deps.StartWorker))
 	cmd.AddCommand(list.NewCmdList(deps, list.Run))
+	cmd.AddCommand(remove.NewCmdRemove(deps, remove.Run))
 
 	return cmd
 }

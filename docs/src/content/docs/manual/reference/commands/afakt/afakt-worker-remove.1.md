@@ -1,0 +1,70 @@
+---
+type: CLI Reference
+title: afakt-worker-remove(1)
+sidebar:
+  label: afakt worker remove
+  order: 5.2
+description: Remove a worker that doesn't come back.
+tags: [afakt, cli]
+status: stable
+updated: "2026-12-29"
+generated:
+  - role: generated
+    harness: claude-code
+    model: anthropic:claude-sonnet-5-6
+    at: "2026-12-29T18:00:00Z"
+---
+
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Copyright Tony Burns -->
+
+# afakt-worker-remove(1)
+
+## Name
+
+afakt-worker-remove - remove a worker that doesn't come back
+
+## Synopsis
+
+```text
+afakt worker remove NAME [--dry-run]
+```
+
+## Description
+
+Removes a worker from the [server](afakt-server-start.1.md#description) on this computer, for example one whose computer is gone for good. Its name is free at once, and [`afakt worker list`](afakt-worker-list.1.md) no longer shows it. `NAME` is the worker's name or its ID. Run the command on the server's computer, as the server's user.
+
+A worker that still runs registers again, with a new ID and without the labels that people gave it. So to get rid of a computer, stop its worker first. Launches that the worker runs go on, because the server doesn't know which ones it has.
+
+The command looks up `NAME` once, and then removes that ID. If the worker changed meanwhile, it reads the same ID again and tries once more. A new worker that has taken the name stays. It asks no question.
+
+It prints the worker's name, ID, and the time of its last report.
+
+## Options
+
+`--dry-run`
+: Show which worker the command would remove, and change nothing.
+
+## Exit status
+
+`0`
+: The command removed the worker, or `--dry-run` showed it.
+
+`1`
+: The command didn't remove the worker. With `worker-not-found`, no worker has this name or ID, or somebody else removed it meanwhile. With `revision-mismatch`, the worker changed twice while the command ran, so run it again. With `workers-unavailable`, the server lacks [the direct connection to PostgreSQL](afakt-server-start.1.md#description).
+
+`2`
+: You interrupted the command. The server may have removed the worker already, so check with `afakt worker list`.
+
+## Examples
+
+See which worker the name means, then remove it:
+
+```sh
+afakt worker remove studio --dry-run
+afakt worker remove studio
+```
+
+## See also
+
+[afakt-worker(1)](afakt-worker.1.md), [afakt-worker-list(1)](afakt-worker-list.1.md), [afakt-worker-start(1)](afakt-worker-start.1.md)
