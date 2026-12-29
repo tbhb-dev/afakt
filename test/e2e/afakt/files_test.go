@@ -123,13 +123,7 @@ func addModelSocket(
 	link := filepath.Join(folder, "run", "link.sock")
 
 	_, err := os.Stat(link)
-	if isDarwin {
-		requireOK(t, err)
-	}
-
-	if err != nil {
-		return healthy, lost
-	}
+	requireOK(t, err)
 
 	healthy = `{"database":true,"model_socket":true,"socket":true}`
 

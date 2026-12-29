@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx1aff9t81v09msrarcq
+x-afakt-requirement-status: wip
+x-afakt-ears:
+  when: the rules permit a connection, or the first lookup of a name
+  system: supervisor
+  shall: have the audit record on the disk before it contacts the other side
+x-afakt-reason: After a break-in, people first ask what a workload sent out.
+x-afakt-relations:
+  derived-from:
+    - ../../content/docs/knowledge/engineering/security/threats/data-sent-out-by-a-guest.md
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  full-disk:
+    method: test
+    level: whole
+    shows: The disk is full. A new connection, and the lookup of a new name, then fail with `audit-unavailable` before the supervisor has contacted the other side.

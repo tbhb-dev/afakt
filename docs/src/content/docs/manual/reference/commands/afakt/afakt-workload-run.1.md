@@ -27,7 +27,7 @@ afakt-workload-run - run a command in a new workload
 ## Synopsis
 
 ```text
-afakt workload run --local [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-i [-t]] [-- COMMAND [ARG...]]
+afakt workload run --local [--disk NAME=SIZE] [--image REF] [--llm-profile NAME] [--allow-private ADDRESS:PORT]... [--rm] [-i [-t]] [-- COMMAND [ARG...]]
 ```
 
 ## Description
@@ -86,7 +86,7 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 ## Arguments
 
 `COMMAND`, `ARG`
-: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. With `--image`, you can leave them out to run the image's own command. The limits are those of [`create`](afakt-workload-create.1.md).
+: The main process and its arguments, or the arguments of the image's `ENTRYPOINT`, run without a shell. Put `--` before them. With `--image`, you can leave them out to run the image's own command. The limits are those of [`create`](afakt-workload-create.1.md#arguments). A command that isn't UTF-8 or is over the size limit fails at once, with status 125 and `the command must be UTF-8 and at most 32 KiB: invalid argument`.
 
 ## Options
 
@@ -96,11 +96,18 @@ If the command still runs 40 seconds after `run` ended or its connection broke, 
 `-t`, `--tty`
 : Give the command a terminal. It needs `-i` and a terminal on standard input. See [With a terminal](#with-a-terminal).
 
+`--disk NAME=SIZE`
+: Set the size of `workspace` or `scratch`, as in `--disk workspace=64GiB`. The home folder is on `scratch`. Give the option once per disk.
+
+  Sizes use `B`, `KiB`, `MiB`, `GiB`, or `TiB` and can have a decimal fraction. Give a size above zero and at most 1 TiB.
+
+  The size rounds up to a power of two, starting at 2 GiB. The defaults are 32 GiB for `workspace` and 64 GiB for `scratch`.
+
 `--allow-private ADDRESS:PORT`
 : Allow TCP connections from this workload to a private IPv4 address (`10.0.0.0/8`, `172.16.0.0/12`, or `192.168.0.0/16`) and a nonzero port, such as `10.0.0.5:5432`. Repeat the option for more targets. The same limits apply as in [`create`](afakt-workload-create.1.md#options).
 
 `--image REF`
-: Use the container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md). A start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image) needs `afakt server`, also when the image is in the cache, and has the errors that `create` lists, with status 125.
+: Use the container image `REF`, with the same rules and limits as [`create`](afakt-workload-create.1.md). A `REF` that isn't a valid name fails with status 125 and `invalid image reference; e.g. debian:stable: invalid argument`. A start from [afakt's private image](afakt-workload-create.1.md#afakts-private-image) needs `afakt server`, also when the image is in the cache, and has the errors that `create` lists, with status 125.
 
 `--llm-profile NAME`
 : Let the command use a model through the afakt server, with a plain `NAME` for Claude Code, `codex:NAME` for Codex, or `agy:NAME` for `agy`, and the same rules and errors as [`create`](afakt-workload-create.1.md#options), including `model-socket-missing` if the local `link.sock` is missing or not private to you.

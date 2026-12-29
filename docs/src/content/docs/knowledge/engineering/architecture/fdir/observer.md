@@ -6,9 +6,17 @@ x-afakt-id: 01majp1y2bfy4bd5sc5n78e0sa
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-24T00:08:45Z"
+  at: "2026-12-25T03:39:33Z"
+  x-afakt-contributors:
+    - role: generated
+      harness: claude-code
+      model: anthropic:claude-opus-5-6
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, faults, architecture]
 sidebar: {label: Observer, order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/observer.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->

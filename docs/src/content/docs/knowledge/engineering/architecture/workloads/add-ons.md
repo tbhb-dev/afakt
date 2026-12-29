@@ -15,6 +15,11 @@ generated:
       at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 6}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/server/no-worker-fits.yaml
+    - ../../../../../../constraints/docker-socket-is-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -120,7 +125,7 @@ Kernel modules are never on this disk. They come with the kernel of the VM image
 | Step | When | What happens |
 | --- | --- | --- |
 | 1 | Build | Add the add-ons from `requires`. A missing name or a circle fails the build, and so do two disks with the same file |
-| 2 | `create` | Check conflicts, the level, and policy. Two add-ons can't have the same service, `state` folder, or target of a grant. Find a worker with every add-on of the workload |
+| 2 | `create` | Check conflicts, the level, and policy. Two add-ons can't have the same service, `state` folder, or target of a grant. Any worker of the right version can get every add-on, so this isn't a condition for the [choice of the worker](scheduling.md) |
 | 3 | Boot | The supervisor attaches the disks, and the guest mounts them |
 | 4 | Boot | s6 starts the services, after those of the base system and in the order of `after` |
 | 5 | Boot | The proxy waits until each check for readiness passes |

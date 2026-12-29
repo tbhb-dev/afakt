@@ -68,7 +68,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Updater](../../../../../systems/updater.yaml) | Recover | 1 | 2 | 2 | Reproduced | Stand in |
 
-`afaktup install` and `afaktup update` remove old versions that nothing uses before applying a release. They unpack a new version beside the old one and move the links `current` and `updater` after their trials pass. Ctrl-C, the limit of ten minutes for a command, a crash, or a power loss can stop this at any point. `afaktup update` also stops if it can't write the record of its last run.
+`afaktup install` and `afaktup update` remove old versions that nothing uses before applying a release. They unpack a new version beside the old one and move the links `current` and `updater` after their trials pass. Ctrl-C, a time limit, a crash, or a power loss can stop this at any point. `afaktup update` also stops if it can't write the record of its last run.
 
 ## Effect
 
@@ -78,7 +78,7 @@ After a crash, an unfinished version, or an old one that `afaktup` was removing,
 
 ## Cause
 
-Someone cancels the update, the computer restarts, or something ends the process. A slow connection, or a wait for another `afaktup`, can take the command past its limit of ten minutes. A full disk, or something in the way of `state/last-run.json`, keeps `afaktup` from writing that file. At `e169871b8`, a wait for another `afaktup` reached the limit, and a folder in the place of the record stopped an update. Reproduced at `00763aa28` with real bundles of the four programs, and a small program that takes the steps of an update. In 19 of 24 tries, `kill -9` came before the end. Both commands worked each time, and the next run finished the update and emptied `staging`. Nobody has tried a power loss. The built `afaktup install` also ended with Ctrl-C and with `kill -9` during a real download. The next run finished both times. Probability is 2, a guess.
+Someone cancels the update, the computer restarts, or something ends the process. A wait for another `afaktup` can take the command past its limit of ten minutes. That limit doesn't count the download of a release, which has a limit of six hours. A full disk, or something in the way of `state/last-run.json`, keeps `afaktup` from writing that file. At `e169871b8`, a wait for another `afaktup` reached the limit, and a folder in the place of the record stopped an update. Reproduced at `00763aa28` with real bundles of the four programs, and a small program that takes the steps of an update. In 19 of 24 tries, `kill -9` came before the end. Both commands worked each time, and the next run finished the update and emptied `staging`. Nobody has tried a power loss. The built `afaktup install` also ended with Ctrl-C and with `kill -9` during a real download. The next run finished both times. Probability is 2, a guess.
 
 ## Prevention
 
@@ -104,7 +104,7 @@ The next run that doesn't have to wait empties `staging` and starts again. If th
 
 ### What to do
 
-Run `afaktup install` again. If a first install stopped before it added the `afaktup` command, use the copy you downloaded for that install. After the limit, check the connection first. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
+Run `afaktup install` again. If a first install stopped before it added the `afaktup` command, use the copy you downloaded for that install. After the limit, check the connection and whether another `afaktup` is still running. If `afaktup` can't write the record, free space on the disk or remove what's in the way in the folder `state`.
 
 ### Not built yet
 

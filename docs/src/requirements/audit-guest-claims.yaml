@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwxaex1th4h8mt5jv9f9
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: an audit record has something that a guest says about itself
+  system: afakt
+  shall: mark it as a claim of the guest
+x-afakt-reason: Whoever controls a guest can lie, and a reader would take the value for something that afakt saw itself.
+x-afakt-relations:
+  derived-from:
+    - ../content/docs/knowledge/engineering/security/threats/data-sent-out-by-a-guest.md
+x-afakt-verification:
+  every-value:
+    method: test
+    level: part
+    shows: The test sends a known text in each field about a process, and in the result of a command. The text is only in the record's claims.

@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "doc.go",
         "files.go",
+        "program.go",
         "scripts.go",
         "server.go",
         "service.go",

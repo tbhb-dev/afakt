@@ -95,10 +95,14 @@ type Updater struct {
 	Verifier     Verifier
 	Installation Installation
 	State        State
+	Schedule     Schedule
 	Notices      Notices
 	Platform     string // This system, as the list names it.
 	Path         string // The value of PATH.
 	Now          func() time.Time
+	// Limit bounds what a command does apart from a download, and again what comes
+	// after one. A download has only the command's context.
+	Limit func(context.Context) (context.Context, context.CancelFunc)
 }
 
 var errVersion = errors.New("invalid release version")
@@ -109,6 +113,9 @@ var errVersion = errors.New("invalid release version")
 // old one holds the lock.
 func (u Updater) Check(ctx context.Context) (release.Status, error) {
 	var status release.Status
+
+	ctx, stop := u.Limit(ctx)
+	defer stop()
 
 	current, updater, err := u.linked(ctx)
 	if err != nil {

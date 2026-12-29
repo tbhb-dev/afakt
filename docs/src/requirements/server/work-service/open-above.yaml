@@ -1,0 +1,33 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maxh0bntet9tmt3nk9gzhm4h
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - a work item has an open child or an open pull
+  system: work service
+  shall: keep the item open too
+x-afakt-reason: Nobody looks for unfinished work below an item that's over.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  finish:
+    method: test
+    level: part
+    shows: All criteria of a `feature` hold, and one child is open. After that child is over, the `feature` becomes `done`, and not before.
+  drop:
+    method: test
+    level: part
+    shows: The operator drops an item with an open child. That fails, and the answer says which child is open.
+  open-again:
+    method: test
+    level: part
+    shows: An item two levels below a goal opens again. The goal and the item between them open too.
+  second-pull:
+    method: test
+    level: part
+    shows: The first of two pulls merges, and every criterion holds. The item becomes `done` only once the second pull is over. If that one merged, it takes a new verification too.

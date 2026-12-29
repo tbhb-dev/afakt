@@ -1,6 +1,7 @@
 import { RecordText } from '@afakt/ui'
 import React, { useRef, useLayoutEffect } from 'react'
-import { AppShell, type AlarmLevel } from '@afakt/ui'
+import { type AlarmLevel } from '@afakt/ui'
+import { DemoShell } from './DemoShell'
 import { RecordView, type Evidence } from '@afakt/ui'
 import { Button } from '@afakt/ui'
 import { issue } from './sb-c08-patterns'
@@ -21,7 +22,7 @@ export function Screen({
   counts?: Record<AlarmLevel, number>
 }) {
   return (
-    <AppShell
+    <DemoShell
       counts={{ now: 0, today: 0 }}
       {...shell}
       defaultCollapsed
@@ -36,7 +37,7 @@ export function Screen({
         <h1><RecordText>{title}</RecordText></h1>
         {children}
       </div>
-    </AppShell>
+    </DemoShell>
   )
 }
 export function Count({ label, n }: { label: string; n: number }) {

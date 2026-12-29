@@ -132,7 +132,7 @@ func fetch(
 ) (llm.ModelResponse, string, error) {
 	response, answer, err := client.Send(ctx, binding, request)
 	if err != nil {
-		return response, "", err //nolint:wrapcheck // The test reads it.
+		return response, "", err
 	}
 
 	defer func() { _ = answer.Close() }()
@@ -269,7 +269,7 @@ func TestSlowPieces(t *testing.T) {
 func stuck(ctx context.Context, _, _ string) (net.Conn, error) {
 	<-ctx.Done()
 
-	return nil, ctx.Err() //nolint:wrapcheck // The test reads it.
+	return nil, ctx.Err()
 }
 
 // An exchange stops on caller cancellation in every phase. Once the head

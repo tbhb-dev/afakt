@@ -12,7 +12,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
-	"go.tbhb.dev/afakt/internal/domain/port"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
@@ -35,7 +35,7 @@ func RegisterImagePulls(
 	secretRoutes(mux, log, uid)("POST /api/v1/image-pulls", func(
 		writer http.ResponseWriter, request *http.Request,
 	) (int, any, error) {
-		raw, err := readBody(writer, request, "")
+		raw, err := readBody(writer, request, "", maxRequest)
 		if err != nil {
 			return 0, nil, err
 		}
@@ -59,7 +59,7 @@ func RegisterImagePulls(
 		//nolint:contextcheck // The request's context, which ctx also ends.
 		digest, err := pull(use, asked.Reference)
 		if err != nil {
-			if _, safe := errors.AsType[*port.ImageError](err); safe {
+			if _, safe := errors.AsType[*workload.ImageError](err); safe {
 				return 0, nil, err
 			}
 

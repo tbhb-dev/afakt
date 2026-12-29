@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azt9fy4rzcsqp14s4mdf
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:45:00Z"
+  at: "2026-12-25T02:31:22Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T13:20:00Z"
+      at: "2026-12-25T02:31:22Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 18}
 x-afakt-paths:
@@ -27,8 +26,8 @@ x-afakt-relations:
     - ../../../../../../systems/supervisor.yaml
     - ../../../../../../requirements/supervisor/allowed-destination.yaml
     - ../../../../../../requirements/supervisor/refused-connection.yaml
-    - ../../../../../../requirements/workload/refused-destination.yaml
     - ../../../../../../constraints/docker-local-dns.yaml
+    - ../../../../../../constraints/landlock-single-ports.yaml
     - ../../../../../../constraints/linux-redirect-incoming-only.yaml
     - ../../security/controls/public-addresses-only.md
     - ../../security/threats/data-sent-out-by-a-guest.md
@@ -337,7 +336,7 @@ The supervisor writes one line for each connection. It has the destination with 
 - **With a server,** these records go to it over the supervisor connection, and never through the workload's own way out or straight to the internet. A buffer in memory covers interruptions of the supervisor connection.
 - **With `--local`,** the lines go to the workload's folder.
 
-Telemetry can lose lines. [Network policies](network-policies.md#audit) describes the audit records, which exist for each permitted connection.
+Telemetry can lose lines. [Network policies](network-policies.md#audit) describes the audit records, which exist for each permitted connection. They wait on the host's disk, and not in memory.
 
 ## Tests that have to pass
 
@@ -384,7 +383,7 @@ A program in the container sees this:
 
 **The host connects each tunnel:**
 
-- **`ConnectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
+- **`connectPublic`** in `internal/bootstrap/workload` gives each local workload the dialer of `internal/adapter/outbound/egress`, with its defaults and the workload's allowed targets. The supervisor resolves the name with the resolver of the Mac and checks every address. Resolving and connecting have 10 seconds together. It doesn't keep answers. Each connection resolves the name again.
 - **`llm.afakt.internal` is the only internal name on the host that works,** and the only connection that needs a server.
 - **`ModelDialer` in `internal/app/supervisor` decides for a workload with an LLM profile.** It sends only this name on port 443, in this one spelling, to the model proxy, and every other target to the public dialer. A failed connection to the model never goes there. A refusal has a status, and never a reason, because that could tell a program which internal names exist.
 - **An idle connection has no time limit.** A write that can't go on resets the connection after 2 minutes, or 5 for the model.

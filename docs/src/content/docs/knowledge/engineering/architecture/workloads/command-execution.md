@@ -6,15 +6,26 @@ x-afakt-id: 01mag7azt6fg996544tazp2j3g
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.346
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T08:13:19Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 17}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload-commands.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-own-failure.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/stop-command.yaml
+    - ../../../../../../requirements/supervisor/cut-input.yaml
+    - ../../../../../../requirements/supervisor/exec-disconnect.yaml
+    - ../../../../../../requirements/workload/not-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -38,7 +49,6 @@ People and scripts run commands in a workload while it does its own work. A pers
 | `afakt workload shell W` | Opens a shell. Short for `exec -it W -- $SHELL -l` |
 | `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](model.md#fields-of-a-container) |
 | `afakt workload attach W --exec ID` | Connects to a command that runs already |
-| `afakt workload attach W --launch ID` | Shows the output of a running launch, without input |
 | `afakt workload logs W` | Shows the output of the main process. `--exec ID` and `--debug ID` show the one of a command |
 | `afakt workload kill W --exec ID` | Sends a signal to a command |
 | `afakt workload debug W` | Opens a shell as root in a container of its own, next to the workload's |
@@ -58,7 +68,7 @@ Options of `exec`:
 | `-t` | Give the command a terminal |
 | `-d` | Print the ID and return at once |
 | `-e K=V`, `-w DIR` | Set a variable, or the working folder |
-| `--allow-busy` | Run it while an agent's launch is running |
+| `--force` | Run it while a launcher [uses the workload alone](launchers.md#exclusive-use) |
 | `--detach-keys KEYS` | Change the keys for leaving a command. The default is `ctrl-p ctrl-q` |
 
 Options of `attach` and `logs`:
@@ -95,7 +105,7 @@ Options of `attach` and `logs`:
 - **It runs under Landlock,** with the rules from [Container hardening](container-hardening.md). `sudo` doesn't work for that reason.
 - **It has the image's `PATH`,** groups, and home folder. It starts in `/workspace`. A container that doesn't mount `/workspace` has its own working folder as the start (proposed).
 - **`shell` takes the shell from `/etc/passwd`** in the container, and `/bin/sh` if there's none.
-- **During a launch, `exec` fails with `workload-busy`,** unless you pass `--allow-busy`. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the launch ends, the command ends too, because its container does. With a server, `--allow-busy` needs a permission of its own, and the audit record has the ID of the launch.
+- **While a launcher [uses the workload alone](launchers.md#exclusive-use), `exec` fails with `workload-busy`,** unless you pass `--force`. An agent launch is such a use. The command and the agent would both change `/workspace`, and the network traffic of the command would count as the agent's. When the main process ends, the command ends too, because its container does. With a server, `--force` needs a permission of its own, and the [audit record](#audit) says that somebody used it.
 
 ## Path of a command
 
@@ -119,7 +129,7 @@ The paths continue `/api/v1/workloads/{id}`:
 
 | Command | Route | Permission |
 | --- | --- | --- |
-| `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` during a launch |
+| `exec` | `POST /execs`, then `GET /execs/{exec_id}/stream` | `workloads.exec`. Also `workloads.exec-busy` while a launcher [uses the workload alone](launchers.md#exclusive-use) |
 | `attach` | `GET /execs/{exec_id}/stream?role=&offset=` | `workloads.execs.attach` |
 | `logs` | `GET /execs/{exec_id}/logs?follow=&offset=`, as [server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html) | `workloads.execs.read` |
 | `kill --exec` | `POST /execs/{exec_id}/signal` (proposed) | `workloads.execs.signal` (proposed) |
@@ -127,7 +137,7 @@ The paths continue `/api/v1/workloads/{id}`:
 | Containers in `view` | `GET /containers`, `GET /containers/{name}` | `workloads.containers.list`, `workloads.containers.get` |
 | `debug` | `POST /debug-containers`, then `GET /debug-containers/{debug_id}/stream` | `workloads.debug` |
 
-- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a launch (`agent_launch_…`) or a debug container (`debug_container_…`). A main process's ID works too (proposed). `view` shows these IDs. A launch only allows readers.
+- **In the routes for `attach` and `logs`,** `{exec_id}` can also be the ID of a debug container (`debug_container_…`) or of a main process (proposed). `view` shows these IDs. If a launcher keeps the input of the main process to itself, everybody else only reads.
 - **The policy for `attach` sees the role,** so it can allow watching and forbid typing.
 - **Each event of `logs`** has the [position](#position-and-replay) after its output as its ID. Its data has the stream and the output in Base64. A client that comes back continues with the last ID as its `offset`.
 
@@ -135,11 +145,11 @@ The first releases don't have policies for the API. Until then, whoever can use 
 
 ### Audit
 
-The server writes a record before a command starts. If it can't, the command doesn't start (proposed).
+The server writes a record before a command starts. If it can't, the command doesn't start (proposed). A `signal` never waits for its record. [Record and effect](../audit/writing.md) has the rule behind both.
 
-- **The record has** the caller, the workload and container, a running launch, the ID, the arguments, and the names of the variables from `-e`. After the end, the server adds the exit code and the time.
-- **It never has** the values of variables, the input, or the output. Arguments are in it, and a password doesn't belong there.
-- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input.
+- **The record has** the caller, the workload and container, the ID of the start, the ID of the command, the program's name, the number of arguments, and the names of the variables from `-e`. After the end, the server writes a second one with the exit code and the time.
+- **It never has** the arguments, the values of variables, the input, or the output. Somebody can [type a password](../audit/record.md#what-never-gets-in) into an argument. The command's own row in the database has them, as long as the workload exists.
+- **`attach` and `logs` have records too** (proposed). They have the caller and the ID of the command. For `attach`, they also say whether the client could send input. A client that connects again gets a new record.
 - **With `--local`,** the supervisor writes an event log in the workload's folder.
 
 ## The stream
@@ -193,7 +203,7 @@ A position counts the bytes of standard output and standard error together, from
 - **The server keeps one stream to the guest** for each command, and copies the output to all clients. Only a client that wants older output gets a stream of its own, as long as it's catching up.
 - **The guest allows three such extra streams** for a command. The next one fails with `too-many-readers`.
 
-**A launch only has readers.** Its input and output belong to the program that controls the agent, and a person's keys would disturb it.
+**A workload that a launcher [uses alone](launchers.md#exclusive-use) only has readers.** Its input and output belong to that launcher, for example to the program that controls an agent. A person's keys would disturb it.
 
 The commands for agents show something else than these:
 
@@ -226,7 +236,7 @@ The commands for agents show something else than these:
 - Only the client that started the `run` matters. When someone with `attach` leaves, nothing changes.
 - A break between the server, the supervisor, and the guest isn't a disconnect, and the server keeps the client's connection in the meantime.
 
-**A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of the workload. The command also counts as use, which keeps afakt from [stopping](lifecycle.md#suspend-and-resume) the workload. `view --execs` finds it, and `kill --exec` ends it.
+**A forgotten command runs until the main process of its container ends.** In a workload without a command, that's the end of the workload. The command also counts as use, which keeps afakt from [stopping](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload. `view --execs` finds it, and `kill --exec` ends it.
 
 ## Signals and exit codes
 
@@ -236,8 +246,8 @@ The commands for agents show something else than these:
 | --- | --- |
 | 0 to 255 | The one of the command |
 | 128 plus N | Signal N ended the command |
-| 137 | `KILL` ended the command. That's also how it ends when the main process of the container ends first |
-| 125 | afakt failed, the launcher couldn't apply the limits, or the workload became `lost` |
+| 137 | `KILL` ended the command. That's also how it ends when its container ends first and the workload goes on |
+| 125 | afakt failed, the launcher couldn't apply the limits, or the workload stopped or became `lost` |
 | 126 | The program exists, but can't run |
 | 127 | The program or the working folder doesn't exist |
 
@@ -313,8 +323,8 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | End | It ends with its shell, and at the latest with the container that it looks into. The guest agent deletes it then |
 
 - **It's the only command that gives a person root.** `workloads.debug` is a permission of its own, and by default only the owner of the workload has it. The permission makes the use visible, but it isn't a boundary. In a container with the [Docker add-on](add-ons.md), any command can become root through Docker's socket.
-- **During a launch, it needs `--allow-busy`.** Its main use is an agent that hangs. Root can change everything that the agent does. The launch gets the mark `debugged`, which its result shows. The workload has the condition `Debugged` from then on.
-- **The record comes first.** It has the image's digest and the launch too, and later the end and the exit code. Without a record, the container doesn't start.
+- **While a launcher uses the workload alone, it needs `--force`.** Its main use is an agent that hangs. Root can change everything that the agent does. The workload has the condition `Debugged` from then on, and the agents layer shows that in the launch's result.
+- **The record comes first.** It has the image's digest too, and later the end and the exit code. Without a record, the container doesn't start.
 - **It shares the process IDs of the target,** so it ends when process 1 there ends. A main process that crashes at once is hard to look into that way. `start --hold` helps then, because it boots the workload without the command.
 
 ## Resource use
@@ -331,7 +341,7 @@ A container in the preset `strict` has no root and often no tools. `afakt worklo
 | **The worker restarts** | Nothing. The supervisor has its own connection to the server |
 | **The guest agent crashes** | In the first version, the workload is `lost` after 30 seconds, and `exec` exits with 125. See [VM init](vm-init.md#guest-agent-crashes) |
 | **The connection to the guest breaks** | The client waits. After 30 seconds, the workload is `lost`, and `exec` exits with 125 |
-| **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137 |
+| **The main process ends** | The container ends, and all commands in it do too. `exec` exits with 137, or with 125 if the workload stops because of it |
 | **containerd has no record of the command** | The guest agent adds an `exit` with `lost`, and `exec` exits with 125 |
 | **The command doesn't read its input** | The input waits, for as long as the connection to the guest lasts. Other commands and calls go on (proposed) |
 | **One client can't keep up with the output** | The server disconnects this client, and the others go on. It can connect again with its position (proposed) |
@@ -340,7 +350,7 @@ Errors of a start:
 
 | Error | Cause |
 | --- | --- |
-| `workload-busy` | A launch is running, and `--allow-busy` is missing |
+| `workload-busy` | A launcher uses the workload alone, and `--force` is missing |
 | `workload-exited` | The workload has ended. It needs a `start` first (proposed) |
 | `container-not-running` | This container has stopped, and another one runs |
 | `container-paused` | Someone paused the container |

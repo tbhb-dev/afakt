@@ -22,11 +22,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmlink"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream/llmupstreamtest"
@@ -37,11 +39,12 @@ import (
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llm"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/network"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
@@ -302,8 +305,9 @@ func serveModels(
 	cfg.Folders.Link = filepath.Join(state, "link.sock")
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
-	t.Cleanup(startModels(t.Context(), log, cfg, gateway, requests,
-		serverfiles.New(log), httpapi.Checks{}))
+	t.Cleanup(supervisorlink.Start(t.Context(), log, modelOptions(
+		cfg, requests, serverfiles.New(log), httpapi.Checks{}, new(reached),
+	), gateway))
 
 	return cfg.Folders.Link
 }
@@ -363,16 +367,17 @@ func TestFailureDuringSave(t *testing.T) {
 
 	request.Record.Name, request.Record.Type = "claude", secret.ClaudeCodeOAuthToken
 	request.Record.ProjectID, request.Actor, request.SkipCheck = defaultProject, "tester", true
-	request.Value = port.NewSecretValue([]byte(routeValue))
+	request.Value = secret.NewBytes([]byte(routeValue))
 	saved, done, files := make(chan error, 1), make(chan error, 1), serverfiles.New(nil)
 
 	go func() { _, err := creator.Create(ctx, request); saved <- err }()
 
 	<-values.started
 
-	go func() {
-		done <- runServer(ctx, log, cfg, nil, creator, gateway, files, newAPI(cfg, files))
-	}()
+	api, err := newAPI(cfg, files)
+	requireOK(t, err)
+
+	go func() { done <- runServer(ctx, log, cfg, nil, creator, gateway, files, api) }()
 
 	// The server looks for a program behind its path once link.sock is open.
 	_, err = taken.Accept()
@@ -473,7 +478,48 @@ func expectFreshAnswer(t *testing.T, next chan<- struct{}, fresh func(string) *h
 	finish(t, next, restarted.Body)
 }
 
-// The API works without the model listener.
+// A server without a gateway still checks its socket and answers the workload's proxy.
+func TestNoGateway(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Link = filepath.Join(stateFolder(t), "link.sock")
+	log, checks := slog.Default(), httpapi.Checks{}
+	opts := modelOptions(cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached))
+
+	defer supervisorlink.Start(t.Context(), log, opts, nil)()
+
+	ready := checks[serverfiles.ModelSocket]
+	if ready == nil || !ready(t.Context()) {
+		t.Fatal("link.sock isn't ready without a gateway")
+	}
+
+	checkNoGateway(t, cfg.Folders.Link)
+	requireOK(t, os.Remove(cfg.Folders.Link))
+
+	if ready(t.Context()) {
+		t.Error("still ready without link.sock")
+	}
+}
+
+func checkNoGateway(t *testing.T, socket string) {
+	t.Helper()
+
+	answer := harness(t, socket, "claude-code:try")(modelMessage)
+	body, err := io.ReadAll(answer.Body)
+	requireOK(t, errors.Join(err, answer.Body.Close()))
+
+	const want = `{"type":"error","error":{"type":"api_error","message":"afakt LLM gateway: ` +
+		`gateway-unavailable: this server takes no model requests"}}` + "\n"
+
+	if answer.StatusCode != http.StatusServiceUnavailable || string(body) != want ||
+		answer.Header.Get("Content-Type") != "application/json" ||
+		answer.Header.Get("Afakt-Llm-Gateway-Error") != "gateway-unavailable" {
+		t.Errorf("without a gateway: %d %v %q", answer.StatusCode, answer.Header, body)
+	}
+}
+
+// The API works without the supervisor link.
 func TestNoModels(t *testing.T) {
 	t.Parallel()
 
@@ -484,6 +530,7 @@ func TestNoModels(t *testing.T) {
 		link, api, warning string
 		binds              int // How many of the config's.
 	}{
+		"no path":      {"", "", "no absolute path for link.sock", 2},
 		"long path":    {"/" + strings.Repeat("s", 108), "", "exceeds", 2},
 		"no folder":    {"/dev/null/run/link.sock", "", "not a directory", 2},
 		"API's socket": {socket, filepath.Dir(socket) + "/LINK.sock", "same path", 2},
@@ -497,8 +544,9 @@ func TestNoModels(t *testing.T) {
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
 		gateway, checks := newGateway(log, nil, provider(), nil), httpapi.Checks{}
-		stop := startModels(t.Context(), log, cfg, gateway, new(httpapi.Requests),
-			serverfiles.New(log), checks)
+		stop := supervisorlink.Start(t.Context(), log, modelOptions(
+			cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached),
+		), gateway)
 
 		_, err := os.Lstat(test.link)
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
@@ -511,9 +559,12 @@ func TestNoModels(t *testing.T) {
 		}
 
 		check, hasCheck := checks[serverfiles.ModelSocket]
-		if hasCheck != (test.binds == 2) || (hasCheck && check(t.Context())) {
+		ready := hasCheck && check(t.Context())
+		wantCheck := test.binds == 2 && test.link != ""
+
+		if hasCheck != wantCheck || ready {
 			t.Errorf("%s: model_socket check present=%t, want %t, ready=%t",
-				name, hasCheck, test.binds == 2, hasCheck && check(t.Context()))
+				name, hasCheck, wantCheck, ready)
 		}
 
 		addresses := make(chan string, 2)
@@ -762,5 +813,73 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 			t.Errorf("%s: the provider got\n%q\nwant\n%q\nthe harness got %q",
 				profile, sent, want, body)
 		}
+	}
+}
+
+// reached is a server's link that notes what a workload reaches on it.
+type reached struct{ models, repositories atomic.Int32 }
+
+func (r *reached) Serve(
+	_ context.Context, writer http.ResponseWriter, message io.Reader, _, _ string,
+) {
+	r.models.Add(1)
+
+	_, _ = io.Copy(io.Discard, message)
+	_, _ = io.WriteString(writer, "model")
+}
+
+func (r *reached) Bundle(context.Context, string) (workload.BundleInfo, io.ReadCloser, error) {
+	r.repositories.Add(1)
+
+	return workload.BundleInfo{}, nil, agent.ErrNoRepository
+}
+
+// The repositories of launches are on the same socket as the models. Whatever a program in
+// a workload asks for, it only ever reaches a model.
+func TestWorkloadReachesNoRepository(t *testing.T) {
+	t.Parallel()
+
+	const route = "/v1/agent-launches/launch/repository"
+
+	socket := filepath.Join(stateFolder(t), "link.sock")
+	listener, err := new(net.ListenConfig).Listen(t.Context(), unixNetwork, socket)
+	requireOK(t, err)
+
+	seen, done := new(reached), make(chan error, 1)
+	ctx, stop := context.WithCancel(t.Context())
+
+	go func() {
+		done <- supervisorlink.Serve(ctx, slog.Default(), listener,
+			func(net.Conn) bool { return true }, seen, seen)
+	}()
+
+	send := harness(t, socket, "claude-code:try")
+
+	for _, message := range []string{
+		"GET " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
+		"GET " + route + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
+		"GET http://afakt" + route + " HTTP/1.1\r\nHost: afakt\r\n\r\n",
+		"GET /../.." + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n\r\n",
+		"POST " + route + " HTTP/1.1\r\nHost: llm.afakt.internal\r\n" +
+			"X-Http-Method-Override: GET\r\nContent-Length: 0\r\n\r\n",
+	} {
+		before := seen.models.Load()
+		response := send(message)
+		answer, _ := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+
+		t.Logf("%d %q for %q", response.StatusCode, answer, message)
+
+		if seen.models.Load() == before && response.StatusCode < http.StatusBadRequest {
+			t.Errorf("status %d without a model for %q", response.StatusCode, message)
+		}
+	}
+
+	stop()
+	requireOK(t, <-done)
+
+	if seen.repositories.Load() != 0 || seen.models.Load() == 0 {
+		t.Errorf("the workload reached %d repositories and %d models",
+			seen.repositories.Load(), seen.models.Load())
 	}
 }

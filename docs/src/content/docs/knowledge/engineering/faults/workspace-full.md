@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: A workload's workspace fills up
-description: Work in /workspace needs more than its 32 GiB disk holds.
+description: Work in /workspace needs more than its disk holds.
 x-afakt-id: 01maff46v6eh8svd10ff496jhk
 x-afakt-fault-status: approved
 generated:
@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/workload-commands.yaml]
   can-cause: [main-process-ends-first.md]
 x-afakt-code:
-  - file: internal/adapter/outbound/vmprovider/disks.go
+  - file: internal/domain/workload/disks.go
     names: [workspaceSize]
 ---
 
@@ -29,7 +29,7 @@ x-afakt-code:
 | --- | --- | --- | --- | --- | --- | --- |
 | [Workload commands](../../../../../systems/workload-commands.yaml) | None | 4 | 2 | 8, critical | Read in code | No |
 
-`/workspace` holds 32 GiB, and there's no option for a larger one. The [system disk](system-disk-full.md) is a separate one.
+`/workspace` holds 32 GiB by default. The [system disk](system-disk-full.md) is a separate one.
 
 ## Effect
 
@@ -43,7 +43,7 @@ The main command of `create` or `run` uses the same disk. Copying a repository w
 
 ## Prevention
 
-None.
+Set a larger workspace disk at launch, as in `afakt workload create --local --disk workspace=64GiB`.
 
 ## Detection
 
@@ -61,8 +61,8 @@ If the workload is still `running`, check the space with `afakt workload exec --
 
 If it's `exited`, don't run `delete` yet, because that removes `/workspace`, and you can't undo it. [Copy the files](main-process-ends-first.md#what-to-do) first.
 
-For work that needs a lot of space, start the workload without a main command, and run the work with `exec`. The files then stay within reach if the disk fills up.
+For work that needs a lot of space, start a workload with a larger disk and without a main command, and run the work with `exec`. The files then stay within reach if the disk fills up.
 
 ### Not built yet
 
-The plan has a setting for the size of a workspace.
+Changing the size of a disk after launch.

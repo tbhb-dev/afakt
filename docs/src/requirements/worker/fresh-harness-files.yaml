@@ -1,0 +1,20 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01mb031s6zf2csn2k95krf040y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a launch of an agent starts
+  system: worker
+  shall: give it a home folder new from the image, with the files of its spec, before the harness starts
+x-afakt-reason: A setting or a hook that an earlier launch wrote could remove the limits of the next one.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+    - "../../needs/trust-finished-work.yaml"
+x-afakt-verification:
+  planted-hook:
+    method: test
+    level: whole
+    shows: A launch writes a hook into its home folder. The next launch of the same agent doesn't run it.

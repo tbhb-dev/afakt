@@ -7,15 +7,8 @@ package workload
 
 import "net/netip"
 
-// Owner identifies the worker authority on the private supervisor socket.
-type Owner struct {
-	WorkloadID string `json:"workload"`
-	Generation uint64 `json:"generation"`
-}
-
 // WorkloadSpec describes the requested guest.
 type WorkloadSpec struct { //nolint:revive // WorkloadSpec is the shared domain term.
-	Owner         Owner `json:"-"` // Adoption must match the immutable boot record.
 	ImageRef      string
 	Workspace     *Workspace // nil requests a blank disk.
 	Resources     Resources
@@ -50,10 +43,11 @@ type Workspace struct {
 
 // Resources describes guest capacity and capabilities.
 type Resources struct {
-	VCPUs                  int
-	MemoryBytes, DiskBytes int64
-	Arch                   string
-	Docker                 bool
+	VCPUs       int
+	MemoryBytes int64
+	Disks       DiskSizes
+	Arch        string
+	Docker      bool
 }
 
 // EgressMode selects the outbound network policy.
@@ -97,7 +91,11 @@ const (
 	Kill      Signal = "KILL"
 )
 
-// Error is a comparable provider failure.
+// KilledStatus is the exit status of a process that a kill ended: 128 and the number
+// of SIGKILL, which is 9 on every system that runs a guest.
+const KilledStatus = 128 + 9
+
+// Error is a comparable failure of a provider or of an image pull.
 type Error string
 
 func (e Error) Error() string { return string(e) }
@@ -110,4 +108,8 @@ const (
 	ErrImage           Error = "workload image not ready" // A launch couldn't fetch or make it.
 	ErrUnsaved         Error = "guest stopped before it saved its disks: unwritten data is lost"
 	ErrFilesLeft       Error = "workload stopped, but not all its files were deleted"
+	// ErrNotStarted marks a failure after which the main process certainly didn't run.
+	ErrNotStarted Error = "the main process didn't start"
+	// ErrNotCheckedOut marks a workload that ended without a checkout of its repository.
+	ErrNotCheckedOut Error = "the repository wasn't checked out, so the command didn't start"
 )

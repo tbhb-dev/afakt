@@ -31,9 +31,8 @@ import (
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/temporalworker"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/temporalserver"
-	"go.tbhb.dev/afakt/internal/app/launch"
-	app "go.tbhb.dev/afakt/internal/app/workload"
-	"go.tbhb.dev/afakt/internal/domain/agentrun"
+	app "go.tbhb.dev/afakt/internal/app/agent"
+	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/files"
@@ -51,12 +50,28 @@ const (
 	agentDeadline = "deadline"
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
+	invalidLaunch = "invalid-launch"
 	slotCancel    = "slot-cancel"
+	timeLimit     = "time-limit"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
 
 var errAgentProbe = errors.New("reply with ready")
+
+// startTemporal is a Temporal in memory for one test, which stops it.
+func startTemporal(t *testing.T, version string) *temporalserver.Server {
+	t.Helper()
+
+	srv, err := temporalserver.Start(t.Context(), version, "", slog.New(slog.DiscardHandler))
+	if err != nil || srv == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	t.Cleanup(srv.Stop)
+
+	return srv
+}
 
 func check(t *testing.T, err error) {
 	t.Helper()
@@ -66,21 +81,23 @@ func check(t *testing.T, err error) {
 	}
 }
 
-func launchFor(target string) workload.AgentLaunch {
-	return workload.AgentLaunch{
+func launchFor(target string) agent.Launch {
+	return agent.Launch{
 		LaunchID:    typeid.New("agent_launch", time.Now(), idbytes.New()),
 		Worker:      target,
 		Harness:     "claude",
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt:      "reply with ready",
+
+		TimeLimitSeconds: agent.DefaultTimeLimit,
 	}
 }
 
 //nolint:ireturn // Retain the SDK handle for the result and recorded history.
 func runAgent(
 	ctx context.Context, conn client.Client,
-	launch workload.AgentLaunch, entry any, limit time.Duration,
+	launch agent.Launch, entry any, limit time.Duration,
 ) client.WorkflowRun {
 	var opts client.StartWorkflowOptions
 
@@ -124,14 +141,13 @@ func noSlotWait(context.Context) error { return nil }
 func TestAgentWorker(t *testing.T) {
 	t.Parallel()
 
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
+	ctx := t.Context() // A slow machine can take minutes, so only the whole test run has a limit.
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 	early := launchFor(agentAlpha)
+	early.Prompt = strings.Repeat("\x01", 256<<10) // Six bytes for each in the history.
 	// The server's execution timeout cuts no activity timeout.
 	check(t, (temporalserver.AgentStarter{Client: conn}).Start(ctx, early))
 	run := conn.GetWorkflow(ctx, "agent-launch/"+early.LaunchID, "")
@@ -139,8 +155,9 @@ func TestAgentWorker(t *testing.T) {
 	for _, name := range []string{agentAlpha, agentBeta} {
 		var busy atomic.Int32
 
-		appRunner := app.Agent{Run: func(
-			_ context.Context, opts workload.LocalOptions, argv []string, out, stderr io.Writer,
+		appRunner := app.Runner{Run: func(
+			_ context.Context, opts workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
+			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
 			if busy.Add(1) > 1 || opts.Worker != name {
 				t.Errorf("concurrent launch or unexpected worker %q (want %q)", opts.Worker, name)
@@ -149,10 +166,10 @@ func TestAgentWorker(t *testing.T) {
 
 			time.Sleep(200 * time.Millisecond) // Long enough for another launch to arrive.
 
-			_, outErr := io.WriteString(out, name)
-			_, err := io.WriteString(stderr, argv[len(argv)-1])
+			_, _ = io.WriteString(stderr, name)
+			_, err := io.Copy(out, stdin)
 
-			return "workload-" + name, 0, errors.Join(outErr, err)
+			return "workload-" + name, 0, errors.Join(err)
 		}}
 
 		var harness activities.AgentHarness
@@ -162,8 +179,8 @@ func TestAgentWorker(t *testing.T) {
 	}
 
 	// Submit to both queues in a mixed order before reading. The first launch came before polling.
-	wants := []workload.AgentLaunch{early} //nolint:prealloc // There are only seven.
-	runs := []client.WorkflowRun{run}      //nolint:prealloc // There are only seven.
+	wants := []agent.Launch{early}    //nolint:prealloc // There are only seven.
+	runs := []client.WorkflowRun{run} //nolint:prealloc // There are only seven.
 
 	for _, name := range []string{agentBeta, agentBeta, agentAlpha, agentBeta, agentAlpha, agentAlpha} {
 		wants = append(wants, launchFor(name))
@@ -177,10 +194,10 @@ func TestAgentWorker(t *testing.T) {
 		got, readErr := temporalserver.AgentStarter{Client: conn}.Result(ctx, want.LaunchID)
 
 		if err != nil || readErr != nil || got.LaunchID != want.LaunchID ||
-			got.Worker != want.Worker || got.Stdout != want.Worker ||
-			got.Stderr != want.Prompt ||
+			got.Worker != want.Worker || got.Stdout != want.Prompt ||
+			got.Stderr != want.Worker ||
 			got.WorkloadID != "workload-"+want.Worker ||
-			got.Outcome != agentrun.Succeeded ||
+			got.Outcome != agent.Succeeded ||
 			got.ExitCode == nil ||
 			*got.ExitCode != 0 {
 			t.Fatalf("agent result: %+v, workflow %v, read %v", got, err, readErr)
@@ -211,8 +228,8 @@ func assertAgentHistory(
 
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
-				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
+				activity.GetStartToCloseTimeout().AsDuration() != 31*time.Minute ||
+				activity.GetScheduleToStartTimeout().AsDuration() > time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}
@@ -251,13 +268,13 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 	lookedUp, calls := "", 0
 	probe := mode == agentLost || mode == agentDeadline || mode == cancelRun
 
-	var want workload.AgentResult
+	var want agent.Result
 
 	var log bytes.Buffer
 
 	var harness activities.AgentHarness
 
-	want.Outcome, want.Reason = agentrun.Failed, "workload-not-started"
+	want.Outcome, want.Reason = agent.Failed, "workload-not-started"
 	harness.Worker = agentAlpha
 	harness.Log = slog.New(slog.NewTextHandler(&log, nil))
 	harness.View = func(checkCtx context.Context, id string) (workload.LocalView, error) {
@@ -268,7 +285,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 		return workload.LocalView{}, []error{os.ErrNotExist, nil, errAgentProbe}[presence]
 	}
 
-	harness.Run = func(work context.Context, _ workload.AgentLaunch) workload.AgentResult {
+	harness.Run = func(work context.Context, _ agent.Launch) agent.Result {
 		calls++
 		result := want
 		result.WorkloadID = "workload-test"
@@ -286,13 +303,13 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	switch mode {
 	case "invalid":
-		request.Prompt, want.Reason = "\x00bad", "invalid-launch"
+		request.Prompt, want.Reason = "\x00bad", invalidLaunch
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:
-		want.Outcome, want.Reason = agentrun.Lost, exitUnknown
+		want.Outcome, want.Reason = agent.Lost, exitUnknown
 	case agentDeadline:
-		want.Outcome, want.Reason = agentrun.TimedOut, "time-limit"
+		want.Outcome, want.Reason = agent.TimedOut, timeLimit
 	}
 
 	got, err := harness.RunHarness(ctx, request)
@@ -327,14 +344,14 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 // StartToClose can. The silent one has no beat to be late, and its heartbeat limit is a
 // second before StartToClose, as the server counts both from the same start.
 func runAgentWithin(heartbeat time.Duration) func(
-	sdkworkflow.Context, workload.AgentLaunch,
-) (workload.AgentResult, error) {
+	sdkworkflow.Context, agent.Launch,
+) (agent.Result, error) {
 	var limits sdkworkflow.ActivityOptions
 
-	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.StartToCloseTimeout, limits.ScheduleToStartTimeout = 2*time.Second, 4*time.Second
 	limits.HeartbeatTimeout = heartbeat
 
-	return func(ctx sdkworkflow.Context, launch workload.AgentLaunch) (workload.AgentResult, error) {
+	return func(ctx sdkworkflow.Context, launch agent.Launch) (agent.Result, error) {
 		return workflow.RunAgent(ctx, launch, limits)
 	}
 }
@@ -345,10 +362,9 @@ func TestAgentTimeouts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	short := runAgentWithin(time.Second)
 
@@ -376,11 +392,11 @@ func TestAgentTimeouts(t *testing.T) {
 
 		release := make(chan struct{})
 		harness.Worker, harness.Beat, harness.View = scenario.name, scenario.beat, absentWorkload
-		harness.Run = func(context.Context, workload.AgentLaunch) workload.AgentResult {
+		harness.Run = func(context.Context, agent.Launch) agent.Result {
 			calls.Add(1)
 			<-release
 
-			var late workload.AgentResult // The attempt has already expired.
+			var late agent.Result // The attempt has already expired.
 
 			return late
 		}
@@ -408,37 +424,37 @@ func expectEndings(
 ) {
 	t.Helper()
 
-	want, reason := agentrun.TimedOut, "execution-timeout-workload-may-still-run"
+	want, reason := agent.TimedOut, "execution-timeout-workload-may-still-run"
 	if by == enums.TIMEOUT_TYPE_HEARTBEAT {
-		want, reason = agentrun.Lost, "heartbeat-timeout-workload-may-still-run"
+		want, reason = agent.Lost, "heartbeat-timeout-workload-may-still-run"
 	}
 
 	expectResult(ctx, t, conn, first, want, reason)
-	expectResult(ctx, t, conn, missing, agentrun.TimedOut, "activity-not-started")
+	expectResult(ctx, t, conn, missing, agent.TimedOut, "activity-not-started")
 
 	cut := runAgent(ctx, conn, launchFor(name), short, time.Second)
-	expectResult(ctx, t, conn, cut, agentrun.TimedOut,
+	expectResult(ctx, t, conn, cut, agent.TimedOut,
 		"execution-timeout-workload-may-still-run")
 
 	queued := runAgent(ctx, conn, launchFor(name), short, 10*time.Second)
-	expectResult(ctx, t, conn, queued, agentrun.TimedOut, "activity-not-started")
+	expectResult(ctx, t, conn, queued, agent.TimedOut, "activity-not-started")
 
 	stopped := runAgent(ctx, conn, launchFor(name), short, 10*time.Second)
 	check(t, conn.TerminateWorkflow(ctx, stopped.GetID(), "", "test"))
-	expectResult(ctx, t, conn, stopped, agentrun.Lost, "execution-failed-workload-may-still-run")
+	expectResult(ctx, t, conn, stopped, agent.Lost, "execution-failed-workload-may-still-run")
 }
 
 // launches reads results as the server does.
-func launches(conn client.Client) launch.Service {
+func launches(conn client.Client) app.Service {
 	starter := temporalserver.AgentStarter{Client: conn}
 
-	return launch.Service{ProjectID: "", Profiles: nil, Launches: starter}
+	return app.Service{ProjectID: "", Profiles: nil, Launches: starter, Repositories: nil}
 }
 
 // expectResult reads a workflow that ended without a result.
 func expectResult(
 	ctx context.Context, t *testing.T, conn client.Client, run client.WorkflowRun,
-	outcome agentrun.Outcome, reason string,
+	outcome agent.Outcome, reason string,
 ) {
 	t.Helper()
 
@@ -511,22 +527,21 @@ func requireQueuedLaunch(
 func TestAgentSlotWait(t *testing.T) {
 	t.Parallel()
 
-	srv := temporalserver.Start("agent-slot-wait")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-wait")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	for _, scenario := range []struct {
 		name    string
-		outcome agentrun.Outcome
+		outcome agent.Outcome
 		reason  string
 	}{
-		{"slot-ok", agentrun.Succeeded, ""},
-		{"slot-failed", agentrun.Failed, "harness-failed"},
-		{"slot-timeout", agentrun.TimedOut, "time-limit"},
-		{"slot-lost", agentrun.Lost, exitUnknown},
-		{slotCancel, agentrun.Lost, exitUnknown},
-		{"slot-cleanup", agentrun.Failed, "workload-not-removed"},
+		{"slot-ok", agent.Succeeded, ""},
+		{"slot-failed", agent.Failed, "harness-failed"},
+		{"slot-timeout", agent.TimedOut, timeLimit},
+		{"slot-lost", agent.Lost, exitUnknown},
+		{slotCancel, agent.Lost, exitUnknown},
+		{"slot-cleanup", agent.Failed, "workload-not-removed"},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			t.Parallel()
@@ -574,7 +589,7 @@ type slotHarnessProbe struct {
 }
 
 func newSlotHarness(
-	name string, outcome agentrun.Outcome, reason string,
+	name string, outcome agent.Outcome, reason string,
 ) (*activities.AgentHarness, *slotHarnessProbe) {
 	hold := make(chan struct{})
 
@@ -587,10 +602,10 @@ func newSlotHarness(
 	probe.finishFirst = sync.OnceFunc(func() { close(hold) })
 
 	harness.Worker, harness.View = name, absentWorkload
-	harness.Run = func(work context.Context, launch workload.AgentLaunch) workload.AgentResult {
-		var res workload.AgentResult
+	harness.Run = func(work context.Context, launch agent.Launch) agent.Result {
+		var res agent.Result
 
-		res.LaunchID, res.Worker, res.Outcome = launch.LaunchID, name, agentrun.Succeeded
+		res.LaunchID, res.Worker, res.Outcome = launch.LaunchID, name, agent.Succeeded
 
 		switch probe.calls.Add(1) {
 		case 1:
@@ -652,7 +667,7 @@ func requireSlotWait(ctx context.Context, t *testing.T, waiting, secondStarted <
 }
 
 func checkSlotWaitCase(
-	t *testing.T, conn client.Client, name string, outcome agentrun.Outcome, reason string,
+	t *testing.T, conn client.Client, name string, outcome agent.Outcome, reason string,
 ) {
 	t.Helper()
 
@@ -673,7 +688,7 @@ func checkSlotWaitCase(
 		probe.finishFirst()
 	}
 
-	var first workload.AgentResult
+	var first agent.Result
 
 	check(t, runs.first.Get(ctx, &first))
 
@@ -685,11 +700,11 @@ func checkSlotWaitCase(
 	requireQueuedLaunch(ctx, t, conn, runs.second)
 	check(t, runs.unlock())
 
-	var second workload.AgentResult
+	var second agent.Result
 
 	check(t, runs.second.Get(ctx, &second))
 
-	if second.Outcome != agentrun.Succeeded || probe.calls.Load() != 2 {
+	if second.Outcome != agent.Succeeded || probe.calls.Load() != 2 {
 		t.Fatalf("second=%+v calls=%d", second, probe.calls.Load())
 	}
 }
@@ -703,10 +718,9 @@ func TestAgentSlotTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	defer cancel()
 
-	srv := temporalserver.Start("agent-slot-timeout")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-timeout")
 
-	conn, name := srv.GetDefaultClient(), "slot-stuck"
+	conn, name := srv.Client, "slot-stuck"
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
 	waiting, expire := make(chan struct{}), make(chan struct{})
 	fatal := make(chan error, 1)
@@ -714,18 +728,18 @@ func TestAgentSlotTimeout(t *testing.T) {
 	stopped, stopWorker := context.WithCancel(t.Context())
 	defer stopWorker()
 
-	harness, probe := newSlotHarness(name, agentrun.Succeeded, "")
+	harness, probe := newSlotHarness(name, agent.Succeeded, "")
 	stop := pollAgent(t, conn, workflow.AgentLauncher, harness, fatal, stopWorker,
 		lockWaiter(lockPath, waiting, expire))
 
 	runs := queueSlotLaunches(ctx, t, conn, name, lockPath, probe)
 	probe.finishFirst()
 
-	var first workload.AgentResult
+	var first agent.Result
 
 	check(t, runs.first.Get(ctx, &first))
 
-	if first.Outcome != agentrun.Succeeded {
+	if first.Outcome != agent.Succeeded {
 		t.Fatalf("first=%+v, want succeeded", first)
 	}
 

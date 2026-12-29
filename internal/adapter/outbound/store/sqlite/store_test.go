@@ -17,12 +17,15 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 func TestStore(t *testing.T) {
@@ -58,7 +61,7 @@ func TestProperties(t *testing.T) {
 func lockServer(ctx context.Context, folder string) (app.Lock, error) {
 	lock, _, err := sqlite.Folder{State: folder, Log: slog.New(slog.DiscardHandler)}.Acquire(ctx)
 
-	return lock, err //nolint:wrapcheck // The contract looks at the error.
+	return lock, err
 }
 
 func TestServerLockHolder(t *testing.T) {
@@ -451,4 +454,42 @@ func TestMigrationEndsTransaction(t *testing.T) {
 	}
 
 	openStore(t, path)
+}
+
+// A database that another connection has locked fails a read as unavailable, and the next
+// read after the lock works at once.
+func TestDatabaseBusy(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "server.db")
+	store := openStore(t, path)
+
+	other, err := sql.Open("sqlite", path)
+	requireNoError(t, err)
+
+	defer func() { requireNoError(t, other.Close()) }()
+
+	locked, err := other.Conn(t.Context())
+	requireNoError(t, err)
+
+	_, err = locked.ExecContext(t.Context(), "BEGIN EXCLUSIVE")
+	requireNoError(t, err)
+
+	missing := secret.NewID(time.Now(), idbytes.New())
+	short, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+
+	defer cancel()
+
+	_, err = store.ReadSecret(short, missing)
+	if !errors.Is(err, secret.ErrDatabaseUnavailable) {
+		t.Errorf("a read of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
+	}
+
+	_, err = locked.ExecContext(t.Context(), "ROLLBACK")
+	requireNoError(t, errors.Join(err, locked.Close()))
+
+	_, err = store.ReadSecret(t.Context(), missing)
+	if !errors.Is(err, secret.ErrNotFound) {
+		t.Errorf("a read after the lock: %v, want %v", err, secret.ErrNotFound)
+	}
 }

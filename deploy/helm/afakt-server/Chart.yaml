@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+---
+apiVersion: v2
+name: afakt-server
+description: The server of afakt
+type: application
+# The release sets the version.
+version: 0.0.0

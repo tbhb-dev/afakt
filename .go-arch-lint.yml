@@ -43,6 +43,7 @@ components:
   bundle_e2e: {in: test/e2e/bundle}
   systems_test: {in: test/systems}
   layers_test: {in: test/layers}
+  chart_e2e: {in: test/e2e/chart}
   cmdutil: {in: internal/cmdutil}
   service: {in: internal/cmdutil/service}
   afakt: {in: internal/cmd/afakt/afakt}
@@ -79,6 +80,9 @@ components:
   afaktup_factory: {in: internal/cmd/afaktup/factory}
   afaktup_check: {in: internal/cmd/afaktup/check}
   afaktup_install: {in: internal/cmd/afaktup/install}
+  afaktup_service: {in: internal/cmd/afaktup/service}
+  afaktup_service_disable: {in: internal/cmd/afaktup/service/disable}
+  afaktup_service_enable: {in: internal/cmd/afaktup/service/enable}
   afaktup_update: {in: internal/cmd/afaktup/update}
   afaktup_version: {in: internal/cmd/afaktup/version}
   afaktup_e2e: {in: test/e2e/afaktup}
@@ -103,7 +107,7 @@ components:
   vulnscan_e2e: {in: test/e2e/vulnscan}
   api_guest: {in: api/guest/v1}
   api_server: {in: api/server/v1}
-  domain_agentrun: {in: internal/domain/agentrun}
+  domain_agent: {in: internal/domain/agent}
   domain_kb: {in: internal/domain/kb}
   domain_kblint: {in: internal/domain/kblint}
   domain_kblint_rules: {in: internal/domain/kblint/rules}
@@ -112,14 +116,13 @@ components:
   domain_llmprofile: {in: internal/domain/llmprofile}
   domain_network: {in: internal/domain/network}
   domain_ownership: {in: internal/domain/ownership}
-  domain_port: {in: internal/domain/port}
   domain_release: {in: internal/domain/release}
   domain_secret: {in: internal/domain/secret}
   domain_typeid: {in: internal/domain/typeid}
   domain_watchdog: {in: internal/domain/watchdog}
   domain_workload: {in: internal/domain/workload}
+  app_agent: {in: internal/app/agent}
   app_kb: {in: internal/app/kb}
-  app_launch: {in: internal/app/launch}
   app_llmgateway: {in: internal/app/llmgateway}
   app_llmprofiles: {in: internal/app/llmprofiles}
   app_ownership: {in: internal/app/ownership}
@@ -144,10 +147,10 @@ components:
   in_supervisorlink: {in: internal/adapter/inbound/supervisorlink}
   in_temporalworker: {in: internal/adapter/inbound/temporalworker}
   in_temporalworker_server: {in: internal/adapter/inbound/temporalworker/servertest}
+  in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
   in_guestconn: {in: internal/adapter/inbound/guestconn}
   # outbound adapters, one each
-  out_agentstore: {in: internal/adapter/outbound/agentstore}
   out_temporalserver: {in: internal/adapter/outbound/temporalserver}
   out_records: {in: internal/adapter/outbound/store/records}
   out_sqlite: {in: internal/adapter/outbound/store/sqlite}
@@ -156,6 +159,7 @@ components:
   out_nats: {in: internal/adapter/outbound/nats}
   out_kbmarkdown: {in: internal/adapter/outbound/kbmarkdown}
   out_kbcue: {in: internal/adapter/outbound/kbcue}
+  out_devtool: {in: internal/adapter/outbound/devtool}
   out_gitbundle: {in: internal/adapter/outbound/gitbundle}
   out_gitsnapshot: {in: internal/adapter/outbound/gitsnapshot}
   out_imagecache: {in: internal/adapter/outbound/imagecache}
@@ -179,11 +183,6 @@ components:
   drv_hypervisor: {in: internal/driver/hypervisor}
   drv_hypervisor_host: {in: internal/driver/hypervisor/host}
   drv_folders: {in: internal/driver/folders}
-  drv_folders_host: {in: internal/driver/folders/host}
-  drv_folderstest: {in: internal/driver/folders/folderstest}
-  drv_linux_folders: {in: internal/driver/linux/folders}
-  drv_macos_folders: {in: internal/driver/macos/folders}
-  drv_windows_folders: {in: internal/driver/windows/folders}
   driver_programs: {in: internal/driver/programs}
   driver_programs_host: {in: internal/driver/programs/host}
   driver_programstest: {in: internal/driver/programs/programstest}
@@ -197,10 +196,7 @@ components:
   driver_windows_sockets: {in: internal/driver/windows/sockets}
   driver_signals: {in: internal/driver/signals}
   driver_diskspace: {in: internal/driver/diskspace}
-  driver_terminal_host: {in: internal/driver/terminal/host}
-  driver_linux_terminal: {in: internal/driver/linux/terminal}
-  driver_macos_terminal: {in: internal/driver/macos/terminal}
-  driver_windows_terminal: {in: internal/driver/windows/terminal}
+  driver_terminal: {in: internal/driver/terminal}
   driver_linux_programs: {in: internal/driver/linux/programs}
   driver_linux_service: {in: internal/driver/linux/service}
   driver_macos_programs: {in: internal/driver/macos/programs}
@@ -267,9 +263,11 @@ components:
   guest_hosttest: {in: internal/guest/hostconn/hosttest}  # the guest's end against the host's
   # composition roots
   boot_kb: {in: internal/bootstrap/kb}
+  boot_pr: {in: internal/bootstrap/pr}
   boot_server: {in: internal/bootstrap/server}
   boot_afaktup: {in: internal/bootstrap/afaktup}
   boot_releasesigner: {in: internal/bootstrap/releasesigner}
+  boot_afakt: {in: internal/bootstrap/afakt}
   boot_localworkload: {in: internal/bootstrap/localworkload}
   boot_worker: {in: internal/bootstrap/worker}
   boot_workload: {in: internal/bootstrap/workload}
@@ -364,7 +362,7 @@ deps:
   release_root_factory: {mayDependOn: [release_root_factory]}
   release_root_create: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
   release_root_renew: {mayDependOn: [release_root_factory, cmdutil], canUse: [cobra]}
-  af: {mayDependOn: [af, af_factory, af_root, boot_kb, cmdutil, s_idbytes]}
+  af: {mayDependOn: [af, af_factory, af_root, boot_kb, boot_pr, cmdutil, s_idbytes]}
   af_root:
     mayDependOn: [af_factory, af_kb, af_pr, af_version, domain_kblint, domain_kblint_rules, cmdutil, af_root,
                   cmdutiltest]
@@ -391,14 +389,17 @@ deps:
   afakt_e2e: {mayDependOn: [driver_process, s_testkit], canUse: [pty, term, testscript]}
   systems_test: {mayDependOn: [systems_test], canUse: [yaml]}
   layers_test: {mayDependOn: [layers_test], canUse: [yaml]}
+  chart_e2e: {mayDependOn: [s_testkit], canUse: [testscript, yaml]}
   bundle_e2e:
-    mayDependOn: [domain_release, driver_process, driver_programs, driver_programs_host, drv_files,
+    mayDependOn: [domain_release, driver_programs, driver_programs_host, drv_files,
                   out_installation, s_program, s_testkit]
   workload_e2e: {mayDependOn: [s_testkit], canUse: [pty, testscript]}
   cmdutil: {mayDependOn: [cmdutil, s_errs], canUse: [cobra]}
   service: {mayDependOn: [service, cmdutil, cmdutiltest, config], canUse: [cobra]}
   # rapid's target is testonly, so only a test in domain and app can use it.
-  domain_agentrun: {mayDependOn: [domain_agentrun], canUse: [rapid]}
+  domain_agent:
+    mayDependOn: [domain_agent, domain_llmprofile, domain_typeid, domain_workload]
+    canUse: [rapid]
   domain_kb: {mayDependOn: [domain_kb], canUse: [rapid]}
   domain_kblint: {mayDependOn: [domain_kb, domain_kblint]}
   domain_kblint_rules: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules], canUse: [rapid]}
@@ -406,14 +407,15 @@ deps:
   domain_llm: {mayDependOn: [domain_llm]}
   domain_llmprofile: {mayDependOn: [domain_llmprofile, domain_secret, domain_typeid]}
   domain_network: {mayDependOn: [domain_network]}
-  domain_port: {mayDependOn: [domain_port]}
   domain_secret: {mayDependOn: [domain_secret, domain_typeid], canUse: [rapid]}
   domain_typeid: {mayDependOn: [domain_typeid], canUse: [rapid]}
   domain_watchdog: {mayDependOn: [domain_watchdog], canUse: [rapid]}
-  domain_workload: {mayDependOn: [domain_agentrun, domain_llmprofile, domain_typeid, domain_workload], canUse: [rapid]}
+  # A workload knows nothing of agents, so domain_workload and app_workload never list a package of theirs.
+  domain_workload: {mayDependOn: [domain_workload], canUse: [rapid]}
+  app_agent:
+    mayDependOn: [app_agent, domain_agent, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
+    canUse: [rapid]
   app_kb: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, domain_kbquery], canUse: [rapid]}
-  app_launch:
-    mayDependOn: [app_launch, domain_agentrun, domain_llmprofile, domain_typeid, domain_workload, s_idbytes]
   app_llmgateway:
     mayDependOn: [domain_llm, domain_llmprofile, domain_secret, app_llmgateway, app_llmprofiles, app_secrets,
                   s_faults, s_httphead, out_secretstoretest]
@@ -424,16 +426,16 @@ deps:
     canUse: [rapid]
   app_ownership: {mayDependOn: [app_ownership, domain_ownership, domain_secret]}
   app_secrets:
-    mayDependOn: [app_ownership, domain_ownership, domain_port, domain_secret, app_secrets, s_idbytes, s_safego,
-                  out_secretstoretest]
+    mayDependOn: [app_ownership, domain_ownership, domain_secret, domain_workload, app_secrets,
+                  s_idbytes, s_safego, out_secretstoretest]
     canUse: [rapid]
   app_supervisor: {mayDependOn: [domain_llmprofile, domain_network], canUse: [rapid]}
   app_update: {mayDependOn: [app_update, domain_release], canUse: [rapid, semver]}
   app_watchdog: {mayDependOn: [app_watchdog, domain_watchdog]}
-  app_workload: {mayDependOn: [domain_agentrun, domain_workload, app_workload, s_faults], canUse: [rapid]}
-  workflow: {mayDependOn: [domain_workload, workflow], canUse: [temporal_sdk]}
-  activities: {mayDependOn: [domain_agentrun, domain_workload, activities], canUse: [temporal_sdk]}
-  config: {mayDependOn: [domain_workload, config, drv_folders, drv_folders_host], canUse: [toml]}
+  app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
+  workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
+  activities: {mayDependOn: [domain_agent, domain_workload, activities], canUse: [temporal_sdk]}
+  config: {mayDependOn: [domain_workload, config, drv_folders], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
   prsize: {mayDependOn: [prsize], canUse: [scc]}
@@ -449,31 +451,29 @@ deps:
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, drv_folders_host, driver_signals, driver_sockets_host, s_idbytes, s_wirecheck,
-                  domain_agentrun, domain_llmprofile, domain_port, domain_secret, domain_typeid, domain_workload,
-                  app_launch, app_secrets, api_server]
+    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets_host, s_idbytes, s_wirecheck,
+                  domain_agent, domain_llmprofile, domain_secret, domain_typeid, domain_workload,
+                  app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
-  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_network]}
+  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders]}
   in_temporalworker:
-    mayDependOn: [in_temporalworker, domain_workload, workflow, activities]
+    mayDependOn: [in_temporalworker, domain_agent, workflow, activities]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
   in_temporalworker_server:
-    mayDependOn: [in_temporalworker, domain_agentrun, domain_typeid, domain_workload, app_launch, app_workload,
+    mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
+  in_web: {mayDependOn: [in_web]}
   in_webhook: {mayDependOn: [in_webhook]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]
 
-  out_agentstore:
-    mayDependOn: [domain_agentrun, drv_files, out_agentstore, s_atomicfile]
-    canUse: [rapid]
   out_temporalserver:
-    mayDependOn: [domain_agentrun, domain_typeid, domain_workload, out_temporalserver, s_idbytes]
+    mayDependOn: [domain_agent, domain_typeid, out_temporalserver, s_atomicfile, s_idbytes]
     canUse: [temporal_sdk, temporal_server, rapid]  # Only a test can use rapid.
-  out_imagecache: {mayDependOn: [out_imagecache, domain_port, drv_files, s_atomicfile]}
+  out_imagecache: {mayDependOn: [out_imagecache, domain_workload, drv_files, s_atomicfile]}
   out_imagedisk:
     mayDependOn: [out_imagedisk, out_imagedisktest, api_guest, drv_files, s_guestrules, s_wirecheck,
                   s_atomicfile]
@@ -481,7 +481,7 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, drv_folders_host, s_atomicfile, s_idbytes]
+                  out_sqlite, out_storetest, drv_files, drv_folders, s_atomicfile, s_idbytes]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
@@ -494,6 +494,7 @@ deps:
   out_nats: {mayDependOn: [out_nats], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
+  out_devtool: {mayDependOn: [out_devtool]}
   out_gitbundle:
     mayDependOn: [app_workload, domain_workload, driver_process,
                   out_gitbundle, s_capture]
@@ -504,37 +505,33 @@ deps:
     mayDependOn: [app_secrets, domain_secret, driver_secret, out_secretstore, out_secretstoretest, s_safego]
     canUse: [cgo, rapid]  # Only a test can use rapid.
   out_secretprovider_agylogin:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_agylogin]
+    mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_agylogin, s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_codexlogin:
-    mayDependOn: [domain_port, domain_secret, out_vendortool, out_secretprovider_codexlogin]
+    mayDependOn: [domain_secret, out_vendortool, out_secretprovider_codexlogin, s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_secretprovider_githubpackages:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_secretprovider_githubpackages]
+    mayDependOn: [app_secrets, domain_secret, out_secretprovider_githubpackages]
   out_secretprovider_claudecode:
-    mayDependOn: [app_secrets, domain_port, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego]
+    mayDependOn: [app_secrets, domain_secret, out_vendortool, out_secretprovider_claudecode, s_safego,
+                  s_testkit]
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
-    mayDependOn: [out_serverapi, api_server, domain_ownership, drv_files, driver_sockets,
+    mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
                   driver_sockets_host, s_errs]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
     mayDependOn: [out_terminaltool, app_workload, domain_workload,
-                  driver_process, driver_terminal_host]
+                  driver_process, driver_terminal]
     canUse: [term, pty, rapid]
   out_vendortool:
-    mayDependOn: [app_secrets, domain_secret, drv_files, drv_folders_host, out_vendortool,
-                  driver_process, s_capture]
+    mayDependOn: [app_secrets, domain_secret, drv_folders, out_vendortool,
+                  driver_process, s_capture, s_testkit]
     canUse: [semver]
   driver_secret: {mayDependOn: [driver_secret]}
   # Only a test can use s_atomicfile and rapid.
   drv_files: {mayDependOn: [drv_files, s_atomicfile], canUse: [xsys, rapid]}
-  drv_folders: {mayDependOn: [drv_folders]}
-  drv_folderstest: {mayDependOn: [drv_folders]}
-  drv_folders_host: {mayDependOn: [drv_folders, drv_linux_folders, drv_macos_folders, drv_windows_folders]}
-  drv_linux_folders: {mayDependOn: [drv_folders, drv_folderstest], canUse: [rapid]}  # Only a test can use rapid.
-  drv_macos_folders: {mayDependOn: [drv_folders, drv_folderstest]}
-  drv_windows_folders: {mayDependOn: [drv_folders, drv_folderstest], canUse: [xsys]}
+  drv_folders: {mayDependOn: [drv_folders], canUse: [rapid, xsys]}  # Only a test can use rapid.
   driver_programs: {mayDependOn: [driver_programs]}
   driver_programs_host: {mayDependOn: [driver_linux_programs, driver_macos_programs, driver_windows_programs]}
   driver_programstest: {mayDependOn: [driver_programs]}
@@ -548,12 +545,9 @@ deps:
   driver_linux_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_macos_sockets: {mayDependOn: [driver_sockets], canUse: [xsys]}
   driver_windows_sockets: {mayDependOn: [driver_windows_sockets]}
-  driver_signals: {mayDependOn: [driver_signals]}
+  driver_signals: {mayDependOn: [domain_workload, driver_signals]}
   driver_diskspace: {mayDependOn: [driver_diskspace], canUse: [xsys]}
-  driver_terminal_host: {mayDependOn: [driver_linux_terminal, driver_macos_terminal, driver_windows_terminal]}
-  driver_linux_terminal: {mayDependOn: [driver_linux_terminal], canUse: [xsys]}
-  driver_macos_terminal: {mayDependOn: [driver_macos_terminal], canUse: [xsys]}
-  driver_windows_terminal: {mayDependOn: [driver_windows_terminal], canUse: [charm_windows, xsys, rapid]}
+  driver_terminal: {mayDependOn: [driver_terminal], canUse: [charm_windows, xsys, rapid]}
   driver_linux_programs: {mayDependOn: [driver_linux_programs, driver_programs, driver_programstest]}
   driver_linux_service: {mayDependOn: [driver_linux_service, driver_service, s_atomicfile], canUse: [rapid]}
   driver_macos_programs: {mayDependOn: [driver_macos_programs, driver_programs, driver_programstest]}
@@ -575,7 +569,7 @@ deps:
     canUse: [tuf, rapid]  # Only a test can use rapid.
   out_installation:
     mayDependOn: [app_update, domain_release, out_installation, driver_programs, driver_programs_host, drv_files,
-                  driver_process, s_program, s_atomicfile, s_capture]
+                  driver_process, driver_service, s_program, s_atomicfile, s_capture]
   out_releasetest: {mayDependOn: [domain_release, out_releaselist, out_vmimagetest], canUse: [oci_registry]}
   out_vmprovidertest: {mayDependOn: [app_workload, domain_workload, driver_process, out_vmprovidertest]}
   out_guestprobe: {mayDependOn: [driver_linux_vmsandbox], canUse: [vsock, xsys]}
@@ -595,7 +589,7 @@ deps:
     mayDependOn: [domain_watchdog, drv_files, out_watchdogrecord, s_atomicfile]
   out_vmimagetest: {canUse: [oci_registry]}
   out_vmimage:
-    mayDependOn: [out_vmimage, out_vmimagetest, domain_port, domain_workload, s_cow, drv_files,
+    mayDependOn: [out_vmimage, out_vmimagetest, domain_secret, domain_workload, s_cow, drv_files,
                   out_registryhttp, s_faults, s_atomicfile]
     canUse: [oci_registry, rapid]
   out_vmprovider:
@@ -632,7 +626,7 @@ deps:
     mayDependOn: [driver_windows_hcs, drv_hypervisor, s_cow, out_imagedisk, supervisor, control, domain_workload,
                   s_guestconn, api_guest]
 
-  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal_host], canUse: [term, pty, rapid]}
+  s_cliprompt: {mayDependOn: [s_cliprompt, driver_terminal], canUse: [term, pty, rapid]}
   s_cow: {mayDependOn: [s_cow, drv_files], canUse: [rapid]}  # Only a test can use rapid.
   s_errs: {mayDependOn: [s_errs]}
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
@@ -697,9 +691,8 @@ deps:
   api_guest: {mayDependOn: [api_guest]}
   api_server: {mayDependOn: [api_server]}
   afakt:
-    mayDependOn: [afakt_factory, afakt_root, boot_localworkload, afakt, cmdutil, config,
-                  out_serverapi, s_cliprompt, s_faults, s_program, s_telemetry, s_testkit,
-                  service]
+    mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
+                  s_program, s_telemetry, s_testkit, service]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version, afakt_workload,
@@ -746,12 +739,17 @@ deps:
     mayDependOn: [afaktup, afaktup_factory, afaktup_root, boot_afaktup, cmdutil, domain_release, out_releasetest,
                   s_program]
   afaktup_root:
-    mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_update, afaktup_version,
-                  cmdutil, cmdutiltest]
+    mayDependOn: [afaktup_check, afaktup_factory, afaktup_install, afaktup_root, afaktup_service,
+                  afaktup_update, afaktup_version, cmdutil, cmdutiltest]
     canUse: [cobra]
   afaktup_factory: {mayDependOn: [afaktup_factory, domain_release]}
   afaktup_check: {mayDependOn: [afaktup_check, afaktup_factory, cmdutil, domain_release], canUse: [cobra]}
   afaktup_install: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_service:
+    mayDependOn: [afaktup_factory, afaktup_service_disable, afaktup_service_enable, cmdutil]
+    canUse: [cobra]
+  afaktup_service_disable: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
+  afaktup_service_enable: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_update: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_version: {mayDependOn: [afaktup_factory, cmdutil], canUse: [cobra]}
   afaktup_e2e:
@@ -760,38 +758,41 @@ deps:
   afaktup_standin: {mayDependOn: [afaktup, boot_afaktup, out_releasetest, s_program]}
 
   boot_kb: {mayDependOn: [app_kb, out_gitsnapshot, out_kbmarkdown, out_kbcue]}
+  boot_pr: {mayDependOn: [out_devtool]}
   boot_server:
     anyProjectDeps: false
     mayDependOn: [app_watchdog, driver_service, out_serverprocess, out_watchdogrecord,  # Only a test runs the watchdog.
-                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_port, domain_secret,
+                  domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
+                  domain_agent, domain_workload, app_agent,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
-                  in_httpapi, in_webhook,
+                  in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
                   out_secretprovider_claudecode,
                   out_secretprovider_codexlogin, out_secretprovider_githubpackages,
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
-                  in_llmproxy, s_faults,
+                  in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, driver_signals, driver_sockets_host]
     canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
-    mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, out_bundlefetch, out_installation,
-                  out_releasebundle, out_releasefeed]
+    mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,
+                  out_installation, out_releasebundle, out_releasefeed]
   boot_workload:
     mayDependOn: [boot_workload, app_supervisor, domain_llmprofile, domain_network, in_guestconn, in_llmproxy,
                   drv_hypervisor, drv_hypervisor_host, out_egress, out_llmlink, out_vmprovider, supervisor,
-                  supervisor_test, guest_hostconn, s_faults]
+                  supervisor_test, guest_hostconn]
     canUse: [rapid]  # Its target is testonly, so only a test can use it.
   boot_watchdog:
     mayDependOn: [app_watchdog, boot_watchdog, driver_service, driver_service_host, out_serverprocess, out_stackdump,
                   out_watchdogrecord]
+  boot_afakt: {mayDependOn: [app_workload, boot_afakt, boot_localworkload, config, out_serverapi, s_faults]}
   boot_localworkload:
     mayDependOn: [domain_workload, app_workload, config, driver_programs_host,
                   driver_signals, out_gitbundle, out_hostresources, out_llmlink, out_terminaltool, out_vmprovider,
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
-    mayDependOn: [config, in_httpapi, in_temporalworker, app_workload, activities, boot_localworkload, boot_worker,
-                  domain_agentrun, domain_workload, drv_files, driver_programs_host, out_temporalserver,
+    mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
+                  boot_worker, domain_agent, drv_files, driver_programs_host, out_serverapi, out_temporalserver,
                   out_vmprovider]

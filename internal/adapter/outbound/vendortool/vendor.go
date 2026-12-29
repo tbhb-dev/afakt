@@ -20,12 +20,11 @@ import (
 
 // Vendor describes a program and the versions that afakt accepts.
 type Vendor struct {
-	Name        string
-	Folders     []string
-	Answer      *regexp.Regexp
-	Oldest      string
-	Before      string
-	Requirement string
+	Name    string
+	Folders []string
+	Answer  *regexp.Regexp
+	Oldest  string
+	Before  string
 }
 
 // InstallFolders are where a person's computer has a vendor's program, in the order of the
@@ -71,7 +70,7 @@ func (v Vendor) Find(ctx context.Context, home string) (Tool, error) {
 // check returns the tool at path, or why afakt doesn't use it.
 func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
 	resolved, err := filepath.EvalSymlinks(path)
-	if err != nil || !v.trusted(ctx, resolved) {
+	if err != nil || !normalFile(resolved) {
 		return Tool{path: ""}, v.untested(ctx)
 	}
 
@@ -94,28 +93,9 @@ func (v Vendor) check(ctx context.Context, home, path string) (Tool, error) {
 	return tool, nil
 }
 
-// trusted reports whether only its owner can change the file at path, and the vendor signed it.
-func (v Vendor) trusted(ctx context.Context, path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-
-	return info.Mode().IsRegular() && info.Mode().Perm()&0o022 == 0 &&
-		signed(ctx, path, v.Requirement)
-}
-
 func (v Vendor) untested(ctx context.Context) error {
 	return failure(ctx, secret.ToolUntested,
 		fmt.Sprintf("%s requires >= %s and < %s", v.Name, v.Oldest, v.Before))
-}
-
-// signed reports whether afakt may run the file at path. Linux checks no signature, so
-// there the other checks have to do. Any other failure refuses the file.
-func signed(ctx context.Context, path, requirement string) bool {
-	ok, err := process.Signed(ctx, path, requirement)
-
-	return ok || process.Groups() && errors.Is(err, errors.ErrUnsupported)
 }
 
 func (v Vendor) accepts(answer string) bool {
@@ -132,4 +112,13 @@ func (v Vendor) accepts(answer string) bool {
 
 	return semver.IsValid(version) && semver.Compare(version, v.Oldest) >= 0 &&
 		semver.Compare(version, v.Before) < 0
+}
+
+func normalFile(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false
+	}
+
+	return info.Mode().IsRegular()
 }

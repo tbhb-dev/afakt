@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T21:30:00Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
@@ -20,10 +19,25 @@ x-afakt-paths:
   - internal/bootstrap/worker/
 x-afakt-relations:
   describes:
-    - ../../../../../../systems/worker.yaml
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/workload-name.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/private-files.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/computer-sleep.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/connection-comes-back.yaml
+    - ../../../../../../requirements/supervisor/create-keeps-running.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/supervisor/paused-workload.yaml
     - ../../../../../../requirements/worker/ended-workload-is-lost.yaml
+    - ../../../../../../requirements/worker/failed-create-stops.yaml
     - ../../../../../../requirements/worker/restart-keeps-workloads.yaml
     - ../../../../../../requirements/worker/stuck-supervisor.yaml
+    - ../../../../../../constraints/systemd-stop-ends-children.yaml
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -118,7 +132,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 - **Step 9 can't come earlier on macOS.** There, a child of a supervisor that's already in its sandbox crashes.
 - **A failed step ends the supervisor,** and what it had started. The worker reports the step.
 - **After the boot, the guest has 30 seconds** to introduce itself.
-- **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker claims it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
+- **A warm virtual machine boots before it has a workload** (proposed). Its workload configuration has a size and a set of container images, but no spec, and its supervisor waits. When the worker takes it for a workload, it sends the ID and the spec through the control socket. The supervisor does step 8 then, and the worker prepares the disks for it to attach.
 - **An `exited` workload starts the same way,** with a new supervisor on the same folder (proposed). Steps 1 and 2 are shorter then: the folder and writable disks already exist, leaving only the boot configuration new. The supervisor deletes the [record of the last end](#end) right before step 10. If anything fails earlier, the record is still there, and the workload is still `exited`. If a start fails after that point, the supervisor writes a new record with the reason, and the workload stays `exited`.
 
 **Step 3 depends on the system,** because each has its own way to end the children of a stopped service:
@@ -139,7 +153,7 @@ A supervisor ends with its virtual machine. During a planned end, it first has t
 2. The proxy has the guest end the sidecars. Then the supervisor stores the rest of the output, the changes in the workspace, and `/output`. [Workload lifecycle](lifecycle.md#exit) has these steps.
 3. After that, the proxy sends `shutdown`. The guest saves its disks, answers, and powers off.
 4. For up to 5 seconds, the supervisor waits for the power-off. Then it destroys any remaining part of the virtual machine. If no answer came within the time limit, it destroys the machine right away.
-5. The supervisor writes the **record of the end**. It has the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
+5. The supervisor writes the **record of the end**. It has the [number of the reservation](scheduling.md#the-states-of-a-start), the outcome, the exit code of each main container, the disk generation, whether the guest confirmed the save, and whether this was a termination.
 6. The supervisor tells the worker (and the server, if connected). Then it exits and lets go of the lock.
 
 That record separates an `exited` workload from a `lost` one. Everything that [`logs`, `diff`, or `wait`](container-init.md#operations-on-an-ended-workload) shows after the end comes from this folder. By then, the workload has no supervisor.
@@ -151,7 +165,7 @@ Each workload has a folder that only its user can open:
 | File | Contents | Written by |
 | --- | --- | --- |
 | Lock file | Nothing. Whoever runs the workload has a lock on it | Worker, then supervisor |
-| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload | Worker, before anything else |
+| Workload configuration | The spec and the hypervisor, the control key, and whether a worker manages the workload (proposed) | Worker, before anything else |
 | Boot configuration | What to boot: kernel, disks, image digest | Worker, as its last step |
 | Lease generation file | The current lease generation | Supervisor |
 | Process file | The process ID and start time of the supervisor | Supervisor |
@@ -166,6 +180,7 @@ Each workload has a folder that only its user can open:
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
 - **The hypervisor process can write to its disks only.** It can't open the other files. The control socket is outside the folder, and the hypervisor process can't open it either.
 - **The worker doesn't trust any file that the hypervisor process can write.**
+- **[Audit records](../audit/writing.md#from-a-supervisor-to-the-server) that the server hasn't confirmed yet aren't in this folder** (proposed). For each supervisor, the worker keeps a file in a folder of its own. A `delete` of the workload leaves the file alone until the server has everything in it.
 
 ## Control socket
 
@@ -192,7 +207,7 @@ The worker and the `afakt` command talk to the supervisor through the control so
 
 **Destroying or pausing the virtual machine, quarantine, and lease changes only exist here.** The supervisor's connection to the server isn't safe enough for them. The proxy reads what arrives there, and a guest that controls the proxy could drop or forge a request. For these, the server goes through the worker. If the worker is down, they have to wait until it's back, and until then the time limits bound the workload.
 
-**A suspend has no call.** The worker packs the disks once the supervisor has exited. See [Workload lifecycle](lifecycle.md#suspend).
+**A suspend has no call.** The worker packs the disks once the supervisor has exited. See [Suspend](../workspaces/suspend-and-resume.md#suspend).
 
 **A destroy doesn't wait for anyone.** The supervisor kills the hypervisor process and the proxy, and then answers. A guest, a proxy, or a boot in progress can't delay it.
 
@@ -296,8 +311,8 @@ The proxy exits when its pipe closes. On Linux, a parent-death signal ends it as
 
 Workers starting up scan every workload folder on the host:
 
-1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the workload is `exited`, or `terminated` if that was the reason (proposed). Without one, the worker kills remaining workload processes and reports the workload as `lost`. It doesn't delete anything: disks and logs stay until somebody deletes the workload. Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the workload is starting (proposed).
-2. **The boot configuration.** If it's missing, another process is still preparing the workload. Workers leave it alone.
+1. **The lock file.** If the worker can get the lock, the supervisor has ended. The [record of the end](#end) says how. With a record, the workload is `exited`, or `terminated` if that was the reason (proposed). If there's no record, the worker kills remaining workload processes. A folder with the [marker](scheduling.md#restart-of-a-worker) for this start means that a command may have run, and the workload is `lost`. Otherwise, the worker prepares the workload again under the same number. It doesn't delete anything: disks and logs stay until somebody deletes the workload. Linux has one exception: a new supervisor needs a moment to take the lock. Checking the supervisor's systemd unit distinguishes the two cases, because an active unit means the workload is starting (proposed).
+2. **The boot configuration.** If it's missing, nothing has booted yet. A workload from the server is then the worker's own to prepare again. With `--local`, an `afakt` command is still preparing the workload, and the worker leaves it alone.
 3. **The adoption.** After reading the control key from the workload configuration, the worker connects and presents the new lease generation. The supervisor writes that to the lease generation file.
 
 From then on, the supervisor refuses calls with a lower generation. Any old worker still running can't stop or change the workload. As [Workload lifecycle](lifecycle.md) explains, the database refuses its writes too.
@@ -332,7 +347,7 @@ On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Comman
 | --- | --- | --- |
 | Who prepares and starts | The worker | `afakt`, in `create` or `run` |
 | Who may use it | Policy on the server | Whoever can open the folder |
-| Audit | The server's audit log | A log of events in the folder |
+| Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
 | Owner | A worker with a lease generation | None. Any `afakt` of the same user |
 | Time limits | The supervisor. The server, while the workload is `exited` (proposed) | The supervisor. Nobody, while the workload is `exited` |
 | After a crash of the supervisor | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |
@@ -349,7 +364,7 @@ The folder is in the user's own data:
 
 The control socket and the supervisor's own log are in other folders. The pages for [macOS](macos-vmm.md#folders), [Linux](linux-vmm.md#folders), and [Windows](windows-vmm.md#folders) list them all.
 
-**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones. They share the memory and CPUs of the host, and nothing divides those between them.
+**Both kinds can run on one host.** They have separate folders, and the workload configuration says whether a worker manages the workload. `--local` refuses the ID of a managed workload, and a worker ignores local ones (proposed). They share the memory and CPUs of the host, and nothing divides those between them.
 
 **Only `delete` removes the folder of a dead workload** (proposed), and only after it has the lock itself. That way, two commands can't delete at once, and a workload that's still starting is safe. Until then, people can read its logs and disks.
 

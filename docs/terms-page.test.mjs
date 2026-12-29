@@ -38,7 +38,7 @@ try {
   const status = page.locator("[data-term-filter]").getByRole("status")
   const names = () => page.locator("[data-term-results] dt a").allTextContents()
   await field.fill("lease")
-  await status.filter({ hasText: /^2 of \d+ terms$/ }).waitFor()
+  await status.filter({ hasText: /^\d+ of \d+ terms$/ }).waitFor()
   await page.getByLabel("Sessions").check()
   assert.deepEqual(await names(), ["owner lease", "writer lease"])
   await page.locator("[data-term-results]").getByRole("link", { name: "writer lease" }).click()

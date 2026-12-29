@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayt7jgbfjgaesxvd2ts8kgk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: the text of a version of the rules doesn't fit its hash in the log
+  system: audit commands
+  shall: name that version, and end with an error
+x-afakt-reason: A record says which version of the rules allowed something. With another text, that would be a false reason.
+x-afakt-relations:
+  derived-from:
+    - ../../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  changed-text:
+    method: test
+    level: part
+    shows: The test changes the text of an older version of the rules. `afakt audit verify` ends with 1, and names the version.
+  after-expiry:
+    method: test
+    level: part
+    shows: The rules are two years old, and a grant from yesterday refers to them. The record of their change has expired. When the test changes their text, `afakt audit verify` still names the version.

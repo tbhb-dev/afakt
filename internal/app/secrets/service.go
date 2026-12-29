@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
@@ -32,8 +33,6 @@ var (
 	ErrNotAllowed = errors.New("not-allowed")
 	// ErrUnusable means that the secret's state rules out its value.
 	ErrUnusable = errors.New("secret-unusable")
-	// ErrNoImageToken means that no checked secret can read afakt's private image.
-	ErrNoImageToken = errors.New("image-token-missing")
 )
 
 // Service is the only part of the server that reaches secret values. It makes one
@@ -171,7 +170,7 @@ func (s *Service) GrantForProfile(ctx context.Context, secretID string) (Grant, 
 
 // GrantImagePull grants one pull of afakt's private image using the project's
 // newest packages token that isn't deleted, unchecked or past an exact expiry;
-// if that one isn't ready, it returns ErrNoImageToken. Check the local user first.
+// if that one isn't ready, it returns [workload.ErrNoImageToken]. Check the local user first.
 func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, error) {
 	done, err := s.wait(ctx)
 	if err != nil {
@@ -195,7 +194,7 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 		return imageTokenExcluded(record, projectID, now)
 	})
 	if len(tokens) == 0 {
-		return Grant{}, ErrNoImageToken
+		return Grant{}, workload.ErrNoImageToken
 	}
 
 	// SQLite's times have milliseconds, so two records can have the same one.
@@ -204,13 +203,13 @@ func (s *Service) GrantImagePull(ctx context.Context, projectID string) (Grant, 
 	})
 	if newest.State != secret.Ready {
 		// An older token could be one that a person meant to replace.
-		return Grant{}, ErrNoImageToken
+		return Grant{}, workload.ErrNoImageToken
 	}
 
 	grant, err := s.grantHeld(ctx, newest, secret.ImageRegistry, secret.ImagePull, "")
 	if errors.Is(err, secret.ErrSecretNotFound) {
 		// An older token could be one that a person meant to replace.
-		return Grant{}, ErrNoImageToken
+		return Grant{}, workload.ErrNoImageToken
 	}
 
 	return grant, err
@@ -350,7 +349,7 @@ func (s *Service) insertHeld(
 func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 	_, err := s.records.ReadSecret(ctx, secretID)
 	if !errors.Is(err, secret.ErrNotFound) {
-		return err //nolint:wrapcheck // Recover's caller gets the store's error.
+		return err
 	}
 
 	created, err := s.audit.HasSecretCreation(ctx, secretID)
@@ -367,10 +366,10 @@ func (s *Service) sweep(ctx context.Context, secretID, key string) error {
 	// Re-check immediately before deleting, in case an earlier step stalled.
 	err = s.lock.Held(ctx)
 	if err != nil {
-		return err //nolint:wrapcheck // Recover's caller gets the lock's error.
+		return err
 	}
 
-	return s.values.Delete(ctx, key) //nolint:wrapcheck // As above.
+	return s.values.Delete(ctx, key)
 }
 
 // wait blocks until it's the caller's turn, and returns what ends the turn.
@@ -393,19 +392,19 @@ func (s *Service) wait(ctx context.Context) (func(), error) {
 func (s *Service) readHeld(ctx context.Context, secretID string) (secret.Secret, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return secret.Secret{}, err //nolint:wrapcheck // The caller wraps it.
+		return secret.Secret{}, err
 	}
 
-	return s.records.ReadSecret(ctx, secretID) //nolint:wrapcheck // As above.
+	return s.records.ReadSecret(ctx, secretID)
 }
 
 func (s *Service) storeStatus(ctx context.Context) (secret.StoreCapabilities, error) {
 	err := s.lock.Held(ctx)
 	if err != nil {
-		return secret.StoreCapabilities{}, err //nolint:wrapcheck // The caller adds the operation.
+		return secret.StoreCapabilities{}, err
 	}
 
-	return s.values.Status(ctx) //nolint:wrapcheck // The caller adds the operation.
+	return s.values.Status(ctx)
 }
 
 func (s *Service) record(ctx context.Context, entry secret.AuditEntry) error {

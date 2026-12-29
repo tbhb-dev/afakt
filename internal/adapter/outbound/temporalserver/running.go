@@ -6,11 +6,13 @@ package temporalserver
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
-	"strings"
 
 	"go.temporal.io/sdk/client"
 )
+
+const tracesExporter = "OTEL_TRACES_EXPORTER"
 
 // Running is the Temporal that a server uses, embedded or at an address.
 type Running struct {
@@ -20,23 +22,31 @@ type Running struct {
 }
 
 // Open starts the embedded Temporal without an address, and dials the one at address
-// otherwise. The embedded one names its workers by version.
-func Open(ctx context.Context, address, namespace, version string) (Running, error) {
+// otherwise. The embedded one names its workers by version, keeps its history in folder,
+// or in memory without one, and reports to log.
+func Open(
+	ctx context.Context, address, namespace, version, folder string, log *slog.Logger,
+) (Running, error) {
 	var run Running
 
 	if address == "" {
-		embedded := Start(version)
-		run.conn = embedded.GetDefaultClient()
-		run.address, run.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
-		// embedded.Stop waits a second or more for open requests. That's only worth it
-		// with tracing on, because the stop also exports spans that Temporal still
-		// holds. Everything else is in memory and ends with the process. Once Temporal keeps
-		// its data on disk, this has to be embedded.Stop in both cases.
-		run.stop = run.conn.Close
-		// Temporal reads this too, and accepts only "otlp" and "none".
-		if strings.Contains(os.Getenv("OTEL_TRACES_EXPORTER"), "otlp") {
-			run.stop = embedded.Stop
+		// The embedded Temporal reads this itself and refuses an empty value, which
+		// OpenTelemetry treats as unset. Without the variable, it exports no traces.
+		if exporter, ok := os.LookupEnv(tracesExporter); ok && exporter == "" {
+			err := os.Unsetenv(tracesExporter)
+			if err != nil {
+				return run, fmt.Errorf("unset %s: %w", tracesExporter, err)
+			}
 		}
+
+		embedded, err := Start(ctx, version, folder, log)
+		if err != nil {
+			return run, fmt.Errorf("start Temporal: %w", err)
+		}
+
+		run.conn = embedded.Client
+		run.address, run.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
+		run.stop = embedded.Stop
 
 		return run, nil
 	}
@@ -65,7 +75,7 @@ func (r Running) Namespace() string { return r.namespace }
 // AgentStarter starts and reads agent launches on this Temporal.
 func (r Running) AgentStarter() AgentStarter { return AgentStarter{Client: r.conn} }
 
-// Stop ends Temporal as Open's comment says.
+// Stop closes the client, and the embedded Temporal with it.
 func (r Running) Stop() { r.stop() }
 
 // Healthy says whether Temporal answers its health check.
