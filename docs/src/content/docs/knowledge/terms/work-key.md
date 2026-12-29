@@ -8,7 +8,7 @@ tags: [agents]
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T01:55:16Z"
-updated: "2026-12-24"
+updated: "2026-12-28"
 ---
 
-A project allows one live [agent launch](agent-launch.md) for each key, and the plan has the [agent dispatcher](agent-dispatcher.md) refuse a second one as `twin`. That way, two callers can't start the same piece of work at once. afakt doesn't accept work keys yet. See the [runtime view](../engineering/architecture/06-runtime-view.md).
+A project allows one live [agent launch](agent-launch.md) for each key, and the plan has the [agent dispatcher](agent-dispatcher.md) refuse a second one as `twin`. That way, two callers can't start the same piece of work at once. afakt doesn't accept work keys yet. See [agent execution](../engineering/architecture/agents/execution.md#launches-in-the-servers-database).

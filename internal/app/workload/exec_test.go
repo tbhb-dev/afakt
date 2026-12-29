@@ -163,7 +163,7 @@ func TestExecInput(t *testing.T) {
 
 type interruptCase struct {
 	name, script    string
-	signal          os.Signal
+	signal          workload.Signal
 	again           bool
 	sent            []workload.Signal
 	message, output string
@@ -182,10 +182,10 @@ func TestExecInterrupt(t *testing.T) {
 	terminated := []workload.Signal{workload.Terminate}
 
 	for _, test := range []interruptCase{
-		{"interrupt", handled, os.Interrupt, false, killed[:1], commandEnded, got},
-		{"terminate", handled, syscall.SIGTERM, false, terminated, commandEnded, got},
-		{"ignored", ignored, os.Interrupt, false, killed, commandKill, "ready\n"},
-		{"second", ignored, os.Interrupt, true, killed, commandKill, "ready\n"},
+		{"interrupt", handled, workload.Interrupt, false, killed[:1], commandEnded, got},
+		{"terminate", handled, workload.Terminate, false, terminated, commandEnded, got},
+		{"ignored", ignored, workload.Interrupt, false, killed, commandKill, "ready\n"},
+		{"second", ignored, workload.Interrupt, true, killed, commandKill, "ready\n"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
@@ -199,7 +199,7 @@ func (test interruptCase) check(t *testing.T) {
 	t.Helper()
 
 	guest := newHostGuest()
-	signals := make(chan os.Signal, 2)
+	signals := make(chan workload.Signal, 2)
 	reader, writer := io.Pipe()
 	output := make(chan string, 1)
 

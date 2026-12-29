@@ -6,13 +6,12 @@ x-afakt-id: 01mag7azrwe9q8ysz34z8nmzas
 x-afakt-architecture-status: wip
 generated:
   by: claude-code/claude-opus-5-6
-  at: "2026-12-25T01:30:00Z"
+  at: "2026-12-25T03:39:33Z"
   x-afakt-contributors:
     - role: generated
-      harness: claude-code:2.1.330
+      harness: claude-code
       model: anthropic:claude-opus-5-6
-      effort: high
-      at: "2026-12-24T21:30:00Z"
+      at: "2026-12-25T03:39:33Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 3}
 x-afakt-paths:
@@ -20,10 +19,25 @@ x-afakt-paths:
   - internal/bootstrap/worker/
 x-afakt-relations:
   describes:
-    - ../../../../../../systems/worker.yaml
+    - ../../../../../../systems/supervisor.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/workload-name.yaml
+    - ../../../../../../requirements/ended-workload-files.yaml
+    - ../../../../../../requirements/private-files.yaml
+    - ../../../../../../requirements/standard-folders.yaml
+    - ../../../../../../requirements/supervisor/computer-sleep.yaml
+    - ../../../../../../requirements/supervisor/confined-reader.yaml
+    - ../../../../../../requirements/supervisor/connection-comes-back.yaml
+    - ../../../../../../requirements/supervisor/create-keeps-running.yaml
+    - ../../../../../../requirements/supervisor/no-machine-left-behind.yaml
+    - ../../../../../../requirements/supervisor/paused-workload.yaml
     - ../../../../../../requirements/worker/ended-workload-is-lost.yaml
+    - ../../../../../../requirements/worker/failed-create-stops.yaml
     - ../../../../../../requirements/worker/restart-keeps-workloads.yaml
     - ../../../../../../requirements/worker/stuck-supervisor.yaml
+    - ../../../../../../constraints/systemd-stop-ends-children.yaml
+    - ../../security/controls/stop-without-the-guest.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -166,6 +180,7 @@ Each workload has a folder that only its user can open:
 - **A boot configuration means that the preparation is complete.** The worker writes it under another name and renames it.
 - **The hypervisor process can write to its disks only.** It can't open the other files. The control socket is outside the folder, and the hypervisor process can't open it either.
 - **The worker doesn't trust any file that the hypervisor process can write.**
+- **[Audit records](../audit/writing.md#from-a-supervisor-to-the-server) that the server hasn't confirmed yet aren't in this folder** (proposed). For each supervisor, the worker keeps a file in a folder of its own. A `delete` of the workload leaves the file alone until the server has everything in it.
 
 ## Control socket
 
@@ -332,7 +347,7 @@ On macOS and Linux, `afakt` starts the supervisor directly for `--local`. Comman
 | --- | --- | --- |
 | Who prepares and starts | The worker | `afakt`, in `create` or `run` |
 | Who may use it | Policy on the server | Whoever can open the folder |
-| Audit | The server's audit log | A log of events in the folder |
+| Audit | The server's [audit log](../audit/index.md) | A log of events in the folder. It [doesn't prove anything](../audit/index.md#definition-of-an-audit-record), because the user can change it |
 | Owner | A worker with a lease generation | None. Any `afakt` of the same user |
 | Time limits | The supervisor. The server, while the workload is `exited` (proposed) | The supervisor. Nobody, while the workload is `exited` |
 | After a crash of the supervisor | The worker kills leftover processes and reports `lost` | The next command with `--local` does the same |

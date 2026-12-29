@@ -51,6 +51,8 @@ var (
 	errWorkerNamespace = errors.New("--name requires --temporal-namespace")
 )
 
+const webPort = 8082 // The web UI's default, beside 8080 and 8081.
+
 func defaults(defaultPort uint16) Config {
 	var paths folders.Folders
 
@@ -69,6 +71,9 @@ func defaults(defaultPort uint16) Config {
 			Socket:               "",
 			API:                  "127.0.0.1",
 			UnauthenticatedBinds: []string{"loopback", "unix", "100.64.0.0/10"},
+			WebOrigin:            "",
+			WebAddresses:         []string{"127.0.0.1", "::1"}, // Browsers try both.
+			WebPort:              webPort,
 		},
 	}
 }
@@ -202,12 +207,15 @@ func (l Loader) loadFolders(
 		return err
 	}
 
+	// Before the default socket, which depends on the allowlist that wins.
+	overrideServer(&cfg.Server, lookup)
+
 	override, _ := lookup(assetsEnv)
 	assets := folders.Assets{File: cfg.Folders.Assets, Env: override}
 
 	cfg.Folders, err = l.Folders.Resolve(lookup, assets, false)
 	if err != nil {
-		return err //nolint:wrapcheck // The driver says which folder is missing.
+		return err
 	}
 
 	if cfg.Server.Socket == "" && slices.Contains(cfg.Server.UnauthenticatedBinds, "unix") {
@@ -313,7 +321,7 @@ func (l Loader) files(cfg *Config, lookup func(string) (string, bool), skip bool
 func (l Loader) host(cfg *Config, lookup folders.Lookup) error {
 	paths, err := l.Folders.HostConfigFiles(lookup)
 	if err != nil {
-		return err //nolint:wrapcheck // The driver says which folder is missing.
+		return err
 	}
 
 	for _, path := range paths {

@@ -1,0 +1,16 @@
+---
+type: Alarm
+title: The server's computer is down
+description: The computer with the afakt server doesn't send its regular signal anymore.
+tags:
+  - server
+x-afakt-id: 01mayj7vt2ez9vzcb9nzxzbysz
+x-afakt-alarm-status: draft
+x-afakt-alarm-level: today
+x-afakt-alarm-affects-users: true
+x-afakt-alarm-needs-person: Nobody inside afakt can turn on a computer or repair its network.
+x-afakt-alarm-raised-by: observer
+x-afakt-alarm-ends-when: the signal arrives again
+x-afakt-consequence: Everything on that computer stands still, and no other alarm can come from it.
+x-afakt-alarm-without-fault: A fault page describes what afakt meets while it runs. Here, a whole computer is off or
+  has no network.

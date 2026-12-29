@@ -586,7 +586,7 @@ func publicStandIn(t *testing.T) supervisortest.DialFunc {
 		case name == "missing.example":
 			_, err := missing.Dial(ctx, name, port)
 
-			return nil, err //nolint:wrapcheck // This pretends to be the public dialer.
+			return nil, err
 		default:
 			return nil, net.ErrClosed
 		}

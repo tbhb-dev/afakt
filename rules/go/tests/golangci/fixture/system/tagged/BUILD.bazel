@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+load("@afakt_rules//repo:defs.bzl", "repo_files")
+load("@rules_go//go:def.bzl", "go_library")
+
+repo_files()
+
+go_library(
+    name = "tagged",
+    srcs = [
+        "doc.go",
+        "remove.go",
+    ],
+    importpath = "example.com/fixture/system/tagged",
+    visibility = ["//tests:__subpackages__"],
+)

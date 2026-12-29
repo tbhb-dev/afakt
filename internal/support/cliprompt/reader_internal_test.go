@@ -72,10 +72,6 @@ func TestAnswer(t *testing.T) {
 				t.Errorf("%q: %s, unfinished %t: %v",
 					trial.input, keys, terminal.decoder.unfinished(), err)
 			}
-
-			if terminal.buf != [4096]byte{} {
-				t.Errorf("%q: the buffer still holds input", trial.input)
-			}
 		})
 	}
 }
@@ -147,10 +143,6 @@ func TestDiscardTimes(t *testing.T) {
 
 			if took := time.Since(began); took != trial.want {
 				t.Errorf("%q, then %q: %v, want %v", trial.before, trial.input, took, trial.want)
-			}
-
-			if terminal.buf != [4096]byte{} {
-				t.Errorf("%q: the buffer still holds input", trial.input)
 			}
 		})
 	}

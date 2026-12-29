@@ -10,10 +10,11 @@
       "required": ["worker", "harness", "llm_profile", "image_digest", "prompt"],
       "properties": {
         "worker": {"description": "The name of the worker that should run the agent.", "type": "string", "maxLength": 63},
-        "harness": {"description": "The harness to run, Claude Code.", "type": "string", "maxLength": 6},
+        "harness": {"description": "The harness to run: claude for Claude Code, or codex for Codex.", "type": "string", "maxLength": 6},
         "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "image_digest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
-        "prompt": {"description": "The prompt for the harness.", "type": "string", "maxLength": 4096}
+        "prompt": {"description": "The prompt for the harness. The server checks its limit of 256 KiB itself, so that it has an error code of its own.", "type": "string", "maxLength": 1048576},
+        "time_limit_seconds": {"description": "The longest that the run may take. Without it, 1800.", "type": "integer", "minimum": 60, "maximum": 7200}
       }
     },
     "AgentLaunchAccepted": {

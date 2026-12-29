@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretprovider/claudecode"
-	"go.tbhb.dev/afakt/internal/domain/port"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
@@ -97,7 +96,7 @@ func TestClean(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			before := time.Now().UTC()
-			result, err := provider.Clean(port.NewSecretValue([]byte(test.given)))
+			result, err := provider.Clean(secret.NewBytes([]byte(test.given)))
 			after := time.Now().UTC()
 
 			requireCode(t, err, test.code, token, apiKey)
@@ -111,11 +110,11 @@ func TestClean(t *testing.T) {
 }
 
 func assertCleanToken(
-	t *testing.T, res port.SecretResult, token string, before, after time.Time,
+	t *testing.T, res secret.Result, token string, before, after time.Time,
 ) {
 	t.Helper()
 
-	var noAccount port.SecretAccount
+	var noAccount secret.Account
 
 	year := 365 * 24 * time.Hour
 	if string(res.Value.Reveal()) != token || res.Account != noAccount ||

@@ -1,0 +1,19 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01maykfpxefbxrstxvvhz99wcj
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a webhook has no signature, or a wrong one
+  system: server
+  shall: refuse it without sending an event
+x-afakt-reason: The address is open to the internet, and anybody can send something there.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  three-ways:
+    method: test
+    level: part
+    shows: The server gets a webhook without a signature, another one with the signature of a different secret, and a third with a byte changed after signing. It refuses all three, and the stream is still empty.

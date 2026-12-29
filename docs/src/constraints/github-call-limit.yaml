@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
+    title: Rate limits for the REST API
+x-afakt-id: 01maymq4x9fqp92075b4can7zf
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: allows 5,000 to 15,000 calls an hour for each installation of an App, and about 900 reads a minute
+x-afakt-consequence: Reading a record after each webhook can use up the calls, and then afakt can't write either.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to GitHub's rate limits

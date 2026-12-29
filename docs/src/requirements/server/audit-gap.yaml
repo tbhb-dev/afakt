@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfwzqehnbp52f330b0z8y
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: something has happened without its audit record
+  system: server
+  shall: record the gap with its time and its reason as soon as it can
+x-afakt-reason: A reader otherwise takes the silence for proof that nothing happened.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  outage:
+    method: test
+    level: part
+    shows: The database refuses all writes for ten minutes, while more happens than the server keeps in memory. The log then has a gap for that time, with the number.
+  older-database:
+    method: test
+    level: part
+    shows: The server ends, and starts again with an older copy of its database. The log has a gap from the time of that copy to the start, even if only a supervisor sent records since the copy.

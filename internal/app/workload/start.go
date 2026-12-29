@@ -98,14 +98,37 @@ func (s Service) Run(
 	return Attend(ctx, attached, s.Terminal, workloadID, opts, stdin, stdout, stderr, interrupts)
 }
 
-// RunMain runs command as the main process of a new workload, without a terminal
-// or input, copies its output, and removes the workload. The end of ctx stops the
-// workload. The exit status is -1 if nobody knows it. With a known status, an error
-// means that the removal isn't confirmed. Without one, [workload.ErrNotStarted]
-// says that the process certainly didn't run. A write to stdout or stderr that
-// doesn't return keeps the end of ctx from reaching the removal.
+// RunMain runs command as the main process of a new workload, without a terminal,
+// copies its input and output, and removes the workload. With a bundle, whose bytes are
+// data, command starts in a checkout of it, or not at all. A nil stdin is an empty input.
+// The end of ctx stops the workload. The exit status is -1 if nobody knows it, or if command didn't
+// start. With a known status, an error means that the removal isn't confirmed. Without
+// one, [workload.ErrNotStarted] says that no process ran, and
+// [workload.ErrNotCheckedOut] that only the checkout did. A write to stdout or stderr
+// that doesn't return keeps the end of ctx from reaching the removal.
 func (s Service) RunMain(
-	ctx context.Context, opts workload.LocalOptions, command []string, stdout, stderr io.Writer,
+	ctx context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
+	data io.ReadSeeker, command []string, stdin io.Reader, stdout, stderr io.Writer,
+) (string, int, error) {
+	if bundle == nil {
+		return s.runMain(ctx, opts, command, stdin, stdout, stderr)
+	}
+
+	command, stdin, err := runInRepository(workspaceDir, *bundle, data, command, stdin)
+	if err != nil {
+		return "", UnknownStatus, errors.Join(workload.ErrNotStarted, err)
+	}
+
+	copied := &checkout{out: stdout, done: false}
+	workloadID, code, err := s.runMain(ctx, opts, command, stdin, copied, stderr)
+	code, err = copied.result(code, err)
+
+	return workloadID, code, err
+}
+
+func (s Service) runMain(
+	ctx context.Context, opts workload.LocalOptions, command []string,
+	stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error) {
 	if s.Unavailable != nil {
 		return "", UnknownStatus, errors.Join(workload.ErrNotStarted, s.Unavailable)
@@ -118,7 +141,7 @@ func (s Service) RunMain(
 
 	_, err := s.create(ctx, opts, command, func(boot Boot, start Start) error {
 		workloadID = start.Spec.Labels[workloadLabel]
-		start.Remove, start.Worker = true, opts.Worker
+		start.Spec.Streams.Input, start.Remove, start.Worker = true, true, opts.Worker
 		launched, err := boot.Run(ctx, start)
 		attached = launched
 
@@ -128,7 +151,7 @@ func (s Service) RunMain(
 		return workloadID, UnknownStatus, errors.Join(workload.ErrNotStarted, err)
 	}
 
-	code, err := AttendHeadless(ctx, attached, stdout, stderr)
+	code, err := AttendHeadless(ctx, attached, stdin, stdout, stderr)
 
 	return workloadID, code, err
 }
@@ -176,9 +199,9 @@ func (t repositoryTarget) Launch(
 func (s Service) create(ctx context.Context, opts workload.LocalOptions, command []string,
 	launch func(Boot, Start) error,
 ) (string, error) {
-	err := CheckCommand(command)
+	err := workload.CheckCommand(command)
 	if err != nil {
-		return "", err
+		return "", errors.Join(err)
 	}
 
 	boot, link, err := s.Host.Open(ctx)
@@ -217,6 +240,7 @@ func (s Service) create(ctx context.Context, opts workload.LocalOptions, command
 	start.Spec.ImageRef = image
 	start.Spec.Command = command
 	start.Spec.AllowPrivate = slices.Clone(opts.AllowPrivate)
+	start.Spec.Resources.Disks = opts.Disks
 
 	err = DeletionAdvice(workloadID, launch(boot, start))
 	if errors.Is(err, workload.ErrStopped) {

@@ -117,9 +117,11 @@ The response has the launch's ID and, in its `Location` header, where to [read t
 
 ### How long a launch can wait
 
-A launch that hasn't ended an hour after it entered the queue fails. The time that it waits for the worker counts, and one run can occupy the worker for 6 minutes. A launch whose hour passes while it waits never starts.
+A launch waits at most an hour for its worker, counted from its submission. Then it never starts. Because each worker runs one launch at a time, waiting for a busy one counts too, and a launch behind a long run may never start.
 
-The server gives each launch's workflow 61 minutes, so a launch to an absent worker doesn't wait forever either.
+The wait takes nothing from the run. Once a worker takes a launch, the run has the whole [time limit](afakt-server-start.1.md#start-an-agent-launch) of its request: 30 minutes without one, and up to 2 hours. After that, removing the workload can keep the worker busy for up to a minute more.
+
+The server ends each launch's workflow an hour, the time limit, and 2 minutes after the submission. If no worker polls, a read of the launch can answer `running` until then.
 
 ### Crashes and restarts during a run
 

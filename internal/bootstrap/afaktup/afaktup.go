@@ -5,6 +5,7 @@
 package afaktup
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/update"
 	"go.tbhb.dev/afakt/internal/driver/programs"
 	"go.tbhb.dev/afakt/internal/driver/programs/host"
+	services "go.tbhb.dev/afakt/internal/driver/service/host"
 )
 
 // Source says where releases come from. Without a List it's the published one,
@@ -29,9 +31,10 @@ type Source struct {
 }
 
 // New returns the use cases for the user in the environment. notices gets what a
-// person should know while a command runs.
+// person should know while a command runs. limit is the updater's Limit.
 func New(
 	source Source, environment programs.Lookup, notices update.Notices,
+	limit func(context.Context) (context.Context, context.CancelFunc),
 ) (update.Updater, error) {
 	if source.List == "" {
 		list, root := releasefeed.Published()
@@ -58,6 +61,8 @@ func New(
 		},
 		Bundles:  bundlefetch.Fetcher{Transport: source.Transport},
 		Verifier: verifier, Installation: inst, State: inst.Record(), Notices: notices,
+		Schedule: installation.Schedule{Installation: inst, Services: services.New()},
 		Platform: host.Driver{}.Platform(), Path: path, Now: time.Now,
+		Limit: limit,
 	}, nil
 }

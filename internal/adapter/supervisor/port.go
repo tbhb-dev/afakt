@@ -39,7 +39,7 @@ func (p *guestPort) Accept() (net.Conn, error) {
 		<-p.over
 	}
 
-	return conn, err //nolint:wrapcheck // Serve looks for net.ErrClosed
+	return conn, err
 }
 
 func (p *guestPort) Close() error {

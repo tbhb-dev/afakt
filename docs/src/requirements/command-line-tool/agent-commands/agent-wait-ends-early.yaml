@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - agents
+x-afakt-id: 01maygca2gec8b2xphvpcmxfbw
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a command stops waiting before the launch has ended
+  system: agent commands
+  shall: say that the agent may still run, and show the launch's ID and the command that reads its result
+x-afakt-reason: Ctrl+C ends only the wait, and a person could think that it stopped the agent.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+    - "../../../needs/easy-to-run.yaml"
+x-afakt-verification:
+  ctrl-c:
+    method: test
+    level: part
+    shows: After Ctrl+C during `exec --wait`, the command ends with status 2 and the agent goes on. The command in the message later shows the result.
+  server-ends:
+    method: test
+    level: part
+    shows: When the server ends during the wait, the command fails, and its message has the launch's ID.
+  short-outage:
+    method: test
+    level: part
+    shows: If Temporal doesn't answer the server for one read, the command goes on waiting, and prints the result.

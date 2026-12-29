@@ -1,0 +1,16 @@
+---
+type: Constraint
+sources:
+  - resource: https://docs.github.com/en/webhooks/using-webhooks/best-practices-for-using-webhooks
+    title: Best practices for using webhooks
+x-afakt-id: 01maykfpvpfgtv5vdex5nhpsta
+x-afakt-constraint-status: draft
+x-afakt-constraint:
+  imposed-by: GitHub
+  fact: requires an answer to a webhook within ten seconds, and counts the delivery as failed otherwise
+x-afakt-consequence: afakt has to answer first, and do the work for a webhook afterward.
+x-afakt-platforms:
+  - macOS
+  - Linux
+  - Windows
+x-afakt-look-again: A change to how GitHub delivers webhooks

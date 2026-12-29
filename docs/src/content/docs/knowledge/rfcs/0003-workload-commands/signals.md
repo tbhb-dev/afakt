@@ -42,7 +42,7 @@ No code makes up a signal from a canceled context, and no bridge copies one chan
 `driver/signals` turns each host signal into a `workload.Signal`. Everything above it sees only those.
 
 ```go
-func Interrupts() (<-chan workload.Signal, func()) {
+func (Driver) Interrupts() (<-chan workload.Signal, func()) {
 	const firstAndSecond = 2
 
 	caught := make(chan os.Signal, firstAndSecond)

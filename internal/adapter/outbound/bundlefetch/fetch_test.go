@@ -6,6 +6,7 @@ package bundlefetch_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -129,7 +130,7 @@ type silent struct{}
 func (silent) RoundTrip(request *http.Request) (*http.Response, error) {
 	<-request.Context().Done()
 
-	return nil, request.Context().Err() //nolint:wrapcheck // As a transport does.
+	return nil, request.Context().Err()
 }
 
 func TestArchiveSilenceLimit(t *testing.T) {
@@ -358,4 +359,57 @@ func stall(writer http.ResponseWriter, req *http.Request, mode string, cancel co
 	}
 
 	<-req.Context().Done()
+}
+
+// A failed request names the host that failed, and nothing else of its address.
+func TestErrorNamesHost(t *testing.T) {
+	t.Parallel()
+
+	gone := vmimagetest.New(t)
+	gone.Close()
+
+	for title, test := range map[string]struct {
+		location string // Where the registry sends the bundle's request, if anywhere.
+		want     string
+	}{
+		"refused":  {location: "", want: ": connection refused"},
+		"redirect": {location: gone.Host(), want: gone.Host() + ": connection refused"},
+		// A host from a redirect goes to a terminal.
+		"control characters": {location: "a%C2%9Bb.invalid", want: `a\u009bb.invalid: `},
+		"port 443":           {location: "storage.invalid:443", want: "download: storage.invalid: "},
+	} {
+		t.Run(title, func(t *testing.T) {
+			t.Parallel()
+
+			reg, listed, _ := publish(t, signatureBody)
+			if test.location == "" {
+				reg.Close()
+				test.want = reg.Host() + test.want
+			}
+
+			reg.SetIntercept(func(writer http.ResponseWriter, req *http.Request, _ []byte) bool {
+				if !strings.HasSuffix(req.URL.Path, "/blobs/"+listed.Platforms[platform].Digest) {
+					return false
+				}
+
+				address := "https://" + test.location + "/path?sig=secret"
+				http.Redirect(writer, req, address, http.StatusTemporaryRedirect)
+
+				return true
+			})
+
+			err := bundlefetch.Fetcher{Transport: reg.Transport()}.Archive(
+				t.Context(), listed, platform, filepath.Join(t.TempDir(), name),
+			)
+			if err != nil {
+				err = fmt.Errorf("download: %w", err)
+			}
+
+			if err == nil || !strings.Contains(err.Error(), test.want) ||
+				strings.ContainsAny(err.Error(), "?") || strings.Contains(err.Error(), "secret") ||
+				strings.Contains(err.Error(), "/path") {
+				t.Fatalf("got %v, want %q", err, test.want)
+			}
+		})
+	}
 }

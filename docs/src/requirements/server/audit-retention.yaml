@@ -1,0 +1,18 @@
+---
+type: Requirement
+tags:
+  - audit
+x-afakt-id: 01mayhfx0dfawr03zdsp7bck3h
+x-afakt-requirement-status: wip
+x-afakt-ears:
+  system: server
+  shall: keep the records of a workload's supervisor for 90 days after the workload's end, and its own for a year
+x-afakt-reason: People ask what a workload sent when they hear about a problem, and who had a credential even months later.
+x-afakt-relations:
+  derived-from:
+    - ../../needs/see-whats-going-on.yaml
+x-afakt-verification:
+  expiry:
+    method: test
+    level: part
+    shows: With a clock in the test, a supervisor's records are there after 89 days and gone after 91. The server's own are there after 364 days.

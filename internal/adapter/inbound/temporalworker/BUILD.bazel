@@ -33,7 +33,7 @@ go_test(
     args = ["-rapid.nofailfile"],
     embed = [":temporalworker"],
     deps = [
-        "//internal/domain/workload",
+        "//internal/domain/agent",
         "//internal/workflow",
         "//internal/workflow/activities",
         "//vendor/go.temporal.io/sdk/client",
