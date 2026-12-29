@@ -6,9 +6,9 @@ x-afakt-id: 01maz17f5ffmp8688msecc58zy
 x-afakt-requirement-status: draft
 x-afakt-ears:
   while:
-    - a commit of a release lacks a passed check, one of its pulls lacks an approval that counts, or an artifact lacks its evidence
+    - a commit lacks a passed check, a pull lacks both valid approval and a finished defect from its review, or an artifact lacks evidence
   system: work service
-  shall: publish none of its artifacts
+  shall: publish none of the release's artifacts
 x-afakt-reason: Nobody can take back what's published, so the evidence has to be there before.
 x-afakt-relations:
   derived-from:
@@ -26,6 +26,10 @@ x-afakt-verification:
     method: test
     level: part
     shows: One pull has a verdict with a request for changes. No destination gets anything.
+  defect-done:
+    method: test
+    level: part
+    shows: After its merge, a pull gets the verdict `changes-requested`. The release with the pull and its fix waits until the defect from that review is `done`. Then it goes out, although nobody has approved that pull.
   approval-gone:
     method: test
     level: part

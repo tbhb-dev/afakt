@@ -23,10 +23,12 @@ This page says how a release in the [release workflow](index.md) gets its proof 
 The proof comes before the build, because that's the first step with a high cost. `CheckCommits` looks at the first three [conditions](../../releases.md#before-anybody-gets-it):
 
 1. Each commit is on the branch of its line, and its checks have passed.
-2. Each pull since the previous release has an approval.
+2. Each pull since the previous release has an approval that counts. If a late review asked for changes, its `defect` has to be `done` instead.
 3. If the product has two or more repositories, the checks have also passed for the parts together.
 
-**A pull without a verdict gets its review from the [pull workflow](../../../work-management/workflows/pull/index.md)** (proposed). This one only waits for it.
+**A pull without an approval that counts gets its review from the [pull workflow](../../../work-management/workflows/pull/index.md#moves)** (proposed). If the approval stops counting after the merge, the work service starts that workflow again. This one only waits.
+
+**The `defect` from a late review has no criterion about a release** (proposed). Otherwise, the two would wait for each other.
 
 **A release never changes its commits.** If one of them needs a repair, the release waits until that has merged. Then it can't go out any more, because the repair isn't in it. In one transaction, afakt drops it and opens the next release with both. That one [replaces it](../index.md#who-opens-a-release), so nobody has to request it again.
 

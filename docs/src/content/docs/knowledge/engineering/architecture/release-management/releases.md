@@ -87,7 +87,7 @@ With each setting, a person or an agent can also request a release. If merges co
 afakt publishes a release only under these conditions:
 
 1. Each commit is on the branch of its line, and its checks passed.
-2. Each pull has its [verdicts](../work-management/reviews.md#verdicts). If somebody merged one without them, the release waits for that review, and for a fix of what it finds.
+2. Each pull has its [verdicts](../work-management/reviews.md#verdicts). If somebody merged one without them, the release waits for that review. After `changes-requested`, it waits until the [`defect` from that review](workflows/release/build-and-notes.md#proof-for-the-commits) is `done`.
 3. If the product has two or more repositories, checks also passed for the parts together.
 4. Each artifact has its evidence, and the version is higher than every earlier one in the line.
 5. The notes say what to do about each break.
