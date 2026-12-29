@@ -207,6 +207,20 @@ The adapter reads the stored output after the end, and takes [`answer`](fields.m
 
 These are the rules of `main`. In `agy`, a `SUCCESS` can come with an empty `response`. It ends as `harness-failed` on `main`, and as `output-missing` in the plan. An event `step_update` with `DONE` only ends a step. If the stored output isn't complete, the adapter doesn't guess, and the launch ends with `output-incomplete`.
 
+### A stored copy and its limits
+
+`main` reads the harness's two streams while the harness runs, and doesn't store them. The plan is to store a copy of each. These are its limits:
+
+| What the limit counts | Planned | Next to try |
+| --- | --- | --- |
+| Bytes of one stream | 8 MiB | 16 MiB |
+| Bytes of both streams of one start | 12 MiB | 24 MiB |
+| Parts of one start | 320 | 576 |
+
+**Whether real audits and reviews keep their answers within the planned limits is unproven.** The comparisons so far used synthetic streams. `ci/run/agent-streams.py compare` counts and hashes a stored copy beside its complete stream, and tests in `internal/app/agent` replay both through today's reader. A turn after the first 8 MiB of events isn't in the copy. And today's reader can call a cut copy a success, when the copy ends with an earlier turn that succeeded. A successful reading doesn't show that a copy is complete. The adapter needs other evidence for that.
+
+Before anything reads a stored copy, a trial runs real audits and reviews with all three harnesses on Macs and Linux hosts. If a copy loses a valid answer, the planned limits give way to the next ones.
+
 ## Examples
 
 [Examples](example.md) show one spec for all three harnesses, with each command and file, and a second spec with restrictions.

@@ -32,12 +32,15 @@ go_test(
     srcs = [
         "agy_test.go",
         "codex_test.go",
+        "compare_test.go",
         "launch_test.go",
         "repositories_test.go",
         "run_test.go",
+        "streams_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.
     args = ["-rapid.nofailfile"],
+    data = glob(["testdata/**"]),
     deps = [
         ":agent",
         "//internal/domain/agent",

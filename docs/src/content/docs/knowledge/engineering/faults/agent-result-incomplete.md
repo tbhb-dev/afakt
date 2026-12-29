@@ -27,6 +27,8 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/app/agent/agy_test.go#TestRunnerAgyEvents"
     shows: stand-in
+  - test: "internal/app/agent/streams_test.go#TestReaderParity"
+    shows: stand-in
   - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
     shows: stand-in
   - test: "internal/bootstrap/localworkload/localworkload_test.go#TestRunMain"
@@ -96,4 +98,4 @@ Then start a new run, which repeats the work and its model requests. After exces
 
 ### Not built yet
 
-The plan is to keep the agent's transcript outside the workload, so that it's still there after the run.
+The plan is to keep the agent's transcript outside the workload, so that it's still there after the run. That copy has [limits of its own](../architecture/agents/spec/rendering.md#a-stored-copy-and-its-limits). Whether real runs stay within them is unproven.
