@@ -61,7 +61,7 @@ try {
     return {
       section: look(sidebar.querySelector("ul ul summary .group-label > span")),
       catalogs: ["design/rules", "engineering/constraints", "engineering/faults", "engineering/requirements",
-        "engineering/rules", "engineering/systems", "product/needs", "terms"].map(link),
+        "engineering/rules", "engineering/systems", "product/needs", "product/objects", "terms"].map(link),
       drafts: ["engineering/rules/drafts", "terms/drafts"].map(link),
     }
   })
