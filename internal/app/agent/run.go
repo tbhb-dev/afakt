@@ -67,7 +67,7 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 		bundle, data = &info, file
 	}
 
-	harness := harnessOf(launch.Harness)
+	harness := harnessOf(launch)
 	workloadID, code, err := r.Run(ctx,
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
@@ -128,12 +128,26 @@ type report struct {
 }
 
 // harnessOf returns a run of the harness that a validated launch names.
-func harnessOf(name string) harness {
-	if name == agent.Codex {
-		return codex()
+func harnessOf(launch agent.Launch) harness {
+	if launch.Harness == agent.Codex {
+		return codex(launch.Model, launch.Effort)
 	}
 
-	return claude()
+	return claude(launch.Model, launch.Effort)
+}
+
+// chosen adds the options for the model and effort that a launch names. Both harnesses
+// call the option for effort --effort.
+func chosen(argv []string, modelOption, model, effort string) []string {
+	if model != "" {
+		argv = append(argv, modelOption, model)
+	}
+
+	if effort != "" {
+		argv = append(argv, "--effort", effort)
+	}
+
+	return argv
 }
 
 // output fills a fixed-size buffer, then drains without calling another writer.

@@ -50,6 +50,7 @@ const (
 	agentDeadline = "deadline"
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
+	invalidLaunch = "invalid-launch"
 	slotCancel    = "slot-cancel"
 	timeLimit     = "time-limit"
 )
@@ -302,7 +303,7 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	switch mode {
 	case "invalid":
-		request.Prompt, want.Reason = "\x00bad", "invalid-launch"
+		request.Prompt, want.Reason = "\x00bad", invalidLaunch
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:
