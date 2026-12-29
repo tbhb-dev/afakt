@@ -20,4 +20,4 @@ x-afakt-verification:
   older-database:
     method: test
     level: part
-    shows: The server ends, and starts again with an older copy of its database. The log has a gap from the time of that copy to the start.
+    shows: The server ends, and starts again with an older copy of its database. The log has a gap from the time of that copy to the start, even if only a supervisor sent records since the copy.

@@ -196,6 +196,8 @@ Each fault becomes a [fault page](/knowledge/engineering/faults/) together with 
 | `audit-expiry-failed`: the daily expiry doesn't finish | A warning once the log is over its limit | Everything | Repair the database. The next day's run catches up |
 | `claim-contradicted`: a workload's [claim](claims.md#a-wrong-claim) can't be true | An alarm with the record | The workload | Look at what else it did. Quarantine it if afakt has no bug there |
 
+**A missing or wrong [mark at the start](integrity.md#after-a-restore) has no fault of its own.** The server writes an `audit.gap` with the reason, and that raises the alarm for missing records.
+
 **No setting turns the refusal off.** If the server can't write the log, somebody has to repair that.
 
 ## Alarms

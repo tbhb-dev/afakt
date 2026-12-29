@@ -37,7 +37,7 @@ An audit log with holes that nobody notices answers no question. This page says 
 - **The writer numbers its records from 1, without a hole,** in `metadata.sequence`. In the server, the transaction that writes the record also gives out the number, as its last step.
 - **Each record has the fingerprint of the one before it.** For such links, the Open Cybersecurity Schema Framework (OCSF) has [`attestation_list`](https://schema.ocsf.io/1.10.0/objects/attestation). Its entry has the chain's ID in `chain_uid`, and in `prev_event` the ID and the fingerprint of the record before. The first record of a chain has no `prev_event`.
 - **A fingerprint covers the whole record,** in its [fixed form](record.md#the-bytes-of-a-record), and with it the fingerprint before. A change to one record breaks the link of the next one. It's a hash by the Secure Hash Algorithm 256 (SHA-256).
-- **A supervisor's chain ends with `audit.close`.**
+- **A supervisor's chain ends with `audit.close`.** The server writes one at each clean end, and its chain goes on at the next start.
 
 **The server knows a supervisor's chain before its first record.** Each supervisor makes a key for its chain at the start, and keeps it only in memory. The public half goes to the server with the first request for a certificate. The server writes it into its own log, in `certificates.issue`. From then on, a chain that's missing or has another key shows.
 
@@ -55,7 +55,7 @@ An audit log with holes that nobody notices answers no question. This page says 
 | --- | --- |
 | Records in the database are missing, changed, or swapped | The next record's `prev_event` doesn't fit |
 | The end of the server's chain is missing | After a restore, there's an [`audit.gap`](#after-a-restore). Otherwise, nothing shows |
-| The end of a supervisor's chain is missing | There's no `audit.close`. Each answer then calls its end `pending` or `unknown` |
+| The end of a supervisor's chain is missing | There's no `audit.close`. Each answer then calls its end `pending` or `unknown`. If the server's latest checkpoint covers a missing record, `verify` names it |
 | A supervisor's whole chain is missing | `certificates.issue` in the server's chain names it, and no [`audit.expire`](storage.md#expiry) does |
 | No one ever wrote the record | It doesn't. The [tests](adding-an-event.md#tests) have to prevent that |
 
@@ -85,13 +85,14 @@ An audit log with holes that nobody notices answers no question. This page says 
 
 An older backup lacks the records since then. An answer for that time must not say that nothing happened, so the server has to notice.
 
-**The end of a run leaves a mark outside the database.** At a clean end, the server writes the number and fingerprint of its latest record into a small file in its state folder. At the next start, it compares them with its database and deletes the file:
+**The end of a run leaves a mark outside the database.** At a clean end, the server takes no more records from supervisors, and writes `audit.close` as its last record. The number and fingerprint of that record go into a small file in its state folder. At the next start, it compares them with its database and deletes the file:
 
 | At the start | Meaning | What the server does |
 | --- | --- | --- |
 | The mark fits | The server ended cleanly, and nothing is missing | It goes on |
 | No mark, or another number or fingerprint | A crash, or an older database | It writes an [`audit.gap`](writing.md#gaps) from the last time in the database to now, and the chain goes on after it |
 
+- **An older database never has that last record.** The mark shows it even if only supervisors sent records after the backup.
 - **An operator who restores the whole folder of a stopped server deletes the mark first.** It would fit the old database. The guide for a restore needs that step.
 - **A supervisor can also show the server that something's missing.** It may have deleted records after a receipt that the restored server doesn't know. It shows that receipt. The server takes the chain from there on, and writes an `audit.gap` for the part between. This time stays `unknown`, because the lost records don't come back.
 
@@ -102,5 +103,5 @@ An older backup lacks the records since then. An answer for that time must not s
 - A proxy changes a record or leaves one out, and the server refuses the batch.
 - An old receipt arrives, and the supervisor doesn't delete anything because of it.
 - A supervisor crashes between two writes, and the worker delivers its file. The server takes every record that a checkpoint covers. A line that's only half there doesn't count.
-- Stop the server, put an older copy of its database back, and start it. The log goes on with a gap from the time of that copy to the start.
+- Stop the server, put an older copy of its database back, and start it. The log goes on with a gap from the time of that copy to the start. Repeat this with only a supervisor's records between the copy and the stop.
 - Stop the server and start it again. There's no gap.
