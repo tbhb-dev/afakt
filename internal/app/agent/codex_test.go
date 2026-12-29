@@ -84,6 +84,10 @@ func TestRunnerCodex(t *testing.T) {
 	}
 }
 
+// The kinds of drawn events that both harnesses have: one that doesn't count, and one
+// on a line over the limit.
+const otherEvent, longLine = "other", "long"
+
 // codexTurn is what the last turn of some events says.
 type codexTurn struct {
 	answer, failure string
@@ -98,7 +102,7 @@ func drawEvents(trial *rapid.T) (string, codexTurn) {
 	)
 
 	kinds := rapid.SliceOfN(rapid.SampledFrom([]string{
-		"start", "answer", "complete", "fail", "other", "long",
+		"start", "answer", "complete", "fail", otherEvent, longLine,
 	}), 0, 12).Draw(trial, "events")
 
 	for index, kind := range kinds {
@@ -119,7 +123,7 @@ func drawEvents(trial *rapid.T) (string, codexTurn) {
 			message := (strconv.Itoa(index) + strings.Repeat("m", size))[:size]
 			line = `{"type":"turn.failed","error":{"message":"` + message + `"}}`
 			turn.complete, turn.failure = false, message+"\n"
-		case "other":
+		case otherEvent:
 			line = rapid.SampledFrom([]string{
 				`{"type":"error","message":"retrying"}`,
 				`{"type":"item.completed","item":{"type":"reasoning","text":"hm"}}`,
@@ -127,7 +131,7 @@ func drawEvents(trial *rapid.T) (string, codexTurn) {
 				`{"type":"turn.completed"`,
 				"",
 			}).Draw(trial, "other")
-		case "long": // Over the limit of a line, so nothing reads it.
+		case longLine: // Over the limit of a line, so nothing reads it.
 			line = `{"type":"item.completed","item":{"type":"agent_message","text":"` +
 				strings.Repeat("x", 2<<20) + `"}}`
 		}

@@ -5,9 +5,8 @@ package agent
 
 import (
 	"bytes"
-	"encoding/json"
 	"encoding/json/jsontext"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/v2"
 	"strings"
 )
 
@@ -43,7 +42,7 @@ func agyInput(prompt string) *bytes.Reader {
 
 	event.Event, event.Message.Content = "user", prompt
 
-	line, err := jsonv2.Marshal(event, jsontext.AllowInvalidUTF8(true))
+	line, err := json.Marshal(event, jsontext.AllowInvalidUTF8(true))
 	if err != nil {
 		line = nil // Two strings always encode, and agy fails a run without input.
 	}
@@ -68,7 +67,9 @@ func (e *agyEvents) read(line []byte) {
 		} `json:"result"`
 	}
 
-	if json.Unmarshal(line, &event) != nil || event.Event != "result" {
+	// A model's text that isn't UTF-8 still counts.
+	err := json.Unmarshal(line, &event, jsontext.AllowInvalidUTF8(true))
+	if err != nil || event.Event != "result" {
 		return
 	}
 

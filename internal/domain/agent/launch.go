@@ -249,16 +249,19 @@ func (l Launch) Validate() error {
 		}
 	}
 
-	limit := maxPrompt
-	if l.Harness == Agy {
-		limit = maxAgyPrompt
-	}
-
-	if len(l.Prompt) > limit {
+	if len(l.Prompt) > l.promptLimit() {
 		return ErrPromptTooLarge
 	}
 
 	return nil
+}
+
+func (l Launch) promptLimit() int {
+	if l.Harness == Agy {
+		return maxAgyPrompt
+	}
+
+	return maxPrompt
 }
 
 func (l Launch) validCommands() bool {

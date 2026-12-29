@@ -25,24 +25,25 @@ func agyLaunch(prompt string) domain.Launch {
 	return request
 }
 
+// agyCommand is the command of agy for a launch without a model or an effort.
+func agyCommand() []string {
+	return []string{
+		"agy", "--dangerously-skip-permissions", "--sandbox=false",
+		"--input-format", "stream-json", "--output-format", "stream-json",
+	}
+}
+
 // agy gets this command, and this one line on its input.
 func TestRunnerAgyCommand(t *testing.T) {
 	t.Parallel()
 
-	command := []string{
-		"agy", "--dangerously-skip-permissions", "--sandbox=false",
-		"--input-format", "stream-json", "--output-format", "stream-json",
-	}
 	line := `{"event":"user","message":{"content":"say \"<hi>\"\nto Zoé"}}` + "\n"
 
-	for _, test := range []struct {
-		model, effort string
-		options       []string
-	}{
-		{"", "", nil},
-		{"gemini-4-neon", "", []string{"--model", "gemini-4-neon"}},
-		{"", "high", []string{"--effort", "high"}},
-		{"gemini-4-neon", "low", []string{"--model", "gemini-4-neon", "--effort", "low"}},
+	for _, test := range []struct{ model, effort, options string }{
+		{"", "", ""},
+		{"gemini-4-neon", "", "--model gemini-4-neon"},
+		{"", "high", "--effort high"},
+		{"gemini-4-neon", "low", "--model gemini-4-neon --effort low"},
 	} {
 		request := agyLaunch("say \"<hi>\"\nto Zoé")
 		request.Model, request.Effort = test.model, test.effort
@@ -52,7 +53,7 @@ func TestRunnerAgyCommand(t *testing.T) {
 			input []byte
 		)
 
-		agent.Runner{Run: func(
+		agent.Runner{View: gone, Run: func(
 			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
 			command []string, stdin io.Reader, _, _ io.Writer,
 		) (string, int, error) {
@@ -62,7 +63,8 @@ func TestRunnerAgyCommand(t *testing.T) {
 			return "id", 0, nil
 		}}.Launch(t.Context(), request)
 
-		if want := slices.Concat(command, test.options); !slices.Equal(argv, want) {
+		want := append(agyCommand(), strings.Fields(test.options)...)
+		if !slices.Equal(argv, want) {
 			t.Errorf("command %q, want %q", argv, want)
 		}
 
@@ -88,21 +90,24 @@ const (
 func TestRunnerAgyLines(t *testing.T) {
 	t.Parallel()
 
+	const warning = "warning" // agy's own standard error.
+
 	for _, test := range []struct {
 		events         string
 		code           int
 		reason         string
 		stdout, stderr string
 	}{
-		{agySuccess, 0, "", "ready 391\n", "warning"},
-		{agySuccess, 1, harnessFailed, "ready 391\n", "warning"},
-		{agyError, 1, harnessFailed, "", agyReason + "\nwarning"},
-		{agyError, 0, harnessFailed, "", agyReason + "\nwarning"},
-		{`{"event":"step_update","status":"DONE"}` + "\n", 0, harnessFailed, "", "warning"},
+		{agySuccess, 0, "", "ready 391\n", warning},
+		{agySuccess, 1, harnessFailed, "ready 391\n", warning},
+		{agyError, 1, harnessFailed, "", agyReason + "\n" + warning},
+		{agyError, 0, harnessFailed, "", agyReason + "\n" + warning},
+		{`{"event":"step_update","status":"DONE"}` + "\n", 0, harnessFailed, "", warning},
 	} {
-		result, _ := runEvents(agyLaunch("go"), test.events, "warning", nil, test.code)
+		result, _ := runEvents(agyLaunch("go"), test.events, warning, nil, test.code)
 
-		if result.Reason != test.reason || result.Stdout != test.stdout || result.Stderr != test.stderr ||
+		got := [3]string{result.Reason, result.Stdout, result.Stderr}
+		if got != [3]string{test.reason, test.stdout, test.stderr} ||
 			(result.Outcome == domain.Succeeded) != (test.reason == "") {
 			t.Errorf("%.60s with %d: %+v", test.events, test.code, result)
 		}
@@ -123,7 +128,7 @@ func drawAgyEvents(trial *rapid.T) (string, agyResult) {
 	)
 
 	kinds := rapid.SliceOfN(rapid.SampledFrom([]string{
-		"success", "error", "blank", "other", "long",
+		"success", "error", "blank", otherEvent, longLine,
 	}), 0, 8).Draw(trial, "events")
 
 	for index, kind := range kinds {
@@ -136,7 +141,8 @@ func drawAgyEvents(trial *rapid.T) (string, agyResult) {
 			line = `{"event":"result","result":{"status":"SUCCESS","response":"` + response + `"}}`
 			last = agyResult{response: response, failure: "", complete: true}
 		case "error":
-			status := rapid.SampledFrom([]string{"ERROR", "CANCELLED", "success", ""}).Draw(trial, "status")
+			statuses := []string{"ERROR", "CANCELLED", "Success", ""}
+			status := rapid.SampledFrom(statuses).Draw(trial, "status")
 			message := "m" + strconv.Itoa(index)
 			line = `{"event":"result","result":{"status":"` + status +
 				`","response":"part","error":"` + message + `"}}`
@@ -144,14 +150,14 @@ func drawAgyEvents(trial *rapid.T) (string, agyResult) {
 		case "blank":
 			line = `{"event":"result","result":{"status":"SUCCESS","response":" \n"}}`
 			last = agyResult{response: " \n", failure: "", complete: false}
-		case "other":
+		case otherEvent:
 			line = rapid.SampledFrom([]string{
 				`{"event":"step_update","result":{"status":"SUCCESS","response":"no"}}`,
 				`{"event":"init"}`,
 				`{"event":"result"`,
 				"",
 			}).Draw(trial, "other")
-		case "long": // Over the limit of a line, so nothing reads it.
+		case longLine: // Over the limit of a line, so nothing reads it.
 			line = `{"event":"result","result":{"status":"SUCCESS","response":"` +
 				strings.Repeat("x", 2<<20) + `"}}`
 		}

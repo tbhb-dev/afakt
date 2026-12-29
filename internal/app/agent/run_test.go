@@ -58,10 +58,7 @@ func wantCommand(harness, model, effort string) ([]string, domain.Outcome) {
 
 	switch harness {
 	case domain.Agy:
-		argv = []string{
-			"agy", "--dangerously-skip-permissions", "--sandbox=false",
-			"--input-format", "stream-json", "--output-format", "stream-json",
-		}
+		argv = agyCommand()
 		outcome = domain.Failed // It writes no event either.
 	case domain.Codex:
 		argv = []string{
