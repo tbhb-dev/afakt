@@ -25,6 +25,7 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/serverprocess"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/stackdump"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/watchdogrecord"
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/watchdog"
@@ -32,6 +33,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/service"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 const (
@@ -229,8 +231,27 @@ func checkNoValue(t *testing.T, state string, texts ...string) {
 	}
 }
 
+// leaveValue leaves what a server leaves that's killed between the audit entry of a new
+// secret and its record: the entry and the value.
+func leaveValue(t *testing.T, state string, values secrets.ValueStore) {
+	t.Helper()
+
+	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
+	requireOK(t, err)
+
+	var entry secret.AuditEntry
+
+	entry.Event, entry.SecretID = secret.Created, secret.NewID(time.Now(), idbytes.New())
+	entry.Version, entry.Actor = 1, "uid:1000"
+	requireOK(t, store.AppendSecretAudit(t.Context(), entry))
+
+	_, err = values.Put(t.Context(), secret.Key(deploymentOf(t, store), entry.SecretID, 1),
+		[]byte("made-up-7c31"))
+	requireOK(t, errors.Join(err, store.Close()))
+}
+
 // checkRestart starts a server on what an earlier one left in state and values, and
-// expects one whole sign-in there. It returns the answers.
+// expects one whole sign-in there, and nothing of a crash. It returns the answers.
 func checkRestart(
 	t *testing.T, logs *bytes.Buffer, state string, values secrets.ValueStore,
 ) string {
@@ -238,6 +259,7 @@ func checkRestart(
 
 	// A killed server leaves the home of a check behind.
 	requireOK(t, os.MkdirAll(filepath.Join(state, signInFolder, "home-killed", "work"), private))
+	leaveValue(t, state, values)
 
 	send, stop := startSignIns(t, logs, state, values, nil, noProvider())
 	checkKept(t, state, values, 1)
@@ -297,10 +319,12 @@ func TestStopWaitsForSave(t *testing.T) {
 
 	folder, server := t.TempDir(), serverprocess.New(netip.MustParseAddrPort(string(address)))
 
-	created := make(chan int, 1)
+	created, answer := make(chan int, 1), ""
 
 	go func() {
-		status, _ := send(createRoute, signIn())
+		status, body := send(createRoute, signIn())
+		answer = body
+
 		created <- status
 	}()
 
@@ -336,37 +360,6 @@ func TestStopWaitsForSave(t *testing.T) {
 	if status := <-created; status != http.StatusCreated {
 		t.Errorf("create: %d", status)
 	}
-
-	checkRestart(t, &logs, state, values)
-}
-
-func TestSignInSurvivesRestart(t *testing.T) {
-	t.Parallel()
-
-	var (
-		logs bytes.Buffer
-		home string
-		mode fs.FileMode
-	)
-
-	values, state := secretstoretest.NewFake(0), stateFolder(t)
-	// A group can write above the data folder, and the server still creates the secret.
-	requireOK(t, os.Chmod(filepath.Dir(state), 0o775)) // #nosec G302 -- A group writes above it.
-	send, stop := startSignIns(t, &logs, state, values, func(folder string) {
-		info, err := os.Stat(folder)
-		if err == nil {
-			home, mode = folder, info.Mode()
-		}
-	}, noProvider())
-
-	status, answer := send(createRoute, signIn())
-	if status != http.StatusCreated || mode != fs.ModeDir|private ||
-		filepath.Dir(home) != filepath.Join(state, signInFolder) {
-		t.Errorf("create: %d %s, home %q with mode %v", status, answer, home, mode)
-	}
-
-	checkKept(t, state, values, 1)
-	requireOK(t, stop())
 
 	answer += checkRestart(t, &logs, state, values)
 	checkNoValue(t, state, logs.String(), answer)
@@ -414,6 +407,15 @@ func checkSecondServer(t *testing.T, cfg config.Config, values secrets.ValueStor
 		t.Errorf("the second server: %v, log %s", err, &refused)
 	}
 
+	// With the built-in database, too.
+	builtIn := cfg
+	builtIn.PostgresURL = ""
+
+	err = tryStart(t, builtIn)
+	if !errors.Is(err, ownership.ErrServerRunning) {
+		t.Errorf("with the built-in database: %v", err)
+	}
+
 	// An empty file for a stack dump is among them, and a server that starts deletes those.
 	after, _ := filepath.Glob(filepath.Join(state, "*"))
 	if !slices.Equal(before, after) {
@@ -421,9 +423,9 @@ func checkSecondServer(t *testing.T, cfg config.Config, values secrets.ValueStor
 	}
 }
 
-// While a server checks a token in a home beside its database, one with the other kind of
-// database on the same folder refuses to start, whatever its own socket is, and leaves the
-// first one's files alone.
+// While a server checks a token in a home beside its database, a second one on the same
+// folder refuses to start, whatever its database and socket are, and leaves the first
+// one's files alone.
 func TestServersShareFolder(t *testing.T) {
 	t.Parallel()
 
