@@ -109,16 +109,10 @@ A page on a port that afakt forwards from a workload can share the browser's coo
 
 ### Versions
 
-[The rules for versions](../../engineering/architecture/secrets/rotation.md#versions) stay for every type. Each new value is a new version with the next number. One version is current, and whatever refers to a secret always gets that one. afakt deletes the old value as soon as the new one is current, so nobody can go back to it. The audit ledger records which version each grant used.
+[The rules for versions](../../engineering/architecture/secrets/rotation.md#versions) stay for every type. Each new value is a new version with the next number. One version is current, and whatever refers to a secret always gets that one. afakt deletes the old value as soon as the new one is current, and nobody can go back to it. The audit ledger records which version each grant used.
 
-**An `ssh-key` needs one more step,** because GitHub doesn't know the new key yet:
+**A new `ssh-key` signs right away too,** for each instance that starts after the rotation. The command prints the public key and says to add it to the GitHub account now. Until then, GitHub shows new commits as unverified, and a repository that requires signatures refuses them.
 
-1. `afakt secret rotate github-bot` makes version 2 and prints its public key. Version 1 is still the current one. The record's `pendingVersion` has the number and public fields of version 2.
-2. The person adds the public key to the GitHub account.
-3. `afakt secret activate github-bot` makes version 2 current. Instances that start afterward sign with it.
-
-- **Version 1 stays until the last instance that signs with it ends.** With `--force`, `activate` deletes it at once, such as after a leak, and those instances can't sign anymore.
-- **Another `rotate` before the third step replaces the waiting version.**
-- **A type says in its provider whether a new version waits.** Only `ssh-key` does. The first version of any secret is current at once.
+**Only an `ssh-key` keeps its old value for a while.** Instances that already run go on signing with the old key, because their variables name it. afakt deletes it when the last of them ends.
 
 The command looks up the type by the name first. Whoever builds it decides how its help shows the options of each type.
