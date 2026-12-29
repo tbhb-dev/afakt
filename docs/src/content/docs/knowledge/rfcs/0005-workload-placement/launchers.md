@@ -41,7 +41,7 @@ The call starts the workload dispatcher as a child workflow. It returns when the
 | Find out before the start that no worker can run it | The [check](placement.md#a-request-that-fits-nowhere) against all registered workers | New |
 | Decide when it may start | `priority`, and a hold that the launcher sets and releases | New |
 | Give it files | Files with their paths, which are there before the main process starts. The spec only refers to them | Designed as `run_files`, for launches only |
-| Talk to its main process | A stream with input and output, [`attach`](../../engineering/architecture/workloads/command-execution.md). It can close the input, and continue after a lost connection | Designed. On `main`, only the worker has it |
+| Talk to its main process | A stream with input and output, [`attach`](../../engineering/architecture/workloads/command-execution.md). It can close the input, and continue after a lost connection. A launcher can also keep the input to itself, and then everybody else only reads | Designed. On `main`, only the worker has it |
 | Read the output later | The stored log of the main process, also after the end of the workload | Designed |
 | Follow it | State and [conditions](../../engineering/architecture/workloads/model.md#status), such as `Placed` with its reason | Designed, `Placed` is new |
 | Limit its time | `active_deadline` | Designed |
