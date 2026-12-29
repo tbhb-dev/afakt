@@ -35,22 +35,18 @@ func TestFrontendPort(t *testing.T) {
 		t.Fatalf("got %d after %d\n%s", again, first, &logs)
 	}
 
-	var tcp net.ListenConfig
+	taken := net.JoinHostPort(loopback, strconv.Itoa(first))
 
-	other, err := tcp.Listen(t.Context(), "tcp", net.JoinHostPort(loopback, strconv.Itoa(first)))
+	other, err := new(net.ListenConfig).Listen(t.Context(), "tcp", taken)
 	if err != nil || other == nil {
 		panic(err) // The analyzer needs a terminating path.
 	}
 
 	defer func() { _ = other.Close() }()
 
-	second := choose()
-	if second == first || !strings.Contains(logs.String(), "Restart the workers") {
-		t.Fatalf("got %d with the port %d taken\n%s", second, first, &logs)
-	}
-
-	if third := choose(); third != second {
-		t.Errorf("got %d after %d", third, second)
+	second, third := choose(), choose()
+	if second == first || third != second || !strings.Contains(logs.String(), "Restart the workers") {
+		t.Errorf("got %d and %d with the port %d taken\n%s", second, third, first, &logs)
 	}
 }
 

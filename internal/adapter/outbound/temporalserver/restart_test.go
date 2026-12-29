@@ -70,14 +70,11 @@ func serve(t *testing.T, folder string) serverProcess {
 		log     strings.Builder
 		address string
 		found   bool
-		err     error
 	)
 
 	// Not exec.Command, which the linter refuses for a path in a variable.
 	command := new(exec.Cmd)
-	command.Path, err = os.Executable()
-	requireOK(t, err)
-
+	command.Path = os.Args[0]
 	command.Env = append(os.Environ(), serverFolder+"="+folder)
 	command.Stderr = &log
 
