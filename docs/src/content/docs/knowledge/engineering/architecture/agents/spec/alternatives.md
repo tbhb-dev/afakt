@@ -41,6 +41,7 @@ sidebar: {label: Alternatives, order: 8}
 | Part | Before | Now |
 | --- | --- | --- |
 | Where settings live | Profiles from a catalog and a repository | Fields of the agent spec. A profile gives defaults and limits |
+| Root | `run_as` in the profile, for every launch of the agent | A choice for each launch, if the [profile's `max`](../execution.md#the-agent-profile) allows it. The first build has no field for it |
 | Server of the gateway over ACP | In `session/new` for all | In a file for Codex and `agy`, because `session/new` can't set a time limit |
 | Check of loaded extensions | An inventory before each start refused unknown sources | Each harness's own switch, and tests that plant them. `agy` has no switch |
 

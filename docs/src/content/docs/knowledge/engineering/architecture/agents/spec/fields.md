@@ -51,12 +51,12 @@ Files for `/input` or `/context` and a work key aren't part of the first build. 
 | `resources` | `vcpus` and `memory` | The defaults of a workload |
 | `worker` | The worker's name. It goes once [the scheduler exists](../../workloads/scheduling.md#the-split) | Refused |
 | `worker_selector`, `priority` | From the scheduler on, in place of `worker` | Any worker that fits, and `normal` |
-| `repository` | `{"folder": …, "commit": …}`: an absolute path on the server's computer, and a whole commit ID | An empty workspace |
+| `repository` | `{"folder": …, "commit": …}`: an absolute path on the server's computer, and a whole commit ID | A [workspace without a repository](../../workspaces/contents.md#a-workspace-without-a-repository), which starts empty |
 | `containers` | A list with one entry, `{"name": "main", "image": …}`, with the image by its digest | [afakt's image with the harnesses](../execution.md#the-image-with-the-harnesses). Until afakt publishes that one, a spec has to name it |
 
 Any other key gets `400`, because afakt adds the harness's command, the files, and the time limit itself. The meaning of each key is in the [workload spec](../../workloads/spec/fields.md#fields-of-the-workload).
 
-**The workspace has the commit without its history.** A `git show` there prints every file as new. Put the change itself into the prompt of a review, with the IDs of both commits. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
+**With a `repository`, the workspace has the commit without its history.** A `git show` there prints every file as new. Put the change itself into the prompt of a review, with the IDs of both commits. The prompt's limit of 256 KiB then also limits the change, until files in `/context` can take it. For a larger one, the caller has to split the review.
 
 ### Providers
 
@@ -91,6 +91,8 @@ The routes are on the server's Unix socket, for the same caller as the routes fo
 | `GET /api/v1/agents/{id}` | | The spec as sent, and with every default filled in. Also the entry of its newest launch |
 | `GET /api/v1/agents/{id}/launches` | | The agent's launches, the newest first |
 | `GET /api/v1/agents/{id}/launches/{launch}` | | The entry of the list of launches, and after the end also [the result](#the-result) |
+| `GET /api/v1/agents/{id}/launches/{launch}/patch` | | From [step 6](steps.md#steps): the launch's patch unchanged, or `404` if it has none |
+| `GET /api/v1/agents/{id}/launches/{launch}/workspace-files` | | From [step 10](steps.md#steps): the archive of the launch's files unchanged, or `404` if it has none |
 | `GET /api/v1/agent-launches` | | The [list of launches](states.md#the-list-of-launches) of all agents |
 
 A stop before the claim takes the launch off the waiting list, and nothing of it ever runs. A stop after that ends the workload. The outcome is `cancelled` in both cases, unless the harness had already ended.
@@ -104,12 +106,14 @@ While a launch waits, its `reason` says for what, and `created_at` since when. I
 | `answer` | The harness's final message, up to 256 KiB. The harness's [adapter](rendering.md#the-answer) takes it from the stored output |
 | `exit_code`, `stderr` | The harness's own. afakt cuts `stderr` after 16 KiB, and the launch doesn't fail because of that. |
 | `ran_with` | Harness, digest of the image, profile, model, effort, and the digests of the files and arguments that the harness got |
+| `patch` | From [step 6](steps.md#steps): the size and SHA-256 digest of [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Missing without a `repository`, or without a whole patch |
+| `workspace_files` | From [step 10](steps.md#steps): the size and SHA-256 digest of [the archive of the files](../../workspaces/contents.md#the-archive-of-the-files), and the guest's report on it. Missing with a `repository`, or without a whole archive |
 
 **A launch without an answer has failed.** If the harness ends without an error and the final message is empty or only has spaces and line breaks, the outcome is `failed` with `output-missing`. A reached time limit stays `timed-out`. afakt can't tell yet whether an answer has the verdict that the prompt asked for. The caller checks that, until declared drafts exist.
 
 **The server stores the complete output,** up to the workload's limit. For Codex and `agy` that's every event, so it's the transcript too. For Claude Code, it's only the answer in this mode.
 
-**Changes of files aren't in the result of the first build.** It's for work whose result is an answer, such as a review, an audit, or a plan. Builds come with [the patch](steps.md#steps).
+**Changes of files come with [step 6](steps.md#steps),** as [the patch](../../workspaces/contents.md#the-patch-in-the-first-part). Before that step, a launch is for work whose result is an answer, such as a review, an audit, or a plan. A launch without a `repository` gives its files back from [step 10](steps.md#steps) on.
 
 ## Refused requests
 

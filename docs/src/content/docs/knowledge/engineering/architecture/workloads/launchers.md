@@ -82,7 +82,7 @@ Inputs, files, and outputs never go through a workflow. Temporal keeps everythin
 | Know which workload sent a request | The proof of the workload and its boot on each stream to the server | Designed |
 | See it in a trace of its own | A trace context at the creation | Designed |
 
-The workspace, its patch, and the files in `/output` come from the workspaces layer. It doesn't depend on agents either.
+The workspace, its patch or the archive of its files, and the files in `/output` come from the workspaces layer. It doesn't depend on agents either.
 
 ## A hold
 

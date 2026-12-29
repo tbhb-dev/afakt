@@ -67,7 +67,7 @@ afakt uses [s6](https://skarnet.org/software/s6/) for it. s6 is a small set of p
 | 5 | Start all services in their order | [s6-rc](https://skarnet.org/software/s6-rc/) |
 | 6 | Dial the host, and introduce itself | Guest agent |
 
-In tests, it took about 0.7 seconds from PID 1 to a guest agent that answers. After step 6, the host sets the clock and fills the workspace through the control API.
+In tests, it took about 0.7 seconds from PID 1 to a guest agent that answers. After step 6, the host sets the clock and hydrates the workspace through the control API.
 
 ## Services
 
@@ -124,7 +124,7 @@ These parts of the guest agent need a process, so they stay in the guest agent, 
 | Captured connections, from `nftables` | Port 15001 for TCP and UDP |
 | Captured connections, from BPF | Port 14443 |
 
-The guest agent also mounts the disks that arrive after the boot, and fills the workspace. It creates the containers too. Each of these is a call from the host. See [VM disks](vm-disks.md) and [VM control API](vm-control-api.md).
+The guest agent also mounts the disks that arrive after the boot, and hydrates the workspace. It creates the containers too. Each of these is a call from the host. See [VM disks](vm-disks.md) and [VM control API](vm-control-api.md).
 
 ## Files and versions
 
