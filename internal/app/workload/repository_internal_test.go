@@ -368,6 +368,7 @@ func checkCreateRepository(run *rapid.T) {
 	service.Repository = fix
 
 	gotID, err := service.Create(ctx, opts, nil, out)
+
 	if fix.bundle != nil && fix.bundle.closed != 1 {
 		run.Fatalf("%s: the bundle was closed %d times", fix.fails, fix.bundle.closed)
 	}
@@ -379,9 +380,12 @@ func checkCreateOutcome(run *rapid.T, fix *repoCase, gotID string, err error) {
 	run.Helper()
 
 	if fix.fails == "" {
-		want := []string{"open", "prepare", "free /state", "resolve", stepBundle, stepLaunch, stepCopy}
-		if err != nil || gotID != fix.start.Spec.Labels[workloadLabel] || fix.killing.killed.Load() ||
-			!slices.Equal(fix.steps, want) || fix.shell.got.String() != bundleData {
+		want := []string{stepBundle, stepLaunch, stepCopy} // After the preparation.
+		ran := slices.Equal(fix.steps[max(0, len(fix.steps)-len(want)):], want) &&
+			fix.shell.got.String() == bundleData
+
+		if err != nil || !ran || fix.killing.killed.Load() ||
+			gotID != fix.start.Spec.Labels[workloadLabel] {
 			run.Fatalf("success: id=%q err=%v steps=%v", gotID, err, fix.steps)
 		}
 

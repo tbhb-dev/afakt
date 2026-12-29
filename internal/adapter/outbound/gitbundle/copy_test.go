@@ -135,7 +135,9 @@ type copyComputer struct {
 //nolint:ireturn // As the interface says.
 func (c copyComputer) Open(context.Context) (app.Boot, string, error) { return c, "", nil }
 
-func (copyComputer) Prepare(context.Context) (app.Disk, error) { return app.Disk{}, nil }
+func (copyComputer) Prepare(context.Context) (app.Disk, error) {
+	return app.Disk{Folder: "", Template: ""}, nil
+}
 
 func (copyComputer) Free(string) (uint64, error) { return workload.MinFreeSpace, nil }
 
