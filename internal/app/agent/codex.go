@@ -4,31 +4,21 @@
 package agent
 
 import (
-	"bytes"
 	"encoding/json"
+	"strings"
 )
 
-// maxLine is the longest line of events that is read. Codex has no limit of its own,
-// and one line has the whole output of a command.
-const maxLine = 2 << 20 // Bytes.
-
 // codex is a run of Codex, whose standard output is its events.
-func codex(model, effort, commands string) harness {
-	events := &codexEvents{line: nil, skip: false, answer: "", complete: false, failure: ""}
+func codex(model, effort, commands, prompt string) harness {
+	events := &codexEvents{answer: "", complete: false, failure: ""}
 	stderr := make(output, 0, maxStderr)
 
 	return harness{
-		argv: codexCommand(model, effort, commands), stdout: events, stderr: &stderr,
+		argv:   codexCommand(model, effort, commands),
+		stdin:  strings.NewReader(prompt),
+		stdout: &lines{read: events.read, line: nil, skip: false}, stderr: &stderr,
 		read: func() report {
-			// A failed turn's message comes first, or nobody would see why it failed.
-			said := events.failure + string(stderr)
-
-			return report{
-				stdout:     events.answer[:min(len(events.answer), maxStdout)],
-				stderr:     said[:min(len(said), maxStderr)],
-				truncated:  len(events.answer) > maxStdout,
-				unfinished: !events.complete,
-			}
+			return eventReport(events.answer, events.failure, stderr, events.complete)
 		},
 	}
 }
@@ -54,37 +44,11 @@ func codexCommand(model, effort, commands string) []string {
 	return append(argv, "-") // The prompt comes from the standard input.
 }
 
-// codexEvents reads what `codex exec --json` writes, one event on each line. It holds at
-// most one line, and never fails a write.
+// codexEvents reads what `codex exec --json` writes, one event on each line.
 type codexEvents struct {
-	line     []byte // The start of a line that hasn't ended.
-	skip     bool   // That line is over maxLine, so its rest goes too.
 	answer   string // The last answer of the last turn.
 	complete bool   // The last turn is complete.
 	failure  string // Why the last turn failed, as a line, or empty.
-}
-
-func (e *codexEvents) Write(data []byte) (int, error) {
-	written := len(data)
-
-	for {
-		part, rest, ended := bytes.Cut(data, []byte{'\n'})
-
-		e.skip = e.skip || len(e.line)+len(part) > maxLine
-		if !e.skip {
-			e.line = append(e.line, part...)
-		}
-
-		if !ended {
-			return written, nil
-		}
-
-		if !e.skip {
-			e.read(e.line)
-		}
-
-		e.line, e.skip, data = e.line[:0], false, rest
-	}
 }
 
 func (e *codexEvents) read(line []byte) {

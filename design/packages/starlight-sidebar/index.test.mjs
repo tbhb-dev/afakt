@@ -39,8 +39,8 @@ try {
     { slug: "index", label: "Overview" },
     { slug: "first", label: "First" },
     group("Renamed", [
-      { slug: "group" }, { label: "Made from data", link: "/group/made-from-data/" },
-      { label: "Drafts", link: "/group/made-from-data/drafts/" }, { label: "No order", link: "/group/no-order/" },
+      { slug: "group" }, { label: "Made from data", link: "/group/made-from-data/", attrs: { class: "large" } },
+      { label: "Drafts", link: "/group/made-from-data/drafts/" }, { label: "No order", link: "/group/no-order/", attrs: { class: "large" } },
     ]),
     { slug: "second" },
     { slug: "flat/page" },

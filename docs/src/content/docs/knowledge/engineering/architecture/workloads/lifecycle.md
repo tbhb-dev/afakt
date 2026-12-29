@@ -147,7 +147,7 @@ In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the 
 | Input | Result |
 | --- | --- |
 | `-f FILE` | The spec in the file (YAML or JSON) |
-| `--template NAME`, or `NAME@VERSION` | The spec from a [template](model.md#templates). Other flags override its fields |
+| `--template NAME`, or `NAME@VERSION` | The spec from a [template](spec/templates.md). Other flags override its fields |
 | `--image REF`, and a command after `--` | A workload with one container |
 
 Without `--type`, a workload with a command is a `job`, and one without is `empty`. Other flags set single fields: `--name`, `--repo` with `--ref`, `--ttl`, `--idle-timeout`, `--restart`, `--cpus`, `--memory`, `--worker-selector`, `--priority`, and `--security`. `--addon NAME` can occur more than once.
