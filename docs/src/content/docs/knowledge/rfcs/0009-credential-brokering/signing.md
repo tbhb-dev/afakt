@@ -99,7 +99,7 @@ Another RFC covers how a secret's type defines its fields, which of them afakt m
 A person adds the public half to the GitHub account once, as a signing key. These rules apply to it:
 
 - **Its record says what the key is for.** Today that's only `GitSigning`, and nobody can change it later. Otherwise, a later use of SSH keys for logins would give each signing key another right.
-- **A rotation has one step.** The new key signs for each instance that starts afterward. A person adds its public half to the account right after the rotation. An instance that already runs keeps signing with the old one until it ends (proposed), because its variables name that key. Deleting the old key stops this at once. GitHub [keeps a commit verified](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) after somebody removes the old one.
+- **A rotation has one step.** The new key signs for each instance that starts afterward. Right after the rotation, a person adds its public half to the account. Instances that already run keep signing with the old one until they end (proposed), because their variables name that key. Deleting the old key stops this at once. GitHub [keeps a commit verified](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification) after somebody removes the old one.
 - **An RSA key signs with SHA-2,** and never with SHA-1.
 - **Keys on a hardware token don't work here,** because each signature needs a person at the token.
 
