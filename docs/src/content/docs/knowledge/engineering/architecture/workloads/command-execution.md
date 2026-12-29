@@ -47,7 +47,7 @@ People and scripts run commands in a workload while it does its own work. A pers
 | --- | --- |
 | `afakt workload exec W -- CMD` | Runs a command and shows its output |
 | `afakt workload shell W` | Opens a shell. Short for `exec -it W -- $SHELL -l` |
-| `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](model.md#fields-of-a-container) |
+| `afakt workload attach W` | Connects to the main process of a container. To type into it, the container needs `stdin` in the [spec](spec/fields.md#fields-of-a-container) |
 | `afakt workload attach W --exec ID` | Connects to a command that runs already |
 | `afakt workload logs W` | Shows the output of the main process. `--exec ID` and `--debug ID` show the one of a command |
 | `afakt workload kill W --exec ID` | Sends a signal to a command |
