@@ -130,7 +130,7 @@ The report has the worker's part of the object. It also has an entry for each st
 - **Reports have an order.** Each has a number for the current run of the worker's program, which goes up at every start, and a number within that run. The server ignores a report that's older than the last one it took.
 - **A worker only gets work with a matching version.** `Ready` is `false` if the version isn't the server's or the one before. A worker also needs at least the first version whose runner claims before it boots. Otherwise, an older one could boot a workload that has meanwhile gone to another computer.
 - **An unknown workload blocks new ones.** If a report has a workload without a current reservation, the answer tells the worker to stop it. The server places nothing on that worker until it's gone. A workload whose end the server has confirmed doesn't count here.
-- **Each entry says how far its start is:** `preparing` with the progress, `starting` after the claim, `running` once the main process has started, or `ending`. The server writes the time of `running` into the row, and `WaitRunning` waits for that.
+- **Each entry says how far its start is:** `preparing` with the progress, `starting` after the claim, `running` once the main process has started, or `ending`. Once the main process has started, each later entry and the message with the end also have the time of that. The supervisor keeps it in the workload's folder, so a restarted worker still knows it. The server writes the time into the row with whatever arrives first, and `WaitRunning` waits for that.
 - **A newer report replaces the open one.** If something changes on the worker, it doesn't wait for the answer. The older report then gets an empty answer.
 - **Each answer lists every start that the worker has to stop,** until the worker has reported its end. That way, the next answer makes up for a lost one. The server only answers at once if the worker doesn't know of a stop yet. For that, it numbers the claims and stops of each worker in one sequence. An answer has the newest number, and the worker's next report repeats it.
 
@@ -152,7 +152,7 @@ Except for `remove`, these are the words of `kubectl`.
 
 **One workload on a silent worker can end alone.** `afakt workload delete --force NAME` ends its start as [`lost`](lifecycle.md#lost) and frees the room. Nothing else about the worker changes. The command only works for a workload that shows as unreachable. After its return, the worker finds that start in the answer to its first report, and destroys the virtual machine.
 
-**`remove` is for a computer that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes `exited` ones, because their disks are there. With `--with-workloads`, it goes on: each of them becomes [`lost`](lifecycle.md#lost), and their room is free. The server keeps the worker's ID as removed, and the name is free again.
+**`remove` is for a computer that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes `exited` ones, because their disks are there. With `--force`, it goes on: each of them becomes [`lost`](lifecycle.md#lost), and their room is free. The server keeps the worker's ID as removed, and the name is free again.
 
 If the computer does come back, the answer to its first report says that somebody has removed it. Its worker then destroys the virtual machines from before, but keeps their disks. After that, it makes itself a new ID and registers as a new worker, without the labels that people had given it. A name can't belong to two workers at once: if a report has a new ID and a name in use, the server refuses it.
 
@@ -280,7 +280,7 @@ A worker that's left out still counts as registered, so the start doesn't fail w
 
 ## The end of a start
 
-**One message from the worker reports the end and gives the room back.** Its contents are the number of the reservation, how much output the server should have, whether some is missing, and the outcome. That's the exit code, or the reason why there's none. In one transaction, the server writes this and changes the row to `ended`. Until an answer comes, the worker repeats the message. A repeated one gets the same answer and doesn't change anything, also if the server has already ended the start by itself. With separate messages, a crash between them could free the room and forget the result, and nobody would know whether to run the workload again.
+**One message from the worker reports the end and gives the room back.** Its contents are the number of the reservation, the time when the main process started, how much output the server should have, whether some is missing, and the outcome. That's the exit code, or the reason why there's none. If the time is missing, the main process never started. In one transaction, the server writes this and changes the row to `ended`. Until an answer comes, the worker repeats the message. A repeated one gets the same answer and doesn't change anything, also if the server has already ended the start by itself. With separate messages, a crash between them could free the room and forget the result, and nobody would know whether to run the workload again.
 
 **Until the worker has confirmed the cleanup, it keeps the room.** If it knows the outcome but can't confirm the end of the virtual machine, it sends the outcome alone. The row keeps it, and people can already see it. The start remains `claimed` until the second message.
 
@@ -351,7 +351,7 @@ Step 2 works on macOS and Linux from the start, and comes in this order:
 4. **A workload keeps running through a restart of its worker.** That needs the marker, the search through the folders, and the adoption with an output that continues. The supervisor enforces `active_deadline` by itself. On Linux, it gets [a systemd unit of its own](supervision.md).
 5. **The tables for agents and their launches,** `POST /agents`, and the agent dispatcher.
 
-**Until step 3, the caller names the worker,** and `AwaitPlacement` makes the reservation. It tries every five seconds, in the same transaction that the scheduler uses later, with the same check of the room. While an older start that's ready waits for the same worker, a newer one has to wait too. Otherwise, small workloads could keep passing a large one.
+**Until step 3, the caller names the worker,** and `AwaitPlacement` makes the reservation. It tries every five seconds, in the same transaction that the scheduler uses later. Its checks are the same too. For example, a worker that isn't `Ready` or doesn't have the room gets nothing. While an older start that's ready waits for the same worker, a newer one has to wait too. Otherwise, small workloads could keep passing a large one.
 
 **A workload can start in one commit of a repository.** The spec has the folder and the commit, as the request on `main` has them. The worker gets the commit from the server with the ID of the start, once it has claimed that start. Workspaces as objects come later.
 
@@ -380,6 +380,7 @@ On a computer that somebody also works on, the number can stay at 1 until step 6
 - **A worker stops between the reservation and the claim:** the workload runs once, on another worker. After its return, the first worker boots nothing.
 - **A worker loses only its connection to Temporal** and still reports: after one missed claim, the workload starts on another worker. The first one gets work again once it's connected.
 - **A report overtakes the message with the end:** the outcome is still the one that the worker reported, and never `lost`.
+- **A process that ends at once:** the message with the end arrives before any report with `running`, and `WaitRunning` still says that the process ran.
 - **A download takes 10 minutes:** the start keeps its reservation. If the download hangs, another worker gets the start.
 - **A stop at each point** between the reservation and the end: nothing of the workload runs afterwards, even if the worker misses an answer.
 - **Somebody terminates a dispatcher:** the caller still gets the result of the same start.
