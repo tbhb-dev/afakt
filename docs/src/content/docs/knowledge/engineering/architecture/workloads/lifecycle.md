@@ -56,25 +56,27 @@ Most of the design follows from these rules:
 
 ## States
 
-![A workload starts in provisioning. create moves it to created. A start or a resume moves it to idle, and a launch moves it to busy, both also from created. From idle, it moves to exited after a stop or because its main processes ended, and from busy when the launch ends. A start or a launch moves it from exited back to provisioning. From provisioning, created, idle, busy, and exited, a termination moves it to terminating, and then to terminated. A suspend does the same from exited.](./lifecycle.d2)
+![A workload begins in waiting. When a worker claims it, it moves to provisioning, then to created once its containers exist, and to running once they have started. After a stop, or because its main processes ended, it moves to exited. A start moves it from there back to waiting. From waiting, provisioning, created, running, and exited, a termination moves it to terminating, and then to terminated. A suspend does the same from exited.](./lifecycle.d2)
 
 | State | Meaning | What runs |
 | --- | --- | --- |
-| `provisioning` | A worker has the workload, and prepares its virtual machine and its disks | The virtual machine, after a while |
-| `created` | All containers exist, except for the main container of an `agent` workload. No main process has started | The virtual machine and the add-ons |
-| `idle` | Started, without a launch | The containers |
-| `busy` | Started for a launch | The containers. The launch is the main process |
+| `waiting` | No worker has claimed the workload yet. See [Workload scheduling](scheduling.md#the-states-of-a-start) | Nothing |
+| `provisioning` | A worker has claimed the workload, and prepares its virtual machine and its disks | The virtual machine, after a while |
+| `created` | All containers exist, and no main process has started | The virtual machine and the add-ons |
+| `running` | The main containers have started | The containers |
 | `exited` | The main processes have ended and don't start again | Nothing. The disks are on the host |
 | `terminating` | A termination or a suspend is under way | Less and less |
 | `terminated` | Ended as planned. Final | Nothing |
 | `quarantined` | Cut off, because an attacker may control it (proposed). See [Containment](containment.md) | Nothing. afakt has paused the virtual machine |
 | `lost` | Ended without a plan. Final | Nothing |
 
-- **`idle` doesn't mean that nothing happens.** An app that serves requests is `idle` too, because the state only says that no launch runs. The command line shows `idle` and `busy` as `running`. [Open questions](#open-questions) proposes one state for both.
-- **The workload's record has no agent** (proposed). The agents layer keeps in its own records of launches which agent may use a workload. [One principal for each boot](../agents/identity.md#one-principal-for-each-boot) has the rule. Another agent gets a new workload, which can take over the workspace.
+- **A workload with `--local` never waits.** It begins in `provisioning`, because the computer is already certain.
+- **`running` doesn't say what for.** Only whoever started the workload knows whether an agent, a test, or an app runs in it.
+- **The workload's record has no agent.** The agents layer keeps in its own records of launches which agent may use a workload. [One principal for each boot](../agents/identity.md#one-principal-for-each-boot) has the rule. Another agent gets a new workload, which can take over the workspace.
 - **Any state except `terminated` can turn into `lost`,** and each one with a virtual machine into `quarantined`. The diagram leaves both states out.
-- **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. A `busy` one then stops and is `exited`, because its launch has ended.
-- **A failed `start` leads back to `exited`** (proposed), with the reason. If a workload fails before ever reaching `created`, afakt terminates it.
+- **A `quarantined` workload keeps its room on the worker,** as long as its virtual machine exists.
+- **`quarantined` ends in one of two ways.** When afakt destroys the virtual machine, the workload is `lost`, with the reason `quarantined`. When an operator accepts the risk and lifts the quarantine, it returns to its earlier state. If an agent launch ran in it, the agents layer has already ended that launch and now stops the workload.
+- **A failed `start` leads back to `exited`** (proposed), with the reason. If a workload fails before ever reaching `created`, afakt terminates it. A `stop` while it's `waiting` has the same two results.
 - **After a failed start, the disks stay if they have files from an earlier boot** (proposed). afakt changes nothing on them, and the next `start` checks them again. New disks have nothing to lose, so afakt never uses them again. After a failed [resume](../workspaces/suspend-and-resume.md#resume), only the copy goes, and the stored disks stay.
 
 `exited` also has an outcome:
@@ -98,18 +100,11 @@ An `exited` workload shows the difference best. All its main containers are `ter
 
 ### Changing the state
 
-The state is a column of the workload's record. Each change is an update that also checks the old state, and of two processes that try at once, only one succeeds. A launch, for one, claims its workload with this statement:
+The state is a column of the workload's record. Each change is an update that also checks the old state, and of two processes that try at once, only one succeeds.
 
-```sql
-UPDATE workloads
-SET state = CASE state WHEN 'created' THEN 'busy' ELSE 'provisioning' END,
-    updated_at = now()
-WHERE id = ? AND state IN ('created', 'exited')
-```
+**Each start also has a row of its own,** which says whether it waits, runs, or has ended. A workload has at most one that hasn't ended. If two callers `start` an `exited` workload at once, the second gets `workload-busy`. [The states of a start](scheduling.md#the-states-of-a-start) has the details.
 
-If the update doesn't match a row, the workload isn't free, and the error is `workload-busy`. The agents layer has already checked in its own records that the launch may use this workload.
-
-A transaction that touches a workload and its launches updates the workload first. With the same order everywhere, two of them can't block each other. For each workload, the database allows one live launch.
+A transaction that touches a workload and its start updates the workload first. With the same order everywhere, two of them can't block each other.
 
 ## Commands
 
@@ -130,13 +125,14 @@ With a server, a command takes one of these paths:
 
 | Commands | Path from the server | Reason |
 | --- | --- | --- |
-| `create`, `start`, `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket | They change the spec or end something. A crash of the server halfway must not lose them. If the database is down, the server sends `stop` and `delete` straight to the worker instead, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
+| `create`, `start` | The [workload dispatcher](../../../terms/workload-dispatcher.md), the scheduler, and the [workload runner](../../../terms/workload-runner.md) on the worker | The server first has to choose a worker. See [Workload scheduling](scheduling.md) |
+| `stop`, `restart`, `delete`, `update`, `prune` | A [Temporal](https://docs.temporal.io/) workflow for the workload, the worker, the control socket. While the workload waits, a change of its row is enough | They change the spec or end something. A crash of the server halfway must not lose them. If the database is down, the server sends `stop` and `delete` straight to the worker instead, because [neither waits for its record](../audit/writing.md#effect-first) (proposed) |
 | `exec`, `shell`, `attach`, `logs`, `stats`, `top`, `fs`, `diff`, `wait`, `port`, `debug` | The supervisor connection | They only read, or send data back and forth |
 | `kill`, `pause`, `unpause` | The supervisor connection. `unpause` waits for its [audit record](../audit/writing.md#one-rule-for-each-branch), and the other two don't (proposed) | They work at once and don't change the spec |
 | Destroying or pausing the virtual machine | The worker, the control socket | The proxy reads what arrives on the supervisor connection, and a guest could control the proxy |
 | `view`, `list`, and for an `exited` workload `wait`, `logs`, and `diff` | The server's own records, and what the host has stored | They work without the virtual machine. [Container processes](container-init.md#operations-on-an-ended-workload) lists what else does |
 
-`run` is a `create` with an `attach`, or a launch (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
+`run` is a `create` with an `attach` (proposed). [Network ingress](network-ingress.md) has the paths of `preview` and `editor`.
 
 With `--local`, `afakt` uses the control socket for everything. The flags and the output are the same. `preview` and `editor` need a server.
 
@@ -144,7 +140,7 @@ In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the 
 
 ## Create
 
-`create` prepares everything, and then [starts](#start) the workload (proposed). An `agent` workload waits for its launch instead.
+`create` prepares everything, and then [starts](#start) the workload (proposed).
 
 **What to run** comes from one of these:
 
@@ -154,42 +150,46 @@ In the API, most of these are `POST /workloads/{id}/VERB`, with the verb of the 
 | `--template NAME`, or `NAME@VERSION` | The spec from a [template](model.md#templates). Other flags override its fields |
 | `--image REF`, and a command after `--` | A workload with one container |
 
-Without `--type`, a workload with a command is a `job`, and one without is `empty`. Other flags set single fields: `--name`, `--repo` with `--ref`, `--ttl`, `--idle-timeout`, `--restart`, `--cpus`, `--memory`, and `--security`. `--addon NAME` can occur more than once.
+Without `--type`, a workload with a command is a `job`, and one without is `empty`. Other flags set single fields: `--name`, `--repo` with `--ref`, `--ttl`, `--idle-timeout`, `--restart`, `--cpus`, `--memory`, `--worker-selector`, `--priority`, and `--security`. `--addon NAME` can occur more than once.
 
 | Step | What happens | Who does it |
 | --- | --- | --- |
-| 1 | Fill in the spec, check it against policy, and resolve image tags to digests | Server |
-| 2 | Pick a worker. The workload is now `provisioning`, and its `ttl` starts to count | Server |
-| 3 | Claim a virtual machine from the [warm pool](#warm-pool), or boot one. See [Supervision](supervision.md#start) | Worker |
-| 4 | Prepare the disks and attach them | Worker, then supervisor |
-| 5 | Fill the workspace, and a new home disk from the image. See [Filling](../workspaces/contents.md#filling) | Guest agent |
-| 6 | Wait for the add-ons to pass their checks | Proxy |
-| 7 | Create the containers | Guest agent, when the proxy asks |
+| 1 | Fill in the spec, check it against policy, resolve image tags to digests, and refuse it if [no worker could ever run it](scheduling.md#a-spec-that-fits-nowhere) | Server |
+| 2 | Store the workload as `waiting`, with its ID | Server |
+| 3 | Choose a worker. That one downloads missing images and claims the workload, which is now `provisioning`. Its `ttl` starts to count. See [Workload scheduling](scheduling.md) | Server, then worker |
+| 4 | Take a virtual machine from the [warm pool](#warm-pool), or boot one. See [Supervision](supervision.md#start) | Worker |
+| 5 | Prepare the disks and attach them | Worker, then supervisor |
+| 6 | Fill the workspace, and a new home disk from the image. See [Filling](../workspaces/contents.md#filling) | Guest agent |
+| 7 | Wait for the add-ons to pass their checks | Proxy |
+| 8 | Create the containers | Guest agent, when the proxy asks |
 
-With `--local`, `afakt` takes the steps of the server and the worker.
+With `--local`, `afakt` takes the steps of the server and the worker, except for the choice of a worker.
 
-The supervisor reports the end of step 7, and the server records the workload as `created`. It uses memory, although nothing of the spec runs yet. The start follows by itself, as a separate call to the guest (proposed). In an `agent` workload, the main container is missing until the launch, because its command comes from there (proposed). `create` prints the ID after step 2, and `--wait` makes it wait until the main containers run, or until step 7 for an `agent` workload (proposed).
+The supervisor reports the end of step 8, and the server records the workload as `created`. It uses memory, although nothing of the spec runs yet. The start follows by itself, as a separate call to the guest (proposed).
+
+**`create` prints the ID after step 2,** so it returns at once, even if every worker is busy. `--wait` makes it wait until the main containers run (proposed). `view` and `list` show what a `waiting` workload waits for.
 
 ### Warm pool
 
 Because booting takes time, a worker keeps virtual machines ready before anybody asks (proposed):
 
 - **They're alike in groups.** A group has one set of container images, one CPU architecture, one hypervisor, and one size (proposed). A workload with any other container image boots a machine of its own. For each group, the worker keeps at least one free machine, unless its configuration says otherwise. On macOS there's no pool (proposed), because each disk that arrives after the boot takes over a second.
-- **A claim takes one out of the pool,** and the worker boots a replacement at once. Until then, nothing of any workload has run in the machine, so the claim fixes which agent it serves. Workers never return a machine to the pool, because processes, memory, and secrets of the workload could still be in it.
+- **A claim takes one out of the pool,** and the worker boots a replacement at once. Until then, nothing of any workload has run in the machine, so the claim fixes which workload it serves. Workers never return a machine to the pool, because processes, memory, and secrets of the workload could still be in it.
 - **After 1 hour, a free machine is too old,** and the worker replaces it. That way, new images get into the pool.
 - **They're for new workloads and for resumed workspaces.** An `exited` workload that starts again boots a machine of its own, because its disks have to be there at boot.
-- **They count against what the worker can run,** as machines with a workload do.
+- **They don't take room on the worker.** The scheduler ignores them, and the worker gives them up when a workload needs their memory. Whether a machine in the pool would help isn't a reason to choose a worker either.
 - **If no machine fits,** the worker boots one. That only takes longer.
 
 ## Start
 
-`start` works from `created`, where `create` already does it by itself (proposed), and from `exited`. An `exited` workload first gets a new virtual machine (proposed): the worker starts a new supervisor on the same folder, and that boots with the disks from the last run. The host stays the same, because the disks are there.
+`start` works from `created`, where `create` already does it by itself (proposed), and from `exited`. An `exited` workload first gets a new virtual machine (proposed). It's `waiting` again until its worker has room, and no other worker can take it, because the disks from the last run are there. Then a new supervisor boots on the same folder.
 
-The proxy then runs the reconcile loop, with the order from [Workload model](model.md#containers). For each container, the proxy has the guest agent start it. Once the main containers run, the supervisor reports it and the state becomes `idle`, or `busy` with a launch.
+The proxy then runs the reconcile loop, with the order from [Workload model](model.md#containers). For each container, the proxy has the guest agent start it. Once the main containers run, the supervisor reports it and the state becomes `running`.
 
 - **Init containers run after each boot** (proposed), so at each `start` of an `exited` workload, and as after a resume. An init container has to work when its own results are already there.
 - **Containers keep their files.** The main process runs again on the same root filesystem.
-- **`start --hold` runs `catatonit` in place of the main process** (proposed), for somebody who only wants to look at the files. An `agent` workload has no command of its own, so without a launch it only starts that way. It's `idle` then, and a launch can't claim it: it gets `workload-busy` until a `stop`, or until afakt [stops the workload](../workspaces/suspend-and-resume.md#auto-suspend-delay) after 5 minutes without use (proposed).
+- **`start --hold` runs `catatonit` in place of the main process** (proposed), for somebody who only wants to look at the files. Without use, afakt [stops the workload](../workspaces/suspend-and-resume.md#auto-suspend-delay) after 5 minutes (proposed). A launcher's [hold](launchers.md#a-hold) is something else: it delays the start.
+- **A launcher can give a start another command** (proposed), for example for the next message to an agent. The record of that start has it, and the spec stays the same.
 - **`start -c NAME`** starts one stopped container in a workload that runs.
 - **`start -a`** connects to the output of the default container, and `-i` also to its input.
 - **Each boot of a workload uses the same [set of VM images](vm-images.md#which-set-a-workload-gets)** (proposed), because the system disk only fits that one.
@@ -208,7 +208,7 @@ Before the main process starts, `run` connects to it (proposed). That way, the p
 
 ## Launches
 
-A workload's main process can be any program. When it runs an agent, that's a launch, and [Agent execution](../agents/execution.md#a-repository) has its steps. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
+A workload's main process can be any program, and an agent is one of them. An agent launch is a record of the agents layer, which creates an ordinary workload for it. [Agent execution](../agents/execution.md#from-the-agent-to-the-result) has the steps, and [What workloads offer to launchers](launchers.md) has the operations that it uses. [Launches that follow each other](../agents/execution.md#launches-that-follow-each-other) compares a new workload with a new start of the same one.
 
 ## Stop and pause
 
@@ -216,18 +216,18 @@ A workload's main process can be any program. When it runs an agent, that's a la
 | --- | --- | --- |
 | `stop` | `TERM` to the main containers, then to the sidecars in reverse order. `KILL` for what's left after the grace period. Then the virtual machine stops, as after an [exit](#exit) | `exited`, with outcome `stopped` |
 | `stop -c NAME` | The same for one container | Unchanged while another main container runs. After the last one, `exited` |
-| `restart` | `stop`, then `start`, in a new virtual machine | `idle` |
+| `restart` | `stop`, then `start`, in a new virtual machine | `running` |
 | `restart -c NAME` | Stops and starts one container in the running virtual machine | Unchanged |
 | `kill` | A signal to all main processes and sidecars, `KILL` by default. `-s` picks another. The restart policy applies afterwards | Depends on the policy |
 | `pause`, `unpause` | Freeze all processes in the containers, or let them go on | Unchanged. The condition `Paused` is true |
 
 - **`stop` frees the memory and keeps the files.** The ID is still valid, and `start`, `logs`, and `diff` work. [Container processes](container-init.md#operations-on-an-ended-workload) has the whole list. Services of [add-ons](add-ons.md) such as Docker end too.
-- **`stop` refuses while a launch runs,** unless the caller adds `--allow-busy`. The launch then ends as cancelled. `restart` isn't possible for a launch, because that takes a new one.
+- **`stop` and `restart` refuse while a launcher [uses the workload alone](launchers.md#exclusive-use),** as the agents layer does for each launch. With `--force`, they work, and the launcher finds out how the workload ended. A restarted workload doesn't continue the launch.
 - **The grace period** is `termination_grace` from the spec, 10 seconds by default, or `-t`. Neither can be more than 60 seconds (proposed).
 - **`restart -c NAME`** raises `restart_count`, and ends the commands in that container.
 - **`kill -s` takes** `INT`, `TERM`, `KILL`, `HUP`, and `WINCH`. With `--exec ID`, the signal goes to a command and not to a container.
 - **`KILL` ends the whole container,** commands from `exec` included, because the kernel ends everything in it with its first process.
-- **`pause` uses the [freezer](https://docs.kernel.org/admin-guide/cgroup-v2.html) of cgroups,** as Docker does. It also freezes commands and launches in the container, and a new `exec` there fails with `container-paused`.
+- **`pause` uses the [freezer](https://docs.kernel.org/admin-guide/cgroup-v2.html) of cgroups,** as Docker does. It also freezes commands in the container, and a new `exec` there fails with `container-paused`.
 - **A paused workload still costs memory.** The virtual machine, the guest agent, the guest connection, and the clocks of the lease go on. The `idle_timeout` counts too.
 
 These actions sound alike, and differ in what's left:
@@ -263,7 +263,7 @@ When a main process ends, its container ends. If the restart policy requires it,
 
 **The exit code** of the whole workload is the one of the default container. `run` returns it, and `wait` prints it.
 
-`active_deadline` counts from the last `start` (proposed). When it passes, afakt stops the workload, and the outcome is `failed`.
+`active_deadline` counts from the worker's claim of the last `start`, so waiting doesn't use it up (proposed). After that time, the supervisor stops the workload, even without a connection to the worker or the server, and the outcome is `failed`.
 
 ### Wait
 
@@ -305,26 +305,27 @@ A lease limits the life of a workload. When the first of these runs out, afakt t
 
 | Limit | Counts | Change it with |
 | --- | --- | --- |
-| `ttl`, the time to live | From creation, always | `update --ttl` |
+| `ttl`, the time to live | From the first claim by a worker, always. With `--local`, from creation | `update --ttl` |
 | `idle_timeout` | From the last use | `update --idle-timeout` |
 
-- **In use** means that a launch, a command from `exec` or `shell`, or a main process runs, or that somebody has the editor open (proposed). A container with `hold` doesn't count, and neither does a paused or an `exited` workload. An app that waits for requests is in use, which leaves the `ttl` to end it.
+- **In use** means that a command from `exec` or `shell` or a main process runs, or that somebody has the editor open (proposed). A container with `hold` doesn't count, and neither does a paused or an `exited` workload. An app that waits for requests is in use, which leaves the `ttl` to end it.
 - **The supervisor enforces both limits.** It keeps them on disk, and they work while the worker is down. A workload has no supervisor before its first boot, and none while it's `exited`. The server watches both limits then (proposed). With `--local`, nobody does: an `exited` workload only takes disk space there, and stays until a `delete`.
-- **In the code, the lease has no states of its own.** Users and launches only see the state of the workload.
+- **A `waiting` workload doesn't use up its lease.** A later wait doesn't stop the `ttl`, which goes on once it has begun.
+- **In the code, the lease has no states of its own.** Users and launchers only see the state of the workload.
 - **The lease generation** is a counter in the workload's record. It goes up at each boot, when a new worker takes over the workload, and at the termination. For each write that a guest causes, the database compares that number. It refuses an older one. That stops a worker that has lost its workload without noticing it.
 
 ## Termination
 
 Use `delete` to terminate a workload. It also stops a running workload, along with everything in it. It doesn't ask for a confirmation, because it deletes only the workload that you name. In order:
 
-1. The server sets the state to `terminating`. From here on, launches and commands can't get in.
+1. The server sets the state to `terminating`. From here on, starts and commands can't get in.
 2. The worker passes the request to the supervisor, which sets a timer. Then it sends the guest a request to shut down.
 3. The workload ends as after an [exit](#exit): the processes in the guest end, and the guest saves its disks. Step 3 of that list isn't necessary for a discarded workspace. After the save, the guest answers. **The answer means that the files are safe.**
 4. When the answer or the timer comes, the supervisor destroys the virtual machine.
 5. The worker deletes the system and scratch disks, and the disks of a discarded workspace.
 6. The server records the workload as `terminated`. A discarded workspace becomes `deleted`, and any other one `suspended` (proposed).
 
-An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply to it.
+An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply to it. A `waiting` one that has never run has no disks either, so it's `terminated` at once.
 
 | Limit | Value |
 | --- | --- |
@@ -351,7 +352,7 @@ An `exited` workload has no virtual machine anymore, so steps 2 to 4 don't apply
 | `until=TIME` | Those that are older |
 | `type=TYPE` | Those of one type |
 | `label=KEY=VALUE` | Those with the label |
-| `state=idle` | Also those that are `idle`, such as a forgotten one for `shell`. No other filter adds workloads |
+| `state=running` | Also those that are `running`, such as a forgotten one for `shell`, except for those that a launcher [uses alone](launchers.md#exclusive-use). No other filter adds workloads |
 
 The workspaces stay, as after a `delete`. With `--local`, all files go (proposed).
 
@@ -375,16 +376,17 @@ A workload is `lost` when afakt can't tell anymore what's in the virtual machine
 
 | Cause | How afakt notices |
 | --- | --- |
-| The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing |
+| The supervisor ended without writing down how | Its lock on the workload's folder is free, and the [record of the end](supervision.md#adoption) is missing. This only counts from `created` on. Before that, no command has run, and the worker prepares the workload again |
 | The connection to the guest broke | The guest hasn't come back for 30 seconds |
 | The guest rebooted (proposed) | It returns with another boot ID |
 | The proxy or the hypervisor process ended | The supervisor sees it |
-| The host failed | Its worker finds the free lock after a restart. If the host doesn't come back, an operator removes it from the server (proposed) |
+| The host failed | Its worker finds the free lock after a restart. If the host doesn't come back, somebody [removes the worker with its workloads](scheduling.md#commands-for-workers) (proposed) |
 | A quarantine ended with a destroy | The supervisor did it |
 
 - **`lost` is final.** afakt doesn't start the workload again by itself, because it can't tell which work already happened.
 - **Its workspace is `lost` too,** if it's `attached` (proposed). [Workspace architecture](../workspaces/index.md#life-of-a-workspace) says why.
-- **If a removed host comes back,** the server refuses its worker. The worker then destroys the virtual machines that still run there, and keeps their disks (proposed).
+- **A silent worker alone doesn't make a workload `lost`.** It may still be working, and shows as unreachable. Only a person can end it, with [`delete --force`](scheduling.md#commands-for-workers) (proposed).
+- **If a removed host comes back,** the server tells its worker so. The worker destroys the virtual machines that still run there, but keeps their disks. Then it registers as a new one (proposed).
 - **The disks and logs stay until somebody deletes the workload,** when the host still has them. Neither a worker nor a later command removes them on its own (proposed).
 
 ## Compared with Docker
@@ -412,7 +414,8 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 - After an end and a `start`, the ID, the files, and Docker's images are the same. The boot ID isn't.
 - A worker that restarts finds an `exited` workload as `exited`, and not as `lost`.
 - With a paused container, the guest agent still answers after more than 30 seconds, and `exec` works in another container.
-- Of two launches that claim the same workload at once, one gets `workload-busy`.
+- `create` prints the ID while every worker is busy. The workload is `waiting`, and its `ttl` hasn't begun.
+- Of two calls that `start` the same `exited` workload at once, one gets `workload-busy`.
 - A launch of another agent never gets the workload, even if it's `exited`. The agents layer checks that from its own records, as [new workload for another agent](../../../../../../requirements/server/other-agent-new-workload.yaml) requires.
 - A guest refuses a disk with an older disk generation, and the server refuses a write with an older lease generation.
 
@@ -430,11 +433,8 @@ The commands work as in Docker, except for this. `kubectl` is further away: it h
 ## Open questions
 
 - **Does an ended workload start again under the same ID, on all its disks?** Recommendation: yes, as described. `exec` after the end then only takes a `start`, and `/tmp` and installed packages are still there. The other choice is to end the workload for good and continue the workspace in a new one. That's one way less to continue, but it loses those files, and a local workload has no workspace resource to continue with.
-- **Do `idle` and `busy` become one state, `running`?** A launch doesn't wait in a running workload anymore. The difference only says whether an agent works in it. The launch's own record says that too. Recommendation: yes. `exec` still needs `--allow-busy` during a launch.
-- **When does an agent's program end that waits for the next message?** The workload keeps its memory until then. Recommendation: after 5 minutes, as with the auto-suspend delay. The price is a boot before the next answer. Nobody has measured how often people come back later than that.
-- **Which way does the next launch of an agent take?** Recommendation: start the same workload again while it's there. After that, create a new workload, as in [Launches](#launches). A new workload each time would be simpler, and would pack and unpack the disks for each message that comes a little late.
 - **When does a workload count as in use?** Recommendation: as [Lease](#lease) proposes, because neither the idle timeout nor a suspend then ends a program that somebody started on purpose.
-- **Is quarantine a state or a condition?** Recommendation: a state, as proposed under [States](#states). A launch claims its workload by the state, so it can't get into a workload in quarantine.
+- **Is quarantine a state or a condition?** Recommendation: a state, as proposed under [States](#states). Each change of a workload looks at the state first, so nothing can start in one that's in quarantine.
 - **Do `kill` and `pause` need a Temporal workflow?** Recommendation: no, for containers. They should work at once. Only `unpause` waits for its audit record, because the others take something away. Ending or pausing the virtual machine always goes through the worker.
 - **Which labels can a filter find?** `prune` and `list` filter by label, but the spec has no field for labels yet. Recommendation: add `labels` to the spec together with the filter.
 - **What does the server call the end of a workload in its API?** Recommendation: `terminate`, like the states. The command stays `delete`, as people know it from Docker and Kubernetes.

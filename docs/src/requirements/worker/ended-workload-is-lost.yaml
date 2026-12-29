@@ -17,7 +17,7 @@ x-afakt-verification:
   while-running:
     method: test
     level: part
-    shows: The supervisor of a `created` workload gets a `SIGKILL`, and so do those of an `idle` and a `busy` one. Within a minute, the server shows each of them as `lost`.
+    shows: The supervisor of a `created` workload gets a `SIGKILL`, and so does the one of a `running` workload. Within a minute, the server shows both as `lost`.
   worker-was-away:
     method: test
     level: part
