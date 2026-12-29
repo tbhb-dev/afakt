@@ -218,7 +218,8 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server.Stops = &stopsFake{stops: nil, grace: 0, err: ask.fails}
 	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
 	server.Requests, server.Checks = new(Requests), health.Checks{}
-	server.Webhook = http.NotFoundHandler()
+	server.Webhook, server.Version = http.NotFoundHandler(), "test"
+	server.Web = func(_, version http.Handler) http.Handler { return version }
 	recorder := httptest.NewRecorder()
 
 	handler, err := server.routes(t.Context(), slog.New(slog.DiscardHandler))
@@ -226,6 +227,11 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 		t.Fatal(err)
 
 		return recorder, ""
+	}
+
+	// Only the web UI's listener has this route.
+	if route == "/api/v1/version" {
+		handler = server.web(t.Context())
 	}
 
 	if ask.stopping {
@@ -345,7 +351,8 @@ func verifyQuery(t *testing.T, method, route string, contract operation) {
 	}
 }
 
-// Each operation of the contract goes to the server's handler, which has to have it.
+// Each operation of the contract goes to the server's handler, which has to have it. The
+// version goes to the handler of the web UI's listener, the only one with that route.
 func TestContract(t *testing.T) {
 	t.Parallel()
 
@@ -375,6 +382,23 @@ func TestContract(t *testing.T) {
 			verify(t, checker, method, route, operation)
 			verifyQuery(t, method, route, operation)
 		}
+	}
+}
+
+// The web UI's listener answers about health in the same shape as the API: each name, also
+// one that nobody knows, with true or false.
+func TestWebHealth(t *testing.T) {
+	t.Parallel()
+
+	server := new(Server)
+	server.Checks = health.Checks{"nameNobodyKnows": func(context.Context) bool { return false }}
+	server.Web = func(health, _ http.Handler) http.Handler { return health }
+	recorder := httptest.NewRecorder()
+	server.web(t.Context()).ServeHTTP(recorder,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v1/health", nil))
+
+	if body := recorder.Body.String(); body != `{"nameNobodyKnows":false}` {
+		t.Error(recorder.Code, body)
 	}
 }
 

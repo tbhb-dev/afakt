@@ -58,8 +58,9 @@ type Server struct {
 	Workers  WorkerService // Nil without the lock on the database.
 	Launches app.Service
 	Webhook  http.Handler
-	// Web alone answers at WebAddresses, the web UI's host:port pairs.
-	Web          http.Handler
+	// Web makes what answers at WebAddresses, the web UI's host:port pairs, from the
+	// handlers of its open routes.
+	Web          func(health, version http.Handler) http.Handler
 	WebAddresses []string
 	Pull         func(ctx context.Context, reference string) (digest string, err error)
 	// OpenPart opens a file of an image that Pull has checked. It's empty when Pull is.
@@ -259,8 +260,16 @@ func (s *Server) serveAll(
 		go func() { done <- ServeListener(ctx, log, listener, handler, s.Checks) }()
 	}
 
-	for _, listener := range web {
-		go func() { done <- health.Run(ctx, log, listener, health.Server(s.Web), "listening for the web UI") }()
+	if len(web) > 0 {
+		// Every address shares it, so that only one run of the checks happens at a time.
+		open := s.web(ctx)
+		for _, listener := range web {
+			srv := health.Server(open)
+			// Otherwise net/http answers OPTIONS * itself, without the listener's checks.
+			srv.DisableGeneralOptionsHandler = true
+
+			go func() { done <- health.Run(ctx, log, listener, srv, "listening for the web UI") }()
+		}
 	}
 
 	var result error

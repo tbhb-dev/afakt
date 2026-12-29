@@ -143,10 +143,64 @@ func run(
 	return tcp, stop, ended
 }
 
-// The web UI's addresses get its handler and no route of the API. A server that can't open
-// each of them ends, and leaves none open.
+// The web UI's addresses get what its handler makes of the open routes, and no route of the
+// API. All of them share it. The API has no route for the version. A server that can't open
+// each address ends, and leaves none open.
 func TestServeWeb(t *testing.T) {
 	t.Parallel()
+
+	first, second := freeAddress(t), freeAddress(t)
+	api, _, _ := newAPI("127.0.0.1", "")
+	made := 0
+	api.Web, api.WebAddresses = func(_, version http.Handler) http.Handler {
+		made++
+
+		return version
+	}, []string{first, second}
+	tcp, stop, _ := run(t, api, new(strings.Builder))
+
+	for _, address := range []string{first, second} {
+		status, body := ask(t, tcpNetwork, address, "GET /api/v1/version")
+		if status != http.StatusOK || !strings.HasPrefix(body, `{"version":"`+apiVersion+`"}`) {
+			t.Error("the web UI's address:", status, body)
+		}
+
+		// Without the listener's option, net/http answers this itself, with an empty body.
+		if _, body := ask(t, tcpNetwork, address, "OPTIONS *"); !strings.Contains(body, "version") {
+			t.Error("OPTIONS * didn't reach the web UI's handler:", body)
+		}
+	}
+
+	if status, _ := ask(t, tcpNetwork, tcp, "GET /api/v1/version"); status != http.StatusNotFound {
+		t.Error("the API has the version:", status)
+	}
+
+	stop()
+
+	if made != 1 {
+		t.Errorf("%d handlers for two addresses, so their runs of the checks could overlap", made)
+	}
+
+	api, _, _ = newAPI("127.0.0.1", "")
+	// The second one finds the port in use.
+	api.Web = func(_, version http.Handler) http.Handler { return version }
+	api.WebAddresses = []string{first, first}
+
+	err := api.Serve(t.Context(), slog.New(slog.DiscardHandler))
+	if err == nil || !strings.Contains(err.Error(), first+" of server.web_addresses") {
+		t.Fatal("want an error that names the setting and the address:", err)
+	}
+
+	var dialer net.Dialer
+
+	_, err = dialer.DialContext(t.Context(), "tcp", first)
+	if err == nil {
+		t.Error("the first listener is still open")
+	}
+}
+
+func freeAddress(t *testing.T) string {
+	t.Helper()
 
 	var listening net.ListenConfig
 
@@ -154,37 +208,12 @@ func TestServeWeb(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 
-		return
+		return ""
 	}
 
-	address := free.Addr().String()
 	requireOK(t, free.Close())
 
-	api, _, _ := newAPI("127.0.0.1", "")
-	api.Web, api.WebAddresses = http.NotFoundHandler(), []string{address}
-	_, stop, _ := run(t, api, new(strings.Builder))
-
-	if status, _ := ask(t, "tcp", address, "GET /api/v1/health"); status != http.StatusNotFound {
-		t.Error("the web UI's address answered", status)
-	}
-
-	stop()
-
-	api, _, _ = newAPI("127.0.0.1", "")
-	// The second one finds the port in use.
-	api.Web, api.WebAddresses = http.NotFoundHandler(), []string{address, address}
-
-	err = api.Serve(t.Context(), slog.New(slog.DiscardHandler))
-	if err == nil || !strings.Contains(err.Error(), address+" of server.web_addresses") {
-		t.Fatal("want an error that names the setting and the address:", err)
-	}
-
-	var dialer net.Dialer
-
-	_, err = dialer.DialContext(t.Context(), "tcp", address)
-	if err == nil {
-		t.Error("the first listener is still open")
-	}
+	return free.Addr().String()
 }
 
 // ask sends a request without a body, and returns the answer's status and body.

@@ -677,7 +677,7 @@ deps:
   s_wire: {mayDependOn: [api_guest, s_guestconn, s_wire]}
   s_wirecheck: {mayDependOn: [api_guest, s_wire, s_wirecheck], canUse: [jsonschema_go]}
   s_guestrules: {mayDependOn: [api_guest, s_wire, s_guestrules]}
-  s_health: {mayDependOn: [s_health]}
+  s_health: {mayDependOn: [s_health], canUse: [rapid]}  # Only a test can use it.
   s_httphead: {mayDependOn: [s_httphead]}
   s_testkit: {mayDependOn: [s_testkit], canUse: [testscript]}
   s_program:

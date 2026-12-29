@@ -37,14 +37,16 @@ The web listener has **a router of its own, with a closed list.** It never passe
 | --- | --- |
 | `GET /assets/…` | A file of the page. Its name has a hash, so browsers keep it for a year |
 | `GET /api/v1/health` | Which of the server's checks pass |
-| `GET /api/v1/version` | The server's version (new) |
+| `GET /api/v1/version` | The server's version |
 | `GET /api/v1/llm-profiles` | The list of LLM profiles |
 | Any other path below `/api/` or `/assets/` | `404` |
 | `GET` of any other path | The page. For an address that it doesn't know, the app itself shows that nothing is there |
 | Any other method | `405` |
 
-- **Both listeners use the same handler for a route.** A command and the browser then get the same answer, and nobody writes it twice.
-- **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included. Without a sign-in, anyone in the private network can send them without a limit.
+- **A route that both listeners have gives the same answer on both,** so nobody writes it twice.
+- **The version's route is on the web listener alone,** because the API doesn't check `Host` on its TCP address. Any website could read the version there, and commands on the socket already have `GET /api/v1/server`.
+- **The web listener reuses the answer of the health route for one second.** Each request would otherwise run every check again, the database included. Without a sign-in, anyone in the private network can send them without a limit. The price is that for up to a second, the answer can still say that all is well after a service has stopped.
+- **For the web listener, the checks get three seconds in total,** and each one that hasn't passed by then counts as failed. A check that hangs past the limit also delays the next run until it returns.
 - **The listener refuses every route outside this table.** Opening another one needs its own security review, because launches, workloads, and secrets say much more than this list.
 - **The health route checks the server's files and external services,** such as a PostgreSQL database. It leaves out built-in services because they stop with the server.
 - **The list of LLM profiles has the ID and the name of each secret,** and never its value or its account. Requests about secrets themselves stay on the Unix socket, and so does every use of a profile.
@@ -75,14 +77,15 @@ The policy has no hash and no `unsafe-inline`, because all scripts and styles ar
 
 ### Workloads
 
-**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, and each address of its own computer. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the computer's own.
+**A workload can connect to the web UI only if a person opened a way for it.** The [supervisor](../workloads/network-egress.md) refuses loopback, the tailnet's range, private addresses, each address of its own computer, and every other address in one of that computer's networks. A person can make an exception with `--allow-private ADDRESS:PORT`, but only for a private IPv4 address that isn't the computer's own.
 
 | Address of the web UI | Can a workload connect to it? |
 | --- | --- |
 | An address of the workload's own computer | No, not even with the exception |
 | On the tailnet | No, not even with the exception |
 | Any other private IPv4 address, such as one of an ingress gateway, or of a container on the same computer | Only if a person allowed this address and port for the workload |
-| A public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the workload's computer |
+| A public address in one of the computer's own networks | No, not even with the exception |
+| Any other public address, such as one of an ingress gateway | Yes, without an exception, if the gateway lets in the workload's computer |
 
 **For that reason, an ingress gateway offers the web UI only at a tailnet address or a private one,** and its name leads only there. A check of the sender's address isn't enough, because the workload's computer is in the private network itself.
 

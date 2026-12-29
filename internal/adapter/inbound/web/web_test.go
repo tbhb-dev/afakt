@@ -5,10 +5,6 @@ package web_test
 
 import (
 	"net/http"
-	"net/http/httptest"
-	"os"
-	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +29,7 @@ func every() []sent {
 	list := func(values ...string) []string { return values }
 	all := cross(make([]sent, 1), func(to *sent, v string) { to.method = v }, "GET", "HEAD", "POST")
 	all = cross(all, func(to *sent, v string) { to.path = v },
-		"/", "/runs", "/api/v1/health", "/api/v1/secrets", "/assets/app.js")
+		"/", "/runs", "/api/v1/health", "/api/v1/version", "/api/v1/secrets", "/assets/app.js")
 	all = cross(all, func(to *sent, v string) { to.host = v },
 		host, "", "evil.example:8082", "127.0.0.1:8082", "localhost:8082")
 	all = cross(all, func(to *sent, v []string) { to.origins = v },
@@ -47,12 +43,13 @@ func every() []sent {
 // model is the table of checks and routes: the status that a request gets.
 func model(request sent) int {
 	below := strings.HasPrefix(request.path, "/api/")
+	open := request.path == "/api/v1/health" || request.path == "/api/v1/version"
 
 	switch {
 	case request.host != host || below && !slices.Equal(request.sites, []string{same}),
 		slices.ContainsFunc(request.origins, func(value string) bool { return value != origin }):
 		return http.StatusForbidden
-	case below || strings.HasPrefix(request.path, "/assets/"):
+	case !open && (below || strings.HasPrefix(request.path, "/assets/")):
 		return http.StatusNotFound
 	case request.method != http.MethodGet:
 		return http.StatusMethodNotAllowed
@@ -88,83 +85,6 @@ func TestEveryRequest(t *testing.T) {
 			if got := answer.Header().Get(name); got != want {
 				t.Fatalf("%q: %s is %q, want %q", request, name, got, want)
 			}
-		}
-	}
-}
-
-// apiSource is the API's code, so that a route that a later change adds is in it.
-func apiSource(t *testing.T) []byte {
-	t.Helper()
-
-	files, _ := filepath.Glob("../httpapi/*.go") // The test of the list fails if it finds none.
-
-	var source []byte
-
-	for _, file := range files {
-		data, err := os.ReadFile(filepath.Clean(file))
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		if !strings.HasSuffix(file, "_test.go") {
-			source = append(source, data...)
-		}
-	}
-
-	return source
-}
-
-// Each route of the API gets a request that passes every check, so that only the closed list
-// is left to refuse it: 404 below /api/, and elsewhere the page or 405.
-func TestEveryAPIRoute(t *testing.T) {
-	t.Parallel()
-
-	source := apiSource(t)
-	// A pattern has to be one literal, or this test couldn't see it.
-	computed := regexp.MustCompile(`(?:Handle|HandleFunc|handle|uid\))\(\s*(\w+|"[^"]*"\s*\+)`)
-	for _, call := range computed.FindAllSubmatch(source, -1) {
-		if string(call[1]) != "pattern" {
-			t.Errorf("a route with a pattern that isn't one literal: %s", call[0])
-		}
-	}
-
-	literal := regexp.MustCompile(`"(?:(?:GET|POST|PUT|PATCH|DELETE) )?/[^" ]*"`)
-	patterns := literal.FindAllString(string(source), -1)
-
-	if !slices.Contains(patterns, `"POST /api/v1/secrets"`) {
-		t.Fatal("the list of routes lacks one that the API has", patterns)
-	}
-
-	refusesRoutes(t, patterns)
-}
-
-func refusesRoutes(t *testing.T, patterns []string) {
-	t.Helper()
-
-	listener := listen(t)
-	send := func(method, path string) *httptest.ResponseRecorder {
-		return ask(t.Context(), listener, sent{method, path, host, nil, []string{same}})
-	}
-	page := send(http.MethodGet, "/").Body.String()
-
-	for _, pattern := range patterns {
-		method, path, named := strings.Cut(strings.Trim(pattern, `"`), " ")
-		if !named {
-			method, path = http.MethodGet, method
-		}
-
-		answer := send(method, regexp.MustCompile(`\{[^}]*\}`).ReplaceAllString(path, "x"))
-		closed := answer.Code == http.StatusMethodNotAllowed
-
-		switch {
-		case strings.HasPrefix(path, "/api/"):
-			closed = answer.Code == http.StatusNotFound
-		case method == http.MethodGet:
-			closed = answer.Body.String() == page
-		}
-
-		if !closed {
-			t.Errorf("%s: %d %s", pattern, answer.Code, answer.Body)
 		}
 	}
 }

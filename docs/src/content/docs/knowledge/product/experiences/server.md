@@ -79,7 +79,7 @@ Failed checks come first, and the others follow in the order of the catalog.
 | Loading | No answer has arrived | Asking the server | Nothing. No check looks passed or failed yet |
 | Passed | Every check is `true` | 3 of 3 checks pass | The checks |
 | Failed | At least one check is `false`. The status is still 200 | 1 of 3 checks fails | The failed checks with their meaning and help, then the others |
-| Empty | The answer is `{"status":"ok"}`, because the server has nothing to check | The server answers | It has no checks |
+| Empty | The answer is `{}`, because the server has nothing to check | The server answers | It has no checks |
 | Half | One of the two routes fails | The part that arrived | Version unknown, or checks unknown |
 | Error | Both routes fail, and there's no older answer | The server doesn't answer | How to [start it](../../engineering/faults/server-crash.md#what-to-do) on its own computer |
 | Stale | A refresh fails, and there's an older answer | No answer since 14:05 | The old results. They no longer have the marks for passed and failed |

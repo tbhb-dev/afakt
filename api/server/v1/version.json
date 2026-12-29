@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.afakt.dev/server/v1/version.json",
+  "title": "The server's version, as the web UI reads it",
+  "$defs": {
+    "ServerVersion": {
+      "description": "The version of the server, and nothing else.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version"],
+      "properties": {
+        "version": {"description": "The version of afakt.", "type": "string", "minLength": 1, "maxLength": 128}
+      }
+    }
+  }
+}

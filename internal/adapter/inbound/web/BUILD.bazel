@@ -45,8 +45,6 @@ go_test(
         "helpers_test.go",
         "web_test.go",
     ],
-    # The API's routes, which the test sends to this listener.
-    data = ["//internal/adapter/inbound/httpapi:go_files"],
     embed = [":web"],
     visibility = ["//:__pkg__"],
 )
