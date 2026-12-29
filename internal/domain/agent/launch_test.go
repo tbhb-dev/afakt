@@ -286,7 +286,8 @@ func TestAllows(t *testing.T) {
 	}
 
 	for _, item := range cases {
-		list, err := agent.ParseAllowedCommands(item.List)
+		// JSON can't hold a byte that isn't UTF-8, so BYTE stands for one.
+		list, err := agent.ParseAllowedCommands(strings.ReplaceAll(item.List, "BYTE", "\xff"))
 		if (err != nil) != item.Broken || agent.Allows(list, item.Call) != item.Allowed {
 			t.Errorf("%q with %.99s: want %v, got %v", item.Call, item.List, item.Allowed, err)
 		}
