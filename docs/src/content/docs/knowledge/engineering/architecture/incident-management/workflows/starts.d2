@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+classes: {
+  other: {
+    style.stroke-dash: 5
+  }
+}
+
+direction: right
+
+service: Work service {
+  class: other
+}
+report: Report
+incident: Incident
+review: Review {
+  class: other
+}
+change: Change {
+  class: other
+}
+item: Work item {
+  class: other
+}
+question: Question {
+  class: other
+}
+problem: Problem {
+  class: other
+}
+release: Release {
+  class: other
+}
+
+service -> report: "report accepted"
+service -> incident: "incident opens"
+report -> service: "effect seen"
+incident -> review: "each containment"
+incident -> change: "step or undo"
+incident -> item: "repair or gap"
+incident -> question: "only the\noperator knows"
+incident -> release: "withdrawal"
+incident -> problem: "unknown cause"

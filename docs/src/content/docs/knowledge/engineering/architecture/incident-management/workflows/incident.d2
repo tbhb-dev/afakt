@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+start: "" {
+  shape: circle
+  width: 20
+  height: 20
+}
+closed: closed {
+  style.double-border: true
+}
+dismissed: dismissed {
+  style.double-border: true
+}
+
+start -> responding: opens
+watching -> closing: "the day\nis over"
+waiting -> checking: "wait over"
+responding -> waiting: "outage outside,\nor a repair"
+responding -> handed-over: "no agent\ncan go on"
+checking -> handed-over: "third step\nwithout effect"
+acting -> handed-over: "needs the\noperator"
+responding -> dismissed: "not an incident"
+closing -> closed: "conditions hold"
+responding -> acting: "a step for\nthe server"
+handed-over -> responding: "answered, or\ngiven back"
+handed-over -> acting: "the operator\npicks a step"
+checking -> responding: "a check\nstill fails"
+acting -> checking: "step over"
+acting -> responding: "contained,\nor refused"
+watching -> responding: "a check\nfails again"
+checking -> watching: "every check\npasses"
