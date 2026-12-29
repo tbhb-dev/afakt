@@ -22,6 +22,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/domain/agent/commands.go
     names: [ParseAllowedCommands]
+  - file: internal/domain/agent/settings.go
+    names: [ValidateExecutionSettings, validCommands]
 ---
 
 # The hook has no usable command list

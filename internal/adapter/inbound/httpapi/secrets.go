@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strconv"
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
@@ -20,6 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/worker"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
@@ -54,9 +56,7 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 
 			writer.Header().Set("Cache-Control", "no-store")
 
-			if err == nil && status == http.StatusNoContent {
-				writer.WriteHeader(status)
-
+			if err == nil && writeUnencoded(writer, status, body) {
 				return
 			}
 
@@ -73,6 +73,30 @@ func secretRoutes(mux *http.ServeMux, log *slog.Logger, uid int) func(string, se
 			_ = json.NewEncoder(writer).Encode(body) //nolint:errchkjson // Only the API's types.
 		})
 	}
+}
+
+// rawBody is an answer of bytes that the server doesn't interpret.
+type rawBody []byte
+
+// writeUnencoded writes an answer that has no JSON: one without a body, or one of
+// raw bytes. It says whether this was one.
+func writeUnencoded(writer http.ResponseWriter, status int, body any) bool {
+	data, raw := body.(rawBody)
+
+	switch {
+	case status == http.StatusNoContent:
+		writer.WriteHeader(status)
+	case raw:
+		writer.Header().Set("Content-Type", "application/octet-stream")
+		writer.Header().Set("X-Content-Type-Options", "nosniff")
+		writer.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		writer.WriteHeader(status)
+		_, _ = writer.Write(data) // The caller has gone if this fails.
+	default:
+		return false
+	}
+
+	return true
 }
 
 // SecretService shows the records of secrets that aren't deleted.
@@ -117,6 +141,14 @@ var secretProblems = []struct {
 	{errNotAllowed, http.StatusForbidden, "not-allowed", "this is served only on " +
 		"the server's Unix socket, to its own user"},
 	{workload.ErrNotFound, http.StatusNotFound, "not-found", "no such workload"},
+	{worker.ErrNotFound, http.StatusNotFound, "worker-not-found", "no such worker"},
+	{worker.ErrStale, http.StatusPreconditionFailed, "revision-mismatch", "the worker " +
+		"changed or was replaced, so read it again"},
+	{errNoWorkerTag, http.StatusPreconditionRequired, "precondition-required", "If-Match " +
+		"needs the ETag from a read of the worker"},
+	{errNoWorkers, unavailable, "workers-unavailable", "this server holds no lock on its " +
+		"database, so it has no workers. Behind a connection pooler, start it with " +
+		"--postgres-direct-url"},
 	{llmprofile.ErrNotFound, http.StatusNotFound, "profile-not-found", "no such LLM profile"},
 	{llmprofile.ErrInvalidID, http.StatusNotFound, "id-prefix-mismatch", "not an LLM profile's ID"},
 	{llmprofile.ErrInvalidRef, http.StatusBadRequest, badRequest, "a name is PROVIDER:NAME"},
@@ -165,6 +197,13 @@ var secretProblems = []struct {
 		"the keychain, so the server didn't create the secret. Try again, and choose Always " +
 		"Allow if the Mac asks"},
 	{context.Canceled, unavailable, cancelled, "the request was cancelled"},
+	{workload.ErrContentTooLarge, tooLarge, "content-too-large", "an input has at most 8 MiB"},
+	{workload.ErrContentSize, http.StatusBadRequest, "content-size-mismatch", "the body " +
+		"doesn't have the length that size gives"},
+	{workload.ErrContentDigest, http.StatusBadRequest, "content-digest-mismatch", "the body " +
+		"doesn't have this digest"},
+	{workload.ErrContentBusy, http.StatusTooManyRequests, "content-writes-busy", "the server " +
+		"is storing four inputs already, so try again shortly"},
 	{agent.ErrLaunchUnavailable, unavailable, "temporal-unavailable", "Temporal didn't answer"},
 	{context.DeadlineExceeded, http.StatusGatewayTimeout, "timeout", "this took too long"},
 	{secret.ErrNoSecretStore, unavailable, storeDown, "this server can't " +
@@ -174,6 +213,16 @@ var secretProblems = []struct {
 		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
+	{workload.ErrContentStoreFull, http.StatusInsufficientStorage, "content-store-full", "the " +
+		"store for workload content is full. It has room again once content expires"},
+	{workload.ErrContentStoreUnavailable, unavailable, "content-store-unavailable", "the server " +
+		"can't use the store for workload content, see its log"},
+	{workload.ErrContentDamaged, http.StatusInternalServerError, "content-damaged", "stored " +
+		"content is damaged or gone"},
+	{
+		workload.ErrOutputOffset, http.StatusRequestedRangeNotSatisfiable, "output-offset-past-end",
+		"the offset is behind what's stored of the stream",
+	},
 	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
 		"checked token. As tbhb-agent, create a classic GitHub token with only read:packages " +
 		"and an end date. Store it as afakt-secret-create(1) describes, using a new name if " +

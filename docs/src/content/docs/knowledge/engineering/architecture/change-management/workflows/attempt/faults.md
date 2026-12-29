@@ -33,6 +33,7 @@ The change workflow starts it again, with the same ID. The new run reads the res
 | No step has begun | The first step |
 | A step has begun, but has no result | `LookAtStep`. If its agent is still at work, the workflow waits for the end of that launch first, for as long as [the step's time lasts](steps.md#an-agent-on-an-unreachable-worker). If the step has happened, its check follows, and otherwise the step fails |
 | The attempt has turned around | The way back of the newest step that isn't `undone` |
+| The newest step that has begun is `done`, and another one follows | That next step, with a new [permit](steps.md#before-each-step) |
 
 For that, the attempt's record keeps the time and the cause of the turn (proposed). A new run would otherwise go forward again.
 

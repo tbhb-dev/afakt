@@ -40,7 +40,5 @@ The workflows need more than the [problem model](../index.md) has today. Each is
 | Gap | Proposal |
 | --- | --- |
 | How do reviews keep to [the turn](problem/investigation.md#the-turn)? | `MayStart` gets one more condition. If the launch is about a problem, that problem has the turn |
-| Does a fix with a high risk need the operator? | Yes. An item from a problem [doesn't need a yes](../../work-management/origins.md#rights-of-each-origin) if the product then does again what it did before. A fix needs one all the same if it alters rights, reviews, checks, or limits, or if nobody can undo it by going back to the commit before. These are the facts that make the [risk](../../work-management/origins.md#risk-of-an-improvement) of an improvement `high` |
 | What are the [other items](problem/fixes.md#from-the-explanation-to-the-fixes) from an explanation, such as a new alarm? | Improvements. The same risks and limits apply, because they make the product do something new |
 | Which waits are missing? | The turn and the room for a fix, each with a limit of 1 day. A fix that's `done` but not in use everywhere gets 7 days, and the watch 90 |
-| What does the [reviewer of an explanation](../../work-management/workflows/review/reviewers.md#inputs-for-the-reviewer) get? | First every case with the data that's still there, and then the explanation with the earlier findings. The order is only an instruction, because both come in the same launch |

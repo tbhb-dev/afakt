@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright Tony Burns
+
+package records
+
+import (
+	"database/sql"
+
+	"go.tbhb.dev/afakt/internal/domain/workload"
+)
+
+// startStatusColumns are what became of a start, in the order of targets.
+const startStatusColumns = `worker_id, reservation_no, reserved_at, claimed_at, started_at,
+	finished_at, ended_at, stop_requested_at, stop_reason, outcome, reason, exit_code`
+
+// startStatus reads the columns that can be NULL until something happens to a start.
+type startStatus struct {
+	worker, stopReason, outcome, reason sql.NullString
+	reservation                         sql.NullInt64
+	exitCode                            sql.Null[int]
+	reserved, claimed, started          storedTime
+	finished, ended, stopRequested      storedTime
+}
+
+func (s *startStatus) targets() []any {
+	return []any{
+		&s.worker, &s.reservation, &s.reserved, &s.claimed, &s.started,
+		&s.finished, &s.ended, &s.stopRequested, &s.stopReason, &s.outcome, &s.reason, &s.exitCode,
+	}
+}
+
+// apply puts the values into the domain's record. publicID turns the worker's key
+// into its ID.
+func (s *startStatus) apply(
+	start *workload.Start, publicID func(prefix, identifier string) (string, error),
+) error {
+	// The database allows only positive reservation numbers.
+	start.Reservation = uint64(max(s.reservation.Int64, 0))
+	start.ReservedAt, start.ClaimedAt = s.reserved.Time, s.claimed.Time
+	start.StartedAt, start.FinishedAt, start.EndedAt = s.started.Time, s.finished.Time, s.ended.Time
+	start.StopRequestedAt, start.StopReason = s.stopRequested.Time, s.stopReason.String
+	start.Outcome, start.Reason = workload.Outcome(s.outcome.String), s.reason.String
+
+	if s.exitCode.Valid {
+		start.ExitCode = &s.exitCode.V
+	}
+
+	if !s.worker.Valid {
+		return nil
+	}
+
+	var err error
+
+	start.WorkerID, err = publicID("worker", s.worker.String)
+
+	return err
+}

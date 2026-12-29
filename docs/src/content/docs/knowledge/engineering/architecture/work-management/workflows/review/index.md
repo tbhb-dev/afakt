@@ -20,7 +20,7 @@ One run gets one version of something judged, by a reviewer who didn't make it. 
 
 | | |
 | --- | --- |
-| Started by | The workflow of the subject, as a child: [work item](../work-item/index.md), [goal](../goal/index.md), or [pull](../pull/index.md). The [overview](../index.md#who-starts-what) says which one |
+| Started by | The workflow of the subject, as a child: [work item](../work-item/index.md), [goal](../goal/index.md), [pull](../pull/index.md), [change](../../../change-management/workflows/change/index.md), [problem](../../../problem-management/workflows/problem/index.md), or [release](../../../release-management/workflows/release/index.md). For a containment, it's the one of the [incident](../../../incident-management/workflows/incident/index.md). The [overview](../index.md#who-starts-what) says which one |
 | ID | `review/REVIEW`, with the ID of the review's record. The record has the subject and its version |
 | Ends | With the review `finished` or `withdrawn` |
 | Starts | One agent for `review` at a time. It gets a second launch only to complete its verdict |
@@ -54,7 +54,7 @@ These pages have the rest:
 | `checking` | There's no verdict, or an invalid one | `choosing` | Counts a failed launch |
 | `choosing`, `asking`, `judging`, `checking` | The subject has a new version | `outdated` | Marks the review as `withdrawn` at once. If an agent is at work, the workflow stays for its verdict. It stores that one, but doesn't count it |
 
-**An outdated review doesn't stop its agent.** The starter opens the next review at once, with another agent, and doesn't wait. The agent can finish, and its verdict stays in the history without counting. If the pull or the item is over, the starter cancels the review instead, and the agent stops.
+**An outdated review doesn't stop its agent.** The starter opens the next review at once, with another agent, and doesn't wait. The agent can finish, and its verdict stays in the history without counting. If the pull is `closed` or the item is over, the starter cancels the review instead, and the agent stops.
 
 ## Open questions
 

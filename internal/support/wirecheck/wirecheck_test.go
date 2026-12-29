@@ -143,6 +143,12 @@ func golden() map[string]func(*wirecheck.Checker, []byte) error {
 		"Notification":          decoder[guestv1.Notification]("Notification"),
 		"ResultResponse":        decoder[guestv1.ResultResponse]("ResultResponse"),
 		"ErrorResponse":         decoder[guestv1.ErrorResponse]("ErrorResponse"),
+		"WorkspaceCheckoutParams": decoder[guestv1.WorkspaceCheckoutParams](
+			"WorkspaceCheckoutParams",
+		),
+		"WorkspaceCheckoutResult": decoder[guestv1.WorkspaceCheckoutResult](
+			"WorkspaceCheckoutResult",
+		),
 	}
 }
 

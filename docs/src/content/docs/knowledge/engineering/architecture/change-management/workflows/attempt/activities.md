@@ -45,7 +45,7 @@ This page lists what the [attempt workflow](index.md) calls, what it waits for, 
 | It waits for | Ends with | Limit |
 | --- | --- | --- |
 | A step by an outside system or a person | The answer | The step's own time limit, and then the attempt goes back |
-| A step by an agent | The launch's result | The launch's time limit, which is the rest of the step's time. If its worker doesn't report, [the open launch comes first](steps.md#an-agent-on-an-unreachable-worker) |
+| A step by an agent | The launch's result | The step's own time limit, and then the workflow [ends the launch](steps.md#steps-for-an-agent). If its worker doesn't report, [the open launch comes first](steps.md#an-agent-on-an-unreachable-worker) |
 | The merge of a pull | A wake after it, or after the pull workflow has [returned a failure](../../../work-management/workflows/pull/index.md#pulls-of-an-attempt) | The step's own time limit, and then the attempt goes back |
 | A check | A look with a clear answer, or a person's observation | The same |
 | The end of a restriction | Another look, every minute | 1 hour, and then afakt tells somebody |

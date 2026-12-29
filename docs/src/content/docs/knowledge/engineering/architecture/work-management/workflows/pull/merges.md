@@ -32,7 +32,7 @@ afakt doesn't pick the moment of a merge. Each pull gets the forge's own [automa
 | Each blocker is `merged` or `closed` | `running` |
 | No question from a reviewer of the pull is open | `running` |
 | No pause covers the pull, unless it's a [pull of an attempt](index.md#pulls-of-an-attempt). afakt isn't in safe mode | `running` |
-| The operator has said yes to the [risk](../../origins.md#risk-of-an-improvement) of this head, if an improvement needs that | `running` |
+| The operator has said yes to the [risk](../../origins.md#risk-of-an-improvement) of this head, if an improvement or a fix from a problem needs that | `running` |
 | The target branch passes its checks, or this pull [repairs it](../../reviews.md#checks) | `running` |
 | For a separate pull with [configuration files](#targets-of-configuration-files): the operator has said yes to the effect of this head, if that's up to them | `running` |
 | For the same pulls: no [hold](../../../change-management/environments.md#holds) covers a target, unless the pull is for an incident | `running` |
@@ -43,7 +43,7 @@ The text of the check says which condition is missing. For the queue's own commi
 - **A new head can't merge by itself,** because afakt's check isn't there yet. That protects it as well as a request with the ID of the head would.
 - **GitHub sometimes switches automatic merging off.** Examples are a push from an account without write access, or another target branch. On each read, the workflow compares the setting and switches it on again.
 - **Each attempt still gets a [merge](../../pulls.md#merges) record.** It begins when the forge puts the pull into the queue. Without a queue, it begins with the merge.
-- **After each merge, `CompareMerge` looks for what was missing.** Somebody may have merged by hand, or the forge was faster than afakt. If so, the operator gets a message.
+- **After each merge, `CompareMerge` looks for what was missing.** Somebody may have merged by hand, or the forge was faster than afakt. If so, the operator gets a message. If the approval was missing, the head [still gets its review](index.md#moves).
 
 ### Targets of configuration files
 

@@ -26,20 +26,32 @@ func (s workloadReader) Start(
 		return workload.Start{}, err
 	}
 
+	// One statement reads the start and both of its streams at one moment.
 	const query = `SELECT request_key, request_digest, created_at, queued_at, command,
-		active_deadline, is_exclusive, exclusive_text, state, ended_at, revision
-		FROM workload_starts WHERE project_id=$1 AND workload_id=$2 AND id=$3`
+		active_deadline, is_exclusive, exclusive_text, state, revision, ` + startStatusColumns + `,
+		` + startOutputColumns + `
+		FROM workload_starts
+		LEFT JOIN workload_outputs o ON o.start_id=workload_starts.id AND o.stream='stdout'
+		LEFT JOIN workload_outputs e ON e.start_id=workload_starts.id AND e.stream='stderr'
+		WHERE project_id=$1 AND workload_id=$2 AND id=$3`
 
 	var (
-		start               workload.Start
-		created, age, ended storedTime
-		deadline            sql.NullInt64
+		start          workload.Start
+		created, age   storedTime
+		deadline       sql.NullInt64
+		status         startStatus
+		stdout, stderr streamStatus
 	)
 
-	err = s.db.QueryRowContext(ctx, query, project, parent, key).Scan(
+	targets := append([]any{
 		&start.RequestKey, &start.RequestDigest, &created, &age, &start.Command,
-		&deadline, &start.Exclusive, &start.ExclusiveText, &start.State, &ended, &start.Revision,
-	)
+		&deadline, &start.Exclusive, &start.ExclusiveText, &start.State, &start.Revision,
+	}, status.targets()...)
+	targets = append(targets, &start.OutputMissing)
+	targets = append(targets, stdout.targets()...)
+
+	err = s.db.QueryRowContext(ctx, query, project, parent, key).
+		Scan(append(targets, stderr.targets()...)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return workload.Start{}, workload.ErrNotFound
 	}
@@ -51,8 +63,12 @@ func (s workloadReader) Start(
 	start.ID, keyErr = s.publicID("workload_start", key)
 	start.WorkloadID, parentErr = s.publicID("workload", parent)
 	start.ProjectID, projectErr = s.publicID("project", project)
-	start.CreatedAt, start.Age, start.EndedAt = created.Time, age.Time, ended.Time
+	start.CreatedAt, start.Age = created.Time, age.Time
 	start.ActiveDeadline = time.Duration(deadline.Int64)
+	start.Stdout, start.Stderr = stdout.output(), stderr.output()
+	start.OutputMissing = start.OutputMissing ||
+		start.Stdout.State() == workload.StreamMissing ||
+		start.Stderr.State() == workload.StreamMissing
 
-	return start, errors.Join(keyErr, parentErr, projectErr)
+	return start, errors.Join(keyErr, parentErr, projectErr, status.apply(&start, s.publicID))
 }

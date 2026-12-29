@@ -29,7 +29,7 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/guest/hostconn/hosttest/agent_linux_test.go#TestAgentFailures"
     shows: stand-in
-  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestClosedSession"
+  - test: "internal/adapter/outbound/vz/boottest/boot_test.go#TestBoot"
     shows: real-guest
 x-afakt-relations:
   handled-by: [../../../../../systems/supervisor.yaml]

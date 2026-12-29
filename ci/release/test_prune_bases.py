@@ -5,6 +5,7 @@
 
 import json
 import os
+import re
 import runpy
 import shutil
 import subprocess
@@ -44,6 +45,7 @@ COMMITS = ("git", "log", "--all", "--format=%H %ct")
 COUNT = ("gh", "api", PATH, "--jq", ".version_count")
 LIST = ("gh", "api", "--paginate", "--slurp", f"{PATH}/versions?per_page=100")
 FETCH_MANIFEST = ("oras", "manifest", "fetch")
+IMAGE = "ghcr.io/tbhb-dev/afakt-base-alpine@"
 
 
 def digest(count: int) -> str:
@@ -63,6 +65,7 @@ class Registry:
     def __init__(self) -> None:
         self.versions: dict[int, dict] = {}
         self.indexes: dict[str, list[dict]] = {}
+        self.layers: dict[str, list[dict]] = {}
         self.now = datetime.now(UTC).replace(microsecond=0)
         self.commits: dict[str, float] = {}
         self.read: list[str] = []
@@ -104,11 +107,12 @@ class Registry:
             # The last version of a page is on the next one, too.
             return json.dumps([versions[:2], versions[1:]])
         if args[:3] == FETCH_MANIFEST and FETCH_MANIFEST not in self.answers:
-            name = args[3].removeprefix("ghcr.io/tbhb-dev/afakt-base-alpine@")
+            name = args[3].removeprefix(IMAGE)
             self.read.append(name)
             # An image that isn't an index has no manifests.
             index = self.indexes.get(name)
-            return json.dumps({"manifests": index} if index else {"layers": []})
+            layers = self.layers.get(name, [])
+            return json.dumps({"manifests": index} if index else {"layers": layers})
         if "DELETE" in args and len(self.deleted) < self.stop_after:
             self.deleted.append(int(args[-1].removeprefix(f"{PATH}/versions/")))
             del self.versions[self.deleted[-1]]
@@ -145,7 +149,13 @@ class Registry:
             self.add(platform, days)
             self.sign(platform, days)
             self.indexes[digest(count)].append({"digest": digest(platform)})
-        return list(range(count, count + 9))
+        signatures = [count + n for n in (1, 2, 4, 5, 7, 8)]
+        return [count, count + 3, count + 6, *signatures]
+
+    def weigh(self, count: int, gigabytes: int, blob: str = "") -> None:
+        """Give a version a layer, its own one unless it names a shared blob."""
+        layer = {"digest": blob or digest(count), "size": gigabytes * 10**9}
+        self.layers[digest(count)] = [layer]
 
     def prune(self, *args: str) -> list[int]:
         """Run the script and return what it deleted."""
@@ -238,13 +248,13 @@ def test_a_platform_that_a_kept_index_lists_stays(
     tag = registry.tag(20, newest) if newest else "v0.1.0-dev.20_abcdef0"
     registry.publish(20, 400, tag)
     registry.indexes[digest(20)].append({"digest": digest(13)})
-    assert registry.prune() == old[:3] + old[6:]
+    assert registry.prune() == [n for n in old if n not in (13, 14, 15)]
 
 
 def test_a_platform_goes_if_every_index_that_lists_it_goes(registry: Registry) -> None:
     old = [*registry.publish(10, 400), *registry.publish(20, 400)]
     registry.indexes[digest(20)].append({"digest": digest(13)})
-    assert sorted(registry.prune()) == old
+    assert sorted(registry.prune()) == sorted(old)
 
 
 @pytest.mark.parametrize("tag", ["latest", "stable"])
@@ -271,7 +281,7 @@ def test_a_later_run_finishes_an_interrupted_one(registry: Registry, stop: int) 
         registry.prune()
     assert registry.deleted == old[:stop]
     registry.stop_after = 1000
-    assert sorted(registry.prune()) == old[stop:]
+    assert sorted(registry.prune()) == sorted(old[stop:])
     assert set(registry.versions) == set(kept)
 
 
@@ -285,7 +295,7 @@ def test_a_run_deletes_300_versions_at_most(
         registry.add(count, days, registry.tag(count, days))
     assert registry.prune() == [*range(1, 300), bundle]
     assert "wait for a later run: 2\n" in capsys.readouterr().out
-    assert registry.read == [digest(index)]
+    assert registry.read[299:] == [digest(index)]  # After the 299 images.
 
 
 @pytest.mark.parametrize(("bundles", "reads"), [(1, 150), (0, 300)])
@@ -314,6 +324,7 @@ def test_a_run_reads_only_the_signatures_that_it_takes(
         *((command, None) for command in (PULLS, HEAD_FETCH, (*TREE, "c1"))),
         (HEAD_PIN_FILE, None),
         *((command, None) for command in (COUNT, LIST, FETCH_MANIFEST)),
+        ((*FETCH_MANIFEST, f"{IMAGE}sha256:{13:064x}"), None),  # One platform.
     ],
 )
 def test_an_unclear_answer_deletes_nothing(
@@ -347,7 +358,7 @@ def test_a_dry_run_only_reports(
     summary, _, listing = capsys.readouterr().out.partition("\n\nwould delete ")
     assert page.read_text() == f"{summary}\n"
     title, _, _, _, *lines = summary.splitlines()
-    assert title == "## afakt-base-alpine: 13 of 22 versions are old"
+    assert title == "## afakt-base-alpine: 13 of 22 versions go"
     assert lines == [
         f"| Images | 1 | {dates[10]} | {dates[10]} |",
         f"| Platform manifests | 2 | {dates[13]} | {dates[13]} |",
@@ -357,15 +368,115 @@ def test_a_dry_run_only_reports(
         "- Images and platform manifests that stay because of a pin: 3",
         "- Images that stay because their newest tag's commit is unknown: 0",
         "- Images, manifests and signatures that wait for a later run: 0",
+        "- Bytes of the images now: 0",
+        "- Bytes after the age rule: 0",
+        "- Bytes after the ceiling: 0",
+        "- Images that the ceiling takes: 0",
+        "- Newest image that the ceiling takes: -",
     ]
     assert len(listing.splitlines()) == 13
     image = f"{dates[10]} image {digest(10)} v0.1.0-dev.10_000000a"
     assert listing.startswith(f"{PATH}/versions/10 {image}\n")
 
 
-def test_each_package_has_its_turn() -> None:
-    now = datetime.now(UTC)
-    assert {due(now + timedelta(hours=hour)) for hour in range(5)} == set(IMAGES)
+def test_over_the_ceiling_the_oldest_published_images_go(
+    registry: Registry, capsys: pytest.CaptureFixture[str]
+) -> None:
+    registry.publish(10, 20, registry.tag(10, 1))  # Created first, published last.
+    old = registry.publish(20, 3)
+    registry.publish(30, 2)
+    for platform in (13, 23, 33):
+        registry.weigh(platform, 9)
+    created = registry.versions[20]["created_at"].replace("Z", "+00:00")
+    assert registry.prune() == old
+    out = capsys.readouterr().out
+    assert "Bytes of the images now: 27000000000\n" in out
+    assert "Bytes after the age rule: 27000000000\n" in out
+    assert "Bytes after the ceiling: 18000000000\n" in out
+    assert "Images that the ceiling takes: 1\n" in out
+    assert f"Newest image that the ceiling takes: {created}\n" in out
+    assert "still over" not in out
+
+
+def test_what_always_stays_can_hold_a_package_over(
+    registry: Registry,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    page = tmp_path / "summary"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(page))
+    registry.publish(10, 5)  # Pinned.
+    registry.publish(20, 6, registry.tag(20, 6), "latest")
+    registry.publish(30, 7, "v0.1.0-dev.30_abcdef0")  # Unknown commit.
+    old = registry.publish(40, 4)
+    registry.publish(50, 3)  # The newest.
+    registry.answers[PIN_FILE] = digest(10)
+    for platform in (13, 23, 33, 43, 53):
+        registry.weigh(platform, 6)
+    assert registry.prune() == old
+    over = "Bytes still over the ceiling, in images that stay: 4000000000\n"
+    assert over in page.read_text()
+    assert over in capsys.readouterr().out
+
+
+def test_the_next_image_goes_instead_of_a_pinned_one(registry: Registry) -> None:
+    registry.publish(10, 5)
+    old = registry.publish(20, 4)
+    registry.publish(30, 3)
+    registry.answers[PIN_FILE] = digest(10)
+    for platform in (13, 23, 33):
+        registry.weigh(platform, 10)
+    assert registry.prune() == old
+
+
+def test_a_shared_blob_counts_once(registry: Registry) -> None:
+    for image, days in ((10, 3), (20, 2)):
+        registry.publish(image, days)
+        registry.weigh(image + 3, 15, "base")
+    assert not registry.prune()
+
+
+def test_a_manifest_that_a_staying_image_lists_stays(registry: Registry) -> None:
+    old = registry.publish(10, 3)
+    registry.publish(20, 2)
+    registry.indexes[digest(10)].append({"digest": digest(23)})
+    registry.weigh(13, 9)
+    registry.weigh(23, 15)
+    assert registry.prune() == old
+
+
+def test_a_manifest_of_two_taken_images_follows_the_newer(registry: Registry) -> None:
+    old = [*registry.publish(10, 4), *registry.publish(20, 3)]
+    registry.publish(30, 2)
+    registry.indexes[digest(20)].append({"digest": digest(13)})
+    for platform in (13, 23, 33):
+        registry.weigh(platform, 15)
+    deleted = registry.prune()
+    assert sorted(deleted) == sorted(old)
+    # Else an interrupted run leaves an index with a manifest that nothing reads.
+    assert deleted.index(20) < deleted.index(13)
+
+
+def test_the_cut_takes_an_image_with_its_manifests_or_not_at_all(
+    registry: Registry, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for count in (1, 2):
+        registry.add(count, 400, registry.tag(count, 400))
+    # 33 images fill 297 of the 300 deletions, so the next one crosses the cut.
+    images = [registry.publish(100 + 10 * n, 20 - n / 10) for n in range(35)]
+    for n in range(35):
+        registry.weigh(103 + 10 * n, 19)
+    assert registry.prune() == [1, 2, *(v for image in images[:33] for v in image)]
+    assert "wait for a later run: 3\n" in capsys.readouterr().out
+    assert registry.prune() == images[33]
+    assert set(registry.versions) == set(images[34])
+
+
+# The five starts are every place in the turns, and the last is a later round.
+@pytest.mark.parametrize("first", [1, 2, 3, 4, 5, 998])
+def test_five_runs_in_a_row_take_each_package_once(first: int) -> None:
+    assert sorted(map(due, range(first, first + 5))) == sorted(IMAGES)
 
 
 def git(repo: Path, *args: str) -> None:
@@ -495,7 +606,8 @@ def test_each_pin_file_counts(
     assert len(pinned()) == count
 
 
-def test_the_script_runs_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def run_script(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run the script as the job does, with stand-ins for git and gh."""
     git_answer = (
         "case $1 in rev-parse) echo false ;; tag) echo v1 ;; "
         "ls-tree) echo 'b1 images.txt' | tr '\\n' '\\0' ;; "
@@ -507,8 +619,33 @@ def test_the_script_runs_main(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -
         tool.write_text(f"#!/bin/sh\n{answer}\n")
         tool.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     real_argv, sys.argv = sys.argv, ["prune_bases.py"]
     try:
         runpy.run_path(prune_bases.__file__, run_name="__main__")
     finally:
         sys.argv = real_argv
+
+
+def test_the_script_takes_the_package_of_its_run_number(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    for run in range(17, 22):
+        monkeypatch.setenv("GITHUB_RUN_NUMBER", str(run))
+        run_script(tmp_path, monkeypatch)
+    listed = re.findall(r"^## afakt-(\S+):", capsys.readouterr().out, re.MULTILINE)
+    assert sorted(listed) == sorted(IMAGES)
+
+
+def test_without_a_run_number_the_script_asks_for_an_image(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.delenv("GITHUB_RUN_NUMBER", raising=False)
+    with pytest.raises(SystemExit) as stop:
+        run_script(tmp_path, monkeypatch)
+    assert stop.value.code == 2
+    assert "the argument image is required" in capsys.readouterr().err

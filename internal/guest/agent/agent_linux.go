@@ -79,8 +79,8 @@ func Run(ctx context.Context, config Config) error {
 	return session.Serve(ctx, hostconn.Calls{
 		Health: health, SyncClock: config.syncClock,
 		ContainerCreate: config.networkFirst(network, tunnels(session)),
-		ContainerStart:  workload.ContainerStart,
-		Exec:            workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
+		ContainerStart:  workload.ContainerStart, WorkspaceCheckout: workload.WorkspaceCheckout,
+		Exec: workload.Exec, Signal: workload.Signal, Shutdown: config.shutdown,
 		Attach:   nil, // Each process gets its streams when it starts.
 		Canceled: workload.Cancel,
 	})

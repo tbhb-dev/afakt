@@ -22,7 +22,7 @@ import (
 // in pieces that end at the cuts, and ends with code.
 func runCodex(stdout, stderr string, cuts []int, code int) (domain.Result, []string) {
 	request := launch("go")
-	request.Harness, request.LLMProfile = domain.Codex, "codex:primary"
+	request.Harness, request.LLMProfile = domain.Codex, codexProfile
 
 	return runEvents(request, stdout, stderr, cuts, code)
 }
