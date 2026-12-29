@@ -46,7 +46,6 @@ import (
 	"go.tbhb.dev/afakt/internal/config"
 	domain "go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/secret"
-	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/faults"
@@ -272,7 +271,7 @@ func runServer(
 
 	ensureStreams(ctx, log, bus)
 	// Only a server with the lock sweeps, and it takes reports then too.
-	defer startContent(ctx, log, api.Content, bus.Objects(), reports != nil)()
+	defer api.Content.Start(ctx, log, bus.Objects(), reports != nil)()
 
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
@@ -364,33 +363,4 @@ func newGateway(
 		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
 
 	return llmgateway.NewGateway(profiles, forwarder, defaultProject, renewer)
-}
-
-// startContent gives contents its object store, and sweeps them if this server
-// alone holds its database. The function it returns ends the sweeps and waits for
-// the one that runs. The loss of the lock ends ctx, and so the sweeps too.
-func startContent(
-	ctx context.Context, log *slog.Logger, contents *content.Service, objects content.Objects,
-	sole bool,
-) func() {
-	if contents == nil {
-		return func() {}
-	}
-
-	contents.Connect(objects)
-
-	if !sole {
-		return func() {}
-	}
-
-	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-
-	go func() {
-		defer close(done)
-
-		contents.Run(ctx, log, workload.ContentSweepInterval)
-	}()
-
-	return func() { cancel(); <-done }
 }

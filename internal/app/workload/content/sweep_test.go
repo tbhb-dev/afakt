@@ -85,3 +85,37 @@ func TestRunLogsEachChangeOnce(t *testing.T) {
 		}
 	})
 }
+
+// Only a server that alone holds its database sweeps, and the sweeps end with the
+// context of the lock.
+func TestStartSweepsWithTheLock(t *testing.T) {
+	t.Parallel()
+
+	for _, sole := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			records := &expiring{nil, []error{nil}, 0}
+			ctx, lose := context.WithCancel(t.Context())
+			service := content.New(records, "project", time.Now)
+			stop := service.Start(ctx, slog.New(slog.DiscardHandler), nothing{nil}, sole)
+
+			time.Sleep(workload.ContentSweepInterval + time.Second)
+			lose()
+			synctest.Wait()
+
+			atLoss := records.looks
+
+			time.Sleep(2 * workload.ContentSweepInterval)
+			stop()
+
+			want := map[bool]int{false: 0, true: 2}[sole]
+			if atLoss != want || records.looks != want {
+				t.Errorf("sole %t: %d sweeps before the loss and %d after, want %d",
+					sole, atLoss, records.looks-atLoss, want)
+			}
+		})
+	}
+
+	var none *content.Service
+
+	none.Start(t.Context(), slog.Default(), nil, true)()
+}

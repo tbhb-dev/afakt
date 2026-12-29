@@ -13,6 +13,35 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+// Start gives the service its object store before the first request. A server
+// that alone holds its database also sweeps the content from now on. The function
+// that Start returns ends the sweeps and waits for the one that runs. The loss of
+// the lock ends ctx, and so the sweeps too. A nil service stores nothing.
+func (s *Service) Start(
+	ctx context.Context, log *slog.Logger, objects Objects, sole bool,
+) func() {
+	if s == nil {
+		return func() {}
+	}
+
+	s.Connect(objects)
+
+	if !sole {
+		return func() {}
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+
+	go func() {
+		defer close(done)
+
+		s.Run(ctx, log, workload.ContentSweepInterval)
+	}()
+
+	return func() { cancel(); <-done }
+}
+
 // Run sweeps the stored content at once and then after each interval, until ctx
 // ends. One sweep follows another, so they never overlap. It logs a failure once
 // for each change, and the next sweep tries again.

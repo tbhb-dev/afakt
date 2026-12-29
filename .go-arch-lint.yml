@@ -447,7 +447,7 @@ deps:
   app_workerreport: {mayDependOn: [domain_worker, s_faults], canUse: [rapid]}
   app_workers: {mayDependOn: [app_workers, domain_worker], canUse: [rapid]}
   app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
-  app_content: {mayDependOn: [app_content, domain_typeid, domain_workload, s_idbytes], canUse: [rapid]}
+  app_content: {mayDependOn: [app_content, domain_typeid, domain_workload, s_idbytes]}
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
   activities: {mayDependOn: [domain_agent, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders], canUse: [toml]}
@@ -508,7 +508,7 @@ deps:
     mayDependOn: [app_content, app_llmprofiles, app_ownership, app_secrets, domain_llmprofile, domain_ownership,
                   domain_secret, domain_typeid, domain_worker, domain_workload, out_records, s_idbytes]
     canUse: [rapid]
-  out_nats: {mayDependOn: [app_content, domain_workload, out_nats, s_faults], canUse: [nats, rapid]}
+  out_nats: {mayDependOn: [app_content, domain_workload, out_nats, s_faults], canUse: [nats]}
   out_kbmarkdown: {mayDependOn: [domain_kb, app_kb, out_kbmarkdown], canUse: [goldmark, yaml, rapid]}
   out_kbcue: {mayDependOn: [domain_kb, domain_kblint, domain_kblint_rules, app_kb], canUse: [cue]}
   out_devtool: {mayDependOn: [out_devtool]}
