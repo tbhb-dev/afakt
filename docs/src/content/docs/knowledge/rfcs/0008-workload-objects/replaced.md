@@ -21,28 +21,31 @@ afakt has no code for old behavior. Each part goes in one step, and this list is
 | Part of today's design | What happens | Reason |
 | --- | --- | --- |
 | `/input`, `/context`, and `/output` as fixed folders of each workload, with their mounts, variables, Landlock paths, and `run_files` | Dropped. The agents layer can mount ordinary volumes instead, and the second RFC says which | The operator decided that these folders are no special cases for workloads |
-| `carry_over` | Dropped | The disks keep the conversation and the harness's notes. A new task or conversation gives a fresh start |
-| A new home folder for each launch | Replaced by [fresh read-only files](security.md) and a trial for each harness | The home folder is one of the volumes that come back |
+| `carry_over` for each launch | Replaced by [`carryOver`](agents.md#carry-over) of a conversation | It only matters when a change restarts the harness, and then brings the state of every earlier harness |
+| A new home folder for each launch | Dropped. afakt replaces [its own files](security.md#files-that-a-boot-takes-fresh) at each boot | The home folder is one of the volumes that come back, and the virtual machine is the boundary |
+| Saving the harness's files after each turn | Dropped. The disks keep them, and the server has the transcript | One way to bring a conversation back |
 | `other_llm_profiles` | Dropped | Somebody changes a conversation's profile instead, and a task needs only one |
 | A message's choice of `harness`, `llm_profile`, `model`, `effort`, `carry_over` | Replaced by a change of the conversation's profile. Root stays a choice of a message | One way to change what a conversation runs |
 | `start` for people, and `start --hold` and `start -c` | Dropped | Only the server creates instances. A launcher's hold stays |
-| `stop` for people, and `stop -c` | Replaced by cancel for a task, interrupt for a conversation, and `delete` or `kill` for a one-off workload | A stop-and-start sandbox isn't wanted |
+| `stop` for a task or conversation, and `stop -c` | Replaced by cancel for a task and interrupt for a conversation. `stop` of a one-off workload stays, and is final | A stop-and-start sandbox isn't wanted |
 | `restart` for people, and `restart -c` | Dropped | A restart policy still restarts a container that fails |
-| `pause` and `unpause` for people | Dropped. A quarantine still pauses the machine | afakt never suspends a turn |
-| The field `type` with `empty`, `job`, `app`, and `temporal-worker` | Replaced by fields: `hold`, `command`, `restart_policy`, and `security`. `Job` comes later as a type | Each value only set defaults |
+| `pause` and `unpause` for people | Dropped. A quarantine still pauses the machine, and afakt suspends idle conversations by itself | afakt never suspends a turn |
+| The field `type` with `empty`, `job`, `app`, and `temporal-worker` | Replaced by fields: `hold`, `command`, `restartPolicy`, and `security`, with [new defaults](workloads.md#the-template). `Job` comes later as a type | Each value only set defaults |
 | `--type`, and `type=` filters for `prune` and `list` | Dropped with the field | |
 | The workload state `exited`, and `created` | Replaced by instance phases and workload phases | A boot ends, and the workload lasts |
 | `exec` and `shell` after a command has ended, after a `start` | Replaced by a refusal | There's no `start` |
 | Lease generation | Replaced by the instance number | |
-| Disk generation of a workspace | Replaced by `disks_version` | It counts the set |
+| Disk generation of a workspace | Replaced by `disksVersion` | It counts the set |
 | `ParkWorkload` | Dropped | The workload stores its disks |
-| Workspace suspend and resume, and the auto-suspend delay | Replaced by a conversation's idle stop and the workload's stored copies | |
+| Workspace suspend and resume, and the auto-suspend delay | Replaced by [the stages of an idle conversation](workloads.md#idle-conversations) and the workload's stored copies | |
 | `StartAgain` for launchers | Replaced by an operation for a new instance of the caller's own workload | |
 | The row of a start | Replaced by `WorkloadInstance` | |
 | A lease that terminates a workload | Replaced by a lease that ends an instance | A conversation must keep its files |
-| Partial specs under the name *template* | Renamed to workload defaults | [Template](workloads.md#the-template) now means something else |
-| `POST /agents` and the `Agent` object | Replaced by `AgentTask` and `AgentConversation` | |
-| *A launch of another user, level, or provider gets a new workload* | Replaced by a new instance, except that [a new provider](workloads.md#provider-user-and-security-level) needs an answer first | afakt keeps the files |
+| Named partial specs with versions, and `--template NAME` | Dropped | Each type exposes [the whole template](workloads.md#the-template) and sets its own defaults |
+| `POST /agents`, and `Agent` as an object for callers | Replaced by `AgentTask` and `AgentConversation`. The `Agent` stays [inside the server](agents.md#the-agent-behind-both) | |
+| *A launch of another user, level, or provider gets a new workload* | Replaced by a [new instance](workloads.md#provider-user-and-security-level) | afakt keeps the files |
+| *A workload keeps its hypervisor* | Replaced: an instance does | Stored disks work on another one |
+| *The files of a finished workload stay until somebody deletes them* | Replaced by [deletion by age](storage.md#deletion-by-age), once that's built | The operator wants it designed now |
 | *Rights only shrink* and *a provider list only shrinks* | Replaced for conversations by recorded changes of the profile | The operator decided that a conversation can gain rights |
 | *`max` never rises* | Replaced for conversations | The same |
 | A warm machine for a resumed workspace | Later | Nobody has tried to attach a kept root filesystem to a machine that already runs |

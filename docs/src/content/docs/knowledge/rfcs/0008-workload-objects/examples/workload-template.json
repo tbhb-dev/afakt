@@ -3,9 +3,9 @@
   "spec": {
     "resources": {"vcpus": 4, "memory": "8GiB"},
     "priority": "normal",
-    "restart_policy": "never",
+    "restartPolicy": "never",
     "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
-    "llm_profile": "claude-code:primary",
+    "llmProfile": "claude-code:primary",
     "containers": [
       {
         "name": "main",

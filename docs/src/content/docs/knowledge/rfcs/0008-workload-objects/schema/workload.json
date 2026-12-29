@@ -25,8 +25,8 @@
           "minimum": 1,
           "maximum": 9007199254740991
         },
-        "created_at": {"description": "When the server created the object, in UTC.", "type": "string", "maxLength": 40},
-        "deleted_at": {"description": "When a delete began, in UTC. Missing before that.", "type": "string", "maxLength": 40},
+        "createdAt": {"description": "When the server created the object, in UTC.", "type": "string", "maxLength": 40},
+        "deletedAt": {"description": "When a delete began, in UTC. Missing before that.", "type": "string", "maxLength": 40},
         "owner": {"$ref": "#/$defs/ObjectRef"}
       }
     },
@@ -41,7 +41,7 @@
       }
     },
     "Condition": {
-      "description": "One statement about an object, such as RestartRequired, WorkerReachable, or RestrictionsNotAssured.",
+      "description": "One statement about an object, such as RestartRequired or WorkerReachable.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "status"],
@@ -50,7 +50,7 @@
         "status": {"description": "Whether the statement holds.", "type": "string", "enum": ["true", "false", "unknown"]},
         "reason": {"description": "Why, as one word in kebab case.", "type": "string", "maxLength": 63},
         "message": {"description": "Why, for a person.", "type": "string", "maxLength": 1024},
-        "last_transition_time": {"description": "When the status last changed, in UTC.", "type": "string", "maxLength": 40}
+        "lastTransitionTime": {"description": "When the status last changed, in UTC.", "type": "string", "maxLength": 40}
       }
     },
     "Workload": {
@@ -89,7 +89,7 @@
             }
           }
         },
-        "worker_selector": {
+        "workerSelector": {
           "description": "Labels that a worker must have, such as os and architecture.",
           "type": "object",
           "maxProperties": 32,
@@ -103,12 +103,12 @@
           "additionalProperties": false,
           "properties": {
             "ttl": {
-              "description": "The longest life of an instance, from the worker's claim.",
+              "description": "The longest that an instance may exist, from the worker's claim, without the time that it's suspended.",
               "type": "string",
               "maxLength": 32,
               "pattern": "^([0-9]+(ms|s|m|h))+$"
             },
-            "idle_timeout": {
+            "idleTimeout": {
               "description": "The longest time without use of an instance.",
               "type": "string",
               "maxLength": 32,
@@ -116,25 +116,31 @@
             }
           }
         },
-        "active_deadline": {
-          "description": "The longest time that an instance may run, from the worker's claim.",
+        "activeDeadline": {
+          "description": "The longest time that an instance may run, from the worker's claim, without the time that it's suspended.",
           "type": "string",
           "maxLength": 32,
           "pattern": "^([0-9]+(ms|s|m|h))+$"
         },
-        "termination_grace": {
+        "terminationGrace": {
           "description": "The time between TERM and KILL at a stop, up to 60s.",
           "type": "string",
           "maxLength": 32,
           "pattern": "^([0-9]+(ms|s|m|h))+$"
         },
-        "restart_policy": {
+        "retention": {
+          "description": "How long afakt keeps the disks after the workload's last use, or forever. Without it, the server's setting counts.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^(forever|([0-9]+(ms|s|m|h))+)$"
+        },
+        "restartPolicy": {
           "description": "When a container that ended starts again in the same instance.",
           "type": "string",
           "enum": ["never", "on-failure", "always"]
         },
         "workspace": {"$ref": "#/$defs/WorkspaceRef"},
-        "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "security": {
           "description": "The security setting of every container, as security presets have it today.",
           "type": "object",
@@ -147,7 +153,7 @@
           "maxItems": 16,
           "items": {"description": "An add-on.", "type": "string", "maxLength": 63}
         },
-        "default_container": {"description": "The container that exec, shell, and logs use.", "type": "string", "maxLength": 63},
+        "defaultContainer": {"description": "The container that exec, shell, and logs use.", "type": "string", "maxLength": 63},
         "volumes": {
           "description": "Named storage, as today. The second RFC sets the fields.",
           "type": "array",
@@ -166,7 +172,7 @@
           "maxItems": 32,
           "items": {"description": "One file.", "type": "object", "additionalProperties": true, "maxProperties": 32}
         },
-        "init_containers": {
+        "initContainers": {
           "description": "Containers that run first, and sidecars.",
           "type": "array",
           "maxItems": 128,
@@ -233,7 +239,7 @@
           "maxItems": 256,
           "items": {"description": "One variable.", "type": "string", "maxLength": 32768}
         },
-        "working_dir": {"description": "The folder to start in.", "type": "string", "maxLength": 4096},
+        "workingDir": {"description": "The folder to start in.", "type": "string", "maxLength": 4096},
         "tty": {"description": "Give the main process a terminal.", "type": "boolean"},
         "stdin": {"description": "Keep the input of the main process open.", "type": "boolean"},
         "input": {
@@ -255,13 +261,13 @@
           "maxItems": 64,
           "items": {"description": "A port.", "type": "integer", "minimum": 1, "maximum": 65535}
         },
-        "restart_policy": {
+        "restartPolicy": {
           "description": "Replaces the policy of the workload. always on an init container makes a sidecar.",
           "type": "string",
           "enum": ["never", "on-failure", "always"]
         },
-        "startup_probe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
-        "readiness_probe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
+        "startupProbe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
+        "readinessProbe": {"description": "As today.", "type": "object", "additionalProperties": true, "maxProperties": 4},
         "resources": {
           "description": "Limits inside the virtual machine.",
           "type": "object",
@@ -294,7 +300,7 @@
       "description": "Where a workload is. Only the server writes it.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["phase", "instance_number"],
+      "required": ["phase", "instanceNumber"],
       "properties": {
         "phase": {
           "description": "The workload's place across its boots.",
@@ -302,50 +308,54 @@
           "enum": ["active", "idle", "finished", "blocked", "lost", "terminating", "terminated"]
         },
         "reason": {"description": "Why it's in this phase, in kebab case.", "type": "string", "maxLength": 63},
-        "instance_number": {
+        "instanceNumber": {
           "description": "The number of the newest instance, or 0 before the first one.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "instance_id": {
-          "description": "The instance that hasn't ended, if there is one.",
+        "instanceId": {
+          "description": "The instance that hasn't ended, if there is one. A suspended one counts.",
           "type": "string",
           "maxLength": 44,
           "pattern": "^workload_instance_[0-7][0-9a-hjkmnp-tv-z]{25}$"
         },
-        "observed_generation": {
+        "observedGeneration": {
           "description": "The newest generation of the spec that the running instance has.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "pending_changes": {
+        "pendingChanges": {
           "description": "Fields whose change waits for the next instance.",
           "type": "array",
           "maxItems": 64,
           "items": {"description": "The path of a field.", "type": "string", "maxLength": 255}
         },
-        "hypervisor": {"description": "The hypervisor that the workload was created with.", "type": "string", "maxLength": 32},
+        "expiresAt": {
+          "description": "When afakt deletes the disks, in UTC. Missing while the workload is in use, and with retention forever.",
+          "type": "string",
+          "maxLength": 40
+        },
         "disks": {
           "description": "The disks of the workload, saved together as one set.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "version": {
-              "description": "The disks_version of the newest confirmed save.",
+              "description": "The disksVersion of the newest confirmed save.",
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             },
-            "stored_version": {
-              "description": "The disks_version of the newest stored copy.",
+            "storedVersion": {
+              "description": "The disksVersion of the newest stored copy.",
               "type": "integer",
               "minimum": 0,
               "maximum": 9007199254740991
             },
             "worker": {
-              "description": "The worker that has the newest copy, while no stored copy is as new.",
+              "description": "The worker whose disks are newer than the stored copy, also after a crash without a save. Missing once the stored copy is as new.",
               "type": "string",
               "maxLength": 63
             }
@@ -374,9 +384,9 @@
       "description": "What this boot runs.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["workload_id", "number", "generation", "disks_version", "workload_spec"],
+      "required": ["workloadId", "number", "generation", "disksVersion", "workloadSpec"],
       "properties": {
-        "workload_id": {
+        "workloadId": {
           "description": "The workload that it's a boot of.",
           "type": "string",
           "maxLength": 35,
@@ -394,13 +404,13 @@
           "minimum": 1,
           "maximum": 9007199254740991
         },
-        "disks_version": {
-          "description": "The disks_version that it started from, or 0 for new disks.",
+        "disksVersion": {
+          "description": "The disksVersion that it started from, or 0 for new disks.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "workload_spec": {"$ref": "#/$defs/WorkloadSpec"}
+        "workloadSpec": {"$ref": "#/$defs/WorkloadSpec"}
       }
     },
     "WorkloadInstanceStatus": {
@@ -412,10 +422,10 @@
         "phase": {
           "description": "The state of this boot.",
           "type": "string",
-          "enum": ["waiting", "provisioning", "running", "stopping", "quarantined", "succeeded", "failed", "lost"]
+          "enum": ["waiting", "provisioning", "running", "suspended", "stopping", "quarantined", "succeeded", "failed", "lost"]
         },
         "reason": {"description": "Why it's in this phase, in kebab case.", "type": "string", "maxLength": 63},
-        "exit_code": {
+        "exitCode": {
           "description": "The exit code of the default container, if anybody knows it.",
           "type": "integer",
           "minimum": 0,
@@ -424,21 +434,26 @@
         "worker": {"description": "The worker that claimed it.", "type": "string", "maxLength": 63},
         "hypervisor": {"description": "The hypervisor that it ran on.", "type": "string", "maxLength": 32},
         "architecture": {"description": "The CPU architecture of the worker.", "type": "string", "enum": ["amd64", "arm64"]},
-        "applied_generation": {
+        "appliedGeneration": {
           "description": "The last generation of the workload's spec that reached it in place.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "saved_disks_version": {
-          "description": "The disks_version that it saved last. Missing without a confirmed save.",
+        "savedDisksVersion": {
+          "description": "The disksVersion that it saved last. Missing without a confirmed save.",
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
         },
-        "created_at": {"description": "When the server created it.", "type": "string", "maxLength": 40},
-        "started_at": {"description": "When its main containers started.", "type": "string", "maxLength": 40},
-        "ended_at": {"description": "When it ended.", "type": "string", "maxLength": 40},
+        "startedAt": {"description": "When its main containers started.", "type": "string", "maxLength": 40},
+        "suspendedAt": {"description": "When its memory was saved last. Missing while it runs.", "type": "string", "maxLength": 40},
+        "memoryExpiresAt": {
+          "description": "When the worker deletes the saved memory. The instance ends then.",
+          "type": "string",
+          "maxLength": 40
+        },
+        "endedAt": {"description": "When it ended.", "type": "string", "maxLength": 40},
         "conditions": {
           "description": "Statements about the instance, such as GuestReady or WorkerReachable.",
           "type": "array",
@@ -475,7 +490,7 @@
       "required": ["items"],
       "properties": {
         "items": {"description": "The workloads.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/Workload"}},
-        "next_page_token": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
       }
     },
     "WorkloadInstanceList": {
@@ -490,7 +505,7 @@
           "maxItems": 500,
           "items": {"$ref": "#/$defs/WorkloadInstance"}
         },
-        "next_page_token": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
       }
     }
   }

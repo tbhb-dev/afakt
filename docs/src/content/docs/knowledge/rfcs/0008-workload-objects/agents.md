@@ -22,13 +22,25 @@ sidebar: {order: 2}
 | --- | --- | --- |
 | For | One piece of work, such as a review | Work that goes on with further messages |
 | Ends | With a result | When somebody deletes it |
-| Profile | Frozen at creation | Can change, and can add rights |
+| Profile | Frozen at creation | Can change, and can add rights. One provider for each instance |
 | Mode of the harness | The Agent Client Protocol (`acp`) or `headless` | `acp`, or `headless` with one launch for each message |
-| Instances | One, and one more after a crash | A new one after each idle stop, change, or crash |
+| Instances | One, and one more after a crash or a provider's limit | A new one after a long break, a change that needs it, or a crash |
 
-Each task and each conversation is **one agent**, which has its own ID, rights, and attribution. `agent/ID` in its identity is that ID. afakt has no separate `Agent` object (proposed). A reviewer is another task or conversation, as a [review needs another agent](../../engineering/architecture/agents/identity.md#providers).
+Each task and each conversation has **one agent**. A reviewer is another task or conversation, as a [review needs another agent](../../engineering/architecture/agents/identity.md#providers).
 
 Take a script that creates a task and later reads `status.result`. With a conversation, you can leave it for a day. Your next message gets an instance with the files, packages, and conversation from before.
+
+## The agent behind both
+
+Inside the server, an **`Agent`** has what both types share. The agents layer works with it, and most of its code doesn't need to know which type a launch belongs to.
+
+| The agent has | The task or conversation has |
+| --- | --- |
+| Its own ID, the one in `agent/ID` of its identity and its commits | The name, the prompt or messages, and the limits |
+| Its rights, and the profile in force with its version | The spec that a caller wrote |
+| Its workload and launches, with their use of models | The phase, and a task's result |
+
+**It has no route and no spec of its own.** Callers create a task or a conversation, and the server creates the agent in the same step. They see its state at `status.agent` of either type: its ID, workload, newest launch, harness, LLM profile, model, and the version of the spec that's running.
 
 ## Names below the types
 
@@ -41,7 +53,7 @@ spec:
   agent:
     profile: {name: reviewer}
   prompt: Review the commit in /workspace.
-  time_limit: 30m
+  timeLimit: 30m
   workload:
     template:
       spec:
@@ -53,11 +65,11 @@ spec:
 | --- | --- |
 | `spec.agent.profile` | The name of an `AgentProfile`, and after creation also its `generation` |
 | `spec.agent.spec` | An `AgentProfileSpec` |
-| `spec.workload.template` | A [`WorkloadTemplate`](workloads.md#the-template) |
+| `spec.workload.template` | A whole [`WorkloadTemplate`](workloads.md#the-template). The agents layer fills in what it leaves out |
 
 **A caller gives one of `agent.profile` and `agent.spec`, never both.** For a profile name, the server copies that profile's spec into `agent.spec` and fills in the defaults. It also records the name and version. One place then says what runs, and a later change of the profile leaves this object alone. To narrow a named profile, send an inline spec instead (proposed), because a rule for merging two specs would be easy to get wrong.
 
-Today's harness fields move into `AgentProfileSpec`: `harness`, `llm_profile`, `mode`, `model`, `effort`, `harness_settings`, and `security` with its `default` and `max`. The rules for each field don't change from [the agent spec](../../engineering/architecture/agents/spec/fields.md), and the server still refuses a restriction without a test.
+Today's harness fields move into `AgentProfileSpec`: `harness`, `llmProfile`, `mode`, `model`, `effort`, `harnessSettings`, and `security` with its `default` and `max`. The rules for each field don't change from [the agent spec](../../engineering/architecture/agents/spec/fields.md), and the server still refuses a restriction without a test.
 
 A workload template must fit within its profile. A level above `max` gets `400`, and so does a provider that the profile doesn't have.
 
@@ -67,14 +79,15 @@ A workload template must fit within its profile. A level above `max` gets `400`,
 | --- | --- | --- |
 | `harness`, `llm_profile`, `model`, `effort`, `harness_settings`, `mode` | `spec.agent.spec` | The same |
 | `prompt` | `spec.prompt` | The text of each message |
-| `time_limit`, `time_limit_seconds` | `spec.time_limit`, for all its launches together | `spec.turn_time_limit`, for each turn |
+| `time_limit`, `time_limit_seconds` | `spec.timeLimit`, for all its launches together | `spec.turnTimeLimit`, for each turn |
 | `workload.resources`, `worker_selector`, `priority` | `spec.workload.template.spec` | The same |
-| `worker`, on `main` | Dropped. The scheduler picks a worker, and `worker_selector` narrows the choice | The same |
+| `worker`, on `main` | Dropped. The scheduler picks a worker, and `workerSelector` narrows the choice | The same |
 | `image_digest`, `workload.containers` | `spec.workload.template.spec.containers` | The same |
 | `repository` | `spec.workload.template.spec.workspace` | The same |
-| `other_llm_profiles`, `carry_over`, choices of a message | [Dropped](replaced.md) | [Dropped](replaced.md) |
-| New: a limit of continuations | `spec.interruption_limit`, 1 by default | None |
-| New: an idle delay | None | `spec.idle_timeout`, `5m` by default |
+| `carry_over` | None, because its profile never changes | [`spec.carryOver`](#carry-over) |
+| `other_llm_profiles`, choices of a message | [Dropped](replaced.md) | [Dropped](replaced.md) |
+| New: a limit of continuations | `spec.interruptionLimit`, 1 by default | None |
+| New: an idle delay | None | `spec.idleTimeout`, `5m` by default |
 
 A task's time limit counts the time that its launches run, without the time that it waits for a worker.
 
@@ -102,11 +115,13 @@ A creation answers `202` with the object and the `Location` of the new one. Supp
 
 A **launch** is one run of the harness, as the main process of one instance. The agents layer records it with its task or conversation, instance, harness, model, and the messages that it handled. Its states, outcomes, and reasons don't change from [the design](../../engineering/architecture/agents/spec/states.md).
 
-Over the Agent Client Protocol, one launch can take more than one message, and a headless launch takes one. Results differ. A task's result is that of its last launch, so a continuation after a crash replaces what the interrupted launch had, while a conversation keeps one answer for each turn on the launch that gave it.
+Over the Agent Client Protocol, one launch can take more than one message, and a headless launch takes one. A launch also goes on after a resume from memory. Results differ. A task's result is that of its last launch, so a continuation after a crash replaces what the interrupted launch had, while a conversation keeps one answer for each turn on the launch that gave it. `status.result` has the answer, the exit code, the patch, and the files. The launch has everything else from today's result, such as the error output and the settings that it ran with.
 
 ## Root
 
-A task sets `spec.root` to run as root, and a message sets `root` in its body. Either needs a `max` of `standard` or higher in the profile. The request applies to the launches that it starts, and a later message without it runs as the run user. A task's automatic continuation keeps the request, because it's the same work (proposed). [A profile with restrictions can't use it](security.md#programs-from-the-kept-layer).
+A task sets `spec.root` to run as root, and a message sets `root` in its body. Either needs a `max` of `standard` or higher in the profile. The request applies to the launches that it starts, and a later message without it runs as the run user. What if two messages in a row differ in it? The second one waits for the end of the turn, and gets a new instance.
+
+A task's automatic continuation keeps the request (proposed). It's the same work.
 
 ## After a crash
 
@@ -114,7 +129,7 @@ Tasks and conversations differ here on purpose, since nobody may be watching a t
 
 **A conversation waits.** Its running turn becomes `interrupted`, and afakt never sends that message again. With the next message, or one already in the queue, the server starts an instance. The prompt that the harness gets says that the last turn stopped.
 
-**A task continues by itself,** `interruption_limit` times, once by default. The new instance loads the conversation and gets a prompt like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `failed` with the reason `interrupted`.
+**A task continues by itself,** `interruptionLimit` times, once by default. The new instance loads the conversation and gets a prompt like this: "Something interrupted you. Check what's already done before you do more." If the harness can't load the conversation, the prompt also repeats the task. An agent that hadn't started yet starts over with its own prompt, which doesn't count against the limit. The workload's three tries to start still bound it. After the limit, the task is `failed` with the reason `interrupted`.
 
 A server that takes over a session in the middle of a turn follows these rules too. Its [requirement](../../../../../requirements/server/interrupted-turn.yaml) then needs two statements. afakt doesn't send that turn's message again. A task may get one new message about it.
 
@@ -128,11 +143,34 @@ With a lost host, somebody decides first, as [Crashes](workloads.md#crashes) say
 - **Record.** Each change is a new `metadata.generation`, and the server keeps every version.
 - **When.** The running turn ends first. Then the server ends the instance. It creates the next one at once if a message waits, and otherwise with the next message, so that no machine boots for nobody.
 - **Taking rights away** acts at once. The gateway and the network rules change under the running instance. Where the harness enforces a restriction, the server ends the instance and marks the turn `interrupted`. This also applies to a change that adds some rights and takes others away.
-- **The status says what's in force.** `status.observed_generation` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
+- **The status says what's in force.** `status.observedGeneration` is the version that the running instance has, and the condition `RestartRequired` says that a change waits.
 
-A new `harness` starts a new harness conversation from the workload's files and notes, because a conversation doesn't move between harnesses. afakt keeps the old transcript (proposed).
+**A change of `harness`, `llmProfile`, `model`, or `effort` always needs a new instance,** because the harness has to restart.
 
 **Nobody can change a task's profile.** A change of a policy, or a revocation, still narrows what the task may do, as for [rights today](../../engineering/architecture/agents/identity.md#rights-fixed-at-creation).
+
+## Carry-over
+
+What does the new launch know after such a change? `spec.carryOver` decides that, and a caller can change it together with the profile.
+
+**It never matters after a break or a crash.** The same harness then loads its own conversation again.
+
+| `carryOver` | The new launch gets |
+| --- | --- |
+| `session`, the default | Everything that the harnesses before it left behind, and the conversation so far |
+| `memory` | What those harnesses noted for themselves, in a new conversation |
+| `none` | A new conversation. afakt first removes the conversations and notes of every harness from the home folder |
+
+**The state adds up over all harnesses that the conversation has ever had,** and not only the last one. Each harness keeps its files in its own folder of the home folder, which stays with the workload. The repository's files and installed packages stay at every level.
+
+No harness can load another one's conversation. **For that case, afakt writes a file with the part that the new harness hasn't seen,** from its own transcript on the server. The first prompt has the path of that file, and of the folders with the other harnesses' notes (proposed).
+
+Suppose that a conversation goes from Claude Code to Codex and back:
+
+1. Codex starts a new conversation. Its file has all turns with Claude Code.
+2. Back in Claude Code, the harness loads its own earlier conversation. Its file has the turns with Codex.
+
+After a change of the model, effort, or account alone, the harness loads its conversation, and there's no such file.
 
 ## Room for later
 

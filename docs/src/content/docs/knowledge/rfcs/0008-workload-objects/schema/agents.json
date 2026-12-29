@@ -14,10 +14,10 @@
       "description": "The harness, the model, the restrictions, and the highest security level of an agent.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["harness", "llm_profile"],
+      "required": ["harness", "llmProfile"],
       "properties": {
         "harness": {"description": "The harness.", "type": "string", "enum": ["claude", "codex", "agy"]},
-        "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
+        "llmProfile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "mode": {"description": "How afakt drives the harness.", "type": "string", "enum": ["acp", "headless"]},
         "model": {"description": "The model. Without it, the harness decides.", "type": "string", "maxLength": 64},
         "effort": {
@@ -25,13 +25,13 @@
           "type": "string",
           "enum": ["low", "medium", "high", "xhigh", "max"]
         },
-        "harness_settings": {
+        "harnessSettings": {
           "description": "Settings without a harness's own words.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "instructions": {"description": "Added to the harness's own instructions.", "type": "string", "maxLength": 32768},
-            "allowed_commands": {
+            "allowedCommands": {
               "description": "Shell commands that the harness may start. An empty list allows none.",
               "type": "array",
               "maxItems": 256,
@@ -42,7 +42,7 @@
                 "required": ["command"],
                 "properties": {
                   "command": {"description": "The program and required words.", "type": "string", "maxLength": 8192},
-                  "refused_options": {
+                  "refusedOptions": {
                     "description": "Options that it may not have.",
                     "type": "array",
                     "maxItems": 256,
@@ -51,20 +51,20 @@
                 }
               }
             },
-            "denied_tools": {
+            "deniedTools": {
               "description": "Tools to turn off.",
               "type": "array",
               "maxItems": 2,
               "uniqueItems": true,
               "items": {"description": "A tool.", "type": "string", "enum": ["web", "subagents"]}
             },
-            "mcp_servers": {
+            "mcpServers": {
               "description": "Names of servers at the gateway.",
               "type": "array",
               "maxItems": 16,
               "items": {"description": "A name.", "type": "string", "maxLength": 63}
             },
-            "repository_settings": {
+            "repositorySettings": {
               "description": "Which of the repository's files for a harness it loads.",
               "type": "string",
               "enum": ["all", "text", "none"]
@@ -105,7 +105,7 @@
       "description": "What a task is. None of it can change.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["agent", "prompt", "workload"],
+      "required": ["agent", "prompt"],
       "properties": {
         "agent": {
           "description": "The agent's profile, frozen at creation.",
@@ -132,13 +132,13 @@
         },
         "prompt": {"description": "The task.", "type": "string", "maxLength": 262144, "minLength": 1},
         "root": {"description": "Ask for root for the task's launches.", "type": "boolean"},
-        "time_limit": {
+        "timeLimit": {
           "description": "The longest that the task's launches may run together.",
           "type": "string",
           "maxLength": 32,
           "pattern": "^([0-9]+(ms|s|m|h))+$"
         },
-        "interruption_limit": {
+        "interruptionLimit": {
           "description": "How often the task continues by itself after a crash. 1 by default.",
           "type": "integer",
           "minimum": 0,
@@ -163,21 +163,10 @@
         "phase": {
           "description": "The task's state.",
           "type": "string",
-          "enum": ["queued", "running", "blocked", "succeeded", "failed", "cancelled", "timed-out", "lost", "refused"]
+          "enum": ["queued", "running", "blocked", "succeeded", "failed", "cancelled", "timed-out", "lost", "refused", "terminating"]
         },
         "reason": {"description": "Why, in kebab case.", "type": "string", "maxLength": 63},
-        "workload_id": {
-          "description": "Its workload.",
-          "type": "string",
-          "maxLength": 35,
-          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
-        },
-        "launch_id": {
-          "description": "Its newest launch.",
-          "type": "string",
-          "maxLength": 39,
-          "pattern": "^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$"
-        },
+        "agent": {"$ref": "#/$defs/AgentStatus"},
         "interruptions": {
           "description": "How often a crash interrupted it.",
           "type": "integer",
@@ -185,12 +174,12 @@
           "maximum": 9007199254740991
         },
         "result": {
-          "description": "What the last launch produced.",
+          "description": "What the last launch produced. Its launch has the rest, such as its error output and the settings that it ran with.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "answer": {"description": "The harness's final message.", "type": "string", "maxLength": 262144},
-            "exit_code": {"description": "The harness's exit code.", "type": "integer", "minimum": 0, "maximum": 255},
+            "exitCode": {"description": "The harness's exit code.", "type": "integer", "minimum": 0, "maximum": 255},
             "patch": {
               "description": "The size and digest of stored content.",
               "type": "object",
@@ -201,7 +190,7 @@
                 "sha256": {"description": "The digest.", "type": "string", "maxLength": 64, "pattern": "^[0-9a-f]{64}$"}
               }
             },
-            "workspace_files": {
+            "workspaceFiles": {
               "description": "The size and digest of stored content.",
               "type": "object",
               "additionalProperties": false,
@@ -214,7 +203,7 @@
           }
         },
         "conditions": {
-          "description": "Statements about the task, such as RestrictionsNotAssured.",
+          "description": "Statements about the task, such as WorkerReachable.",
           "type": "array",
           "maxItems": 16,
           "items": {"$ref": "workload.json#/$defs/Condition"}
@@ -236,7 +225,7 @@
       "description": "What a conversation is. The operator or the creator can change the agent, the limits, and the workload, and each change is a new generation.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["agent", "workload"],
+      "required": ["agent"],
       "properties": {
         "agent": {
           "description": "The agent's profile in force.",
@@ -261,14 +250,19 @@
             "spec": {"$ref": "#/$defs/AgentProfileSpec"}
           }
         },
-        "turn_time_limit": {
+        "turnTimeLimit": {
           "description": "The longest that one turn may run.",
           "type": "string",
           "maxLength": 32,
           "pattern": "^([0-9]+(ms|s|m|h))+$"
         },
-        "idle_timeout": {
-          "description": "How long an idle instance stays. 5m by default.",
+        "carryOver": {
+          "description": "What a changed harness, provider, model, or effort gets from the launches before it. session by default.",
+          "type": "string",
+          "enum": ["none", "memory", "session"]
+        },
+        "idleTimeout": {
+          "description": "How long an instance runs without a turn before afakt suspends or ends it. 5m by default.",
           "type": "string",
           "maxLength": 32,
           "pattern": "^([0-9]+(ms|s|m|h))+$"
@@ -292,30 +286,13 @@
         "phase": {
           "description": "The conversation's state.",
           "type": "string",
-          "enum": ["idle", "working", "blocked", "terminating"]
+          "enum": ["idle", "working", "blocked", "lost", "expired", "terminating"]
         },
         "reason": {"description": "Why, in kebab case.", "type": "string", "maxLength": 63},
-        "workload_id": {
-          "description": "Its workload.",
-          "type": "string",
-          "maxLength": 35,
-          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
-        },
-        "launch_id": {
-          "description": "Its newest launch.",
-          "type": "string",
-          "maxLength": 39,
-          "pattern": "^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$"
-        },
-        "observed_generation": {
-          "description": "The version of the spec that the running instance has.",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991
-        },
-        "queued_messages": {"description": "Messages that wait for a turn.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
+        "agent": {"$ref": "#/$defs/AgentStatus"},
+        "queuedMessages": {"description": "Messages that wait for a turn.", "type": "integer", "minimum": 0, "maximum": 9007199254740991},
         "conditions": {
-          "description": "Statements such as RestartRequired or RestrictionsNotAssured.",
+          "description": "Statements such as RestartRequired.",
           "type": "array",
           "maxItems": 16,
           "items": {"$ref": "workload.json#/$defs/Condition"}
@@ -350,12 +327,67 @@
           "type": "string",
           "enum": ["queued", "delivered", "answered", "interrupted", "refused"]
         },
-        "launch_id": {
+        "launchId": {
           "description": "The launch that handled it.",
           "type": "string",
           "maxLength": 39,
           "pattern": "^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$"
         }
+      }
+    },
+    "AgentStatus": {
+      "description": "What a task and a conversation share in their status. It comes from the agent, which has no route of its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "description": "The agent's ID, which its commits and requests name.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^agent_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "harness": {"description": "The harness of its newest launch.", "type": "string", "enum": ["claude", "codex", "agy"]},
+        "llmProfile": {"description": "The LLM profile of its newest launch.", "type": "string", "maxLength": 75},
+        "model": {"description": "The model of its newest launch, if afakt knows it.", "type": "string", "maxLength": 64},
+        "workloadId": {
+          "description": "Its workload.",
+          "type": "string",
+          "maxLength": 35,
+          "pattern": "^workload_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "launchId": {
+          "description": "Its newest launch.",
+          "type": "string",
+          "maxLength": 39,
+          "pattern": "^agent_launch_[0-7][0-9a-hjkmnp-tv-z]{25}$"
+        },
+        "observedGeneration": {
+          "description": "The version of the spec that the running instance has.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      }
+    },
+    "AgentProfileList": {
+      "description": "A page of profiles, by name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {"description": "The profiles.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/AgentProfile"}},
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+      }
+    },
+    "AgentMessageList": {
+      "description": "A page of messages, the oldest first.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items"],
+      "properties": {
+        "items": {"description": "The messages.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/AgentMessage"}},
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
       }
     },
     "AgentTaskList": {
@@ -365,7 +397,7 @@
       "required": ["items"],
       "properties": {
         "items": {"description": "The tasks.", "type": "array", "maxItems": 500, "items": {"$ref": "#/$defs/AgentTask"}},
-        "next_page_token": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
       }
     },
     "AgentConversationList": {
@@ -380,7 +412,7 @@
           "maxItems": 500,
           "items": {"$ref": "#/$defs/AgentConversation"}
         },
-        "next_page_token": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
+        "nextPageToken": {"description": "Empty on the last page.", "type": "string", "maxLength": 512}
       }
     }
   }

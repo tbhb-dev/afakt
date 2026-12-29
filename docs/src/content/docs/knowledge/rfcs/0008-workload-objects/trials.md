@@ -23,9 +23,9 @@ This RFC promises none of these. Each needs a trial first.
 | Trial | What it showed | Limits |
 | --- | --- | --- |
 | A session whose machine stops in a turn | A scripted agent's session loaded again in a new machine | No real harness |
-| Park and resume | With Claude Code, changes to the root filesystem and the conversation came back in 5 of 5 resumes after clean stops, on Firecracker, vz, and Hyper-V | Clean stops only, without Cloud Hypervisor, a container, or containerd |
+| Park and resume | With Claude Code, changes to the root filesystem and the conversation came back in 5 of 5 resumes after clean stops, on Firecracker, vz, and Hyper-V. Disks also moved between Firecracker and Hyper-V | Clean stops only, without Cloud Hypervisor, a container, or containerd |
 | A set of disks | A fenced save of more than one writable disk, with the list published last, kept them consistent | One machine, a store in local files, and no afakt disks |
-| The command list | Files planted during a launch had no effect in that launch | Nothing about a later launch |
+| Saved memory | One hypervisor restored a small machine's memory, with a marker in it | Firecracker only, which afakt doesn't use |
 
 ## What's open
 
@@ -33,12 +33,13 @@ This RFC promises none of these. Each needs a trial first.
 | --- | --- |
 | Kill the virtual machine in the middle of a turn with Claude Code, Codex, and `agy`, then load the conversation in a new one | The automatic continuation of a task, and a conversation that comes back after a crash |
 | Resume on Cloud Hypervisor after a clean stop, and also after a crash | Instances on Linux with that hypervisor |
-| Move stored disks between Cloud Hypervisor and each other hypervisor | [Question 2](index.md#questions) |
+| Save a machine's memory on each hypervisor, end its process, and restore it with the same disks. Check a running program, the clock, volumes in memory, and the connections to the worker. Measure the time and the size of the file | Saved memory on that hypervisor |
+| Freeze the file systems, save the memory, throw it away, and start a new machine from the disks | A conversation whose saved memory has expired |
+| Restore after an update of the hypervisor | Whether the worker has to delete saved memory at each update |
+| Move stored disks between Cloud Hypervisor and each other hypervisor | An instance on another hypervisor than the one before |
+| Change a conversation from Claude Code to Codex and back, with the file of the turns that each one missed | [`carryOver`](agents.md#carry-over) between harnesses |
 | Crash a machine with more than one disk while it writes, and check that the disks fit together | The statement that a crash leaves them usable, and each saved set |
 | Start containerd in a new machine on a disk with its data and the changes to the root file tree | Kept root filesystems on any hypervisor |
 | Start Docker on kept data in a new machine | Docker's data coming back |
-| Measure the stored copies of disks with images and build caches in them | Cost of storing after every instance, and any retention time |
-| For each harness and mode, plant settings, hooks, plugins, and shell startup files in one instance, also as root. Check every restriction in the next | Restrictions in a conversation and in a task's continuation |
-| Find where `agy` reads settings that the run user can't change | A restriction for `agy` |
-| Put a link and a file on the way to each fresh mount, and check that the instance refuses to start | The fresh mounts |
+| Measure the stored copies of disks with images and build caches in them | The cost of storing after every instance, and the [times for deletion](storage.md#deletion-by-age) |
 | Attach a kept root filesystem to a warm machine after its boot | A warm machine for the next instance |

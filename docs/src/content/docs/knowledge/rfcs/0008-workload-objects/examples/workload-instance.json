@@ -1,16 +1,16 @@
 {
-  "metadata": {"id": "workload_instance_01mb1c2d3e4f5g6h7j8k9m0n1q", "created_at": "2027-01-04T09:00:00Z"},
+  "metadata": {"id": "workload_instance_01mb1c2d3e4f5g6h7j8k9m0n1q", "createdAt": "2027-01-04T09:00:00Z"},
   "spec": {
-    "workload_id": "workload_01mb1c2d3e4f5g6h7j8k9m0n1p",
+    "workloadId": "workload_01mb1c2d3e4f5g6h7j8k9m0n1p",
     "number": 3,
     "generation": 1,
-    "disks_version": 2,
-    "workload_spec": {
+    "disksVersion": 2,
+    "workloadSpec": {
       "resources": {"vcpus": 4, "memory": "8GiB"},
       "priority": "normal",
-      "restart_policy": "never",
+      "restartPolicy": "never",
       "workspace": {"folder": "/Users/me/src/example", "commit": "1111111111111111111111111111111111111111"},
-      "llm_profile": "claude-code:primary",
+      "llmProfile": "claude-code:primary",
       "containers": [
         {
           "name": "main",
@@ -25,8 +25,7 @@
     "worker": "studio",
     "hypervisor": "vz",
     "architecture": "arm64",
-    "applied_generation": 1,
-    "created_at": "2027-01-04T09:00:00Z",
-    "started_at": "2027-01-04T09:00:00Z"
+    "appliedGeneration": 1,
+    "startedAt": "2027-01-04T09:00:00Z"
   }
 }

@@ -16,12 +16,12 @@ sidebar: {order: 5}
 
 # Schemas
 
-The site doesn't publish JSON files. Open them in the repository, where the folder of this RFC has one `schema` folder with the definitions and one `examples` folder with an object for each. Both follow the style of `api/server/v1`. That means closed objects, bounded strings and numbers, and `snake_case` names, with a description on each definition and field, so a later build can move them into `api/` almost unchanged.
+The site doesn't publish JSON files. Open them in the repository, where the folder of this RFC has one `schema` folder with the definitions and one `examples` folder with an object for each. Both follow the style of `api/server/v1`. That means closed objects, bounded strings and numbers, and a description on each definition and field, so a later build can move them into `api/` almost unchanged. The names of fields are in `camelCase`, and `api/` still has `snake_case` today. An abbreviation counts as a word, as in `workloadId`. Values don't change, such as the type `agent_task` or a reason in kebab case.
 
 | File | Definitions |
 | --- | --- |
-| `schema/workload.json` | `ObjectMeta`, `ObjectRef`, `Condition`, `Workload`, `WorkloadSpec`, `WorkloadStatus`, `Container`, `WorkloadInstance`, `WorkloadInstanceSpec`, `WorkloadInstanceStatus`, `WorkloadTemplate`, `WorkloadList`, `WorkloadInstanceList` |
-| `schema/agents.json` | `AgentProfile`, `AgentProfileSpec`, `AgentTask`, `AgentTaskSpec`, `AgentTaskStatus`, `AgentConversation`, `AgentConversationSpec`, `AgentConversationStatus`, `AgentMessage`, and the lists |
+| `schema/workload.json` | `ObjectMeta`, `ObjectRef`, `Condition`, `Workload`, `WorkloadSpec`, `WorkspaceRef`, `WorkloadStatus`, `Container`, `WorkloadInstance`, `WorkloadInstanceSpec`, `WorkloadInstanceStatus`, `WorkloadTemplate`, `WorkloadList`, `WorkloadInstanceList` |
+| `schema/agents.json` | `AgentProfile`, `AgentProfileSpec`, `AgentTask`, `AgentTaskSpec`, `AgentTaskStatus`, `AgentConversation`, `AgentConversationSpec`, `AgentConversationStatus`, `AgentStatus`, `AgentMessage`, and the lists |
 
 An example validates against the definition in its row.
 

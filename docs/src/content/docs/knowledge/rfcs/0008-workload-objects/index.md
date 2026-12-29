@@ -22,10 +22,14 @@ sidebar: {label: Overview, order: 0}
 1. **A workload lasts** as long as its task or conversation, and keeps its disks. You can change its `spec`, and its `status` reports its phase.
 2. **Each boot is a `WorkloadInstance`:** a new virtual machine on a freshly chosen worker, which never starts again. Callers read instances. The server creates and changes them.
 3. **A change of a workload's spec** either applies to the running instance or waits for the next one, depending on the field.
-4. **`AgentTask` and `AgentConversation` are separate types** that share `AgentProfileSpec`. Nobody can change a task's profile. For a conversation, somebody can, and the change may add rights.
-5. **After an idle stop or a crash, the files come back.** That covers each container's root filesystem and every volume on a disk. Volumes in memory start empty.
-6. **A workload treats every folder alike.** `/input`, `/context`, and `/output` leave its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
-7. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
+4. **`AgentTask` and `AgentConversation` are separate types** that share `AgentProfileSpec`. Nobody can change a task's profile. For a conversation, somebody can, and the change may add rights. A change that restarts the harness needs a new instance, also for another provider.
+5. **After a break or a crash, the files come back.** That covers each container's root filesystem and every volume on a disk, also on another hypervisor.
+6. **An idle conversation gives up its machine in stages.** First its memory waits on the worker, then its disks wait there and on the server, and at last only on the server.
+7. **afakt deletes by age** what nobody uses anymore. This RFC designs it as a whole, and the builds come in steps.
+8. **The virtual machine is the boundary.** Everything in it counts as hostile, so afakt doesn't protect files in it from the workload.
+9. **A task, conversation, or later type exposes the whole template** of its workload, and sets defaults. Partial specs with a name go.
+10. **A workload treats every folder alike.** `/input`, `/context`, and `/output` leave its layer. If agents need such a folder, their layer puts an ordinary volume into the spec.
+11. **A workload's spec lists its `credentials`:** afakt adds them to requests that match.
 
 The operator decided these points. **Everything else in these pages is a proposal,** except where it describes what exists today. afakt hasn't built any of this yet.
 
@@ -38,6 +42,7 @@ The operator decided these points. **Everything else in these pages is a proposa
 | `AgentProfile` | A named `AgentProfileSpec` with a harness, a model, restrictions, and the highest security level | A person | Its creator. Existing tasks and conversations keep their copy |
 | `Workload` | The lasting place that the work runs in: a spec and disks | A person, or the server for a task or conversation | Its owner only, if it has one |
 | `WorkloadInstance` | One boot of a workload | Only the server | Only the server |
+| `Agent` | The ID, rights, and state that tasks and conversations have in common, inside the server | The server | Only the server |
 | `WorkloadTemplate` | Metadata and a `WorkloadSpec`, from which the server creates a workload | Part of another object's spec | With that object |
 | `Workspace` | The project's files on one disk, and the record of their source and patch | The server, with a new workload | A workload can't change it |
 
@@ -47,18 +52,18 @@ A **launch** keeps the meaning that today's plan gives it: one run of a harness,
 
 ## What survives
 
-The next instance of a workload gets these from the one before:
+A resume from memory continues the same instance, as if there had been no break. The next instance of a workload gets these from the one before:
 
-| What | Next instance: idle stop, change, or crash | New image | Host lost | Workload deleted |
-| --- | --- | --- | --- | --- |
-| Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | New from the image | As in the last stored copy | Gone |
-| Volumes on a disk, such as the home folder and `/workspace` | The same | The same | As in the last stored copy | Gone. A workspace can stay |
-| Data of an add-on, such as Docker's images | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
-| Volumes in memory: `/run`, `/dev/shm` | Empty | Empty | Empty | Gone |
-| Processes and memory | Gone | Gone | Gone | Gone |
-| [Files that afakt takes fresh](security.md#files-that-a-boot-takes-fresh), such as `af` and the harness | New | New | New | Gone |
-| [Output of the containers](workloads.md#output), for `logs` | Kept for the old instance. The new one starts its own | The same | What the server had received | Gone |
-| Results, patches, and transcripts on the server | Kept | Kept | Kept | Kept until somebody deletes the task or conversation |
+| What | Resume from memory | Next instance: long break, change, or crash | New image | Host lost | Workload deleted |
+| --- | --- | --- | --- | --- | --- |
+| Each container's root filesystem, with installed packages, `/tmp`, and `/var/tmp` | The same | The same | New from the image | As in the last stored copy | Gone |
+| Volumes on a disk, such as the home folder and `/workspace` | The same | The same | The same | As in the last stored copy | Gone. A workspace can stay |
+| Data of an add-on, such as Docker's images | The same | The same, after [a trial](trials.md) | The same | As in the last stored copy | Gone |
+| Volumes in memory: `/run`, `/dev/shm` | The same | Empty | Empty | Empty | Gone |
+| Processes and memory | The same | Gone | Gone | Gone | Gone |
+| [Files that afakt takes fresh](security.md#files-that-a-boot-takes-fresh), such as `af` and the harness | The same | New | New | New | Gone |
+| [Output of the containers](workloads.md#output), for `logs` | Goes on | Kept for the old instance. The new one starts its own | The same | What the server had received | Kept for [its own time](storage.md#deletion-by-age) |
+| Results, patches, and transcripts on the server | Kept | Kept | Kept | Kept | Kept until somebody deletes the task or conversation |
 
 After a crash, *the same* means the disks as the crash left them, so they can lack a write that a program didn't sync. If the harness wrote its conversation in that way, you can lose the last turn.
 
@@ -66,10 +71,10 @@ After a crash, *the same* means the disks as the crash left them, so they can la
 
 | Page | Covers |
 | --- | --- |
-| [Workloads and instances](workloads.md) | Both objects, the template, who may change what, phases, counters, the effect of each field's change, and a comparison with KubeVirt |
-| [Tasks and conversations](agents.md) | Both types, the profile, the names below them, routes, crashes, and profile changes |
-| [Storage](storage.md) | Which disk belongs to whom, stored copies, the workspace, and what changes in the workspace designs and their first builds |
-| [Security](security.md) | The files that a boot takes fresh, the home folder that afakt now keeps, and rights that a change adds |
+| [Workloads and instances](workloads.md) | Both objects, the template, who may change what, an idle conversation's stages, phases, counters, the effect of each field's change, and a comparison with KubeVirt |
+| [Tasks and conversations](agents.md) | Both types, the agent behind them, the profile, routes, crashes, profile changes, and `carryOver` |
+| [Storage](storage.md) | Which disk belongs to whom, stored copies, deletion by age, the workspace, and what changes in the workspace designs and their first builds |
+| [Security](security.md) | What's enforced outside the virtual machine, files that a boot takes fresh, saved memory, and rights that a change adds |
 | [Schemas](schemas.md) | The JSON Schema files and an example of each object |
 | [Dropped and replaced](replaced.md) | Each part of today's design that this removes or moves to later |
 | [What changes after approval](changes.md) | The pages, requirements, and terms to update |
@@ -83,15 +88,21 @@ This RFC says which storage survives and who owns it. A second RFC defines the f
 
 Out of scope: a person's own sandbox that stops and starts, and secrets as environment variables or files.
 
+## Approved requirements that this changes
+
+**Approving this RFC changes these requirements,** which say the opposite today. The [whole list](changes.md#requirements) also has the ones that only get other words.
+
+| Requirement | Today | With this RFC |
+| --- | --- | --- |
+| [`ended-workload-is-lost`](../../../../../requirements/worker/ended-workload-is-lost.yaml) | A workload whose machine crashes is `lost` | Only the instance is. The files come back, as the operator decided |
+| [`start-keeps-files`](../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml) | A person can start a stopped workload again | Removed. The operator decided that a one-off workload gets no further instance. `stop` still frees the memory and keeps the files |
+| [`time-limit`](../../../../../requirements/supervisor/time-limit.yaml) | A workload's time to live counts from its first claim | It counts for each instance, without the time that it's suspended. The files stay, as today |
+
 ## Questions
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| 1 | A ruling says that an agent has one provider for each workload. Is it one for each instance instead? | One for each instance. A conversation then keeps its disks when its account or provider changes. Until there's an answer, the ruling holds, and [another provider needs another workload](workloads.md#provider-user-and-security-level) |
-| 2 | An earlier ruling ties a workload to one hypervisor. Stored disks are plain ext4. May an instance use another hypervisor? | No, for now. Keep the ruling, and decide again after [the trials](trials.md) pass for a pair of hypervisors |
-| 3 | [`WorkloadTemplate`](workloads.md#the-template) has a `WorkloadSpec`, and not a `WorkloadInstanceSpec` as decided earlier. Agreed? | Yes, because only the server creates instances now |
-| 4 | The name *template* already stands for a named part of a spec with versions. Which one gets another name? | The older one becomes **workload defaults** |
-| 5 | Does afakt need an `Agent` object beside `AgentTask` and `AgentConversation`? | No. Each task and each conversation is one agent, which has its own ID and rights |
-| 6 | Root can change the programs that enforce a restriction, and the next boot now keeps those changes. [What then?](security.md#programs-from-the-kept-layer) | For a profile with restrictions, the server refuses root, the `privileged` preset, the Docker add-on, and a setting without `no_new_privileges` |
-| 7 | Does a one-off workload get another instance after its command ends? | No. `exec` and `shell` refuse it, and a new workload starts the next piece of work |
-| 8 | Does anything delete a workload by time? | No. A lease ends an instance. Only a delete removes disks and the output of its instances. A retention time can come later, with numbers on disk use |
+| 1 | Are the [times for deletion](storage.md#deletion-by-age) right? A finished workload would keep its files for 7 days, and an idle conversation for 30 | Yes, to start with. Each one is a setting, so real use can correct it |
+| 2 | What happens to a message after afakt has deleted the conversation's files by age? | afakt refuses it and says why. People can still read the transcript, and start a new conversation |
+| 3 | A message arrives while the memory is there, but its worker has no free slot. Wait, or move? | Move. The worker gives up the memory and stores the disks, and any worker can go on. Waiting could take hours |
+| 4 | Should afakt's own JSON and YAML change to `camelCase` everywhere, including what `main` has? | Yes, in one change before the next schemas. The database keeps `snake_case` |

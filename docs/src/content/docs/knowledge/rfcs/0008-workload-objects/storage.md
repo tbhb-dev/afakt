@@ -1,7 +1,7 @@
 ---
 type: RFC Page
 title: Storage
-description: Which disk belongs to whom, how the server stores copies, what a workspace becomes, and what changes in the workspace designs.
+description: Which disk belongs to whom, how the server stores copies, what gets deleted by age, and what changes in the workspace designs.
 x-afakt-id: 01mb1aazfhf7585exmjwf3bz7x
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -26,7 +26,7 @@ The [workspace designs](../../engineering/architecture/workspaces/index.md) give
 | Home folder | Workload | Never |
 | Other volumes on a disk, and data of add-ons | Workload | Never |
 | The project's files in `/workspace` | A workspace | With the workspace |
-| Volumes in memory | The instance | With the instance |
+| Volumes in memory, and [saved memory](workloads.md#idle-conversations) | The instance | With the instance |
 
 A **workspace** is the project's files on one disk, with their source, the record of the hydration, and the patch. It has a start commit only if it comes from a repository. Only one workload at a time can use it.
 
@@ -35,22 +35,46 @@ A **workspace** is the project's files on one disk, with their source, the recor
 Each lasting disk has its own stored copy, version, and data key, and takes them along when its workload lets it go.
 
 - **A workload saves all its disks together as one set.** Every writer stops, the guest syncs and unmounts, and the worker stores every disk before it publishes the list of the set. Without every disk on it, a list doesn't count. [A trial](trials.md) has used this method with one machine and a local store, and hasn't tried afakt's own disks.
-- **The set has one `disks_version`,** and [each disk](workloads.md#counters) keeps the number of the last set that included it.
-- **The worker stores them at the end of each instance with a confirmed save.** Once the server has confirmed the copy, the host can delete its own when it needs the room.
-- **Only the newest copy ties a workload to a worker.** After the server confirms that copy, any fitting worker can run the next instance.
-- **A workload keeps its hypervisor,** as an earlier ruling says, and the next instance runs on a worker with the same one and the same CPU architecture. [Question 2](index.md#questions) is about changing that.
+- **The set has one `disksVersion`,** and [each disk](workloads.md#counters) keeps the number of the last set that included it.
+- **The worker stores them at the end of each instance with a confirmed save.** For a suspended instance, the save comes once its memory goes. The worker's copy remains for a day after that, so that the next instance can start there without a transfer.
+- **Only the newest copy ties a workload to a worker.** After the server confirms that copy, any fitting worker can run the next instance. The scheduler prefers the last one while it has a free slot and still has its copy.
+- **The next instance may run on another hypervisor,** as the operator decided. It needs the same CPU architecture, because the programs on the disks only run on that one. Each pair of hypervisors needs [a trial](trials.md) before the scheduler uses it.
 
 The [stored format](../../engineering/architecture/workspaces/suspend-and-resume.md#the-stored-format) changes in one way. The key, the tag, and the associated data of each chunk use the ID of the disk in place of the workspace's.
 
 ## Workspaces
 
-A workload for a task or conversation makes a new workspace, unless its template gives the `id` of an existing one. It lets the workspace go when somebody deletes the workload without `--discard`, or when its task has ended. For a conversation, that happens only with the delete.
+A workload for a task or conversation makes a new workspace, unless its template gives the `id` of an existing one. It lets the workspace go when somebody deletes the workload without `--discard`, or when its task has ended. For a conversation, that happens only with the delete. **The workspace isn't free before the virtual machine has ended and the server has a copy of the disk.** The result of a task can be there earlier.
 
 - **A free workspace waits for a reviewer or a person,** also after its task or conversation is gone. No worker has to keep it.
 - **Another workload that takes a free workspace gets `/workspace` only.** Its home folder and root filesystem are its own.
 - **`lost` means that no copy of the disk exists.** The loss of an instance doesn't make a workspace `lost`.
 
 The workspace has no schema here, because its fields depend on the disks of the second RFC.
+
+## Deletion by age
+
+Disks fill up when nobody deletes old work. The operator wants afakt to delete by age, with a design of the whole now and builds in steps. These times are a proposal:
+
+| What | Counts from | Kept for | Setting |
+| --- | --- | --- | --- |
+| Saved memory | The suspension | 1 hour | `retention.memory` |
+| The worker's copy of stored disks | The confirmed copy on the server | 24 hours, or less if the worker needs the room | `retention.workerDisks` |
+| Disks of a finished workload | Its end | 7 days | `retention.finishedDisks` |
+| Disks of an idle conversation | The end of its last turn | 30 days | `retention.conversationDisks` |
+| A free workspace | The moment that it became free, or its last use | 30 days | `retention.workspaces` |
+| Output of a container | The end of its instance | 30 days | `retention.output` |
+| Results, patches, transcripts, and the records of all objects | | Until somebody deletes the task, conversation, or workload | None |
+
+- **These are settings of the server,** each a duration or `forever`.
+- **`retention` in the spec sets another time** for the stored disks of one workload, and for the workspace that it lets go. Callers give it in the template, and can change it later. With `forever`, only a person's delete removes the disks.
+- **`status.expiresAt` says when the disks go.** Each new message to a conversation starts the time again.
+- **afakt never deletes disks that their workload still needs.** That covers a running or suspended instance and a `blocked` workload. Disks also wait until the server has the patch that belongs to them.
+- **After that,** the workload is `terminated` with the reason `expired`, and the conversation's phase is `expired`. People can still read its transcript. It takes no more messages, and the answer says why, because it can't go on without its files. A person starts a new conversation instead.
+
+**When a worker runs out of room,** it first deletes copies that the server has too, the oldest first. Then it gives up saved memory and stores those disks.
+
+Before a build adds one of these deletions, those files wait for somebody to delete them, as today's ruling says. Finished workloads come first, because those add up the fastest.
 
 ## Changes to the workspace designs
 
@@ -62,9 +86,9 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | A workload has a workspace attached for a while, and a later one continues with it | The same workload keeps it across instances. Another workload takes it once it's free |
 | A workload knows its disks, and the workspace knows their contents, generation, key, and copies | The workload saves and stores. The disk has its version, key, and copy |
 | The states `preparing`, `attached`, `suspending`, `suspended`, `resuming`, `deleted`, and `lost` | `preparing`, `held`, `free`, `deleted`, and `lost` |
-| The server suspends a workspace after the auto-suspend delay | The server ends an idle conversation's instance, and stores the disks |
+| The server suspends a workspace after the auto-suspend delay | An idle conversation [goes through stages](workloads.md#idle-conversations), and the server gets its disks at the third |
 | A resume creates a new workload with a new ID | The same workload gets a new instance |
-| The server suspends an `exited` workload of type `empty`, or one whose creator asked for it | Only a conversation stops when idle. A one-off workload keeps its disks until a delete |
+| The server suspends an `exited` workload of type `empty`, or one whose creator asked for it | Only a conversation stops when idle. A one-off workload keeps its disks [for a while](#deletion-by-age) |
 | The workflow `ParkWorkload` | Dropped. The workload stores its disks |
 | The hydration modes `restart` and `resume` | One mode, for a new instance on disks with their files. It never checks the commit out again |
 | Each launch of an agent gets a new home disk | A workload's home folder comes from the image once, at its first instance |
@@ -75,10 +99,10 @@ Each row compares a statement of the pages under `workspaces/` with this RFC.
 | An attached workspace is `lost` with its workload | The workload becomes `blocked`, and a person decides. A workspace is `lost` only if no copy exists |
 | A delete of a workspace deletes its data key | The same for its disk. A delete of a workload deletes the keys of its own disks |
 | One live workload for each workspace | One workload at a time for each workspace, and one instance at a time for each workload |
-| A resume may run on any hypervisor | On the workload's hypervisor, unless [question 2](index.md#questions) changes that |
-| Files that a guest left run in the next workload of the same workspace, with the same rights | They run in the next instance of the same workload, and a conversation's rights can grow. See [Security](security.md) |
+| A resume may run on any hypervisor | Unchanged, for the next instance. Saved memory only works on the same one |
+| Files that a guest left run in the next workload of the same workspace, with the same rights | They run in the next instance of the same workload, and a conversation's rights can grow. See [Security](security.md#added-rights) |
 | The stored format uses one key for each workspace | One for each disk |
-| A suspend drops changes to the root filesystem, `/tmp`, scratch volumes, and Docker's data | Everything comes back |
+| A suspend drops changes to the root filesystem, `/tmp`, scratch volumes, and Docker's data | Everything on a disk comes back |
 | Caches that a resume has to keep go in the workspace | Volumes on a disk come back. To keep caches out of copies, the second RFC needs a field |
 | The patch compares with the workspace's start commit | Unchanged |
 | `/output` stays on the workspace disk, and its files leave as an archive at the end | Dropped. The second RFC collects files from paths that the spec names (proposed) |
