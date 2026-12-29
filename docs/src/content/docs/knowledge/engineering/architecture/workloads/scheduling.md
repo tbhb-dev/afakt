@@ -54,7 +54,7 @@ The dispatcher and the runner are workflows in different programs. `afakt-server
 
 ## Needs of a workload
 
-The needs are part of the [workload spec](model.md#the-specification), which has the structure and the names of a Kubernetes pod:
+The needs are part of the [workload spec](spec/index.md), which has the structure and the names of a Kubernetes pod:
 
 | Field | Meaning | Without it |
 | --- | --- | --- |

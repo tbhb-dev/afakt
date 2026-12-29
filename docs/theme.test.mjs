@@ -55,6 +55,18 @@ try {
   })
   assert.equal(sidebarItems.design.indexOf("/knowledge/design/rules/"), sidebarItems.design.indexOf("Components") + 1)
   assert.deepEqual(sidebarItems.engineering.slice(0, 2), ["Architecture", "/knowledge/engineering/rules/"])
+  const looks = await page.locator("#starlight__sidebar").evaluate(sidebar => {
+    const look = element => (({ fontWeight, fontSize, color }) => `${fontWeight} ${fontSize} ${color}`)(getComputedStyle(element))
+    const link = path => look(sidebar.querySelector(`a[href="/knowledge/${path}/"]`))
+    return {
+      section: look(sidebar.querySelector("ul ul summary .group-label > span")),
+      catalogs: ["design/rules", "engineering/constraints", "engineering/faults", "engineering/requirements",
+        "engineering/rules", "engineering/systems", "product/needs", "product/objects", "terms"].map(link),
+      drafts: ["engineering/rules/drafts", "terms/drafts"].map(link),
+    }
+  })
+  assert.deepEqual([...new Set(looks.catalogs)], [looks.section], "Lists of records look like sections in the sidebar")
+  assert.ok(!looks.drafts.includes(looks.section), "Drafts look like pages in the sidebar")
   const nav = page.getByRole("navigation", { name: "Breadcrumbs" })
   const sections = page.getByRole("navigation", { name: "Page sections" })
   assert.equal(await sections.count(), 0)

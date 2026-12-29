@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Workload model
-description: The specification of a workload, and how its containers, volumes, and network fit together in one virtual machine. Defines the terms that the other workload pages use.
+description: How the containers of a workload share one virtual machine and its network. Also covers the types and the status of a workload. Defines the terms that the other workload pages use.
 x-afakt-id: 01mag7azrped3v7j98jabr98qy
 x-afakt-architecture-status: wip
 generated:
@@ -18,10 +18,7 @@ sidebar: {order: 1}
 x-afakt-relations:
   describes:
     - ../../../../../../systems/workload.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/workload-size.yaml
     - ../../../../../../requirements/supervisor/own-machine.yaml
-    - ../../../../../../requirements/supervisor/workload-fixed-size.yaml
-    - ../../security/controls/fixed-machine-size.md
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -47,7 +44,7 @@ All workload pages use these words in this sense.
 | --- | --- |
 | **Workload** | One spec, its containers, and their disks on one host, from creation to termination, with the record of it. It has one virtual machine at a time, and none while it's `exited` |
 | **Specification**, or spec | The document that says what one workload runs |
-| **Template** | A named resource with versions that fills in part of a spec. See [Templates](#templates) |
+| **Template** | A named resource with versions that fills in part of a spec. See [Templates](spec/templates.md) |
 | **Main container** | An entry in `containers`. A job ends when its last main container has ended |
 | **Init container** | An entry in `init_containers`. It runs to its end before the next one starts |
 | **Sidecar** | An init container with `restart_policy: always`. It keeps running beside the main containers |
@@ -113,136 +110,7 @@ All workload pages use these words in this sense.
 
 ## The specification
 
-A spec describes one workload. afakt fills in the defaults and stores the result with the workload, so a record always shows what ran.
-
-The shortest spec is `type: empty`. This one runs a test with a database beside it:
-
-```yaml
-type: job
-resources: {vcpus: 4, memory: 8GiB}
-lease: {ttl: 4h, idle_timeout: 30m}
-active_deadline: 1h
-volumes:
-  - {name: workspace, workspace: {}}
-  - {name: pgdata, scratch: {}}
-  - {name: gomod, image: {ref: "ghcr.io/example/gomod:1", digest: "sha256:DIGEST"}}
-init_containers:
-  - name: db
-    image: docker.io/library/postgres:18
-    restart_policy: always
-    ports: [5432]
-    env: [POSTGRES_PASSWORD=test]
-    startup_probe: {tcp: 5432}
-    mounts: [{volume: pgdata, path: /var/lib/postgresql}]
-  - name: migrate
-    image: ghcr.io/example/tools:1
-    command: [make, migrate]
-    working_dir: /workspace
-    mounts: [{volume: workspace, path: /workspace}]
-containers:
-  - name: main
-    image: ghcr.io/example/tools:1
-    command: [make, test]
-    working_dir: /workspace
-    env: [CI=1]
-    mounts:
-      - {volume: workspace, path: /workspace}
-      - {volume: gomod, path: ~/go/pkg/mod}
-```
-
-The database `db` is a sidecar and starts first. When its port accepts connections, `migrate` runs. If that ends with exit code 0, `main` starts.
-
-### Fields of the workload
-
-| Field | Meaning | Without it |
-| --- | --- | --- |
-| `type` | The purpose of the workload. See [Types](#types) | Required |
-| `resources` | `vcpus`, `memory`, and `disks`. See [Resources](#resources) | The template decides, and then the server's configuration |
-| `worker_selector` | Labels that the worker must have, such as `os` and `architecture`. See [Needs of a workload](scheduling.md#needs-of-a-workload) | Any worker fits |
-| `priority` | `low`, `normal`, or `urgent`. The place on the waiting list | `normal` |
-| `lease` | `ttl` and `idle_timeout`. See [Lease](lifecycle.md#lease) | The server's defaults |
-| `workspace` | `repository` as `OWNER/NAME`, and `ref`, a branch, tag, or commit. See [Workspace contents](../workspaces/contents.md#sources) | A [workspace without a repository](../workspaces/contents.md#a-workspace-without-a-repository), which starts empty. Without `ref`, the default branch |
-| `llm_profile` | The model account that its requests go through. See [Network credentials](network-credentials.md) | No access to models |
-| `security` | The confinement of every container. See [Security presets](security-presets.md) | The type decides |
-| `addons` | Names of [add-ons](add-ons.md), up to 16 | None |
-| `restart_policy` | `never`, `on-failure`, or `always` | The type decides |
-| `termination_grace` | Time between `TERM` and `KILL` at a stop, up to 60 seconds (proposed) | `10s` |
-| `active_deadline` | The longest time that the workload may run, counted from the [worker's claim](scheduling.md#from-the-reservation-to-the-start) of the start | Only the lease ends it |
-| `default_container` | The container that `exec`, `shell`, and `logs` use when nobody names one | The first main container |
-| `volumes` | Named storage, up to 128 entries | None |
-| `run_files` | References to stored files for `/input` and `/context`, with their paths. See [Volumes](#volumes) | Both folders are empty |
-| `files` | Files at other paths, which only a launcher in the server can set. See [Files of a launcher](#files-of-a-launcher) | None |
-| `init_containers`, `containers` | Up to 128 entries each | See [Types](#types) |
-
-### Fields of a container
-
-| Field | Meaning |
-| --- | --- |
-| `name` | Unique among all containers of the workload. Lowercase letters, digits, and hyphens, up to 63 characters. Commands, routes, logs, and cgroups use this name |
-| `image` | An image reference. Without it, the default of the [type](#types) |
-| `command`, `args` | Replace the `Entrypoint` and the `Cmd` of the image. They don't go through a shell |
-| `hold` | Keep the container open without a command, for `exec` and `shell` |
-| `env`, `working_dir` | Variables as `NAME=value`, which replace the image's variables of the same name, and the folder to start in |
-| `tty`, `stdin` | Give the main process a terminal, or keep its input open for `attach` |
-| `input` | A reference to [stored content](launchers.md#content-stays-out-of-workflows) that the main process gets as its whole input. It excludes `stdin` |
-| `user` | Who runs the main process: `image` (the image's own user), `run` (1000:1000), or `root`. See [User of the main process](#user-of-the-main-process) |
-| `mounts` | Entries with `volume`, `path`, and `read_only` |
-| `ports` | Ports for the Transmission Control Protocol (TCP) that the container listens on. This publishes nothing, and there's no port on the host |
-| `restart_policy` | Replaces the policy of the workload. On an init container, `always` makes a sidecar |
-| `startup_probe`, `readiness_probe` | See [Probes](#probes) |
-| `resources` | `vcpus` and `memory` limits inside the virtual machine |
-| `security` | Replaces the workload's setting for this container. afakt doesn't merge the two |
-| `addons` | The add-ons that this container may use. If no container lists an add-on, only the default container can use it. Once any container lists an add-on, access narrows to the containers that list it (proposed). See [Add-ons](add-ons.md#grants) |
-
-### Rules
-
-- **afakt refuses unknown fields.** A field appears in the schema together with the code that obeys it. Accepting a `security` setting that nothing applies would be worse than an error.
-- **Units are part of the value,** as in `4h`, `1h30m`, or `8GiB`. A duration uses `ms`, `s`, `m`, and `h`, and a size uses `B`, `KiB`, `MiB`, `GiB`, and `TiB`. Numbers are whole: `1536MiB` works and `1.5GiB` doesn't.
-- **An empty `command` differs from a missing one.** Empty removes the command of the image, and missing keeps it.
-- **A path starts with `/` or `~/`,** and has no `..` part. `~/` stands for the home folder of the container's user.
-- **A mount refers to an entry in `volumes`.** Paths are unique among the mounts of a container, and names are unique among the volumes.
-- **An init container can't be the default container.**
-- **Only the main container of an `empty` workload has `hold`.** There it's always true. The spec can leave it out, but can't set it to false. [`start --hold`](lifecycle.md#start) keeps any workload open for one boot, and doesn't change the spec.
-- **afakt resolves a tag to a digest once,** when it creates the workload. A restart never picks up a newer image. An `image` volume always needs a digest.
-- **Containers are final at creation.** An image arrives as a disk that the host attaches, because the guest can't pull one. The exceptions are `editor` and `debug-ID`, which afakt adds on request. A spec can't use those names. A later `start` can have another command (proposed), but no other image.
-
-### Limits
-
-| What | Limit |
-| --- | --- |
-| The document | 256 KiB, 16 levels of nesting, and 4,096 values |
-| Entries in a list | 128. For add-ons, 16 |
-| Virtual CPUs | 1 to 1,024 |
-| Memory | Up to 1 TiB |
-| A duration | More than zero, and up to 365 days, unless a field has a lower limit |
-| A path | 4,096 characters |
-| An argument, a variable | 65,536 and 32,768 characters |
-| An image reference | 512 characters |
-
-These numbers only bound the document. Policy sets the real ones for containers, CPUs, and memory.
-
-afakt checks the size first. Then it checks for excess nesting or values, duplicate names in an object, and invalid UTF-8. The schema comes next, and then the preceding rules. A document that breaks the schema doesn't get to the rules, so a second try can show new problems. afakt reports up to 64 of them at once, each with its place in the document:
-
-```text
-/containers/0/mounts/0/volume: names no volume
-```
-
-### Templates
-
-A **template** is a separate resource that fills in part of a spec. It belongs to a project or to the whole server, and has a name and versions. Publishing a version makes it final.
-
-- **Fields.** They're the same as in a spec, and a template can leave out any of them.
-- **Order.** The template's fields come first, then those of the caller's file, and then the flags. A list from the caller replaces the whole list of the template. afakt doesn't merge lists by name.
-- **Worker selectors add up,** because each is a condition. If a template and a caller have different values for the same label, afakt refuses the spec.
-- **Record.** The workload stores the filled-in spec, with the name, version, and digest of the template beside it. The settings that the server worked out, for security and add-ons, are there too. A new version doesn't change existing workloads.
-- **Policy.** The policy check reads the filled-in spec, so a template can't get around a rule.
-- **Home folder.** A template's paths start with `~/` because it doesn't know the user of the image.
-
-A template is the right place for what a kind of project always needs. One for Bazel puts a scratch volume at `~/.cache/bazel`, and one for projects with Docker lists the add-on.
-
-### Specs of agents
-
-A workload spec has no fields for agents. Instead, an [agent spec](../agents/execution.md#the-agent-spec) can contain a workload spec, as a Kubernetes [Job](https://kubernetes.io/docs/concepts/workloads/controllers/job/) contains the template of its pod. The agents layer fills in the rest, such as the command and the security settings, and creates an ordinary workload.
+[Workload spec](spec/index.md) has an example, and its pages have the [fields](spec/fields.md), the [rules and limits](spec/rules.md), and [templates](spec/templates.md).
 
 ## Types
 
@@ -277,7 +145,7 @@ Containers without an image get the public `base-ubuntu` (proposed). The image w
 
 At a stop, the main containers get `TERM` first. The sidecars follow in reverse order. A database then stops after the program that uses it.
 
-Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the preceding example, `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
+Because order matters, sidecars belong in the list of init containers rather than having one of their own. In the [example of a spec](spec/index.md#an-example), `migrate` has to start after `db` and before `main`. `view` shows such a container as `sidecar`.
 
 **Restarts.** After a main process ends, afakt starts its container again in the same virtual machine if the policy says so. Files that it wrote are still there, and commands from `exec` have ended. The delay grows from 10 seconds to 5 minutes, and starts over after 10 minutes without a restart. When a plain init container fails, `never` fails the workload, and the other two policies try again.
 
@@ -321,46 +189,9 @@ Probe results come from the guest. afakt shows them and waits for them, but gran
 
 The last two are afakt's own containers. A spec can't name them, and the status marks them with `kind`. They're as confined as their purpose allows. [Security presets](security-presets.md#afakts-own-containers) lists the exceptions.
 
-## Volumes
+## Volumes and resources
 
-| Kind | Contents | Lifetime |
-| --- | --- | --- |
-| `workspace` | `/workspace` and `/output` | The workspace. A stop and a suspend keep it |
-| `home` | The whole home folder. It starts with a copy of that folder from the default container's image | The workspace. A stop and a suspend keep it. A start can have a new one, as each launch of an agent does |
-| `run_files` | `/input` and `/context`, read-only. afakt writes them before the main process starts | One start of the workload |
-| `scratch` | A folder that starts with the image's files at that path | The workload. A stop keeps it, and a suspend doesn't |
-| `image` | The files of an image, by digest. Unless the mount is read-only, changes go to scratch | The workload |
-
-- **Main containers get the `workspace`, `home`, and `run_files` volumes by default.** Other containers only get what the spec lists, because a database has no use for the source code. The [editor](network-ingress.md#container-of-the-editor) has a home folder of its own.
-- **Containers don't share `/tmp` and `/var/tmp`.** Each has its own, on the scratch disk.
-- **A scratch volume can hide part of the home folder.** A mount at `~/.cache/bazel` keeps a large cache out of what a suspend saves.
-- **afakt doesn't lock the workspace** when more than one container writes to it. The status shows which containers can write.
-- **Only the guest agent mounts disks.** The host attaches them (at the boot or later). The guest never fetches an image, so a volume can only use a disk that the worker already has.
-
-[VM disks](vm-disks.md) has the disks behind the volumes, and [Container filesystem](container-filesystem.md) has what a container sees.
-
-### Files of a launcher
-
-A program can need files outside `/input` and `/context`, such as its settings. For that, a launcher passes `files` (proposed). The API of workloads doesn't have this field yet.
-
-| Part | Rule |
-| --- | --- |
-| Number and size | Up to 32 files and 1 MiB together |
-| `path` | Follows the [rule for paths](#rules). The guest replaces a file that's there |
-| Content | A reference to stored content, with its digest |
-| `owner` | `root` or `run`. A file of `root` gets the mode `0644`, and one of the run user gets `0600` |
-| Folders that are missing | The guest makes them with the same owner, and the mode `0755` or `0700` |
-| When | Before each start of the main process, in the default container. If the guest can't write a file, the start fails before the process runs |
-
-The guest never follows a symbolic link on the way to a path, because an earlier program may have left one. The main process can't change or replace a file of `root` if every folder on its path belongs to `root` too. In a folder of its own, it could replace the file.
-
-## Resources
-
-**The size of the virtual machine is the size of the workload.** `create` sets it once, before the [search for a worker](scheduling.md#needs-of-a-workload). Defaults come from the template or the server, and never from a worker. Because the host enforces it, a program in the guest can't exceed it. The machine can't grow later. Machines in the warm pool boot before anybody knows the spec. A worker keeps some of each common size and set of images, and picks a matching one (proposed).
-
-Limits on a container are different: the guest's own kernel applies them. They protect the main container from a sidecar that uses too much. Against a hostile guest they do nothing. `afakt workload update -c NAME` changes them while the container runs.
-
-`resources.disks` sets the sizes of the `workspace`, `scratch`, and `home` disks. Each size is a power of two, from 2 GiB (proposed). As first defaults, afakt uses 32 GiB, 64 GiB, and 16 GiB. Nobody has measured yet whether the workspace and home disks fit. On the host, a disk takes up only the space of its data.
+[Volumes](spec/volumes.md) has the storage that containers mount and the files of a launcher. [Resources](spec/resources.md) has the size of the virtual machine and its disks.
 
 ## Network
 
@@ -455,7 +286,7 @@ For readers who know how Kubernetes works inside, these parts have the same job:
 
 ## Tests that have to pass
 
-- `db` from the preceding example starts first. `migrate` waits for its probe, and `main` waits for `migrate`.
+- `db` from the [example of a spec](spec/index.md#an-example) starts first. `migrate` waits for its probe, and `main` waits for `migrate`.
 - `main` reaches `db` at `127.0.0.1`, and both can use a volume that they share.
 - A command connects to a port that another container declares. Without the declaration, it can't (proposed).
 - A killed sidecar starts again after the delay.
@@ -480,4 +311,4 @@ The first iteration runs [local workloads](../../../../manual/explanation/worklo
 - **Does a workload have a list of containers?** This page depends on it, but nobody has decided it yet. Recommendation: yes, and start with one container. The same spec then describes one container or more, and its fields don't have to change later.
 - **May commands and launches connect to the ports that other containers declare?** Otherwise, each agent has to list a port such as 5672 itself. Recommendation: yes. The author of the spec wrote the port down, and commands still can't connect to the ports of the guest agent. See [Container hardening](container-hardening.md).
 - **When does a probe run, and when has it failed?** The spec has no fields for the interval and the number of tries. Recommendation: fixed values at first. When a startup probe hasn't passed after its limit, the container counts as failed, and the restart policy decides.
-- **How does afakt store templates, and which commands manage them?** The rules under [Templates](#templates) don't cover the table and the commands. Recommendation: design both before the first `create --template`.
+- **How does afakt store templates, and which commands manage them?** The rules under [Templates](spec/templates.md) don't cover the table and the commands. Recommendation: design both before the first `create --template`.

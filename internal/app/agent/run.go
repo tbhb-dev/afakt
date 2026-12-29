@@ -4,13 +4,13 @@
 package agent
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"errors"
 	"io"
 	"io/fs"
 	"log/slog"
-	"strings"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
@@ -81,8 +81,7 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		bundle, data, harness.argv, strings.NewReader(launch.Prompt),
-		harness.stdout, harness.stderr)
+		bundle, data, harness.argv, harness.stdin, harness.stdout, harness.stderr)
 
 	result.WorkloadID = workloadID
 	said := harness.read()
@@ -147,9 +146,10 @@ func (r Runner) withoutRepository(
 	return result
 }
 
-// harness is one run of a coding agent: its command, and where its output goes.
+// harness is one run of a coding agent: its command, its input, and where its output goes.
 type harness struct {
 	argv           []string
+	stdin          io.Reader
 	stdout, stderr io.Writer
 	read           func() report // Call it after the run.
 }
@@ -168,14 +168,17 @@ func harnessOf(launch agent.Launch) harness {
 		commands = "AFAKT_ALLOWED_COMMANDS=" + list
 	}
 
-	if launch.Harness == agent.Codex {
-		return codex(launch.Model, launch.Effort, commands)
+	switch launch.Harness {
+	case agent.Codex:
+		return codex(launch.Model, launch.Effort, commands, launch.Prompt)
+	case agent.Agy:
+		return agy(launch.Model, launch.Effort, launch.Prompt) // It takes no list.
+	default:
+		return claude(launch.Model, launch.Effort, commands, launch.Prompt)
 	}
-
-	return claude(launch.Model, launch.Effort, commands)
 }
 
-// chosen adds the options for the model and effort that a launch names. Both harnesses
+// chosen adds the options for the model and effort that a launch names. All harnesses
 // call the option for effort --effort.
 func chosen(argv []string, modelOption, model, effort string) []string {
 	if model != "" {
@@ -197,6 +200,55 @@ func (o *output) Write(data []byte) (int, error) {
 	*o = append(*o, data[:kept]...)
 
 	return len(data), nil
+}
+
+// maxLine is the longest line of events that is read. Codex has no limit of its own,
+// and one line has the whole output of a command. The longest answer that a result keeps
+// fits, also when JSON makes 6 bytes of each of its bytes.
+const maxLine = 2 << 20 // Bytes.
+
+// lines gives each line of a harness's events to read, which mustn't keep it. It holds at
+// most one line, skips a line over maxLine, and never fails a write.
+type lines struct {
+	read func([]byte)
+	line []byte // The start of a line that hasn't ended.
+	skip bool   // That line is over maxLine, so its rest goes too.
+}
+
+func (l *lines) Write(data []byte) (int, error) {
+	written := len(data)
+
+	for {
+		part, rest, ended := bytes.Cut(data, []byte{'\n'})
+
+		l.skip = l.skip || len(l.line)+len(part) > maxLine
+		if !l.skip {
+			l.line = append(l.line, part...)
+		}
+
+		if !ended {
+			return written, nil
+		}
+
+		if !l.skip {
+			l.read(l.line)
+		}
+
+		l.line, l.skip, data = l.line[:0], false, rest
+	}
+}
+
+// eventReport is the report of a harness whose standard output is events. The reason of a
+// failure comes first in standard error, or nobody would see why the run failed.
+func eventReport(answer, failure string, stderr output, complete bool) report {
+	said := failure + string(stderr)
+
+	return report{
+		stdout:     answer[:min(len(answer), maxStdout)],
+		stderr:     said[:min(len(said), maxStderr)],
+		truncated:  len(answer) > maxStdout,
+		unfinished: !complete,
+	}
 }
 
 func conclude(ctx context.Context, code int, err error, said report) (agent.Outcome, string) {

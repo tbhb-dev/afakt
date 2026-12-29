@@ -21,6 +21,13 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agent"
 )
 
+const (
+	codexProfile = "codex:primary"
+	agyProfile   = "agy:primary"
+	noError      = "<nil>"
+	refusedList  = "invalid agent launch: harness_settings.allowed_commands"
+)
+
 // validLaunch returns a launch that has the longest prompt.
 func validLaunch() agent.Launch {
 	return agent.Launch{
@@ -80,8 +87,8 @@ func TestLaunchValidate(t *testing.T) {
 	}{
 		"launch_id":   {&changed.LaunchID, []string{"", "01jzzzzzzzzzzzzzzzzzzzzzzz"}},
 		"worker name": {&changed.Worker, []string{"", "Alpha", "1a", "a_b", strings.Repeat("a", 64)}},
-		"harness":     {&changed.Harness, []string{"", "agy"}},
-		"llm_profile": {&changed.LLMProfile, []string{"primary", "codex:primary"}},
+		"harness":     {&changed.Harness, []string{"", "gemini"}},
+		"llm_profile": {&changed.LLMProfile, []string{"primary", codexProfile}},
 		"image_digest": {
 			&changed.ImageDigest,
 			[]string{"sha256:beef", "sha256:" + strings.Repeat("A", 64)},
@@ -225,9 +232,7 @@ func TestLaunchCommandList(t *testing.T) {
 		t.Fatal("an absent list got a value")
 	}
 
-	const refused = "invalid agent launch: harness_settings.allowed_commands"
-
-	for command, want := range map[string]string{"pwd": "<nil>", "cat  a": refused, "\xff": refused} {
+	for command, want := range map[string]string{"pwd": noError, "cat  a": refusedList, "\xff": refusedList} {
 		launch.HarnessSettings.AllowedCommands = []agent.AllowedCommand{
 			{Command: command, RefusedOptions: nil},
 		}
@@ -274,16 +279,16 @@ func TestLaunchValidateProvider(t *testing.T) {
 	t.Parallel()
 
 	for profile, harness := range map[string]string{
-		"claude-code:primary": agent.Claude, "codex:primary": agent.Codex,
+		"claude-code:primary": agent.Claude, codexProfile: agent.Codex, agyProfile: agent.Agy,
 	} {
-		for _, asked := range []string{agent.Claude, agent.Codex} {
+		for _, asked := range []string{agent.Claude, agent.Codex, agent.Agy} {
 			err := agent.Launch{
 				LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz",
 				Worker:   "alpha", Harness: asked, LLMProfile: profile, TimeLimitSeconds: 60,
 				ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "go",
 			}.Validate()
 
-			got, want := fmt.Sprint(err), "<nil>"
+			got, want := fmt.Sprint(err), noError
 			if asked != harness {
 				want = "invalid agent launch: llm_profile"
 			}
@@ -291,6 +296,35 @@ func TestLaunchValidateProvider(t *testing.T) {
 			if got != want {
 				t.Errorf("%s with %s: %s, want %s", asked, profile, got, want)
 			}
+		}
+	}
+}
+
+// Safety: agy gets no prompt that it would cut, and no list that nothing would enforce.
+func TestLaunchAgy(t *testing.T) {
+	t.Parallel()
+
+	cat := []agent.AllowedCommand{{Command: "cat", RefusedOptions: nil}}
+
+	for _, test := range []struct {
+		harness, profile string
+		bytes            int
+		list             []agent.AllowedCommand
+		want             string
+	}{
+		{agent.Agy, agyProfile, 184 << 10, nil, noError},
+		{agent.Agy, agyProfile, 184<<10 + 1, nil, "the prompt is over 256 KiB, or 184 KiB for agy"},
+		{agent.Codex, codexProfile, 256 << 10, nil, noError},
+		{agent.Agy, agyProfile, 1, []agent.AllowedCommand{}, refusedList},
+		{agent.Agy, agyProfile, 1, cat, refusedList},
+	} {
+		launch := validLaunch()
+		launch.Harness, launch.LLMProfile = test.harness, test.profile
+		launch.Prompt = strings.Repeat("a", test.bytes)
+		launch.HarnessSettings.AllowedCommands = test.list
+
+		if got := fmt.Sprint(launch.Validate()); got != test.want {
+			t.Errorf("%s with %d bytes and %v: %s", test.harness, test.bytes, test.list, got)
 		}
 	}
 }
