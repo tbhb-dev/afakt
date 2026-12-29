@@ -4,6 +4,7 @@
 package checkcommand_test
 
 import (
+	"context"
 	"io"
 	"strings"
 	"testing"
@@ -15,12 +16,14 @@ import (
 	"go.tbhb.dev/afakt/internal/cmdutil"
 )
 
+const cancelled = "cancelled"
+
 const hook = `{"hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"make"}}`
 
 func TestHookDeadline(t *testing.T) {
 	t.Parallel()
 
-	for _, stall := range []string{"input", "parser", "log", "output"} {
+	for _, stall := range []string{"input", "parser", "log", "output", cancelled} {
 		t.Run(stall, func(t *testing.T) {
 			t.Parallel()
 			synctest.Test(t, func(t *testing.T) { stalledHook(t, stall) })
@@ -59,20 +62,25 @@ func stalledHook(t *testing.T, stall string) {
 	var input io.Reader = strings.NewReader(hook)
 
 	switch stall {
-	case "input":
+	case "input", cancelled:
 		input = reader
 	case "output":
 		deps.Stdout = writer
 	}
 
-	checkDeadline(t, deps, input)
+	want := "timed out after 5 seconds"
+	if stall == cancelled {
+		want = "interrupted"
+	}
 
-	if !strings.Contains(stderr.String(), "timed out after 5 seconds") {
-		t.Errorf("missing timeout on stderr: %q", stderr.String())
+	checkDeadline(t, deps, input, stall == cancelled)
+
+	if !strings.Contains(stderr.String(), want) {
+		t.Errorf("missing %q on stderr: %q", want, stderr.String())
 	}
 }
 
-func checkDeadline(t *testing.T, deps factory.Factory, input io.Reader) {
+func checkDeadline(t *testing.T, deps factory.Factory, input io.Reader, interrupt bool) {
 	t.Helper()
 
 	var output cmdutil.OutputMode
@@ -82,13 +90,23 @@ func checkDeadline(t *testing.T, deps factory.Factory, input io.Reader) {
 	cmd.SetArgs([]string{})
 	cmd.SetIn(input)
 
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	want := 5 * time.Second
+	if interrupt {
+		cancel()
+
+		want = 0
+	}
+
 	start := time.Now()
-	err := cmd.Execute()
+	err := cmd.ExecuteContext(ctx)
 	status := cmdutil.Exit(err, deps.Stderr, output)
 
 	synctest.Wait()
 
-	if elapsed := time.Since(start); status != 2 || elapsed != 5*time.Second {
+	if elapsed := time.Since(start); status != 2 || elapsed != want {
 		t.Fatalf("exit %d after %v", status, elapsed)
 	}
 }
