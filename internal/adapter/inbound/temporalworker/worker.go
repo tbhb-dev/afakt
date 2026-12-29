@@ -15,6 +15,7 @@ import (
 
 	sdklog "go.temporal.io/sdk/log"
 
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -37,7 +38,8 @@ type Options struct {
 
 // Run waits for the slot, and then takes launches from Temporal until serve returns. The
 // context of serve also ends with a fatal error of Temporal or of the slot. log gets only
-// the lines of the first wait.
+// the lines of the first wait. If the slot says that the worker takes no launches, Run
+// only calls serve, and never reaches Temporal.
 func Run(
 	ctx context.Context, log *slog.Logger, opts Options, serve func(context.Context) error,
 ) error {
@@ -72,6 +74,12 @@ func run(
 	temporal sdk,
 ) error {
 	err := opts.Slot.Wait(ctx, log.Info, opts.Name)
+	if errors.Is(err, workload.ErrWorkerNoLaunches) {
+		opts.Log.WarnContext(ctx, "the worker takes no launches", "error", err)
+
+		return serve(ctx)
+	}
+
 	if err != nil {
 		return fmt.Errorf("worker: %w", err)
 	}

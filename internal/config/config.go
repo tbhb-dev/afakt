@@ -35,6 +35,7 @@ type Config struct {
 	Source     string
 	WorkerName string
 	Server     Server
+	Worker     Worker
 
 	Version string
 
@@ -67,6 +68,7 @@ func defaults(defaultPort uint16) Config {
 		Port:       defaultPort,
 		Source:     "default",
 		WorkerName: "",
+		Worker:     defaultWorker(),
 		Server: Server{
 			Socket:               "",
 			API:                  "127.0.0.1",
@@ -350,22 +352,27 @@ func (l Loader) read(cfg *Config, path, source string, committed bool) error {
 		Server  *Server  `toml:"server"`
 		Storage *storage `toml:"storage"`
 		Port    *uint16  `toml:"port"`
+		Worker  *Worker  `toml:"worker"`
 	}
 
 	if !committed {
 		file.Addresses = &cfg.Addresses
 		file.Server = &cfg.Server
+		file.Worker = &cfg.Worker
 	}
 
 	err = toml.NewDecoder(bytes.NewReader(data)).
 		DisallowUnknownFields().
 		Decode(&file)
 	if err != nil {
-		return fmt.Errorf("config file (%s): expected port = 0..65535: %w", source, err)
+		return decodeError(source, err)
 	}
 
-	if committed && (file.Server != nil || file.Addresses != nil) {
-		return fmt.Errorf("config file (%s): %w", source, errCommittedServer)
+	listeners := file.Server != nil || file.Addresses != nil
+
+	err = cfg.checkTables(committed, listeners, file.Worker != nil)
+	if err != nil {
+		return fmt.Errorf("config file (%s): %w", source, err)
 	}
 
 	if file.Port != nil {

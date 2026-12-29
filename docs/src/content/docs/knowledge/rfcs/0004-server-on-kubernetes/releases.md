@@ -34,7 +34,7 @@ The release job publishes the chart after the image, and before the Git tag. A r
 
 ## How long a release stays
 
-**Images and charts stay for 30 days.** When the pod moves to another node, Kubernetes downloads the image again. A rollback needs the old one too. With a limit of ten releases, a busy day could delete an image within hours. An installation that stays on one release for longer copies it to a registry of its own and sets `image.repository`.
+**Images and charts stay for 30 days.** A [size limit](../../../../../rules/engineering/releases-and-versioning.yaml) can remove one earlier, though the newest ten releases always remain at any size. When the pod moves to another node, Kubernetes downloads the image again. A rollback needs the old one too. With a limit of ten releases, a busy day could delete an image within hours. An installation that stays on one release for longer copies it to a registry of its own and sets `image.repository`.
 
 ## Argo CD
 

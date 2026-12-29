@@ -20,6 +20,7 @@ import (
 	"pgregory.net/rapid"
 
 	"go.tbhb.dev/afakt/internal/domain/agent"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/workflow"
 	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
@@ -267,4 +268,50 @@ func assertPollerRegistered(trial *rapid.T, name string, probe *stopProbe) {
 		trial.Fatalf("%s: queue=%q throttle=%v", name, probe.queue,
 			probe.gotOpts.MaxHeartbeatThrottleInterval)
 	}
+}
+
+// Safety and liveness: a worker that takes no launches serves until serve
+// returns, with what serve returns, and never reaches Temporal.
+func TestNoLaunches(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(trial *rapid.T) {
+		var want error
+		if rapid.Bool().Draw(trial, "serve fails") {
+			want = errFakeServe
+		}
+
+		var (
+			probe stopProbe
+			lines bytes.Buffer
+		)
+
+		probe.events = make(chan string, 16)
+		probe.waitErr = errors.Join(workload.ErrWorkerNoLaunches)
+
+		var opts Options
+
+		opts.Name, opts.Slot = testWorker, &probe
+		opts.Log = slog.New(slog.NewTextHandler(&lines, nil))
+		served := 0
+		err := run(t.Context(), slog.New(slog.DiscardHandler), opts,
+			func(context.Context) error {
+				served++
+
+				return want
+			}, probe.sdk(""))
+
+		close(probe.events)
+
+		var events []string
+		for event := range probe.events {
+			events = append(events, event)
+		}
+
+		text := lines.String()
+		if !errors.Is(err, want) || served != 1 || !slices.Equal(events, []string{"wait"}) ||
+			strings.Count(text, "\n") != 1 || !strings.Contains(text, "level=WARN") {
+			trial.Fatalf("%v after %d calls and %v: %s", err, served, events, text)
+		}
+	})
 }
