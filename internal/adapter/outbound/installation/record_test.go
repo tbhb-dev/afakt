@@ -78,6 +78,7 @@ func TestSaveRecord(t *testing.T) {
 
 			continue
 		}
+
 		if unixModes(t) && info.Mode().Perm() != mode {
 			t.Errorf("%s has mode %o, want %o", name, info.Mode().Perm(), mode)
 		}
