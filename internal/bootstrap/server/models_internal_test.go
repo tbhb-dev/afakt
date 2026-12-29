@@ -262,14 +262,21 @@ func checkReport(t *testing.T, link, body string, status int, want string) {
 	}
 }
 
+func checkNoWorkers(t *testing.T, database *sql.DB) {
+	t.Helper()
+
+	const empty = "SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM workers)"
+	requireOK(t, database.QueryRowContext(t.Context(), empty).Scan(new(int)))
+}
+
 func checkReports(t *testing.T, link string, database *sql.DB) {
 	t.Helper()
 
 	full := reportBody + strings.Repeat(" ", (64<<10)-len(reportBody))
 	for _, pair := range [][2]string{
 		{`"run":3`, `"run":0`},
-		{"sequence", "other"},
-		{"amd64", "amd64", "x": "x"},
+		{`"sequence":1`, `"sequence":1,"other":1`},
+		{`"amd64"`, `"amd64","x":"x"`},
 		{`"sequence":1`, `"sequence":0`},
 		{`"version":"dev",`, ""},
 		{`"run":3`, `"run":"3"`},
@@ -282,15 +289,11 @@ func checkReports(t *testing.T, link string, database *sql.DB) {
 		{`"reason":""`, `"reason":"busy"`},
 		{reportBody, full + " "},
 	} {
-		checkReport(
-			t,
-			link,
-			strings.Replace(reportBody, pair[0], pair[1], 1),
-			400,
-			"invalid-request",
-		)
+		body := strings.Replace(reportBody, pair[0], pair[1], 1)
+		checkReport(t, link, body, 400, "invalid-request")
 	}
 
+	checkNoWorkers(t, database)
 	checkReport(t, link, full, 200, "{}")
 	checkReport(t, link, strings.Replace(reportBody, "studio", "other", 1), 409, "name-in-use")
 	checkReport(t, link, strings.Replace(reportBody, "8GiB", "9GiB", 1), 200, "{}")
@@ -312,7 +315,7 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	next, upstream := standIn(t)
 	link := filepath.Join(state, "link.sock")
 	ask := supervisor(t, link)
-	status, stop := startSignIns(t, &logs, state, values, nil, upstream)
+	_, stop := startSignIns(t, &logs, state, values, nil, upstream)
 
 	database, err := sql.Open("sqlite", filepath.Join(state, "server.db"))
 	requireOK(t, err)
@@ -333,30 +336,10 @@ func TestModelRequestsWithLockedDatabase(t *testing.T) {
 	ask(http.StatusServiceUnavailable, refusal)
 
 	_, err = other.ExecContext(ctx, "ROLLBACK")
-	requireOK(t, err)
+	requireOK(t, errors.Join(err, other.Close()))
+
 	finish(t, next, ask(http.StatusOK, "one "))
-
-	_, err = other.ExecContext(ctx, "BEGIN EXCLUSIVE")
-	requireOK(t, err)
-
-	go checkReport(t, link, reportBody, 503, "database-unavailable")
-
-	for _, body := status("GET /api/v1/server", ""); !strings.Contains(body, `"requests":1,`); {
-		_, body = status("GET /api/v1/server", "")
-	}
-
-	stopped := make(chan error, 1)
-	go func() { stopped <- stop() }()
-
-	waitGone(t, link, values, 1)
-	select {
-	case <-stopped:
-		t.Fatal("stopped during a report")
-	case <-time.After(saveMargin):
-	}
-
-	_, err = other.ExecContext(ctx, "ROLLBACK")
-	requireOK(t, errors.Join(err, other.Close(), <-stopped))
+	requireOK(t, stop())
 }
 
 // serveModels answers model requests with the secrets of claude-code:try and

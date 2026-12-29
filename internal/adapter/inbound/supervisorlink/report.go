@@ -22,16 +22,18 @@ import (
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
 
-const reportLimit, unavailable = 64 << 10, http.StatusServiceUnavailable
+const reportLimit = 64 << 10
+const unavailable = http.StatusServiceUnavailable
 
 // reports returns the route and a stop that waits even for a database call
 // that outlasts HTTP shutdown. No handler can start another save after stop.
 func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 	var saves sync.RWMutex
+	var stopped bool
 
 	stop := func() {
 		saves.Lock()
-		opts.Reports = nil
+		stopped = true
 		saves.Unlock()
 	}
 
@@ -61,7 +63,7 @@ func reports(log *slog.Logger, opts Options) (http.HandlerFunc, func()) {
 		end, admitted := opts.Begin()
 		defer end()
 
-		if !admitted || setup != nil {
+		if stopped || !admitted || setup != nil {
 			refuse(ctx, log, writer, "", unavailable, "workers-unavailable", "try again shortly")
 
 			return

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package supervisorlink takes model requests from the supervisors on this
-// computer, takes worker reports and serves launch repositories
-// over HTTP/2 on a Unix socket that's already open.
+// Package supervisorlink serves model requests, worker reports and launch
+// repositories over HTTP/2 on a Unix socket.
 package supervisorlink
 
 import (
@@ -45,7 +44,7 @@ type Gateway interface {
 // without opts.Own, every one.
 //
 // The end of ctx also ends the open requests. Serve then gives their handlers 2
-// seconds to return, and returns an error if that isn't enough.
+// seconds to return before closing connections. It waits for every report save.
 func Serve(
 	ctx context.Context, log *slog.Logger, listener net.Listener,
 	opts Options, gateway Gateway,
