@@ -72,7 +72,7 @@ Ending the launch cuts every stream within a second of the commit, and later req
 On `main`, a restarted worker doesn't adopt a supervisor yet, and a launch ends with its worker. A named worker on a Mac that starts while an old supervisor still runs does this:
 
 1. It tries the lock of every `.worker-NAME` file in its folder, also those of earlier names, without waiting.
-2. Its health check and its reports begin. While a lock is held, a report says that the worker isn't ready, with `LegacyWorkloadBusy`.
+2. Its health check and its reports begin. As long as a supervisor keeps one of them locked, each report says that the worker isn't ready, with `LegacyWorkloadBusy`.
 3. It looks again every two seconds. Once all locks are free, it connects to Temporal and takes launches.
 
 The design goes further:

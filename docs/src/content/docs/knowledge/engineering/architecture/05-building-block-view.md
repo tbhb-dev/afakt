@@ -94,9 +94,9 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
 
-On `main`, the life of a poller is generic: it dials Temporal, polls, and stops. The composition root says what to register. `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today there's one registration, `AgentLauncher` with its activities, in `temporalworker/agentlaunches`. It's the one exception in `.go-arch-lint.yml`, until the workload runner replaces it. The server's API and the worker serve `/healthz` and `/readyz` through `internal/adapter/inbound/health`, which puts only the program's state into an answer.
+On `main`, the life of each poller is generic: it dials Temporal, polls, and stops. What it registers comes from the composition root, so `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today's one registration, `AgentLauncher` with its activities, is in `temporalworker/agentlaunches`, the one exception in `.go-arch-lint.yml` until the workload runner replaces it. For `/healthz` and `/readyz`, the server's API and the worker share `internal/adapter/inbound/health`, which puts only the program's state into an answer.
 
-A named worker has one slot, and the gate in `internal/app/workload` guards it. The gate gives the one permit to poll only when no other is out and no supervisor holds the lock of any name that the worker had. The health check and the reports run while it waits, and each report asks the gate, so a busy worker says that it isn't ready. Nothing but agent launches takes the slot today.
+A named worker has one slot, guarded by the gate in `internal/app/workload`. Its one permit to poll goes out only when no other is out, and no supervisor of any name that the worker had still runs. Meanwhile, the health check and the reports go on, and the gate's answer goes into each report as the `Ready` condition. Only agent launches take the slot today.
 
 ## Workload supervisor components (level 2)
 
