@@ -523,7 +523,7 @@ func contents(t *testing.T, dir string) map[string]string {
 
 		found[name] = string(data)
 
-		return err
+		return errors.Join(err)
 	})
 	if err != nil {
 		t.Log(err) // A folder that's gone has no files, and the comparison says so.
