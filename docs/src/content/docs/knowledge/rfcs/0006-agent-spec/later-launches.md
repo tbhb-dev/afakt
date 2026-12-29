@@ -41,7 +41,7 @@ In the first build, an agent has one launch. This page is the plan for more of t
 
 ## Home folder
 
-**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. The workspace and `/output` stay with the agent. What else a new launch keeps depends on `carry_over`, whose levels each include the one before:
+**Each launch starts with a home folder that's new from the image.** Otherwise, an agent could leave a hook there for its next launch. What a new launch keeps besides the workspace and `/output` depends on `carry_over`. Every level includes the one before:
 
 | `carry_over` | What the new launch gets |
 | --- | --- |
@@ -49,12 +49,10 @@ In the first build, an agent has one launch. This page is the plan for more of t
 | `memory` | Also what the harness noted for itself |
 | `session` | Also the conversation. It becomes the default, because a long task or one that lost its machine needs it |
 
-At every level, settings, hooks, and servers come from the spec again, and restored files never replace them. The launch records what it got.
-
-- **Another harness** gets nothing of the conversation or the memory.
-- **A deletion** of the agent also deletes the files, which are only on the server.
-
-The workload saves the files for `memory` and `session` to the server at the end of each turn, and puts them back at the next start. Losing the virtual machine then costs at most the turn that was running.
+- **Settings, hooks, and servers** come from the spec again at every level. Restored files never replace them.
+- **With another harness,** a launch gets nothing of the conversation or the memory.
+- **When does afakt save the files?** At the end of each turn, the workload sends them to the server. Losing the virtual machine then costs at most the turn that was running.
+- **Only the server has them,** and it deletes them together with the agent. Each launch's record lists what it got back.
 
 ## Settings in the workspace
 
@@ -62,10 +60,8 @@ A launch can write `.claude/settings.json`, `.mcp.json`, or `.codex/config.toml`
 
 ## Trials
 
-Two of these three have a first answer from earlier work, and none of them is settled yet by a trial in a workload with the image's versions of the harnesses.
+All of these run in a workload, with the harnesses of the image:
 
-| Trial | What's known |
-| --- | --- |
-| End the machine in the middle of a turn, for each harness. Load the conversation in a new one from the saved files | An earlier trial restored a whole home folder after a clean stop |
-| Move a workspace with uncommitted changes to a new workload | Nothing yet |
-| Plant settings in the workspace, and check each restriction in the second launch | The harnesses obey such files without a restriction |
+- **A lost machine.** For each harness, end the virtual machine in the middle of a turn, and load the conversation in a new one from nothing but the saved files. An earlier trial restored a whole home folder after a clean stop, which is easier.
+- **A moved workspace.** Does a new workload see uncommitted changes?
+- **Planted settings.** Have the first launch write settings into the workspace, and then check each restriction in the second launch.
