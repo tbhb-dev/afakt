@@ -42,6 +42,7 @@ import (
 	"go.tbhb.dev/afakt/internal/app/secrets"
 	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
+	domain "go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
@@ -217,6 +218,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
+	api.Launches.CommandImages = domain.CommandImages()
 	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()

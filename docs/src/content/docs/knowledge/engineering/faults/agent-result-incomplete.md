@@ -17,6 +17,8 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/agent/run_test.go#TestRunnerCapture"
     shows: stand-in
+  - test: "internal/app/agent/run_test.go#TestClaudeOutputLimits"
+    shows: stand-in
   - test: "internal/app/agent/codex_test.go#TestRunnerCodexEvents"
     shows: stand-in
   - test: "internal/app/workload/attend_internal_test.go#TestAttachedCleanup"
@@ -28,6 +30,8 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/app/agent/run.go
     names: [Launch, conclude]
+  - file: internal/app/agent/claude.go
+    names: [claude]
   - file: internal/app/agent/codex.go
     names: [codex, codexEvents]
   - file: internal/app/workload/attend.go
@@ -54,7 +58,7 @@ After afakt removes the workload, its files and any missing output are gone. Wit
 
 ## Cause
 
-- The capture test uses a stand-in runner to exceed the 256 KiB standard output limit and the 16 KiB standard error limit. In each case, afakt keeps only the bytes within the limit. These are the limits for Claude Code.
+- A stand-in for Claude Code wrote more than 256 KiB to standard output and more than 16 KiB to standard error. Only excess standard output failed the run. Once standard error fills up, the result has no room for further command refusals.
 - **Codex's answer is over 256 KiB.** For Codex, the limit of standard output counts its last answer alone, not its events. The result keeps the first 16 KiB of standard error, and more than that doesn't make it incomplete. afakt skips a line of events over 2 MiB, so an answer on such a line is missing from the result.
 - **The caller cancels the run or its time limit passes.** afakt stops reading and stops the workload. Canceling a run in a real guest reproduced this fault.
 - **The output stream ends without an exit status,** for example because [it breaks](main-output-stream-breaks.md) or [the workload ends](workload-ends-during-command.md).
@@ -67,7 +71,7 @@ The agent starts after the reader connects. The capture writers keep a fixed amo
 
 ## Detection
 
-If the exit status arrives, and either output of Claude Code or the answer of Codex exceeds its limit, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. If the workload never started, the result has only `workload-not-started`, and the worker's log has the reason under the launch ID.
+If the exit status arrives, and the answer of either harness exceeds 256 KiB, the result keeps the status and reports `failed` with `output-too-large`. If the stream ends without a status, the result reports `lost` with `exit-unknown`. If the working deadline passed before a status arrived, it reports `timed-out` with `time-limit`. In both cases the exit status is null. If the workload never started, the result has only `workload-not-started`, and the worker's log has the reason under the launch ID.
 
 ## Handling
 

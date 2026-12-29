@@ -114,13 +114,13 @@ One hook calls [`af agent check-command`](allowed-commands.md) before each shell
 
 | Harness and mode | What afakt adds |
 | --- | --- |
-| Claude headless | `--setting-sources ""`, and in the settings file `disableAllHooks: false` with a hook on `PreToolUse` and `PreSkillShellCommand`, matcher `Bash\|PowerShell`, command `/usr/local/bin/af agent check-command \|\| exit 2`, and `onFailure: "block"` |
+| Claude headless | `--setting-sources ""`, and in `--settings` (a file from step 5 on) `disableAllHooks: false` with a hook on `PreToolUse` and `PreSkillShellCommand`, matcher `Bash\|PowerShell`, command `/usr/local/bin/af agent check-command \|\| exit 2`, and `onFailure: "block"` |
 | Codex headless | `-c 'hooks.PreToolUse=[…]'` with matcher `Bash` and the same command and `onFailure`, `-c 'projects={"/workspace"={trust_level="untrusted"}}'`, and `--dangerously-bypass-hook-trust` |
 | Claude ACP, Codex ACP, agy | Refused |
 
 The list limits the shell commands that the harness starts. It doesn't limit what an allowed program starts itself, edits of files, or web access. It prevents mistakes, and the workload stays the security boundary. In `agy`, a hook that fails lets the command run, so this design has no way for it.
 
-`--dangerously-bypass-hook-trust` lets every hook that Codex finds run. Without it, Codex skips afakt's own hook with no message, and every command runs. The repository is untrusted and the home folder is new, so at the start the only hook is afakt's. The agent could write another one into its home folder during the launch. Trial 2 checks whether Codex then loads it.
+`--dangerously-bypass-hook-trust` lets every hook that Codex finds run. Without it, Codex skips afakt's own hook with no message, and every command runs. The repository is untrusted and the home folder is new, so at the start the only hook is afakt's. What if the agent writes another one? In [trial 2](steps.md#trials), Codex still refused commands outside the list with planted hooks and settings in the repository.
 
 From step 5 on, the hook can go into `/etc/codex/requirements.toml` instead, with `allow_managed_hooks_only = true`. According to Codex's source, such a hook runs without the bypass, and all others are off.
 

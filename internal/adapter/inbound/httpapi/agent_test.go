@@ -208,7 +208,8 @@ func startLaunches(
 
 		launches := app.Service{
 			ProjectID: "project_1", Profiles: profiles, Launches: start,
-			Repositories: app.NewRepositories(fakeGit{}),
+			Repositories:  app.NewRepositories(fakeGit{}),
+			CommandImages: []string{"sha256:" + strings.Repeat("a", 64)},
 		}
 
 		return httpapi.RegisterAgentLaunches(routes, log, launches, uid)
@@ -351,6 +352,161 @@ func TestLaunchAdmission(t *testing.T) {
 			t.Errorf("log after %d: %s", test.status, logs)
 		}
 	}
+}
+
+// Safety: a list reaches the harness intact, and only on an image tested with the hook.
+func TestLaunchCommands(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan agent.Launch, 1)
+	srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
+		func(_ context.Context, _ string) (llmprofile.View, error) {
+			return profileView(""), nil
+		}, func(_ context.Context, launch agent.Launch) error {
+			started <- launch
+
+			return nil
+		})
+
+	for _, test := range commandCases() {
+		asked := test.request
+		if test.settings != "" {
+			asked = strings.Replace(asked, "{", "{"+test.settings+",", 1)
+		}
+
+		status, _, reply := send(srv.dial(t), postLaunch, len(asked), asked)
+		if test.problem != "" {
+			if status != 400 || len(started) != 0 || !strings.Contains(reply, test.problem) ||
+				strings.Contains(reply, "cat") {
+				t.Fatalf("%.80s got %d %s", asked, status, reply)
+			}
+
+			continue
+		}
+
+		if status != 202 || len(started) != 1 {
+			t.Fatalf("%.80s got %d %s", asked, status, reply)
+		}
+
+		checkLaunchCommand(t, <-started, test.want)
+	}
+}
+
+type commandCase struct{ request, settings, want, problem string }
+
+func commandCases() []commandCase {
+	const (
+		list   = `[{"command":"git diff","refused_options":["--output"]},{"command":"cat"}]`
+		field  = `"field":"harness_settings.allowed_commands"`
+		prefix = `"harness_settings":{"allowed_commands":`
+	)
+
+	// Six bytes on the wire for each byte of both the longest prompt and the longest list.
+	size := (8 << 10) - len(`[{"command":""}]`)
+	long := `[{"command":"` + strings.Repeat(`\u0061`, size) + `"}]`
+	big := strings.Replace(launchBody, "- Reply", strings.Repeat(`\u0061`, 256<<10), 1)
+	other := strings.Replace(launchBody, "sha256:a", "sha256:b", 1)
+	codex := strings.NewReplacer("claude-code", "codex", "claude", "codex").Replace(launchBody)
+
+	return []commandCase{
+		{other, "", "", ""},
+		{other, prefix + "[]}", "", field},
+		{other, prefix + list + "}", "", field},
+		{launchBody, `"harness_settings":null`, "", invalid},
+		{launchBody, prefix + "null}", "", invalid},
+		{launchBody, `"harness_settings":{"other":[]}`, "", invalid},
+		{launchBody, prefix + `[{"command":"cat","Other":1}]}`, "", invalid},
+		{launchBody, prefix + `[{"command":"cat"},{"command":"cat"}]}`, "", field},
+		{launchBody, prefix + `[{"command":"cat","refused_options":["bad"]}]}`, "", field},
+		{launchBody, prefix + strings.Replace(long, "0061", "0061a", 1) + "}", "", field},
+		{big, prefix + long + "}", strings.ReplaceAll(long, `\u0061`, "a"), ""},
+		{launchBody, `"harness_settings":{}`, "", ""},
+		{launchBody, prefix + "[]}", "[]", ""},
+		{launchBody, prefix + list + "}", list, ""},
+		{codex, "", "", ""},
+		{codex, prefix + "[]}", "[]", ""},
+		{codex, prefix + list + "}", list, ""},
+	}
+}
+
+func checkLaunchCommand(t *testing.T, sent agent.Launch, list string) {
+	t.Helper()
+
+	stored, err := json.Marshal(sent)
+	requireOK(t, err)
+
+	var launch agent.Launch
+	requireOK(t, json.Unmarshal(stored, &launch))
+	requireOK(t, launch.Validate())
+
+	if strings.Contains(string(stored), `"harness_settings"`) != (list != "") {
+		t.Fatalf("unexpected settings in %.300s", stored)
+	}
+
+	var got []string
+
+	runner := app.Runner{Run: func(
+		_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker,
+		argv []string, _ io.Reader, _, _ io.Writer,
+	) (string, int, error) {
+		got = argv
+
+		return "id", 0, nil
+	}}
+	runner.Launch(t.Context(), launch)
+
+	if want := commandArguments(sent.Harness, list); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func commandArguments(harness, list string) []string {
+	env := "AFAKT_ALLOWED_COMMANDS=" + list
+
+	if harness == agent.Codex {
+		args := []string{
+			"codex", "exec", "--json", "--skip-git-repo-check",
+			"--ignore-user-config", "--dangerously-bypass-approvals-and-sandbox",
+		}
+
+		if list != "" {
+			args = append([]string{"env", env}, args...)
+			args = append(
+				args,
+				"-c",
+				`hooks.PreToolUse=[{matcher="Bash",hooks=[{type="command",`+
+					`command="/usr/local/bin/af agent check-command || exit 2",timeout=10,onFailure="block"}]}]`,
+				"-c",
+				`projects={"/workspace"={trust_level="untrusted"}}`,
+				"--dangerously-bypass-hook-trust",
+			)
+		}
+
+		return append(args, "-")
+	}
+
+	args := []string{"env", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0"}
+	if list != "" {
+		args = append(args, env)
+	}
+
+	args = append(args, "claude", "-p", "--dangerously-skip-permissions",
+		"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`)
+
+	if list != "" {
+		const hook = `[{"matcher":"Bash|PowerShell","hooks":[{"type":"command",` +
+			`"command":"/usr/local/bin/af agent check-command || exit 2","timeout":10,"onFailure":"block"}]}]`
+
+		args = append(
+			args,
+			"--setting-sources",
+			"",
+			"--settings",
+			`{"disableAllHooks":false,"hooks":{"PreToolUse":`+hook+`,"PreSkillShellCommand":`+hook+`}}`,
+		)
+	}
+
+	return args
 }
 
 func TestLaunchSubmission(t *testing.T) {

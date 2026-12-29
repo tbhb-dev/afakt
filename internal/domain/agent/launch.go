@@ -72,6 +72,14 @@ var (
 	modelName = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9._:/\[\]-]{0,63})?$`)
 )
 
+// CommandImages returns the digests tested with the command hook in a workload.
+func CommandImages() []string {
+	return []string{}
+}
+
+// AllowedCommandsField names the list in a request and in a stored launch.
+const AllowedCommandsField = "harness_settings.allowed_commands"
+
 // The harnesses that a launch can run.
 const (
 	Claude = "claude"
@@ -101,9 +109,15 @@ type Launch struct {
 	//exhaustruct:optional
 	Effort string `json:"effort,omitzero"`
 
-	// unknownField is the quoted name of a field that this afakt doesn't know.
+	// A nil list allows everything. An empty list allows nothing.
 	//exhaustruct:optional
-	unknownField string
+	HarnessSettings struct {
+		AllowedCommands []AllowedCommand `json:"allowed_commands,omitzero"`
+	} `json:"harness_settings,omitzero"`
+
+	// invalidField keeps what the typed decode would lose.
+	//exhaustruct:optional
+	invalidField string
 }
 
 // UnmarshalJSON decodes the fields that it knows, and keeps the name of the first
@@ -120,33 +134,64 @@ func (l *Launch) UnmarshalJSON(data []byte) error {
 		return fmt.Errorf("decode launch: %w", err)
 	}
 
-	l.unknownField = unknownField(data, options)
+	l.invalidField = unknownField(data, options)
 
 	return nil
 }
 
-// unknownField returns the first name in data that no field of a [Launch] has, quoted
-// and cut short, or nothing. It reads the names in their order, so it gives the same one
-// each time, as a replay of a workflow needs. The data has already decoded with these
-// options, so no read of it fails.
+// unknownField reads names in order, so a replay gives the same error. The typed
+// decode already checked the shape. Only the settings and their list have children
+// with names. A null for either mustn't turn into an absent list.
 func unknownField(data []byte, options jsontext.Options) string {
+	known := map[int][]string{
+		1: {
+			"launch_id", "worker", "harness", "llm_profile", "image_digest", "prompt",
+			"time_limit_seconds", "repository_commit", "model", "effort", "harness_settings",
+		},
+		2: {"allowed_commands"},
+		4: {"command", "refused_options"},
+	}
 	decoder := jsontext.NewDecoder(bytes.NewReader(data), options)
 	_, _ = decoder.ReadToken() // The object's brace, or a null.
 
-	for decoder.PeekKind() == jsontext.KindString {
-		name, _ := decoder.ReadToken()
+	var invalid string
 
-		switch text := name.String(); text {
-		case "launch_id", "worker", "harness", "llm_profile", "image_digest", "prompt",
-			"time_limit_seconds", "repository_commit", "model", "effort":
-		default:
-			return strconv.QuoteToASCII(text[:min(len(text), maxFieldName)])
+	for decoder.StackDepth() > 0 {
+		token, _ := decoder.ReadToken()
+		if token.Kind() != jsontext.KindString {
+			continue
 		}
 
-		_ = decoder.SkipValue()
+		name := token.String()
+		if !slices.Contains(known[decoder.StackDepth()], name) {
+			return "unknown field " + strconv.QuoteToASCII(name[:min(len(name), maxFieldName)])
+		}
+
+		switch name {
+		case "harness_settings", "allowed_commands":
+			if decoder.PeekKind() == jsontext.KindNull {
+				invalid = AllowedCommandsField
+			}
+		default:
+			_ = decoder.SkipValue()
+		}
 	}
 
-	return ""
+	return invalid
+}
+
+// CommandList returns the JSON for the hook, or nothing without a list.
+func (l Launch) CommandList() string {
+	if l.HarnessSettings.AllowedCommands == nil {
+		return ""
+	}
+
+	data, err := json.Marshal(l.HarnessSettings.AllowedCommands)
+	if err != nil {
+		return "" // ParseAllowedCommands refuses this in Validate.
+	}
+
+	return string(data)
 }
 
 // Result is how a [Launch] ended.
@@ -176,13 +221,14 @@ func (l Launch) Validate() error {
 		name  string
 	}{
 		// First: an older afakt can't tell what the rest means.
-		{l.unknownField == "", "unknown field " + l.unknownField},
+		{l.invalidField == "", l.invalidField},
 		{idErr == nil && launchID == l.LaunchID, "launch_id"},
 		{workload.ValidWorkerName(l.Worker), "worker name"},
 		{provider != "", "harness"},
 		{profileErr == nil && profile.Provider == provider, "llm_profile"},
 		{modelName.MatchString(l.Model), "model"},
 		{slices.Contains([]string{"", "low", "medium", "high", "xhigh", "max"}, l.Effort), "effort"},
+		{l.validCommands(), AllowedCommandsField},
 		{imageDigest.MatchString(l.ImageDigest), "image_digest"},
 		{
 			l.RepositoryCommit == "" || workload.CommitFormat(l.RepositoryCommit) != "",
@@ -205,6 +251,16 @@ func (l Launch) Validate() error {
 	}
 
 	return nil
+}
+
+func (l Launch) validCommands() bool {
+	if l.HarnessSettings.AllowedCommands == nil {
+		return true
+	}
+
+	_, err := ParseAllowedCommands(l.CommandList())
+
+	return err == nil
 }
 
 // providerOf returns the LLM provider that a harness needs, or nothing for a harness

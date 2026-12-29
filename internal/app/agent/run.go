@@ -129,11 +129,16 @@ type report struct {
 
 // harnessOf returns a run of the harness that a validated launch names.
 func harnessOf(launch agent.Launch) harness {
-	if launch.Harness == agent.Codex {
-		return codex(launch.Model, launch.Effort)
+	var commands string
+	if list := launch.CommandList(); list != "" {
+		commands = "AFAKT_ALLOWED_COMMANDS=" + list
 	}
 
-	return claude(launch.Model, launch.Effort)
+	if launch.Harness == agent.Codex {
+		return codex(launch.Model, launch.Effort, commands)
+	}
+
+	return claude(launch.Model, launch.Effort, commands)
 }
 
 // chosen adds the options for the model and effort that a launch names. Both harnesses

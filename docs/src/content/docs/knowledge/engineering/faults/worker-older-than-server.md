@@ -40,17 +40,17 @@ The server puts an agent launch into Temporal, and a worker on another Mac can r
 
 ## Effect
 
-The launch doesn't run, and somebody has to update the worker and send the request again. A worker from before afakt refused unknown fields is worse. It drops them. The agent then runs with the harness's default model and effort. The result can look right. Severity is 3, because somebody may have to repeat the run.
+The launch doesn't run, and somebody has to update the worker and send the request again. A worker from before afakt refused unknown fields is worse. It drops them. The agent can then run with the harness's default model and effort, or without the command list. The result can look right. Severity is 3, because somebody may have to repeat the run.
 
 ## Cause
 
 Someone updates the server before a worker, or goes back to an earlier version on a worker alone. Probability is 2, a guess.
 
-A test with the built-in Temporal and a stand-in for the workload reproduced the refusal in the change that added it, for a launch with a made-up field. That a worker from before it drops a field comes from reading the code.
+A test with the built-in Temporal and a stand-in for the workload reproduced the refusal in the change that added it, for a launch with a made-up field. The test also covers unknown fields in the settings and in a command entry. That a worker from before it drops a field comes from reading the code.
 
 ## Prevention
 
-None. The server doesn't ask a worker for its version. Update the workers before the server.
+None. The server doesn't ask a worker for its version. Update the workers before the server. To go back, change the server first.
 
 ## Detection
 

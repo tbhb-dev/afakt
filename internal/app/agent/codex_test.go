@@ -148,7 +148,7 @@ func TestRunnerCodexEvents(t *testing.T) {
 
 		switch {
 		case len(turn.answer) > outLimit:
-			outcome, reason = domain.Failed, "output-too-large"
+			outcome, reason = domain.Failed, outputTooLarge
 		case code != 0 || !turn.complete:
 			outcome, reason = domain.Failed, harnessFailed
 		}
