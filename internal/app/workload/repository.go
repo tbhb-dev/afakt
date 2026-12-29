@@ -124,6 +124,10 @@ func runInRepository(
 	command []string,
 	stdin io.Reader,
 ) ([]string, io.Reader, error) {
+	if data == nil {
+		return nil, nil, errBundleSize
+	}
+
 	size, err := data.Seek(0, io.SeekEnd)
 	if err == nil && size != bundle.Size {
 		err = errBundleSize
