@@ -138,9 +138,11 @@ The agents layer turns the output on for such a task, and tells the agent about 
 **The server never opens the archive of an output,** because a guest wrote it. For that reason, a small workload publishes the files:
 
 1. The agent's workload ends, and the server has its output.
-2. The agents layer starts another workload for the same launch. It has that output as its `input`, and no model and no repository.
-3. Its command is `af artifact upload` for each path. From here on, it's [an ordinary upload](#the-way-of-an-upload) and has the same limits. The version's `madeBy` is the agent and its launch.
+2. The agents layer starts another workload for the same launch. The task owns it, beside the one that the agent ran in. It has that output as its `input`, but no model, repository, or credentials. It reaches only `api.afakt.internal`.
+3. For each path, it runs `af artifact create`, or `af artifact upload` for an artifact in `updates`. From here on, it's [an ordinary upload](#the-way-of-an-upload) and has the same limits. The version's `madeBy` is the agent and its launch.
 4. The launch ends after that, and its result has the artifacts.
+
+**The server accepts from this workload only the entries that the task names:** one new artifact for each, or one version of the artifact in `updates`. That holds whatever `artifacts.write` says, because the task's author asked for these files. The agent's other rights don't apply here, since the files come from a guest that could be hostile.
 
 This costs the start of one more virtual machine, but only for a task with `artifacts`. In exchange, the workloads layer doesn't have to know artifacts, and an upload is the only way into the store. Links and special files don't come along, because the output leaves them out.
 
