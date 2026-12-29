@@ -162,18 +162,14 @@ const (
 )
 
 // InsertStart takes IDs in the database's spelling, like InsertWorkload.
-func InsertStart(
-	ctx context.Context,
-	database *sql.DB,
-	identifier, parent, request, command string,
-) error {
+func InsertStart(ctx context.Context, database *sql.DB, start, parent, key, command string) error {
 	const insert = `INSERT INTO workload_starts
 		(id, workload_id, project_id, request_key, request_digest, created_at,
 		queued_at, command, is_exclusive, state, revision)
 		SELECT $1, id, project_id, $3, $4, '2026-12-01T01:00:00.000000Z',
 		'2026-12-01T00:00:00.000000Z', $5, false, 'waiting', 1 FROM workloads WHERE id=$2`
 
-	_, err := database.ExecContext(ctx, insert, identifier, parent, request, digest, command)
+	_, err := database.ExecContext(ctx, insert, start, parent, key, digest, command)
 
 	return errors.Join(err)
 }
@@ -223,6 +219,15 @@ func checkStartRecords(t *testing.T, store records.Store) {
 	t.Helper()
 
 	const parent, first = workloadPrefix + "1", startPrefix + "1"
+
+	_, err := store.ReadWorkload.Start(t.Context(), defaultProject, parent, "broken")
+	wantError(t, err, typeid.ErrID)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err = store.ReadWorkload.Start(ctx, defaultProject, parent, first)
+	wantError(t, err, context.Canceled)
 
 	const revision = 2
 
