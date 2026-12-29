@@ -146,6 +146,7 @@ components:
   prsize: {in: internal/prsize}
   control: {in: internal/adapter/control}
   supervisor: {in: internal/adapter/supervisor}
+  supervisor_boottest: {in: internal/adapter/supervisor/boottest}
   supervisor_guesttest: {in: internal/adapter/supervisor/guesttest}
   supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
@@ -461,6 +462,8 @@ deps:
     mayDependOn: [supervisor, control, in_guestconn, domain_llm, domain_llmprofile, domain_network, s_guestconn,
                   s_program, s_wire, api_guest]
     canUse: [rapid]
+  supervisor_boottest:
+    mayDependOn: [supervisor, supervisor_boottest, control, drv_hypervisor, domain_workload, s_guestconn, api_guest]
   supervisor_guesttest:
     mayDependOn: [supervisor, supervisor_guesttest, supervisor_test, control, in_guestconn, out_egress,
                   guest_hostconn, guest_tasklog, s_guestconn, api_guest]
@@ -630,12 +633,12 @@ deps:
     mayDependOn: [driver_linux_cloudhypervisor, driver_linux_vmsandbox, drv_hypervisor, domain_workload, s_capture]
     canUse: [xsys]
   out_cloudhypervisor_boot:
-    mayDependOn: [driver_linux_cloudhypervisor, drv_hypervisor, out_vmimage, out_imagedisk, supervisor, control,
-                  domain_workload, s_guestconn, api_guest]
+    mayDependOn: [driver_linux_cloudhypervisor, out_vmimage, out_imagedisk, supervisor, supervisor_boottest,
+                  domain_workload, s_guestconn]
     canUse: [oci_registry, xsys]
   driver_macos_vz: {mayDependOn: [driver_macos_vz, drv_hypervisor, domain_workload], canUse: [vz]}
   out_vz_boot:
-    mayDependOn: [driver_macos_vz, drv_hypervisor, out_imagedisk, supervisor, control, domain_workload, s_guestconn,
+    mayDependOn: [driver_macos_vz, out_imagedisk, supervisor, supervisor_boottest, domain_workload, s_guestconn,
                   api_guest]
     canUse: [xsys]
   driver_windows_hcs: {mayDependOn: [driver_windows_hcs, drv_hypervisor, domain_workload], canUse: [winio, xsys]}
