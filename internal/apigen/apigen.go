@@ -31,7 +31,7 @@ const (
 
 var errRefused = errors.New("schema refused")
 
-// The server's API names its fields in camelCase, with ID and never Id, and every other folder in snake_case.
+// afakt's APIs name their fields in camelCase, with ID and never Id. Only the guest's has snake_case.
 // lint.json takes both.
 var (
 	camelCase = regexp.MustCompile(`^[a-z][A-Za-z0-9]*$`)
@@ -101,9 +101,9 @@ func merge(api fs.FS, folder string) (map[string]any, error) {
 		return nil, err
 	}
 
-	spelling := snakeCase
-	if strings.HasPrefix(folder, "server/") {
-		spelling = camelCase
+	spelling := camelCase
+	if strings.HasPrefix(folder, "guest/") {
+		spelling = snakeCase
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(all)) {
