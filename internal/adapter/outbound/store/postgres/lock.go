@@ -27,7 +27,7 @@ type Direct struct {
 }
 
 // Open connects to the database over URL for all other work. It returns no path, because
-// the database isn't a file of the server. It's what [records.Connect] takes.
+// the database isn't a file of the server.
 func (d Direct) Open(ctx context.Context) (Store, string, error) {
 	store, err := Connect(ctx, d.URL, d.PasswordFile)
 

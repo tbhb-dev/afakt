@@ -276,10 +276,7 @@ func checkUnlocked(t *testing.T, database *sql.DB) {
 func TestDirectUnreachable(t *testing.T) {
 	t.Parallel()
 
-	direct := postgres.Direct{
-		DirectURL: "", URL: "postgres://127.0.0.1:1/db", PasswordFile: "",
-		Log: slog.New(slog.DiscardHandler),
-	}
+	direct := postgres.Direct{DirectURL: "", URL: "postgres://127.0.0.1:1/db", PasswordFile: ""}
 
 	lock, _, err := direct.Acquire(t.Context())
 	if lock != nil || err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
