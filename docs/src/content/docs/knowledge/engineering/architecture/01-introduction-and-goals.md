@@ -9,7 +9,7 @@ generated:
     session: sha-256-64:6b1619eb031cf87a
     at: "2026-12-20T06:17:29Z"
 status: draft
-updated: "2026-12-23"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Introduction and goals
 type: Architecture Overview
@@ -49,6 +49,6 @@ A launch runs `headless`, with one prompt and a parsed result, or over the Agent
 | --- | --- |
 | Operator | Runs afakt on their own machines and signs in model accounts. Starts and steers agent work, answers alarms, and can see and stop everything. |
 | Caller | A person, agent or automation that creates agents through the API or command-line tool and reads the results. |
-| Agent responder | An agent launch that answers an alarm within the authority its definition grants. |
+| Agent responder | An agent that handles an alarm within the authority its definition grants. |
 | Contributor | Changes afakt and needs to know which component handles each responsibility. |
 | Reviewer | Judges changes and agent drafts against this architecture. |

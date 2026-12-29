@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Publishing
-description: How a release gets to its users, and what happens when it's bad. Covers destinations, channels, publications, attempts, withdrawals, and launches.
+description: How a release gets to its users, and what happens when it's bad. Covers destinations, channels, publications, attempts, withdrawals, and the work for agents.
 x-afakt-id: 01mayqgbt5f368zvhkkdq8agwc
 x-afakt-architecture-status: wip
 generated:
@@ -110,9 +110,9 @@ Most defects only need a newer release. A withdrawal is for a version that does 
 
 **A withdrawal that fails is urgent.** If a destination still offers the release after 15 minutes (proposed), the operator gets a message with its address and the reason. A withdrawal also goes first there, ahead of every other attempt.
 
-## Launches
+## Work for agents
 
-Most releases need only programs, which can also write the notes from the titles of the pulls. Agents do these [kinds of work](../work-management/launches.md#kinds-of-work):
+Most releases need only programs, which can also write the notes from the titles of the pulls. Agents do these [kinds of work](../work-management/agents.md#kinds-of-work):
 
 | Kind | Subject | Result |
 | --- | --- | --- |

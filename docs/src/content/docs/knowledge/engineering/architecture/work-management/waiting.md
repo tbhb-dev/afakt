@@ -31,9 +31,9 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | A yes to work from [some origins](origins.md#rights-of-each-origin) | The operator | Another agent has approved the item | 7 days |
 | A [verdict](reviews.md#verdicts) | A reviewer | The version is there | 1 hour, or 1 day for a person |
 | A [check](reviews.md#checks) | The system that runs it | The version is there | 1 hour |
-| A fix | The author, or the next launch if the author isn't a person | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
-| The end of a draft | The author, or the next launch if the author isn't a person | The pull becomes a `draft` | 7 days |
-| A running [launch](launches.md) | The agent | The launch starts | The launch's own time limit |
+| A fix | The author if that's a person, or else an agent | A reviewer requests changes, a check or a merge fails, or a conflict appears | 1 hour, or 1 day for a person |
+| The end of a draft | The author if that's a person, or else an agent | The pull becomes a `draft` | 7 days |
+| A running [launch](agents.md) | The agent | The launch starts | The launch's own time limit |
 | A free computer | afakt | The launch could start | 1 hour |
 | Another work item | Whoever that one waits for | Somebody adds the blocker, or the other one opens again | None |
 | Another pull | Whoever that one waits for | Somebody adds the blocker | None |
@@ -52,11 +52,11 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 The limits are first guesses. Real numbers have to come from use. Waits for other work have none, because the other one has its own.
 
-**A launch that runs is a wait too.** Without that row, an item that an agent works on would look like one that nobody has started.
+**An agent at work is a wait too.** Without that row, an item that an agent works on would look like one that nobody has started.
 
-**A review can lose its reviewer.** If a person takes one and doesn't judge within the limit, a launch can take it over.
+**A review can lose its reviewer.** If a person takes one and doesn't judge within the limit, an agent can take it over.
 
-**After a failed launch, the next one can start.** The item shows each failure. After the third in a row, afakt doesn't start another one of [the same kind](launches.md#kinds-of-work), because that would probably fail as well. It [asks the operator](questions.md), and after the answer, the count starts again.
+**After a failed launch, the next one can start.** The item shows each failure. After the third in a row, afakt doesn't start another one of [the same kind](agents.md#kinds-of-work), because that would probably fail as well. It [asks the operator](questions.md), and after the answer, the count starts again.
 
 **A failure that a known fault explains doesn't count** (proposed). An example is a launch that ends because its provider is down. The fault has to be active for something that the launch needs, and its page has to name this effect. The work then waits for the end of the fault, and goes on without a question. Otherwise, one outage would lead to a question about each piece of work.
 
@@ -75,7 +75,7 @@ Somebody can pause a work item or a pull, with a reason. That's also possible fo
 
 **Taking a pull out of the merge queue by hand also pauses it,** in the name of whoever did that. Otherwise, afakt would put it straight back.
 
-**Stopping a launch also pauses the work behind it,** in the name of whoever stopped it, and so does dropping one that still waits. For a review of a pull, that's the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
+**Stopping an agent also pauses the work behind it,** in the name of whoever stopped it. That's also true if its launch still waits for a computer. For a review of a pull, afakt pauses the pull. Without the pause, afakt would start the next launch within minutes. A stopped launch doesn't count as a failed one. When afakt ends a launch by itself, the work goes on without a pause. There's none after a stop of everything either, because [safe mode](../fdir/responses.md#safe-mode) already keeps the next launches and merges from starting. When the operator ends it, afakt first lists what the stop has ended. They choose what stays paused, and the rest goes on.
 
 **Only the operator can end a pause of their own.**
 

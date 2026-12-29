@@ -36,7 +36,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 ## Cases
 
-A **case** is one failure that belongs to the problem. Most are [incidents](../incident-management/incidents.md). It can also be a failed [launch](../work-management/launches.md), [check](../work-management/reviews.md#checks), or [merge](../work-management/pulls.md#merges), because these cost time too.
+A **case** is one failure that belongs to the problem. Most are [incidents](../incident-management/incidents.md). It can also be a failed [launch](../work-management/agents.md), [check](../work-management/reviews.md#checks), or [merge](../work-management/pulls.md#merges), because these cost time too.
 
 **A program can see that two failures look the same,** for example because the same test failed. Only an investigation can show that the cause is the same. If it isn't, the case moves.
 
@@ -64,7 +64,7 @@ A program first looks for a problem with the same failure, in any state. If ther
 
 ## When somebody looks into it
 
-An investigation costs [launches](causes.md#launches), so most problems wait for a reason. It starts with the first of these:
+An investigation takes [an agent](causes.md#work-for-agents) away from other work, so most problems wait for a reason. It starts with the first of these:
 
 - the second case,
 - a case despite the fix, or after an investigation that didn't find the cause,

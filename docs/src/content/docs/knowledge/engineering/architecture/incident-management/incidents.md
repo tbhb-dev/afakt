@@ -42,7 +42,7 @@ A **signal** is what points to an incident. The first one opens it.
 | Something that an agent notices during other work | That agent |
 | What the operator says | The agent that they said it to, or a command |
 | An alarm or an incident in an outside tool | The [integration](../project-management/integrations.md) |
-| A report from a stranger | A program, after a [launch](response.md#reports-from-strangers) has seen the same effect |
+| A report from a stranger | A program, after an [agent](response.md#reports-from-strangers) has seen the same effect |
 
 **When in doubt, open one.** A false alarm costs one launch. The responder can dismiss the incident if the checks don't show any effect. In the [five cases](#level), only the operator can.
 
@@ -71,7 +71,7 @@ With a responder each, two incidents in one place would get in each other's way.
 | [State](#states) | One of the four states | 1 |
 | Times | When it began, when afakt noticed, and when the product worked again | Up to 3 |
 | [End condition](#end-condition) | The checks that show that it's over | 1 or more |
-| [Responder](response.md) | The launch or the person who works on it now | 0 or 1 |
+| [Responder](response.md) | The agent or the person who works on it now | 0 or 1 |
 | Suspects | Changes and releases that may have started it, and later which one did | Any |
 | Steps | The actions, changes, and withdrawals because of it, with the result of the checks after each one | Any |
 | Notes | What the responder saw and thought | Any |
