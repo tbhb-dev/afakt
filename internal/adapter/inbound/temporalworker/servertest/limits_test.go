@@ -117,8 +117,7 @@ func TestAgentLaunchNumbers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
 	conn := srv.GetDefaultClient()
 	limits := []int{agent.MinTimeLimit, agent.DefaultTimeLimit, agent.MaxTimeLimit}
@@ -173,8 +172,7 @@ func TestAgentUncheckedLimit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
 	conn := srv.GetDefaultClient()
 
@@ -240,8 +238,7 @@ func TestAgentWait(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
 	conn := srv.GetDefaultClient()
 

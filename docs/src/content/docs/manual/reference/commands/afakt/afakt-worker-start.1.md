@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-29"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -80,7 +80,7 @@ Each log entry is a JSON object on standard error.
 
 A worker on another Mac reaches the server's built-in Temporal and model socket over two OpenSSH reverse forwards. A worker on the server's own Mac doesn't need a forward.
 
-1. Read the server's log for `temporal` (the frontend address) and `namespace`. Both change at each start of a server with the built-in Temporal, so the forwards and workers have to restart after the server does.
+1. Read the server's log for `temporal` (the frontend address) and `namespace`. With the built-in Temporal, the namespace is `afakt`, and a server with a folder for data keeps its address from one start to the next. If another program has the port, the server takes a new one and logs a warning, so the forwards and workers have to restart. They also have to after each start of a server without a folder.
 2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. If the worker's Mac doesn't have it yet, create it with mode `0700`. Delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
 3. On the server's computer, as the server's user, run the forwards with a login as the worker's user:
 
@@ -135,7 +135,7 @@ The supervisor keeps the slot locked until it exits. On restart, use the same wo
 
 - The worker's connection to Temporal isn't encrypted. Use an address on the same computer, or the SSH forward shown earlier.
 - A named worker doesn't check the signature of the image in its cache. Only the server's Mac checks it, when you download the image there before copying `blobs`.
-- The prompt and the answer stay in the workflow history of Temporal in readable form. With the built-in Temporal server, history stays in memory for 24 hours or until the server restarts, whichever comes first. With an external Temporal server, it follows that namespace's retention period. Never put a secret into a prompt.
+- The prompt and the answer stay in the workflow history of Temporal in readable form. With the built-in Temporal server, history stays for 24 hours after a run ends, in the server's folder for data. Without a folder, it's in memory, and a restart of the server erases it. With an external Temporal server, it follows that namespace's retention period. Never put a secret into a prompt.
 - Whoever can write to a worker's queue (`agents/NAME`) starts an agent on that host with the server's LLM profiles. The built-in Temporal listens only on loopback (`127.0.0.1`) with no sign-in (`tbhb-dev/afakt#1391`), and the OpenSSH forward exposes it on the worker's loopback address. Temporal doesn't check the caller today, so any account on either computer can start runs and read prompts and answers. Use only computers where you trust every account.
 
 ## Examples

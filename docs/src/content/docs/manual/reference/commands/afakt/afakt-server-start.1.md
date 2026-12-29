@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt server and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-28"
+updated: "2026-12-29"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -176,7 +176,7 @@ If the workflow ended without a result from a worker, the server gives one of th
 
 After `timed-out` and `lost`, look at how the reason ends. With `workload-may-still-run`, nobody has confirmed the removal, so check the worker and follow [a workload left running](../../../../knowledge/engineering/faults/workload-left-running.md). Any other reason means that the workload has ended or never started.
 
-The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of the server with its built-in Temporal](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
+The status is 404 with `launch-not-found` when the ID isn't a launch ID, or when Temporal doesn't know the launch, as after [a restart of a server whose built-in Temporal keeps its history in memory](../../../../knowledge/engineering/faults/agent-result-lost.md), which forgets every earlier one. You may also see 503 with `temporal-unavailable`, which means that Temporal didn't answer the server and that a later read may work.
 
 ## Options
 
@@ -315,7 +315,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 : Set it to `true` to skip the system and user configuration files, like `--no-user-config`.
 
 `OTEL_TRACES_EXPORTER`
-: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. The server then takes about a second longer to stop, so that Temporal can send traces that it still holds. Temporal can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces. An empty value counts as unset.
+: Set it to `otlp`, and the built-in Temporal service sends its traces to an [OpenTelemetry](https://opentelemetry.io/docs/specs/otel/protocol/exporter/) collector. When the server stops, Temporal sends traces that it still holds, but it can still drop some from the last seconds. Without the variable, or with `none`, it doesn't send traces. An empty value counts as unset.
 
 `XDG_CONFIG_DIRS`, `XDG_CONFIG_HOME`
 : Where to find the system and user configuration files on Linux. Windows ignores both variables. See [afakt.toml(5)](afakt.toml.5.md#files).
@@ -332,7 +332,7 @@ An option takes precedence over its variable, and a variable takes precedence ov
 ## Files
 
 `~/Library/Application Support/dev.afakt/run/server.db`
-: The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
+: The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory. A server with a folder for data keeps the history of the built-in Temporal in it, in `temporal.db`, and the port of Temporal in `temporal.port`.
 
 `~/Library/Application Support/dev.afakt/run/server.sock`
 : The default socket on a Mac. There's none if `HOME` isn't an absolute path, if the path would be longer than 103 bytes, or if `unauthenticated_binds` doesn't have `unix`.

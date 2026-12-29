@@ -13,7 +13,7 @@ import (
 
 const private = 0o600
 
-// Create ensures that a lock file exists at path. It leaves an existing one as is.
+// Create ensures that a file exists at path, such as a lock. It leaves an existing one as is.
 func Create(path string) error {
 	// An exclusive create never opens an existing file, which might be locked.
 	//nolint:gosec // The caller chose its own folder.
@@ -26,7 +26,7 @@ func Create(path string) error {
 		err = file.Close()
 	}
 
-	return wrap("create the lock", err)
+	return wrap("create the file", err)
 }
 
 // Place moves the file at from to the unused name to, on the same file system. It

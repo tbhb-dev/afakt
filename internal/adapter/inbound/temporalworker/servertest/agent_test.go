@@ -58,6 +58,20 @@ var _ error = (*temporal.TimeoutError)(nil)
 
 var errAgentProbe = errors.New("reply with ready")
 
+// startTemporal is a Temporal in memory for one test, which stops it.
+func startTemporal(t *testing.T, version string) *temporalserver.Server {
+	t.Helper()
+
+	srv, err := temporalserver.Start(t.Context(), version, "", slog.New(slog.DiscardHandler))
+	if err != nil || srv == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	t.Cleanup(srv.Stop)
+
+	return srv
+}
+
 func check(t *testing.T, err error) {
 	t.Helper()
 
@@ -128,8 +142,7 @@ func TestAgentWorker(t *testing.T) {
 
 	ctx := t.Context() // A slow machine can take minutes, so only the whole test run has a limit.
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
 	conn := srv.GetDefaultClient()
 	early := launchFor(agentAlpha)
@@ -348,8 +361,7 @@ func TestAgentTimeouts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
 	conn := srv.GetDefaultClient()
 
@@ -514,8 +526,7 @@ func requireQueuedLaunch(
 func TestAgentSlotWait(t *testing.T) {
 	t.Parallel()
 
-	srv := temporalserver.Start("agent-slot-wait")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-wait")
 
 	conn := srv.GetDefaultClient()
 
@@ -706,8 +717,7 @@ func TestAgentSlotTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	defer cancel()
 
-	srv := temporalserver.Start("agent-slot-timeout")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-timeout")
 
 	conn, name := srv.GetDefaultClient(), "slot-stuck"
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
