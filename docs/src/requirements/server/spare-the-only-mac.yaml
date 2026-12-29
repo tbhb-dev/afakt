@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mam9vhvcebb9p0wavq8wf7mt
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  if: a launch fits free slots on two workers, another waiting launch fits only the first one, and no waiting launch fits only the second one
+  if: two workers have room for a launch, another waiting launch fits only the first one, and no waiting launch fits only the second one
   system: server
   shall: choose the second worker
 x-afakt-reason: With one Mac and three Linux computers, work that runs anywhere can block the work that needs the Mac.
@@ -16,7 +16,7 @@ x-afakt-verification:
   mac-and-linux:
     method: test
     level: part
-    shows: A Mac and a Linux computer have one free slot each. Of two waiting launches, the first runs on either and the second needs macOS. Both start at once.
+    shows: A Mac and a Linux computer have room for one launch each. Of two waiting launches, the first runs on either and the second needs macOS. Both start at once.
   only-linux:
     method: test
     level: part

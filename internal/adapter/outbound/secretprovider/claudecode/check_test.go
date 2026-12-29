@@ -185,7 +185,7 @@ func TestPrepare(t *testing.T) {
 
 	home, folder := t.TempDir(), t.TempDir()
 	vendor := claudecode.Claude("")
-	vendor.Folders, vendor.Requirement = []string{folder}, ""
+	vendor.Folders = []string{folder}
 	provider := claudecode.New(vendor)
 
 	tool, err := provider.Prepare(t.Context(), home)
@@ -224,7 +224,7 @@ func fakeProvider(t *testing.T) *claudecode.Provider {
 	t.Helper()
 
 	vendor := claudecode.Claude("")
-	vendor.Folders, vendor.Requirement = []string{filepath.Dir(copyScript(t, t.TempDir()))}, ""
+	vendor.Folders = []string{filepath.Dir(copyScript(t, t.TempDir()))}
 
 	return claudecode.New(vendor)
 }

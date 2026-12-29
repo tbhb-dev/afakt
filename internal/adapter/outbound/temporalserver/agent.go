@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"go.temporal.io/api/enums/v1"
 	"go.temporal.io/api/serviceerror"
@@ -32,23 +31,26 @@ var (
 
 // Start waits for acknowledgement of one workflow ID, even if the SDK retries the RPC.
 func (s AgentStarter) Start(ctx context.Context, launch agent.Launch) error {
-	// A minute over the hour that AgentLauncher gives a launch to wait and run.
-	const launchExecutionLimit = time.Hour + time.Minute
-
-	var opts client.StartWorkflowOptions
-
-	opts.ID, opts.TaskQueue = agentWorkflowID(launch.LaunchID), "agents/"+launch.Worker
-	opts.WorkflowExecutionTimeout = launchExecutionLimit
-	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
-	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
-
-	// A nil RetryPolicy disables workflow retries.
-	_, err := s.Client.ExecuteWorkflow(ctx, opts, "AgentLauncher", launch)
+	_, err := s.Client.ExecuteWorkflow(ctx, startOptions(launch), "AgentLauncher", launch)
 	if err != nil {
 		return fmt.Errorf("start agent workflow: %w", err)
 	}
 
 	return nil
+}
+
+// startOptions are for one launch: its own ID and its worker's queue, run once, and cut
+// off at the workflow limit of the launch.
+func startOptions(launch agent.Launch) client.StartWorkflowOptions {
+	var opts client.StartWorkflowOptions
+
+	opts.ID, opts.TaskQueue = agentWorkflowID(launch.LaunchID), "agents/"+launch.Worker
+	opts.WorkflowExecutionTimeout = launch.Limits(0).Workflow
+	opts.WorkflowIDReusePolicy = enums.WORKFLOW_ID_REUSE_POLICY_REJECT_DUPLICATE
+	opts.WorkflowExecutionErrorWhenAlreadyStarted = true
+	// The nil RetryPolicy disables workflow retries.
+
+	return opts
 }
 
 func agentWorkflowID(launchID string) string { return "agent-launch/" + launchID }

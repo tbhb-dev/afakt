@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f36f3e8m4kzxz55qypx
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: somebody wants to accept a problem with a severity of 3 or 4
+  system: work service
+  shall: ask the operator, and accept it only after a yes
+x-afakt-reason: To live with a severe problem is a risk that only its owner can take.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  two-agents:
+    method: test
+    level: part
+    shows: The author and another agent both want to accept it. The problem stays `open`, and the operator has a question.
+  after-the-yes:
+    method: test
+    level: part
+    shows: The operator says yes. The problem is `accepted`, with a link to the answer.

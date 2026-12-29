@@ -18,10 +18,11 @@ func Check(fd int) error { return check(fd) }
 // none came or a signal arrived, and [io.EOF] at the end of the input. Call [Check]
 // first.
 //
-// On Windows, it reads the characters of the queued key presses, in UTF-8. What doesn't
-// fit stays in the queue. buf needs room for [utf8.UTFMax] bytes. If only the first half
-// of a surrogate pair is there, Read waits a moment longer for the second one. An error
-// clears the bytes that this call wrote, and leaves the rest of buf alone.
+// On Windows, it reads the characters of the queued key presses, in UTF-8, each as often
+// as its repeat count says, but at most len(buf)/[utf8.UTFMax] times. What doesn't fit
+// stays in the queue. buf needs room for [utf8.UTFMax] bytes. If only the first half of a
+// surrogate pair is there, Read waits a moment longer for the second one. After an error,
+// buf can hold a part of the input.
 func Read(fd int, wait time.Duration, buf []byte) (int, error) { return read(fd, wait, buf) }
 
 // Poll does the same as [Read] without a limit on fd, and needs no [Check]. Its error

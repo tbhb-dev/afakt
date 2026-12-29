@@ -5,7 +5,7 @@ tags:
 x-afakt-id: 01mapypagdf1nr2napdcwr1740
 x-afakt-requirement-status: approved
 x-afakt-ears:
-  when: a person changes the priority of a launch that still waits for a slot
+  when: a person changes the priority of a launch that still waits for a worker
   system: server
   shall: give the launch the new priority, and count its waiting time from the same moment as before
 x-afakt-reason: What's urgent can change while work waits.
@@ -28,4 +28,4 @@ x-afakt-verification:
   just-started:
     method: test
     level: part
-    shows: A launch gets its slot while a person changes its priority. The answer says so, and the launch goes on.
+    shows: A launch gets its worker while a person changes its priority. The answer says so, and the launch goes on.

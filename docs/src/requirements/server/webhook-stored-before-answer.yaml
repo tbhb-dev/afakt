@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01maykfpy1fpk8z1cer7nvd6cv
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: GitHub delivers a webhook that afakt uses
+  system: server
+  shall: answer within ten seconds, and report a success only once the event is in the stream
+x-afakt-reason: GitHub's list of deliveries is the place where the operator sees which webhooks afakt missed.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/see-whats-going-on.yaml"
+    - "../../constraints/github-webhook-ten-seconds.yaml"
+x-afakt-verification:
+  stream-away:
+    method: test
+    level: part
+    shows: NATS doesn't answer. In less than ten seconds, GitHub gets an error from the server.
+  success:
+    method: test
+    level: part
+    shows: GitHub gets a success, and the server ends right after that. The event is in the stream after the restart.

@@ -30,15 +30,29 @@ runs:
         before="$(mb)"
         find "${disk}" -type f ! -newer "${RUNNER_TEMP}/bazel-disk-start" -delete
         after="$(mb)"
-        echo "The run used ${after} of ${before} MB."
-        if [[ "${PASSED}" == "true" ]] || ((after * 2 > before)); then
-          echo "save=true" >> "${GITHUB_OUTPUT}"
+        save=false
+        if [[ "${PASSED}" == "true" ]] || ((after * 2 > before)); then save=true; fi
+        added=""
+        if [[ "${RUNNER_OS}" == "Linux" ]]; then
+          restored="${RUNNER_TEMP}/bazel-disk-restored"
+          new="$(comm -13 "${restored}" <(find "${disk}" -type f | sort) |
+            tr '\n' '\0' | du -cm --files0-from=- | tail -n 1 | cut -f1)"
+          added="${new} MB were new. "
+          # Less than 5% new isn't worth a save, unless nothing was restored.
+          if [[ -s "${restored}" ]] && ((new * 20 < after)); then save=false; fi
         fi
+        echo "${added}The run used ${after} of ${before} MB. Saves: ${save}."
+        [[ "${save}" != "true" ]] || echo "save=true" >> "${GITHUB_OUTPUT}"
     # GitHub keeps 10 GiB for the repository. After a save, it deletes the caches that
-    # nobody has used for the longest time. Only the merge queue uses the ones for macOS
-    # and Windows, so new Linux caches would push them out. A lookup counts as a use and
-    # downloads nothing. Without its cache, the Windows job takes 13 minutes and not 5,
-    # and the macOS job 17 to 28 and not 6 to 13.
+    # nobody has used for the longest time, and a few Linux saves fill all of it. So a
+    # Linux job saves only when enough of what it used is new. Until then, each push
+    # gets the same results again, so they add up, and a later push saves them. The
+    # mac-cache workflow limits how often macOS and Windows save.
+    #
+    # Only the merge queue uses the caches for macOS and Windows, so every Linux job
+    # looks them up, also when it saves nothing. A lookup counts as a use and downloads
+    # nothing. Without its cache, the Windows job takes 13 minutes and not 5, and the
+    # macOS job 17 to 28 and not 6 to 13.
     - name: Keep the macOS cache in use
       if: runner.os == 'Linux'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -65,5 +79,4 @@ runs:
         path: ~/.cache/bazel-disk
         key: >-
           bazel-disk-${{ startsWith(github.job, 'lint') && 'lint' || github.job == 'docs' && 'docs' ||
-          github.job == 'smoke' && 'smoke' ||
           runner.os == 'Linux' && 'linux-x64' || runner.os }}-${{ github.sha }}

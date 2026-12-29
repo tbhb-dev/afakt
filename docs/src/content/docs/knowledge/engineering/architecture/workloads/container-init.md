@@ -17,6 +17,13 @@ generated:
       at: "2026-12-24T02:47:06Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 13}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/missing-program.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/run-command/run-image-command.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
+    - ../../../../../../constraints/linux-first-process.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -61,11 +68,10 @@ The launcher and `catatonit` are static programs that don't need any file from t
 | --- | --- | --- |
 | With a command, from the spec or the image | The command. The launcher becomes it with `execve` | The container ends |
 | With a command and a terminal | The launcher, with the command as its child | It ends with the command, and the container ends |
-| Main container of an `agent` workload | The program that runs the agent, from the launch | The container ends, and with it the launch |
 | With `hold`, as in an `empty` workload | `catatonit -P` | It doesn't end by itself. A `stop` ends it |
 | `debug-ID` | The shell of the toolbox. See [Debug containers](command-execution.md#debug-containers) | The container ends |
 
-**One agent run is one run of the command.** Agents that work one after another use more than one workload, or more than one start of one workload. Each start boots a new virtual machine on the same files. [Workload lifecycle](lifecycle.md#launches) compares the two.
+**One agent run is one run of the command.** Agents that work one after another use more than one workload, or more than one start of one workload. Each start boots a new virtual machine on the same files. [Agent execution](../agents/execution.md#launches-that-follow-each-other) compares the two.
 
 **`catatonit -P` only waits,** and collects processes whose parent has ended. It's one file of C with about 600 lines, and 67 KB as a static program. It runs as the run user and without capabilities (proposed). In the terms of [development containers](https://containers.dev/implementors/json_reference/), a held container is `overrideCommand: true` with `init: true`. A container without `hold` is `overrideCommand: false`. [Security presets](security-presets.md#development-containers) has more on them.
 

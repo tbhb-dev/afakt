@@ -43,15 +43,16 @@ func TestMain(t *testing.T) {
 func TestServer(t *testing.T) {
 	for _, key := range []string{
 		"CONFIG", "POSTGRES_URL", "NATS_URL", "TEMPORAL_ADDRESS", "TEMPORAL_NAMESPACE",
-		"STORAGE_ASSETS",
 	} {
 		t.Setenv("AFAKT_"+key, "")
 	}
 
-	// On a Mac, the server keeps its database and socket under HOME. A socket's
-	// path has a limit, and Bazel's own folder is too long for it.
+	// Bazel's own folder is too long for a Unix socket.
 	t.Setenv("TMPDIR", "/tmp")
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	// Windows finds the default database independently of HOME.
+	t.Setenv("AFAKT_STORAGE_ASSETS", home)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -72,9 +73,10 @@ func TestServer(t *testing.T) {
 	}
 
 	body, err := testkit.Get(ctx, entry.Address, "/api/v1/health")
-	// On a Mac, the server has files of its own to check.
+	// Every server checks the database. The sockets depend on the system.
 	if err != nil ||
-		(body != `{"status":"ok"}` && body != `{"database":true,"model_socket":true,"socket":true}`) {
+		(body != `{"database":true}` && body != `{"database":true,"model_socket":true}` &&
+			body != `{"database":true,"model_socket":true,"socket":true}`) {
 		t.Errorf("health: %q, %v", body, err)
 	}
 

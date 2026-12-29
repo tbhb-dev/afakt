@@ -10,8 +10,9 @@ x-afakt-alarm-level: today
 x-afakt-alarm-affects-users: true
 x-afakt-alarm-raised-by: watchdog
 x-afakt-alarm-ends-when: the server's health check succeeds again
-x-afakt-consequence: No agent can use a model, and nobody can start one. With the built-in Temporal, a server that
-  ended has lost its agent launches and their results.
+x-afakt-consequence: No agent can use a model, and nobody can start one. Agent launches that run can end
+  without a result. A server with the built-in Temporal, but without a folder for data, has lost all its launches
+  if it ended.
 x-afakt-relations:
   detects:
     - "../content/docs/knowledge/engineering/faults/server-crash.md"

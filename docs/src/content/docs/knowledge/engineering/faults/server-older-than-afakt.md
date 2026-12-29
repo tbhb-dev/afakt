@@ -3,7 +3,7 @@ type: Fault
 title: The running server is older than afakt
 description: After an update, the server keeps its old version until someone starts it again.
 x-afakt-id: 01mamxr852e03tmsfbz53qqpd0
-x-afakt-fault-status: approved
+x-afakt-fault-status: draft
 generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-24T21:01:45Z"
@@ -43,7 +43,7 @@ An update replaces the programs on the disk. A server that's running doesn't not
 
 ## Effect
 
-A command fails if the two versions don't agree about a request or an answer. The server itself goes on working. The command can't work until someone starts the server again. With the built-in Temporal, that loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+A command fails if the two versions don't agree about a request or an answer. The server itself goes on working. The command can't work until someone starts the server again. With the built-in Temporal, that can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 ## Cause
 
@@ -78,7 +78,7 @@ The command fails and doesn't send its request again. It waits up to 4 seconds f
 
 ### What to do
 
-- **The server is older, or the error doesn't say which one is:** the server has to restart. This breaks off open model requests. With the built-in Temporal, it also loses all agent launches and [their results](agent-result-lost.md), so read the results that you need first. Then stop the server and start it again with `afakt server start`. The error has its process number, except for a server in a container.
+- **The server is older, or the error doesn't say which one is:** the server has to restart. This breaks off open model requests. With the built-in Temporal, it can also end a running agent launch. Without a folder for data, it [loses all launches and their results](agent-result-lost.md). Read the results that you need first. With the built-in Temporal, the workers have to restart too, which ends what they run. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Then stop the server and start it again with `afakt server start`, and [restart the workers](agent-result-lost.md#what-to-do) after it. The error has its process number, except for a server in a container.
 - **`afakt` is older:** update it.
 
 Then run the command again. The server may have saved something the first time. In that case, the command now says that the name exists already.

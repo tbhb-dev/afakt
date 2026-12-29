@@ -4,6 +4,7 @@
   "paths": {},
   "components": {
     "schemas": {
+      "Labels": {"description": "d", "type": "object", "maxProperties": 2, "additionalProperties": {"type": "string", "maxLength": 16}},
       "Alpha": {"type": "string", "enum": ["shared"]},
       "Beta": {"type": "string", "enum": ["shared"]},
       "Gamma": {"type": "string", "enum": ["alone"]}

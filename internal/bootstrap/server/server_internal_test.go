@@ -4,10 +4,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -81,12 +85,17 @@ func askForDump(t *testing.T) {
 
 const temporalAddress, temporalNamespace = "AFAKT_TEMPORAL_ADDRESS", "AFAKT_TEMPORAL_NAMESPACE"
 
-// TestMain starts one Temporal for all servers. A server leaves its embedded one running
-// until the process ends, and one for each took over a gigabyte of memory.
+// TestMain starts one Temporal for all servers. SQLite keeps the database of a stopped one
+// in memory, and one for each took over a gigabyte.
 func TestMain(m *testing.M) {
-	temporal := temporalserver.Start("test")
+	temporal, err := temporalserver.Start(
+		context.Background(), "test", "", slog.New(slog.DiscardHandler),
+	)
+	if err != nil || temporal == nil {
+		panic(err)
+	}
 
-	err := errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
+	err = errors.Join(os.Setenv(temporalAddress, temporal.GetFrontendHostPort()),
 		os.Setenv(temporalNamespace, temporal.GetDefaultNamespace()))
 	if err != nil {
 		panic(err)
@@ -135,5 +144,46 @@ func TestRunRefusesWildcard(t *testing.T) {
 	case address := <-addresses:
 		t.Errorf("refused listener started on %s", address)
 	default:
+	}
+}
+
+// NATS can't use a folder that's a file, so it can't keep the stream.
+func TestServerStartsWithoutStream(t *testing.T) {
+	t.Parallel()
+
+	state := stateFolder(t)
+	requireOK(t, os.WriteFile(filepath.Join(state, "nats"), nil, 0o600))
+
+	var logs bytes.Buffer
+
+	addresses := make(chan string, 1)
+	log := slog.New(listenerLog{slog.NewTextHandler(&logs, nil), addresses})
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.Folders.Store = state
+
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+
+	done := make(chan error, 1)
+
+	go func() { done <- Run("")(ctx, log, cfg) }()
+
+	select {
+	case address := <-addresses:
+		status, _ := caller(t, "tcp", address)("GET /healthz", "")
+		if status != http.StatusOK {
+			t.Error("healthz:", status)
+		}
+	case err := <-done:
+		t.Fatal("the server didn't start:", err)
+	case <-time.After(time.Minute):
+		t.Fatal("no listener")
+	}
+
+	stop()
+	requireOK(t, <-done)
+
+	if !strings.Contains(logs.String(), "fault=event-stream-unavailable") {
+		t.Error("no report of the fault:", logs.String())
 	}
 }

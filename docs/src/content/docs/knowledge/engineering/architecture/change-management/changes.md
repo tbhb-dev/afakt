@@ -59,7 +59,7 @@ Not every step can be undone:
 
 | State | Meaning |
 | --- | --- |
-| `open` | Somebody wants it, and it isn't over |
+| `open` | It should happen, and isn't over |
 | `done` | An attempt succeeded |
 | `dropped` | Nobody is going to do it. The change says why, and names the one that replaces it, if there is one |
 

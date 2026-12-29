@@ -254,7 +254,9 @@ func checkBadAssetsLink(t *testing.T, assets string, err error) {
 	}
 
 	if !strings.HasPrefix(assets, "/") {
-		if !strings.Contains(err.Error(), "an LLM profile needs an absolute AFAKT_STORAGE_ASSETS") {
+		const want = "link.sock needs an absolute path for AFAKT_STORAGE_ASSETS"
+
+		if !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: unexpected error %q", assets, err)
 		}
 
@@ -402,7 +404,14 @@ func TestRunMain(t *testing.T) {
 		}}
 		began := time.Now()
 		workloadID, code, err := workloads.RunMain(
-			run, opts, []string{"sh", "-c", script}, strings.NewReader(prompt), stdout, &stderr,
+			run,
+			opts,
+			nil,
+			nil,
+			[]string{"sh", "-c", script},
+			strings.NewReader(prompt),
+			stdout,
+			&stderr,
 		)
 		_, gone := workloads.View(ctx, workloadID)
 

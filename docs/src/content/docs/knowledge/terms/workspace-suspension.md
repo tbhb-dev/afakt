@@ -14,7 +14,7 @@ x-afakt-synonyms:
 generated:
   by: claude-code/claude-sonnet-5-6
   at: "2026-12-24T00:53:29Z"
-updated: "2026-12-24"
+updated: "2026-12-28"
 ---
 
-afakt plans to encrypt the two writable disks and store them, which frees the space on the host. In that plan, an idle workload that only waits for commands stops first. afakt doesn't suspend anything today, and a local workload has no workspace resource to suspend. [Workspace resume](workspace-resume.md) brings the files back. See [suspend and resume](../engineering/architecture/workloads/lifecycle.md).
+afakt plans to encrypt the two writable disks and store them, which frees the space on the host. In that plan, an idle workload that only waits for commands stops first. afakt doesn't suspend anything today, and a local workload has no workspace resource to suspend. [Workspace resume](workspace-resume.md) brings the files back. See [suspend and resume](../engineering/architecture/workspaces/suspend-and-resume.md).

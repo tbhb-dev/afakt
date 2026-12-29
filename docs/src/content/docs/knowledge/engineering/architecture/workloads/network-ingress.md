@@ -139,7 +139,7 @@ A **published port** makes one port of one workload available, and says for whom
 
 A deleted preview answers `410`, forever.
 
-**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Workload lifecycle](lifecycle.md#launches) has that rule.
+**A port is only there while its program runs.** When an agent starts a development server and its launch ends, the server ends too, because the virtual machine stops. To look at the page afterwards, somebody has to start the workload and the server again. While the agent waits for the next message, an open preview keeps the launch running (proposed). [Agent execution](../agents/execution.md#launches-that-follow-each-other) has that rule.
 
 ### A new program on the port
 
@@ -368,7 +368,7 @@ In the editor, terminals should open in the workload's container, which has the 
 
 1. `afakt-term` connects to `/.afakt/term.sock`, where the guest agent listens for this editor. It sends the size of the terminal and the working folder.
 2. The guest agent sends `openTerminal` to the host with `editor_id`, `dir`, and `tty_size`. As the `editor_id`, it uses the ID that it made for this start of the editor's container (proposed). This request goes to the server through the proxy.
-3. The server treats it as an ordinary [`exec`](command-execution.md). The editor has to be running. Whoever started the editor still needs `workloads.editor.start`, and `workloads.exec-busy` during a launch. Audit records log `via: editor`.
+3. The server treats it as an ordinary [`exec`](command-execution.md). The editor has to be running. Whoever started the editor still needs `workloads.editor.start`, and `workloads.exec-busy` while a launcher [uses the workload alone](launchers.md#exclusive-use). Audit records log `via: editor`.
 4. The server sends the `exec`, and the guest agent connects its terminal to `afakt-term`.
 5. Once the terminal closes, the guest agent sends `HUP`, and `KILL` after 5 seconds. `container.stop` on the editor's container does that for all its terminals (proposed). Closed tabs would otherwise use up the 16 tasks.
 
@@ -390,9 +390,9 @@ On refusal, `afakt-term` prints the reason (such as `workload-busy`) and exits 1
 ### End of the editor
 
 - **After 30 minutes without an open stream,** afakt stops the container (a setting). The server counts the streams, and doesn't ask code-server. The next `afakt workload editor` starts it again at the same address.
-- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](lifecycle.md#suspend-and-resume) the workload because of the time (proposed).
+- **When the last main container has ended,** the editor ends with the virtual machine. Without a command in the workload, an open editor counts as use, so afakt doesn't [stop](../workspaces/suspend-and-resume.md#auto-suspend-delay) the workload because of the time (proposed).
 - **During workload termination,** the server first deletes the published port and closes its sessions. The container goes next, before the others. A quarantine disables the port like any other.
-- **A launch doesn't stop it.** The editor isn't a launch, so the workload isn't `busy` because of it. During a launch, its traffic counts as the launch's, like that of every program in the workload.
+- **A launch doesn't stop it.** The editor isn't the main process, so a launch can end while it's open. If an agent waits for its next message, an open editor only [extends that wait](../agents/execution.md#launches-that-follow-each-other). During a launch, its traffic counts as the launch's, like that of every program in the workload.
 
 ## Sharing
 
@@ -453,7 +453,7 @@ The calls count as the launch's. The server finds out which launch it's, and the
 3. The server checks the rule `open`, with B's launch as the one who asks, and `via` set to `service`.
 4. The server connects the stream to a tunnel on A's supervisor connection. From there, it's a connection like any other.
 
-Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/events.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
+Both sides have a say that way. B's rules can forbid the connection, and A's published port has to allow B. Each leaves an [audit record](../audit/actions.md#network): `network.connect` at B's supervisor, and `ports.open` at the server.
 
 ### MCP servers
 

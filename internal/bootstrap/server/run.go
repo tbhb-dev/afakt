@@ -8,11 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/webhook"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/egress"
+	"go.tbhb.dev/afakt/internal/adapter/outbound/gitbundle"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/imagecache"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/llmupstream"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/nats"
@@ -31,19 +35,23 @@ import (
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vendortool"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmimage"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider/local"
+	"go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/app/llmgateway"
 	"go.tbhb.dev/afakt/internal/app/llmprofiles"
 	"go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/app/secrets"
+	"go.tbhb.dev/afakt/internal/app/workers"
 	"go.tbhb.dev/afakt/internal/config"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/driver/signals"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 	"go.tbhb.dev/afakt/internal/support/faults"
 )
 
 const (
 	defaultProject    = "project_01kc000000e008000000000001" // The database's migrations add it.
 	lockCheckInterval = 15 * time.Second
+	streamLimit       = 5 * time.Second
 )
 
 // Run returns what starts the server with its resolved configuration. The programs of vendors
@@ -169,7 +177,7 @@ func runLocked(
 
 	// Without the lock there's no loss of it to watch, and no secret for a model request.
 	if !hold.Sole {
-		return runServer(ctx, log, cfg, secret, creator, nil, files, api)
+		return runServer(ctx, log, cfg, secret, creator, nil, files, api, nil)
 	}
 
 	serveCtx, cancelServe := context.WithCancel(ctx)
@@ -179,7 +187,8 @@ func runLocked(
 	unwatch := hold.Watch(context.WithoutCancel(ctx), onLoss, lockCheckInterval, log)
 
 	gateway := newGateway(log, profiles, upstream, creator.Refresh)
-	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api)
+	reports := &workers.Service{Records: store}
+	err = runServer(serveCtx, log, cfg, secret, creator, gateway, files, api, reports)
 
 	return errors.Join(err, unwatch())
 }
@@ -207,6 +216,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api := new(httpapi.Server)
 
 	api.Version, api.Project, api.Launches.ProjectID = cfg.Version, defaultProject, defaultProject
+	api.Launches.Repositories = agent.NewRepositories(gitbundle.Repository{})
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
@@ -226,34 +236,39 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 // completes api with what it starts itself.
 func runServer(
 	ctx context.Context, log *slog.Logger, cfg config.Config, secret []byte,
-	creator *secrets.Creator, gateway *llmgateway.Gateway, files *serverfiles.Files,
-	api *httpapi.Server,
+	creator *secrets.Creator, gateway supervisorlink.Gateway, files *serverfiles.Files,
+	api *httpapi.Server, reports *workers.Service,
 ) error {
+	log = log.With("service", "server", "source", cfg.Source)
+
 	srv, err := temporalserver.Open(
-		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version,
+		ctx, cfg.TemporalAddress, cfg.TemporalNamespace, cfg.Version, cfg.Folders.Store, log,
 	)
 	if err != nil {
 		return err
 	}
 	defer srv.Stop()
 
-	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile)
+	bus, err := nats.Connect(cfg.NATSURL, cfg.NATSCredsFile, natsFolder(cfg.Folders.Store))
 	if err != nil {
 		return fmt.Errorf("start event bus: %w", err)
 	}
 
 	defer bus.Stop()
 
-	log = log.With("service", "server", "source", cfg.Source)
 	log = log.With("temporal", srv.Address(), "namespace", srv.Namespace())
 
 	api.Checks.Enable("temporal", cfg.TemporalAddress != "", srv.Healthy)
 	api.Checks.Enable("nats", cfg.NATSURL != "", bus.Connected)
 
+	ensureStreams(ctx, log, bus)
+
 	api.Webhook = webhook.Handler(ctx, log, secret)
 	api.Launches.Launches = srv.AgentStarter()
 
-	stopModels := startModels(ctx, log, cfg, gateway, api.Requests, files, api.Checks)
+	models := modelOptions(cfg, api.Requests, files, api.Checks, api.Launches.Repositories)
+	models.Reports = reports
+	stopModels := supervisorlink.Start(ctx, log, models, gateway)
 	err = api.Serve(ctx, log)
 
 	// First, because ctx goes on when Serve fails by itself, and a save can take long.
@@ -269,4 +284,63 @@ func runServer(
 	}
 
 	return nil
+}
+
+// natsFolder is where the embedded NATS keeps its streams. Without a folder of its own,
+// the server has none for NATS either.
+func natsFolder(store string) string {
+	if store == "" {
+		return ""
+	}
+
+	return filepath.Join(store, "nats")
+}
+
+// ensureStreams sets up the stream for external events. A failure doesn't stop the
+// server, which also runs the agents.
+func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
+	limited, cancel := context.WithTimeout(ctx, streamLimit)
+	defer cancel()
+
+	err := bus.EnsureStreams(limited)
+	if err == nil {
+		return
+	}
+
+	log.ErrorContext(ctx, "the stream for external events isn't set up: webhooks may not become "+
+		"events until you repair the cause and restart the server", "error", err)
+	nats.ReportNoStream(ctx, faults.LogReporter{Log: log}, err)
+}
+
+// modelOptions say where the server takes model requests from local workloads, and the
+// parts of other adapters that the listener uses.
+func modelOptions(
+	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	repositories supervisorlink.Repositories,
+) supervisorlink.Options {
+	return supervisorlink.Options{
+		Enabled: cfg.ModelsEnabled(), Path: cfg.Folders.Link, API: cfg.Server.Socket,
+		Key: serverfiles.ModelSocket, Validate: config.CheckModelSocket,
+		Own: sockets.SameUser, Listen: sockets.Listen,
+		Add: files.Add, Present: files.Present, Count: requests.Count, Checks: checks,
+		Repositories: repositories, Reports: nil, Begin: requests.Begin,
+	}
+}
+
+// provider connects to public addresses alone, as a workload's own egress does.
+func provider() llmupstream.Options {
+	var policy egress.Config // Its zero value is the strictest.
+
+	return llmupstream.Strict(egress.New(policy).Dial)
+}
+
+// newGateway returns what answers model requests with the secrets of profiles.
+func newGateway(
+	log *slog.Logger, profiles *llmprofiles.Service, upstream llmupstream.Options,
+	renewer llmgateway.Renewer,
+) *llmgateway.Gateway {
+	forwarder := llmgateway.NewForwarder(llmupstream.New(upstream), log,
+		llmgateway.Timeout(faults.LogReporter{Log: log}, time.Now))
+
+	return llmgateway.NewGateway(profiles, forwarder, defaultProject, renewer)
 }

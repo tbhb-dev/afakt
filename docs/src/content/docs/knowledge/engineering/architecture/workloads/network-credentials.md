@@ -79,7 +79,7 @@ A **harness** is the program that talks to the model, such as Claude Code, Codex
 | 3 | End the encrypted session, with a certificate for this name | Proxy |
 | 4 | Read the request's head and check it. The names in `CONNECT`, in the handshake, and in `Host` have to match | Proxy |
 | 5 | Send one `POST /v1/llm/requests` over the supervisor connection, with the harness's request as its body | Proxy |
-| 6 | Find the workload, its running launch, and the launch's [LLM profile](#profiles) | Gateway |
+| 6 | Find the workload, its open launch, and the launch's [LLM profile](#profiles) | Gateway |
 | 7 | Write a record of the request. Without the record, the request fails | Gateway |
 | 8 | Check the state of the secret and the spending limit, if the request has the placeholder | Gateway |
 | 9 | Read the whole body, up to 32 MiB | Gateway |
@@ -207,7 +207,7 @@ An error from afakt has the format of the provider's own errors, so that the har
 | --- | --- |
 | 400 `invalid-request`, `ambiguous-authority` | The head has a mistake, or the names don't match |
 | 402 `profile-out-of-credit`, `spend-cap-reached`, `provider-cap-reached` | The provider or afakt stopped the spending |
-| 403 `launch-not-running` | The workload doesn't have a running launch |
+| 403 `launch-not-running` | The workload has no launch that's still open |
 | 403 `profile-invalid`, `profile-not-found` | The LLM profile's name has a wrong format, or no profile has it |
 | 403 `provider-unsupported` | The gateway can't send requests for this LLM provider yet |
 | 403 `secret-needs-rotation` | The secret expired, or the provider revoked it |
@@ -343,7 +343,7 @@ Single requests aren't in the audit log. Each has a row in the gateway's own tab
 ## In the first iteration
 
 - **afakt doesn't put a secret into a workload.** [No credentials](../../security/guarantees/no-credentials.md) is a guarantee today, and [No secrets in guests](../../security/assumptions/no-secrets-in-guests.md) describes what people have to avoid. A workload connects to public addresses, and afakt doesn't add a credential to those connections. Only a model request gets one, on the server.
-- **The LLM gateway runs on a Mac only.** `afakt server` takes model requests on a Unix socket of its own, `link.sock`, in the folder of its database. It closes each connection from another user. The supervisor's half is `ConnectModel` in `internal/bootstrap/workload`. `Open` in `internal/adapter/inbound/llmproxy` makes the proxy, and `NewLocal` in `internal/adapter/outbound/llmlink` connects it to the server. `ModelDialer` in `internal/app/supervisor` routes connections, and `AllowModel` in `internal/adapter/supervisor` gives the container its certificate and settings. For `agy` profiles, the dialer directs `oauth2.googleapis.com:443` to the proxy and refuses that name on other ports or with different capitalization or a final dot. Each proxy name has room for 16 connections. The proxy starts before the guest signs in, and ends after its session.
+- **The LLM gateway runs on macOS and Linux.** `afakt server` takes model requests on [`link.sock`](../../../../manual/reference/commands/afakt/afakt-server-start.1.md#files), the Unix socket that workers also use for repository downloads. It closes each connection from another user. The supervisor's half is `connectModel` in `internal/bootstrap/workload`. `Open` in `internal/adapter/inbound/llmproxy` makes the proxy, and `NewLocal` in `internal/adapter/outbound/llmlink` connects it to the server. `ModelDialer` in `internal/app/supervisor` routes connections, and `AllowModel` in `internal/adapter/supervisor` gives the container its certificate and settings. For `agy` profiles, the dialer directs `oauth2.googleapis.com:443` to the proxy and refuses that name on other ports or with different capitalization or a final dot. Each proxy name has room for 16 connections. The proxy starts before the guest signs in, and ends after its session.
 - **The gateway believes the supervisor.** It takes the workload's ID and the LLM profile from the headers of the outer request, and has no record of the launch. The guest can't change those headers, but any other program of the same user can send its own. It can use each LLM profile that way, and never gets a secret.
 
 An agent in a workload uses these parts:
@@ -351,7 +351,7 @@ An agent in a workload uses these parts:
 - **It runs with `--local` and `--llm-profile`,** and uses the gateway in `afakt server`. The server has to run on the same computer. It doesn't need a worker.
 - **A person signs in once,** on the server. Nobody signs in inside a workload.
 - **The supervisor connects to `link.sock`.** Before each connection, it checks that the folder and the socket belong to its own user, and that nobody else can open the folder. Before it sends anything, it checks that the server runs as that user, too. There's no launch token.
-- **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and check that the local `run` folder and `link.sock` exist and belong to the current user, refusing to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
+- **Each request has the LLM profile** that a person chose for the workload. `create` and `run` first ask the server whether it's ready, and check that `link.sock` and its folder exist and belong to the current user, refusing to start otherwise. The boot record passes the profile and the path of `link.sock` to the supervisor.
 
 ## Open questions
 

@@ -193,9 +193,9 @@ func TestDocuments(t *testing.T) {
 	}
 }
 
-// TestEnumNames reads what the generator wrote for two enums that share a value and one that shares none. The type's
+// TestGeneratedTypes checks a map and three enums, two of which share a value. The type's
 // name is in front of each constant, also of the last, so a new enum with its value renames nothing.
-func TestEnumNames(t *testing.T) {
+func TestGeneratedTypes(t *testing.T) {
 	t.Parallel()
 
 	data, err := os.ReadFile("enum_names.gen")
@@ -206,6 +206,7 @@ func TestEnumNames(t *testing.T) {
 	source := strings.Join(strings.Fields(string(data)), " ")
 
 	for _, want := range []string{
+		`type Labels map[string]string`,
 		`AlphaShared Alpha = "shared"`, `BetaShared Beta = "shared"`, `GammaAlone Gamma = "alone"`,
 	} {
 		if !strings.Contains(source, want) {

@@ -48,6 +48,7 @@ func execute(t *testing.T, format string, run query.Run, args ...string) (string
 		Export:   nil,
 		Run:      nil,
 		RunTests: nil,
+		Refused:  nil, LogRefusal: nil,
 	}
 	cmd := query.NewCmdQuery(deps, func() (cmdutil.OutputMode, error) { return mode, nil }, run)
 	cmd.SetArgs(args)

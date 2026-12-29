@@ -17,21 +17,27 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/records"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/sqlite"
 	"go.tbhb.dev/afakt/internal/adapter/outbound/store/storetest"
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
+	"go.tbhb.dev/afakt/internal/domain/secret"
+	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
 func TestStore(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "store.db") + "?_pragma=busy_timeout(5000)&_synchronous=off"
+	storetest.WorkerReports(t, openStore(t, path), openStore(t, path), "sqlite", path)
+
 	store := openStore(t, path)
 	database := storetest.OpenSQL(t, "sqlite", path+"&_pragma=foreign_keys(1)")
 
+	storetest.Workers(t, database, storetest.SQLiteWorkerColumns)
 	storetest.SecretAudit(t, store, database)
 	storetest.Secrets(t, store, openStore(t, path), database)
 	storetest.LLMProfiles(t, store, openStore(t, path))
@@ -122,20 +128,19 @@ func TestNoFolder(t *testing.T) {
 		t.Errorf("a relative folder: %v", err)
 	}
 
-	// Servers without a folder share nothing.
-	for range 2 {
-		lock, path, err := sqlite.Folder{State: "", Log: nil}.Acquire(t.Context())
-		if err != nil || lock == nil || path != "" {
-			t.Fatalf("no folder: lock %v, path %q, %v", lock, path, err)
+	// Without a folder, ownership has to come from PostgreSQL.
+	lock, path, err := sqlite.Folder{State: "", Log: nil}.Acquire(t.Context())
+	if err != nil || lock == nil || path != "" {
+		t.Fatalf("no folder: lock %v, path %q, %v", lock, path, err)
 
-			return
-		}
-
-		err = errors.Join(lock.Held(t.Context()), lock.Release())
-		if err != nil {
-			t.Error(err)
-		}
+		return
 	}
+
+	if !errors.Is(lock.Held(t.Context()), secret.ErrSecretStoreUnavailable) {
+		t.Error("a missing folder gave the server a lock")
+	}
+
+	requireNoError(t, lock.Release())
 }
 
 func TestFolder(t *testing.T) {
@@ -220,8 +225,7 @@ func requireNoError(t *testing.T, err error) {
 	}
 }
 
-// The folder has the database file, and a server without a folder has one in memory,
-// which has no path. A folder that can't be a folder fails before any database opens.
+// The built-in database always needs a folder.
 func TestFolderOpen(t *testing.T) {
 	t.Parallel()
 
@@ -248,12 +252,10 @@ func TestFolderOpen(t *testing.T) {
 	_, err = os.Stat(want)
 	requireNoError(t, errors.Join(err, store.Close()))
 
-	store, path, err = sqlite.Folder{State: "", Log: nil}.Open(t.Context())
-	if err != nil || path != "" {
-		t.Errorf("in memory: path %q, %v", path, err)
+	_, path, err = sqlite.Folder{State: "", Log: nil}.Open(t.Context())
+	if err == nil || path != "" || !strings.Contains(err.Error(), "no folder for its database") {
+		t.Errorf("no folder: path %q, %v", path, err)
 	}
-
-	requireNoError(t, store.Close())
 
 	file := filepath.Join(t.TempDir(), "file")
 	requireNoError(t, os.WriteFile(file, nil, 0o600))
@@ -451,4 +453,42 @@ func TestMigrationEndsTransaction(t *testing.T) {
 	}
 
 	openStore(t, path)
+}
+
+// A database that another connection has locked fails a read as unavailable, and the next
+// read after the lock works at once.
+func TestDatabaseBusy(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "server.db")
+	store := openStore(t, path)
+
+	other, err := sql.Open("sqlite", path)
+	requireNoError(t, err)
+
+	defer func() { requireNoError(t, other.Close()) }()
+
+	locked, err := other.Conn(t.Context())
+	requireNoError(t, err)
+
+	_, err = locked.ExecContext(t.Context(), "BEGIN EXCLUSIVE")
+	requireNoError(t, err)
+
+	missing := secret.NewID(time.Now(), idbytes.New())
+	short, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+
+	defer cancel()
+
+	_, err = store.ReadSecret(short, missing)
+	if !errors.Is(err, secret.ErrDatabaseUnavailable) {
+		t.Errorf("a read of a locked database: %v, want %v", err, secret.ErrDatabaseUnavailable)
+	}
+
+	_, err = locked.ExecContext(t.Context(), "ROLLBACK")
+	requireNoError(t, errors.Join(err, locked.Close()))
+
+	_, err = store.ReadSecret(t.Context(), missing)
+	if !errors.Is(err, secret.ErrNotFound) {
+		t.Errorf("a read after the lock: %v, want %v", err, secret.ErrNotFound)
+	}
 }

@@ -237,7 +237,7 @@ func await(t *testing.T, lines <-chan string, end string) {
 func newLaunch(launchID string) agent.Launch {
 	return agent.Launch{
 		LaunchID: launchID, Worker: name, Harness: "claude", LLMProfile: "claude-code:primary",
-		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi", TimeLimitSeconds: 60,
 	}
 }
 
@@ -276,7 +276,7 @@ func TestRunSecondSlot(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	temporal, err := temporalserver.Open(ctx, "", "", "second-slot")
+	temporal, err := temporalserver.Open(ctx, "", "", "second-slot", "", slog.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,13 @@ func TestRemoval(t *testing.T) {
 	)
 
 	cfg.WorkerName, provider.State = name, filepath.Join(assets, "local")
-	harness := connect(settings(assets), mac, cfg, slog.New(slog.DiscardHandler)).Harness
+	harness := connect(
+		t.Context(),
+		settings(assets),
+		mac,
+		cfg,
+		slog.New(slog.DiscardHandler),
+	).Harness
 
 	for workloadID, record := range map[string]string{
 		"gone": "", "kept": `{"Spec":{"Labels":{"afakt.workload":"kept"}}}`, "damaged": "{",

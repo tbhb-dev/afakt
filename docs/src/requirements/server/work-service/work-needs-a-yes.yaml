@@ -1,0 +1,57 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz56fv4ehfskc44agz7eg5r
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - no origin of a work item may start work of this risk alone, and the operator hasn't said yes to it at this risk
+  system: work service
+  shall: hold back all work on it, and show it in the operator's list
+x-afakt-reason: A program that looks for improvements can find more work than anybody needs.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/decide-spending.yaml"
+    - "../../../needs/learn-and-improve.yaml"
+x-afakt-verification:
+  waits-for-a-yes:
+    method: test
+    level: part
+    shows: A daily run for improvements writes a work item with a medium risk, and another agent approves it. Neither a plan nor a build starts, and the item is in the operator's list. After the operator says yes, the work starts.
+  incident-starts-alone:
+    method: test
+    level: part
+    shows: An incident leads to a defect that makes the product work again. After another agent has approved it, the build starts without the operator.
+  origin-is-checked:
+    method: test
+    level: part
+    shows: An agent writes a work item and names an incident as its origin, but that one is over or belongs to another project. The item waits for the operator.
+  second-origin:
+    method: test
+    level: part
+    shows: A person with access asks for the same thing as the daily run. Their message becomes a second origin, and the build starts without another yes.
+  low-risk:
+    method: test
+    level: part
+    shows: The operator lets the daily run start work with a low risk alone. For its next item with that risk, the approval of an agent outside the loop is enough.
+  approval-from-the-loop:
+    method: test
+    level: part
+    shows: Another launch of the same loop approves one of its items. The service refuses that approval.
+  part-of-an-item:
+    method: test
+    level: part
+    shows: Somebody splits an item that waits for the operator into three children. They all wait for the yes too.
+  origin-from-the-loop:
+    method: test
+    level: part
+    shows: A launch of the loop reports the same finding as stuck work. That doesn't count as a second origin, and the item still waits.
+  risk-goes-up:
+    method: test
+    level: part
+    shows: A build for an item with a low risk also changes a rule for reviews. Its pull waits for the operator, although both the item and the pull have an approval.
+  right-gets-lost:
+    method: test
+    level: part
+    shows: A change by a loop that may start work alone causes an incident. Its next item waits, and the pull of an earlier one doesn't merge without a yes.

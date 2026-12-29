@@ -1,0 +1,47 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f7sfwn932gn95cpvnz3
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person with the right to do so stops all work at once
+  system: server
+  shall: end each launch and workload within 15 seconds on every reachable computer, and hold back new launches, merges, attempts, and publications until the operator ends the stop, except withdrawals that the operator asks for meanwhile
+x-afakt-reason: Someone who sees agents do the wrong thing can't look for each part of it first.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/stop-anything.yaml"
+x-afakt-verification:
+  between-steps:
+    method: test
+    level: part
+    shows: At the time of the stop, an attempt of a change is between two steps. It ends as `halfway`, because the next one can't start.
+  queued-merge:
+    method: test
+    level: part
+    shows: The merge queue has two pulls. The server takes both out of it, and neither merges.
+  withdrawal:
+    method: test
+    level: part
+    shows: The operator withdraws a release during the stop. Its channels offer the one before it.
+  restart:
+    method: test
+    level: part
+    shows: The server restarts during the stop. Afterward, nothing has started.
+  cannot-stop:
+    method: test
+    level: part
+    shows: The forge is down, so one pull stays in its queue. The answer to the operator names that pull.
+  computer-away:
+    method: test
+    level: part
+    shows: One of two computers isn't reachable. The launches on the other one end. The LLM gateway refuses the model requests of both, and the answer to the operator has the launches that may still run.
+  in-time:
+    method: test
+    level: part
+    shows: With launches and workloads on two computers, the operator stops all work. They have ended 15 seconds later.
+  earlier-withdrawal:
+    method: test
+    level: part
+    shows: An agent asked for a withdrawal before the stop, and no attempt for it has started. None starts during the stop.

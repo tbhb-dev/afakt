@@ -21,18 +21,24 @@ const (
 )
 
 // RunMain runs argv as the main process of a new workload, copies its input and output,
-// and removes the workload. It writes serially to each stream and finishes writing
-// before returning. The exit status is -1 if unknown. With a known status, an
-// error means removal is unconfirmed. Without a status, [workload.ErrNotStarted]
-// says the process certainly did not run.
+// and removes the workload. With a bundle, whose bytes are data, argv starts in a checkout
+// of it. RunMain writes serially to each stream and finishes writing before returning. The
+// exit status is -1 if unknown. With a known status, an error means removal is
+// unconfirmed. Without a status, [workload.ErrNotStarted] says that no process ran, and
+// [workload.ErrNotCheckedOut] that argv didn't start.
 type RunMain func(
-	ctx context.Context, opts workload.LocalOptions, argv []string,
-	stdin io.Reader, stdout, stderr io.Writer,
+	ctx context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
+	data io.ReadSeeker, argv []string, stdin io.Reader, stdout, stderr io.Writer,
 ) (string, int, error)
 
 // Runner runs coding agents in workloads.
 type Runner struct {
 	Run RunMain
+	// Repository gets a bundle of the commit that a launch names. The caller closes it.
+	//exhaustruct:optional
+	Repository func(
+		ctx context.Context, launchID, commit string,
+	) (workload.BundleInfo, io.ReadSeekCloser, error)
 	// Log gets the reason of a failed start. Nil uses the default logger.
 	//exhaustruct:optional
 	Log *slog.Logger
@@ -46,14 +52,30 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 		Reason: "", WorkloadID: "", ExitCode: nil, Stdout: "", Stderr: "",
 	}
 
-	harness := harnessOf(launch.Harness)
+	var (
+		bundle *workload.BundleInfo
+		data   io.ReadSeeker
+	)
+
+	if launch.RepositoryCommit != "" {
+		info, file, err := r.Repository(ctx, launch.LaunchID, launch.RepositoryCommit)
+		if err != nil {
+			return r.withoutRepository(ctx, result, err)
+		}
+		defer func() { _ = file.Close() }()
+
+		bundle, data = &info, file
+	}
+
+	harness := harnessOf(launch)
 	workloadID, code, err := r.Run(ctx,
 		workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + launch.ImageDigest,
 			LLMProfile: launch.LLMProfile,
 			Worker:     launch.Worker,
 		},
-		harness.argv, strings.NewReader(launch.Prompt), harness.stdout, harness.stderr)
+		bundle, data, harness.argv, strings.NewReader(launch.Prompt),
+		harness.stdout, harness.stderr)
 
 	result.WorkloadID = workloadID
 	said := harness.read()
@@ -66,11 +88,27 @@ func (r Runner) Launch(ctx context.Context, launch agent.Launch) agent.Result {
 
 	result.Outcome, result.Reason = conclude(ctx, code, err, said)
 
-	// The result holds only a stable word, so this log has why the start failed.
-	if errors.Is(err, workload.ErrNotStarted) {
+	// The result holds only a stable word, so this log has why the agent
+	// didn't start, and whether its workload is still there.
+	if errors.Is(err, workload.ErrNotStarted) || errors.Is(err, workload.ErrNotCheckedOut) {
 		cmp.Or(r.Log, slog.Default()).WarnContext(ctx, "agent workload didn't start",
 			"launch", launch.LaunchID, "reason", err)
 	}
+
+	return result
+}
+
+// withoutRepository ends a launch before its workload starts.
+func (r Runner) withoutRepository(
+	ctx context.Context, result agent.Result, err error,
+) agent.Result {
+	result.Outcome, result.Reason = agent.Failed, "repository-unavailable"
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		result.Outcome, result.Reason = agent.TimedOut, "time-limit"
+	}
+
+	cmp.Or(r.Log, slog.Default()).WarnContext(ctx, "no repository for an agent launch",
+		"launch", result.LaunchID, "reason", err)
 
 	return result
 }
@@ -90,12 +128,26 @@ type report struct {
 }
 
 // harnessOf returns a run of the harness that a validated launch names.
-func harnessOf(name string) harness {
-	if name == agent.Codex {
-		return codex()
+func harnessOf(launch agent.Launch) harness {
+	if launch.Harness == agent.Codex {
+		return codex(launch.Model, launch.Effort)
 	}
 
-	return claude()
+	return claude(launch.Model, launch.Effort)
+}
+
+// chosen adds the options for the model and effort that a launch names. Both harnesses
+// call the option for effort --effort.
+func chosen(argv []string, modelOption, model, effort string) []string {
+	if model != "" {
+		argv = append(argv, modelOption, model)
+	}
+
+	if effort != "" {
+		argv = append(argv, "--effort", effort)
+	}
+
+	return argv
 }
 
 // output fills a fixed-size buffer, then drains without calling another writer.
@@ -110,12 +162,8 @@ func (o *output) Write(data []byte) (int, error) {
 
 func conclude(ctx context.Context, code int, err error, said report) (agent.Outcome, string) {
 	switch {
-	case code < 0 && errors.Is(ctx.Err(), context.DeadlineExceeded):
-		return agent.TimedOut, "time-limit"
-	case code < 0 && errors.Is(err, workload.ErrNotStarted):
-		return agent.Failed, "workload-not-started"
 	case code < 0:
-		return agent.Lost, "exit-unknown"
+		return withoutStatus(ctx, err)
 	case said.truncated:
 		return agent.Failed, "output-too-large"
 	case err != nil:
@@ -124,5 +172,19 @@ func conclude(ctx context.Context, code int, err error, said report) (agent.Outc
 		return agent.Failed, "harness-failed"
 	default:
 		return agent.Succeeded, ""
+	}
+}
+
+// withoutStatus is for a launch whose harness gave no exit status.
+func withoutStatus(ctx context.Context, err error) (agent.Outcome, string) {
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		return agent.TimedOut, "time-limit"
+	case errors.Is(err, workload.ErrNotStarted):
+		return agent.Failed, "workload-not-started"
+	case errors.Is(err, workload.ErrNotCheckedOut):
+		return agent.Failed, "repository-not-copied"
+	default:
+		return agent.Lost, "exit-unknown"
 	}
 }

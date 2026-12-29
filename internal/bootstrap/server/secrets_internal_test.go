@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"io"
 	"log/slog"
@@ -189,6 +190,13 @@ func checkRefused(t *testing.T, cfg config.Config) {
 	}
 
 	if cfg.PostgresDirectURL == "" {
+		checkReport(t, cfg.Folders.Link, reportBody, 503, "workers-unavailable")
+
+		database, err := sql.Open("pgx", cfg.PostgresURL)
+		requireOK(t, err)
+		requireOK(t, database.QueryRowContext(t.Context(), noWorkers).Scan(new(int)))
+		requireOK(t, database.Close())
+
 		return
 	}
 
@@ -204,8 +212,14 @@ func TestPooledStart(t *testing.T) {
 	t.Parallel()
 
 	direct, pooler := os.Getenv("AFAKT_TEST_SERVER_POSTGRES"), os.Getenv("AFAKT_TEST_PGBOUNCER")
-	if direct == "" || pooler == "" {
-		t.Skip("set AFAKT_TEST_SERVER_POSTGRES and AFAKT_TEST_PGBOUNCER")
+	if direct == "" {
+		t.Skip("set AFAKT_TEST_SERVER_POSTGRES")
+	}
+
+	checkHostedServer(t, direct)
+
+	if pooler == "" {
+		t.Skip("set AFAKT_TEST_PGBOUNCER")
 	}
 
 	cfg := listenerConfig("127.0.0.1", "")
@@ -237,12 +251,16 @@ func TestPooledStart(t *testing.T) {
 
 		go func() { _, _ = io.Copy(io.Discard, reader) }()
 
-		// Without the lock, there's a warning and no socket for model requests.
+		// Both servers listen, but only the one with the lock can use secrets.
 		links, _ := filepath.Glob(cfg.Folders.Link)
 		got := [2]int{strings.Count(logged.String(), "AFAKT_POSTGRES_DIRECT_URL"), len(links)}
 
-		if got != [2]int{warnings, 1 - warnings} {
+		if got != [2]int{warnings, 1} {
 			t.Errorf("direct %q: %d warnings and sockets, log %s", directURL, got, &logged)
+		}
+
+		if directURL == "" {
+			checkNoGateway(t, cfg.Folders.Link)
 		}
 
 		checkRefused(t, cfg)
@@ -422,5 +440,42 @@ func TestStartDeletesWhatACrashLeft(t *testing.T) {
 
 	if len(keys) != 0 {
 		t.Errorf("the server left %v of a crash", keys)
+	}
+}
+
+func TestPostgresWithoutFolder(t *testing.T) {
+	t.Parallel()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.PostgresURL = nothingListens
+
+	err := tryStart(t, cfg)
+	if err == nil || !strings.Contains(err.Error(), "AFAKT_POSTGRES_URL") {
+		t.Fatalf("without a folder the server didn't reach PostgreSQL: %v", err)
+	}
+}
+
+// A hosted server has PostgreSQL and no home or folder. Start it before the
+// servers that use the same database through PgBouncer.
+func checkHostedServer(t *testing.T, direct string) {
+	t.Helper()
+
+	cfg := listenerConfig("127.0.0.1", "")
+	cfg.PostgresURL = direct
+
+	ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+	defer stop()
+
+	addresses, done := make(chan string, 1), make(chan error, 1)
+	log := slog.New(listenerLog{slog.Default().Handler(), addresses})
+
+	go func() { done <- Run("")(ctx, log, cfg) }()
+
+	select {
+	case <-addresses:
+		stop()
+		requireOK(t, <-done)
+	case err := <-done:
+		t.Fatalf("server stopped before listening: %v", err)
 	}
 }

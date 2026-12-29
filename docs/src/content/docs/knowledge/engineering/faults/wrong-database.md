@@ -36,7 +36,7 @@ Someone gives the server a wrong PostgreSQL address, or shares one database betw
 
 What happens depends on what the other program keeps there:
 
-- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. After any number but 0, one of them fails, because it needs a table from an earlier step. The database [undoes them all](migration-interrupted.md), and the server stops. After number 0, or if the table is empty, they can all work. The server then starts. It has added its tables and put its own number into the other program's record, and that program may refuse to start.
+- **Its own `schema_migrations` table, at a lower number than afakt's newest.** The server runs its own next steps there. If a step needs a missing table from an earlier step, it fails. The database [undoes them all](migration-interrupted.md), and the server stops. After number 0 or 19, or if the table is empty, the steps can all work. Step 20 creates `workers` without needing any other table. The server then starts. It has put its own number into the other program's record, and that program may refuse to start.
 - **The same table at afakt's newest number.** The server starts, but none of its own tables exist, so it can't use secrets.
 - **The same table at a higher number than afakt knows, or with other columns.** The server stops without a change to the database.
 - **No such table.** The server adds its tables next to the other program's. If the other program already uses one of the names, the server stops without a change.
@@ -45,7 +45,9 @@ Severity is 3 because a person has to repair the other program's record.
 
 ## Cause
 
-A mistake in the address, or a shared database. The real server with PostgreSQL 18 reproduced the first case at `50bab31a4`, and the others at `579dec05`. The first trial covered the failures after number 3 and 7. The other numbers above 0, a name in use, and the error about secrets come only from the code at `83f511828`. The probability is a guess, because nobody has counted.
+A wrong address or a shared database can cause this. Nobody has counted how often.
+
+On PostgreSQL 18, the real server reproduced the failures after numbers 3 and 7 at `50bab31a4`, and the other cases at `579dec05`. A separate trial ran step 20 alone. It created `workers` in a schema that held only `schema_migrations` at number 19. Evidence for the other numbers, a name in use, and the error about secrets comes from reading the code.
 
 ## Prevention
 
@@ -55,7 +57,7 @@ None. The server's manual page doesn't say that afakt needs a database of its ow
 
 If the server stops, its error doesn't mention another program. Examples are `ERROR: relation "projects" does not exist`, `ERROR: relation "secrets" does not exist`, and `the database is newer than this afakt`. If the table has no column `version` with a number, the error says only that the server can't open the database.
 
-If the server starts without its own tables, it logs `secrets unavailable: the database didn't give its ID`. If it added them, it doesn't show an error.
+If the server starts without its deployment ID, it logs `secrets unavailable: the database didn't give its ID`. If it added all its tables, it doesn't show an error.
 
 ## Handling
 

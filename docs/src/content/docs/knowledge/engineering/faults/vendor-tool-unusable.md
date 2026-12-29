@@ -57,9 +57,9 @@ Nobody installed the program, nobody updated it, or it updated itself. afakt acc
 
 A program that the system can't start counts too, such as a script whose interpreter is gone.
 
-Reproduced at `f4a7102c8` on Linux. The trial had a real server and a stand-in for the keychain. In place of `claude`, it had a script with a missing interpreter. From reading the code, a Mac refuses such a file earlier, with `tool-untested`, because it lacks the vendor's signature.
+Reproduced at `f4a7102c8` on Linux. The trial had a real server and a stand-in for the keychain. In place of `claude`, it had a script with a missing interpreter.
 
-afakt accepts `agy` from 1.6.4 up to, but not including, 2.0.0. In a test with a stand-in, it refused versions 1.6.3 and 2.0.0. It accepts `codex` from 0.171.0 up to, but not including, 1.0.0, and on a Mac only with OpenAI's signature.
+afakt accepts `agy` from 1.6.4 up to, but not including, 2.0.0. In a test with a stand-in, it refused versions 1.6.3 and 2.0.0. It accepts `codex` from 0.171.0 up to, but not including, 1.0.0.
 
 ## Prevention
 
@@ -67,7 +67,7 @@ None.
 
 ## Detection
 
-For a Claude Code token, the error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`. The second one also appears for a program with a wrong signature, one that other users can change, or one whose answer afakt doesn't recognize. In that case the version may be right, and the error doesn't say so.
+For a Claude Code token, the error is `tool-missing: claude not found in`, followed by the folders, or `tool-untested: claude requires >= v2.1.346 and < v2.2.0`. The second one also appears for something that isn't a regular file, or a program whose answer afakt doesn't recognize. In that case the version may be right, and the error doesn't say so.
 
 For a renewal, only the server's log has the error. The warning `sign-in-not-renewed` contains `tool-missing: agy not found in` or `tool-untested: agy requires >= v1.6.4 and < v2.0.0`, and for Codex `tool-missing: codex not found in` or `tool-untested: codex requires >= v0.171.0 and < v1.0.0`. A workload notices nothing until the access token ends. Then its model requests get status 403, as [The server can't renew a sign-in](sign-in-not-renewed.md#detection) explains.
 
@@ -83,7 +83,7 @@ After a failed renewal, the server uses the old access token until it ends. It t
 
 ### What to do
 
-Install a version that the error allows, in the first of these folders that has a program of that name. If the version is right already, check who can write to the file, and install the program again. After `tool-failed` with `could not start tool`, install the program again. For the other messages of `tool-failed`, first try again when the computer is less busy, and reinstall only if that fails too. [The server's folder](vendor-tool-home-unusable.md) can cause `tool-failed` too.
+Install a version that the error allows, in the first of these folders that has a program of that name. If the version is right already, install the program again. After `tool-failed` with `could not start tool`, install the program again. For the other messages of `tool-failed`, first try again when the computer is less busy, and reinstall only if that fails too. [The server's folder](vendor-tool-home-unusable.md) can cause `tool-failed` too.
 
 ### Not built yet
 

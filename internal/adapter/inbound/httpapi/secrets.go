@@ -21,7 +21,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/sockets/host"
+	"go.tbhb.dev/afakt/internal/driver/sockets"
 )
 
 const (
@@ -137,6 +137,8 @@ var secretProblems = []struct {
 		"before you submit again"},
 	{errInvalidRequest, http.StatusBadRequest, badRequest, "the request isn't valid"},
 	{agent.ErrInvalidLaunch, http.StatusBadRequest, badRequest, "the request isn't valid"},
+	{agent.ErrUnsupportedRepository, unprocessable, "unsupported-repository", "the server " +
+		"can't read this commit in this folder"},
 	{agent.ErrPromptTooLarge, tooLarge, "prompt-too-large", "the prompt is over 256 KiB"},
 	{secret.ErrNameTaken, http.StatusConflict, "secret-exists", "another secret has this name"},
 	{errRequestTooLarge, tooLarge, "request-too-large", "the request is too large"},
@@ -169,13 +171,6 @@ var secretProblems = []struct {
 	{secrets.ErrPostgres, unavailable, storeDown, "this server can't create " +
 		"secrets, because it uses PostgreSQL. Start it on a Mac without --postgres-url, " +
 		"AFAKT_POSTGRES_URL, and postgres_url in its configuration files"},
-	{secrets.ErrMemoryDatabase, unavailable, storeDown, "this server can't " +
-		"create secrets, because its database is only in memory. Set AFAKT_STORAGE_ASSETS to " +
-		"a folder of your own, and start it again"},
-	{secrets.ErrOpenFolder, unavailable, storeDown, "this server can't create " +
-		"secrets, because another user could change its data folder or one above it. The " +
-		"warning at the start of its log names that folder. Make it yours, take away the " +
-		"others' write permission with chmod go-w, and start the server again"},
 	{secret.ErrSecretStoreUnavailable, unavailable, storeDown, "the store " +
 		"failed, see the server's log"},
 	{workload.ErrNoImageToken, unprocessable, "image-token-missing", "The server has no usable " +
@@ -293,9 +288,7 @@ func callerUID(conn net.Conn) (int, error) {
 		unknown error
 	)
 
-	driver := host.New()
-
-	err = raw.Control(func(fd uintptr) { uid, unknown = driver.Peer(fd) })
+	err = raw.Control(func(fd uintptr) { uid, unknown = sockets.Peer(fd) })
 
 	return uid, errors.Join(err, unknown)
 }

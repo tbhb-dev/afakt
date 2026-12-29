@@ -1,0 +1,23 @@
+---
+type: Requirement
+tags:
+  - events
+x-afakt-id: 01maykfpz5e87afvmzgchs813m
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a request other than a webhook reaches the address for webhooks
+  system: server
+  shall: refuse it, also if it's for the API or the web UI
+x-afakt-reason: The operator opens this address to the internet, and a mistake in a proxy must not open anything else.
+x-afakt-relations:
+  derived-from:
+    - "../../needs/unattended-without-risk.yaml"
+x-afakt-verification:
+  other-routes:
+    method: test
+    level: part
+    shows: Somebody calls each route of the API and the web UI at the address for webhooks. The server refuses them all.
+  closed-by-default:
+    method: test
+    level: part
+    shows: Without a setting for it, the server doesn't listen on an address for webhooks.

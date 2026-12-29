@@ -49,11 +49,11 @@ The server, the worker, the supervisor, and the workload keep the [SPIFFE](https
 
 Requests from the guest go to the server over the supervisor's connection, which proves the workload and its boot. The agents layer adds these rules:
 
-1. **While a launch runs in the workload's boot, the request is that launch's,** and its agent's. See [launch of a stream](../../../../../../requirements/server/launch-of-a-stream.yaml).
-2. **Without a running launch, a workload that an agent has used gets `403 launch-not-running`.** That holds before the launch, after its end, when the server doesn't find a launch, and after `start --hold`. Only reports of its ports and its telemetry still go through. A leftover program would otherwise use the model for whoever created the workload, which would change the principal within one boot. See [request without a launch](../../../../../../requirements/server/request-without-launch.yaml).
+1. **A request belongs to the launch that's [bound](execution.md#the-binding) to its boot,** and to the agent of that launch. The launch's state may still say `queued`, because it changes to `running` a moment after the harness has started. See [launch of a stream](../../../../../../requirements/server/launch-of-a-stream.yaml).
+2. **Without a bound launch, a workload that an agent has used gets `403 launch-not-running`.** That holds before the binding, after its end, when the server doesn't find a launch, and after `start --hold`. Only reports of its ports and its telemetry still go through. A leftover program would otherwise use the model for whoever created the workload, which would change the principal within one boot. See [request without a launch](../../../../../../requirements/server/request-without-launch.yaml).
 3. **The server looks up the launch at each new stream.** The guest can't influence that lookup. When the launch ends, the server cancels its streams.
 4. **A workload never gets more than its launch.** Only a workload that no agent has ever used makes requests of its own, which count for whoever created it. It has access to models through the LLM profile from its creation, as [Layers](index.md#layers) decides. After the end of a launch, what still runs in its last moments gains nothing.
-5. **All programs in the guest count as one party.** While a launch runs, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest.
+5. **All programs in the guest count as one party.** During a launch, a command from `exec` acts as that launch too. The guest's kernel could tell them apart, but afakt doesn't trust the guest.
 6. **Agents that an agent starts share its identity.** afakt shows which subagent did something if the harness reports it, and never grants a permission because of it.
 
 The [rules for every request from a workload](../workloads/identity.md#from-the-workload-to-the-server) apply too. For example, afakt removes the guest's own credentials before a request goes on.
@@ -66,7 +66,7 @@ In the web UI's design, `architecture/web-ui/auth.md` gives the server one small
 | --- | --- | --- |
 | The supervisor's connection | `workload` | The workload's ID, after the connection has proven the workload and its boot |
 
-**A launch isn't a kind of caller.** For a route that needs it, such as the model gateway, the gateway for tools, or a call of `af` to the API, the agents layer looks up the running launch of the caller's workload and boot. Its answer has the launch and its agent, and the route checks their rights too. That keeps launches out of the type. Only the agents layer knows them.
+**A launch isn't a kind of caller.** For a route that needs it, such as the model gateway, the gateway for tools, or a call of `af` to the API, the agents layer looks up the launch that's bound to the caller's workload and boot. Its answer has the launch and its agent, and the route checks their rights too. That keeps launches out of the type. Only the agents layer knows them.
 
 **A model request gets its launch this way.** The proxy sends it over the supervisor's connection, so the way in sets `workload` and the ID. Then the agents layer looks up the launch for the gateway. With one, the gateway records the launch with the use of the secret. Without one, the gateway refuses the request with `403 launch-not-running`, unless no agent has ever used the workload. Then it counts for the workload alone.
 
@@ -85,7 +85,7 @@ An agent may use more than one provider over its workloads, and stays the same a
 
 - **The list of providers is one of the rights fixed at creation.** It can only shrink. Another provider later means a new agent.
 - **Each workload has one provider.** afakt fixes the workload's LLM profile when it creates the workload, and the profile has to be on the agent's list. A switch is a new launch of the same agent, in a new workload, with the same files.
-- **Each launch records its harness and provider, with its model.** The agent's ID alone no longer says who wrote something. The API has no field for a model. The record takes the models from the requests that the LLM gateway sees (proposed).
+- **Each launch records its harness and provider, with its model.** The agent's ID alone no longer says who wrote something. The record takes the models from the requests that the LLM gateway sees (proposed), because a harness also uses others than the one in its [spec](spec/fields.md).
 - **A review compares agents and providers.** The reviewer is another agent, on a provider that didn't help write the change. If one agent uses all three providers on a change, each of them helped write it, which leaves the review without a provider. The rules that the operator accepted recommend two at most for each change.
 - **A conversation doesn't move between harnesses.** After a switch, the agent starts a new session from its files and its notes.
 
@@ -93,11 +93,11 @@ An agent may use more than one provider over its workloads, and stays the same a
 
 A boot of a workload's virtual machine serves one agent from its start to its end, or no agent at all. The agents layer keeps this rule, and the workload doesn't need to know:
 
-- **The server fixes the boot's principal in its own records.** It binds the launch to the workload before the boot, and the boot's first stream ties the boot to that launch. The server only ties a boot whose number is higher than any that it knew for this workload when it bound the launch. A late first stream of an older boot can't take the new launch. The host starts the virtual machine without knowing the agent, and only numbers its boots.
+- **The server fixes the boot's principal in its own records.** It binds the launch to one start of the workload before the boot, and the boot's first stream ties the boot to that launch. The server only ties a boot whose number is higher than any that it knew for this workload when it bound the launch. A late first stream of an older boot can't take the new launch. The host starts the virtual machine without knowing the agent, and only numbers its boots.
 - **Each launch gets a new boot.** The virtual machine stops with the launch's program, and serves one launch at most. For a warm virtual machine, the agents layer's claim of the workload determines which agent the machine serves, because nothing of a workload has run in it before.
 - **The agents layer starts a workload again only for the same agent, with the same LLM profile.** No process of the earlier launch remains, because the virtual machine is new. If its files are hostile, the agent only attacks itself.
 - **Another agent always gets a new workload,** and so does another LLM profile, as [new workload for another agent](../../../../../../requirements/server/other-agent-new-workload.yaml) requires. The first agent of a workload that has run without one gets a new workload too. A process from that time would otherwise gain the agent's access.
-- **Another agent gets only `/workspace`,** with a new home folder from the image. The home folder has the harness's settings, its hooks, which run before the first turn, and the conversations. A hostile first agent could otherwise run code with the second one's rights, and a reviewer would get the maker's context. The same agent keeps its home folder, also with another provider.
+- **Another agent gets only `/workspace`,** with a new home folder from the image. The home folder has the harness's settings, its hooks, which run before the first turn, and the conversations. A hostile first agent could otherwise run code with the second one's rights, and a reviewer would get the maker's context. A new launch of the same agent also gets a new one, with what [`carry_over`](spec/later-launches.md#home-folder) brings back.
 - **Files in `/workspace` can move to the new workload.** afakt treats them as input that nobody has checked.
 
 The workload layer only has to number its boots, and to refuse streams from an older boot before a new one gets any access. Controls inside the guest, such as Landlock, keep honest launches tidy. They don't count against a hostile guest, root included.
@@ -123,7 +123,7 @@ The supervisor's telemetry only has [the workload's ID](../workloads/identity.md
 
 These come from the code on `main`:
 
-- **The server takes a workload's ID from a header, without proof.** `internal/adapter/inbound/supervisorlink/serve.go` reads `Afakt-Workload-Id` and `Afakt-Profile` from each model request. Its only check is that the peer of `link.sock` runs as the server's own user (`sockets.SameUser`, in `internal/bootstrap/server/models.go`). `Gateway.Serve` in `internal/app/llmgateway/gateway.go` says that the caller vouches for the ID. Any program of that user can send any workload's ID with any LLM profile.
+- **The server takes a workload's ID from a header, without proof.** `internal/adapter/inbound/supervisorlink/serve.go` reads `Afakt-Workload-Id` and `Afakt-Profile` from each model request. Its only check is that the peer of `link.sock` runs as the server's own user (`sockets.SameUser`, wired in `internal/bootstrap/server/run.go`). `Gateway.Serve` in `internal/app/llmgateway/gateway.go` says that the caller vouches for the ID. Any program of that user can send any workload's ID with any LLM profile.
 - **No model request belongs to a launch.** `llm.ModelScope` in `internal/domain/llm` has the workload's ID, the secret, and the provider's host. The gateway gets its secret through `GrantForProfile`, which doesn't record a launch. `GrantModelRequests`, which would record one in the audit log, has callers only in tests.
 - **Launches live only in Temporal.** `AgentStarter` in `internal/adapter/outbound/temporalserver/agent.go` reads each launch from the workflow's history. No table in the server's database has launches. Migration `0019` dropped `workload_execs`, with its unused column `agent_launch_id`.
 - **Agents have no ID,** and nobody has a SPIFFE ID or a launch token yet. Each boot already gets two self-signed certificates for the guest connection, the host's and the guest's, from `guestconn.New` in `internal/support/guestconn/credentials.go`. [Workload identity](../workloads/identity.md#in-the-first-iteration) lists what a local workload has.
@@ -134,7 +134,7 @@ These come from the code on `main`:
 | --- | --- |
 | A launch ends while a stream is open | The server closes the stream. New requests get `403 launch-not-running` |
 | A late request of an earlier launch arrives on the same connection | The server checks the launch at each request. The request never gets the next launch's secret |
-| The server doesn't find a running launch for a stream | `403 launch-not-running`, unless no agent has ever used the workload. Reports of ports and telemetry still go through |
+| The server doesn't find a bound launch for a stream | `403 launch-not-running`, unless no agent has ever used the workload. Reports of ports and telemetry still go through |
 | The agents layer would put a second agent into a workload | It creates a new workload instead |
 | A launch would switch the provider of a workload | It runs in a new workload of the same agent, with the same files |
 
@@ -144,5 +144,6 @@ These come from the code on `main`:
 - A workload has two launches, with a `start` between them. A late request on the first one's connection never gets the secret of the second.
 - A change to a policy that would widen a running agent's rights changes nothing for it, and a change that narrows them applies at the next check.
 - A launch of an agent with an LLM profile that isn't on the agent's list is refused before a workload starts.
+- A model request arrives while the launch still shows as `queued`, after its binding. It gets the launch's secret.
 - A program that keeps running after its launch's end gets `403 launch-not-running` for a model request, and so does one after `start --hold` on an agent's workload.
 - A second agent on the first one's workspace finds none of the first one's home folder.

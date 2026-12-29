@@ -56,6 +56,7 @@ func TestLimits(t *testing.T) {
 					Export:   nil,
 					Run:      nil,
 					RunTests: nil,
+					Refused:  nil, LogRefusal: nil,
 				},
 				mode,
 				measure,

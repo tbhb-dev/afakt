@@ -21,4 +21,4 @@ x-afakt-verification:
   refused:
     method: test
     level: part
-    shows: After the provider refuses the token, neither the error nor a log contains any ten characters in a row from the secret part of the token.
+    shows: After the provider refuses the token, neither the error nor a log contains the token's base64 form, or any ten characters in a row from the secret part of the token.

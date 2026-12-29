@@ -6,8 +6,9 @@
 package terminal
 
 import (
-	"bytes"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 	"unicode/utf16"
@@ -20,8 +21,9 @@ var errFake = errors.New("fake console failure")
 
 // event is one of a console. A unit of 0 stands for anything but a key press.
 type event struct {
-	unit uint16
-	at   time.Duration
+	unit   uint16
+	repeat uint16
+	at     time.Duration
 }
 
 // fake is a console with a clock that only moves while someone waits.
@@ -68,7 +70,9 @@ func (f *fake) queued() (uint32, error) {
 	return count, f.fail()
 }
 
-func (f *fake) peek() (rune, error) { return rune(f.events[0].unit), f.fail() }
+func (f *fake) peek() (rune, uint16, error) {
+	return rune(f.events[0].unit), f.events[0].repeat, f.fail()
+}
 
 func (f *fake) drop() error {
 	f.events = f.events[1:]
@@ -86,14 +90,44 @@ func drawEvents(draw *rapid.T) []event {
 		rapid.Uint16Range(0xDC00, 0xDFFF), // The second one.
 	)
 
+	repeat := rapid.OneOf(
+		rapid.Just[uint16](1),
+		rapid.Uint16Range(0, 8),
+		rapid.Uint16(),
+	)
+
 	var clock time.Duration
 
 	// All of them together come within pairWait, so no half waits in vain.
 	return rapid.SliceOfN(rapid.Custom(func(draw *rapid.T) event {
 		clock += time.Duration(rapid.IntRange(0, 1).Draw(draw, "gap")) * time.Millisecond
 
-		return event{unit: unit.Draw(draw, "unit"), at: clock}
+		return event{unit: unit.Draw(draw, "unit"), repeat: repeat.Draw(draw, "repeat"), at: clock}
 	}), 0, 40).Draw(draw, "events")
+}
+
+// said is the text of the key presses in events: each character as often as the event of
+// its first unit says, but at least once and at most most times.
+func said(events []event, most int) string {
+	keys := slices.DeleteFunc(slices.Clone(events), func(next event) bool { return next.unit == 0 })
+
+	var text strings.Builder
+
+	for len(keys) > 0 {
+		char, times := rune(keys[0].unit), min(max(int(keys[0].repeat), 1), most)
+		keys = keys[1:]
+
+		if len(keys) > 0 {
+			pair := utf16.DecodeRune(char, rune(keys[0].unit))
+			if pair != utf8.RuneError {
+				char, keys = pair, keys[1:]
+			}
+		}
+
+		text.WriteString(strings.Repeat(string(char), times))
+	}
+
+	return text.String()
 }
 
 // Whatever comes in, the text of all reads is what the keys say, also if a buffer is too
@@ -103,37 +137,38 @@ func TestDecode(t *testing.T) {
 
 	rapid.Check(t, func(draw *rapid.T) {
 		events := drawEvents(draw)
-
-		var units []uint16
-
-		for _, next := range events {
-			if next.unit != 0 {
-				units = append(units, next.unit)
-			}
-		}
-
 		console := &fake{events: events, clock: 0, calls: 0}
-		buf := make([]byte, rapid.IntRange(utf8.UTFMax, 24).Draw(draw, "size"))
+		buf := make([]byte, rapid.IntRange(utf8.UTFMax, 64).Draw(draw, "size"))
 
 		var got []byte
 
 		for len(console.events) > 0 {
+			left := len(console.events)
+
 			count, err := decode(console, time.Second, buf)
 			if err != nil {
 				draw.Fatal(err)
 			}
 
+			if len(console.events) == left {
+				draw.Fatalf(
+					"an event of %d never fits into %d bytes",
+					console.events[0].repeat,
+					len(buf),
+				)
+			}
+
 			got = append(got, buf[:count]...)
 		}
 
-		if want := string(utf16.Decode(units)); string(got) != want {
+		if want := said(events, len(buf)/utf8.UTFMax); string(got) != want {
 			draw.Fatalf("read %q, want %q", got, want)
 		}
 	})
 }
 
-// What someone types can be a secret.
-func TestDecodeErrorLeavesNothing(t *testing.T) {
+// A failed read says that it read nothing.
+func TestDecodeError(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(draw *rapid.T) {
@@ -149,8 +184,8 @@ func TestDecodeErrorLeavesNothing(t *testing.T) {
 			return
 		}
 
-		if count != 0 || !errors.Is(err, errFake) || !bytes.Equal(buf, make([]byte, len(buf))) {
-			draw.Fatalf("read %d bytes and left %q: %v", count, buf, err)
+		if count != 0 || !errors.Is(err, errFake) {
+			draw.Fatalf("read %d bytes: %v", count, err)
 		}
 	})
 }
@@ -169,12 +204,18 @@ func TestDecodeWaits(t *testing.T) {
 		want   string
 		takes  time.Duration
 	}{
-		"nothing comes":            {nil, "", limit},
-		"a key comes later":        {[]event{{'a', 150 * time.Millisecond}}, "a", 150 * time.Millisecond},
-		"no key press":             {[]event{{0, 0}, {'a', 1}}, "", 0},
-		"the second half is late":  {[]event{{first, 0}, {last, pairWait - 1}}, "😀", pairWait - 1},
-		"the second half is gone":  {[]event{{'a', 0}, {first, 0}}, "a\uFFFD", pairWait},
-		"the wait for it is short": {[]event{{first, 0}, {0, pairWait - 1}, {last, pairWait + 1}}, "\uFFFD", pairWait},
+		"nothing comes":           {nil, "", limit},
+		"a key comes later":       {[]event{{'a', 1, 150 * time.Millisecond}}, "a", 150 * time.Millisecond},
+		"a key is held":           {[]event{{'a', 3, 0}}, "aaa", 0},
+		"a count of 0":            {[]event{{'a', 0, 0}}, "a", 0},
+		"a count beyond the room": {[]event{{'a', 0xFFFF, 0}}, "aaaaaaaa", 0},
+		"no key press":            {[]event{{0, 0, 0}, {'a', 1, 1}}, "", 0},
+		"the second half is late": {[]event{{first, 1, 0}, {last, 1, pairWait - 1}}, "😀", pairWait - 1},
+		"the halves are held":     {[]event{{first, 2, 0}, {last, 2, 0}}, "😀😀", 0},
+		"the second half is gone": {[]event{{'a', 1, 0}, {first, 2, 0}}, "a\uFFFD\uFFFD", pairWait},
+		"the wait for it is short": {
+			[]event{{first, 1, 0}, {0, 0, pairWait - 1}, {last, 1, pairWait + 1}}, "\uFFFD", pairWait,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -243,6 +243,12 @@ func TestGatewayRefuses(t *testing.T) {
 			if test.want == unheard && !strings.Contains(body, window) {
 				t.Errorf("the refusal doesn't say what a person does: %q", body)
 			}
+
+			// An agent has to read why a locked or damaged database fails its request.
+			const reason = "afakt can't read its database"
+			if test.want == noData && !strings.Contains(body, reason) {
+				t.Errorf("the refusal doesn't say that the database can't be read: %q", body)
+			}
 		})
 	}
 }

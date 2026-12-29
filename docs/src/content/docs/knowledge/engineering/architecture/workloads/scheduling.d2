@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+
+direction: down
+
+caller: Caller
+
+server: afakt server {
+  api: API server
+  workflow: Another workflow, such as the agent dispatcher
+  dispatcher: Workload dispatcher
+  scheduler: Scheduler
+  db: Starts and workers {shape: cylinder}
+}
+
+temporal: Task queue of the worker {shape: queue}
+
+host: Worker host {
+  worker: afakt-worker, with the workload runner
+  workload: Workload
+}
+
+caller -> server.api: workload spec
+server.api -> server.dispatcher: start
+server.workflow <-> server.dispatcher: start as a child, get the end
+server.dispatcher <-> server.db: wait for the reservation, the claim, and the end
+server.scheduler <-> server.db: filter, rank, reserve
+server.dispatcher -> temporal: start the workload runner
+temporal -> host.worker: job
+host.worker -> server.db: report, claim, end
+host.worker -> host.workload: boot, clean up

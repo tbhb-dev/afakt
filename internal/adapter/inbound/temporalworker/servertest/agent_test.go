@@ -50,12 +50,28 @@ const (
 	agentDeadline = "deadline"
 	agentLost     = "lost"
 	exitUnknown   = "exit-unknown"
+	invalidLaunch = "invalid-launch"
 	slotCancel    = "slot-cancel"
+	timeLimit     = "time-limit"
 )
 
 var _ error = (*temporal.TimeoutError)(nil)
 
 var errAgentProbe = errors.New("reply with ready")
+
+// startTemporal is a Temporal in memory for one test, which stops it.
+func startTemporal(t *testing.T, version string) *temporalserver.Server {
+	t.Helper()
+
+	srv, err := temporalserver.Start(t.Context(), version, "", slog.New(slog.DiscardHandler))
+	if err != nil || srv == nil {
+		panic(err) // The analyzer needs a terminating path.
+	}
+
+	t.Cleanup(srv.Stop)
+
+	return srv
+}
 
 func check(t *testing.T, err error) {
 	t.Helper()
@@ -73,6 +89,8 @@ func launchFor(target string) agent.Launch {
 		LLMProfile:  "claude-code:primary",
 		ImageDigest: "sha256:" + strings.Repeat("a", 64),
 		Prompt:      "reply with ready",
+
+		TimeLimitSeconds: agent.DefaultTimeLimit,
 	}
 }
 
@@ -125,10 +143,9 @@ func TestAgentWorker(t *testing.T) {
 
 	ctx := t.Context() // A slow machine can take minutes, so only the whole test run has a limit.
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 	early := launchFor(agentAlpha)
 	early.Prompt = strings.Repeat("\x01", 256<<10) // Six bytes for each in the history.
 	// The server's execution timeout cuts no activity timeout.
@@ -139,7 +156,7 @@ func TestAgentWorker(t *testing.T) {
 		var busy atomic.Int32
 
 		appRunner := app.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, _ []string,
+			_ context.Context, opts workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
 			stdin io.Reader, out, stderr io.Writer,
 		) (string, int, error) {
 			if busy.Add(1) > 1 || opts.Worker != name {
@@ -211,8 +228,8 @@ func assertAgentHistory(
 
 			if activity.GetTaskQueue().GetName() != "agents/alpha" ||
 				activity.GetRetryPolicy().GetMaximumAttempts() != 1 ||
-				activity.GetStartToCloseTimeout().AsDuration() != 6*time.Minute ||
-				activity.GetScheduleToCloseTimeout().AsDuration() != time.Hour ||
+				activity.GetStartToCloseTimeout().AsDuration() != 31*time.Minute ||
+				activity.GetScheduleToStartTimeout().AsDuration() > time.Hour ||
 				activity.GetHeartbeatTimeout().AsDuration() != time.Minute {
 				t.Fatalf("activity options: %v", activity)
 			}
@@ -286,13 +303,13 @@ func checkAgentAttempt(t *testing.T, mode string, presence int) {
 
 	switch mode {
 	case "invalid":
-		request.Prompt, want.Reason = "\x00bad", "invalid-launch"
+		request.Prompt, want.Reason = "\x00bad", invalidLaunch
 	case "wrong":
 		request.Worker, want.Reason = agentBeta, "wrong-worker"
 	case agentLost, cancelRun:
 		want.Outcome, want.Reason = agent.Lost, exitUnknown
 	case agentDeadline:
-		want.Outcome, want.Reason = agent.TimedOut, "time-limit"
+		want.Outcome, want.Reason = agent.TimedOut, timeLimit
 	}
 
 	got, err := harness.RunHarness(ctx, request)
@@ -331,7 +348,7 @@ func runAgentWithin(heartbeat time.Duration) func(
 ) (agent.Result, error) {
 	var limits sdkworkflow.ActivityOptions
 
-	limits.StartToCloseTimeout, limits.ScheduleToCloseTimeout = 2*time.Second, 4*time.Second
+	limits.StartToCloseTimeout, limits.ScheduleToStartTimeout = 2*time.Second, 4*time.Second
 	limits.HeartbeatTimeout = heartbeat
 
 	return func(ctx sdkworkflow.Context, launch agent.Launch) (agent.Result, error) {
@@ -345,10 +362,9 @@ func TestAgentTimeouts(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	t.Cleanup(cancel)
 
-	srv := temporalserver.Start("agent-boottest")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-boottest")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	short := runAgentWithin(time.Second)
 
@@ -432,7 +448,7 @@ func expectEndings(
 func launches(conn client.Client) app.Service {
 	starter := temporalserver.AgentStarter{Client: conn}
 
-	return app.Service{ProjectID: "", Profiles: nil, Launches: starter}
+	return app.Service{ProjectID: "", Profiles: nil, Launches: starter, Repositories: nil}
 }
 
 // expectResult reads a workflow that ended without a result.
@@ -511,10 +527,9 @@ func requireQueuedLaunch(
 func TestAgentSlotWait(t *testing.T) {
 	t.Parallel()
 
-	srv := temporalserver.Start("agent-slot-wait")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-wait")
 
-	conn := srv.GetDefaultClient()
+	conn := srv.Client
 
 	for _, scenario := range []struct {
 		name    string
@@ -523,7 +538,7 @@ func TestAgentSlotWait(t *testing.T) {
 	}{
 		{"slot-ok", agent.Succeeded, ""},
 		{"slot-failed", agent.Failed, "harness-failed"},
-		{"slot-timeout", agent.TimedOut, "time-limit"},
+		{"slot-timeout", agent.TimedOut, timeLimit},
 		{"slot-lost", agent.Lost, exitUnknown},
 		{slotCancel, agent.Lost, exitUnknown},
 		{"slot-cleanup", agent.Failed, "workload-not-removed"},
@@ -703,10 +718,9 @@ func TestAgentSlotTimeout(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), slotTestLimit)
 	defer cancel()
 
-	srv := temporalserver.Start("agent-slot-timeout")
-	t.Cleanup(srv.Stop)
+	srv := startTemporal(t, "agent-slot-timeout")
 
-	conn, name := srv.GetDefaultClient(), "slot-stuck"
+	conn, name := srv.Client, "slot-stuck"
 	lockPath := filepath.Join(t.TempDir(), ".worker-"+name)
 	waiting, expire := make(chan struct{}), make(chan struct{})
 	fatal := make(chan error, 1)

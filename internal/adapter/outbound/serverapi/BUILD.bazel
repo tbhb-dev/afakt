@@ -12,6 +12,7 @@ go_library(
     srcs = [
         "client.go",
         "images.go",
+        "link.go",
         "llmprofiles.go",
         "secrets.go",
         "status.go",
@@ -23,9 +24,9 @@ go_library(
     deps = [
         "//api/server/v1",
         "//internal/domain/ownership",
+        "//internal/domain/workload",
         "//internal/driver/files",
         "//internal/driver/sockets",
-        "//internal/driver/sockets/host",
         "//internal/support/errs",
         "//vendor/golang.org/x/mod/semver",
     ],
@@ -35,6 +36,7 @@ go_test(
     name = "serverapi_test",
     srcs = [
         "client_internal_test.go",
+        "link_internal_test.go",
         "version_internal_test.go",
         "watch_internal_test.go",
     ],

@@ -77,6 +77,8 @@ afakt recognizes its own changes when they come back as events, and doesn't send
 
 **afakt's own changes take the other way.** After a [change event](../events/index.md) for a record that syncs, the integration compares the record with the last version that it sent. It puts the difference on its list of changes to send. If an event got lost, the regular comparison finds the difference.
 
+The [workflows](workflows/index.md) of this area do these steps, and say who starts what.
+
 An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
 
 ## Edits from outside
@@ -87,7 +89,7 @@ An event goes to the project whose integration has it in its scope. On a forge, 
 
 **Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless a child is still open.
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because that has to come from somebody with access. Such a person accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
+**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Somebody with access accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
 
 ## Outages
 

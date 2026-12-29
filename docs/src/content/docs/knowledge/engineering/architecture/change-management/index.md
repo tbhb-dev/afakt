@@ -67,7 +67,7 @@ These are exceptions to the rule that whatever alters something outside a reposi
 - **A program that keeps something the way that somebody decided.** Some restart a service or add copies under load. Others renew a sign-in, or put back what somebody edited by hand. The decision behind it had a pull or a change already.
 - **The [recovery actions](../fdir/recovery.md) of the fault manager.** They bring back the normal way, with limits of their own. They also have to work while afakt can't store a change.
 - **An action that the [definition of an alarm](../alarms/definitions.md) allows.** The definition had its review as a pull, and the history of the alarm shows each use. It can't allow anything [reserved](permission.md#who-decides).
-- **[Containment](permission.md#access-for-one-attempt) during an incident.** The incident has the record. Bringing the thing back is a change.
+- **[Containment](permission.md#containment) during an incident.** The incident has the record. Bringing the thing back is a change.
 - **What happens inside a workload, and edits to afakt's own records.** A workload goes away, and a record has its history.
 
 Whatever else an agent or a person does to a target is a change, even a restart.
@@ -88,6 +88,16 @@ Whatever else an agent or a person does to a target is a change, even a restart.
 ## Around this design
 
 [Incidents](../incident-management/index.md), [problems](../problem-management/index.md), and [releases](../release-management/index.md) have designs of their own. An incident can link to the change that caused it, and its responder restores the service through another one. A workaround for a problem is a change if it alters something. A release makes a version available, and a change puts it into an environment.
+
+## afakt's own requirements
+
+These drafts have the promises that matter most:
+
+- [Steps that are up to the operator wait for a yes](../../../../../../requirements/server/work-service/reserved-change.yaml)
+- [After a failure, an attempt goes back](../../../../../../requirements/server/work-service/failed-step-goes-back.yaml)
+- [A target has one attempt at a time](../../../../../../requirements/server/work-service/one-attempt-per-target.yaml)
+- [An agent gets only what its attempt allows](../../../../../../requirements/server/only-what-the-attempt-allows.yaml)
+- [The operator can stop all work at once](../../../../../../requirements/server/stop-all-work.yaml)
 
 ## Settled points
 

@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz5n1qke4q978kqjzjsezfk
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  while:
+    - the loops that look for improvements have used up their share of the project's running launches
+  system: work service
+  shall: hold back their next launches
+x-afakt-reason: Such a loop always finds something, and the work that somebody asked for would have to wait.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/decide-spending.yaml"
+x-afakt-verification:
+  one-loop:
+    method: test
+    level: part
+    shows: While three of ten running launches work for a loop, its next one doesn't start. A launch for a person's item does. After one of the three has ended, the loop's next launch starts.
+  two-loops:
+    method: test
+    level: part
+    shows: One of ten running launches works for a loop, and two work for another loop. The next launch waits, whichever of them it's for.
+  small-project:
+    method: test
+    level: part
+    shows: A project has room for two launches at once. A loop can still have one of them.

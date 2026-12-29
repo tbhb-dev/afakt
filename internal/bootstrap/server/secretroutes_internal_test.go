@@ -34,6 +34,11 @@ func caller(t *testing.T, network, address string) func(target, sent string) (in
 		transport http.Transport
 	)
 
+	if strings.HasSuffix(address, "/link.sock") {
+		transport.Protocols = new(http.Protocols)
+		transport.Protocols.SetUnencryptedHTTP2(true)
+	}
+
 	transport.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return dialer.DialContext(ctx, network, address)
 	}
@@ -150,8 +155,7 @@ func TestLaunchHistory(t *testing.T) {
 
 	start := event.GetWorkflowExecutionStartedEventAttributes()
 	if start.GetTaskQueue().GetName() != "agents/beta" ||
-		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil ||
-		start.GetWorkflowExecutionTimeout().AsDuration() != time.Hour+time.Minute {
+		start.GetWorkflowType().GetName() != "AgentLauncher" || start.GetRetryPolicy() != nil {
 		t.Fatal("Temporal recorded different start options")
 	}
 

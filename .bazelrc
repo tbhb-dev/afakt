@@ -56,6 +56,8 @@ try-import /etc/afakt-ci.bazelrc
 # A second attempt of the store test would pull the image six times, and would hide a store
 # test that fails now and then.
 test:ci --flaky_test_attempts=//ci/run:store_contracts_test@1
+# A second boot would hide a kernel that fails to boot now and then.
+test:ci --flaky_test_attempts=//images/kernel:virtio-amd64_boot_test@1
 
 # `bazelisk test --config=race TARGETS` runs the Go tests among the targets with
 # the race detector, as race.yml does on main. The detector needs cgo. A second

@@ -39,6 +39,8 @@ func environment(env map[string]string) folders.Lookup {
 func TestResolve(t *testing.T) {
 	t.Parallel()
 
+	const homeState = "/home/user/.local/state/afakt"
+
 	env := map[string]string{
 		homeEnv: "/home/user", dataEnv: relativeDir, stateEnv: relativeDir,
 		cacheEnv: relativeDir, runtimeEnv: relativeDir,
@@ -47,8 +49,9 @@ func TestResolve(t *testing.T) {
 	want := folders.Folders{
 		SystemConfig: "", UserConfig: "", ServiceState: "", ServiceLogs: "",
 		Assets: "/home/user/.local/share/afakt/workloads",
-		State:  "/home/user/.local/state/afakt", Logs: "/home/user/.local/state/afakt",
-		Cache: "/home/user/.cache/afakt", Store: "", Link: "", Socket: "",
+		State:  homeState, Logs: homeState,
+		Cache: "/home/user/.cache/afakt", Store: homeState, Socket: "",
+		Link:    "/home/user/.local/state/afakt/link.sock",
 		Runtime: "/home/user/.local/state/afakt/run",
 	}
 	check := func(name, file, override string) {
@@ -69,6 +72,7 @@ func TestResolve(t *testing.T) {
 
 	want.Assets, want.State, want.Logs = "/data/afakt/workloads", "/state/afakt", "/state/afakt"
 	want.Cache, want.Runtime = "/cache/afakt", "/runtime/afakt"
+	want.Store, want.Link = want.State, "/state/afakt/link.sock"
 
 	check("absolute paths", "", "")
 
@@ -76,6 +80,7 @@ func TestResolve(t *testing.T) {
 	env["LOGS_DIRECTORY"], env["RUNTIME_DIRECTORY"] = "/unit/logs", "/unit/run"
 
 	want.State, want.Store, want.Logs, want.Runtime = "/unit/state", "/unit/state", "/unit/logs", "/unit/run"
+	want.Link = "/unit/state/link.sock"
 
 	check("unit", "", "")
 
@@ -84,6 +89,7 @@ func TestResolve(t *testing.T) {
 	check("assets from a file", "/file", "")
 
 	want.Assets, want.Store = "/override", "/override/run"
+	want.Link = "/override/run/link.sock"
 
 	check("environment", "/file", "/override")
 }
@@ -158,9 +164,9 @@ func checkLocalLink(trial *rapid.T, link string, server folders.Folders, overrid
 		wantLink = filepath.Join(server.State, "link.sock")
 	}
 
-	if link != wantLink || server.Link != "" {
+	if link != wantLink || server.Link != wantLink {
 		trial.Errorf(
-			"local link %q, server link %q, want local link %q",
+			"local link %q, server link %q, want both %q",
 			link,
 			server.Link,
 			wantLink,
