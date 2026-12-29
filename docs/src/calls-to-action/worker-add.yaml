@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright Tony Burns
+---
+type: Call to Action
+title: Add
+x-afakt-id: 01mb1s9ywmedfv1bmxzg56d9cp
+x-afakt-call-to-action-status: draft
+x-afakt-relations:
+  part-of: [../objects/worker.yaml]
+x-afakt-call-to-action:
+  who: operator
+  says: Starts a worker, which then registers with the server.
+  command: afakt worker start

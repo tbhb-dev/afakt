@@ -390,6 +390,18 @@ js_test(
     entry_point = "requirements.test.ts",
 )
 
+# Looks for the same controls in every catalog that uses the shared component.
+playwright_js_test(
+    name = "catalogs_page_test",
+    data = [
+        ":dist",
+        ":node_modules/axe-core",
+        ":node_modules/playwright",
+        ":node_modules/vite",
+    ],
+    entry_point = "catalogs-page.test.mjs",
+)
+
 playwright_js_test(
     name = "requirements_page_test",
     data = glob([

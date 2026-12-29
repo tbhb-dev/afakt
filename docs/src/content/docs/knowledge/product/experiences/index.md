@@ -24,6 +24,7 @@ An experience describes one screen of the web UI. It starts with the question th
 | [Server](server.md) | Is something wrong with this server, and which version does it have? |
 | [LLM profiles](llm-profiles.md) | Which profiles can agents use, and what do the others need? |
 | [Secrets](secrets.md) | Which secret stops working next, and what stops with it? |
+| [Workers](workers.md) | Which computers can take agents' work, and which of them need a person? |
 
 ## Objects first
 

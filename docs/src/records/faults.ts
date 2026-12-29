@@ -3,6 +3,7 @@
 
 // The faults, each joined with the system that handles it.
 
+import { status } from "@afakt/starlight-theme/status.mjs"
 import { getCollection } from "astro:content"
 import { toString } from "mdast-util-to-string"
 import gfm from "remark-gfm"
@@ -81,6 +82,7 @@ export const faults = once(async () => {
       system,
       dormant: data["x-afakt-fault-dormant"],
       retired: data["x-afakt-fault-status"] === "retired",
+      badge: status("Fault", data["x-afakt-fault-status"]),
       leadsTo: LEADS_TO[data["x-afakt-fault-leads-to"]],
       response: word(data["x-afakt-fault-response"]),
       score: data["x-afakt-fault-criticality"],
