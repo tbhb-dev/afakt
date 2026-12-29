@@ -32,6 +32,9 @@ item: Work item {
 question: Question {
   class: other
 }
+copy: Copy of the logs {
+  class: other
+}
 problem: Problem {
   class: other
 }
@@ -41,10 +44,11 @@ release: Release {
 
 service -> report: "report accepted"
 service -> incident: "incident opens"
+service -> copy: "incident opens"
 report -> service: "effect seen"
 incident -> review: "each containment"
 incident -> change: "step or undo"
 incident -> item: "repair or gap"
 incident -> question: "only the\noperator knows"
 incident -> release: "withdrawal"
-incident -> problem: "unknown cause"
+incident -> problem: "a case, or the\nuse of a workaround"

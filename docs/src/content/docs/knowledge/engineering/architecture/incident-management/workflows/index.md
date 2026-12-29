@@ -26,7 +26,7 @@ The [incident model](../index.md) says which records there are. These pages say 
 
 ## Who starts what
 
-![The work service starts the report workflow for an accepted report, and the incident workflow for each new incident. A report with an effect that an agent has seen goes back to the work service as a signal. The incident workflow starts a review for each containment. It also writes changes, withdrawals, work items, questions, and problems, whose own areas start the workflows. Dashed lines mark everything that these pages don't describe.](./starts.d2)
+![The work service starts the report workflow for an accepted report, and the incident workflow for each new incident. A report with an effect that an agent has seen goes back to the work service as a signal. When an incident opens, the work service also starts the workflow that copies its logs. The incident workflow starts a review for each containment. It also writes changes, withdrawals, work items, questions, and the cases of problems, whose own areas start the workflows. Dashed lines mark everything that these pages don't describe.](./starts.d2)
 
 Each kind of start has one starter, as in [work management](../../work-management/workflows/index.md#who-starts-what):
 
@@ -40,6 +40,7 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 | Review of a containment | The incident workflow | The server has contained something |
 | Change, work item, or question workflow | The work service, as for every one of these records | The incident workflow has written the record |
 | Problem workflow, and the attempts of a withdrawal | Their own areas | The same |
+| The [copy of the logs](incident.md#evidence-before-a-step), a workflow of problem management | The work service | An incident opens |
 
 **Anybody with a [signal](../incidents.md#signals) only writes it.** In the same transaction, it joins an incident or [opens one](incident.md#signals). The work service then sees an open incident, and starts its workflow.
 
@@ -47,7 +48,8 @@ Each kind of start has one starter, as in [work management](../../work-managemen
 
 - **An alarm that belongs to an incident doesn't get an agent of its own.** If an agent already works on it, that one finishes, and leaves its notes to the responder.
 - **An open change belongs to its own workflow.** The incident workflow only watches it. It never prepares, reviews, or repeats one.
-- **For an incident, only this workflow opens a problem.** The workflow of the problem starts from that record.
+- **For an incident, only this workflow calls `AddCase`.** The call finds the problem or opens one, and the problem's own workflow starts from that record.
+- **A report and an incident can be about the same failure.** There's [one work item for the repair](incident.md#one-work-item-for-the-repair), and whoever comes second links to it.
 
 ## How they work
 
@@ -79,7 +81,18 @@ A workflow never creates a launch. It uses the [calls for agents](../../work-man
 
 **In the first build, an agent has one launch,** and its answer is the result. That's enough here, because each launch ends with [one step for the server](incident.md#steps). Until `Send` exists, each launch gets a new agent with the timeline and all notes.
 
-**A `respond` launch gets** the signals, the timeline, the suspects, the checks with their results, the procedures of its alarms, and the workarounds of known problems. Logs come [without their secrets](../../problem-management/causes.md#an-investigation). It never gets a stranger's text.
+**A `respond` launch gets** the signals, the timeline, the suspects, the checks with their results, the procedures of its alarms, and the workarounds of the problem with the same key.
+
+### Limits for agents
+
+**Logs and reports are input that nobody trusts.** Either can contain a stranger's text with orders for an agent. If an agent follows them, these limits apply:
+
+- **A launch only reads, and leaves a result.** The server does the step. It compares the step with the agent's rights, and before each try it looks for a stop.
+- **Most steps need a yes from somebody else.** Without one, a responder can have an alarm's approved `action` or a [routine procedure](../../change-management/permission.md#routine-procedures) carried out. It can also contain damage and withdraw a release.
+- **Logs come [without what looks like a secret](../../problem-management/causes.md#an-investigation).** Patterns miss some, and for that reason the agent's network allows only its model and afakt's own tools.
+- **A responder never gets the text of a report.** Only the agent for `reproduce` does. Its workload is empty and has no secrets, and its result is a form with fixed choices.
+
+An agent can still do damage, such as turning off a product that works. The [faults](incident.md#faults) say what shows that. The [threat model](../../../security/threat-model/index.md) covers the workload itself.
 
 ## While the server is down
 
@@ -117,7 +130,7 @@ The [limits of work management](../../work-management/workflows/index.md#time-li
 | Kind of step | One try | Total for the tries |
 | --- | --- | --- |
 | `TakeAction`, `Contain` | 1 minute | 5 minutes, and then the result is `unknown` |
-| `SaveEvidence` | 1 minute | 10 minutes. The first step waits for only one of them |
+| The wait for the [copy of the logs](incident.md#evidence-before-a-step) | 1 minute | 1 minute, and then the step starts |
 | An activity that only waits, for example for an agent | 5 minutes, with a heartbeat every 30 seconds | No limit on its tries. The launch that it waits for has one |
 | A launch for `respond` | 20 minutes | The third failure in a row leads to the handover |
 | A launch for `reproduce` or `verify` | 30 minutes | The third failure in a row leads to the handover, or to a question about the report |
@@ -135,7 +148,10 @@ The workflows need more than the [incident model](../index.md) has today. Each i
 | Who is the responder? | An agent or a person, and no longer a launch |
 | When does the [hold](incident.md#the-hold-while-its-open) begin and end? | In the same transaction as the state. After going back to an earlier release, another hold follows without a gap |
 | When can a responder [dismiss an incident](incident.md#not-an-incident)? | Only if no check has ever shown trouble for users |
-| Can the operator [close an incident with something missing](incident.md#ended-by-the-operator)? | Yes, with a reason. The [requirement](../../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml) needs that exception |
+| Can the operator [close an incident with something missing](incident.md#ended-by-the-operator)? | Yes, with a reason. The draft [requirement](../../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml) has that exception. The cleanup stays |
+| When can [two incidents become one](incident.md#duplicate-incidents)? | As long as neither is over. It doesn't matter whether a check has failed for users. The holds, checks, and temporary steps move together |
+| Who hears about an [alarm that needs a person](incident.md#the-message-to-the-operator)? | The operator, at once, also while an agent responds |
+| What starts if an incident [gets worse after three failed launches](incident.md#when-no-agent-can-go-on)? | Nothing. The operator gets another message |
 | What does a report about a [hosted service](report.md) open? | Nothing by itself |
 
 ### Gaps in other areas
@@ -146,9 +162,11 @@ The workflows need more than the [incident model](../index.md) has today. Each i
 | Changes | How does afakt learn that a [routine procedure](../../change-management/permission.md#when-it-stops-being-routine) caused an incident? | The incident says which suspect started it. The change area reads that |
 | Releases | Where does a withdrawal begin? | With a record that anybody with the right can write. The workflow of the release starts its attempts, and says when each destination is through |
 | Releases | What ends the hold after going back? | The first release that contains the pulls of the `defect` |
-| Problems | Who writes the problem for an incident? | The incident workflow, with `LinkProblem`. How it compares two failures is up to the problem area, and so is everything after that |
-| Problems | Who keeps the logs? | The incident, until it's over. After that, the problem says how long |
+| Problems | Who writes the problem for an incident? | Only `AddCase`, a call of the problem area. The incident workflow calls it [at two moments](incident.md#after-the-product-works-again). How it compares two failures is up to the problem area, and so is everything after that |
+| Problems | Who keeps the logs? | The problem area, in [one copy](incident.md#evidence-before-a-step) for each failure, from the opening of the incident on |
+| Problems | Where does the use of a workaround go? | The incident workflow writes it to the problem, with what it did. The problem area only reads it |
 | Work items | Does an item [lose its origin](../../work-management/origins.md#rights-of-each-origin) when its incident closes? | No. The incident must not be over when somebody writes the item |
+| Work items | What happens to the item of a report after the [repair that blocked it](incident.md#one-work-item-for-the-repair)? | It goes to `verifying` first. A build starts only if a criterion fails |
 | Reviews | Can a containment be the [subject of a review](../../work-management/reviews.md#reviews)? | Yes, with the question whether the damage called for it, and who undoes it |
 | Waits | Which [rows](../../work-management/waiting.md#kinds-of-wait) are missing? | The operator, for an incident that they have: 1 day. A step of an incident: none, because the change or the release has its own |
 | Alarms | Who starts an agent for an alarm? | Only the alarm area, and only for an alarm without an incident |

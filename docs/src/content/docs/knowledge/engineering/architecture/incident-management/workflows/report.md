@@ -25,7 +25,9 @@ A stranger's [report](../response.md#reports-from-strangers) can be wrong, or a 
 | Ends | With an answer: `seen` or `not-seen` |
 | Starts | One agent for `reproduce` at a time |
 
-**The work item doesn't wait for this.** Its [own workflow](../../work-management/workflows/work-item.md) gets it checked, as for any other. If the report leads to an incident with a `defect` for its cause, the item is `dropped`, with a link to the `defect`.
+**The work item doesn't wait for this.** Its [own workflow](../../work-management/workflows/work-item.md) gets it checked and built, as for any other.
+
+**There's only [one work item for the repair](incident.md#one-work-item-for-the-repair).** If the report opens an incident, its item is that one. An incident that has an item already keeps it, and `JoinOrOpen` makes it a blocker of the report's item. No second build starts then.
 
 **A report about a hosted service starts nothing here** (proposed). Nobody tries anything on a service in use. The checks of its environment show whether users have trouble. An agent that works on the item can also open an incident, if it notices some.
 
@@ -36,7 +38,7 @@ A stranger's [report](../response.md#reports-from-strangers) can be wrong, or a 
 | From | When | To | What the workflow does |
 | --- | --- | --- | --- |
 | Start | The report has no answer yet | `trying` | Creates an agent for `reproduce`, in an empty workload without secrets |
-| `trying` | The form says that the effect happened | `seen` | Runs `JoinOrOpen` with the form, and never with the text of the report |
+| `trying` | The form says that the effect happened | `seen` | Runs `JoinOrOpen` with the form and a link to the item, and never with the text of the report |
 | `trying` | The form says that it didn't | `not-seen` | Stores the form with the item |
 | `trying` | The launch didn't leave a valid form | `trying` | Counts a failed launch, and starts the next one |
 | `trying` | The third launch in a row has failed | `asking` | Asks the operator, with a recommendation |
@@ -58,7 +60,7 @@ The incident's level follows from the kind of effect in the form. Damage that no
 | `CreateAgent`, `Wait` | The [calls for an agent](index.md#agents) | They find the agent of that step |
 | `RecordAgent` | Writes the link between the launch and the report | It finds the link |
 | `StoreForm` | Checks that the form has only its fixed choices, and stores it | It finds the form of that launch |
-| `JoinOrOpen` | Makes the form a [signal](incident.md#signals) of an incident | It finds the signal of that form |
+| `JoinOrOpen` | Makes the form a [signal](incident.md#signals) of an incident, and links the item to the repair | It finds the signal of that form |
 
 ## Signals and waits
 
@@ -75,7 +77,7 @@ The [common rules](index.md#pauses-stops-and-cancellation) apply. A pause of the
 
 ## Records
 
-It writes the form and the link to each launch. The signal and the question come from it too. The incident's own workflow does everything after that. It never changes the work item.
+It writes the form and the link to each launch. The signal and the question come from it too. The incident's own workflow does everything after that. The report workflow never drops the work item, and never changes its text.
 
 ## Faults
 
