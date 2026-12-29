@@ -10,13 +10,13 @@
       "required": ["worker", "harness", "llm_profile", "image_digest", "prompt"],
       "properties": {
         "worker": {"description": "The name of the worker that should run the agent.", "type": "string", "maxLength": 63},
-        "harness": {"description": "The harness to run: claude for Claude Code, or codex for Codex.", "type": "string", "maxLength": 6},
+        "harness": {"description": "The harness to run: claude for Claude Code, codex for Codex, or agy for Antigravity.", "type": "string", "maxLength": 6},
         "llm_profile": {"description": "The LLM profile as PROVIDER:NAME.", "type": "string", "maxLength": 75},
         "image_digest": {"description": "The digest of the private image.", "type": "string", "maxLength": 71},
         "model": {"description": "The model for the harness: 1 to 64 letters, digits, and . _ : / [ ] -, starting with a letter or digit. Without it, the harness's default.", "type": "string", "maxLength": 256},
         "effort": {"description": "How hard the model reasons: low, medium, high, xhigh, or max. Without it, the harness's default.", "type": "string", "maxLength": 64},
         "harness_settings": {"$ref": "#/$defs/AgentHarnessSettings"},
-        "prompt": {"description": "The prompt for the harness. The server checks its limit of 256 KiB itself, so that it has an error code of its own.", "type": "string", "maxLength": 1048576},
+        "prompt": {"description": "The prompt for the harness. The server checks its limit of 256 KiB, or 184 KiB for agy, itself, so that it has an error code of its own.", "type": "string", "maxLength": 1048576},
         "time_limit_seconds": {"description": "The longest that the run may take. Without it, 1800.", "type": "integer", "minimum": 60, "maximum": 7200},
         "repository": {"$ref": "#/$defs/AgentLaunchRepository"}
       }
@@ -27,7 +27,7 @@
       "additionalProperties": false,
       "properties": {
         "allowed_commands": {
-          "description": "Shell commands the harness may start. An empty list allows none. Without the list, the harness may start any command.",
+          "description": "Shell commands the harness may start. An empty list allows none. Without the list, the harness may start any command. agy takes no list.",
           "type": "array",
           "maxItems": 8192,
           "items": {"$ref": "#/$defs/AgentAllowedCommand"}
