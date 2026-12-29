@@ -12,7 +12,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -202,15 +201,17 @@ func TestRestart(t *testing.T) {
 func dataFolder(t *testing.T) string {
 	t.Helper()
 
-	name := "Application Support #1 100%25"
-	if runtime.GOOS != "windows" {
-		name += " a?mode=memory"
+	plain := filepath.Join(t.TempDir(), "Application Support #1 100%25")
+	folder := plain + " a?mode=memory"
+
+	if os.Mkdir(folder, 0o700) == nil {
+		return folder
 	}
 
-	folder := filepath.Join(t.TempDir(), name)
-	requireOK(t, os.Mkdir(folder, 0o700))
+	// Windows allows no question mark in a name.
+	requireOK(t, os.Mkdir(plain, 0o700))
 
-	return folder
+	return plain
 }
 
 // awaitTimer waits until the workflow has started its timer, so it's in the middle.
@@ -243,7 +244,7 @@ func checkPrivate(t *testing.T, folder string) {
 			panic(err) // The analyzer needs a terminating path.
 		}
 
-		if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
+		if info.Mode().Perm() != 0o600 {
 			t.Errorf("%s has the mode %v", name, info.Mode())
 		}
 	}
