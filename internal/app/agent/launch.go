@@ -47,6 +47,9 @@ type Service struct {
 	Profiles     Profiles
 	Launches     Launches
 	Repositories *Repositories
+	// CommandImages lists the digests tested with the command hook.
+	//exhaustruct:optional
+	CommandImages []string
 }
 
 // Submit gives the launch an ID, and starts it if its LLM profile is ready. It returns
@@ -60,6 +63,11 @@ func (s Service) Submit(ctx context.Context, launch agent.Launch, folder string)
 	err := launch.Validate()
 	if err != nil {
 		return "", fmt.Errorf("submit: %w", err)
+	}
+
+	if launch.HarnessSettings.AllowedCommands != nil &&
+		!slices.Contains(s.CommandImages, launch.ImageDigest) {
+		return "", &agent.FieldError{Field: agent.AllowedCommandsField}
 	}
 
 	// Before the profile, so a wrong folder never makes a person unlock the keychain.

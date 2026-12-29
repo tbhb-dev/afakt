@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -143,11 +144,9 @@ func TestSubmit(t *testing.T) {
 		want := asked()
 		want.LaunchID, want.TimeLimitSeconds = launchID, 30*60
 
-		if len(fake.started) != 1 || fake.started[0] != want || want.Validate() != nil ||
-			!errors.Is(
-				err,
-				startErr,
-			) || errors.Is(err, domain.ErrLaunchUnacknowledged) != (startErr != nil) {
+		if len(fake.started) != 1 || !reflect.DeepEqual(fake.started[0], want) ||
+			want.Validate() != nil || !errors.Is(err, startErr) ||
+			errors.Is(err, domain.ErrLaunchUnacknowledged) != (startErr != nil) {
 			t.Errorf("with %v: got %q, %v, started %+v", startErr, launchID, err, fake.started)
 		}
 	}

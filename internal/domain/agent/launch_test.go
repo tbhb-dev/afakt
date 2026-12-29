@@ -151,7 +151,7 @@ func TestLaunchFields(t *testing.T) {
 		names++
 	}
 
-	if names < 10 {
+	if names < 11 {
 		t.Fatalf("found %d fields", names)
 	}
 }
@@ -165,14 +165,20 @@ func TestLaunchUnknownField(t *testing.T) {
 		long := rapid.Map(rapid.IntRange(1, 1<<16), func(n int) string {
 			return strings.Repeat("é\x00", n)
 		})
-		odd := rapid.SampledFrom([]string{"", "allowed_commands", "Model", "a\x1b[2J", "a\nb"})
-		names := rapid.SliceOfN(rapid.OneOf(odd, long, rapid.String()), 1, 4).
-			Filter(func(names []string) bool { return !slices.Contains(names, "worker") }).
-			Draw(trial, "names")
+		odd := rapid.SampledFrom(
+			[]string{"", "Allowed_Commands", "Command", "Model", "a\x1b[2J", "a\nb"},
+		)
+		other := rapid.Map(rapid.String(), func(name string) string { return "?" + name })
+		names := rapid.SliceOfN(rapid.OneOf(odd, long, other), 1, 4).Draw(trial, "names")
 
 		var stored strings.Builder
 
-		stored.WriteString(`{"worker":"Not valid"`)
+		depth := rapid.SampledFrom([][2]string{
+			{"", ""},
+			{`,"harness_settings":{"allowed_commands":[]`, "}"},
+			{`,"harness_settings":{"allowed_commands":[{"command":"cat"`, "}]}"},
+		}).Draw(trial, "depth")
+		stored.WriteString(`{"worker":"Not valid"` + depth[0])
 
 		for _, name := range names {
 			quoted, err := jsontext.AppendQuote(nil, name)
@@ -183,7 +189,7 @@ func TestLaunchUnknownField(t *testing.T) {
 			stored.WriteString("," + string(quoted) + `:{"model":[1]}`)
 		}
 
-		stored.WriteString("}")
+		stored.WriteString(depth[1] + "}")
 
 		var said [2]string
 
@@ -208,6 +214,28 @@ func TestLaunchUnknownField(t *testing.T) {
 			trial.Fatalf("said %q, want %q", said, want)
 		}
 	})
+}
+
+// A stored list has the same rules as the text that the hook gets.
+func TestLaunchCommandList(t *testing.T) {
+	t.Parallel()
+
+	launch := validLaunch()
+	if launch.CommandList() != "" {
+		t.Fatal("an absent list got a value")
+	}
+
+	const refused = "invalid agent launch: harness_settings.allowed_commands"
+
+	for command, want := range map[string]string{"pwd": "<nil>", "cat  a": refused, "\xff": refused} {
+		launch.HarnessSettings.AllowedCommands = []agent.AllowedCommand{
+			{Command: command, RefusedOptions: nil},
+		}
+
+		if got := fmt.Sprint(launch.Validate()); got != want {
+			t.Errorf("%q: %s, want %s", command, got, want)
+		}
+	}
 }
 
 // Other JSON than an object is no launch.

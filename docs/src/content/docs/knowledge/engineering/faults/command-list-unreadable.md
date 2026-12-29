@@ -42,7 +42,7 @@ In the tests, a missing variable, broken JSON, an unknown field, a repeated comm
 
 ## Prevention
 
-The caller can try the list with one hook call before starting the agent.
+The caller can try the list with one hook call before starting the agent. The [server](../../../manual/reference/commands/afakt/afakt-server-start.1.md#start-an-agent-launch) and the worker check the same JSON that the hook gets. The server also refuses a list for an image that hasn't passed the tests of the hook.
 
 ## Detection
 

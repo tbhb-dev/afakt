@@ -70,34 +70,54 @@ func TestAgentUnknownField(t *testing.T) {
 
 		pollAgent(t, conn, path.entry, &harness, nil, t.Fail, noSlotWait)
 
-		launch := launchFor(path.worker)
-		data, err := json.Marshal(launch)
-		check(t, err)
+		for _, test := range invalidSettings() {
+			launch := launchFor(path.worker)
+			data, err := json.Marshal(launch)
+			check(t, err)
 
-		var opts client.StartWorkflowOptions
+			var opts client.StartWorkflowOptions
 
-		opts.ID, opts.TaskQueue = "agent-launch/"+launch.LaunchID, workflow.WorkerQueue(path.worker)
-		// The names aren't in the order of the alphabet, and one tries to add a line.
-		stored := strings.Replace(string(data), "{", `{"zeta\n":[],"allowed_commands":[],`, 1)
+			opts.ID = "agent-launch/" + launch.LaunchID
+			opts.TaskQueue = workflow.WorkerQueue(path.worker)
+			stored := strings.Replace(string(data), "{", "{"+test.fields+",", 1)
 
-		run, err := conn.ExecuteWorkflow(ctx, opts, path.workflow, json.RawMessage(stored))
-		if err != nil || run == nil {
-			panic(err) // The analyzer needs a terminating path.
+			run, err := conn.ExecuteWorkflow(ctx, opts, path.workflow, json.RawMessage(stored))
+			if err != nil || run == nil {
+				panic(err) // The analyzer needs a terminating path.
+			}
+
+			check(t, run.Get(ctx, nil))
+
+			got, err := launches(conn).Result(ctx, launch.LaunchID)
+			check(t, err)
+
+			if !refusedBeforeStart(got, test.want) || workloads.Load() != 0 {
+				t.Errorf("%s: %+v after %d workloads", path.workflow, got, workloads.Load())
+			}
+
+			assertActivities(ctx, t, conn, run, path.activities)
 		}
-
-		check(t, run.Get(ctx, nil))
-
-		got, err := launches(conn).Result(ctx, launch.LaunchID)
-		check(t, err)
-
-		if got.Outcome != agent.Failed || got.Reason != invalidLaunch || got.ExitCode != nil ||
-			got.Stderr != `invalid agent launch: unknown field "zeta\n"` || got.WorkloadID != "" ||
-			workloads.Load() != 0 {
-			t.Errorf("%s: %+v after %d workloads", path.workflow, got, workloads.Load())
-		}
-
-		assertActivities(ctx, t, conn, run, path.activities)
 	}
+}
+
+type invalidSetting struct{ fields, want string }
+
+func invalidSettings() []invalidSetting {
+	return []invalidSetting{
+		{`"zeta\n":[],"allowed_commands":[]`, `unknown field "zeta\n"`},
+		{`"harness_settings":{"Allowed_commands":[]}`, `unknown field "Allowed_commands"`},
+		{
+			`"harness_settings":{"allowed_commands":[{"command":"cat","X":0,"A":0}]}`,
+			`unknown field "X"`,
+		},
+		{`"harness_settings":null`, agent.AllowedCommandsField},
+		{`"harness_settings":{"allowed_commands":null}`, agent.AllowedCommandsField},
+	}
+}
+
+func refusedBeforeStart(got agent.Result, reason string) bool {
+	return got.Outcome == agent.Failed && got.Reason == invalidLaunch && got.ExitCode == nil &&
+		got.Stderr == "invalid agent launch: "+reason && got.WorkloadID == ""
 }
 
 // assertActivities counts the attempts that a workflow scheduled.
