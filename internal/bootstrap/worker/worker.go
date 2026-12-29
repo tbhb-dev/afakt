@@ -62,44 +62,32 @@ func run(
 			func(ctx context.Context) error {
 				health := func() error { return httpapi.Serve(ctx, own, cfg.Port) }
 
-				startup := workerreport.Startup{
+				reporter := workerreport.Reporter{
 					Name: cfg.WorkerName, Version: cfg.Version, Platform: platform,
-					Post: link(ctx, lookup).Report,
+					Open: open, Sender: link(ctx, lookup),
 				}
 
-				return serve(ctx, own, open, startup, health)
+				return serve(ctx, own, reporter, health)
 			})
 	}
 }
 
-// serve finishes the identity check and report before Temporal stops its poller.
+// serve reports beside the health check, and waits for the last report before
+// Temporal stops its poller.
 func serve(
-	ctx context.Context, log *slog.Logger, open workerreport.Open,
-	startup workerreport.Startup, health func() error,
+	ctx context.Context, log *slog.Logger, reporter workerreport.Reporter, health func() error,
 ) error {
-	check, cancel := context.WithCancel(ctx)
+	reporting, cancel := context.WithCancel(ctx)
 
-	var (
-		identity *workerreport.Identity
-		group    sync.WaitGroup
-	)
+	var group sync.WaitGroup
 
-	group.Go(func() {
-		identity = workerreport.Acquire(check, log, open)
-		if identity != nil {
-			startup.Send(check, log, identity)
-		}
-	})
+	group.Go(func() { reporter.Run(reporting, log) })
 
 	err := health()
 
 	cancel()
 
 	group.Wait()
-
-	if identity != nil {
-		_ = identity.Close()
-	}
 
 	return err
 }

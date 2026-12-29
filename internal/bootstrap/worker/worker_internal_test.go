@@ -20,7 +20,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -695,7 +694,8 @@ func named(ctx context.Context, t *testing.T) (config.Config, temporalserver.Age
 	return cfg, temporal.AgentStarter()
 }
 
-// Real sockets show that health and Temporal both work during the fault.
+// Real sockets show that health and Temporal both work during the fault, and
+// while each report fails.
 func TestRunIdentity(t *testing.T) {
 	t.Parallel()
 
@@ -770,6 +770,7 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	refused(ctx, t, starter, launch)
 	cancel()
 
+	// The same error gets one line, however often the worker tries.
 	for line := range lines {
 		if strings.Contains(line, "worker report failed") {
 			t.Errorf("second warning: %s", line)
@@ -777,6 +778,15 @@ func checkMissingLink(ctx context.Context, t *testing.T, address string, lines <
 	}
 }
 
+// send stands in for what sends a report.
+type send func(context.Context, worker.Report) error
+
+func (s send) Report(ctx context.Context, report worker.Report) error { return s(ctx, report) }
+
+// Safety and liveness: a worker that starts without link.sock takes launches and
+// answers its health check, and its report arrives once a server opens the socket,
+// without a restart of the worker. This test waits the ten seconds in real time,
+// because the sockets are real.
 func TestRunReport(t *testing.T) {
 	t.Parallel()
 
@@ -787,25 +797,73 @@ func TestRunReport(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
 
-	cfg, _ := named(ctx, t)
+	cfg, starter := named(ctx, t)
+	cfg.Source = source
 	folder, _ := killFolder(t)
-	count := serveReports(t, folder)
 	lines, ended := start(ctx, cfg, settings(folder))
 
-	await(t, lines, "task_queue=agents/alpha")
-	await(t, lines, `msg="server acknowledged worker report" service=worker source="" worker=alpha`)
+	const own = ` service=worker source=test worker=alpha`
+
+	address, failed := firstReport(t, lines)
+
+	const launch = "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzza"
+
+	submit(ctx, t, starter, launch)
+	refused(ctx, t, starter, launch)
+
+	_, err := testkit.Get(ctx, address, "/healthz")
+	if err != nil || !strings.Contains(failed, "No afakt server answers") {
+		t.Fatalf("health: %v, log: %s", err, failed)
+	}
+
+	sequences := serveReports(t, folder)
+
+	await(t, lines, `msg="server acknowledged worker report"`+own)
+
+	if sequence := <-sequences; sequence < 2 {
+		t.Errorf("sequence %d, want a later attempt", sequence)
+	}
+
 	cancel()
 
-	err := <-ended
-	if err != nil || count.Load() != 1 {
-		t.Fatalf("reports: %d, worker: %v", count.Load(), err)
+	err = <-ended
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
-func serveReports(t *testing.T, folder string) *atomic.Int32 {
+// firstReport reads the log until it has the health check's address and a warning
+// about a report. Either can finish first.
+func firstReport(t *testing.T, lines <-chan string) (string, string) {
 	t.Helper()
 
-	err := os.Mkdir(filepath.Join(folder, "run"), 0o700)
+	var address, failed string
+
+	for line := range lines {
+		if _, found, ok := strings.Cut(line, " address="); ok {
+			address = found
+		}
+
+		if strings.Contains(line, `level=WARN msg="worker report failed"`) {
+			failed = line
+		}
+
+		if address != "" && failed != "" {
+			return address, failed
+		}
+	}
+
+	t.Fatal("the worker ended")
+
+	return "", ""
+}
+
+// serveReports stands in for the server on link.sock, and passes on the sequence
+// of each report.
+func serveReports(t *testing.T, folder string) <-chan int {
+	t.Helper()
+
+	err := os.MkdirAll(filepath.Join(folder, "run"), 0o700)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -819,13 +877,17 @@ func serveReports(t *testing.T, folder string) *atomic.Int32 {
 
 	var server http.Server
 
-	count := new(atomic.Int32)
+	sequences := make(chan int, 16)
 	server.Protocols = new(http.Protocols)
 	server.Protocols.SetUnencryptedHTTP2(true)
 	server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
-		count.Add(1)
+		var got struct {
+			ID       string `json:"id"`
+			Run      int    `json:"run"`
+			Sequence int    `json:"sequence"`
+		}
 
-		var got, saved struct {
+		var saved struct {
 			ID  string `json:"id"`
 			Run int    `json:"run"`
 		}
@@ -834,18 +896,24 @@ func serveReports(t *testing.T, folder string) *atomic.Int32 {
 		decode := json.NewDecoder(req.Body).Decode(&got)
 		err := errors.Join(read, json.Unmarshal(data, &saved), decode)
 
-		if err != nil || got != saved || got.ID == "" || got.Run != 1 {
+		if err != nil || got.ID != saved.ID || got.ID == "" || got.Run != saved.Run ||
+			got.Run != 1 {
 			t.Errorf("report %+v, file %+v, %v", got, saved, err)
 		}
 
 		_, _ = io.WriteString(writer, "{}")
+
+		select {
+		case sequences <- got.Sequence:
+		default:
+		}
 	})
 
 	go func() { _ = server.Serve(listener) }()
 
 	t.Cleanup(func() { _ = server.Close() })
 
-	return count
+	return sequences
 }
 
 func TestServeFailure(t *testing.T) {
@@ -854,14 +922,14 @@ func TestServeFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "worker.lock")
 		release := holdSlot(t, path)
-		open := func(context.Context) (*workerreport.Identity, error) {
+		sending := make(chan struct{})
+
+		var reporter workerreport.Reporter
+
+		reporter.Open = func(context.Context) (*workerreport.Identity, error) {
 			return &workerreport.Identity{ID: "held", Run: 1, Close: release}, nil
 		}
-
-		var startup workerreport.Startup
-
-		sending := make(chan struct{})
-		startup.Post = func(ctx context.Context, _ worker.Report) error {
+		reporter.Sender = send(func(ctx context.Context, _ worker.Report) error {
 			close(sending)
 			<-ctx.Done()
 
@@ -871,8 +939,8 @@ func TestServeFailure(t *testing.T) {
 			}
 
 			return ctx.Err()
-		}
-		err := serve(t.Context(), slog.Default(), open, startup, func() error {
+		})
+		err := serve(t.Context(), slog.Default(), reporter, func() error {
 			<-sending
 
 			return os.ErrExist

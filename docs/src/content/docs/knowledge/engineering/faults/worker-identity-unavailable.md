@@ -23,7 +23,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/workeridentity/workeridentity.go
     names: [Open, advance]
   - file: internal/app/workerreport/workerreport.go
-    names: [Acquire]
+    names: [acquire]
 ---
 
 # A worker can't read or save its ID
@@ -36,7 +36,7 @@ A named worker keeps its ID and run number in [its state folder](../../../manual
 
 ## Effect
 
-The worker can't send its report until it saves the ID and run number. It still answers health checks and takes launches. Severity is 3 because someone may have to repair the file.
+The worker can't report to the server until it saves the ID and run number. It still answers health checks and takes launches. Severity is 3 because someone may have to repair the file.
 
 ## Cause
 
@@ -54,7 +54,7 @@ The log says `worker-identity-unavailable` with the state `unresolved`. The fiel
 
 ### What afakt does
 
-The worker leaves a damaged file alone. It checks again every 10 seconds and logs a change of error. Once it saves the file, it logs the state `ended` with the ID and run number. It then tries once to send its report to the server.
+The worker leaves a damaged file alone. It checks again every 10 seconds and logs a change of error. Once it saves the file, it logs the state `ended` with the ID and run number. It then starts to report to the server.
 
 ### What to do
 

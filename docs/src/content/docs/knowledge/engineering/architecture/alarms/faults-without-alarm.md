@@ -102,7 +102,7 @@ afakt corrects these faults itself, or they're over after a while. Nobody has to
 
 [NATS can't keep the store for workload content](../../faults/content-store-unavailable.md). Workloads don't use the bucket yet.
 
-A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It sends its report once it saves its ID and run number.
+A [worker that can't read or save its ID](../../faults/worker-identity-unavailable.md) still takes launches. It reports to the server once it saves its ID and run number.
 
 ## An alarm can't help
 

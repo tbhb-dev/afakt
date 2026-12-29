@@ -39,15 +39,15 @@ Starts the worker and runs it in the foreground until you interrupt it or it get
 
 An unnamed worker only answers health checks. With `--name`, it connects to Temporal and polls the task queue `agents/NAME` for `AgentLauncher` workflows and `RunHarness` activities. Named startup requires both `--temporal-address` and `--temporal-namespace`. Give each computer its own name, because two workers with the same name share their runs. Named execution requires macOS. PostgreSQL and NATS settings have no effect on the worker.
 
-After it starts polling and saves [its ID and run number](#files), a named worker sends one report to the [server](afakt-server-start.1.md#description) on `link.sock`.
+After it starts polling and saves [its ID and run number](#files), a named worker reports to the [server](afakt-server-start.1.md#description) on `link.sock` for as long as it runs. It has one report open at a time. After an answer, the next report follows, but never sooner than ten seconds after the one before it began.
 
-The report gives the ID, name, run number, sequence number 1, afakt version, operating system, processor architecture, and hypervisor. It says `Ready` is true. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
+Each report gives the ID, name, run number, sequence number, afakt version, operating system, processor architecture, and hypervisor. The sequence number starts at 1 and goes up with each attempt, also after one that failed. The report says `Ready` is true. Capacity, room for workloads, and memory overhead are all zero because the worker doesn't measure them yet.
 
-The worker keeps taking launches while it waits up to 20 seconds for an answer.
+The server answers after ten seconds at the latest, and the worker waits up to 20 seconds. It keeps taking launches meanwhile.
 
-About ten seconds after startup, the worker logs `server acknowledged worker report`. If you stop it while it waits, it skips the log entry.
+After an error, the worker waits ten seconds and tries again. It never gives up. You don't have to restart it after the server was away, updated, or restarted. A failed report doesn't end the worker or a launch, and health checks and polling go on.
 
-On failure, a warning gives the reason. If another worker has the name, restart with a different `--name`. The worker tries again only at its next start.
+The worker logs `server acknowledged worker report` for the first accepted report, and again when reports get through after an error. A warning, `worker report failed`, gives the reason. The worker logs it once, and again only when the reason changes. If another worker has the name, the warning is `another worker has this name. Restart with a different --name`. The worker keeps trying, although stopping the other worker doesn't free its name. When you stop a worker, it logs nothing about its reports.
 
 A named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 

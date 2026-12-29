@@ -13,6 +13,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -316,5 +317,91 @@ func TestReportLimit(t *testing.T) {
 		if took := time.Since(start); took != 20*time.Second {
 			t.Errorf("report took %s", took)
 		}
+	})
+}
+
+// ends is one end of a connection, which notes its close.
+type ends struct {
+	net.Conn
+
+	closed atomic.Bool
+}
+
+func (e *ends) Close() error {
+	e.closed.Store(true)
+
+	return e.Conn.Close()
+}
+
+func noted(conn net.Conn) *ends {
+	end := new(ends)
+	end.Conn = conn
+
+	return end
+}
+
+// Safety: each report closes its connection on both sides, after an answer and
+// after each kind of error, so that a day of reports leaves none open. synctest
+// fails the test if a goroutine of a connection stays.
+func TestReportCloses(t *testing.T) {
+	t.Parallel()
+
+	synctest.Test(t, func(t *testing.T) {
+		const accepts = "accepts"
+
+		var (
+			report worker.Report
+			does   string
+			conns  []*ends
+		)
+
+		listener := pipe{conns: make(chan net.Conn, 1)}
+		client := NewLink(nil)
+		client.open = func(context.Context) (net.Conn, error) {
+			near, far := net.Pipe()
+			conns = []*ends{noted(near), noted(far)}
+
+			listener.conns <- conns[1]
+
+			return conns[0], nil
+		}
+
+		var server http.Server
+
+		server.Protocols = client.protocols
+		server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, req *http.Request) {
+			switch does {
+			case accepts:
+				_, _ = io.WriteString(writer, "{}")
+			case "refuses":
+				writer.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = io.WriteString(writer, `{"code":"workers-unavailable"}`)
+			case "garbles":
+				_, _ = io.WriteString(writer, "<")
+			case "breaks":
+				panic(http.ErrAbortHandler)
+			default: // It never answers.
+				<-req.Context().Done()
+			}
+		})
+
+		go func() { _ = server.Serve(listener) }()
+
+		for _, does = range []string{accepts, "refuses", "garbles", "breaks", "hangs"} {
+			err := client.Report(t.Context(), report)
+			if (err == nil) != (does == accepts) {
+				t.Errorf("a server that %s: %v", does, err)
+			}
+
+			synctest.Wait()
+
+			if !conns[0].closed.Load() || !conns[1].closed.Load() {
+				t.Errorf("a server that %s: open ends, client %t, server %t",
+					does, !conns[0].closed.Load(), !conns[1].closed.Load())
+			}
+		}
+
+		close(listener.conns)
+		requireOK(t, server.Close())
 	})
 }

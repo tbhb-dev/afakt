@@ -64,7 +64,7 @@ None.
 
 The worker exits with `worker: listen on port`, the port, and the system's reason, which is `bind: address already in use` for a taken port and `bind: permission denied` for a port that the account can't use. With the default port, the line has `worker: listen on port 8081: listen tcp4 127.0.0.1:8081`. It leaves out which program has the port.
 
-A named worker waits for [its earlier workload](remote-worker-unavailable.md#detection) and starts polling Temporal. Then it opens the port while it checks its ID and sends its report. Either can appear in the log before the error.
+A named worker waits for [its earlier workload](remote-worker-unavailable.md#detection) and starts polling Temporal. Then it opens the port while it checks its ID and reports to the server. Either can appear in the log before the error.
 
 On a Mac, a program that listens on all addresses may not stop the worker, as [for the server](server-port-taken.md#effect). Nobody has tried this with the worker.
 

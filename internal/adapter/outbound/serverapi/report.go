@@ -16,7 +16,7 @@ import (
 
 const reportsPath = "/v1/worker-reports"
 
-// Report sends a named worker's first report on link.sock. The worker can take
+// Report sends one report of a named worker on link.sock. The worker can take
 // launches, but hasn't measured its room yet.
 func (c *Client) Report(ctx context.Context, report worker.Report) error {
 	const limit = 20 * time.Second
