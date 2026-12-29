@@ -63,10 +63,6 @@ The workloads layer offers [every operation that a launcher needs](launchers.md)
 - [Launches from workflows](launches.md) shows how a workflow starts an agent, and which program runs which workflow.
 - [Order of work and alternatives](steps.md) has the steps with their tests, the texts that change, and the options set aside.
 
-## Open question
-
-**Should an agent go on when the workflow that started it ends with an error?** The proposal says yes. The agent finishes, and people can read its result. [Launches from workflows](launches.md#a-failed-calling-workflow) shows how that works. Otherwise, a mistake in a workflow could cost hours of an agent's work. When somebody cancels the workflow, its agent always stops.
-
 ## Decided questions
 
 The operator has decided these:
@@ -77,3 +73,4 @@ The operator has decided these:
 | Can small workloads delay a large one forever? | At first, yes, because the simple order comes first. If it happens, the scheduler keeps a worker free for the workload at the head of the list |
 | Does a computer keep some memory for its owner? | Yes. Each worker offers its memory less a reserve, and its configuration can change that. The right amount needs a measurement |
 | When does afakt give up on a started workload whose worker is silent? | Only a person can end it. Until the worker comes back, the workload shows as unreachable, because a closed laptop looks the same as a broken one |
+| Should an agent go on when the workflow that started it ends with an error? | Yes. Otherwise, a mistake in a workflow could cost hours of an agent's work. [Launches from workflows](launches.md#a-failed-calling-workflow) shows how that works. When somebody cancels the workflow, its agent stops |

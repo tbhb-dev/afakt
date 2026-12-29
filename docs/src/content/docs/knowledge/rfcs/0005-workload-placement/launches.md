@@ -108,7 +108,7 @@ The result has the ID of the launch and its outcome with the reason. It refers t
 | Somebody stops the launch | A result with `cancelled` |
 | The worker stops reporting after the claim | The call keeps waiting, and the launch shows as unreachable. Only a person can end it. No time limit of the calling workflow starts a second agent meanwhile |
 | Somebody cancels the calling workflow | Its launch stops too. If it still waits, it leaves the list. If it runs, the agent dispatcher cancels the workload dispatcher, and the worker stops the workload and cleans up. The calling workflow ends after that |
-| The calling workflow ends in another way, for example with an error | The launch goes on ([open question](index.md#open-question)), and its result stays with the launch. [The next section](#a-failed-calling-workflow) says how |
+| The calling workflow ends in another way, for example with an error | The launch goes on, and its result stays with the launch. [The next section](#a-failed-calling-workflow) says how |
 | The server restarts | The workflows go on where they were. The agent didn't notice |
 
 ### A failed calling workflow
