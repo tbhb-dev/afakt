@@ -350,8 +350,13 @@ func (s *serviceProcess) start(
 
 	cmd.Env = []string{
 		"AFAKT_CONFIG=" + script.Getenv("AFAKT_CONFIG"),
-		// On a Mac, the server keeps its database and socket under HOME.
+		// On Linux and macOS the default database is under HOME.
 		"HOME=" + home,
+	}
+
+	if isWindows {
+		// Windows finds LocalAppData independently of HOME.
+		cmd.Env = append(cmd.Env, "AFAKT_STORAGE_ASSETS="+home)
 	}
 
 	logs, err := cmd.StderrPipe()

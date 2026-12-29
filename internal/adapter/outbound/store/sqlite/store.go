@@ -6,6 +6,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -30,23 +31,21 @@ func Open(ctx context.Context, path string) (Store, error) {
 	return store, nil
 }
 
-// Open opens the database in the folder, or one in memory if the server keeps nothing. It
-// returns the path of the database file, or "" for the one in memory. It needs the folder
-// that [Folder.Acquire] made, and doesn't check it again.
-func (f Folder) Open(ctx context.Context) (Store, string, error) {
-	path := ":memory:"
+var errNoFolder = errors.New(
+	"the server has no folder for its database: set HOME or AFAKT_STORAGE_ASSETS to an absolute path",
+)
 
-	if f.State != "" {
-		path = filepath.Join(f.State, databaseFile)
+// Open opens the database in the folder that [Folder.Acquire] prepared.
+func (f Folder) Open(ctx context.Context) (Store, string, error) {
+	if f.State == "" {
+		return Store{}, "", errNoFolder
 	}
+
+	path := filepath.Join(f.State, databaseFile)
 
 	store, err := Open(ctx, path)
 	if err != nil {
 		return store, "", fmt.Errorf("open store %s: %w", path, err)
-	}
-
-	if f.State == "" {
-		path = ""
 	}
 
 	return store, path, nil

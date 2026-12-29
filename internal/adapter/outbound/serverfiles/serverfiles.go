@@ -94,8 +94,8 @@ func New(log *slog.Logger) *Files {
 }
 
 // ForDatabase returns the files of a server's own database: the file at dbPath, and the
-// lock at lockPath if there is one. A server with no file, as with PostgreSQL or a
-// database in memory, has an empty dbPath and nothing to watch. Both files must exist.
+// lock at lockPath if there is one. Both files must exist. With PostgreSQL,
+// dbPath is empty and there are no database files to watch.
 func ForDatabase(log *slog.Logger, dbPath, lockPath string) (*Files, error) {
 	files := New(log)
 	if dbPath == "" {

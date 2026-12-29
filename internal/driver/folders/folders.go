@@ -26,8 +26,8 @@ type Assets struct {
 // Resolver finds the folders of this system.
 type Resolver struct{}
 
-// Resolve returns the host's folders. Windows leaves its own folders out unless
-// includeLocal is set.
+// Resolve returns the host's folders. On Windows, only the store needs a known
+// folder unless includeLocal is set.
 func (Resolver) Resolve(lookup Lookup, assets Assets, includeLocal bool) (Folders, error) {
 	return resolve(lookup, assets, includeLocal)
 }

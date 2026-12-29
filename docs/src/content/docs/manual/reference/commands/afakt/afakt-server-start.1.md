@@ -76,7 +76,7 @@ On shutdown, the server stops retrying saves of renewed `agy` and Codex sign-ins
 
 A server that's killed leaves its socket file behind. On Linux and macOS, the next server replaces that file if nothing answers on it, and if both the file and its folder are yours and the folder has mode `0700`. In any other folder, such as `/tmp`, it keeps the file and exits with an error, and you have to delete the file. If a program answers on the socket, the new server exits with `server-already-running`. For `link.sock`, it logs a warning instead of exiting.
 
-You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On a Mac, the database is on disk, so its records are still there after a restart. On Linux and Windows it's in memory, so stopping the server erases it, and the events in the built-in message bus too, unless you set `AFAKT_STORAGE_ASSETS` or, on Linux, `storage.assets` or `STATE_DIRECTORY`. [Files](#files) says where the database is.
+You can run the server on its own. Unless the options below name other services, it uses a built-in Temporal service, message bus, and database. On every system, the built-in database keeps its records on disk across restarts, and the message bus keeps its events. [Files](#files) names both places.
 
 The lock on PostgreSQL needs a connection without a connection pooler, such as PgBouncer. If `--postgres-url` leads through a pooler, set `--postgres-direct-url` to reach the same database and schema directly, and the server takes its lock there. Without it, the server takes no lock and leaves secrets unavailable, also to LLM profiles: it doesn't clean up after an interrupted write, and it doesn't prevent a second server from using the database. It logs one warning that names `AFAKT_POSTGRES_DIRECT_URL`, and does everything else as usual. If another server is updating the database, it then waits up to one minute for that.
 
@@ -86,7 +86,7 @@ On `SIGHUP`, the server goes on taking requests, and stops at the first moment w
 
 Log entries go to standard error, one JSON object per line. The `listening` entry shows the address, and `listening for the web UI` shows each address of the web UI.
 
-If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If the database is in memory, the signal ends the server. Windows doesn't have this signal.
+If the server doesn't answer, send it the signal `SIGQUIT` with `kill -QUIT PID`. The server writes a [stack dump](#files), which says what each of its parts is doing. It then logs `stack-dump` with the file's name, and goes on running. In a terminal, Ctrl-\\ sends the same signal. The dump has the names of functions and files, and no values from the server's memory. If you use PostgreSQL without a server folder, the signal ends the server. Windows doesn't have this signal.
 
 `GET /readyz` returns status 200 when the server is ready. It returns 503 while the database file, its lock file, `server.sock`, or (when the server has a path for it and allows Unix sockets) `link.sock` is missing, failed to open, or while another file is in its place. A log entry with the file's name follows within 15 seconds. After you move the original file back, the server is ready again. If you deleted it or it failed to open, restart the server. `GET /healthz` returns status 200 while the server can handle a request, and `pid` in its JSON is the server's process ID.
 
@@ -344,7 +344,15 @@ An option takes precedence over its variable, and a variable takes precedence ov
 ## Files
 
 `~/Library/Application Support/dev.afakt/run/server.db`
-: The built-in database on a Mac, with its lock file `server.db.lock` beside it. It needs an absolute `HOME`. If `HOME` and `AFAKT_STORAGE_ASSETS` both lack a value, the database is in memory.
+: The built-in database on a Mac. This path needs an absolute `HOME`.
+
+`~/.local/state/afakt/server.db`
+: The built-in database on Linux. An absolute `XDG_STATE_HOME` replaces `~/.local/state`. The first folder in `STATE_DIRECTORY` takes precedence over both. If you set `storage.assets`, the database is in `run/server.db` under that folder. `AFAKT_STORAGE_ASSETS` overrides every other setting for the database folder.
+
+`%LOCALAPPDATA%\afakt\server\server.db`
+: The built-in database on Windows. The server asks Windows for the folder for local data. Only `AFAKT_STORAGE_ASSETS` moves the database.
+
+The server keeps `server.db.lock`, `sign-ins` and its stack dumps beside the database. If it can't find a folder for the database, it refuses to start. Set `HOME` on Linux or macOS, or set `AFAKT_STORAGE_ASSETS` on any system. Use an absolute path. With `--postgres-url`, the server can run without a folder.
 
 `~/Library/Application Support/dev.afakt/run/nats/`
 : The streams of the built-in NATS. A server with a folder for data keeps it there, also on Linux and Windows, and with `--postgres-url`. The one stream, `AFAKT_EXTERNAL_EVENTS`, is for events from outside afakt, such as webhooks from GitHub, and holds them for up to three days, in at most 64 MiB. afakt doesn't publish to it yet. A server without a folder uses a temporary one, which a stop removes. A server that's killed leaves it behind, as `afakt-nats-` and a number in the folder for temporary files. To erase the events, stop the server and delete `nats/`.

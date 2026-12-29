@@ -39,7 +39,7 @@ The server can use a separate NATS server as its message bus. That server can st
 
 ## Effect
 
-`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal, a restart loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
+`/readyz` answers 503. afakt doesn't send messages through NATS yet, and the rest of the server still works. After a long outage, this lasts until something restarts the server. With the built-in Temporal and no folder for its history, a restart loses [the agent launches and their results](agent-result-lost.md). Severity is 4, because people lose that work.
 
 In the Docker deployment, an update can make it worse. The updater also installs a newer release on a server that isn't healthy. If NATS is still away, neither the new version nor the old one [can start](service-down-at-start.md), and the server is down until NATS is back. This comes from reading the code.
 
@@ -72,7 +72,7 @@ If NATS stops answering without closing the connection, the server can go on try
 
 1. In the Docker deployment, run `systemctl stop afakt-update.timer`, so that no update replaces the server while NATS is away.
 2. Bring NATS back, and wait about 10 seconds. If `/readyz` shows `"nats":true`, go to step 5. In the Docker deployment, nothing outside the container can reach `/readyz`. Wait about a minute instead, and run `sudo docker compose -f /etc/afakt/server/compose.yaml ps`. If the server is `healthy`, go to step 5.
-3. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it also loses [the agent launches and their results](agent-result-lost.md). On Linux and Windows, it erases the built-in database if that's in memory.
+3. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal and no folder for its history, it also loses [the agent launches and their results](agent-result-lost.md).
 4. Restart the server. It can't start until NATS answers.
 5. In the Docker deployment, run `systemctl start afakt-update.timer`. If an update failed because of the outage, delete `/etc/afakt/server/failed-tag` first, or the updater skips that release.
 

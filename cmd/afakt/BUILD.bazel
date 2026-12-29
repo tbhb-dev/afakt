@@ -91,6 +91,9 @@ oci_image(
     name = "server",
     base = "@distroless",
     entrypoint = ["/afakt-server"],
+    # Nothing else in the container is writable. Kubernetes gives the volume to
+    # root, and the server refuses a folder of another user, so it makes its own.
+    env = {"STATE_DIRECTORY": "/var/lib/afakt/state"},
     labels = ":labels",
     target_compatible_with = ["@platforms//os:linux"],
     tars = [":server_layer"],

@@ -1,7 +1,7 @@
 ---
 type: Fault
 title: Temporal loses an agent launch's result
-description: Temporal no longer has the history of a launch. The built-in one deletes it after 24 hours, and loses it when the server stops.
+description: Temporal no longer has the history of a launch. The built-in one deletes it after 24 hours. Without a folder, it loses it when the server stops.
 x-afakt-id: 01mas3q4txecgtqwv6j21kam8q
 x-afakt-fault-status: approved
 generated:
@@ -45,7 +45,7 @@ Nobody can read what the agent wrote or how it ended. afakt removes the run's wo
 ## Cause
 
 - **The retention period ends.** The built-in Temporal deletes a launch's history about 24 hours after the launch ends, even if the server keeps running. Another Temporal service does so after the retention period of its namespace. This comes from reading the code.
-- **A server with the built-in Temporal stops or [crashes](server-crash.md).** This Temporal keeps its history only in memory, so after a restart it doesn't know any earlier launch. Reproduced at `3d2074c6e` on Linux with the real server and a worker that used a stand-in for the harness: the result of a finished launch was there before the restart and gone after it.
+- **A server without a folder for the built-in Temporal stops or [crashes](server-crash.md).** The history is then only in memory, so after a restart it doesn't know any earlier launch. Reproduced at `3d2074c6e` on Linux with the real server and a worker that used a stand-in for the harness: the result of a finished launch was there before the restart and gone after it.
 
 Probability is 4, because the built-in Temporal deletes every finished launch after a day.
 
@@ -69,7 +69,7 @@ The server reports that it doesn't know the launch. It doesn't start the launch 
 
 **After the retention period:** leave the worker alone. Send the request again if you still want the work. That starts a second run.
 
-**After a restart of a server with the built-in Temporal:** its address and namespace are new, so each worker has to restart too. That ends a run that the worker still has, but nobody could read that run's result anyway.
+**After a restart of a server that kept the history in memory:** its address is new, so each worker has to restart too. That ends a run that the worker still has, but nobody could read that run's result anyway.
 
 1. Read `temporal` and `namespace` in the server's log.
 2. Start the worker again with these values as `--temporal-address` and `--temporal-namespace`. For a remote worker, [restart the SSH forward](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#connecting-a-remote-mac-worker) first, and keep the forward's address.

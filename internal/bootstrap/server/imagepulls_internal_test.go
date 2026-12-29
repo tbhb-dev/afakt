@@ -81,7 +81,7 @@ func imageTokenService(
 ) *secrets.Service {
 	t.Helper()
 
-	store, _, err := sqlite.Folder{State: "", Log: nil}.Open(t.Context())
+	store, _, err := sqlite.Folder{State: t.TempDir(), Log: nil}.Open(t.Context())
 	requireOK(t, err)
 	t.Cleanup(func() { _ = store.Close() })
 

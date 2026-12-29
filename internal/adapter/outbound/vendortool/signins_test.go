@@ -70,7 +70,6 @@ func signInCases(root string) map[string]signInCase {
 		}, false, false, nil},
 		"postgres":           {fine, false, true, secrets.ErrPostgres},
 		"postgres no folder": {fine, true, true, secrets.ErrPostgres},
-		"memory":             {fine, true, false, secrets.ErrMemoryDatabase},
 	}
 }
 
@@ -110,7 +109,7 @@ func checkSignIns(t *testing.T, name, store, left, root string, test signInCase)
 		t.Errorf("%s: the error names a path: %v", name, err)
 	}
 
-	// Without a database on disk, there's no folder to sweep.
+	// A PostgreSQL server with a folder sweeps it too.
 	swept := store != ""
 	checkLeft(t, name, left, swept, logs.String())
 }

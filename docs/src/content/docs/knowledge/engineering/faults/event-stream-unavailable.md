@@ -68,7 +68,7 @@ It logs the error and runs without trying again. It never asks for more copies o
 ### What to do
 
 1. Repair what the `error` names. For the built-in NATS, `nats` in the server's folder has to be a folder that the server's user can write to. Deleting it also deletes the events that it has. For a NATS server outside, turn on JetStream, and give the server's account the rights and the storage.
-2. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it also loses [the agent launches and their results](agent-result-lost.md). On Linux and Windows, it erases the built-in database if that's in memory.
+2. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. If the server has no folder for data, it also loses [the agent launches and their results](agent-result-lost.md) in the built-in Temporal.
 3. Restart the server. If it logs the message again, the cause is still there.
 
 ### Not built yet

@@ -41,7 +41,7 @@ By default, one process runs the API, the built-in Temporal, the message bus, an
 
 ## Effect
 
-No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its data only in memory. A crash [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people lose that work. With a separate Temporal service, as in the Docker deployment, the launches stay.
+No API and no new agent launches until the server starts again. The [model requests of running agents](server-away-during-request.md) fail too. The built-in Temporal keeps its history in the server's folder for data. A server without such a folder has it only in memory, and a crash [loses its agent launches and their results](agent-result-lost.md). Severity is 4 because people then lose that work. With a separate Temporal service, as in the Docker deployment, the launches stay.
 
 A server with the built-in NATS and no folder for its data also leaves the temporary folder of NATS behind, as `afakt-nats-` and a number.
 
