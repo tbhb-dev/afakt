@@ -17,6 +17,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
+// deployment is the ID of the database in these tests.
+const deployment = "deployment"
+
 // counted records how many writes began, which every refusal has to avoid.
 type counted struct {
 	content.Records
@@ -24,7 +27,7 @@ type counted struct {
 	began, completed int
 }
 
-func (*counted) DeploymentID(context.Context) (string, error) { return "deployment", nil }
+func (*counted) DeploymentID(context.Context) (string, error) { return deployment, nil }
 
 func (c *counted) BeginContent(context.Context, workload.Content) error {
 	c.began++

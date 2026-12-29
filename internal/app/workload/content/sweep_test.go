@@ -37,7 +37,7 @@ func (r *expiring) DeletingContent(context.Context, string) ([]workload.Content,
 	return nil, nil
 }
 
-func (r *expiring) DeploymentID(context.Context) (string, error) { return "deployment", nil }
+func (r *expiring) DeploymentID(context.Context) (string, error) { return deployment, nil }
 
 // nothing is an object store without any message.
 type nothing struct{ content.Objects }
@@ -118,4 +118,52 @@ func TestStartSweepsWithTheLock(t *testing.T) {
 	var none *content.Service
 
 	none.Start(t.Context(), slog.Default(), nil, true)()
+}
+
+// stuck is a database with content to delete from a store that's down.
+type stuck struct {
+	content.Records
+
+	rows []workload.Content
+}
+
+func (*stuck) DeploymentID(context.Context) (string, error) { return deployment, nil }
+
+func (*stuck) ExpiredContent(context.Context, time.Time, time.Time, string) ([]string, error) {
+	return nil, nil
+}
+
+func (s *stuck) DeletingContent(_ context.Context, after string) ([]workload.Content, error) {
+	if after != "" {
+		return nil, nil
+	}
+
+	return s.rows, nil
+}
+
+type down struct{ nothing }
+
+func (down) Remove(context.Context, string, string) error { return errDown }
+
+// A sweep's error says each cause once, so that more expired content doesn't
+// make it another error.
+func TestSweepSaysEachCauseOnce(t *testing.T) {
+	t.Parallel()
+
+	var first, second workload.Content
+
+	first.ID, second.ID = "first", "second"
+	records := &stuck{nil, []workload.Content{first}}
+	service := content.New(records, "project", time.Now)
+	service.Connect(down{nothing{nil}})
+
+	one := service.Sweep(t.Context())
+
+	records.rows = append(records.rows, second)
+	two := service.Sweep(t.Context())
+
+	if !errors.Is(one, errDown) || two == nil || one.Error() != two.Error() ||
+		!strings.Contains(one.Error(), "delete first") {
+		t.Errorf("got %v, then %v", one, two)
+	}
 }

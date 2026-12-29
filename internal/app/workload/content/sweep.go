@@ -86,10 +86,31 @@ func (s *Service) Sweep(ctx context.Context) error {
 	return errors.Join(s.mark(ctx), s.remove(ctx), s.leftovers(ctx))
 }
 
+// failures keeps one error for each cause, with the first content that met it.
+// Records come in the order of their IDs, so that the text of a sweep's error
+// changes only when a cause does, and not as more content expires.
+type failures struct {
+	causes map[string]bool
+	errs   []error
+}
+
+func (f *failures) add(what, name string, err error) {
+	if err == nil || f.causes[err.Error()] {
+		return
+	}
+
+	if f.causes == nil {
+		f.causes = map[string]bool{}
+	}
+
+	f.causes[err.Error()] = true
+	f.errs = append(f.errs, fmt.Errorf("%s %s: %w", what, name, err))
+}
+
 func (s *Service) mark(ctx context.Context) error {
 	var (
-		after    string
-		failures []error
+		after  string
+		failed failures
 	)
 
 	now := s.now()
@@ -98,14 +119,11 @@ func (s *Service) mark(ctx context.Context) error {
 	for {
 		page, err := s.records.ExpiredContent(ctx, now, before, after)
 		if err != nil || len(page) == 0 {
-			return errors.Join(append(failures, err)...)
+			return errors.Join(append(failed.errs, err)...)
 		}
 
 		for _, id := range page {
-			err = s.records.MarkContent(ctx, id, now, before)
-			if err != nil {
-				failures = append(failures, fmt.Errorf("mark %s: %w", id, err))
-			}
+			failed.add("mark", id, s.records.MarkContent(ctx, id, now, before))
 		}
 
 		after = page[len(page)-1]
@@ -114,14 +132,14 @@ func (s *Service) mark(ctx context.Context) error {
 
 func (s *Service) remove(ctx context.Context) error {
 	var (
-		after    string
-		failures []error
+		after  string
+		failed failures
 	)
 
 	for {
 		page, err := s.records.DeletingContent(ctx, after)
 		if err != nil || len(page) == 0 {
-			return errors.Join(append(failures, err)...)
+			return errors.Join(append(failed.errs, err)...)
 		}
 
 		for _, content := range page {
@@ -130,9 +148,7 @@ func (s *Service) remove(ctx context.Context) error {
 				err = s.records.RemoveContent(ctx, content.ID)
 			}
 
-			if err != nil {
-				failures = append(failures, fmt.Errorf("delete %s: %w", content.ID, err))
-			}
+			failed.add("delete", content.ID, err)
 		}
 
 		after = page[len(page)-1].ID

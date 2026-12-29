@@ -100,20 +100,19 @@ func (s *Service) leftovers(ctx context.Context) error {
 		return fmt.Errorf("look for leftovers: %w", err)
 	}
 
-	var failures []error
+	var failed failures
 
 	for _, metadata := range forgotten {
-		failures = append(failures, s.removeForgotten(ctx, metadata))
+		failed.add("remove the leftover", metadata.Name, s.removeForgotten(ctx, metadata))
 	}
 
 	orphans, err := s.orphans(ctx, names.live)
-	failures = append(failures, err)
 
 	for _, nuid := range orphans {
-		failures = append(failures, s.removeOrphan(ctx, &names, nuid))
+		failed.add("remove the leftover chunks of", nuid, s.removeOrphan(ctx, &names, nuid))
 	}
 
-	return errors.Join(failures...)
+	return errors.Join(append(failed.errs, err)...)
 }
 
 // removeForgotten removes an object whose record is gone, such as one of a
