@@ -124,7 +124,7 @@ This adds five [types](../../engineering/architecture/secrets/types.md#types):
 | `http-token` | One token | The ones on the secret's record |
 | `github-token` | A fine-grained or classic token for GitHub | `github.com` and `api.github.com` |
 | `github-app` | `appId` and `privateKeyBase64` | The same |
-| [`ssh-key`](signing.md#the-secret-type-ssh-key) | One Ed25519 key that the server created | None. The server signs with it, and never sends it |
+| [`ssh-key`](signing.md#the-secret-type-ssh-key) | One private key: Ed25519, ECDSA, or RSA | None. The server signs with it, and never sends it |
 
 - **`http-basic` and `http-token` need their hosts** when a person creates them, for example `--host npm.example.com` (the option's name is open). Nobody can change them afterward, so the value can't go to another host later.
 - **A `github-token` doesn't say what its token may do,** and afakt doesn't ask GitHub. The entry is the limit, also for [a token that could write](security.md#a-token-with-more-rights).
