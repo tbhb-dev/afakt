@@ -583,8 +583,8 @@ func runWorker(
 	cfg.Source, cfg.WorkerName = source, name
 	cfg.TemporalAddress, cfg.TemporalNamespace = server.Temporal, server.Namespace
 
-	options := connect(ctx, settings(folder), mac, cfg, log)
-	options.Harness.Run = standInHarness(options.Harness.Run, started, release)
+	options, harness := connect(ctx, settings(folder), mac, cfg, log)
+	harness.Run = standInHarness(harness.Run, started, release)
 
 	polls, stop := context.WithCancel(ctx)
 	t.Cleanup(stop)

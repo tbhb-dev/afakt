@@ -12,8 +12,9 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/worker",
     visibility = ["//:__subpackages__"],
     deps = [
-        "//internal/adapter/inbound/httpapi",
+        "//internal/adapter/inbound/health",
         "//internal/adapter/inbound/temporalworker",
+        "//internal/adapter/inbound/temporalworker/agentlaunches",
         "//internal/adapter/outbound/hostresources",
         "//internal/adapter/outbound/serverapi",
         "//internal/adapter/outbound/workeridentity",

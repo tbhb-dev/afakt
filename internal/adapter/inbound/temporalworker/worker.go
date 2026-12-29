@@ -16,8 +16,6 @@ import (
 	sdklog "go.temporal.io/sdk/log"
 
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/workflow"
-	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 // Slot is the place that a worker has for one workload at a time.
@@ -26,17 +24,29 @@ type Slot interface {
 	Wait(ctx context.Context, log func(string, ...any), worker string) error
 }
 
+// Registry takes what a poller runs.
+type Registry interface {
+	RegisterWorkflow(wf any)
+	RegisterActivity(act any)
+}
+
+// Work is what a named worker takes from one task queue. Its caller says what that is.
+type Work struct {
+	Queue    string
+	Register func(Registry)
+}
+
 // Options describe a named worker and the Temporal that it polls.
 type Options struct {
 	Name, Version      string
 	Address, Namespace string
 
-	Slot    Slot
-	Harness *activities.AgentHarness
-	Log     *slog.Logger // Gets each line after the first wait for the slot.
+	Slot Slot
+	Work Work
+	Log  *slog.Logger // Gets each line after the first wait for the slot.
 }
 
-// Run waits for the slot, and then takes launches from Temporal until serve returns. The
+// Run waits for the slot, and then takes work from Temporal until serve returns. The
 // context of serve also ends with a fatal error of Temporal or of the slot. log gets only
 // the lines of the first wait. If the slot says that the worker takes no launches, Run
 // only calls serve, and never reaches Temporal.
@@ -53,8 +63,7 @@ func Run(
 }
 
 type poller interface {
-	RegisterWorkflow(wf any)
-	RegisterActivity(act any)
+	Registry
 	Start() error
 	Stop()
 }
@@ -106,7 +115,7 @@ func run(
 	return nil
 }
 
-// poll takes launches until serve returns, and then waits for the one that still runs.
+// poll takes work until serve returns, and then waits for the one that still runs.
 func poll(
 	ctx context.Context, conn client.Client, opts Options, serve func(context.Context) error,
 	newPoller func(client.Client, string, worker.Options) poller,
@@ -123,18 +132,16 @@ func poll(
 		return err
 	}
 
-	queue := workflow.WorkerQueue(opts.Name)
-	launches := newPoller(conn, queue, pollOpts)
-	launches.RegisterWorkflow(workflow.AgentLauncher)
-	launches.RegisterActivity(opts.Harness)
+	polled := newPoller(conn, opts.Work.Queue, pollOpts)
+	opts.Work.Register(polled)
 
-	err = launches.Start()
+	err = polled.Start()
 	if err != nil {
 		return fmt.Errorf("start Temporal worker: %w", err)
 	}
-	defer launches.Stop()
+	defer polled.Stop()
 
-	opts.Log.InfoContext(ctx, "polling Temporal", "task_queue", queue)
+	opts.Log.InfoContext(ctx, "polling Temporal", "task_queue", opts.Work.Queue)
 
 	serveErr := serve(serveCtx)
 

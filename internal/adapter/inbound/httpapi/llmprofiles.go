@@ -16,6 +16,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -161,7 +162,7 @@ func viewProfile(ctx context.Context, projectID string, service LLMProfileServic
 
 		// The answer gets ServeListener's usual time once the wait is over.
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(llmprofile.LoadLimit + timeout))
+			SetWriteDeadline(time.Now().Add(llmprofile.LoadLimit + health.Timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the view of an LLM profile", "", err}
 		}

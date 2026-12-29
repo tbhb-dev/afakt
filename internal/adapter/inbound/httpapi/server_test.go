@@ -23,6 +23,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 )
 
@@ -63,7 +64,7 @@ func (f fakeFiles) Watch(service context.Context, _ time.Duration) {
 func newAPI(host, socket string) (*httpapi.Server, chan struct{}, chan struct{}) {
 	api, busy, held := new(httpapi.Server), make(chan struct{}), make(chan struct{})
 	api.Version, api.Host, api.Socket = apiVersion, host, socket
-	api.Requests, api.Checks = new(httpapi.Requests), httpapi.Checks{}
+	api.Requests, api.Checks = new(httpapi.Requests), health.Checks{}
 	api.Files = fakeFiles{nil, make(chan context.Context, 1), make(chan struct{})}
 	api.Webhook = http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		busy <- struct{}{}

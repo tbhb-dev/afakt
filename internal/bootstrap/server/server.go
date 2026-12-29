@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/web"
@@ -227,7 +228,7 @@ func newAPI(cfg config.Config, files *serverfiles.Files) (*httpapi.Server, error
 	api.Host, api.Port = cfg.Server.API, cfg.Port
 	api.WebAddresses = cfg.Server.WebListen()
 	api.Socket, api.Runtime = cfg.Server.Socket, cfg.Folders.Runtime
-	api.Requests, api.Checks, api.Files = new(httpapi.Requests), httpapi.Checks{}, files
+	api.Requests, api.Checks, api.Files = new(httpapi.Requests), health.Checks{}, files
 
 	var err error
 
@@ -326,7 +327,7 @@ func ensureStreams(ctx context.Context, log *slog.Logger, bus nats.Bus) {
 // modelOptions say where the server takes model requests from local workloads, and the
 // parts of other adapters that the listener uses.
 func modelOptions(
-	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks httpapi.Checks,
+	cfg config.Config, requests *httpapi.Requests, files *serverfiles.Files, checks health.Checks,
 	repositories supervisorlink.Repositories,
 ) supervisorlink.Options {
 	return supervisorlink.Options{

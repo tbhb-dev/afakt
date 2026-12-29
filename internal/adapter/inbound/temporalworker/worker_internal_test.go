@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -19,10 +18,7 @@ import (
 	"go.temporal.io/sdk/worker"
 	"pgregory.net/rapid"
 
-	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/workflow"
-	"go.tbhb.dev/afakt/internal/workflow/activities"
 )
 
 const (
@@ -56,6 +52,14 @@ func (w *fakePoller) Start() error {
 	w.events <- "start"
 
 	return w.startErr
+}
+
+// testWork stands in for what a caller of the poller registers.
+func testWork() Work {
+	return Work{Queue: "agents/alpha", Register: func(registry Registry) {
+		registry.RegisterWorkflow("workflow")
+		registry.RegisterActivity("activity")
+	}}
 }
 
 type stopCase struct {
@@ -137,17 +141,6 @@ func (p *stopProbe) serve(
 		return errFakeServe
 	case "fatal-sdk":
 		p.gotOpts.OnFatalError(errFakeFatal)
-	case "active-cancel":
-		harness, _ := p.poller.act.(*activities.AgentHarness)
-		launch := agent.Launch{
-			LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: testWorker,
-			Harness: "claude", LLMProfile: "claude-code:primary",
-			ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "hi", TimeLimitSeconds: 60,
-		}
-
-		go cancel()
-
-		_, _ = harness.RunHarness(ctx, launch) // It returns only once canceled.
 	default:
 		cancel()
 	}
@@ -185,10 +178,8 @@ func TestWorkerStop(t *testing.T) {
 			Address:   "127.0.0.1:7233",
 			Namespace: "ns",
 			Slot:      &probe,
-			Harness: &activities.AgentHarness{
-				Worker: testWorker, Run: untilCanceled, Beat: 0,
-			},
-			Log: slog.New(slog.NewTextHandler(&later, nil)),
+			Work:      testWork(),
+			Log:       slog.New(slog.NewTextHandler(&later, nil)),
 		}
 		serve := func(serveCtx context.Context) error {
 			return probe.serve(ctx, serveCtx, scenario.name, cancel)
@@ -230,15 +221,6 @@ func assertLogs(trial *rapid.T, first, later string, events []string) {
 	}
 }
 
-// untilCanceled is a launch that has no workload to look up.
-func untilCanceled(ctx context.Context, _ agent.Launch) agent.Result {
-	<-ctx.Done()
-
-	var result agent.Result
-
-	return result
-}
-
 func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
 	if name == caseWaitFail {
 		return
@@ -255,16 +237,13 @@ func assertPollerState(trial *rapid.T, name, ver string, probe *stopProbe) {
 }
 
 func assertPollerRegistered(trial *rapid.T, name string, probe *stopProbe) {
-	harness, isHarness := probe.poller.act.(*activities.AgentHarness)
-	wfMatch := reflect.ValueOf(probe.poller.wf).Pointer() ==
-		reflect.ValueOf(workflow.AgentLauncher).Pointer()
 	actSlots := probe.gotOpts.Tuner.GetActivityTaskSlotSupplier()
 
 	if probe.queue != "agents/alpha" ||
 		probe.gotOpts.MaxHeartbeatThrottleInterval != 10*time.Second ||
 		!probe.gotOpts.DisableEagerActivities ||
 		actSlots.MaxSlots() != 1 || actSlots.TryReserveSlot(nil) != nil ||
-		!wfMatch || !isHarness || harness.Worker != testWorker {
+		probe.poller.wf != "workflow" || probe.poller.act != "activity" {
 		trial.Fatalf("%s: queue=%q throttle=%v", name, probe.queue,
 			probe.gotOpts.MaxHeartbeatThrottleInterval)
 	}

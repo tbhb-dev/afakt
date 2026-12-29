@@ -11,6 +11,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
@@ -51,7 +52,7 @@ func submitLaunch(
 		}
 
 		err = http.NewResponseController(writer).
-			SetWriteDeadline(time.Now().Add(app.SubmitLimit + timeout))
+			SetWriteDeadline(time.Now().Add(app.SubmitLimit + health.Timeout))
 		if err != nil {
 			return 0, nil, &profileError{"extend the launch response deadline", "", err}
 		}

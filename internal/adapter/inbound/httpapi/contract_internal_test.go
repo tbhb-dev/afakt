@@ -23,6 +23,7 @@ import (
 	"time"
 
 	serverv1 "go.tbhb.dev/afakt/api/server/v1"
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
@@ -182,7 +183,7 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
-	server.Requests, server.Checks = new(Requests), Checks{}
+	server.Requests, server.Checks = new(Requests), health.Checks{}
 	server.Webhook = http.NotFoundHandler()
 	recorder := httptest.NewRecorder()
 

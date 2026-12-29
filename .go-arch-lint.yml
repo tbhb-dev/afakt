@@ -149,9 +149,11 @@ components:
   supervisor_test: {in: internal/adapter/supervisor/supervisortest}
   # inbound adapters, one each
   in_httpapi: {in: internal/adapter/inbound/httpapi}
+  in_health: {in: internal/adapter/inbound/health}
   in_llmproxy: {in: internal/adapter/inbound/llmproxy}
   in_supervisorlink: {in: internal/adapter/inbound/supervisorlink}
   in_temporalworker: {in: internal/adapter/inbound/temporalworker}
+  in_temporalworker_agents: {in: internal/adapter/inbound/temporalworker/agentlaunches}
   in_temporalworker_server: {in: internal/adapter/inbound/temporalworker/servertest}
   in_web: {in: internal/adapter/inbound/web}
   in_webhook: {in: internal/adapter/inbound/webhook}
@@ -464,17 +466,25 @@ deps:
                   guest_hostconn, guest_tasklog, s_guestconn, api_guest]
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
+  in_health: {mayDependOn: [in_health]}
   in_httpapi:
-    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
+    mayDependOn: [in_httpapi, in_health, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
   in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders,
                                     domain_worker, domain_typeid, app_workers, api_server, s_wirecheck]}
+  # The worker's generic part, like the code for workloads, never imports code for agents: its
+  # list has no domain_agent, app_agent, workflow or activities. in_temporalworker_agents is
+  # the one exception.
   in_temporalworker:
-    mayDependOn: [in_temporalworker, domain_agent, domain_workload, workflow, activities]
+    mayDependOn: [in_temporalworker, domain_workload]
     canUse: [temporal_sdk, rapid]  # Only a test can use rapid.
+  # The named exception: what a worker registers for launches of agents. Part 5 of the split
+  # of workloads from agents removes it.
+  in_temporalworker_agents:
+    mayDependOn: [in_temporalworker_agents, in_temporalworker, workflow, activities]
   in_temporalworker_server:
     mayDependOn: [in_temporalworker, domain_agent, domain_typeid, domain_workload, app_agent,
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
@@ -780,7 +790,7 @@ deps:
                   domain_llm, domain_llmprofile, domain_network, domain_ownership, domain_secret,
                   domain_agent, domain_worker, domain_workload, app_agent, app_workers,
                   app_llmgateway, app_llmprofiles, app_ownership, app_secrets, config, s_idbytes,
-                  in_httpapi, in_web, in_webhook,
+                  in_health, in_httpapi, in_web, in_webhook,
                   out_temporalserver, out_sqlite, out_postgres,
                   out_nats, out_secretstore, out_imagecache, out_vmimage, out_vmimagetest, out_releasebundle,
                   out_vmprovider_local, out_secretstoretest, out_vendortool, out_secretprovider_agylogin,
@@ -808,6 +818,7 @@ deps:
                   driver_signals, out_gitbundle, out_hostresources, out_llmlink, out_terminaltool, out_vmprovider,
                   out_vmprovider_local, s_faults, drv_folders, boot_localworkload, out_vmprovidertest]
   boot_worker:
-    mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
-                  boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
-                  out_temporalserver, app_workerreport, out_workeridentity, out_hostresources, s_testkit]
+    mayDependOn: [config, in_health, in_temporalworker, in_temporalworker_agents, app_agent, app_workload,
+                  activities, boot_localworkload, boot_worker, domain_agent, domain_worker, drv_files,
+                  driver_programs_host, out_serverapi, out_temporalserver, app_workerreport,
+                  out_workeridentity, out_hostresources, s_testkit]

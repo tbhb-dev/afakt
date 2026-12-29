@@ -12,6 +12,7 @@ go_library(
     importpath = "go.tbhb.dev/afakt/internal/bootstrap/server",
     visibility = ["//:__subpackages__"],
     deps = [
+        "//internal/adapter/inbound/health",
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/supervisorlink",
         "//internal/adapter/inbound/web",
@@ -78,6 +79,7 @@ go_test(
         "//ci/run:__pkg__",
     ],
     deps = [
+        "//internal/adapter/inbound/health",
         "//internal/adapter/inbound/httpapi",
         "//internal/adapter/inbound/llmproxy",
         "//internal/adapter/inbound/supervisorlink",

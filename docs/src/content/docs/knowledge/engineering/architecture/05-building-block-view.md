@@ -94,6 +94,8 @@ Services and containers start `afakt-server` and `afakt-worker` directly. In the
 | Warm pool | Keeps booted VMs ready to claim (proposed). The design omits a macOS pool because attaching disks after boot is slow. See [Workload lifecycle](workloads/lifecycle.md). |
 | Telemetry endpoint | Receives and limits harness telemetry, and replaces the identity the workload reports with its assigned identity (proposed). |
 
+On `main`, the life of a poller is generic: it dials Temporal, polls, and stops. The composition root says what to register. `internal/adapter/inbound/temporalworker` doesn't import code for agents. Today there's one registration, `AgentLauncher` with its activities, in `temporalworker/agentlaunches`. It's the one exception in `.go-arch-lint.yml`, until the workload runner replaces it. The server's API and the worker serve `/healthz` and `/readyz` through `internal/adapter/inbound/health`, which puts only the program's state into an answer.
+
 ## Workload supervisor components (level 2)
 
 ![Workload supervisor components](diagrams/structurizr-supervisor.svg)

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/workload"
@@ -68,7 +69,7 @@ type Server struct {
 	}
 
 	Requests *Requests
-	Checks   Checks
+	Checks   health.Checks
 	Files    Files
 }
 
@@ -257,7 +258,7 @@ func (s *Server) serveAll(
 	}
 
 	for _, listener := range web {
-		go func() { done <- serve(ctx, log, listener, httpServer(s.Web), "listening for the web UI") }()
+		go func() { done <- health.Run(ctx, log, listener, health.Server(s.Web), "listening for the web UI") }()
 	}
 
 	var result error

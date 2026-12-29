@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"go.tbhb.dev/afakt/internal/adapter/inbound/health"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/httpapi"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/llmproxy"
 	"go.tbhb.dev/afakt/internal/adapter/inbound/supervisorlink"
@@ -420,7 +421,7 @@ func serveModels(
 
 	gateway := newGateway(log, llmprofiles.New(store, store, service), upstream, nil)
 	opts := modelOptions(
-		cfg, requests, serverfiles.New(log), httpapi.Checks{}, new(reached),
+		cfg, requests, serverfiles.New(log), health.Checks{}, new(reached),
 	)
 	opts.Reports = reports
 	stop := supervisorlink.Start(t.Context(), log, opts, gateway)
@@ -603,7 +604,7 @@ func TestNoGateway(t *testing.T) {
 
 	cfg := listenerConfig("127.0.0.1", "")
 	cfg.Folders.Link = filepath.Join(stateFolder(t), "link.sock")
-	log, checks := slog.Default(), httpapi.Checks{}
+	log, checks := slog.Default(), health.Checks{}
 	opts := modelOptions(cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached))
 
 	defer supervisorlink.Start(t.Context(), log, opts, nil)()
@@ -661,7 +662,7 @@ func TestNoModels(t *testing.T) {
 		cfg.Folders.Link = test.link
 		cfg.Server.UnauthenticatedBinds = cfg.Server.UnauthenticatedBinds[:test.binds]
 
-		gateway, checks := newGateway(log, nil, provider(), nil), httpapi.Checks{}
+		gateway, checks := newGateway(log, nil, provider(), nil), health.Checks{}
 		stop := supervisorlink.Start(t.Context(), log, modelOptions(
 			cfg, new(httpapi.Requests), serverfiles.New(log), checks, new(reached),
 		), gateway)

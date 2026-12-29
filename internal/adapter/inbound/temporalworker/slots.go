@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Tony Burns
 
-// Package temporalworker takes a named worker's launches from Temporal, one at a time.
+// Package temporalworker takes a named worker's work from Temporal, one task at a time.
+// Its caller says which queue, and what to register on it.
 package temporalworker
 
 import (

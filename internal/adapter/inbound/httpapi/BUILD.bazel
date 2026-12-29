@@ -25,6 +25,7 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//api/server/v1",
+        "//internal/adapter/inbound/health",
         "//internal/app/agent",
         "//internal/app/secrets",
         "//internal/domain/agent",
@@ -61,6 +62,7 @@ go_test(
     embed = [":httpapi"],
     deps = [
         "//api/server/v1",
+        "//internal/adapter/inbound/health",
         "//internal/app/agent",
         "//internal/app/secrets",
         "//internal/domain/agent",
