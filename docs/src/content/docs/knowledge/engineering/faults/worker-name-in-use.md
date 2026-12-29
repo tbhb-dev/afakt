@@ -15,7 +15,7 @@ x-afakt-fault-probability: 2
 x-afakt-fault-criticality: 4
 x-afakt-fault-evidence: reproduced
 x-afakt-tests:
-  - test: "internal/bootstrap/server/workers_internal_test.go#TestRemovedWorkerReport"
+  - test: "internal/bootstrap/server/server_internal_test.go#TestRemovedWorkerReport"
     shows: stand-in
   - test: "test/e2e/afakt/workers_test.go#TestWorkerRemove"
     shows: real-service

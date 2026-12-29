@@ -40,10 +40,12 @@ func (r *refusals) news(identifier, code string) bool {
 	return true
 }
 
-// accepted forgets the refusal of a worker whose report worked.
+// accepted forgets the refusal of a worker whose report worked, and the one from before
+// anybody read whose report it was. Reports get through again, so the next is news.
 func (r *refusals) accepted(identifier string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	delete(r.last, identifier)
+	delete(r.last, "")
 }

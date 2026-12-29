@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -175,6 +176,61 @@ func TestPooledStart(t *testing.T) {
 		stop()
 		requireOK(t, <-done)
 	}
+}
+
+// checkWorkerRoutes asks each route of workers about studio, which has reported to a
+// server with the lock. A server without it refuses them all.
+func checkWorkerRoutes(t *testing.T, socket string, sole bool) {
+	t.Helper()
+
+	const list, one = "/api/v1/workers", "/api/v1/workers/studio"
+
+	api := clientTransport(t, unixNetwork, socket)
+	expect := func(method, path, match string, status int) string {
+		if !sole {
+			status = http.StatusServiceUnavailable
+		}
+
+		tag, got := workerExchange(t.Context(), t, api, method, path, match)
+		if got != status {
+			t.Errorf("%s %s with the lock %t: %d, want %d", method, path, sole, got, status)
+		}
+
+		return tag
+	}
+
+	expect(http.MethodGet, list, "", http.StatusOK)
+	tag := expect(http.MethodGet, one, "", http.StatusOK)
+	expect(http.MethodDelete, one, tag, http.StatusNoContent)
+}
+
+// workerExchange sends one request to the API, and returns the ETag and the status.
+func workerExchange(
+	ctx context.Context, t *testing.T, api http.RoundTripper, method, path, match string,
+) (string, int) {
+	t.Helper()
+
+	request, err := http.NewRequestWithContext(ctx, method, "http://localhost"+path, http.NoBody)
+	if err != nil || request == nil {
+		t.Fatal(err)
+
+		return "", 0 // for nilaway, which doesn't see that Fatal ends the test
+	}
+
+	if match != "" {
+		request.Header.Set("If-Match", match)
+	}
+
+	response, err := api.RoundTrip(request)
+	if err != nil || response == nil {
+		t.Fatal(err)
+
+		return "", 0
+	}
+
+	requireOK(t, response.Body.Close())
+
+	return response.Header.Get("ETag"), response.StatusCode
 }
 
 func deploymentOf(t *testing.T, store sqlite.Store) string {

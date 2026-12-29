@@ -33,7 +33,7 @@ func TestRefusalLines(t *testing.T) {
 		want := 0
 
 		for range rapid.IntRange(1, 30).Draw(trial, "answers") {
-			identifier := rapid.SampledFrom([]string{"a", "b"}).Draw(trial, "worker")
+			identifier := rapid.SampledFrom([]string{"a", "b", ""}).Draw(trial, "worker")
 			code := rapid.SampledFrom([]string{"", "taken", "down"}).
 				Draw(trial, "code")
 
@@ -42,6 +42,10 @@ func TestRefusalLines(t *testing.T) {
 			}
 
 			last[identifier] = code
+			if code == "" {
+				last[""] = "" // A report that works also ends an outage without IDs.
+			}
+
 			refused.answerReport(
 				t.Context(),
 				log,
