@@ -104,6 +104,7 @@ go_test(
         "//internal/domain/ownership",
         "//internal/domain/secret",
         "//internal/domain/worker",
+        "//internal/domain/workload",
         "//internal/driver/service",
         "//internal/support/faults",
         "//internal/support/idbytes",

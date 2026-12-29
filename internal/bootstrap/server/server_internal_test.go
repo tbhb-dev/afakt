@@ -41,6 +41,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/secret"
 	"go.tbhb.dev/afakt/internal/domain/worker"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/faults"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
@@ -635,7 +636,9 @@ func TestImagePull(t *testing.T) {
 	const noRoot = "image-pull-failed: Sigstore's trusted root can't be loaded"
 
 	_, cached := pull.Cache.(imagecache.Cache)
-	if fmt.Sprint(unsigned) != "image-not-signed" || fmt.Sprint(unchecked) != noRoot ||
+	// The pull drops an image's parts only for this error.
+	if !errors.Is(unsigned, workload.ErrImageUnsigned) ||
+		fmt.Sprint(unsigned) != "image-not-signed" || fmt.Sprint(unchecked) != noRoot ||
 		len(parts) != 0 || !cached || pull.Unsupported != nil {
 		t.Errorf("unsigned %v, unchecked %v, parts %v, %+v", unsigned, unchecked, parts, pull)
 	}
@@ -646,8 +649,9 @@ func TestImagePull(t *testing.T) {
 	}
 
 	for _, needle := range []string{
-		vmimagetest.PrivateToken, base64.StdEncoding.EncodeToString([]byte(site.SignIn)),
-		"signature=", "session",
+		vmimagetest.PrivateToken,
+		base64.StdEncoding.EncodeToString([]byte(vmimagetest.PrivateToken)),
+		base64.StdEncoding.EncodeToString([]byte(site.SignIn)), "signature=", "session",
 	} {
 		if strings.Contains(said, needle) {
 			t.Errorf("%q is in %s", needle, said)

@@ -5,6 +5,7 @@ package secrets_test
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -293,14 +294,17 @@ func TestPullStoreErrorStaysOutOfLog(t *testing.T) {
 
 	token := imageToken("a", 1)
 	fix, _ := newImageFixture(token)
-	quoting := fmt.Errorf("%sa from the vendor: %w", madeUpValue, errors.ErrUnsupported)
+	value := madeUpValue + token.ID
+	encoded := base64.StdEncoding.EncodeToString([]byte(value))
+	quoting := fmt.Errorf("%s %s from the vendor: %w", value, encoded, errors.ErrUnsupported)
 	fix.values.Fail(quoting)
 
 	fake := &pulls{fix, nil, nil, nil, nil, func() {}}
 
 	digest, err := fake.pull(t.Context())
 	if digest != "" || !errors.Is(err, errors.ErrUnsupported) || fake.steps != nil ||
-		strings.Contains(fix.output.String(), madeUpValue) {
+		strings.Contains(fix.output.String(), madeUpValue) ||
+		strings.Contains(fix.output.String(), encoded) {
 		t.Errorf("%q, %v, %q, log %s", digest, err, fake.steps, fix.output)
 	}
 }

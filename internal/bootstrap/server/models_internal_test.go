@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -86,8 +87,9 @@ func standIn(t *testing.T) (chan<- struct{}, llmupstream.Options) {
 
 	next := make(chan struct{})
 	answer := func(writer http.ResponseWriter, request *http.Request) {
-		if request.Header.Get("Authorization") != "Bearer "+routeValue {
-			t.Error("the provider didn't get the secret")
+		got := request.Header.Values("Authorization")
+		if !slices.Equal(got, []string{"Bearer " + routeValue}) {
+			t.Errorf("the provider didn't get the secret alone: %q", got)
 		}
 
 		_, _ = io.WriteString(writer, "one ")
@@ -813,8 +815,9 @@ func TestAgyUnifiedMarkedTokenAndRenewal(t *testing.T) {
 		func(writer http.ResponseWriter, req *http.Request) {
 			upstreamCalls.Add(1)
 
-			if got := req.Header.Get("Authorization"); got != "Bearer "+newAccess {
-				t.Errorf("upstream Authorization = %q, want renewed token", got)
+			got := req.Header.Values("Authorization")
+			if !slices.Equal(got, []string{"Bearer " + newAccess}) {
+				t.Errorf("upstream Authorization = %q, want the renewed token alone", got)
 			}
 
 			_, _ = io.WriteString(writer, "ok")
