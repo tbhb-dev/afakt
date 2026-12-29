@@ -49,7 +49,7 @@ These stay out:
 
 **Kind** says whether the record or the effect comes first. [Record and effect](writing.md#one-rule-for-each-branch) explains the four. An `act` has two records, an intent and an outcome, and each other kind has one.
 
-**A refusal is one record with the action `Denied` in the terms of OCSF,** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
+**A refusal is one record with the action `Denied` in the terms of the Open Cybersecurity Schema Framework (OCSF),** always after the refusal, whatever the kind. It has the name of the permission that was missing. For an ordinary read, such as `workloads.list`, this page has no row.
 
 The server writes everything, except where the table says supervisor.
 
@@ -137,7 +137,7 @@ A person can edit the server's configuration file with any editor. afakt can't r
 
 ### GitHub
 
-Agents never act on GitHub themselves. afakt does it with its own token. Commits and pulls follow after a launch, and questions and comments can go out while it runs.
+Agents never act on GitHub themselves. afakt does it with its own token. Commits and pulls follow a launch, and questions and comments can go out while it runs.
 
 | Action | When | Kind | Holds |
 | --- | --- | --- | --- |
