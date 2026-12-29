@@ -15,6 +15,13 @@ generated:
       at: "2026-12-24T01:10:00Z"
 tags: [afakt, secrets, architecture]
 sidebar: {label: Store, order: 4}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/server.yaml
+    - ../../../../../../requirements/server/sign-in-too-large.yaml
+    - ../../../../../../constraints/macos-keychain-login.yaml
+    - ../../../../../../constraints/macos-new-keychain.yaml
+    - ../../../../../../constraints/windows-credential-size.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -49,7 +56,6 @@ A key has the form `afakt/DEPLOYMENT/SECRET_ID/VERSION`. The deployment ID keeps
 
 `Status()` also has these capabilities:
 
-- `guards_programs`: whether it keeps other programs of the same user out. If not, `afakt config check` says so.
 - `may_prompt`: whether a call can open a window and wait for a person. If so, calls have a limit of 30 seconds, after which they fail with `unanswered`, and run at start instead of in a request where possible.
 - `max_bytes`: the size of the largest value. The server refuses a type that needs more, before a sign-in starts.
 

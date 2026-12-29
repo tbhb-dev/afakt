@@ -8,108 +8,57 @@ tool="$PWD/$1"
 cp -RL api cmd internal test "$TEST_TMPDIR/"
 cp go.mod .go-arch-lint.yml "$TEST_TMPDIR/"
 cd "$TEST_TMPDIR"
-"$tool" check --output-color=false
-echo "package workload" >internal/domain/workload/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/support/errs"' >>internal/domain/workload/violation.go
-if "$tool" check --output-color=false >result 2>&1; then
-  echo "domain imported support without a violation" >&2
-  exit 1
-fi
-cat result
-grep -q "Component domain_workload shouldn't depend on go.tbhb.dev/afakt/internal/support/errs" result
 
-rm internal/domain/workload/violation.go
-echo "package cmdutil" >internal/cmdutil/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/nats"' >>internal/cmdutil/violation.go
-if "$tool" check --output-color=false >result 2>&1; then
-  echo "cmdutil imported an adapter without a violation" >&2
-  exit 1
-fi
-cat result
-grep -q "Component cmdutil shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/nats" result
-
-rm internal/cmdutil/violation.go
-echo "package root" >internal/cmd/af/root/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/bootstrap/server"' >>internal/cmd/af/root/violation.go
-if "$tool" check --output-color=false >result 2>&1; then
-  echo "af imported a server without a violation" >&2
-  exit 1
-fi
-grep -q "Component af_root shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result
-
-rm internal/cmd/af/root/violation.go
-echo "package afakt" >internal/cmd/afakt/afakt/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/cmd/af/root"' >>internal/cmd/afakt/afakt/violation.go
-if "$tool" check --output-color=false >result 2>&1; then
-  echo "afakt imported af without a violation" >&2
-  exit 1
-fi
-grep -q "Component afakt shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/root" result
-
-rm internal/cmd/afakt/afakt/violation.go
-fixture() {
-  printf 'package %s\nimport _ "go.tbhb.dev/afakt/internal/%s"\n' "${1##*/}" "$2" >"internal/cmd/$1/fixture.go"
+# plant FOLDER IMPORT: add a file with this import to the folder's package.
+planted=0
+plant() {
+  planted=$((planted + 1))
+  printf 'package %s\nimport _ "%s"\n' "$(basename "$1")" "$2" >"$1/planted_$planted.go"
 }
-fixture afakt/server cmd/afakt/server/start
-"$tool" check --output-color=false
-fixture afakt/server/start cmd/af/version
-fixture afakt/worker/start bootstrap/worker
-fixture afakt/server/healthcheck bootstrap/server
-fixture af/version cmd/afakt/server/start
-echo 'import _ "go.tbhb.dev/afakt/internal/adapter/outbound/nats"' >>internal/cmd/afakt/server/start/fixture.go
-if "$tool" check --output-color=false >result 2>&1; then
-  exit 1
-fi
-cat result
-grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/cmd/af/version" result
-grep -q "Component afakt_start shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/nats" result
-grep -q "Component af_version shouldn't depend on go.tbhb.dev/afakt/internal/cmd/afakt/server/start" result
-grep -q "Component afakt_healthcheck shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/server" result
-grep -q "Component afakt_worker_start shouldn't depend on go.tbhb.dev/afakt/internal/bootstrap/worker" result
 
+# The code has no violation, and a command may import the one below it.
+plant internal/cmd/afakt/server go.tbhb.dev/afakt/internal/cmd/afakt/server/start
+"$tool" check --output-color=false
+
+# One run finds all of these, because each takes as long as the whole code needs.
+# COMPONENT FOLDER IMPORT
+cases="domain_workload internal/domain/workload go.tbhb.dev/afakt/internal/support/errs
+cmdutil internal/cmdutil go.tbhb.dev/afakt/internal/adapter/outbound/nats
+af_root internal/cmd/af/root go.tbhb.dev/afakt/internal/bootstrap/server
+af_version internal/cmd/af/version go.tbhb.dev/afakt/internal/cmd/afakt/server/start
+afakt internal/cmd/afakt/afakt go.tbhb.dev/afakt/internal/cmd/af/root
+afakt_start internal/cmd/afakt/server/start go.tbhb.dev/afakt/internal/cmd/af/version
+afakt_start internal/cmd/afakt/server/start go.tbhb.dev/afakt/internal/adapter/outbound/nats
+afakt_worker_start internal/cmd/afakt/worker/start go.tbhb.dev/afakt/internal/bootstrap/worker
+afakt_healthcheck internal/cmd/afakt/server/healthcheck go.tbhb.dev/afakt/internal/bootstrap/server"
 # The server contains no worker and starts no virtual machine.
-rm internal/cmd/*/*/fixture.go internal/cmd/*/*/*/fixture.go
-"$tool" check --output-color=false
-cat >internal/bootstrap/server/violation.go <<'GO'
-package server
-
-import _ "go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider"
-import _ "go.temporal.io/sdk/worker"
-GO
-if "$tool" check --output-color=false >result 2>&1; then
-  echo "the server imported a worker without a violation" >&2
-  exit 1
-fi
-cat result
-grep -q "Component boot_server shouldn't depend on go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider" result
-grep -q "Component boot_server shouldn't depend on go.temporal.io/sdk/worker" result
-rm internal/bootstrap/server/violation.go
-
-# COMPONENT FOLDER IMPORT: adapters don't import each other, and an edge from or
-# to one package allows nothing for its neighbors.
-cases="out_nats internal/adapter/outbound/nats internal/adapter/outbound/egress
-app_update internal/app/update internal/adapter/outbound/secretstore/secretstoretest
-domain_typeid internal/domain/typeid internal/domain/workload
-control internal/adapter/control api/server/v1"
-while read -r _ folder import; do
-  printf 'package %s\nimport _ "go.tbhb.dev/afakt/%s"\n' "${folder##*/}" "$import" >"$folder/violation.go"
-done <<<"$cases"
-if "$tool" check --output-color=false >result 2>&1; then
-  echo "imports of siblings and neighbors gave no violation" >&2
-  exit 1
-fi
-cat result
-while read -r component folder import; do
-  grep -q "Component $component shouldn't depend on go.tbhb.dev/afakt/$import" result
-  rm "$folder/violation.go"
-done <<<"$cases"
-
+cases+="
+boot_server internal/bootstrap/server go.tbhb.dev/afakt/internal/adapter/outbound/vmprovider
+boot_server internal/bootstrap/server go.temporal.io/sdk/worker"
+# Adapters don't import each other, and an edge from or to one package allows
+# nothing for its neighbors.
+cases+="
+out_nats internal/adapter/outbound/nats go.tbhb.dev/afakt/internal/adapter/outbound/egress
+app_update internal/app/update go.tbhb.dev/afakt/internal/adapter/outbound/secretstore/secretstoretest
+domain_typeid internal/domain/typeid go.tbhb.dev/afakt/internal/domain/workload
+control internal/adapter/control go.tbhb.dev/afakt/api/server/v1"
 # The worker's code must not reach the Linux sandbox.
-echo "package worker" >internal/bootstrap/worker/violation.go
-echo 'import _ "go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"' >>internal/bootstrap/worker/violation.go
+cases+="
+boot_worker internal/bootstrap/worker go.tbhb.dev/afakt/internal/driver/linux/vmsandbox"
+
+while read -r _ folder import; do
+  plant "$folder" "$import"
+done <<<"$cases"
 if "$tool" check --output-color=false >result 2>&1; then
-  echo "the worker imported the sandbox without a violation" >&2
+  echo "the planted imports gave no violation" >&2
   exit 1
 fi
 cat result
-grep -q "Component boot_worker shouldn't depend on go.tbhb.dev/afakt/internal/driver/linux/vmsandbox" result
+missed=0
+while read -r component _ import; do
+  if ! grep -qF "Component $component shouldn't depend on $import" result; then
+    echo "no violation for $component, which imports $import" >&2
+    missed=1
+  fi
+done <<<"$cases"
+exit "$missed"

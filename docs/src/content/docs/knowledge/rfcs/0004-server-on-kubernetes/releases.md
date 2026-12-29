@@ -34,7 +34,7 @@ The release job publishes the chart after the image, and before the Git tag. A r
 
 ## How long a release stays
 
-The registry keeps the server's image for the newest ten releases. On a busy day, the oldest of them came out only hours ago. That isn't enough for a cluster. When the pod moves to another node, Kubernetes downloads the image again. By then, the registry may have deleted it. A rollback needs the old image too. **Proposed:** images and charts stay for 30 days. An installation that stays on one release for longer copies it to a registry of its own and sets `image.repository`.
+**Images and charts stay for 30 days.** When the pod moves to another node, Kubernetes downloads the image again. A rollback needs the old one too. With a limit of ten releases, a busy day could delete an image within hours. An installation that stays on one release for longer copies it to a registry of its own and sets `image.repository`.
 
 ## Argo CD
 
@@ -76,6 +76,10 @@ spec:
 
 Whenever a release comes out, a job checks the signatures of the chart and the image. It accepts only afakt's release workflow on `main` as the signer, and only GitHub as the issuer. Then it commits the digest, with the version as a comment. Git also shows what ran when.
 
+**Argo CD has to get this object from Git too.** The example only follows the chart. A second `Application`, which the operator creates once, points at the folder with this file and [applies its changes](https://argo-cd.readthedocs.io/en/stable/operator-manual/cluster-bootstrapping/). Without it, a commit with a new digest does nothing.
+
+With Argo CD's [core install](https://argo-cd.readthedocs.io/en/stable/operator-manual/core/), `project: default` fails, because only the web server creates that project. Use an `AppProject` of your own.
+
 Argo CD [allows a digest](https://argo-cd.readthedocs.io/en/stable/user-guide/oci/) for a chart in an OCI registry. In the rehearsal, that worked with a public chart.
 
 ### From test to production
@@ -114,7 +118,7 @@ Between steps 2 and 5, nobody answers.
 | The same schema | Revert the commit |
 | Different schemas | Restore the database from a backup first. The older server refuses the newer schema, and says which version it needs |
 
-- The job that commits a digest compares the two annotations, and says in the commit when the schema changes. The operator then makes a backup before the update.
+- **The backup comes before the commit.** The job that commits a digest compares the two annotations first. If the schema changes, it commits nothing until there's a backup, because Argo CD applies a commit by itself. The new server could change the database before anybody reads the message.
 - A restored backup brings old sign-ins back. A person may have to sign in again.
 - After a failed update of the schema, the old schema is still there. A revert then works.
 - Argo CD's own rollback doesn't work while it applies changes automatically. A revert in Git does.

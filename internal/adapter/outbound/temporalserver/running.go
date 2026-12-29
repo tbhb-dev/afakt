@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"strings"
 
 	"go.temporal.io/sdk/client"
 )
@@ -27,7 +26,7 @@ func Open(ctx context.Context, address, namespace, version string) (Running, err
 	var run Running
 
 	if address == "" {
-		// The embedded Temporal reads this itself and panics on an empty value, which
+		// The embedded Temporal reads this itself and refuses an empty value, which
 		// OpenTelemetry treats as unset. Without the variable, it exports no traces.
 		if exporter, ok := os.LookupEnv(tracesExporter); ok && exporter == "" {
 			err := os.Unsetenv(tracesExporter)
@@ -36,18 +35,14 @@ func Open(ctx context.Context, address, namespace, version string) (Running, err
 			}
 		}
 
-		embedded := Start(version)
-		run.conn = embedded.GetDefaultClient()
-		run.address, run.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
-		// embedded.Stop waits a second or more for open requests. That's only worth it
-		// with tracing on, because the stop also exports spans that Temporal still
-		// holds. Everything else is in memory and ends with the process. Once Temporal keeps
-		// its data on disk, this has to be embedded.Stop in both cases.
-		run.stop = run.conn.Close
-		// Temporal reads this too, and accepts only "otlp" and "none".
-		if strings.Contains(os.Getenv(tracesExporter), "otlp") {
-			run.stop = embedded.Stop
+		embedded, err := Start(ctx, version)
+		if err != nil {
+			return run, fmt.Errorf("start Temporal: %w", err)
 		}
+
+		run.conn = embedded.Client
+		run.address, run.namespace = embedded.GetFrontendHostPort(), embedded.GetDefaultNamespace()
+		run.stop = embedded.Stop
 
 		return run, nil
 	}
@@ -76,7 +71,7 @@ func (r Running) Namespace() string { return r.namespace }
 // AgentStarter starts and reads agent launches on this Temporal.
 func (r Running) AgentStarter() AgentStarter { return AgentStarter{Client: r.conn} }
 
-// Stop ends Temporal as Open's comment says.
+// Stop closes the client, and the embedded Temporal with it.
 func (r Running) Stop() { r.stop() }
 
 // Healthy says whether Temporal answers its health check.

@@ -80,16 +80,21 @@ func (o *outside) Result(ctx context.Context, _ string) (domain.Result, error) {
 func asked() domain.Launch {
 	return domain.Launch{
 		LaunchID: "", Worker: "alpha", Harness: "claude", LLMProfile: profile,
-		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "Reply",
+		ImageDigest: "sha256:" + strings.Repeat("a", 64), Prompt: "Reply", TimeLimitSeconds: 0,
 	}
 }
 
 func submit(t *testing.T, fake *outside, asked domain.Launch) (string, error) {
 	t.Helper()
 
-	service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+	service := agent.Service{
+		ProjectID:    projectID,
+		Profiles:     fake,
+		Launches:     fake,
+		Repositories: nil,
+	}
 
-	launchID, err := service.Submit(t.Context(), asked)
+	launchID, err := service.Submit(t.Context(), asked, "")
 	if err != nil {
 		return launchID, fmt.Errorf("submit: %w", err)
 	}
@@ -136,7 +141,7 @@ func TestSubmit(t *testing.T) {
 		launchID, err := submit(t, fake, asked())
 
 		want := asked()
-		want.LaunchID = launchID
+		want.LaunchID, want.TimeLimitSeconds = launchID, 30*60
 
 		if len(fake.started) != 1 || fake.started[0] != want || want.Validate() != nil ||
 			!errors.Is(
@@ -157,7 +162,10 @@ func TestLimits(t *testing.T) {
 		began := time.Now()
 		launchID, err := submit(t, fake, asked())
 
-		if took := time.Since(began); launchID == "" || took != agent.SubmitLimit-time.Second ||
+		if took := time.Since(
+			began,
+		); launchID == "" ||
+			took != llmprofile.LoadLimit+4*time.Second ||
 			!errors.Is(err, domain.ErrLaunchUnacknowledged) {
 			t.Errorf("got %q, %v after %v", launchID, err, took)
 		}
@@ -194,14 +202,19 @@ func TestSilentProfile(t *testing.T) {
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			fake := &silent{outside{"", nil, nil, false, nil, nil}}
-			service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+			service := agent.Service{
+				ProjectID:    projectID,
+				Profiles:     fake,
+				Launches:     fake,
+				Repositories: nil,
+			}
 
 			ctx, leave := context.WithCancel(t.Context())
 			defer time.AfterFunc(test.leaves, leave).Stop()
 			defer leave()
 
 			began := time.Now()
-			launchID, err := service.Submit(ctx, asked())
+			launchID, err := service.Submit(ctx, asked(), "")
 
 			if took := time.Since(began); launchID != "" || took != test.took ||
 				!errors.Is(err, test.want) || len(fake.started) != 0 {
@@ -220,7 +233,12 @@ func TestSilentProfile(t *testing.T) {
 func read(t *testing.T, fake *outside, launchID string) (domain.Result, error) {
 	t.Helper()
 
-	service := agent.Service{ProjectID: projectID, Profiles: fake, Launches: fake}
+	service := agent.Service{
+		ProjectID:    projectID,
+		Profiles:     fake,
+		Launches:     fake,
+		Repositories: nil,
+	}
 
 	result, err := service.Result(t.Context(), launchID)
 	if err != nil {
@@ -240,7 +258,7 @@ func TestTrust(t *testing.T) {
 		domain.Succeeded, domain.Failed, domain.TimedOut, domain.Lost, domain.Cancelled, "",
 	} {
 		for _, exit := range []*int{nil, new(int), new(1)} {
-			for _, reason := range []string{"", "harness-failed"} {
+			for _, reason := range []string{"", harnessFailed} {
 				var sent domain.Result
 
 				sent.Stdout, sent.Outcome, sent.ExitCode, sent.Reason = "out", outcome, exit, reason

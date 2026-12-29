@@ -1,8 +1,8 @@
 ---
 type: Need
-title: Unattended without risk
+title: Agents work unattended without risk
 x-afakt-id: 01mafxg407ew29erpksnbgq54j
 x-afakt-need-status: approved
 x-afakt-need:
   who: operator
-  needs-to: let agents work unattended without risk to their computers, credentials or network
+  needs-to: let agents work unattended without risk to their computers, credentials, or network

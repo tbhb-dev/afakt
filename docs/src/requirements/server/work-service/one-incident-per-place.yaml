@@ -1,0 +1,28 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17ezdf64twkqrxyj4gwca
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a signal is about the same product and place as an incident that isn't closed
+  system: work service
+  shall: add it to that incident, and leave the work to its responder
+x-afakt-reason: When more than one agent repairs the same thing, they get in each other's way.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../needs/asked-only-when-needed.yaml"
+x-afakt-verification:
+  three-alarms:
+    method: test
+    level: part
+    shows: Within a minute, three alarms about one service arrive. There's one incident with three signals, and one launch works on it.
+  second-place:
+    method: test
+    level: part
+    shows: A fourth alarm is about another environment, and names the first one too. It joins the same incident.
+  after-the-end:
+    method: test
+    level: part
+    shows: The alarm goes off again after the end of the incident. It opens a new one.

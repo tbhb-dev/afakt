@@ -15,6 +15,10 @@ generated:
       at: "2026-12-23T05:15:47Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 16}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../constraints/docker-socket-is-root.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -101,7 +105,7 @@ How common problems with an unchanged image show up:
 | A tool writes outside the work folders, `/go` for one | Fails. A scratch volume at that path helps, and starts with the image's files | Works in a main process. In a command, it works if the run user may write there |
 | `sudo` | Fails | Works in a main process. Fails in a command |
 | `apt-get install` as root | Fails | Works in a main process |
-| The image's `PATH`, groups, and home folder | Kept. A new home disk [starts with the image's files](container-filesystem.md#first-contents) | The same |
+| The image's `PATH`, groups, and home folder | Kept. A new home disk [starts with the image's files](../workspaces/contents.md#first-contents-of-the-home-folder) | The same |
 
 ## Development containers
 
@@ -222,7 +226,7 @@ A debug container doesn't get more than that, even if the container that it look
 - **The spec as someone wrote it.**
 - **The settings of each container after all steps,** in `resolved_security`. That's every setting, with `addons`, `effective_level`, `preset`, and `preset_version`. `afakt workload view` shows them. The audit record of the create has the level.
 
-**Each change of a setting in a preset raises its version,** and the release notes list it. After a [suspend](lifecycle.md#suspend-and-resume), the new workload has the settings of the old one, so an update of afakt doesn't change it halfway. The server checks its permissions again, and a tighter policy can refuse it. New workloads get the newest version.
+**Each change of a setting in a preset raises its version,** and the release notes list it. After a [suspend](../workspaces/suspend-and-resume.md), the new workload has the settings of the old one, so an update of afakt doesn't change it halfway. The server checks its permissions again, and a tighter policy can refuse it. New workloads get the newest version.
 
 ## When something is wrong
 

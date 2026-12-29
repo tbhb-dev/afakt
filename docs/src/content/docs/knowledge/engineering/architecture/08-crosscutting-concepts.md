@@ -28,8 +28,6 @@ An interface to the outside belongs to the code that calls it, and adapters supp
 
 Independent adapters never import each other. When one adapter needs another's work, an interface sits between them and a composition root wires the two. An adapter may consist of more than one package, such as the two databases and the records that they share. `.go-arch-lint.yml` lists each import between such packages.
 
-`main` isn't there yet: `internal/domain/port` still has some of these values. They move to `internal/domain/<area>`, and the package goes away (planned).
-
 ## Sources of truth
 
 | Owner | Truth |
@@ -65,7 +63,7 @@ Every writer that could keep running after its authority ends has a number that 
 | Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
-| Workspace disk generation | Park and resume against stale disks. |
+| Workspace disk generation | Suspend and resume against stale disks. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
 
 Transcript appends also include the stream's expected last sequence and a message ID made from the session, the owner epoch and a counter, so a retried append can't duplicate or reorder.
@@ -81,7 +79,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
-- Bootstrap, hydrate, attach actions and transcript appends are idempotent, so retries are safe.
+- The setup script, attach actions, and transcript appends are idempotent, and a failed fill starts again on empty disks, so retries are safe.
 
 ## Configuration
 

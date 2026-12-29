@@ -22,6 +22,8 @@ import (
 const (
 	// MaxDepth is the most objects and arrays of a message inside each other.
 	MaxDepth = 32
+	// MaxMessage is the most bytes of a message without a limit of its own.
+	MaxMessage = guestconn.MaxMessage
 	// maxDetail bounds an error's text about a message, which can quote the
 	// sender and so must stay small in a log.
 	maxDetail = 256
@@ -44,11 +46,11 @@ var (
 	errTrailing = errors.New("data after the object")
 )
 
-// Scan checks that data is one JSON object within the limits on size and depth,
+// Scan checks that data is one JSON object of at most limit bytes and [MaxDepth],
 // in UTF-8, and without a duplicate member. A message with a duplicate member
 // and another fault is ErrMalformed.
-func Scan(data []byte) error {
-	if len(data) > guestconn.MaxMessage {
+func Scan(data []byte, limit int) error {
+	if len(data) > limit {
 		return refuse(ErrMalformed, errSize)
 	}
 
@@ -70,18 +72,27 @@ func Scan(data []byte) error {
 	return refuse(ErrDuplicate, err)
 }
 
-// Decode scans data and decodes it into a T. Member names match exactly, and an
-// unknown one is refused. It checks no limit of a field and no missing field.
+// Decode scans a message of up to [MaxMessage] bytes and decodes it into a T.
+// Member names match exactly, and an unknown one is refused. It checks no limit of
+// a field and no missing field.
 //
 //nolint:ireturn // The caller's own type.
 func Decode[T any](data []byte) (T, error) {
-	return decode[T](data, json.RejectUnknownMembers(true))
+	return decode[T](data, MaxMessage, json.RejectUnknownMembers(true))
+}
+
+// DecodeInto is Decode for a message of up to limit bytes.
+func DecodeInto[T any](value *T, data []byte, limit int) error {
+	decoded, err := decode[T](data, limit, json.RejectUnknownMembers(true))
+	*value = decoded
+
+	return err
 }
 
 // DecodeHelloResult is Decode for the answer to hello, the one message whose
 // unknown members a guest ignores, because nothing is agreed before it.
 func DecodeHelloResult(data []byte) (guestv1.HelloResult, error) {
-	return decode[guestv1.HelloResult](data)
+	return decode[guestv1.HelloResult](data, MaxMessage)
 }
 
 // Invalid returns ErrInvalid with the text of err, cut short.
@@ -90,10 +101,10 @@ func Invalid(err error) error {
 }
 
 //nolint:ireturn // The caller's own type.
-func decode[T any](data []byte, options ...json.Options) (T, error) {
+func decode[T any](data []byte, limit int, options ...json.Options) (T, error) {
 	var value, zero T
 
-	err := Scan(data)
+	err := Scan(data, limit)
 	if err != nil {
 		return zero, err
 	}

@@ -177,7 +177,9 @@ func TestServiceStarts(t *testing.T) {
 			return err
 		}},
 		{[]string{opening}, func(s Service) error {
-			workloadID, code, err := s.RunMain(t.Context(), options, command(s), io.Discard, io.Discard)
+			workloadID, code, err := s.RunMain(
+				t.Context(), options, nil, nil, command(s), nil, io.Discard, io.Discard,
+			)
 			if workloadID != "" || code != UnknownStatus || !errors.Is(err, workload.ErrNotStarted) {
 				t.Errorf("the worker's run: %q, %d, %v", workloadID, code, err)
 			}

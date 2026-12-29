@@ -47,10 +47,14 @@ unlisted() {
     case $path in
     # The jobs' own workflow, the script that Bazel runs for each build, and what the
     # module files read.
-    .github/workflows/ci.yml | cmd/afakt/status.sh | *MODULE.bazel | */package.json) return 0 ;;
+    .github/workflows/ci.yml | cmd/afakt/status.sh | *MODULE.bazel | */package.json | */pnpm-*.yaml)
+      return 0
+      ;;
     internal/* | cmd/* | docs/* | test/* | design/* | .github/workflows/*) ;;
     # The jobs don't run the tests of the rules.
     rules/*.md | rules/docs/* | rules/testdata/* | rules/lint/*/testdata/* | rules/lint/tests/*) ;;
+    # Only design/ loads these, and no job builds anything there.
+    rules/design/* | rules/agent_use/*) ;;
     .go-arch-lint.yml) ;;
     */*) return 0 ;;
     *.md) ;;
@@ -117,19 +121,26 @@ mac_code() {
   return 1
 }
 
+# A build rule changed that macOS can load: any but those of the design system.
+mac_rules() {
+  grep '\.bzl$' "$work/changed" | grep -vE '^(rules/)?design/' >/dev/null
+}
+
 # A driver changed that macOS builds: any but those of Linux and Windows.
 mac_driver() {
   grep '^internal/driver/' "$work/changed" |
     grep -vE '^internal/driver/(linux|windows)/' >/dev/null
 }
 
-# The change reaches what signs or packages a Mac program: the files that sign,
-# their rules and the programs' BUILD files. A failed query can't rule that out.
+# The change reaches what signs or packages a Mac program, or the test of that: the
+# files that sign, their rules and the programs' BUILD files. A failed query can't rule
+# that out.
 mac_signing() {
-  local signed='//cmd/afakt-workload:signed + //cmd/afakt-workload:sign.sh'
-  paths "kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
+  local signed='//cmd/afakt-workload:signed + //test/e2e/bundle:bundle_test'
+  local signer=//cmd/afakt-workload:sign.sh # A file, so it has no sources to ask for.
+  paths "$signer + kind('source file', labels(srcs, //ci/release:signature_test + $signed)) +
     buildfiles(//cmd/afakt:afakt + //cmd/afakt-server:afakt-server +
-    //cmd/afakt-worker:afakt-worker + $signed)" || return 0
+    //cmd/afakt-worker:afakt-worker + $signer + $signed)" || return 0
   grep -Fxqf "$work/paths" "$work/changed"
 }
 
@@ -139,7 +150,7 @@ needs() {
   # macOS runner only for a change that can behave differently there.
   mac)
     [[ $GITHUB_EVENT_NAME != pull_request && $GITHUB_EVENT_NAME != merge_group ]] ||
-      touches '.github/workflows/*' '*.bzl' \
+      touches '.github/workflows/*' \
         'internal/support/atomicfile/*' 'internal/support/capture/*' ||
       touches 'internal/adapter/outbound/gitbundle/*' 'internal/adapter/outbound/egress/*' \
         'internal/adapter/outbound/serverprocess/*' 'internal/adapter/outbound/watchdogrecord/*' \
@@ -148,18 +159,13 @@ needs() {
         'internal/cmd/afakt-watchdog/*' 'test/e2e/afakt-watchdog/*' 'internal/domain/network/*' \
         'internal/app/workload/*' 'internal/adapter/inbound/temporalworker/*' \
         'internal/bootstrap/localworkload/*' ||
-      mac_driver || mac_code || mac_signing
+      mac_rules || mac_driver || mac_code || mac_signing
     ;;
   # The macOS and Windows jobs. No job of another system builds Linux's drivers for
   # their own sake.
   binary)
     touches '.github/workflows/*' 'cmd/*' ||
       feeds "$(job_targets binary || true) - //internal/driver/linux/..."
-    ;;
-  # What goes into the x86 guest images, and the Linux hypervisor's driver.
-  kernel)
-    feeds '//images/kernel:virtio-amd64_boot_test + //images/vm-base:amd64 +
-      //images/vm-base:hyperv-amd64 + //internal/driver/linux/cloudhypervisor:all'
     ;;
   # What goes into one guest image.
   amd64_image) feeds //images/vm-base:amd64 ;;
@@ -190,8 +196,7 @@ own() {
   case $1 in
   mac) touches 'internal/driver/macos/*' '*_darwin.*' '*_darwin_*' 'ci/release/macos-*' ;;
   binary) own mac || touches 'internal/driver/windows/*' '*_windows.*' '*_windows_*' ;;
-  kernel) own amd64_image || touches 'internal/driver/linux/cloudhypervisor/*' ;;
-  amd64_image | arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
+  arm_image) touches 'images/kernel/*' 'images/vm-base/*' ;;
   agents) touches 'images/workload-agents/*' 'images/base-*' ;;
   *)
     echo "choose-jobs: $1 has no files of its own" >&2

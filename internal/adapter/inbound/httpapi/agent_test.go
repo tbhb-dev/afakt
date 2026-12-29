@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -27,6 +28,7 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/agent"
 	"go.tbhb.dev/afakt/internal/domain/llmprofile"
 	"go.tbhb.dev/afakt/internal/domain/typeid"
+	"go.tbhb.dev/afakt/internal/domain/workload"
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 	"go.tbhb.dev/afakt/internal/support/wirecheck"
 )
@@ -38,6 +40,29 @@ const (
 
 const launchBody = `{"worker":"alpha","harness":"claude","llm_profile":"claude-code:primary",` +
 	`"image_digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","prompt":"- Reply"}`
+
+// launchFolder is the only folder that fakeGit can read.
+const (
+	launchFolder = "/plans"
+	launchCommit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	inRepository = `{"repository":{"folder":"` + launchFolder + `","commit":"` + launchCommit + `"},`
+)
+
+type fakeGit struct{}
+
+func (fakeGit) Check(_ context.Context, folder, _ string) error {
+	if folder != launchFolder {
+		return errStorage
+	}
+
+	return nil
+}
+
+func (fakeGit) Bundle(
+	context.Context, string, string,
+) (workload.BundleInfo, io.ReadCloser, error) {
+	return workload.BundleInfo{}, nil, errStorage
+}
 
 type launchStarter func(context.Context, agent.Launch) error
 
@@ -60,7 +85,7 @@ func (read launchReader) Result(context.Context, string) (agent.Result, error) {
 
 // register adds the routes for a test that submits nothing.
 func (read launchReader) register(mux *http.ServeMux, log *slog.Logger, uid int) error {
-	launches := app.Service{ProjectID: "", Profiles: nil, Launches: read}
+	launches := app.Service{ProjectID: "", Profiles: nil, Launches: read, Repositories: nil}
 
 	return errors.Join(httpapi.RegisterAgentLaunches(mux, log, launches, uid))
 }
@@ -181,7 +206,10 @@ func startLaunches(
 			})
 		}
 
-		launches := app.Service{ProjectID: "project_1", Profiles: profiles, Launches: start}
+		launches := app.Service{
+			ProjectID: "project_1", Profiles: profiles, Launches: start,
+			Repositories: app.NewRepositories(fakeGit{}),
+		}
 
 		return httpapi.RegisterAgentLaunches(routes, log, launches, uid)
 	})
@@ -212,8 +240,20 @@ func TestLaunchCaller(t *testing.T) {
 	rapid.Check(t, func(trial *rapid.T) {
 		peer := rapid.IntRange(0, len(servers)-1).Draw(trial, "peer")
 		before := calls.Load()
-		status, _, _ := send(servers[peer].dial(t), postLaunch, len(launchBody), launchBody)
 		wantStatus, wantCalls := [4]int{202, 403, 403, 403}, [4]int32{1, 0, 0, 0}
+		body := launchBody
+
+		// Another caller also doesn't learn whether a folder has a repository.
+		switch rapid.SampledFrom([]string{"none", "good", "bad"}).Draw(trial, "repository") {
+		case "good":
+			body = strings.Replace(body, "{", inRepository, 1)
+		case "bad":
+			body = strings.Replace(body, "{", strings.Replace(inRepository, "plans", "x", 1), 1)
+			wantStatus[0], wantCalls[0] = 422, 0
+		default:
+		}
+
+		status, _, _ := send(servers[peer].dial(t), postLaunch, len(body), body)
 
 		if status != wantStatus[peer] || calls.Load()-before != wantCalls[peer] {
 			trial.Fatalf("peer case %d got %d and %d lookups", peer, status, calls.Load()-before)
@@ -221,31 +261,47 @@ func TestLaunchCaller(t *testing.T) {
 	})
 }
 
-func TestLaunchAdmission(t *testing.T) {
-	t.Parallel()
+type refusedLaunch struct {
+	from, to string
+	state    llmprofile.State
+	err      error
+	status   int
+	code     string
+}
 
+func refusedLaunches() []refusedLaunch {
 	const ready = llmprofile.StateReady
 
-	cases := []struct {
-		from, to string
-		state    llmprofile.State
-		err      error
-		status   int
-		code     string
-	}{
+	return []refusedLaunch{
 		{`"worker":"alpha",`, "", ready, nil, 400, invalid},
 		{`"worker":"alpha",`, `"worker":"alpha","worker":"beta",`, ready, nil, 400, invalid},
 		{"{", `{"extra":true,`, ready, nil, 400, invalid},
-		{"- Reply", strings.Repeat("é", 2049), ready, nil, 400, invalid},
+		{"- Reply", strings.Repeat("a", 256<<10+1), ready, nil, 413, "prompt-too-large"},
 		{"sha256:", "sha512:", ready, nil, 400, invalid},
 		{"claude-code:primary", "codex:primary", ready, nil, 400, invalid},
-		{"}", "}" + strings.Repeat(" ", 64<<10), ready, nil, 413, ""},
+		{"}", "}" + strings.Repeat(" ", 1600<<10), ready, nil, 413, ""},
+		{"{", strings.Replace(inRepository, launchCommit, "", 1), ready, nil, 400, invalid},
+		{"{", strings.Replace(inRepository, launchCommit, "HEAD", 1), ready, nil, 400, invalid},
+		{"{", strings.Replace(inRepository, "/plans", "plans", 1), ready, nil, 400, invalid},
+		{"{", `{"repository":{"folder":"/plans"},`, ready, nil, 400, invalid},
+		{
+			"{",
+			strings.Replace(inRepository, "plans", "x", 1),
+			ready,
+			nil,
+			422,
+			"unsupported-repository",
+		},
 		{"", "", llmprofile.StateUnavailable, nil, 422, profileNotReady},
 		{"", "", "", llmprofile.ErrNotFound, 404, "profile-not-found"},
 		{"", "", "", errStorage, 500, internal},
 	}
+}
 
-	for _, test := range cases {
+func TestLaunchAdmission(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range refusedLaunches() {
 		srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
 			func(_ context.Context, _ string) (llmprofile.View, error) {
 				var view llmprofile.View
@@ -307,10 +363,20 @@ func TestLaunchSubmission(t *testing.T) {
 
 	rapid.Check(t, func(trial *rapid.T) {
 		worker := rapid.SampledFrom([]string{"alpha", "beta", "alpha-1"}).Draw(trial, "worker")
-		prompt := "- \"quoted\"\n" + rapid.StringMatching("[a-z]{1,30}").Draw(trial, "prompt")
+		// A quotation mark takes two bytes in the request, so a long prompt needs 500 KiB.
+		quotes := rapid.SampledFrom([]int{0, 250 << 10}).Draw(trial, "quotes")
+		prompt := "- \"quoted\"\n" + rapid.StringMatching("[a-z]{1,30}").Draw(trial, "prompt") +
+			strings.Repeat(`"`, quotes)
 		peer := rapid.IntRange(0, 1).Draw(trial, "acknowledgement")
 		asked := strings.Replace(launchBody, "alpha", worker, 1)
 		asked = strings.Replace(asked, `"- Reply"`, strconv.Quote(prompt), 1)
+		commit := rapid.SampledFrom([]string{"", launchCommit}).Draw(trial, "commit")
+		asked = strings.Replace(
+			asked,
+			"{",
+			map[string]string{"": "{", launchCommit: inRepository}[commit],
+			1,
+		)
 		status, headers, body := send(servers[peer].dial(t), postLaunch, len(asked), asked)
 
 		if len(started) != 1 {
@@ -319,6 +385,7 @@ func TestLaunchSubmission(t *testing.T) {
 
 		got := <-started
 		if got.Validate() != nil || got.Worker != worker || got.Prompt != prompt ||
+			got.RepositoryCommit != commit ||
 			headers.Get("Location") != "/api/v1/agent-launches/"+got.LaunchID+"/result" ||
 			strings.Contains(body, madeUp) || strings.Contains(body, "quoted") {
 			trial.Fatalf("invalid submission or response: %v %d %s", headers, status, body)
@@ -326,6 +393,71 @@ func TestLaunchSubmission(t *testing.T) {
 
 		expectLaunchReply(trial, checker, peer == 1, status, body, servers[peer].logs.String(), got)
 	})
+}
+
+// Safety: a launch starts only with a limit from 60 to 7200 seconds, and one that names
+// none gets 1800. A null or a number that isn't a whole one within them is refused.
+func TestLaunchTimeLimit(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan agent.Launch, 1)
+	srv := startLaunches(t, unixNetwork, os.Geteuid(), false,
+		func(_ context.Context, call string) (llmprofile.View, error) {
+			return profileView(call), nil
+		}, func(_ context.Context, launch agent.Launch) error {
+			started <- launch
+
+			return nil
+		})
+
+	rapid.Check(t, func(trial *rapid.T) {
+		field := rapid.OneOf(
+			rapid.SampledFrom([]string{
+				"", "60", "7200", "0", "59", "7201", "-1", "null", "60.5", "1e30",
+				"99999999999999999999", `"60"`,
+			}),
+			rapid.Map(rapid.IntRange(-9000, 9000), strconv.Itoa),
+		).Draw(trial, "limit")
+
+		for len(started) > 0 {
+			<-started // A failed draw leaves its launch, which would block the next one.
+		}
+
+		asked := limitedBody(field)
+		status, _, body := send(srv.dial(t), postLaunch, len(asked), asked)
+		want, starts := startedLimit(field)
+
+		switch {
+		case !starts && status == http.StatusBadRequest && len(started) == 0:
+		case starts && status == http.StatusAccepted && len(started) == 1:
+			if got := <-started; got.TimeLimitSeconds != want {
+				trial.Fatalf("%q started with %d", field, got.TimeLimitSeconds)
+			}
+		default:
+			trial.Fatalf("%q got %d %s and %d starts", field, status, body, len(started))
+		}
+	})
+}
+
+// limitedBody is a request with this text as its time limit, or with none.
+func limitedBody(field string) string {
+	if field == "" {
+		return launchBody
+	}
+
+	return strings.Replace(launchBody, "{", `{"time_limit_seconds":`+field+",", 1)
+}
+
+// startedLimit returns the limit of the launch that a request with this field starts, and
+// whether it starts one.
+func startedLimit(field string) (int, bool) {
+	if field == "" {
+		return 1800, true
+	}
+
+	seconds, err := strconv.Atoi(field)
+
+	return seconds, err == nil && seconds >= 60 && seconds <= 7200
 }
 
 func expectLaunchReply(

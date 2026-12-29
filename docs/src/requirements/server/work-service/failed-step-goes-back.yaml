@@ -1,0 +1,24 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01maz17f47fecvwxqn1aa5ftv5
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  if: a step of an attempt or its check fails
+  system: work service
+  shall: go back over that step and the earlier ones, the newest first
+x-afakt-reason: A target that's only half changed can be worse than either end.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/keeps-running.yaml"
+    - "../../../needs/stop-anything.yaml"
+x-afakt-verification:
+  third-of-four:
+    method: test
+    level: part
+    shows: The third of four steps fails. The ways back run for the third, the second, and the first step. Once the checks of the targets pass, the attempt is `undone`.
+  no-way-back:
+    method: test
+    level: part
+    shows: One of the ways back fails. The attempt is `halfway`, and it keeps its targets.

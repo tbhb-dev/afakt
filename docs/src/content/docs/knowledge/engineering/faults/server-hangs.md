@@ -21,8 +21,6 @@ x-afakt-tests:
     shows: stand-in
   - test: "internal/adapter/inbound/llmproxy/serve_test.go#TestRefusals"
     shows: stand-in
-  - test: "internal/bootstrap/workload/workload_test.go#TestFrozenUpload"
-    shows: stand-in
   - test: "internal/app/watchdog/watchdog_test.go#TestHang"
     shows: stand-in
   - test: "internal/app/watchdog/watchdog_test.go#TestUnsaved"
@@ -148,7 +146,9 @@ When the watchdog's own run fails, look for these:
 - `failure: restart the server`, with the reason.
 - `the check didn't end within`, after a minute. Nobody has triggered this one.
 
-A reply of the wrong form has no message of its own. The log says only `server-silent`, as for no reply at all. If the server never sent a right one before, it says `server-down`. While another run has the lock, a run exits with status 0 without output.
+A reply of the wrong form has no message of its own. The log says only `server-silent`, as for no reply at all, and only for the first one. After the second in a row, it has a line about the stack dump. If the server never sent a right one before, it says `server-down`.
+
+While another run has the lock, a run exits with status 0 without output.
 
 On [a full disk](mac-disk-full.md), the watchdog can't save its count. When `record-not-saved` repeats with the same `process.pid`, and `afakt.server.state` is `silent` or `hangs`, the server hangs. If the server started again after the disk filled up, the watchdog doesn't know the new process, and the state is `down`. If the log is a file on the same full disk, those entries are missing too.
 

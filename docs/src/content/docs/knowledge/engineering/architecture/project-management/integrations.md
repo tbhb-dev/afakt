@@ -43,6 +43,8 @@ For each kind of record, the integration says which way it goes and which side h
 | GitHub | Questions as issues, and answers as comments there | Both | afakt |
 | A second forge | Repositories, pulls, merges, and checks | Both | That forge |
 | An issue tracker | Work items | Both | afakt |
+| A package registry or a store | [Publications](../release-management/publishing.md#publications) | Both | The registry or the store, on what it has |
+| An incident tool | [Incidents](../incident-management/incidents.md) | Both | afakt |
 
 **For each record, one side has the last word,** for all the parts that sync. If two sides shared a record, each decision would need an answer from both. Some parts exist only in afakt, such as the launch behind a head, or the verdicts that allowed a merge. Those don't sync.
 
@@ -63,15 +65,17 @@ A record has at most one external record in each integration, and none of them s
 
 ## Events from outside
 
-1. The integration checks that the event is real, and stores it once.
+1. The receiver checks that the message is real, and publishes an event for the integration to read. The same one can come twice.
 2. Then it reads the record in the outside system, and the history there. The event only shows where to look, because their order can be wrong, and GitHub [sends each one only once](../../../../../../constraints/github-webhook-sent-once.yaml).
 3. If the record is different there, afakt changes its own.
 4. That change starts whatever comes next in afakt, as if somebody had made it here.
-5. From time to time, the integration compares both sides to find what the events missed.
+5. From time to time, the integration compares both sides to find what the events missed. It keeps the time of the last comparison that succeeded, so that a screen can show how old a copy is.
 
 Take a review that somebody writes on GitHub. It becomes a [review with a verdict](../work-management/reviews.md) in afakt, and the workflow for the pull goes on from there. That workflow does the same after a verdict from an agent, or by a person in afakt's own UI. It never sees GitHub's event.
 
 afakt recognizes its own changes when they come back as events, and doesn't send them out again.
+
+**afakt's own changes take the other way.** After a [change event](../events/index.md) for a record that syncs, the integration compares the record with the last version that it sent. It puts the difference on its list of changes to send. If an event got lost, the regular comparison finds the difference.
 
 An event goes to the project whose integration has it in its scope. On a forge, that's a repository, and in an issue tracker, it can be a team. If no scope covers the event, the integration service only counts it.
 
@@ -83,7 +87,7 @@ An event goes to the project whose integration has it in its scope. On a forge, 
 
 **Closing an issue is a request too.** The work item becomes `done` only if it meets [the conditions](../work-management/work-items.md#conditions-for-done), and otherwise the issue opens again, with a comment that says what's missing. When somebody closes it as not planned, afakt drops the item with that reason, unless a child is still open.
 
-**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because that has to come from somebody with access. Such a person accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
+**People without access can still report something.** In a public repository, anybody can open an issue. It becomes an open work item, and its text becomes the description. The [intent](../work-management/work-items.md#intent) is still missing, because a stranger can't start any work. Somebody with access accepts the item by writing one, or by adopting the text. Agents don't get the text before that, because it could try to give them orders. Comments, reviews, and pulls by strangers wait in the same way. Once somebody has accepted the issue, afakt reverts a stranger's changes to it like any other edit without permission.
 
 ## Outages
 

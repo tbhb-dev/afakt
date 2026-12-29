@@ -42,7 +42,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 | Public API | REST and JSON under `/api/v1`, written OpenAPI first, on the ingress gateway, and on a local socket. |
 | Event watch and logs | Server-sent events. |
 | Session attach, exec, and port forwarding | One WebSocket per stream, from the command-line tool or the browser to the server. |
-| Forge webhooks | HTTPS `POST` to the server. The proposal is to verify each one by a per-repository signature. |
+| Forge webhooks | HTTPS `POST` to the server, [each with a signature](github-webhooks/index.md). |
 | Worker link | gRPC over mutual Transport Layer Security (TLS), dialed by the worker. |
 | Supervisor link | HTTP/2 over mutual TLS, dialed by `afakt-workload`: a JSON-RPC 2.0 control stream, one stream per tunnel, and the gateway requests. |
 | Hop | TLS 1.3 and HTTP/2 over the VM socket, dialed by the guest: egress as `CONNECT` and DNS over HTTPS. A control stream and tunnels also run over it. |
@@ -52,7 +52,7 @@ The view `context` in [workspace.dsl](workspace.dsl) shows afakt with the people
 
 A guest has no network device and no listener. It dials its own supervisor, and nothing dials into it. Inside a guest, the reserved names `llm.afakt.internal` and `mcp.afakt.internal` reach the gateways through the workload proxy's endpoints, and `dns.afakt.internal` answers locally.
 
-For a direct agent launch, the server checks the caller's Unix credentials and the LLM profile before starting `AgentLauncher` on `agents/<worker>`. Temporal records the prompt, the profile name, and the run's result in its history, and the same user reads the result from the server on its Unix socket. The worker uses the launch's image digest and passes the prompt to `claude -p -- PROMPT`. Model requests take the supervisor link to the server's gateway, where the profile supplies the credential.
+For a direct agent launch, the server checks the caller's Unix credentials and the LLM profile before starting `AgentLauncher` on `agents/<worker>`. Temporal records the prompt, the profile name, and the run's result in its history, and the same user reads the result from the server on its Unix socket. The worker uses the launch's image digest and passes the prompt to `claude -p` on its standard input. Model requests take the supervisor link to the server's gateway, where the profile supplies the credential.
 
 ## Out of scope
 

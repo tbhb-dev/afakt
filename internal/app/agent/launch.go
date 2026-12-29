@@ -6,9 +6,11 @@
 package agent
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"time"
 
@@ -20,10 +22,10 @@ import (
 
 const idPrefix = "agent_launch"
 
-const startLimit, readLimit = 5 * time.Second, 2 * time.Second
+const startLimit, readLimit, checkLimit = 5 * time.Second, 2 * time.Second, 10 * time.Second
 
 // SubmitLimit is the longest that [Service.Submit] waits.
-const SubmitLimit = llmprofile.LoadLimit + startLimit
+const SubmitLimit = checkLimit + llmprofile.LoadLimit + startLimit
 
 // Profiles looks up LLM profiles. A lookup can wait for a person.
 type Profiles interface {
@@ -41,19 +43,29 @@ type Launches interface {
 
 // Service has the agent launches of one project.
 type Service struct {
-	ProjectID string
-	Profiles  Profiles
-	Launches  Launches
+	ProjectID    string
+	Profiles     Profiles
+	Launches     Launches
+	Repositories *Repositories
 }
 
 // Submit gives the launch an ID, and starts it if its LLM profile is ready. It returns
 // the ID as soon as the launch may run, so also with [agent.ErrLaunchUnacknowledged].
-func (s Service) Submit(ctx context.Context, launch agent.Launch) (string, error) {
+// A launch with a commit starts in a checkout of it, and folder has its repository. The
+// folder and the commit have to stay until the worker has asked for them.
+func (s Service) Submit(ctx context.Context, launch agent.Launch, folder string) (string, error) {
 	launch.LaunchID = typeid.New(idPrefix, time.Now(), idbytes.New())
+	launch.TimeLimitSeconds = cmp.Or(launch.TimeLimitSeconds, agent.DefaultTimeLimit)
 
 	err := launch.Validate()
 	if err != nil {
 		return "", fmt.Errorf("submit: %w", err)
+	}
+
+	// Before the profile, so a wrong folder never makes a person unlock the keychain.
+	err = s.checkRepository(ctx, folder, launch.RepositoryCommit)
+	if err != nil {
+		return "", err
 	}
 
 	err = s.checkProfile(ctx, launch)
@@ -63,6 +75,12 @@ func (s Service) Submit(ctx context.Context, launch agent.Launch) (string, error
 
 	ctx, cancel := context.WithTimeout(ctx, startLimit)
 	defer cancel()
+
+	// First, because the worker can ask before Start returns. It also stays after an error,
+	// because the launch may run.
+	if folder != "" {
+		s.Repositories.add(launch.LaunchID, folder, launch.RepositoryCommit)
+	}
 
 	err = s.Launches.Start(ctx, launch)
 	if err != nil {
@@ -99,6 +117,27 @@ func (s Service) Result(ctx context.Context, launchID string) (agent.Result, err
 	none.LaunchID, none.Outcome, none.Reason = launchID, outcome, reason
 
 	return none, nil
+}
+
+// checkRepository returns an error without the folder in it.
+func (s Service) checkRepository(ctx context.Context, folder, commit string) error {
+	if folder == "" && commit == "" {
+		return nil
+	}
+
+	// Without a commit, Git would take the one that's checked out.
+	if !filepath.IsAbs(folder) || commit == "" {
+		return fmt.Errorf("%w: repository", agent.ErrInvalidLaunch)
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, checkLimit)
+	defer cancel()
+
+	if s.Repositories.git.Check(ctx, folder, commit) != nil {
+		return agent.ErrUnsupportedRepository
+	}
+
+	return nil
 }
 
 func (s Service) checkProfile(ctx context.Context, launch agent.Launch) error {
@@ -141,7 +180,7 @@ func ending(err error) (agent.Outcome, string) {
 	case errors.Is(err, agent.ErrLaunchOverran):
 		return agent.TimedOut, "execution-timeout-workload-may-still-run"
 	case errors.Is(err, agent.ErrLaunchNotTaken):
-		return agent.TimedOut, "activity-not-started"
+		return agent.TimedOut, agent.NotTaken
 	default:
 		return "", ""
 	}

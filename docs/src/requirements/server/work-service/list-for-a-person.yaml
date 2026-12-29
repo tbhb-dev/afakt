@@ -1,0 +1,27 @@
+---
+type: Requirement
+tags:
+  - work
+x-afakt-id: 01may3vqhwf9qtabrmhwanxvcq
+x-afakt-requirement-status: draft
+x-afakt-ears:
+  when: a person asks what waits for them
+  system: work service
+  shall: show everything that they have to act on in one list, across projects
+x-afakt-reason: A person who has to look in three places finds the third one too late.
+x-afakt-relations:
+  derived-from:
+    - "../../../needs/see-whats-going-on.yaml"
+x-afakt-verification:
+  three-kinds:
+    method: test
+    level: part
+    shows: One project has a question for the operator, another has a review that only a person can write, and a third has an issue from a stranger. One list shows all three, and the one whose limit comes first is at the top.
+  their-own:
+    method: test
+    level: part
+    shows: A check fails on a pull that the operator wrote, and a pause of theirs is past its limit. Their list has both.
+  handed-over:
+    method: test
+    level: part
+    shows: An agent hands an incident over to the operator. It's in their list above every question, and its alarm isn't there a second time.

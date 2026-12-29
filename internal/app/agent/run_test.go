@@ -6,6 +6,7 @@ package agent_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"slices"
@@ -20,7 +21,9 @@ import (
 	"go.tbhb.dev/afakt/internal/domain/workload"
 )
 
-const claude = "claude"
+const timeLimit = "time-limit"
+
+const claude, harnessFailed = "claude", "harness-failed"
 
 func sameLocalOptions(left, right workload.LocalOptions) bool {
 	return left.Image == right.Image && left.LLMProfile == right.LLMProfile &&
@@ -31,19 +34,21 @@ func launch(prompt string) domain.Launch {
 	return domain.Launch{
 		LaunchID: "agent_launch_01jzzzzzzzzzzzzzzzzzzzzzzz", Worker: "alpha", Harness: claude,
 		LLMProfile: profile, ImageDigest: "sha256:" + strings.Repeat("a", 64),
-		Prompt: prompt,
+		Prompt: prompt, TimeLimitSeconds: 60,
 	}
 }
 
-// Safety: a valid launch starts one main process, with its prompt as one argument and
-// nothing else from the launch in the command.
+// Safety: a valid launch starts one main process, which gets the prompt as its input and
+// nothing from the launch in its command.
 func TestRunnerArguments(t *testing.T) {
 	t.Parallel()
 
 	rapid.Check(t, func(trial *rapid.T) {
-		request := launch(rapid.StringOf(rapid.SampledFrom([]rune("a -\n\t'\"$;|&`\\é\x00"))).
-			Filter(func(prompt string) bool { return launch(prompt).Validate() == nil }).
-			Draw(trial, "prompt"))
+		request := launch(strings.Repeat(
+			rapid.StringOf(rapid.SampledFrom([]rune("a -\n\t'\"$;|&`\\é\x00"))).
+				Filter(func(prompt string) bool { return launch(prompt).Validate() == nil }).
+				Draw(trial, "prompt"), rapid.IntRange(1, 2000).Draw(trial, "repeats"),
+		))
 		wantOpts := workload.LocalOptions{
 			Image:      workload.PrivateImage + "@" + request.ImageDigest,
 			LLMProfile: request.LLMProfile,
@@ -52,10 +57,14 @@ func TestRunnerArguments(t *testing.T) {
 		var calls [][]string
 
 		runner := agent.Runner{Run: func(
-			_ context.Context, opts workload.LocalOptions, argv []string, _, _ io.Writer,
+			_ context.Context, opts workload.LocalOptions, bundle *workload.BundleInfo,
+			data io.ReadSeeker, argv []string,
+			stdin io.Reader, _, _ io.Writer,
 		) (string, int, error) {
-			if !sameLocalOptions(opts, wantOpts) {
-				trial.Fatalf("options: %+v", opts)
+			input, err := io.ReadAll(stdin)
+			if err != nil || string(input) != request.Prompt || !sameLocalOptions(opts, wantOpts) ||
+				bundle != nil || data != nil {
+				trial.Fatalf("options %+v, input of %d bytes: %v", opts, len(input), err)
 			}
 
 			calls = append(calls, argv)
@@ -64,7 +73,11 @@ func TestRunnerArguments(t *testing.T) {
 		}}
 		result := runner.Launch(context.Background(), request)
 
-		wantArgs := []string{claude, "-p", "--", request.Prompt}
+		wantArgs := []string{
+			"env", "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0",
+			claude, "-p", "--dangerously-skip-permissions",
+			"--strict-mcp-config", "--mcp-config", `{"mcpServers":{}}`,
+		}
 		if len(calls) != 1 || !slices.Equal(calls[0], wantArgs) {
 			trial.Fatalf("calls %q, want one with %q", calls, wantArgs)
 		}
@@ -78,24 +91,6 @@ func TestRunnerArguments(t *testing.T) {
 			trial.Fatalf("result: %+v", result)
 		}
 	})
-}
-
-func TestRunnerOneWordPrompt(t *testing.T) {
-	t.Parallel()
-
-	runner := agent.Runner{Run: func(
-		_ context.Context, _ workload.LocalOptions, argv []string, _, _ io.Writer,
-	) (string, int, error) {
-		want := []string{claude, "-p", "--", "doctor"}
-		if !slices.Equal(argv, want) {
-			t.Fatalf("command = %q, want %q", argv, want)
-		}
-
-		return "id", 0, nil
-	}}
-	if result := runner.Launch(t.Context(), launch("doctor")); result.Outcome != domain.Succeeded {
-		t.Fatalf("launch = %+v", result)
-	}
 }
 
 const outLimit, errLimit = 256 << 10, 16 << 10
@@ -120,12 +115,14 @@ func TestRunnerCapture(t *testing.T) {
 		reason   string
 	}{
 		{0, nil, false, domain.Succeeded, ""},
-		{7, nil, false, domain.Failed, "harness-failed"},
+		{7, nil, false, domain.Failed, harnessFailed},
 		{0, workload.ErrFilesLeft, false, domain.Failed, "workload-not-removed"},
 		{0, nil, true, domain.Succeeded, ""}, // The status arrived in time.
 		{-1, workload.ErrNotStarted, false, domain.Failed, "workload-not-started"},
 		{-1, io.ErrUnexpectedEOF, false, domain.Lost, "exit-unknown"},
-		{-1, workload.ErrNotStarted, true, domain.TimedOut, "time-limit"},
+		{-1, workload.ErrNotStarted, true, domain.TimedOut, timeLimit},
+		{-1, workload.ErrNotCheckedOut, false, domain.Failed, "repository-not-copied"},
+		{-1, workload.ErrNotCheckedOut, true, domain.TimedOut, timeLimit},
 	}
 
 	rapid.Check(t, func(trial *rapid.T) {
@@ -141,7 +138,8 @@ func TestRunnerCapture(t *testing.T) {
 		var log strings.Builder
 
 		runner := agent.Runner{Log: slog.New(slog.NewTextHandler(&log, nil)), Run: func(
-			_ context.Context, _ workload.LocalOptions, _ []string, stdout, stderr io.Writer,
+			_ context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
+			_ io.Reader, stdout, stderr io.Writer,
 		) (string, int, error) {
 			outputs = writeChunks(trial, [2]io.Writer{stdout, stderr})
 
@@ -149,8 +147,9 @@ func TestRunnerCapture(t *testing.T) {
 		}}
 		result := runner.Launch(ctx, launch("go"))
 		// The reason of a failed start goes to the log. The word below has none of it.
-		unstarted := end.code < 0 && errors.Is(end.err, workload.ErrNotStarted)
-		if strings.Contains(log.String(), workload.ErrNotStarted.Error()) != unstarted {
+		unstarted := errors.Is(end.err, workload.ErrNotStarted) ||
+			errors.Is(end.err, workload.ErrNotCheckedOut)
+		if strings.Contains(log.String(), fmt.Sprint(end.err)) != unstarted {
 			trial.Fatalf("log of %v: %q", end.err, log.String())
 		}
 
@@ -237,7 +236,8 @@ func TestRunnerCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 
 	result := agent.Runner{Run: func(
-		runCtx context.Context, _ workload.LocalOptions, _ []string, _, _ io.Writer,
+		runCtx context.Context, _ workload.LocalOptions, _ *workload.BundleInfo, _ io.ReadSeeker, _ []string,
+		_ io.Reader, _, _ io.Writer,
 	) (string, int, error) {
 		cancel()
 
@@ -250,5 +250,90 @@ func TestRunnerCancelled(t *testing.T) {
 
 	if result.Outcome != domain.Lost || result.ExitCode != nil {
 		t.Fatalf("%+v", result)
+	}
+}
+
+// data is a bundle's file that notes its end.
+type data struct {
+	*strings.Reader
+
+	closed *bool
+}
+
+func (d data) Close() error {
+	*d.closed = true
+
+	return nil
+}
+
+// Safety: a launch with a repository gets the bundle of its commit, or no workload.
+func TestRunnerRepository(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		limit  time.Duration
+		err    error
+		runs   int
+		reason string
+	}{
+		{time.Hour, nil, 1, ""},
+		{time.Hour, io.ErrUnexpectedEOF, 0, "repository-unavailable"},
+		{0, context.DeadlineExceeded, 0, timeLimit},
+	} {
+		checkRepository(t, test.limit, test.err, test.runs, test.reason)
+	}
+}
+
+// checkRepository launches with a repository whose download ends with failure.
+func checkRepository(
+	t *testing.T, limit time.Duration, failure error, wantRuns int, reason string,
+) {
+	t.Helper()
+
+	request := launch("prompt")
+	request.RepositoryCommit = strings.Repeat("a", 40)
+
+	var (
+		log    strings.Builder
+		runs   int
+		closed bool
+	)
+
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
+	result := agent.Runner{
+		Log: slog.New(slog.NewTextHandler(&log, nil)),
+		Repository: func(
+			_ context.Context, launchID, commit string,
+		) (workload.BundleInfo, io.ReadSeekCloser, error) {
+			var info workload.BundleInfo
+
+			info.Source = commit
+
+			asked := [2]string{launchID, commit}
+			if asked != [2]string{request.LaunchID, request.RepositoryCommit} {
+				t.Errorf("asked for %q of %q", commit, launchID)
+			}
+
+			return info, data{strings.NewReader("bundle"), &closed}, failure
+		},
+		Run: func(
+			_ context.Context, _ workload.LocalOptions, bundle *workload.BundleInfo,
+			data io.ReadSeeker, _ []string, _ io.Reader, _, _ io.Writer,
+		) (string, int, error) {
+			runs++
+
+			if bundle == nil || bundle.Source != request.RepositoryCommit || data == nil || closed {
+				t.Errorf("ran with %+v, closed: %t", bundle, closed)
+			}
+
+			return "id", 0, nil
+		},
+	}.Launch(ctx, request)
+
+	cancel()
+
+	if result.Reason != reason || runs != wantRuns || closed != (failure == nil) ||
+		strings.Contains(log.String(), request.LaunchID) != (failure != nil) {
+		t.Errorf("%+v after %d runs, closed: %t, and logged %q", result, runs, closed, &log)
 	}
 }

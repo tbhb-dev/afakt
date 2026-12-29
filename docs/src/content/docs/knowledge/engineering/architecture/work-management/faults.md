@@ -8,7 +8,7 @@ generated:
   by: claude-code/claude-opus-5-6
   at: "2026-12-28T15:00:00Z"
 tags: [afakt, work-management, faults, architecture]
-sidebar: {label: Faults and alarms, order: 7}
+sidebar: {label: Faults and alarms, order: 8}
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -52,6 +52,7 @@ The scores use the scale from [How to write a fault page](../../../processes/fau
 | --- | --- | --- | --- | --- |
 | A launch ends without a result | The subject still needs the work | The end of the launch | [Show the failure](../../../../../../requirements/server/work-service/launches-of-a-record.yaml), and let the next launch start | 1 × 3 = 3 |
 | Every launch for a subject fails in the same way | The work stops, and each try costs something | Failures in a row | Stop at a [limit](#open-questions), and ask the operator | 2 × 3 = 6 |
+| afakt stops taking the next step | All work stands still, and no wait ever gets late | A [detector](../fdir/detectors.md) outside the work service. The last look at all waits is more than 10 minutes old | Start that part again, and then raise an alarm | 3 × 2 = 6 |
 
 ## Alarms
 
@@ -61,8 +62,9 @@ An alarm is for a problem that afakt couldn't fix, and that [somebody has to sol
 | --- | --- | --- | --- | --- |
 | An outside system refuses afakt's credentials | Today. The agent passes it on at once, because only the operator can sign in | Refused credentials | A call with the credentials of that integration succeeds | Changes from that system stop, and merges there have to wait |
 | afakt can't compare a project with its forge | Today, for an agent first | A comparison that fails again and again, although the forge answers | A comparison finishes | Pulls in afakt get more and more out of date, and work waits for something that has happened |
+| Work doesn't go on | Today, for an agent first | A last look at the waits that's more than 10 minutes old, even after a restart of that part | A look at all waits finishes | All work stands still, and no screen says why |
 
-The server raises both. Neither has a procedure yet.
+The server raises them. None has a procedure yet.
 
 **These don't get an alarm:**
 

@@ -7,7 +7,7 @@ sidebar:
 description: Start the afakt worker and run it until it's stopped.
 tags: [afakt, cli]
 status: stable
-updated: "2026-12-25"
+updated: "2026-12-29"
 generated:
   - role: generated
     harness: claude-code:2.1.354
@@ -80,7 +80,7 @@ Each log entry is a JSON object on standard error.
 
 A worker on another Mac reaches the server's built-in Temporal and model socket over two OpenSSH reverse forwards. A worker on the server's own Mac doesn't need a forward.
 
-1. Read the server's log for `temporal` (the frontend address) and `namespace`. Both change at each start of a server with the built-in Temporal, so the forwards and workers have to restart after the server does.
+1. Read the server's log for `temporal` (the frontend address) and `namespace`. With the built-in Temporal, the namespace is `afakt`, and the address changes at each start of the server, so the forwards and workers have to restart after the server does.
 2. The model socket is `$HOME/Library/Application Support/dev.afakt/run/link.sock` on both computers, unless `AFAKT_STORAGE_ASSETS` moves it. Only a server creates that folder. If the worker's Mac doesn't have it yet, create it with mode `0700`. Delete any `link.sock` left by an earlier connection before reconnecting, because OpenSSH doesn't delete it and otherwise refuses the forward.
 3. On the server's computer, as the server's user, run the forwards with a login as the worker's user:
 
@@ -117,9 +117,11 @@ The response has the launch's ID and, in its `Location` header, where to [read t
 
 ### How long a launch can wait
 
-A launch that hasn't ended an hour after it entered the queue fails. The time that it waits for the worker counts, and one run can occupy the worker for 6 minutes. A launch whose hour passes while it waits never starts.
+A launch waits at most an hour for its worker, counted from its submission. Then it never starts. Because each worker runs one launch at a time, waiting for a busy one counts too, and a launch behind a long run may never start.
 
-The server gives each launch's workflow 61 minutes, so a launch to an absent worker doesn't wait forever either.
+The wait takes nothing from the run. Once a worker takes a launch, the run has the whole [time limit](afakt-server-start.1.md#start-an-agent-launch) of its request: 30 minutes without one, and up to 2 hours. After that, removing the workload can keep the worker busy for up to a minute more.
+
+The server ends each launch's workflow an hour, the time limit, and 2 minutes after the submission. If no worker polls, a read of the launch can answer `running` until then.
 
 ### Crashes and restarts during a run
 

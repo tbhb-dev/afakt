@@ -9,7 +9,10 @@ repo_files()
 go_library(
     name = "agent",
     srcs = [
+        "claude.go",
+        "codex.go",
         "launch.go",
+        "repositories.go",
         "run.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/app/agent",
@@ -26,7 +29,9 @@ go_library(
 go_test(
     name = "agent_test",
     srcs = [
+        "codex_test.go",
         "launch_test.go",
+        "repositories_test.go",
         "run_test.go",
     ],
     # A failure then prints its seed, and no file that ends with the sandbox.

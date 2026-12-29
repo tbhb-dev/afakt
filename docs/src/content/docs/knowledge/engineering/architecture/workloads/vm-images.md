@@ -17,6 +17,24 @@ generated:
       at: "2026-12-24T13:20:00Z"
 tags: [afakt, workloads, architecture]
 sidebar: {order: 8}
+x-afakt-relations:
+  describes:
+    - ../../../../../../systems/workload.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-delete-used.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-list.yaml
+    - ../../../../../../requirements/command-line-tool/vmimage-command/vmimage-prune.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/choose-vm-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/create-offline.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-digest.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/image-signature.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/no-vm-image-that-fits.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/offline-flag.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/pinned-vm-image.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/create-command/stalled-download.yaml
+    - ../../../../../../constraints/landlock-versions.yaml
+    - ../../../../../../constraints/linux-one-vsock-driver.yaml
+    - ../../../../../../constraints/macos-disk-while-running.yaml
+    - ../../../../../../constraints/windows-vm-file-access.yaml
 ---
 
 <!-- SPDX-License-Identifier: Apache-2.0 -->
@@ -59,7 +77,7 @@ The VM image is only one of the sources. The others change at other times, and c
 | `afakt-guest-agent`, `afakt-launch`, `catatonit` | The installed afakt | Somebody updates afakt |
 | The files of a container, with the agents | A [container image](container-images.md) | The spec refers to another one |
 | A [toolchain snapshot](container-filesystem.md#image-volumes) | The worker, which builds it from the project's lock file | The lock file changes |
-| The workspace image | A build of the [repository](vm-disks.md#workspace-images) | Somebody pushes |
+| The workspace image | A build of the [repository](../workspaces/contents.md#workspace-images) | Somebody pushes |
 | System and scratch disks | Copies of templates | Each workload gets new ones, and keeps them until its termination |
 | Workspace and home disks | Copies of templates at first, and then the workload | They stay with the workload, and with the workspace after a suspend |
 
@@ -401,7 +419,7 @@ A set can come out only after each of its targets has booted. The tests run the 
 
 **A missing hypervisor is a failure, and never a skipped test.** Otherwise, a runner without `/dev/kvm` would let every kernel through.
 
-The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to the versions of the hypervisors, on both of them. CI downloads them in a fixed version and compares the hash with one in the repository.
+The kernel test for `virtio-amd64` runs at each change to `images/kernel` and to the versions of the hypervisors, on both of them. It's one of the Bazel tests that CI picks for a change. Bazel downloads both hypervisors in a fixed version and compares each hash with one in the repository.
 
 | Step | Cloud Hypervisor | Firecracker |
 | --- | --- | --- |
