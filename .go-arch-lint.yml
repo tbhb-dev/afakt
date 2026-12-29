@@ -70,6 +70,8 @@ components:
   afakt_workload_shell: {in: internal/cmd/afakt/workload/shell}
   afakt_workload_view: {in: internal/cmd/afakt/workload/view}
   afakt_worker: {in: internal/cmd/afakt/worker}
+  afakt_worker_list: {in: internal/cmd/afakt/worker/list}
+  afakt_worker_remove: {in: internal/cmd/afakt/worker/remove}
   afakt_worker_start: {in: internal/cmd/afakt/worker/start}
   afakt_version: {in: internal/cmd/afakt/version}
   cmd_afakt: {in: cmd/afakt}
@@ -476,11 +478,13 @@ deps:
     mayDependOn: [in_httpapi, s_health, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_content,
-                  app_agent, app_secrets, api_server]
+                  app_agent, app_secrets, app_workers, domain_worker, api_server]
     canUse: [rapid]
   in_llmproxy: {mayDependOn: [in_llmproxy, domain_llm, domain_network, s_httphead], canUse: [rapid]}
-  in_supervisorlink: {mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders,
-                                    domain_worker, domain_typeid, app_workers, api_server, s_wirecheck]}
+  in_supervisorlink:
+    mayDependOn: [in_supervisorlink, domain_agent, domain_network, domain_workload, drv_folders, domain_worker,
+                  domain_typeid, app_workers, api_server, s_wirecheck]
+    canUse: [rapid]
   # The worker's generic part, like the code for workloads, never imports code for agents: its
   # list has no domain_agent, app_agent, workflow or activities. in_temporalworker_agents is
   # the one exception.
@@ -755,7 +759,13 @@ deps:
     canUse: [cobra, pty, term]  # Only a test can use pty.
   afakt_workload_shell: {mayDependOn: [afakt_factory, cmdutil, afakt_workload_shell], canUse: [cobra, term]}
   afakt_workload_view: {mayDependOn: [afakt_factory, cmdutil, domain_workload, afakt_workload_view], canUse: [cobra]}
-  afakt_worker: {mayDependOn: [afakt_worker_start, service], canUse: [cobra]}
+  afakt_worker:
+    mayDependOn: [afakt_factory, afakt_worker_list, afakt_worker_remove, afakt_worker_start]
+    canUse: [cobra]
+  afakt_worker_remove:
+    mayDependOn: [afakt_factory, cmdutil, afakt_worker_remove]
+    canUse: [cobra, rapid]
+  afakt_worker_list: {mayDependOn: [afakt_factory, cmdutil, afakt_worker_list], canUse: [cobra, rapid]}
   afakt_worker_start: {mayDependOn: [service], canUse: [cobra]}
   afakt_version: {mayDependOn: [afakt_factory, cmdutil], canUse: [cobra]}
   afakt_server: {mayDependOn: [afakt_factory, afakt_start, afakt_healthcheck], canUse: [cobra]}

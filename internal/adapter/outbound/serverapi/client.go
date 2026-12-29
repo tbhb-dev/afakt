@@ -35,6 +35,13 @@ const (
 	maxList   = 16 << 20
 )
 
+// noAnswer is for a call that expects an empty 204: every answer to decode is wrong.
+type noAnswer struct{}
+
+var errUnexpected = errors.New("an answer where none has a body")
+
+func (*noAnswer) UnmarshalJSON([]byte) error { return errUnexpected }
+
 // Client sends each request once, over a connection of its own.
 type Client struct {
 	version string // Of the program that runs, or "" to never compare it.
@@ -84,43 +91,60 @@ func (c call) unsure() string {
 // do sends a request and decodes its answer. No error quotes the request, or an
 // answer that the client can't read.
 func (c *Client) do(ctx context.Context, ask call, answer any) error {
-	limited, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
-		"The afakt server took too long to answer. Its log can say why."+ask.unsure()))
-	defer cancel()
-
-	status, raw, err := c.send(limited, ask)
-	if err == nil {
-		// The request's own limit can be nearly over by now.
-		err = c.decode(ctx, ask.path, status, raw, answer)
-		if ask.path == reportsPath && status == http.StatusConflict {
-			problem, ok := errors.AsType[*errs.CodeError](err)
-			if ok && problem.Code == "name-in-use" {
-				return worker.ErrNameInUse
-			}
-		}
-
-		return err
-	}
-
-	if limited.Err() != nil {
-		return context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
-	}
+	_, err := c.exchange(ctx, ask, "", answer)
 
 	return err
 }
 
-func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
+// exchange is do for a request with an If-Match of match, unless that's empty. It also
+// returns the answer's header. Without an answer to decode into, only a 204 without a
+// body counts.
+func (c *Client) exchange(
+	ctx context.Context, ask call, match string, answer any,
+) (http.Header, error) {
+	limited, cancel := context.WithTimeoutCause(ctx, ask.limit, coded("server-timeout",
+		"The afakt server took too long to answer. Its log can say why."+ask.unsure()))
+	defer cancel()
+
+	status, header, raw, err := c.send(limited, ask, match)
+	if err == nil {
+		// The request's own limit can be nearly over by now.
+		err = c.read(ctx, ask.path, status, raw, answer)
+		if ask.path == reportsPath && status == http.StatusConflict {
+			problem, ok := errors.AsType[*errs.CodeError](err)
+			if ok && problem.Code == "name-in-use" {
+				return header, worker.ErrNameInUse
+			}
+		}
+
+		return header, err
+	}
+
+	if limited.Err() != nil {
+		return nil, context.Cause(limited) //nolint:wrapcheck // Ctrl+C has to stay an interruption.
+	}
+
+	return nil, err
+}
+
+func (c *Client) send(
+	ctx context.Context, ask call, match string,
+) (int, http.Header, []byte, error) {
 	request, err := http.NewRequestWithContext(ctx, ask.method, "http://afakt"+ask.path,
 		bytes.NewReader(ask.body))
 	if err != nil {
-		return 0, nil, fmt.Errorf("make the request: %w", err)
+		return 0, nil, nil, fmt.Errorf("make the request: %w", err)
 	}
 
 	request.Header.Set("Content-Type", "application/json")
 
+	if match != "" {
+		request.Header.Set("If-Match", match)
+	}
+
 	conn, err := c.open(ctx)
 	if err != nil {
-		return 0, nil, err
+		return 0, nil, nil, err
 	}
 	defer func() { _ = conn.Close() }()
 
@@ -130,11 +154,11 @@ func (c *Client) send(ctx context.Context, ask call) (int, []byte, error) {
 
 		raw, err := io.ReadAll(io.LimitReader(response.Body, ask.size))
 		if err == nil {
-			return response.StatusCode, raw, nil
+			return response.StatusCode, response.Header, raw, nil
 		}
 	}
 
-	return 0, nil, stopped(" before it answered." + ask.unsure())
+	return 0, nil, nil, stopped(" before it answered." + ask.unsure())
 }
 
 // transport sends one request on conn. Using it directly follows no redirect. It has no
@@ -192,6 +216,19 @@ func (c *Client) connect(ctx context.Context) (net.Conn, error) {
 	}
 
 	return conn, nil
+}
+
+// read is decode, and also takes the empty 204 of a call that expects no answer.
+func (c *Client) read(ctx context.Context, path string, status int, raw []byte, answer any) error {
+	if answer == nil {
+		if status == http.StatusNoContent && len(raw) == 0 {
+			return nil
+		}
+
+		answer = new(noAnswer)
+	}
+
+	return c.decode(ctx, path, status, raw, answer)
 }
 
 // decode reads the answer from path. An error is an RFC 9457 problem document.

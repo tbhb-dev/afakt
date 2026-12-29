@@ -51,7 +51,9 @@ The server answers after ten seconds at the latest, and the worker waits up to 2
 
 After an error, the worker waits ten seconds and tries again. It never gives up. You don't have to restart it after the server was away, updated, or restarted. A failed report doesn't end the worker or a launch, and health checks and polling go on.
 
-The worker logs `server acknowledged worker report` for the first accepted report, and again when reports get through after an error. A warning, `worker report failed`, gives the reason. The worker logs it once, and again only when the reason changes. If another worker has the name, the warning is `another worker has this name. Restart with a different --name`. The worker keeps trying, although stopping the other worker doesn't free its name. When you stop a worker, it logs nothing about its reports.
+The worker logs `server acknowledged worker report` for the first accepted report, and again when reports get through after an error. A warning, `worker report failed`, gives the reason. The worker logs it once, and again only when the reason changes. If another worker has the name, the warning is `another worker has this name. Restart with a different --name, or if that worker is gone for good, run: afakt worker remove NAME`. The worker keeps trying, although stopping the other worker doesn't free its name. When you stop a worker, it logs nothing about its reports.
+
+If someone [removes the worker](afakt-server-start.1.md#description) on the server while it runs, it logs `the server removed this worker, so it registers with a new ID`. It saves a new ID with run number 1, and reports it at once. It loses the labels that people gave it. Its launches, health checks, and polling go on. If it can't save the new ID, it logs the reason and tries again every ten seconds, and doesn't send a report until then. If the server removes the new ID too, the worker waits ten seconds between its reports.
 
 On macOS, a named worker runs one launch at a time, because each launch gets a virtual machine of its own. Other launches wait in the queue until the running one has ended, in no promised order. See [how long a launch can wait](#how-long-a-launch-can-wait) and [what a crash or a restart does to a run](#crashes-and-restarts-during-a-run).
 
@@ -223,10 +225,10 @@ An option takes precedence over its variable, and a variable takes precedence ov
 
 [afakt.toml(5)](afakt.toml.5.md) describes the configuration files that the worker reads.
 
-A named worker keeps these files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
+A named worker keeps these files beside its workloads, in `$HOME/Library/Application Support/dev.afakt/state` on a Mac. On Linux, they're in `$HOME/.local/share/afakt/local`, or in `$XDG_DATA_HOME/afakt/local` if you set that variable. If you choose a folder for assets with `AFAKT_STORAGE_ASSETS` or `storage.assets`, look in `local` under that folder.
 
 `worker.json`
-: The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.
+: The worker's ID and run number. The first run is 1. Each restart keeps the ID and adds one to the number, even if you change the name. After a removal, the worker writes a new ID with run 1. The worker logs both once it saves them. The last possible run number is 9,007,199,254,740,991. After that the worker leaves the file alone. If it can't read or save the file, it keeps taking launches and tries again every 10 seconds.
 
 `worker.lock`
 : An empty file that the worker locks while it uses the ID. Another worker waits for the lock before it reads the ID. It can still take launches while it waits.

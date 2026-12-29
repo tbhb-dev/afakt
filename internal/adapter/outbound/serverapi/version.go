@@ -46,7 +46,7 @@ func (c *Client) otherVersion(ctx context.Context) string {
 
 	ask := call{http.MethodGet, statusPath, nil, statusLimit, maxStatus, false}
 
-	status, raw, err := c.send(ctx, ask)
+	status, _, raw, err := c.send(ctx, ask, "")
 	if err != nil {
 		return ""
 	}

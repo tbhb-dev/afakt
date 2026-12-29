@@ -107,7 +107,7 @@ func serving(script ...answer) *server {
 	return stand
 }
 
-const workerID = "mine"
+const workerID, workerName, devVersion = "mine", "alpha", "dev"
 
 const memory, reserved = 16 << 30, 6 << 30
 
@@ -137,10 +137,10 @@ func (s *server) Busy(context.Context) bool {
 // reporter is a worker that has its identity at once, and reports to s.
 func (s *server) reporter() Reporter {
 	return Reporter{
-		Name: "alpha", Version: "dev", Platform: onMac, Host: s, Sender: s,
+		Name: workerName, Version: devVersion, Platform: onMac, Host: s, Sender: s,
 		Reserve: worker.Resources{CPUs: 0, MemoryBytes: reserved, Workloads: 0}, Busy: s.Busy,
 		Open: func(context.Context) (*Identity, error) {
-			return &Identity{ID: workerID, Run: 7, Close: func() error {
+			return &Identity{ID: workerID, Run: 7, Renew: nil, Close: func() error {
 				s.closed = append(s.closed, s.open)
 
 				return nil
@@ -187,7 +187,7 @@ func TestRecovery(t *testing.T) {
 
 		open := func(context.Context) (*Identity, error) {
 			if len(failures) == 0 {
-				return &Identity{ID: workerID, Run: 1, Close: nil}, nil
+				return &Identity{ID: workerID, Run: 1, Renew: nil, Close: nil}, nil
 			}
 
 			err := failures[0]
@@ -215,9 +215,9 @@ func TestDescribe(t *testing.T) {
 	rapid.Check(t, func(trial *rapid.T) {
 		var want worker.Report
 
-		want.ID, want.Name, want.Version = workerID, "alpha", "dev"
+		want.ID, want.Name, want.Version = workerID, workerName, devVersion
 		want.Run = rapid.IntRange(1, 1<<53-1).Draw(trial, "run")
-		identity := &Identity{ID: want.ID, Run: want.Run, Close: nil}
+		identity := &Identity{ID: want.ID, Run: want.Run, Renew: nil, Close: nil}
 		want.Capacity.CPUs, want.Capacity.Workloads = runtime.NumCPU(), 1
 		want.OverheadMemoryBytes = 512 << 20
 
@@ -282,8 +282,9 @@ func TestPace(t *testing.T) {
 }
 
 // Safety: the log has a line for the first accepted report, one for each change
-// of the error, and one for the recovery. A name in use says what to do, and ends
-// when the other worker is gone.
+// of the error, and one for the recovery. A name in use says what to do. The name
+// is free only after somebody removes the other worker, or when that one reports
+// another name.
 func TestLines(t *testing.T) {
 	t.Parallel()
 
@@ -310,7 +311,8 @@ func TestLines(t *testing.T) {
 			accepted, invalid,
 			`level=WARN msg="worker report failed" error="permission denied"`,
 			invalid, accepted,
-			`level=WARN msg="another worker has this name. Restart with a different --name"`,
+			`level=WARN msg="another worker has this name. Restart with a different --name, ` +
+				`or if that worker is gone for good, run: afakt worker remove NAME"`,
 			accepted,
 		}
 

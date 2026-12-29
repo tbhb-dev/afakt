@@ -70,23 +70,50 @@ func open(ctx context.Context, log *slog.Logger, folder string,
 
 	next, err := advance(path)
 	if err == nil {
-		// A canonical TypeID contains only ASCII letters, digits and an underscore.
-		data := fmt.Appendf(nil, `{"id":%q,"run":%d}`, next.ID, next.Run)
-		err = replace(path, data)
-
-		// A different temporary name each time would look like a new failure.
-		if cause, ok := errors.AsType[*os.PathError](err); ok {
-			err = fmt.Errorf("save: %w", cause.Err)
-		} else if rename, ok := errors.AsType[*os.LinkError](err); ok {
-			err = fmt.Errorf("save: %w", rename.Err)
-		}
+		err = save(path, next, replace)
 	}
 
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("check worker.json: %w", err), lock.Unlock())
 	}
 
-	return &workerreport.Identity{ID: next.ID, Run: next.Run, Close: lock.Unlock}, nil
+	identity := &workerreport.Identity{ID: next.ID, Run: next.Run, Renew: nil, Close: lock.Unlock}
+	// The lock stays held, so no other worker can read the old ID in between.
+	identity.Renew = func() error {
+		fresh := newRecord()
+
+		err := save(path, fresh, replace)
+		if err != nil {
+			return fmt.Errorf("check worker.json: %w", err)
+		}
+
+		identity.ID, identity.Run = fresh.ID, fresh.Run
+
+		return nil
+	}
+
+	return identity, nil
+}
+
+func newRecord() record {
+	return record{ID: typeid.New("worker", time.Now(), idbytes.New()), Run: 1}
+}
+
+func save(path string, next record, replace func(string, []byte) error) error {
+	// A canonical TypeID contains only ASCII letters, digits and an underscore.
+	data := fmt.Appendf(nil, `{"id":%q,"run":%d}`, next.ID, next.Run)
+	err := replace(path, data)
+
+	// A different temporary name each time would look like a new failure.
+	if cause, ok := errors.AsType[*os.PathError](err); ok {
+		return fmt.Errorf("save: %w", cause.Err)
+	}
+
+	if rename, ok := errors.AsType[*os.LinkError](err); ok {
+		return fmt.Errorf("save: %w", rename.Err)
+	}
+
+	return errors.Join(err)
 }
 
 func advance(path string) (record, error) {
@@ -96,7 +123,7 @@ func advance(path string) (record, error) {
 
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return record{ID: typeid.New("worker", time.Now(), idbytes.New()), Run: 1}, nil
+		return newRecord(), nil
 	}
 
 	if err != nil {

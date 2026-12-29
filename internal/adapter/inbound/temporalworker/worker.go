@@ -74,7 +74,12 @@ func run(
 	if errors.Is(err, workload.ErrWorkerNoLaunches) {
 		opts.Log.WarnContext(ctx, "the worker takes no launches", "error", err)
 
-		return serve(ctx)
+		err = serve(ctx)
+		if err != nil {
+			return fmt.Errorf("worker: %w", err)
+		}
+
+		return nil
 	}
 
 	if err != nil {

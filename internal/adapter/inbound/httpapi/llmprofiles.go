@@ -263,16 +263,25 @@ func readTarget(request *http.Request) (llmprofile.Lookup, llmprofile.Profile, e
 func parseTag(tag string) (llmprofile.Profile, error) {
 	var seen llmprofile.Profile
 
-	id, number, _ := strings.Cut(strings.Trim(tag, `"`), ":")
-	profileID, idErr := typeid.Parse("llm_profile", id)
+	var err error
+
+	seen.ID, seen.Revision, err = parseEntityTag("llm_profile", tag)
+
+	return seen, err
+}
+
+// parseEntityTag returns the ID and revision of a tag that entityTag wrote for an ID with
+// this prefix.
+func parseEntityTag(prefix, tag string) (string, uint64, error) {
+	given, number, _ := strings.Cut(strings.Trim(tag, `"`), ":")
+	identifier, idErr := typeid.Parse(prefix, given)
 	revision, numberErr := strconv.ParseUint(number, 10, 63) // The database's numbers are signed.
 
-	seen.ID, seen.Revision = profileID, revision
-	if idErr != nil || numberErr != nil || revision == 0 || profileTag(seen) != tag {
-		return llmprofile.Profile{}, badField(tagField)
+	if idErr != nil || numberErr != nil || revision == 0 || entityTag(identifier, revision) != tag {
+		return "", 0, badField(tagField)
 	}
 
-	return seen, nil
+	return identifier, revision, nil
 }
 
 // parsePatch returns the ID of the secret that a JSON Patch sets. It checks what the
@@ -318,10 +327,14 @@ func wrongField(err error) string {
 	return ""
 }
 
-// profileTag has the ID too, because a profile that's deleted and created again
-// starts at the same revision.
 func profileTag(profile llmprofile.Profile) string {
-	return `"` + profile.ID + ":" + strconv.FormatUint(profile.Revision, 10) + `"`
+	return entityTag(profile.ID, profile.Revision)
+}
+
+// entityTag has the ID too, because what's deleted and created again starts at the
+// same revision.
+func entityTag(id string, revision uint64) string {
+	return `"` + id + ":" + strconv.FormatUint(revision, 10) + `"`
 }
 
 func profileBody(view llmprofile.View) serverv1.LLMProfile {

@@ -100,6 +100,7 @@ func otherAnswers() map[string][]asked {
 			{"/broken", false, false, nil, http.StatusBadRequest},
 			{"", false, false, workload.ErrNotFound, http.StatusNotFound},
 		}, common...),
+		"listWorkers": common,
 		"createWorkloadInput": append([]asked{
 			{"?size=x&digest=" + emptyDigest, false, false, nil, http.StatusBadRequest},
 			{
@@ -206,6 +207,7 @@ func answer(t *testing.T, method, route string, ask asked) (*httptest.ResponseRe
 	server := new(Server)
 	profiles := &listing{nil, ask.fails, ""}
 	server.Profiles = profiles
+	server.Workers = workerFixture{ask.fails}
 	server.ReadWorkload, server.Project = workloadFixture{"", ask.fails}, testProject
 	server.Content = contentOver(&contentFake{nil, nil, ask.fails, nil, 0})
 	server.Requests, server.Checks = new(Requests), health.Checks{}

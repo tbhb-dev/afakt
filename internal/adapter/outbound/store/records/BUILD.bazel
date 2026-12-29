@@ -23,6 +23,7 @@ go_library(
         "starts.go",
         "store.go",
         "worker.go",
+        "workerread.go",
         "workloads.go",
     ],
     importpath = "go.tbhb.dev/afakt/internal/adapter/outbound/store/records",

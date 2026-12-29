@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -315,8 +316,12 @@ func TestNoLaunches(t *testing.T) {
 		}
 
 		text := lines.String()
-		if !errors.Is(err, want) || served != 1 || !slices.Equal(events, []string{"open"}) ||
-			strings.Count(text, "\n") != 1 || !strings.Contains(text, "level=WARN") {
+		// The message starts as it does on a worker that takes launches.
+		prefixed := want == nil || strings.HasPrefix(fmt.Sprint(err), "worker: ")
+		if !errors.Is(err, want) || !prefixed || served != 1 ||
+			!slices.Equal(events, []string{"open"}) ||
+			strings.Count(text, "\n") != 1 ||
+			!strings.Contains(text, "level=WARN") {
 			trial.Fatalf("%v after %d calls and %v: %s", err, served, events, text)
 		}
 	})
