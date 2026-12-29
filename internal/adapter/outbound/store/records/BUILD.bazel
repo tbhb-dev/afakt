@@ -16,6 +16,7 @@ go_library(
         "llmprofile.go",
         "migrate.go",
         "output.go",
+        "output_read.go",
         "output_status.go",
         "secret.go",
         "start_status.go",
