@@ -16,7 +16,7 @@ sidebar: {label: Allowed commands, order: 3}
 
 # Allowed commands
 
-`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. The server [refuses a list](fields.md#restrictions-and-the-image) until an image passes the tests in a workload. `main` lists none yet. For now, a request with a list gets an error, also with `[]`. Apart from the image, `ValidateExecutionSettings` checks the list itself, and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
+`harness_settings.allowed_commands` limits the shell commands that a harness starts, including those of subagents and in the background. A [hook](../../../../terms/hook.md) calls `af agent check-command` before each. The server [refuses a list](fields.md#restrictions-and-the-image) for an image that didn't pass the tests in a workload. Apart from the image, `ValidateExecutionSettings` checks the list itself, and refuses any list for `agy`. [Rendering](rendering.md#allowed-commands) has what each harness gets.
 
 The list prevents mistakes and isn't a security boundary: the workload is that.
 
