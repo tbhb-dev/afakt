@@ -479,7 +479,7 @@ deps:
                   workflow, activities, out_temporalserver, s_idbytes, drv_files, s_atomicfile]
     canUse: [temporal_sdk, rapid]
   in_web: {mayDependOn: [in_web]}
-  in_webhook: {mayDependOn: [in_webhook]}
+  in_webhook: {mayDependOn: [in_webhook, domain_secret]}
   in_guestconn:
     mayDependOn: [in_guestconn, domain_typeid, s_guestconn, s_idbytes, s_wirecheck, s_guestrules, api_guest]
     canUse: [rapid]
@@ -533,7 +533,7 @@ deps:
     canUse: [rapid]  # Only a test can use it.
   out_serverapi:
     mayDependOn: [out_serverapi, api_server, domain_ownership, domain_workload, drv_files, driver_sockets,
-                  s_errs]
+                  s_errs, domain_secret]
     canUse: [rapid, semver]  # Only a test can use rapid, as in domain.
   out_terminaltool:
     mayDependOn: [out_terminaltool, app_workload, domain_workload,
@@ -704,14 +704,14 @@ deps:
   api_server: {mayDependOn: [api_server]}
   afakt:
     mayDependOn: [afakt_factory, afakt_root, boot_afakt, afakt, cmdutil, s_cliprompt, s_faults,
-                  s_program, s_telemetry, s_testkit, service]
+                  s_program, s_telemetry, s_testkit, service, domain_secret]
     canUse: [cobra]
   afakt_root:
     mayDependOn: [afakt_config, afakt_factory, afakt_llm, afakt_server, afakt_worker, afakt_version, afakt_workload,
                   afakt_root, cmdutil, cmdutiltest, service, domain_llmprofile, domain_workload, s_faults]
     canUse: [cobra, rapid]  # As in domain.
   afakt_factory:
-    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload]
+    mayDependOn: [api_server, service, cmdutil, domain_llmprofile, domain_workload, domain_secret]
     canUse: [cobra, term]
   afakt_config: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check, afakt_config_show], canUse: [cobra]}
   afakt_config_check: {mayDependOn: [afakt_factory, cmdutil, afakt_config_check], canUse: [cobra]}

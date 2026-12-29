@@ -62,10 +62,6 @@ type session interface {
 func (plan boot) machine(ctx context.Context) (workload.Machine, error) {
 	var none workload.Machine
 
-	if plan.Spec.Egress == workload.EgressPolicy || plan.Spec.Resources.Docker {
-		return none, workload.ErrUnsupported
-	}
-
 	resources := plan.Spec.Resources
 
 	disks, diskArgs, err := plan.storage(ctx, resources.Disks.Scratch, resources.Disks.Workspace)
@@ -73,7 +69,8 @@ func (plan boot) machine(ctx context.Context) (workload.Machine, error) {
 		return none, err
 	}
 
-	args, err := plan.firstBoot("panic=1"+diskArgs+packArgument(resources), workDisk)
+	// The guest loads no pack of kernel modules.
+	args, err := plan.firstBoot("panic=1"+diskArgs+" afakt.packs=none", workDisk)
 	if err != nil {
 		return none, err
 	}
@@ -350,17 +347,17 @@ func sign(spec *workload.Machine) (*guestconn.Host, error) {
 		return nil, errors.Join(err)
 	}
 
-	// An offline workload has no folder yet. A crash can have left the file.
+	// An offline workload has no folder yet.
 	target := filepath.Join(bootDir, signedInitrd)
 
-	err = errors.Join(os.MkdirAll(bootDir, privateDir), guestconn.DiscardInitrd(target))
+	err = os.MkdirAll(bootDir, privateDir)
 	if err == nil {
 		err = errors.Join(credentials.WriteInitrd(spec.Initrd, target))
 	}
 
 	spec.Initrd = target
 
-	return host, err
+	return host, errors.Join(err)
 }
 
 // discardSigned empties and deletes the initramfs that has the guest's key.
@@ -683,14 +680,8 @@ func (plan boot) clone(ctx context.Context, serial string) (string, error) {
 	}
 
 	name := serial
-
 	if serial == workDisk {
-		var err error
-
-		name, err = plan.workTemplate()
-		if err != nil {
-			return "", err
-		}
+		name = workspaceDisk
 	}
 
 	err := cow.Clone(ctx, filepath.Join(plan.Templates, name), serial)

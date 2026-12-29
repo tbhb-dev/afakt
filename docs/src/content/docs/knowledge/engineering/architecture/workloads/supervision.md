@@ -145,7 +145,7 @@ The first command came 4 to 29 ms later. The limits are 80% of the speed, and 20
 
 **A supervisor inside the worker's own service doesn't survive.** In tests, stopping the worker's service on Linux ended 20 of 20 supervisors in it. With a unit for each supervisor, a new worker adopted 20 of 20. On Windows, the service manager also ended a supervisor that was a child of the worker. On macOS, 7 of 7 supervisors stayed when a test killed the worker.
 
-**On macOS, `launchd` only ends what's in the job's own process group.** A trial stopped jobs with `launchctl bootout`, `launchctl kickstart -k`, `SIGTERM`, and `SIGKILL`. A test program in a session of its own kept running in 80 of 80 tries. In the job's group, it ended in 80 of 80. A supervisor with a virtual machine still has to [pass the same test](#tests-that-have-to-pass).
+**On macOS, `launchd` only ends what's in the job's own process group.** A trial stopped jobs with `launchctl bootout`, `launchctl kickstart -k`, `SIGTERM`, and `SIGKILL`. A test program in a session of its own kept running in 80 of 80 tries. In the job's group, it ended in 80 of 80. The jobs were LaunchAgents, and the trial watched for three seconds after each stop. A supervisor with a virtual machine still has to [pass the same test](#tests-that-have-to-pass).
 
 ## End
 

@@ -155,7 +155,7 @@ Except for `remove`, these are the words of `kubectl`.
 
 **`remove` is for a computer that doesn't come back.** If the server still has workloads on it, the command only lists them and ends with an error. That includes `exited` ones, because their disks are there. With `--force`, it goes on: each of them becomes [`lost`](lifecycle.md#lost), and their room is free. The server keeps the worker's ID as removed, and the name is free again.
 
-If the computer does come back, the answer to its first report says that somebody has removed it. Its worker then destroys the virtual machines from before, but keeps their disks. After that, it makes itself a new ID and registers as a new worker, without the labels that people had given it. A name can't belong to two workers at once: if a report has a new ID and a name in use, the server refuses it.
+If the computer does come back, the answer to its first report says that somebody has removed it. Its worker then destroys the virtual machines from before, but keeps their disks. After that, it makes itself a new ID and registers as a new worker, without the labels that people had given it. A name can't belong to two workers at once. The server refuses a report with a name in use, both from a new worker and from a registered one that wants to change its name.
 
 ## A spec that fits nowhere
 
@@ -315,7 +315,7 @@ A workload with `--local` doesn't go through the server, so the scheduler doesn'
 
 **This design counts on data that stays after a restart:** the server's database and the history in Temporal, and also the inputs and outputs in the object store of NATS JetStream. By default, these are in files on every system. With an external Temporal, NATS, or PostgreSQL, that service keeps the data.
 
-**A server without a folder needs PostgreSQL.** With neither, it doesn't start. That way, a workflow never refers to a row that's gone. Without a folder, a built-in Temporal and a built-in NATS have their data only in memory. A restart then has further effects:
+**A server without a folder needs PostgreSQL.** With neither, it doesn't start. That way, a workflow never refers to a row that's gone. Without a folder, a built-in Temporal has its data only in memory. A built-in NATS uses a temporary folder, and the next start makes a new one. A restart then has further effects:
 
 | What was there before the restart | What happens to it |
 | --- | --- |

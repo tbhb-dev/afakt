@@ -30,6 +30,7 @@ go_test(
         "//internal/cmd/afakt/factory",
         "//internal/cmdutil",
         "//internal/domain/llmprofile",
+        "//internal/domain/secret",
         "//vendor/pgregory.net/rapid",
     ],
 )

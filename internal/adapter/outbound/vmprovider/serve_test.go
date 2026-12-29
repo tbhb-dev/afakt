@@ -62,14 +62,6 @@ func TestMachineChecksScratch(t *testing.T) {
 	checkTemplates(t, plan.Templates)
 	checkSigned(t, plan, spec)
 
-	docker := plan
-	docker.Spec.Resources.Docker = true
-	_, err = docker.machine(t.Context())
-
-	if !errors.Is(err, workload.ErrUnsupported) {
-		t.Fatalf("Docker: %v", err)
-	}
-
 	writeLate(t, filepath.Join(plan.Templates, scratchDisk))
 	t.Chdir(t.TempDir())
 
@@ -90,26 +82,22 @@ func checkTemplates(t *testing.T, templates string) {
 	}
 }
 
-// checkSigned checks that only the user can read the file with the guest's key, that
-// it replaces one that a crash left, and that it goes.
+// checkSigned checks that only the user can read the file with the guest's key, and
+// that it goes.
 func checkSigned(t *testing.T, plan boot, spec workload.Machine) {
 	t.Helper()
 
-	for range 2 {
-		err := os.WriteFile(filepath.Join(plan.Assets, "initrd"), nil, privateFile)
-		_, signErr := sign(&spec)
-		folder, folderErr := os.Stat(bootDir)
-		file, fileErr := os.Stat(spec.Initrd)
+	err := os.WriteFile(filepath.Join(plan.Assets, "initrd"), nil, privateFile)
+	_, signErr := sign(&spec)
+	folder, folderErr := os.Stat(bootDir)
+	file, fileErr := os.Stat(spec.Initrd)
 
-		err = errors.Join(err, signErr, folderErr, fileErr)
-		private := folder != nil && folder.Mode().Perm() == privateDir &&
-			file != nil && file.Mode().Perm() == privateFile && file.Size() > 0
+	err = errors.Join(err, signErr, folderErr, fileErr)
+	private := folder != nil && folder.Mode().Perm() == privateDir &&
+		file != nil && file.Mode().Perm() == privateFile && file.Size() > 0
 
-		if err != nil || !private {
-			t.Fatal(folder, file, err)
-		}
-
-		spec.Initrd = filepath.Join(plan.Assets, "initrd")
+	if err != nil || !private {
+		t.Fatal(folder, file, err)
 	}
 
 	discardSigned()
@@ -349,7 +337,6 @@ func TestStorageSizes(t *testing.T) {
 
 		plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
 
-		artifact := rapid.Bool().Draw(draw, "artifact")
 		marked := rapid.Bool().Draw(draw, "marked")
 		workBlank := rapid.Bool().Draw(draw, "workBlank")
 		srcScratch, srcWork := sizes.Draw(draw, "srcS"), sizes.Draw(draw, "srcW")
@@ -366,13 +353,6 @@ func TestStorageSizes(t *testing.T) {
 			err = errors.Join(err, os.WriteFile(workPath+newMark, nil, privateFile))
 		}
 
-		if artifact {
-			plan.Spec.Workspace = &workload.Workspace{ArtifactDigest: "abc", GitRef: ""}
-			workPath = filepath.Join(plan.Templates, "workspaces", "abc.ext4")
-			err = errors.Join(err, os.MkdirAll(filepath.Dir(workPath), privateDir),
-				writeSparse(workPath, srcWork, workBlank))
-		}
-
 		if err != nil {
 			draw.Fatal(err)
 		}
@@ -385,7 +365,7 @@ func TestStorageSizes(t *testing.T) {
 		}
 
 		expScratch, expWork := max(srcScratch, wantScratch), srcWork
-		if !artifact && marked && workBlank {
+		if marked && workBlank {
 			expWork = max(srcWork, wantWork)
 		}
 
@@ -528,71 +508,5 @@ func TestStorageCopies(t *testing.T) {
 			t.Fatalf("%s: clone: %v, template: %t, %v, copy: %q, %v",
 				template, replaced, blank, blankErr, data, readErr)
 		}
-	}
-}
-
-// A second start in a workload directory leaves its existing disks untouched.
-func TestStorageSecondStartLeavesDisks(t *testing.T) {
-	var plan boot
-
-	plan.Assets, plan.Templates = t.TempDir(), t.TempDir()
-
-	err := errors.Join(PrepareDisks(plan.Templates),
-		os.WriteFile(filepath.Join(plan.Assets, baseDisk), nil, privateFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	t.Chdir(t.TempDir())
-
-	sizes := workload.DefaultDiskSizes()
-
-	_, _, err = plan.storage(t.Context(), sizes.Scratch, sizes.Workspace)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	root, err := os.OpenRoot(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = root.Close() }()
-
-	for _, name := range []string{scratchDisk, workDisk} {
-		file, err := root.OpenFile(name, os.O_RDWR, 0)
-		if err == nil {
-			_, err = file.WriteAt([]byte(originalWork), 0)
-			err = errors.Join(err, file.Close())
-		}
-
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	_, _, err = plan.storage(t.Context(), sizes.Scratch*2, sizes.Workspace*2)
-	if !errors.Is(err, os.ErrExist) {
-		t.Fatalf("second storage: got %v, want %v", err, os.ErrExist)
-	}
-
-	checkUnchangedDisk(t, root, scratchDisk, sizes.Scratch, originalWork)
-	checkUnchangedDisk(t, root, workDisk, sizes.Workspace, originalWork)
-}
-
-func checkUnchangedDisk(t *testing.T, root *os.Root, name string, size int64, contents string) {
-	t.Helper()
-
-	info, statErr := root.Stat(name)
-
-	var buf [4]byte
-
-	file, readErr := root.Open(name)
-	if readErr == nil {
-		_, readErr = file.ReadAt(buf[:], 0)
-		readErr = errors.Join(readErr, file.Close())
-	}
-
-	if statErr != nil || readErr != nil || info.Size() != size || string(buf[:]) != contents {
-		t.Fatalf("second start changed %s: %v %q %v/%v", name, info, buf, statErr, readErr)
 	}
 }

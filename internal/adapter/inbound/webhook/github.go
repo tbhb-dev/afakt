@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+
+	"go.tbhb.dev/afakt/internal/domain/secret"
 )
 
 const maxPayload = 25 << 20
@@ -36,24 +38,26 @@ func (p push) defaultPush() bool {
 }
 
 // Handler logs each verified push to the default branch, as the server's intake.
-func Handler(ctx context.Context, log *slog.Logger, secret []byte) http.HandlerFunc {
-	return GitHub(secret, func(repo, commit string) {
+func Handler(ctx context.Context, log *slog.Logger, key secret.Bytes) http.HandlerFunc {
+	return GitHub(key, func(repo, commit string) {
 		log.InfoContext(ctx, "push intake", "repository", repo, "commit", commit)
 	})
 }
 
 // GitHub forwards verified default branch pushes to intake.
-func GitHub(key []byte, intake func(repo, commit string)) http.HandlerFunc {
+func GitHub(key secret.Bytes, intake func(repo, commit string)) http.HandlerFunc {
 	return func(writer http.ResponseWriter, req *http.Request) {
 		signature := req.Header.Get("X-Hub-Signature-256")
-		if len(key) == 0 || signature == "" {
+
+		signingKey := key.Reveal()
+		if len(signingKey) == 0 || signature == "" {
 			writer.WriteHeader(http.StatusUnauthorized)
 
 			return
 		}
 
 		body, err := io.ReadAll(http.MaxBytesReader(writer, req.Body, maxPayload))
-		mac := hmac.New(sha256.New, key)
+		mac := hmac.New(sha256.New, signingKey)
 		_, _ = mac.Write(body)
 
 		expected := "sha256=" + hex.EncodeToString(mac.Sum(nil))

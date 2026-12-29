@@ -266,7 +266,7 @@ Presets don't exist yet, and a spec can't change these settings:
 - **The root filesystem is writable.** Everything runs as user 1000, commands too, so most of it isn't writable for them.
 - **The container has the default 14 capabilities,** and its processes have none.
 - **`no_new_privs` is on.** There's no system call filter and no Landlock.
-- **Docker** is a switch in the workload's resources, `Resources.Docker`, and nothing checks the level.
+- **There's no setting for Docker.**
 
 ## Open questions
 

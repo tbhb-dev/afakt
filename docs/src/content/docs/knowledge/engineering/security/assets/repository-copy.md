@@ -6,13 +6,14 @@ sidebar:
 description: "The files of a commit that the user has copied into a workload."
 tags: [afakt, security, threat-model]
 status: draft
-updated: "2026-12-26"
+updated: "2026-12-29"
 x-afakt-id: 01mapsahj9fer871w5nbmjh60d
 x-afakt-label: AF12
 x-afakt-asset-class: confidential
 x-afakt-relations:
   crosses:
     - ../boundaries/guest-to-supervisor.md
+    - ../boundaries/supervisor-to-server.md
   protected-by:
     - ../controls/only-the-checked-out-commit.md
     - ../controls/separate-disks.md
@@ -20,15 +21,15 @@ x-afakt-relations:
 
 # Copy of a repository (AF12)
 
-The files of the commit that `create --repo` copies into a workload.
+The files of the commit that `create --repo` copies into a workload, or that an agent run starts from.
 
 | Class | Crosses |
 | --- | --- |
-| Confidential | [TB2](../boundaries/guest-to-supervisor.md) |
+| Confidential | [TB2](../boundaries/guest-to-supervisor.md), [TB6](../boundaries/supervisor-to-server.md) |
 
 ## Location
 
-On the computer, `afakt` builds the copy in a private temporary folder and deletes that folder before the virtual machine starts. After that, the copy is in an open file without a name, until `create` ends.
+On the computer, `afakt` builds the copy in a private temporary folder and deletes that folder before the virtual machine starts. After that, the copy is in an open file without a name, until `create` ends. Agent runs differ. The server builds their copy when a worker requests it, and the worker then keeps its download in another open file without a name until the run ends.
 
 In the guest, the files are on the workspace disk. The copied file `.git/copy.bundle` is there too while the guest unpacks it.
 
