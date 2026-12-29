@@ -808,4 +808,4 @@ deps:
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
                   boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
-                  out_temporalserver, out_vmprovider, app_workerreport, out_workeridentity, s_testkit]
+                  out_temporalserver, app_workerreport, out_workeridentity, s_testkit]
