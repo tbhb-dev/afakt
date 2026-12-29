@@ -19,6 +19,8 @@ import (
 func TestPrepare(t *testing.T) {
 	t.Parallel()
 
+	const shared os.FileMode = 0o750
+
 	var logged strings.Builder
 
 	log := slog.New(slog.NewTextHandler(&logged, nil))
@@ -26,8 +28,7 @@ func TestPrepare(t *testing.T) {
 	open, link := filepath.Join(root, "open"), filepath.Join(root, "link")
 
 	err := errors.Join(
-		os.Mkdir(open, 0o700),
-		os.Chmod(open, 0o755), // #nosec G302 -- Exercise the refusal and the repair.
+		os.Mkdir(open, shared),
 		os.Symlink(open, link),
 	)
 	if err != nil {
@@ -35,7 +36,7 @@ func TestPrepare(t *testing.T) {
 	}
 
 	info, err := os.Stat(open)
-	if err != nil || info.Mode().Perm() != 0o755 {
+	if err != nil || info.Mode().Perm() != shared {
 		t.Skipf("this file system keeps no permissions for others: %v, %v", info, err)
 	}
 
@@ -44,15 +45,17 @@ func TestPrepare(t *testing.T) {
 		t.Errorf("symbolic link: %v, log %q", err, logged.String())
 	}
 
-	for _, path := range []string{open, open, filepath.Join(root, "new")} {
-		err = privatefolder.Prepare(t.Context(), log, path, "socket")
-		if err != nil {
-			t.Fatal(err)
-		}
+	err = errors.Join(
+		privatefolder.Prepare(t.Context(), log, open, "socket"),
+		privatefolder.Prepare(t.Context(), log, open, "socket"),
+		privatefolder.Prepare(t.Context(), log, filepath.Join(root, "new"), "socket"),
+	)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	const want = `level=WARN msg="changed a folder's permissions" folder=socket ` +
-		"before=drwxr-xr-x after=drwx------\n"
+		"before=drwxr-x--- after=drwx------\n"
 
 	got := logged.String()
 	if !strings.HasSuffix(got, want) || strings.Count(got, "\n") != 1 ||
