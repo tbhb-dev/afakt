@@ -22,6 +22,9 @@ import (
 	"go.tbhb.dev/afakt/internal/support/idbytes"
 )
 
+// Path errors from atomicfile are always pointers.
+var _ error = (*os.PathError)(nil)
+
 type record struct {
 	ID  string `json:"id"`
 	Run int    `json:"run"`
