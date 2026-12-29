@@ -18,7 +18,6 @@ x-afakt-relations:
   describes:
     - ../../../../../../systems/workload-commands.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-own-failure.yaml

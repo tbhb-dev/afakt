@@ -20,7 +20,6 @@ x-afakt-paths:
 x-afakt-relations:
   describes:
     - ../../../../../../systems/supervisor.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-stuck.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/local-without-server.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/logs-command/workload-logs.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/workload-name.yaml

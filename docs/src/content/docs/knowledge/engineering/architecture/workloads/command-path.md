@@ -20,9 +20,7 @@ x-afakt-relations:
     - ../../../../../../systems/exec-command.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-exit-status.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-input.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-interrupt.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-lost-output.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-answer.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/interrupted-input.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/failed-connection.yaml

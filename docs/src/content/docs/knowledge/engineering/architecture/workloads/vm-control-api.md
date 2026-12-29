@@ -16,8 +16,6 @@ tags: [afakt, workloads, architecture]
 sidebar: {order: 11}
 x-afakt-relations:
   describes:
-    - ../../../../../../systems/supervisor.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/changed-files.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/exec-command/exec-no-time-limit.yaml
     - ../../../../../../requirements/supervisor/bounded-data-memory.yaml
     - ../../../../../../requirements/supervisor/clock-after-sleep.yaml

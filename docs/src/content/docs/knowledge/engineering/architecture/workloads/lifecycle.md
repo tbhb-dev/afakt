@@ -21,8 +21,8 @@ x-afakt-relations:
     - ../../../../../../systems/workload.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-keeps-workspace.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-removes-files.yaml
+    - ../../../../../../requirements/command-line-tool/workload-commands/delete-command/delete-stuck.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/remove-ended.yaml
-    - ../../../../../../requirements/command-line-tool/workload-commands/run-command/run-like-create.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/run-command/run-new-workload.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/same-as-server.yaml
     - ../../../../../../requirements/command-line-tool/workload-commands/start-command/start-keeps-files.yaml
