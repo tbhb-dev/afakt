@@ -45,7 +45,7 @@ With these settings, a commit with one record took 1.5 ms in a test on Linux (th
 
 | Table | One row for | Columns |
 | --- | --- | --- |
-| `audit_records` | Each record | The chain and the number, `body` (the [exact bytes](record.md#the-bytes-of-a-record)), the fingerprint, when the server stored it, and copies of what people search for: ID, time, event, intent, actor, workload, launch, grant, and whether afakt refused it |
+| `audit_records` | Each record | The chain and the number, `body` (the [exact bytes](record.md#the-bytes-of-a-record)), the fingerprint, when the server stored it, and copies of what people search for: ID, time, action, intent, actor, workload, launch, grant, and whether afakt refused it |
 | `audit_objects` | Each object of a record | The object's type and ID, and the record. A push with five commits has six rows |
 | `audit_chains` | Each chain | Its writer, whether it has ended, and the [first number that's still there](#expiry) with the fingerprint before it. For a supervisor's chain, also the public key, and the latest checkpoint with its signature |
 
@@ -88,7 +88,7 @@ The steps:
 
 ## Growth
 
-[A normal day](events.md#a-normal-day) has 17,973 records, of which 15,800 are in the chains of supervisors.
+[A normal day](actions.md#a-normal-day) has 17,973 records, of which 15,800 are in the chains of supervisors.
 
 A [test](https://github.com/tbhb-dev/afakt/issues/1509#issuecomment-8154421975) wrote 20 such days into SQLite 3.54, with made-up values, the tables of this page, and indexes on the ID, time, intent, launch, workload, and grant. On average, `body` had 1,628 bytes for a connection's intent, 918 for its outcome, 1,074 for a name lookup, and 1,308 for a grant. With the copies and the indexes, a record took **2.1 KB** in the database.
 
@@ -108,7 +108,7 @@ A [test](https://github.com/tbhb-dev/afakt/issues/1509#issuecomment-8154421975) 
 - **The Open Cybersecurity Schema Framework (OCSF) makes the log about twice as large** as afakt's own format would. Its names are longer, and each record says again which version, product, and profiles it has.
 - **SQLite's file doesn't shrink after an expiry.** It uses the free pages again, so it stays at its largest size.
 - **Each full backup is another copy** of the same size. An export has only the records. That's 3 GB as text, or 0.2 GB in a compressed archive.
-- **These come on top:** up to 64 MiB for each running workload on its worker, and the [gateways' tables](events.md#what-gets-in-and-what-doesnt).
+- **These come on top:** up to 64 MiB for each running workload on its worker, and the [gateways' tables](actions.md#what-gets-in-and-what-doesnt).
 - **Nobody has measured PostgreSQL,** or a real day.
 
 The server warns when the log is larger than a limit, by default 10 GB. It never deletes earlier because of that. Otherwise, a workload could push out old records by making new ones.
