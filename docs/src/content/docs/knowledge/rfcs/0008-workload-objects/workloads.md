@@ -220,7 +220,7 @@ Root is a choice for one launch, as before. [The task or message requests it](ag
 
 An instance that crashes is `lost`, with its reason. **`lost` is final for an instance, and no longer for a workload.** Its disks are still on the host, and by the operator's decision the next instance gets these files as the crash left them.
 
-The [lifecycle design](../../engineering/architecture/workloads/lifecycle.md#lost) says that a `lost` workload is final, because afakt can't tell which work already happened. How does this RFC keep an instance from repeating a turn? A task's new instance gets a prompt to check what's done, and a conversation waits. The page then has to say `lost` of the instance.
+The [lifecycle design](../../engineering/architecture/workloads/lifecycle.md#lost) says that a `lost` workload is final, because afakt can't tell which work already happened. How does this RFC keep an instance from repeating a turn? A task's new instance gets a prompt to check what's done, and a conversation waits. After approval, the lifecycle design says `lost` only of an instance.
 
 - **A conversation** waits for a message, and a queued message counts.
 - **A task** [continues by itself](agents.md#after-a-crash).

@@ -38,7 +38,7 @@ afakt still refuses a restriction that no test has shown for the harness, as [a 
 
 ## Files that a boot takes fresh
 
-An instance needs the harness and the settings of its own spec, and not the ones from an earlier boot. On the kept disks, an old version would outlast an update. These files come from elsewhere:
+An instance needs the harness and the settings of its own spec, and not the ones from an earlier boot. On the kept disks, an old version would outlast an update. At each boot, afakt gets the following from elsewhere:
 
 | Files | Source |
 | --- | --- |
