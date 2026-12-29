@@ -28,6 +28,7 @@ After approval, the pages change in the same way.
 | [Read](../../engineering/architecture/project-management/workflows/read/index.md#moves) | Read writes the time of a refusal to the integration | The port writes it to the connection or the installation |
 | [Read](../../engineering/architecture/project-management/workflows/read/index.md#moves) | A new event gives a waiting entry a new time | It raises the entry's [generation](intake.md#the-services-own-tables) |
 | [Receiving](../../engineering/architecture/github-webhooks/receiving.md#calls-to-github) | Reads because of webhooks get a share of the calls | The share stays, and those reads also stop when less than a quarter of the calls remains |
+| [Types of secrets](../../engineering/architecture/secrets/types.md#types) | Doesn't list a type for a forge's GitHub App | `forge-github-app`, which only the integration service can use |
 | [Faults](../../engineering/architecture/work-management/faults.md#alarms) | The alarm ends when a call with the credentials of that integration succeeds | It ends when a call with the refused key or installation succeeds |
 
 The words of the requirement on refused credentials change in this pull request, from “its calls to that system” to the calls that use those credentials.

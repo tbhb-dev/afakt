@@ -3,7 +3,7 @@ type: RFC
 title: The integration service
 description: Proposes how events from a forge become reads, who may call the forge and when, and what the operator sees when that fails.
 x-afakt-id: 01mb1wabqhe8abdafhhs6c4ntw
-x-afakt-label: RFC-0011
+x-afakt-label: RFC-0012
 x-afakt-rfc-status: draft
 generated:
   by: claude-code/claude-sonnet-5-6
@@ -50,7 +50,7 @@ The records that say where to call, and with what, come from the model of [proje
 
 | Record | What it has | Who it belongs to |
 | --- | --- | --- |
-| Forge connection | The kind and address of the forge, the ID and key of the GitHub App, and the webhook secret | The server |
+| Forge connection | The kind and address of the forge, the GitHub App's ID, and the name of the secret with its key | The server |
 | Installation | The installation's ID, its account, and its limits for calls | A forge connection |
 | Integration | One installation, and a list of repositories | A project |
 

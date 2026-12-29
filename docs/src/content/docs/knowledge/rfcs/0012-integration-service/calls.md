@@ -59,11 +59,13 @@ It holds these:
 
 | Credential | Belongs to | Kept in |
 | --- | --- | --- |
-| The private key of the GitHub App | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md) |
+| The private key of the GitHub App | Forge connection | The [store for secrets](../../engineering/architecture/secrets/index.md), with the type `forge-github-app` (proposed) |
 | The webhook secret | Forge connection | The server's settings at first, later the store for secrets |
 | An installation token, which [works for one hour](../../../../../constraints/github-token-one-hour.yaml) | Installation | The server's memory. Never in a record, a log, or a workflow's history |
 
-The server requests each installation token itself. [Credential brokering](../0009-credential-brokering/index.md) covers Git access to GitHub from a workload.
+**The App's key has a type that only the integration service can use** (proposed). If a workload's spec uses a `forge-github-app` secret, afakt refuses the spec. With the plain type `github-app`, a [`gitPush` entry](../0009-credential-brokering/signing.md#gitpush) could get write access from the same key. When the webhook secret moves to the store, it also gets its own type. A connection's record has the names of its secrets, and never their values. Its address and App ID never change. Otherwise one edit would send a signed statement to another host. The adapter uses HTTPS only, and it doesn't send a credential along with a redirect, because the redirect could lead to a host other than the forge that the operator put into the connection's record.
+
+**A token of the port never leaves the server.** [Credential brokering](../0009-credential-brokering/index.md) requests its own for a workload, only for the repositories of an entry. Reads get less: the port requests a token with read permissions only, and Write requests its own when it comes.
 
 ## Errors
 
@@ -79,7 +81,7 @@ The adapter tells the cases apart by the status, the headers, and the message of
 | Allows no more calls for now | Closes the gate until the time in the answer | Not before that time |
 | Doesn't answer, or fails on its side | Counts toward the breaker | Not before a time |
 
-**The mark on a connection goes when the operator sets a new key.** For a marked installation, the port requests a token every ten minutes, and removes the mark once one works. An installation that somebody restores on GitHub then comes back without a step in afakt. A missing permission isn't a refusal of the credentials: the other calls go on, and the integration shows what's missing.
+**The port tries a refused key or installation again every ten minutes,** and removes the mark once it works. A new key clears it. If somebody restores an installation on GitHub, it comes back without a step in afakt, and the calls that waited for it go on. GitHub also refuses a good key when the server's clock is wrong, because the signed statement has times in it. If the `Date` header of the answer is more than a minute off, the refusal says so. A missing permission isn't a refusal of the credentials: the other calls go on, and the integration shows what's missing.
 
 ## Facts about GitHub
 
