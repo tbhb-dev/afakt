@@ -346,7 +346,7 @@ Steps 4 and 5 don't depend on each other. Nor does 7.
 
 Step 2 works on macOS and Linux from the start, and comes in this order:
 
-1. **[Everything goes into files.](#data-that-has-to-stay)** The embedded Temporal and the database do that on every system. The embedded NATS gets JetStream, which is off today.
+1. **[Everything goes into files.](#data-that-has-to-stay)** The embedded Temporal and the database do that on every system. The embedded NATS already turns on JetStream, for the [stream of external events](../events/delivery.md).
 2. **The tables for workloads and starts,** and the store for inputs and outputs.
 3. **The workload dispatcher and the workload runner,** with the claim, and the Temporal worker in the server. A plain workload without an agent proves this part.
 4. **A workload keeps running through a restart of its worker.** That needs the marker, the search through the folders, and the adoption with an output that continues. The supervisor enforces `active_deadline` by itself. On Linux, it gets [a systemd unit of its own](supervision.md).
