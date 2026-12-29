@@ -63,6 +63,9 @@ Every writer that could keep running after its authority ends has a number that 
 | Session owner epoch and owner lease | Which server's session owner may append to a transcript and control the session. |
 | Writer epoch | Which attached client may send writer actions. |
 | Workload lease generation | Guest writes from a launch that has ended. |
+| A worker's run and report sequence | An older report of the same worker. |
+| A worker's run and reservation number | Output, outcomes, and ends of claimed starts. |
+| A worker's control number | Which claims and stops a report covers. |
 | Workspace disk generation | Suspend and resume against stale disks. |
 | Link generation (proposed) | An older copy of a worker link or supervisor link. Compare-and-set in the link registry. |
 
@@ -77,6 +80,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 ## Idempotency and concurrency
 
+- A start's request key belongs to its project and to one of two namespaces, `api` or `internal`. A worker's messages about a claimed start are safe to repeat: the first outcome and the first end stay, and so does the mark of a stop.
 - A mutating request may include an `Idempotency-Key`, which afakt keeps for 24 hours. It keeps the key that created an agent as long as the agent (proposed). A repeat returns the first result.
 - Resources have a `revision` behind their `ETag`. `PATCH`, `DELETE`, and verbs on spec-bearing resources need `If-Match`: a missing header returns 428, and a stale one returns `412 revision-mismatch`. `PATCH` takes JSON Patch.
 - The setup script, attach actions, and transcript appends are idempotent, and a failed hydration starts again on empty disks, so retries are safe.

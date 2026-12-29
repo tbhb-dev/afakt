@@ -11,8 +11,8 @@ package content
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"go.tbhb.dev/afakt/internal/domain/typeid"
@@ -82,6 +82,7 @@ type Service struct {
 	project string
 	now     func() time.Time
 	writes  chan struct{}
+	log     *slog.Logger
 }
 
 // New returns the service of a server's database, with the clock that says how
@@ -91,6 +92,7 @@ func New(records Records, project string, now func() time.Time) *Service {
 	return &Service{
 		records: records, objects: nil, project: project,
 		now: now, writes: make(chan struct{}, workload.MaxInputWrites),
+		log: slog.New(slog.DiscardHandler),
 	}
 }
 
@@ -143,11 +145,18 @@ func (s *Service) write(
 	return nuid, nil
 }
 
-// release marks the record of a failed write, so that it takes no room. If this
-// fails too, the sweep deletes the record once its time to write is over.
+// release marks the record of a failed write, so that it takes no room, and
+// returns why the write failed. If the mark fails too, release only logs that,
+// and the sweep deletes the record once its time to write is over.
 func (s *Service) release(ctx context.Context, content workload.Content, cause error) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTime)
 	defer cancel()
 
-	return errors.Join(cause, s.records.DiscardContent(ctx, content.ID, s.now()))
+	err := s.records.DiscardContent(ctx, content.ID, s.now())
+	if err != nil {
+		s.log.WarnContext(ctx, "couldn't discard the record of a failed write, and the sweep "+
+			"deletes it later", "content", content.ID, "error", err)
+	}
+
+	return cause
 }

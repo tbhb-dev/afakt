@@ -36,6 +36,7 @@ go_test(
     srcs = [
         "export_test.go",
         "output_internal_test.go",
+        "output_test.go",
         "report_internal_test.go",
         "repository_test.go",
         "result_internal_test.go",
