@@ -64,6 +64,8 @@ type Launch struct {
 	LLMProfile  string `json:"llm_profile"` // As PROVIDER:NAME.
 	ImageDigest string `json:"image_digest"`
 	Prompt      string `json:"prompt"`
+	// TimeLimitSeconds is the longest that the run may take.
+	TimeLimitSeconds int `json:"time_limit_seconds"`
 }
 
 // Result is how a [Launch] ended.
@@ -101,6 +103,7 @@ func (l Launch) Validate() error {
 				!strings.ContainsRune(l.Prompt, 0),
 			"prompt",
 		},
+		{l.TimeLimitSeconds >= MinTimeLimit && l.TimeLimitSeconds <= MaxTimeLimit, "time_limit_seconds"},
 	} {
 		if !field.valid {
 			return fmt.Errorf("%w: %s", ErrInvalidLaunch, field.name)
