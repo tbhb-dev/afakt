@@ -36,7 +36,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 | [Plan](#plan) | How to do it | 0 or 1 |
 | [Pulls](pulls.md) | The changes to code | Any, and none for a goal |
 | [Changes](../change-management/changes.md#work-items-of-a-change) | What it alters outside a repository | Any, and none for a goal |
-| [Launches](launches.md#the-work-items-of-a-launch) | The agent runs that worked on it, or on something that belongs to it | Any |
+| [Launches](agents.md#the-work-items-of-a-launch) | The runs of the agents that worked on it, or on something that belongs to it | Any |
 
 An item can begin without an intent or criteria. It needs both before anybody can approve it.
 
@@ -125,7 +125,7 @@ The plan is a record of its own with versions, because it changes separately fro
 
 ## Progress
 
-A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](launches.md), the reviews, the pulls, and the changes instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
+A work item doesn't repeat what its pulls already say. Suppose that it has one in review, while another is still a draft and two have merged. Is the item in review? For three of its pulls, that would be wrong. afakt works out the progress from the plan, the [launches](agents.md), the reviews, the pulls, and the changes instead. After the merge, the item also shows [where its result is](../release-management/releases.md#work-items-and-releases): the channels that offer it, and the environments where it runs. The item stores only what isn't recorded anywhere else:
 
 | State | Meaning |
 | --- | --- |

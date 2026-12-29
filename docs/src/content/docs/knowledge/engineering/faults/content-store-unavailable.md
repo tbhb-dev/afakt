@@ -26,7 +26,7 @@ x-afakt-code:
     names: [ensureContent, createContent]
   - file: internal/adapter/outbound/nats/streams.go
     names: [EnsureStreams, Report, streamError]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [ensureStreams]
 ---
 

@@ -19,7 +19,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/server.yaml]
   can-cause: [agent-result-lost.md, agent-launch-unacknowledged.md]
 x-afakt-code:
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
     names: [RegisterAPI, Health, Enable]
@@ -73,10 +73,10 @@ It answers those requests with an error. It doesn't start the service again.
 ### What to do
 
 1. If the disk is full, [free some space](mac-disk-full.md#what-to-do) and try again. A restart doesn't free any.
-2. If that doesn't help, read the results that you need, if the server still returns them. Without a folder for data, a restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md). With one, their history is in a file, but no test shows yet that a finished launch keeps its result.
-3. The workers of the built-in Temporal have to restart after the server, because no test shows yet that they go on without that. That ends what they run. [Check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker) now, even if Temporal doesn't answer, because its agent can still be at work. Save its files, and wait until it ends.
+2. If that doesn't help, read the results that you need, if the server still returns them. Without a folder for data, a restart deletes all agent launches in the built-in Temporal and [their results](agent-result-lost.md). With one, the history is in a file. In a test, a finished launch kept its result after the server got a `SIGKILL`. Nobody has tried that after Temporal itself failed.
+3. If the server uses the built-in Temporal, a restart can end a running launch. [Check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker) now, even if Temporal doesn't answer, because its agent can still be at work. Save its files, and wait until it ends.
 4. Restart the server.
-5. Follow [the steps for launches and workers](agent-result-lost.md#what-to-do) if the server uses the built-in Temporal. They start with another look at each worker. Leave the workers alone if you have a Temporal service of your own.
+5. Follow [the steps for launches and workers](agent-result-lost.md#what-to-do) if the server uses the built-in Temporal. They say whether the workers have to restart too. Leave the workers alone if you have a Temporal service of your own.
 
 ### Not built yet
 

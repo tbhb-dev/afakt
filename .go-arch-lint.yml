@@ -447,7 +447,7 @@ deps:
   app_workers: {mayDependOn: [domain_worker]}
   app_workload: {mayDependOn: [domain_workload, app_workload, s_faults], canUse: [rapid]}
   workflow: {mayDependOn: [domain_agent, workflow], canUse: [temporal_sdk]}
-  activities: {mayDependOn: [domain_agent, domain_workload, activities], canUse: [temporal_sdk]}
+  activities: {mayDependOn: [domain_agent, activities], canUse: [temporal_sdk]}
   config: {mayDependOn: [domain_workload, config, drv_folders], canUse: [toml]}
   apigen: {mayDependOn: [apigen], canUse: [jsonschema_go]}
   lintpackages: {mayDependOn: [lintpackages], canUse: [modfile]}
@@ -787,7 +787,7 @@ deps:
                   in_supervisorlink, out_llmupstream, out_llmupstreamtest, out_egress, out_llmlink, out_stackdump,
                   in_llmproxy, s_faults, out_gitbundle,
                   out_serverfiles, out_records, out_storetest, driver_signals, driver_sockets]
-    canUse: [temporal_client, rapid]  # Only tests use them: the client is for TestLaunchHistory.
+    canUse: [temporal_client]  # Only TestLaunchHistory uses it.
   boot_releasesigner: {mayDependOn: [out_releaselist]}
   boot_afaktup:
     mayDependOn: [app_update, boot_afaktup, driver_programs, driver_programs_host, driver_service_host, out_bundlefetch,
@@ -808,4 +808,4 @@ deps:
   boot_worker:
     mayDependOn: [config, in_httpapi, in_temporalworker, app_agent, app_workload, activities, boot_localworkload,
                   boot_worker, domain_agent, domain_worker, drv_files, driver_programs_host, out_serverapi,
-                  out_temporalserver, out_vmprovider, app_workerreport, out_workeridentity, s_testkit]
+                  out_temporalserver, app_workerreport, out_workeridentity, s_testkit]

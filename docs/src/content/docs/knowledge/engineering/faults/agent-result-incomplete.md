@@ -17,6 +17,10 @@ x-afakt-fault-evidence: reproduced
 x-afakt-tests:
   - test: "internal/app/agent/run_test.go#TestRunnerCapture"
     shows: stand-in
+  - test: "internal/app/agent/run_test.go#TestRunnerLeftover"
+    shows: stand-in
+  - test: "internal/app/agent/run_test.go#TestRunnerLeftoverHang"
+    shows: stand-in
   - test: "internal/app/agent/run_test.go#TestClaudeOutputLimits"
     shows: stand-in
   - test: "internal/app/agent/codex_test.go#TestRunnerCodexEvents"
@@ -29,7 +33,7 @@ x-afakt-relations:
   handled-by: [../../../../../systems/worker.yaml]
 x-afakt-code:
   - file: internal/app/agent/run.go
-    names: [Launch, conclude]
+    names: [Launch, conclude, checkRemoval]
   - file: internal/app/agent/claude.go
     names: [claude]
   - file: internal/app/agent/codex.go
@@ -41,7 +45,7 @@ x-afakt-code:
   - file: internal/adapter/outbound/vmprovider/run.go
     names: [Follow]
   - file: internal/workflow/activities/agent.go
-    names: [RunHarness, checkRemoval]
+    names: [RunHarness]
 ---
 
 # An agent run's result is incomplete

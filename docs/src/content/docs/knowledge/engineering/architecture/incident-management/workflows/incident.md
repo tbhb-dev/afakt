@@ -226,7 +226,7 @@ The operator can always close or dismiss an incident, also while it's `open` (pr
 | `AddCase` | Finds or opens a problem, and adds the incident as a case. It runs when the product works again and nobody knows the cause, and after the time to watch if no `defect` has an approval. It's a call of problem management | It finds the case |
 | `RecordWorkaround` | Writes to the problem that a step used one of its workarounds, and what it did | It finds the entry of that step |
 | `MayStart`, `OpenReview`, `Ask` | The same as [for a work item](../../work-management/workflows/work-item.md#activities) | |
-| `ChooseResponder` | Compares the last responder with the agents behind the suspects, and with the rights that the next launch needs. If an agent may have acted without permission, it picks another provider | It only reads |
+| `ChooseResponder` | Compares the last responder with the agents behind the suspects, and with the rights that the next step needs. If an agent may have acted without permission, it picks another provider | It only reads |
 | `CreateAgent`, `Wait`, `Send` | The [calls for an agent](index.md#agents) | They find the agent or the launch of that step |
 | `RecordAgent` | Writes the agent's ID to the incident, and the link to the launch | It finds the ID and the link |
 | `StoreResponse` | Checks the result of a launch, and stores its notes, suspects, step, cause, summary, changes, and work items | It finds the records of that launch |

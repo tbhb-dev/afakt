@@ -46,7 +46,7 @@ The systems of a [product](../project-management/products.md) are how it's built
 A work item links to the systems that it's about. The link helps in both directions:
 
 - **Each system shows its open work,** including the work on every system inside it.
-- **A launch starts with the right records.** It gets the requirements and the known faults of the systems behind its work item.
+- **An agent starts with the right records.** In each launch, it gets the requirements and the known faults of the systems behind its work item.
 
 Some rules for these links:
 
@@ -87,7 +87,7 @@ A **verification** is one attempt to show that the product meets a requirement o
 | Method | `test`, `inspection`, `analysis`, or `demonstration`, as in the requirement |
 | Result | `passed` or `failed` |
 | Evidence | The check, the measurement, or the text that shows it |
-| Author | The program, launch, or person that gave the result. It's never whoever did the work |
+| Author | The program, agent, or person that gave the result. It's never whoever did the work |
 
 A [check](reviews.md#checks) gives one result for a whole job. Each test in it that refers to a requirement gives a verification. A skipped test gives none.
 

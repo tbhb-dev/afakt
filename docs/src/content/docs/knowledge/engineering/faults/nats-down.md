@@ -21,7 +21,7 @@ x-afakt-relations:
 x-afakt-code:
   - file: internal/adapter/outbound/nats/bus.go
     names: [Connect, Connected]
-  - file: internal/bootstrap/server/run.go
+  - file: internal/bootstrap/server/server.go
     names: [runServer]
   - file: internal/adapter/inbound/httpapi/health.go
     names: [Enable]
@@ -79,8 +79,8 @@ The limit between the two comes from the NATS client's default settings, about 1
 
 1. In the Docker deployment, run `systemctl stop afakt-update.timer`, so that no update replaces the server while NATS is away.
 2. Bring NATS back, and wait about 10 seconds. If `/readyz` shows `"nats":true`, go to step 5. In the Docker deployment, nothing outside the container can reach `/readyz`. Wait about a minute instead, and run `sudo docker compose -f /etc/afakt/server/compose.yaml ps`. If the server is `healthy`, go to step 5.
-3. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it can also end the launches that run, and the workers have to restart too. Before that, [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Without a folder for data, the restart loses [all launches of the built-in Temporal and their results](agent-result-lost.md).
-4. Restart the server. It can't start until NATS answers. With the built-in Temporal, [restart the workers](agent-result-lost.md#what-to-do) too.
+3. Before you restart the server, read the agent results that you need. A restart breaks off open model answers. With the built-in Temporal, it can also end the launches that run. For that reason, first [check each worker for a running launch](../../../manual/reference/commands/afakt/afakt-worker-start.1.md#before-you-restart-a-worker). Save its files, and wait until it ends. Without a folder for data, the restart loses [all launches of the built-in Temporal and their results](agent-result-lost.md).
+4. Restart the server. It can't start until NATS answers. With the built-in Temporal, follow [the steps after a restart](agent-result-lost.md#what-to-do).
 5. In the Docker deployment, run `systemctl start afakt-update.timer`. If an update failed because of the outage, delete `/etc/afakt/server/failed-tag` first, or the updater skips that release.
 
 ### Not built yet

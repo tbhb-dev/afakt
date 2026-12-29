@@ -85,11 +85,11 @@ When an attempt starts, the part of the server that adds the credentials gets a 
 | Operations | Which requests it allows, from the steps |
 | End | With the attempt, or at a time limit. The way back is a part of the attempt |
 
-**Each `operate` launch gets a new agent,** which afakt creates once the change may start. The rights of an agent never grow, so the one that wrote the steps can't get this attempt. A retry within the attempt is the same agent.
+**`operate` always gets a new agent,** which afakt creates once the change may start. The rights of an agent never grow, so the one that wrote the steps can't get this attempt. To try a step again, the same agent gets another launch.
 
 - **Requests leave the workload without a credential.** The server compares each one with the grant. If it fits, the server records it and adds the credential. The record shows what the agent did.
 - **A new secret never passes through an agent.** If the answer to a request contains a key, a program in the server makes that request. It stores the value, and the agent gets only the name.
-- **For a `prepare` launch, the grant covers only reading.**
+- **For `prepare`, the grant covers only reading.**
 - **A refusal is final.** The agent doesn't look for another way. The attempt goes back, and the steps get a new version that includes the access.
 
 ## Containment
@@ -98,7 +98,7 @@ To stop damage, the server has a fixed list of operations (proposed). At the req
 
 | Operation | Who undoes it |
 | --- | --- |
-| Stop a launch, a workload, or an attempt | Nobody. The work starts again after the [pause](../work-management/waiting.md#pauses) |
+| Stop an agent, a workload, or an attempt | Nobody. The work starts again after the [pause](../work-management/waiting.md#pauses) |
 | End the grants of a launch, so that its requests don't get a credential any more | Nobody. A new launch gets its own |
 | [Block the network](../workloads/containment.md#steps) of a workload, or put it in quarantine | The operator |
 | Put a [hold](environments.md#holds) on a target | Whoever ends the incident |

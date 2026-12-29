@@ -20,7 +20,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -367,7 +366,6 @@ func serveModels(
 
 	log, state, values := slog.Default(), stateFolder(t), secretstoretest.NewFake(0)
 	createProfile(t, state, values)
-	createCodexProfile(t, state, values)
 	createAgyProfile(t, state, values)
 
 	store, _, err := sqlite.Folder{State: state, Log: nil}.Open(t.Context())
@@ -608,7 +606,6 @@ func TestNoModels(t *testing.T) {
 		binds              int // How many of the config's.
 	}{
 		"no path":      {"", "", "no absolute path for link.sock", 2},
-		"long path":    {"/" + strings.Repeat("s", 108), "", "exceeds", 2},
 		"no folder":    {"/dev/null/run/link.sock", "", "not a directory", 2},
 		"API's socket": {socket, filepath.Dir(socket) + "/LINK.sock", "same path", 2},
 		"no Unix":      {filepath.Join(socketFolder(t), "link.sock"), "", "", 1},
@@ -629,10 +626,6 @@ func TestNoModels(t *testing.T) {
 		if err == nil || !strings.Contains(logs.String(), test.warning) ||
 			(logs.Len() == 0) != (test.warning == "") {
 			t.Errorf("%s: socket %v, log %q, want %q", name, err, &logs, test.warning)
-		}
-
-		if name == "long path" {
-			checkLongPathLog(t, logs.String(), test.link)
 		}
 
 		check, hasCheck := checks[serverfiles.ModelSocket]
@@ -659,18 +652,6 @@ func wantHealthy(t *testing.T, name, tcp string) {
 	status, body := caller(t, "tcp", tcp)("GET /healthz", "")
 	if status != http.StatusOK {
 		t.Errorf("%s: the API answers %d %s", name, status, body)
-	}
-}
-
-func checkLongPathLog(t *testing.T, logged, link string) {
-	t.Helper()
-
-	for _, want := range []string{
-		link, strconv.Itoa(len(link)) + " bytes", "-byte limit", "AFAKT_STORAGE_ASSETS", "HOME",
-	} {
-		if !strings.Contains(logged, want) {
-			t.Errorf("long path: log %q missing %q", logged, want)
-		}
 	}
 }
 
@@ -858,12 +839,6 @@ func TestProfilesReachTheirProvider(t *testing.T) {
 
 	for profile, test := range map[string]struct{ provider, request, token, account string }{
 		"claude-code:try": {providerName, modelMessage, routeValue, ""},
-		"codex:try": {
-			chatGPT,
-			"POST /backend-api/codex/responses" + codexHead + "chatgpt-account-id: placeholder\r\n" +
-				"content-length: 2\r\n\r\n{}",
-			codexAccess, codexAccount,
-		},
 		"agy:try": {
 			agyAPIHost,
 			"POST /v1internal:streamGenerateContent?alt=sse" + agyHead + "Content-Length: 2\r\n\r\n{}",

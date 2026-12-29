@@ -47,23 +47,6 @@ func Open(
 	return Store{db: database, postgres: driver == "pgx", workerConflict: workerConflict}, nil
 }
 
-// ErrStopped says that the caller asked to stop while the database opened. That's no
-// failure of the database.
-var ErrStopped = errors.New("stopped while the database opened")
-
-// Connect opens the database with open, which also returns the path of its file, or "" if
-// it has none. If ctx ends while open fails, the error wraps [ErrStopped].
-func Connect(
-	ctx context.Context, open func(context.Context) (Store, string, error),
-) (Store, string, error) {
-	store, path, err := open(ctx)
-	if err != nil && ctx.Err() != nil {
-		return Store{}, "", fmt.Errorf("%w: %w", ErrStopped, err)
-	}
-
-	return store, path, err
-}
-
 // Close releases the database connection.
 func (s Store) Close() error {
 	err := s.db.Close()

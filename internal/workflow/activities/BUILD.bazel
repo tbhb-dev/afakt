@@ -16,7 +16,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/agent",
-        "//internal/domain/workload",
         "//vendor/go.temporal.io/sdk/activity",
     ],
 )
