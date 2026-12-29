@@ -36,7 +36,7 @@ Facts decide whether a change has to wait, and not how risky it sounds or how su
 - **Reserved changes are those in the first three rows.** The operator gets one [question](../work-management/questions.md) for all its steps. It comes after the review and before the first step. The answer is for this version only.
 - **A deletion is for the operator only if its [way back](changes.md#steps) is `none`.** A saved image, for example, is `remake`.
 - **If a fact is unknown, the stricter row counts.** An agent can add a review or a question that a change doesn't need. It can't skip one.
-- **Containment never waits.** To stop damage, an agent may stop, revoke, or isolate something at once. The review comes afterward.
+- **[Containment](#containment) never waits.** To stop damage, an agent may stop, revoke, or isolate something at once. The review comes afterward.
 - **There's no other rule for emergencies.** A review by an agent takes minutes, and changes for an incident go first.
 
 The reviewer judges whether this version does what the change is for, what else uses its targets, and whether each way back would work.
@@ -74,7 +74,7 @@ Its changes then need a review again. That ends when a pull has corrected the pr
 
 ## Access for one attempt
 
-**An agent never gets a secret,** as everywhere [in afakt](../secrets/access.md#who-can-do-what). Without an attempt, it can only take the actions that an alarm allows, and contain damage. For containment, the server has a fixed list of operations that stop, revoke, or isolate something. The server does them itself, and only at the targets of the incident. The incident shows each one. A review follows.
+**An agent never gets a secret,** as everywhere [in afakt](../secrets/access.md#who-can-do-what). Without an attempt, it can only take the actions that an alarm allows, and [contain damage](#containment).
 
 When an attempt starts, the part of the server that adds the credentials gets a [grant](../secrets/access.md#grants) for it:
 
@@ -85,10 +85,28 @@ When an attempt starts, the part of the server that adds the credentials gets a 
 | Operations | Which requests it allows, from the steps |
 | End | With the attempt, or at a time limit. The way back is a part of the attempt |
 
+**Each `operate` launch gets a new agent,** which afakt creates once the change may start. The rights of an agent never grow, so the one that wrote the steps can't get this attempt. A retry within the attempt is the same agent.
+
 - **Requests leave the workload without a credential.** The server compares each one with the grant. If it fits, the server records it and adds the credential. The record shows what the agent did.
 - **A new secret never passes through an agent.** If the answer to a request contains a key, a program in the server makes that request. It stores the value, and the agent gets only the name.
 - **For a `prepare` launch, the grant covers only reading.**
 - **A refusal is final.** The agent doesn't look for another way. The attempt goes back, and the steps get a new version that includes the access.
+
+## Containment
+
+To stop damage, the server has a fixed list of operations (proposed). At the request of a responder, it does one of them itself, but only at the targets of the incident. The incident shows each one, and a review follows.
+
+| Operation | Who undoes it |
+| --- | --- |
+| Stop a launch, a workload, or an attempt | Nobody. The work starts again after the [pause](../work-management/waiting.md#pauses) |
+| End the grants of a launch, so that its requests don't get a credential any more | Nobody. A new launch gets its own |
+| [Block the network](../workloads/containment.md#steps) of a workload, or put it in quarantine | The operator |
+| Put a [hold](environments.md#holds) on a target | Whoever ends the incident |
+| [Withdraw a release](../release-management/publishing.md#withdrawals) | The operator, or a change with its review |
+| Turn a product off in an environment | A [routine change](#routine-procedures), or one with its review |
+| Start [safe mode](../fdir/responses.md#safe-mode) | The operator |
+
+**To revoke means to end afakt's own grants.** No agent deletes or replaces a secret, and afakt can't revoke a credential at its vendor. Only the operator can.
 
 ## Missing parts
 

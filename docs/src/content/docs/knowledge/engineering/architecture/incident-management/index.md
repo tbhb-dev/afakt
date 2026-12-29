@@ -60,6 +60,16 @@ Half of the requests to a hosted service fail, ten minutes after the deployment 
 
 **It can lead to a defect, or come from one.** The defect is about the code, and the incident about the users who have to live with it right now.
 
+## afakt's own requirements
+
+These drafts have the promises that matter most on this page and the ones below it:
+
+- [Signals about one place join one incident](../../../../../../requirements/server/work-service/one-incident-per-place.yaml)
+- [Only checks say that the product works again](../../../../../../requirements/server/work-service/restored-by-checks.yaml)
+- [An incident with a loose end can't close](../../../../../../requirements/server/work-service/incident-leaves-nothing.yaml)
+- [No agent responds to its own mistake](../../../../../../requirements/server/work-service/responder-not-a-suspect.yaml)
+- [The operator hears about it once the time is over](../../../../../../requirements/server/work-service/incident-handover.yaml)
+
 ## Names
 
 - **Incident** means one time. If the same thing happens again next week, that's another one.

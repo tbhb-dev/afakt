@@ -68,7 +68,9 @@ The words are those of the [fault pages](../../../processes/fault-management/fau
 
 **An investigation doesn't alter anything that's in use.** To switch a cause on and off, the agent takes a workload, or asks for a change in a test environment.
 
-**The agent can read the logs behind the cases.** A log can contain a secret, or text from a stranger with orders for an agent. Because of that, the explanation only links to it.
+**The agent can read the logs behind the cases.** A log can contain text from a stranger with orders for an agent. Because of that, the explanation only links to it.
+
+**Before an agent gets a log, a program replaces what looks like a secret** (proposed). It uses the patterns of [gitleaks](https://github.com/gitleaks/gitleaks), and leaves only the kind of secret. afakt keeps the copy without them. Patterns miss some. For that reason, the network of such an agent allows only its model and afakt's own tools, and its text goes through the same check before it leaves afakt. A secret in a log also gets a `defect`, because the product should never write one. The first build needs a trial, because nobody has tried yet how well that works.
 
 **The cause can still be unknown at the end.** The explanation then says what's ruled out and which data was missing. With a work item, the product starts to record that data, and the next case tells more.
 

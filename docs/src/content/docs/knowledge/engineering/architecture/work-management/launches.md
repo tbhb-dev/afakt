@@ -26,7 +26,7 @@ This page is a proposal, except for the [settled points](index.md#settled-points
 
 | Kind | Subject | Result |
 | --- | --- | --- |
-| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from what a person said | Work items, or a new version of one |
+| `write` | A [goal](work-items.md#goals) or another item that needs children, or an item whose review asked for changes. None if it starts from another [origin](origins.md), such as what a person said | Work items, or a new version of one |
 | `plan` | A [work item](work-items.md), also after a review of its plan asked for changes | A version of its [plan](work-items.md#plan) |
 | `research` | A work item of the type `research` | A report |
 | `build` | A work item | A [head](pulls.md#heads), and a pull for the first one |
@@ -44,6 +44,22 @@ After a review of a work item or a plan asked for changes, `write` and `plan` ca
 Sometimes a check or a merge fails for a reason outside the pull. The result of the `fix` is then that reason, and afakt repeats the check or the merge.
 
 Some launches end without a result. Then the subject shows the failure. It still needs the work. Stopping a launch also [pauses](waiting.md#pauses) the work behind it.
+
+## Rights of each kind
+
+**Whatever isn't in this table, the server refuses** (proposed). An agent gets its rights when afakt creates it for a launch, and they follow from the kind of work. Every kind can ask questions and propose work items, and leave comments on its subject.
+
+| Kind | Besides its own result |
+| --- | --- |
+| `write`, `plan`, `research`, `notes` | Nothing |
+| `build`, `fix` | Request a release of the product that it changes, or the withdrawal of one |
+| `review`, `verify`, `validate`, `reproduce` | Nothing. It never alters what it judges |
+| `prepare` | Read the targets of its change |
+| `operate` | The operations of its [attempt](../change-management/permission.md#access-for-one-attempt), at its targets |
+| `respond` | Read everything about the product, take the actions of its alarms, [contain damage](../change-management/permission.md#containment), and request changes |
+| `investigate` | Read the logs and measurements of the problem's cases, and request a change in a test environment |
+
+**Some rights never go to an agent.** It can't read or change a secret. Whatever a text tells it to do, it also can't read the audit log, merge a pull, answer a question that's for the operator, or end safe mode. The server merges by itself as soon as a pull meets the conditions.
 
 ## Parts of the link
 

@@ -821,6 +821,23 @@ def _shrinks(old: bytes, new: bytes) -> bool:
     return pos == len(middle)
 
 
+# The value of `Packages` in a Vale config: its line and each line that continues it.
+PACKAGES = re.compile(r"^Packages[ \t]*=(?:.*\\\n)*.*", re.MULTILINE)
+# The version in the download address of a release on GitHub, after what stays.
+VERSION = re.compile(
+    r"(https://github\.com/[^/\s,]+/[^/\s,]+/releases/download/)v\d+(?:\.\d+)*(?=/)"
+)
+
+
+def _bumps(old: bytes, new: bytes) -> bool:
+    """Say whether the new Vale config is the old one with other package versions."""
+    before, after = (
+        PACKAGES.sub(lambda value: VERSION.sub(r"\1", value[0]), text.decode())
+        for text in (old, new)
+    )
+    return before == after
+
+
 # Tables of `[tool]` that no linter reads. Every other table may switch a rule off.
 FREE_TOOLS = frozenset(
     {"uv", "pytest", "mutmut", "coverage", "hatch", "setuptools", "pdm", "poetry"}
@@ -912,17 +929,18 @@ def check_settings(root: Path, base: str, head: str) -> list[str]:
     )
     if not settings or len(settings) == len(paths):
         return []
-    golangci = [p for p in settings if GOLANGCI.search(p) and not _fixture(p)]
-    before, after = _batch_read(root, base, golangci), _batch_read(root, head, golangci)
+    # What each of these files may still change beside other files.
+    allowed = {".vale.ini": _bumps} | {
+        p: _shrinks for p in settings if GOLANGCI.search(p) and not _fixture(p)
+    }
+    before, after = (
+        _batch_read(root, base, list(allowed)),
+        _batch_read(root, head, list(allowed)),
+    )
     settings = [
         p
         for p in settings
-        if not (
-            p in golangci
-            and p in before
-            and p in after
-            and _shrinks(before[p], after[p])
-        )
+        if not (p in before and p in after and allowed[p](before[p], after[p]))
     ]
     if not settings:
         return []

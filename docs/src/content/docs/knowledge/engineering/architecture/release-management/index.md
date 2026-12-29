@@ -97,6 +97,15 @@ That took one work item, two pulls, and three releases. Nobody deployed anything
 
 A release has the [parts of every record](../work-management/index.md#parts-of-every-record) too. If somebody makes one without afakt, it gets a record as well, with a note of what's missing, such as the proof of its origin. The operator hears about it.
 
+## afakt's own requirements
+
+These drafts have the promises that matter most:
+
+- [Only a release with its evidence gets out](../../../../../../requirements/server/work-service/release-with-evidence.yaml)
+- [A version never gets other content](../../../../../../requirements/server/integration-service/version-stays-the-same.yaml)
+- [A bad release goes away everywhere](../../../../../../requirements/server/work-service/bad-release-goes-away.yaml)
+- [Each environment gets the releases that it follows](../../../../../../requirements/server/work-service/release-reaches-environment.yaml)
+
 ## Settled points
 
 - Release management is a design of its own, beside [change](../change-management/index.md), [incident](../incident-management/index.md), and [problem](../problem-management/index.md) management.
@@ -116,4 +125,4 @@ A release has the [parts of every record](../work-management/index.md#parts-of-e
 ## Later
 
 - **A part of the users first.** Some stores can start with a small share of the users. For now, a channel such as `beta` does that job.
-- **Requirements, events, faults, and alarms** of release management.
+- **Events, faults, and alarms** of release management.
