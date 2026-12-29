@@ -17,10 +17,10 @@ from typing import TYPE_CHECKING
 import prune
 import prune_bases
 import pytest
-from prune_bases import IMAGES, due, pinned, released
+from prune_bases import IMAGES, due, pinned, proposed, released
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 PATH = "/orgs/tbhb-dev/packages/container/afakt-base-alpine"
 OUTBOUND = "internal/adapter/outbound"
@@ -34,6 +34,12 @@ FETCH_TAGS = ("git", "fetch", "--quiet", "origin", "+refs/tags/v*:refs/tags/v*")
 TAGS = ("git", "tag", "--list", "v*")
 TREE = ("git", "ls-tree", "-rz", "--format=%(objectname) %(path)")
 PIN_FILE = ("git", "cat-file", "blob", "b2")
+PULLS = (
+    *("gh", "pr", "list", "--repo=tbhb-dev/afakt", "--state=open", "--limit=10000"),
+    "--json=headRefOid,isCrossRepository",
+)
+HEAD_FETCH = ("git", "fetch", "--quiet", "origin", "c1")
+HEAD_PIN_FILE = ("git", "cat-file", "blob", "b3")
 COMMITS = ("git", "log", "--all", "--format=%H %ct")
 COUNT = ("gh", "api", PATH, "--jq", ".version_count")
 LIST = ("gh", "api", "--paginate", "--slurp", f"{PATH}/versions?per_page=100")
@@ -42,6 +48,10 @@ FETCH_MANIFEST = ("oras", "manifest", "fetch")
 
 def digest(count: int) -> str:
     return f"sha256:{count:064x}"
+
+
+def pull(head: str, *, fork: bool = False) -> dict[str, str | bool]:
+    return {"headRefOid": head, "isCrossRepository": fork}
 
 
 class Registry:
@@ -58,6 +68,7 @@ class Registry:
         self.read: list[str] = []
         self.deleted: list[int] = []
         self.stop_after = 1000
+        self.after: dict[tuple[str, ...], Callable[[], None]] = {}
         self.answers: dict[tuple[str, ...], str | None] = {
             SHALLOW: "false\n",
             FETCH: "",
@@ -67,12 +78,18 @@ class Registry:
             (*TREE, "v1"): "b1 README.md\0",
             (*TREE, "v2"): "b1 README.md\0b2 moved/images.txt\0",
             PIN_FILE: f"{digest(901)}\n",
+            PULLS: json.dumps([pull("c1")]),
+            HEAD_FETCH: "",
+            (*TREE, "c1"): "b3 images.txt\0",
+            HEAD_PIN_FILE: "",
         }
 
     def __call__(self, *args: str) -> str:
         answer = self.answers.get(args, self.answer(args))
         if answer is None:
             raise subprocess.CalledProcessError(1, args)
+        if event := self.after.get(args):
+            event()
         return answer
 
     def answer(self, args: tuple[str, ...]) -> str | None:
@@ -192,13 +209,25 @@ def test_a_signature_without_its_image_goes_after_a_day_unless_pinned(
 
 # A pinned index keeps all of its image, and a pinned platform outlasts its index.
 @pytest.mark.parametrize(("pinned", "kept"), [(10, 9), (13, 3)])
-@pytest.mark.parametrize("source", [LOG, PIN_FILE])
-def test_a_pin_of_main_or_a_release_keeps_what_belongs_to_it(
+@pytest.mark.parametrize("source", [LOG, PIN_FILE, HEAD_PIN_FILE])
+def test_a_pin_keeps_what_belongs_to_it(
     registry: Registry, source: tuple[str, ...], pinned: int, kept: int
 ) -> None:
     old = registry.publish(10, 400)
     registry.answers[source] = digest(pinned)
     assert registry.prune() == [n for n in old if n not in range(pinned, pinned + kept)]
+
+
+def test_a_pin_that_merges_during_a_run_counts(registry: Registry) -> None:
+    registry.publish(10, 400)
+    registry.answers[HEAD_PIN_FILE] = digest(10)
+
+    def merge() -> None:
+        registry.answers |= {PULLS: "[]", LOG: digest(10)}
+
+    # It merges right after the script's first look at either of the two.
+    registry.after = {PULLS: merge, LOG: merge}
+    assert not registry.prune()
 
 
 @pytest.mark.parametrize("newest", [1, None])
@@ -282,6 +311,8 @@ def test_a_run_reads_only_the_signatures_that_it_takes(
         *((command, None) for command in (SHALLOW, FETCH, LOG, FETCH_TAGS, TAGS)),
         (COMMITS, None),
         *((command, None) for command in ((*TREE, "v1"), PIN_FILE)),
+        *((command, None) for command in (PULLS, HEAD_FETCH, (*TREE, "c1"))),
+        (HEAD_PIN_FILE, None),
         *((command, None) for command in (COUNT, LIST, FETCH_MANIFEST)),
     ],
 )
@@ -401,6 +432,26 @@ def test_every_pin_of_a_release_counts(
     checkout(main, monkeypatch, "--single-branch", "--no-tags")
     assert pinned() == {digest(1)}
     assert released() == {digest(1), digest(2)}
+
+
+def test_every_open_pull_request_counts_unless_from_a_fork(
+    main: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pin(main, 1)
+    checkout(main, monkeypatch)
+    pulls = []
+    for count, fork in ((2, False), (3, False), (4, True)):
+        git(main, "switch", "--quiet", "--create", f"change-{count}", "main")
+        pin(main, count, "moved/images.txt")  # The clone gets it only from the fetch.
+        head = prune.output("git", "-C", str(main), "rev-parse", "HEAD").strip()
+        pulls.append(pull(head, fork=fork))
+    real = prune.output
+
+    def output(*args: str) -> str:
+        return json.dumps(pulls) if args[0] == "gh" else real(*args)
+
+    monkeypatch.setattr(prune_bases, "output", output)
+    assert proposed() == {digest(count) for count in (1, 2, 3)}
 
 
 def test_a_release_with_an_unreadable_pin_file_is_refused(
