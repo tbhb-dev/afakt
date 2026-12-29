@@ -28,7 +28,7 @@ Each step is one or more pull requests of at most 400 added lines of code. The f
 | 4 | `POST /agents`, stop, the lists of launches, the tables for agents and launches, the states, [the result](fields.md#the-result), and the embedded `workload`. The old routes go | It's the last part of [the split](../../workloads/scheduling.md#the-split). The step after that brings `worker_selector` and drops `worker` |
 | 5 | `files` of a workload. `instructions`, `denied_tools`, and `repository_settings` for headless Claude Code and Codex, and the Codex allowlist for Model Context Protocol (MCP) servers. Claude Code's JSON moves into files, Codex loses `--ignore-user-config`, and the tests of step 3 run again, because that changes what Codex loads | Step 4, and trials 3 to 5 |
 | 6 | The change of the workspace in the result, as a patch against the start commit. From here on, builds can run | Step 4 |
-| 7 | The adapter for `agy` in headless mode, with `model`, `effort`, and `instructions` | Step 5, and trial 6 |
+| 7 | `instructions` for headless `agy`. Its adapter with `model` and `effort` is on `main`, and [trial 6](#trials) has run | Step 5 |
 | 8 | `mode: acp` for the Agent Client Protocol (ACP), and then the default. The settings that the trials for ACP show | The ACP design of [agent execution](../execution.md#sessions-and-agent-start) |
 | 9 | [More than one launch for an agent](later-launches.md) | A workspace that a new workload can take over |
 
@@ -45,7 +45,7 @@ Before afakt accepts a restriction, its trials must run in a workload. [Trials 1
 | 3 | `denied_tools`, both names, headless, with settings in the repository that turn the tools on again | `denied_tools` for Claude Code and Codex |
 | 4 | `repository_settings` with `text` and `none`, with the planted files of trial 2, headless | Both values for Claude Code and Codex, and whether Codex still loads skills |
 | 5 | The Codex allowlist against a planted stdio server, in headless mode, and through the protocol | Whether the server process starts at all. Also whether the hook works from `requirements.toml` without the bypass |
-| 6 | Headless `agy`, with a prompt of 200 KiB on its input. Also its events for a complete turn and for a failed one | The limit of `prompt`, and [how afakt reads the answer](rendering.md#the-answer) |
+| 6 | Headless `agy`, with a prompt of 200 KiB on its input. Also its events for a complete turn and for a failed one. It ran on 2026-12-29 with `agy` 1.6.5 on x86-64 Linux, outside a workload. Prompts of 186,000 and 190,000 bytes came back whole, and one of 202,533 bytes lost 10,946 | The limit of `prompt`, now 184 KiB, and [how afakt reads the answer](rendering.md#the-answer) |
 | 7 | Over ACP, for each harness: `model`, `effort`, and `instructions` | The ACP columns |
 | 8 | Over ACP: each restriction | What ACP accepts |
 | 9 | `agy`: deny rules for web tools. Also a switch for subagents and one for the repository's files | Whether `agy` gets any restriction |
