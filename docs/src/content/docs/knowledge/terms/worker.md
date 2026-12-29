@@ -13,7 +13,7 @@ generated:
 updated: "2026-12-29"
 ---
 
-The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. A named worker on a Mac or Linux registers with the [server](afakt-server.md) with its first report, which has its labels and a `Ready` condition. It then reports again after each answer, at most once in ten seconds, for as long as it runs. Only a worker on a Mac takes launches. One on Linux says that it isn't ready. Each report has the computer's processors and memory, and the share of them that [workloads](workload.md) can get after the owner's reserve.
+The [`afakt worker`](afakt-worker.md) program is the daemon for a worker. The host is the operating system and hardware underneath. A named worker on a Mac or Linux registers with the [server](afakt-server.md) with its first report, which has its labels and a `Ready` condition. It then reports again after each answer, at most once in ten seconds, for as long as it runs. Only a worker on a Mac takes launches, one at a time, and it says that it isn't ready while a workload has that slot. One on Linux says that it isn't ready. Each report has the computer's processors and memory, and the share of them that [workloads](workload.md) can get after the owner's reserve.
 
 A person sees the workers that nobody has removed with [`afakt worker list`](../../manual/reference/commands/afakt/afakt-worker-list.1.md): each one's labels, readiness, and last report. [`afakt worker remove`](../../manual/reference/commands/afakt/afakt-worker-remove.1.md) removes one that doesn't come back, which frees its name. A removed worker that still runs registers again as a new one, with another ID.
 

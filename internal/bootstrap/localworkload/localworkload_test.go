@@ -194,6 +194,16 @@ func TestCreateRefusesLink(t *testing.T) {
 	}
 }
 
+// checkNoHeldSlot wants no lock of a named worker's slot.
+func checkNoHeldSlot(t *testing.T, here app.Slot) {
+	t.Helper()
+
+	slots, err := here.Held(t.Context())
+	if err != nil || len(slots.Held) != 0 || slots.Unread != nil {
+		t.Fatalf("slots %+v, %v", slots, err)
+	}
+}
+
 // Each call goes to the workloads in the folder of this moment. This one has ended.
 func TestLocalWiring(t *testing.T) {
 	t.Parallel()
@@ -212,11 +222,12 @@ func TestLocalWiring(t *testing.T) {
 		os.MkdirAll(dir, 0o700),
 		os.WriteFile(filepath.Join(dir, "exited"), []byte("5"), 0o600),
 		os.WriteFile(filepath.Join(dir, "spec"), spec, 0o600),
-		here.Wait(t.Context(), t.Logf, "alpha"),
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	checkNoHeldSlot(t, here)
 
 	found, listed := workloads.List(t.Context())
 	view, viewed := workloads.View(t.Context(), "gone")

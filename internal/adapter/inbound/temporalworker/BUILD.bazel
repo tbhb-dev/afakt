@@ -16,8 +16,6 @@ go_library(
     visibility = ["//:__subpackages__"],
     deps = [
         "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/log",
         "//vendor/go.temporal.io/sdk/worker",
@@ -34,10 +32,7 @@ go_test(
     args = ["-rapid.nofailfile"],
     embed = [":temporalworker"],
     deps = [
-        "//internal/domain/agent",
         "//internal/domain/workload",
-        "//internal/workflow",
-        "//internal/workflow/activities",
         "//vendor/go.temporal.io/sdk/client",
         "//vendor/go.temporal.io/sdk/worker",
         "//vendor/pgregory.net/rapid",

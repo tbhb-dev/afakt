@@ -10,9 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -455,5 +458,187 @@ func TestLostRemovesDriverFiles(t *testing.T) {
 	if !lost || err != nil || !errors.Is(bootErr, os.ErrNotExist) ||
 		diskErr != nil || string(data) != originalWork {
 		t.Fatalf("lost: %t, %v, boot: %v, work: %q, %v", lost, err, bootErr, data, diskErr)
+	}
+}
+
+// snapshot is the name and content of each file in folder.
+func snapshot(t *testing.T, folder string) map[string]string {
+	t.Helper()
+
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	found := map[string]string{}
+
+	for _, entry := range entries {
+		data, _ := fs.ReadFile(os.DirFS(folder), entry.Name()) // A link loop has none.
+		found[entry.Name()] = string(data)
+	}
+
+	return found
+}
+
+func writeLock(t *testing.T, provider Provider, name, workloadID string) {
+	t.Helper()
+
+	err := os.WriteFile(provider.workerLock(name), []byte(workloadID), privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// holdLock takes the place of a supervisor, and returns what ends it.
+func holdLock(t *testing.T, provider Provider, name string) func() error {
+	t.Helper()
+
+	lock, err := files.TryLock(provider.workerLock(name), files.Exclusive)
+	if err != nil || lock == nil {
+		t.Fatal(err)
+
+		return nil // For the nil analyzer.
+	}
+
+	return lock.Unlock
+}
+
+// A look into a folder that isn't there finds no lock, and makes no folder.
+func TestHeldSlotsWithoutAFolder(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = filepath.Join(t.TempDir(), "local")
+
+	held, err := provider.HeldSlots()
+	if err != nil || len(held) != 0 {
+		t.Fatalf("without a folder: %q, %v", held, err)
+	}
+
+	_, err = os.Stat(provider.State)
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("made the folder: %v", err)
+	}
+}
+
+// Safety: a look finds the held locks under every name, keeps none of them, and creates
+// and deletes no file. A lock without a holder blocks nothing.
+func TestHeldSlots(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+
+	writeLock(t, provider, "old", "first")
+	writeLock(t, provider, "free", "gone")
+	writeLock(t, provider, "alpha", "second")
+
+	err := os.WriteFile(filepath.Join(provider.State, "worker.lock"), nil, privateFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	old, alpha := holdLock(t, provider, "old"), holdLock(t, provider, "alpha")
+	before := snapshot(t, provider.State)
+
+	held, err := provider.HeldSlots()
+	if err != nil || !slices.Equal(held, []string{"second", "first"}) ||
+		!maps.Equal(before, snapshot(t, provider.State)) {
+		t.Fatalf("held %q, %v, files %v", held, err, snapshot(t, provider.State))
+	}
+
+	err = errors.Join(old(), alpha())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	held, err = provider.HeldSlots()
+	if err != nil || len(held) != 0 {
+		t.Fatalf("after they're free: %q, %v", held, err)
+	}
+
+	// The look let go of each lock.
+	_ = holdLock(t, provider, "free")()
+}
+
+// Safety: a lock or a folder that can't be tried is an error, so it never counts as free.
+func TestHeldSlotsUnread(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	loop, nowhere := provider.workerLock("loop"), provider.workerLock("nowhere")
+
+	err := errors.Join(os.Symlink(loop, loop), os.Symlink(nowhere+"-gone", nowhere))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeLock(t, provider, "old", "first")
+	release := holdLock(t, provider, "old")
+
+	defer func() { _ = release() }()
+
+	held, err := provider.HeldSlots()
+	if err == nil || !strings.Contains(err.Error(), ".worker-loop") ||
+		!strings.Contains(err.Error(), ".worker-nowhere") ||
+		!slices.Equal(held, []string{"first"}) {
+		t.Fatalf("held %q, %v", held, err)
+	}
+
+	provider.State = provider.workerLock("old") // A file, not a folder.
+
+	held, err = provider.HeldSlots()
+	if err == nil || len(held) != 0 {
+		t.Fatalf("a file as the folder: %q, %v", held, err)
+	}
+}
+
+// Safety: a look at the slot never makes a launch lose it, and a slot that a supervisor
+// holds is refused.
+func TestLockPastReaders(t *testing.T) {
+	t.Parallel()
+
+	var provider Provider
+
+	provider.State = t.TempDir()
+	path := provider.workerLock("alpha")
+
+	writeLock(t, provider, "alpha", "")
+
+	reader, err := files.TryLock(path, files.Shared)
+	if err != nil || reader == nil {
+		t.Fatal(err)
+
+		return // For the nil analyzer.
+	}
+
+	let := make(chan error, 1)
+
+	go func() {
+		// The reader lets go only after the launch has met its lock.
+		time.Sleep(3 * retryDelay)
+
+		let <- reader.Unlock()
+	}()
+
+	lock, err := lockPastReaders(path)
+	if err != nil || lock == nil || <-let != nil {
+		t.Fatalf("past a reader: %v", err)
+
+		return // For the nil analyzer.
+	}
+
+	_, err = lockPastReaders(path)
+	if !errors.Is(err, files.ErrLocked) {
+		t.Errorf("past a holder: %v", err)
+	}
+
+	err = lock.Unlock()
+	if err != nil {
+		t.Fatal(err)
 	}
 }
