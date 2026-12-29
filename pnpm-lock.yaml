@@ -176,6 +176,9 @@ importers:
 
   design/packages/starlight-d2:
     dependencies:
+      '@afakt/starlight-links':
+        specifier: workspace:*
+        version: link:../starlight-links
       '@afakt/tokens':
         specifier: workspace:*
         version: link:../tokens
