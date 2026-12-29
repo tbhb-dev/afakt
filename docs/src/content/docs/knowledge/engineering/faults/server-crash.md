@@ -53,7 +53,7 @@ No API and no new agent launches until the server starts again. The [model reque
 
 **With a folder for data,** the built-in Temporal keeps the history of the launches there. After a `SIGKILL` and a new start with the same folder, the server still has its launches and their results, and Temporal has the same address and namespace. A test shows this on Linux, with a worker that keeps running. The worker connects again by itself. Without such a folder, a crash [loses all launches and their results](agent-result-lost.md). With a separate Temporal service, as in the Docker deployment, the launches stay.
 
-Each restart, also after a normal stop and with any Temporal, loses the repositories of the queued launches, because the server keeps only in memory which commit each one gets. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
+Each restart, also after a normal stop and with any Temporal, loses the repositories of the queued launches, because the server keeps only in memory which repository belongs to each one. The commit isn't lost with it, because it's in the input of the launch's workflow in Temporal. When a worker takes such a launch, it fails with `repository-unavailable` before its agent starts. This comes from reading the code.
 
 With a folder for data, the built-in NATS keeps the messages it confirmed before the crash. Without one, it leaves its temporary folder behind, as `afakt-nats-` and a number.
 

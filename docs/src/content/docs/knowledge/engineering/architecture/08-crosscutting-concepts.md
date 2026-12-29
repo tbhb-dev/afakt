@@ -6,7 +6,7 @@ generated:
     model: anthropic:claude-opus-5-6
     at: "2026-12-25T04:30:10Z"
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, architecture]
 title: Cross-cutting concepts
 type: Architecture Overview
@@ -32,7 +32,7 @@ Independent adapters never import each other. When one adapter needs another's w
 
 | Owner | Truth |
 | --- | --- |
-| Database | Fenced and queryable state: launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
+| Database | Fenced and queryable state: agents, launches, sessions, workloads, workspaces, secrets metadata, alarms, idempotency keys, and the outbox. Also the [audit log](audit/index.md). |
 | Temporal | Timers and turn order. |
 | JetStream streams | Session transcripts and the event stream. |
 | JetStream object store | The server opens `CONTENT` for workload inputs, outputs, and end records. Workloads don't use it yet. It holds up to 512 MiB in files. Objects never expire, and a full bucket refuses new writes. The design also calls for prompts, artifacts, and session archives. |
@@ -85,7 +85,7 @@ Transcript appends also include the stream's expected last sequence and a messag
 
 The [configuration standard](../../../../../rules/engineering/configuration.yaml) sets the rules this section applies.
 
-afakt's configuration comes in kinds: process config, secrets, per-launch config from profiles pinned in the launch spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
+afakt's configuration comes in kinds: process config, secrets, per-agent config from profiles pinned in the agent spec, and records and repository files. Whether afakt adopts live flags as a fifth kind is open.
 
 Process config loads in layers, and each layer overrides the one before it. The layers, in order, are schema defaults, the system file, the user file, `.afakt/config.toml`, the repository-local file, the worktree file, the environment, and flags.
 
@@ -117,7 +117,7 @@ Every automatic or agent action has an authority level: `act-alone`, `act-then-t
 The [observability architecture](observability/index.md) has the details, and the [observability standard](../../../../../rules/engineering/observability.yaml) sets the rules this section applies.
 
 - **Traces.** One W3C trace ID follows a request through the API, workflows, gateways and the supervisor, and the API returns it as `Afakt-Trace-Id`.
-- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the workload's identity. The server adds the launch from its own records. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
+- **Telemetry.** Harnesses send OpenTelemetry data to the worker's endpoint, which stamps the workload's identity. The server adds the launch and its agent from its own records. Telemetry is product data in every mode. Hosted mode exports it to the operator's stack. The design proposes running an OpenTelemetry Collector inside the server.
 - **Health.** The API serves `GET /api/v1/health`. Detectors read logs, traces and metrics, and agent responders query them through the API.
 - **Measures.** A measure tracks whether a part of afakt does its work. It starts an investigation and never changes behavior by itself. Each measure has a counter-measure.
 

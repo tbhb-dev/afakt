@@ -50,7 +50,7 @@ The routes for secrets, LLM profiles, workloads, agent launches, and the server'
 
 `GET /api/v1/secrets` lists the secrets by name, and `GET /api/v1/secrets/{id}` shows one. No route returns a value.
 
-`GET /api/v1/workloads/{id}` shows the ID, name if present, spec, and state of one workload in the server's project. The ID works with or without `workload_`. An unknown ID gives `not-found`. The server can't create workloads yet.
+`GET /api/v1/workloads/{id}` shows the ID, name if present, spec, and state of one workload in the server's project. The ID works with or without `workload_`. An unknown ID gives `not-found`. `GET /api/v1/workloads/{id}/starts/{start}` shows when the server recorded one start, its command, any deadline, and whether a launcher uses the workload alone. The server can't create workloads or starts yet.
 
 `GET /api/v1/server` shows the server's version (`version`), its process number (`pid`), and the number of API requests and model requests that it's working on (`requests`). That number leaves out worker reports and requests for the status itself, `/healthz`, and `/readyz`.
 

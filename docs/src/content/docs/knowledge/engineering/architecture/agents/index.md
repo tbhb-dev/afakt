@@ -3,7 +3,7 @@ type: Index
 title: Agent architecture
 description: How afakt runs coding agents on top of workloads, and how it knows which agent asked, for people and agents who change that code.
 status: draft
-updated: "2026-12-28"
+updated: "2026-12-29"
 tags: [afakt, agents, architecture]
 sidebar: {label: Overview, order: 0}
 ---
@@ -89,7 +89,7 @@ These places mix agents with workloads. Each row says which side the thing belon
 | `/result` in `internal/guest/runtime`, and `/input`, `/context`, `/output` in the Landlock rules | Folders for a run | Workloads mount them, agents fill them | [The run's folders](execution.md#the-runs-folders) |
 | [Network credentials](../workloads/network-credentials.md), in the path, the limits, and the errors of a model request | The gateway's view of a launch | Workloads, except the step that finds the launch | Each of them counts for the workload's boot. The server's join adds the launch. `403 launch-not-running` comes from the agents layer's lookup |
 | [Workload identity](../workloads/identity.md), in the table of keys and the tests from inside a guest | A token of the agents layer | Workloads | An opaque token from the server, which the supervisor adds without reading it |
-| [Container hardening](../workloads/container-hardening.md), [Security presets](../workloads/security-presets.md), [Network policies](../workloads/network-policies.md), and [Container init](../workloads/container-init.md). They have rules and variables for launches | Settings that a launch needs | Workloads | The agents layer puts them into the spec. The workload applies them without knowing why |
+| [Container hardening](../workloads/container-hardening.md), [Security presets](../workloads/security-presets.md), [Network policies](../workloads/network-policies.md), and [Container init](../workloads/container-init.md). They have rules and variables for agents | Settings that an agent needs | Workloads | The agents layer puts them into the spec. The workload applies them without knowing why |
 | [Network ingress](../workloads/network-ingress.md), where tool calls from a port count as the launch's, and a preview keeps a launch running | Attribution and an idle timer | Agents for the attribution, workloads for the ports | The server's join attributes the calls. The agents layer reads the workload's open previews |
 | [Runtime view](../06-runtime-view.md), in the model request, the tool call, and the restarts | The join, and the restart of a launch | Agents | They stay there, as views across the layers |
 

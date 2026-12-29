@@ -142,7 +142,7 @@ For Claude ACP, afakt passes the same names in `disallowedTools` of the options.
 
 ## Tools from the gateway
 
-The harness gets at most one Model Context Protocol (MCP) server from afakt. Its name is `afakt`, its address is `https://mcp.afakt.internal/mcp`, and the guest doesn't need a credential for it. At the gateway, `mcp_servers` of the spec sets which tools a launch sees. afakt leaves the server out for an empty list. There's no gateway yet. Until there is, the server refuses a list with names.
+The harness gets at most one Model Context Protocol (MCP) server from afakt. Its name is `afakt`, its address is `https://mcp.afakt.internal/mcp`, and the guest doesn't need a credential for it. At the gateway, `mcp_servers` of the spec sets which tools the agent sees. afakt leaves the server out for an empty list. There's no gateway yet. Until there is, the server refuses a list with names.
 
 | Harness and mode | Where the server goes | Time limit for a tool |
 | --- | --- | --- |
