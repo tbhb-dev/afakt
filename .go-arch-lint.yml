@@ -244,6 +244,7 @@ components:
   s_faults: {in: internal/support/faults}
   s_faultstest: {in: internal/support/faults/faultstest}
   s_faults_around: {in: internal/support/faults/testdata/around}
+  s_privatefolder: {in: internal/support/privatefolder}
   s_safego: {in: internal/support/safego}
   s_telemetry: {in: internal/support/telemetry}
   s_guestconn: {in: internal/support/guestconn}
@@ -464,7 +465,7 @@ deps:
     canUse: [rapid]
   supervisor_test: {mayDependOn: [supervisor, in_guestconn, guest_hostconn, s_guestconn, api_guest]}
   in_httpapi:
-    mayDependOn: [in_httpapi, drv_folders, driver_signals, driver_sockets, s_idbytes, s_wirecheck,
+    mayDependOn: [in_httpapi, driver_signals, driver_sockets, s_idbytes, s_privatefolder, s_wirecheck,
                   domain_agent, domain_llmprofile, domain_ownership, domain_secret, domain_typeid, domain_workload,
                   app_agent, app_secrets, api_server]
     canUse: [rapid]
@@ -495,7 +496,7 @@ deps:
   out_imagedisktest: {mayDependOn: [out_imagedisk]}
   out_sqlite:
     mayDependOn: [app_ownership, app_secrets, domain_ownership, domain_secret, out_records, out_secretstoretest,
-                  out_sqlite, out_storetest, drv_files, drv_folders, s_atomicfile, s_idbytes]
+                  out_sqlite, out_storetest, drv_files, s_atomicfile, s_idbytes, s_privatefolder]
     canUse: [sqlite]
   out_postgres:
     mayDependOn: [app_ownership, domain_ownership, out_records, out_postgres, out_storetest]
@@ -644,6 +645,7 @@ deps:
   s_faults: {mayDependOn: [s_errs, s_faults], canUse: [failsafe, otel, rapid]}
   s_faultstest: {mayDependOn: [s_faults], canUse: [otel]}
   s_faults_around: {mayDependOn: [s_faults_around]}
+  s_privatefolder: {mayDependOn: [s_privatefolder, drv_folders]}
   s_safego: {mayDependOn: [s_safego]}
   s_atomicfile: {mayDependOn: [s_atomicfile]}
   s_capture: {mayDependOn: [s_capture]}

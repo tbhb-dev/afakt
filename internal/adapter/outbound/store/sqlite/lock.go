@@ -15,8 +15,8 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/ownership"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/driver/files"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/support/atomicfile"
+	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
 const (
@@ -50,7 +50,7 @@ func (f Folder) Acquire(ctx context.Context) (app.Lock, string, error) {
 		return nil, "", fmt.Errorf("AFAKT_STORAGE_ASSETS: %w", os.ErrInvalid)
 	}
 
-	err := folders.PrepareAndWarn(ctx, f.Log, f.State, "database")
+	err := privatefolder.Prepare(ctx, f.Log, f.State, "database")
 	if err != nil {
 		return nil, "", fmt.Errorf("prepare the server's database folder: %w", err)
 	}

@@ -19,9 +19,9 @@ import (
 	app "go.tbhb.dev/afakt/internal/app/agent"
 	"go.tbhb.dev/afakt/internal/domain/ownership"
 	"go.tbhb.dev/afakt/internal/domain/workload"
-	"go.tbhb.dev/afakt/internal/driver/folders"
 	"go.tbhb.dev/afakt/internal/driver/signals"
 	"go.tbhb.dev/afakt/internal/driver/sockets"
+	"go.tbhb.dev/afakt/internal/support/privatefolder"
 )
 
 const (
@@ -221,7 +221,7 @@ func (s *Server) prepareFolder(ctx context.Context, log *slog.Logger) error {
 		return nil
 	}
 
-	return folders.PrepareAndWarn(ctx, log, s.Runtime, "socket")
+	return privatefolder.Prepare(ctx, log, s.Runtime, "socket")
 }
 
 // serveAll ends every listener when the first one ends.
