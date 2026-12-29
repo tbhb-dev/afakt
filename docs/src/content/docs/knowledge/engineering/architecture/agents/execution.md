@@ -499,7 +499,7 @@ An agent has one profile, fixed at its creation. It gives the defaults and the l
 - **Whoever starts a launch may pick its security level,** up to the profile's `max`. Without a choice, the launch gets the profile's `default`.
 - **Root is a choice for one launch too,** and needs a `max` of `standard` or higher. Whoever starts the launch has to ask for it. Without that request, the launch runs as the run user, also after an earlier launch as root. No profile makes root the default.
 - **The agent gets its `max` at its creation,** and later changes can only lower it.
-- **Another security level or user means a new workload of the same agent,** with the same workspace. A workload's spec has both and never changes them. A new start can only bring another command.
+- **Another security level or user means a new workload of the same agent,** with the same workspace. A workload's spec has both. A new start can change the command, but neither of these.
 
 ### Agents that a provider runs
 
