@@ -63,7 +63,8 @@ func must(tb testing.TB, err error) {
 func run(tb testing.TB, folder string, args ...string) (string, error) {
 	tb.Helper()
 
-	command := exec.CommandContext(tb.Context(), "git")
+	// A commit would start maintenance in the background, which changes .git later.
+	command := exec.CommandContext(tb.Context(), "git", "-c", "maintenance.auto=false")
 	command.Args = append(command.Args, args...)
 	command.Dir = folder
 	command.Env = append(command.Environ(),
@@ -668,7 +669,9 @@ func TestPackOfAnotherOwner(t *testing.T) {
 	path := os.Getenv("PATH")
 
 	t.Setenv("PATH", wrapGit(t, "export GIT_TEST_ASSUME_DIFFERENT_OWNER=1"))
-	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull) // It could trust every folder.
+	// The settings of the user or of the system could trust every folder.
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 
 	_, err = run(t, repo.source.Workspace, "status")
 	if err == nil {
